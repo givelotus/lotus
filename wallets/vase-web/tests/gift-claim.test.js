@@ -821,3 +821,227 @@ test('gift_claimed Rapture CBOR v1 receipt enables verified bi-directional conta
     recipientKeys.spendSecret.fill(0);
   });
 });
+
+test('create gift -> wipe browser storage -> restore from recovery phrase -> discover and reclaim', async () => {
+  await withViteModules(async ({ giftMod, walletMod, networkMod, sdkMod, server }) => {
+    const {
+      GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
+      createAndFundGift,
+      deriveGiftClaimKey,
+      deriveGiftRefundKey,
+      discoverPendingGifts,
+      listPendingGifts,
+      refundGift,
+    } = giftMod;
+    const { encodeRecoveryCode, decodeRecoveryCode } = await server.ssrLoadModule('/src/recovery-code.js');
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot, toHex } = networkMod;
+    const { LOTUS_REGTEST, decodeLotusTransaction } = sdkMod;
+
+    const checkpoint = { height: 0, hash: '44'.repeat(32) };
+    const feeRate = feeRateFromVector('regtest-launch-h=101');
+    const originalSeed = bytes(88);
+    const recoveryPhrase = encodeRecoveryCode(originalSeed, checkpoint.hash);
+
+    // Deterministic derivation check: claim key (hardened) & refund key are reproducible from seed alone.
+    const claim0 = deriveGiftClaimKey(originalSeed, 0);
+    const refund0 = deriveGiftRefundKey(originalSeed, 0);
+    assert.notEqual(claim0.pubkeyHex, refund0.pubkeyHex);
+    claim0.secret.fill(0);
+    refund0.secret.fill(0);
+
+    let senderReceiveRoot = '';
+    let tipHeightValue = 500;
+    const txOutputsById = new Map();
+    const unspentByRoot = new Map();
+    const outputsByRoot = new Map();
+    const broadcasted = [];
+
+    const recordOutput = (root, entry) => {
+      const list = outputsByRoot.get(root) ?? [];
+      list.push(entry);
+      outputsByRoot.set(root, list);
+      const utxos = unspentByRoot.get(root) ?? [];
+      utxos.push(entry);
+      unspentByRoot.set(root, utxos);
+    };
+
+    const spendInput = (prevTxid, prevIdx, spendingTxid, spendHeight) => {
+      for (const [root, list] of unspentByRoot.entries()) {
+        const next = list.filter((c) => !(c.txid === prevTxid && c.outIdx === prevIdx));
+        unspentByRoot.set(root, next);
+      }
+      for (const list of outputsByRoot.values()) {
+        for (const c of list) {
+          if (c.txid === prevTxid && c.outIdx === prevIdx) {
+            c.spentBy = { txid: spendingTxid, height: spendHeight };
+          }
+        }
+      }
+    };
+
+    const indexer = {
+      listUnspent: async (root) => [...(unspentByRoot.get(root) ?? [])],
+      listOutputs: async (root) => [...(outputsByRoot.get(root) ?? [])],
+      listTransactionOutputs: async (txid) => [...(txOutputsById.get(txid) ?? [])],
+      hasHistory: async (root) => (outputsByRoot.get(root)?.length ?? 0) > 0,
+      transactionState: async (id) => (txOutputsById.has(id) ? 'confirmed' : 'unknown'),
+      broadcast: async (raw, expectedTxid) => {
+        const decoded = decodeLotusTransaction(LOTUS_REGTEST, networkMod.fromHex(raw));
+        const txid = expectedTxid ?? toHex(new Uint8Array(32).fill(broadcasted.length + 1));
+        const mineHeight = tipHeightValue + 1;
+        for (const inp of decoded.inputs) {
+          spendInput(toHex(inp.prevTxid), inp.prevIndex, txid, mineHeight);
+        }
+        const summaries = decoded.outputs.map((out, idx) => {
+          const branches = out.branches.map((b) => toHex(b));
+          const summary = {
+            txid,
+            outIdx: idx,
+            value: out.value,
+            branches,
+            paths: out.paths,
+            height: mineHeight,
+            coinbase: false,
+            spent: false,
+          };
+          if (branches.length === 1) {
+            recordOutput(branches[0], {
+              txid,
+              outIdx: idx,
+              value: out.value,
+              height: mineHeight,
+              coinbase: false,
+            });
+          }
+          return summary;
+        });
+        txOutputsById.set(txid, summaries);
+        broadcasted.push({ txid, raw, decoded });
+      },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => tipHeightValue,
+      feeRate: async () => ({ ...feeRate, height: tipHeightValue }),
+    };
+
+    const senderWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: originalSeed,
+      indexer,
+      checkpoint,
+      storeFor: (addr) => {
+        senderReceiveRoot = lotusAddressRoot('regtest', addr);
+        return memoryLotusWalletStore();
+      },
+    });
+    // Fund the sender wallet with one confirmed UTXO.
+    recordOutput(senderReceiveRoot, {
+      txid: '77'.repeat(32),
+      outIdx: 0,
+      value: 50_000_000n,
+      height: 10,
+      coinbase: false,
+    });
+
+    // 1. Create two gifts: one with default preset expiry (7d), one with custom expiry (100 blocks).
+    const storage = makeMemoryStorage();
+    const firstGift = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_REGTEST,
+      seed: originalSeed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 500_000n,
+      expiryBlocks: GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
+      note: 'Preset expiry gift',
+      useShortLink: false,
+      storage,
+    });
+    tipHeightValue += 2;
+    const secondGift = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_REGTEST,
+      seed: originalSeed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 250_000n,
+      expiryBlocks: 100,
+      note: 'Custom expiry gift',
+      useShortLink: false,
+      storage,
+    });
+    assert.equal(listPendingGifts(checkpoint.hash, storage).length, 2);
+
+    // 2. Wipe browser storage completely (simulating cleared site data / new device).
+    const freshStorage = makeMemoryStorage();
+    assert.deepEqual(listPendingGifts(checkpoint.hash, freshStorage), []);
+
+    // 3. Restore wallet from ONLY the recovery phrase.
+    const restoredSeed = decodeRecoveryCode(recoveryPhrase, checkpoint.hash);
+    assert.equal(toHex(restoredSeed), toHex(originalSeed));
+    let restoredReceiveAddress = '';
+    const restoredWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: restoredSeed,
+      indexer,
+      checkpoint,
+      storeFor: (addr) => {
+        restoredReceiveAddress = addr;
+        return memoryLotusWalletStore();
+      },
+    });
+
+    // 4. Discover every unclaimed gift from the recovery phrase alone (empty browser storage).
+    const recovery = await discoverPendingGifts({
+      wallet: restoredWallet,
+      chain: LOTUS_REGTEST,
+      seed: restoredSeed,
+      checkpoint: checkpoint.hash,
+      indexer,
+      storage: freshStorage,
+    });
+    assert.equal(recovery.unclaimed.length, 2);
+    assert.equal(recovery.maxRefundIndex, 1);
+
+    const byTxid = new Map(recovery.unclaimed.map((g) => [g.txid, g]));
+    const recoveredFirst = byTxid.get(firstGift.gift.txid);
+    const recoveredSecond = byTxid.get(secondGift.gift.txid);
+    assert.ok(recoveredFirst, 'first gift should be recovered from phrase alone');
+    assert.ok(recoveredSecond, 'second gift should be recovered from phrase alone');
+    assert.equal(recoveredFirst.refundHeight, firstGift.gift.refundHeight);
+    assert.equal(recoveredFirst.refundIndex, 0);
+    assert.equal(recoveredFirst.claimPubkeyHex, firstGift.gift.claimPubkeyHex);
+    assert.equal(recoveredFirst.refundPubkeyHex, firstGift.gift.refundPubkeyHex);
+    assert.equal(recoveredSecond.refundHeight, secondGift.gift.refundHeight);
+    assert.equal(recoveredSecond.refundIndex, 1);
+
+    // 5. Advance tip past refundHeight and reclaim both gifts using ONLY the restored seed.
+    tipHeightValue = Number(BigInt(firstGift.gift.refundHeight) + 5n);
+    const reclaim1 = await refundGift({
+      chain: LOTUS_REGTEST,
+      indexer,
+      seed: restoredSeed,
+      giftRecord: recoveredFirst,
+      destinationAddress: restoredReceiveAddress,
+      checkpoint: checkpoint.hash,
+      storage: freshStorage,
+    });
+    assert.ok(reclaim1.refundedAtoms > 0n);
+    assert.equal(reclaim1.refundedAtoms + reclaim1.feeAtoms, 500_000n);
+
+    const reclaim2 = await refundGift({
+      chain: LOTUS_REGTEST,
+      indexer,
+      seed: restoredSeed,
+      giftRecord: recoveredSecond,
+      destinationAddress: restoredReceiveAddress,
+      checkpoint: checkpoint.hash,
+      storage: freshStorage,
+    });
+    assert.ok(reclaim2.refundedAtoms > 0n);
+    assert.equal(reclaim2.refundedAtoms + reclaim2.feeAtoms, 250_000n);
+
+    const afterReclaim = listPendingGifts(checkpoint.hash, freshStorage);
+    assert.equal(afterReclaim.every((g) => g.status === 'refunded'), true);
+
+    restoredSeed.fill(0);
+  });
+});

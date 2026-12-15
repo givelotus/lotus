@@ -15,6 +15,7 @@ import {
 import {
   encodeLotusOutput,
   lotusBranchLeaf,
+  lotusBranchNode,
   signLotusTransaction,
 } from '@givelotus/nakamoto/lotus';
 import { dustMargin, keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
@@ -41,6 +42,11 @@ export const GIFT_CLAIM_ORIGIN = 'https://xpi.cash';
 export const GIFT_CLAIM_PATH = '/c';
 export const GIFT_CLAIM_VERSION = '1';
 export const GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS = 7 * 24 * 30; // ~7 days at 2-minute blocks
+export const GIFT_CLAIM_EXPIRY_PRESETS = Object.freeze([
+  24 * 30,
+  GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
+  30 * 24 * 30,
+]);
 export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
@@ -541,6 +547,34 @@ export function deriveGiftRefundKey(seed, index = 0) {
 }
 
 /**
+ * Derives a deterministic gift claim keypair from the wallet seed at hardened
+ * `m/44'/10605'/0'/3'/<index>'`. Hardened derivation ensures sharing the claim
+ * secret (`#k`) with a recipient reveals nothing about the wallet seed, refund
+ * keys, payment keys, or any other gift.
+ */
+export function deriveGiftClaimKey(seed, index = 0) {
+  if (!(seed instanceof Uint8Array) || seed.length < 16) {
+    throw new Error('Valid wallet seed is required to derive gift claim key.');
+  }
+  if (!Number.isInteger(index) || index < 0) {
+    throw new RangeError('Claim key index must be a non-negative integer.');
+  }
+  const root = hdPrivateFromSeed(seed);
+  if (!root.ok) throw new Error('Invalid wallet seed.');
+  const path = `m/44'/10605'/0'/3'/${index}'`;
+  const node = deriveHdPath(root.value, path);
+  if (!node.ok) throw new Error('Could not derive gift claim key.');
+  const secret = new Uint8Array(node.value.privateKey.bytes);
+  const pubkey = schnorr.getPublicKey(secret);
+  return {
+    index,
+    secret,
+    pubkey,
+    pubkeyHex: toHex(pubkey),
+  };
+}
+
+/**
  * The fee policy of a gift sweep: the node's published rate (atoms per 1,000 cost units)
  * applied to the transaction's cost. There is no fallback rate.
  */
@@ -939,15 +973,16 @@ export async function createAndFundGift({
   assertGiftClaimSupported(chain);
   const amount = BigInt(giftAtoms);
   const network = chainNetworkName(chain);
-  const claimSecret = randomBytesFn(32);
+  let claimKey;
   let refundKey;
 
   try {
-    const claimPubkey = schnorr.getPublicKey(claimSecret);
-    const claimPubkeyHex = toHex(claimPubkey);
-
     const refundIndex = nextGiftRefundIndex(checkpoint, storage);
+    claimKey = deriveGiftClaimKey(seed, refundIndex);
     refundKey = deriveGiftRefundKey(seed, refundIndex);
+    const claimSecret = claimKey.secret;
+    const claimPubkey = claimKey.pubkey;
+    const claimPubkeyHex = claimKey.pubkeyHex;
 
     // Price the funding payment and both possible sweeps at the current rate.
     const feeRate = await wallet.currentFeeRate();
@@ -1167,9 +1202,258 @@ export async function createAndFundGift({
       claimRequiredFeeAtoms,
     };
   } finally {
-    claimSecret.fill(0);
+    claimKey?.secret.fill(0);
     refundKey?.secret.fill(0);
   }
+}
+
+function bytesEqual32(a, b) {
+  if (a.length !== 32 || b.length !== 32) return false;
+  for (let i = 0; i < 32; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function writeRefundHeightIntoScript(script, height) {
+  let h = BigInt(height);
+  for (let i = 0; i < 16; i += 1) {
+    script[2 + i] = Number(h & 0xffn);
+    h >>= 8n;
+  }
+}
+
+/**
+ * Matches a candidate single-branch GiftClaim output root against a derived
+ * `(claimKeyHex, refundKeyHex)` pair by testing preset expiry heights first,
+ * then scanning `[minHeight, fundHeight + maxExpiryScan]`.
+ */
+function findMatchingGiftRefundHeight({
+  chain,
+  claimKeyHex,
+  refundKeyHex,
+  targetRootHex,
+  fundHeight,
+  expiryPresets = GIFT_CLAIM_EXPIRY_PRESETS,
+  maxExpiryScan = 25_000,
+}) {
+  const baseArtifact = buildGiftClaimArtifact({
+    claimKeyHex,
+    refundKeyHex,
+    refundHeight: 1n,
+  });
+  const claimLeaf = fromHex(baseArtifact.methods[0].leaf, 32);
+  const refundScript = new Uint8Array(fromHex(baseArtifact.methods[1].scriptHex));
+  const targetRoot = fromHex(targetRootHex, 32);
+
+  const testHeight = (candidate) => {
+    if (candidate <= 0n) return false;
+    writeRefundHeightIntoScript(refundScript, candidate);
+    const refundLeaf = lotusBranchLeaf(chain, refundScript);
+    const root = lotusBranchNode(chain, claimLeaf, refundLeaf);
+    if (!bytesEqual32(root, targetRoot)) return false;
+    // Full template verification before accepting the match.
+    const verified = buildGiftClaimArtifact({
+      claimKeyHex,
+      refundKeyHex,
+      refundHeight: candidate,
+    });
+    return verified.policy.root === targetRootHex;
+  };
+
+  const baseH = BigInt(Math.max(0, Number(fundHeight ?? 0)));
+  const tested = new Set();
+
+  // Fast pass: standard expiry presets around the funding block height.
+  const deltas = [0n, 1n, -1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n, -2n];
+  for (const preset of expiryPresets) {
+    const p = BigInt(preset);
+    for (const d of deltas) {
+      const candidate = baseH - d + p;
+      if (candidate <= 0n) continue;
+      const key = candidate.toString();
+      if (tested.has(key)) continue;
+      tested.add(key);
+      if (testHeight(candidate)) return candidate;
+    }
+  }
+
+  // Fallback pass: custom expiry heights within [max(1, baseH - 2), baseH + maxExpiryScan].
+  const start = baseH > 2n ? baseH - 2n : 1n;
+  const end = baseH + BigInt(maxExpiryScan);
+  for (let h = start; h <= end; h += 1n) {
+    const key = h.toString();
+    if (tested.has(key)) continue;
+    if (testHeight(h)) return h;
+  }
+
+  return null;
+}
+
+/**
+ * Recovers every gift funded by this wallet from the recovery seed alone,
+ * without relying on browser localStorage. Scans wallet spending transactions
+ * and matches contract outputs against deterministically derived gift keys.
+ */
+export async function discoverPendingGifts({
+  wallet,
+  chain,
+  seed,
+  checkpoint = '',
+  indexer = wallet?.indexer,
+  storage,
+  maxGap = 20,
+  expiryPresets = GIFT_CLAIM_EXPIRY_PRESETS,
+  maxExpiryScan = 25_000,
+}) {
+  assertGiftClaimSupported(chain);
+  if (!(seed instanceof Uint8Array) || seed.length < 16) {
+    throw new Error('Valid wallet seed is required to discover pending gifts.');
+  }
+  if (!indexer || typeof indexer.listTransactionOutputs !== 'function') {
+    const existing = checkpoint ? listPendingGifts(checkpoint, storage) : [];
+    return {
+      discovered: existing,
+      unclaimed: existing.filter((g) => g.status === 'pending'),
+      maxRefundIndex: existing.reduce((m, g) => Math.max(m, g.refundIndex ?? -1), -1),
+    };
+  }
+
+  await wallet.sync();
+  const network = chainNetworkName(chain);
+  const tipHeight = Number(await indexer.tipHeight());
+
+  const walletRoots = new Set();
+  const candidateTxHeights = new Map();
+  const listOutputs = (root) => (
+    typeof indexer.listObservedOutputs === 'function'
+      ? indexer.listObservedOutputs(root)
+      : indexer.listOutputs(root)
+  );
+
+  for (const [chainIdx, count] of [
+    [0, (wallet.state?.receiveIndex ?? 0) + 1],
+    [1, (wallet.state?.changeIndex ?? 0) + 1],
+  ]) {
+    for (let i = 0; i < count; i += 1) {
+      const root = wallet.rootAt(chainIdx, i);
+      walletRoots.add(root);
+      const outputs = await listOutputs(root);
+      for (const out of outputs) {
+        if (chainIdx === 1 && out?.txid && !candidateTxHeights.has(out.txid)) {
+          candidateTxHeights.set(out.txid, out.height ?? tipHeight);
+        }
+        if (out?.spentBy?.txid) {
+          candidateTxHeights.set(out.spentBy.txid, out.spentBy.height ?? tipHeight);
+        }
+        if (out?.unconfirmedSpend?.txid && !candidateTxHeights.has(out.unconfirmedSpend.txid)) {
+          candidateTxHeights.set(out.unconfirmedSpend.txid, tipHeight);
+        }
+      }
+    }
+  }
+
+  // Collect candidate contract outputs (single-branch native XPI outputs not owned by standard receive/change).
+  const candidateOutputs = [];
+  for (const [txid, txHeight] of candidateTxHeights.entries()) {
+    let txOutputs;
+    try {
+      txOutputs = await indexer.listTransactionOutputs(txid);
+    } catch {
+      continue;
+    }
+    for (const out of txOutputs ?? []) {
+      if (!out || !Array.isArray(out.branches) || out.branches.length !== 1) continue;
+      const rootHex = String(out.branches[0] || '').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(rootHex) || walletRoots.has(rootHex)) continue;
+      candidateOutputs.push({
+        txid: txid.toLowerCase(),
+        vout: out.outIdx ?? 0,
+        valueAtoms: BigInt(out.value),
+        rootHex,
+        fundHeight: out.height ?? txHeight ?? tipHeight,
+      });
+    }
+  }
+
+  const remainingCandidates = [...candidateOutputs];
+  const discovered = [];
+  let maxRefundIndex = -1;
+  let consecutiveMisses = 0;
+
+  for (let index = 0; remainingCandidates.length > 0 && consecutiveMisses < maxGap; index += 1) {
+    const claimKey = deriveGiftClaimKey(seed, index);
+    const refundKey = deriveGiftRefundKey(seed, index);
+    const claimPubkeyHex = claimKey.pubkeyHex;
+    const refundPubkeyHex = refundKey.pubkeyHex;
+    claimKey.secret.fill(0);
+    refundKey.secret.fill(0);
+
+    let matchedAtThisIndex = false;
+    for (let cIdx = 0; cIdx < remainingCandidates.length; cIdx += 1) {
+      const candidate = remainingCandidates[cIdx];
+      const refundHeight = findMatchingGiftRefundHeight({
+        chain,
+        claimKeyHex: claimPubkeyHex,
+        refundKeyHex: refundPubkeyHex,
+        targetRootHex: candidate.rootHex,
+        fundHeight: candidate.fundHeight,
+        expiryPresets,
+        maxExpiryScan,
+      });
+      if (refundHeight === null) continue;
+
+      remainingCandidates.splice(cIdx, 1);
+      matchedAtThisIndex = true;
+      maxRefundIndex = Math.max(maxRefundIndex, index);
+
+      const artifact = buildGiftClaimArtifact({
+        claimKeyHex: claimPubkeyHex,
+        refundKeyHex: refundPubkeyHex,
+        refundHeight,
+      });
+      const utxo = await checkGiftUtxoStatus({
+        indexer,
+        artifact,
+        txid: candidate.txid,
+        vout: candidate.vout,
+      });
+      const status = utxo.status === 'unspent' ? 'pending' : 'claimed';
+      const giftRecord = {
+        id: `${candidate.txid}:${candidate.vout}`,
+        txid: candidate.txid,
+        vout: candidate.vout,
+        network,
+        giftAtoms: candidate.valueAtoms.toString(),
+        claimPubkeyHex,
+        refundPubkeyHex,
+        refundHeight: refundHeight.toString(),
+        refundIndex: index,
+        note: '',
+        recipientLabel: '',
+        createdAt: Date.now(),
+        status,
+      };
+      if (checkpoint) {
+        savePendingGift(checkpoint, giftRecord, storage);
+      }
+      discovered.push(giftRecord);
+      break;
+    }
+
+    if (matchedAtThisIndex) {
+      consecutiveMisses = 0;
+    } else {
+      consecutiveMisses += 1;
+    }
+  }
+
+  const all = checkpoint ? listPendingGifts(checkpoint, storage) : discovered;
+  return {
+    discovered: all,
+    unclaimed: all.filter((g) => g.status === 'pending'),
+    maxRefundIndex,
+  };
 }
 
 /**
@@ -1393,7 +1677,7 @@ export async function refundGift({
       signatures[req.key] = schnorr.sign(fromHex(req.digest, 32), refundKey.secret);
     }
     const finalized = finalizeTransactionCall(plan, signatures);
-    await indexer.broadcast(toHex(finalized.wire));
+    await indexer.broadcast(toHex(finalized.wire), finalized.txid);
 
     if (checkpoint) {
       updatePendingGiftStatus(checkpoint, giftRecord.id, 'refunded', storage);
