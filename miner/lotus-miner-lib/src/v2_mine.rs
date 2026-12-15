@@ -206,11 +206,7 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
     let mut header: [u8; crate::v2_header::HEADER_LEN] =
         std::array::from_fn(|i| (i as u8).wrapping_mul(31));
     header[32..36].copy_from_slice(&0x1d00_ffffu32.to_le_bytes());
-    let job = SearchJob {
-        header,
-        chain_id: [0; 32],
-        target: [0; 32],
-    };
+    let job = SearchJob::new(header, &[0; 32], [0; 32]);
     let batch = searcher.preferred_batch();
     if !searcher.search(&job, 0, batch)?.is_empty() {
         bail!("benchmark found a hit for the zero target");

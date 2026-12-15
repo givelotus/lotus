@@ -1,6 +1,7 @@
-use std::{convert::TryFrom, sync::Arc, time::Duration};
+use std::{convert::TryFrom, path::Path, sync::Arc, time::Duration};
 
 use lotus_miner_lib::{
+    genesis::{self, GenesisWork, GrindConfig, ResultsFile},
     settings::{Chain, Protocol},
     v2_gpu::V2GpuSearcher,
     v2_mine::{self, V2MinerConfig, V2Mode},
@@ -21,6 +22,99 @@ fn v2_searcher(
         )?),
         other => return Err(format!("unknown V2 device {other:?} (gpu or cpu)").into()),
     })
+}
+
+/// Offline genesis grind: no node, no previous block. See `genesis.rs`.
+fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>> {
+    let settings = &config.genesis;
+    let work = GenesisWork::from_hex(&settings.header, &settings.body_hash)?;
+    let start = if settings.start_nonce.is_empty() {
+        0
+    } else {
+        genesis::parse_nonce(&settings.start_nonce)?
+    };
+    let count = if settings.nonce_count.is_empty() {
+        // The rest of the nonce space (all but the last nonce from 0).
+        (u64::MAX - start).saturating_add(1)
+    } else {
+        genesis::parse_nonce(&settings.nonce_count)?
+    };
+    let stop_target = if settings.stop_target.is_empty() {
+        None
+    } else {
+        Some(genesis::parse_target_number(&settings.stop_target)?)
+    };
+    let grind_config = GrindConfig {
+        start,
+        count,
+        stop_target,
+        report_interval: Duration::from_secs(10),
+    };
+    grind_config.check()?;
+    let device = config.v2.device.as_str();
+    let results_path = if settings.results_file.is_empty() {
+        match device {
+            "gpu" => format!("genesis-gpu{}.txt", config.gpu_index),
+            _ => "genesis-cpu.txt".to_string(),
+        }
+    } else {
+        settings.results_file.clone()
+    };
+    let (mut results, best) = ResultsFile::open(Path::new(&results_path), &work, start)?;
+    eprintln!(
+        "genesis grind: nonces {start}..={} ({count}), results in {results_path}",
+        start + (count - 1)
+    );
+    if let Some(best) = best {
+        eprintln!("best so far from {results_path}: {}", best.line());
+    }
+    let cpu_threads = config.v2.cpu_threads.max(0) as usize;
+    let mut reference = CpuSearcher::new(cpu_threads);
+    let mut searcher = v2_searcher(&config)?;
+    if device == "gpu" {
+        eprintln!(
+            "device: {}",
+            lotus_miner_lib::v2_gpu::device_info(config.gpu_index as usize)?
+        );
+        // The kernel against the CPU on this header, before any long run:
+        // a small launch, then one full batch of the configured size.
+        let mut small = V2GpuSearcher::setup(config.gpu_index as usize, 256, 4)?;
+        let hits = genesis::check_agreement(&mut small, &mut reference, &work, start, 1024)?;
+        let batch = searcher.preferred_batch();
+        let full =
+            genesis::check_agreement(searcher.as_mut(), &mut reference, &work, start, batch)?;
+        eprintln!(
+            "GPU and CPU agree on this header: {hits} hits in 1024 nonces, {full} in {batch}"
+        );
+    }
+    eprintln!("searching with {}", searcher.name());
+    results.note(&format!(
+        "start {start} count {count} on {}",
+        searcher.name()
+    ))?;
+    let outcome = genesis::grind(
+        searcher.as_mut(),
+        &mut reference,
+        &work,
+        &grind_config,
+        best,
+        &mut results,
+    )?;
+    eprintln!(
+        "genesis grind stopped: {} nonces in {:.1} s = {:.2} MH/s; {}; best {}",
+        outcome.hashed,
+        outcome.seconds,
+        outcome.hashed as f64 / outcome.seconds.max(1e-9) / 1e6,
+        match (outcome.reached_stop_target, outcome.next) {
+            (true, _) => "stop target reached".to_string(),
+            (false, None) => "range done".to_string(),
+            (false, Some(next)) => format!("next nonce {next}"),
+        },
+        outcome
+            .best
+            .map_or_else(|| "none".to_string(), |best| best.line())
+    );
+    Ok(())
 }
 
 async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>> {
@@ -87,6 +181,13 @@ async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config: ConfigSettings = ConfigSettings::load(true)?;
+    if !config.genesis.header.is_empty() && config.v2.bench_seconds <= 0 {
+        return tokio::task::spawn_blocking(move || {
+            run_genesis(config).map_err(|err| err.to_string())
+        })
+        .await?
+        .map_err(Into::into);
+    }
     if config.protocol == Protocol::V2 {
         return run_v2(config).await;
     }

@@ -84,3 +84,29 @@ args:
                   long: bench
                   help: Benchmark the V2 hasher for this many seconds instead of mining
                   takes_value: true
+        - genesis_header:
+                  long: genesis-header
+                  help: "Grind a genesis block offline: its 134-byte header as hex, as the node prints it (no node is contacted)"
+                  takes_value: true
+                  requires: genesis_body_hash
+        - genesis_body_hash:
+                  long: genesis-body-hash
+                  help: The genesis body hash as hex, as the node prints it
+                  takes_value: true
+                  requires: genesis_header
+        - start_nonce:
+                  long: start-nonce
+                  help: "Genesis grind: first nonce to search, decimal or 0x hex (default 0)"
+                  takes_value: true
+        - nonce_count:
+                  long: nonce-count
+                  help: "Genesis grind: how many nonces to search (default: to the last nonce)"
+                  takes_value: true
+        - results_file:
+                  long: results-file
+                  help: "Genesis grind: file each new best `nonce id` is appended to (default genesis-<device>.txt)"
+                  takes_value: true
+        - stop_target:
+                  long: stop-target
+                  help: "Genesis grind: stop once the best id is at or below this target, a 64-digit big-endian number like the node's targets"
+                  takes_value: true

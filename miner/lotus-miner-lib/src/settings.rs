@@ -29,6 +29,21 @@ pub struct ConfigSettings {
     pub protocol: Protocol,
     #[serde(default)]
     pub v2: V2Settings,
+    #[serde(default)]
+    pub genesis: GenesisSettings,
+}
+
+/// Offline genesis grind; active when `header` is set. Nonces are kept as
+/// text because they use the full unsigned 64-bit range.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct GenesisSettings {
+    pub header: String,
+    pub body_hash: String,
+    pub start_nonce: String,
+    pub nonce_count: String,
+    pub results_file: String,
+    pub stop_target: String,
 }
 
 /// Lotus V2 options; ignored unless `protocol = "v2"`.
@@ -108,6 +123,7 @@ impl ConfigSettings {
         s.set_default("kernel_size", DEFAULT_KERNEL_SIZE)?;
         s.set_default("gpu_index", DEFAULT_GPU_INDEX)?;
         s.set_default("protocol", "v1")?;
+        s.set_default("mine_to_address", "")?;
 
         // Load config from file
         let default_config = home_dir;
@@ -182,23 +198,6 @@ impl ConfigSettings {
         if let Some(mine_to_address) = matches.value_of("mine_to_address") {
             s.set("mine_to_address", mine_to_address)?;
         }
-        let benchmarking = matches
-            .value_of("bench")
-            .is_some_and(|seconds| seconds != "0");
-        if expect_mine_to_address
-            && !benchmarking
-            && s.get_str("mine_to_address")
-                .map(|mine_to_address| mine_to_address.is_empty())
-                .unwrap_or(true)
-        {
-            return Err(ConfigError::Message(format!(
-                "Must set mine_to_address config option. You can find it in {}.toml",
-                std::fs::canonicalize(config_path)
-                    .map(|path| path.to_string_lossy().to_string())
-                    .unwrap_or_else(|_| config_path.to_string())
-            )));
-        }
-
         // Set the bitcoin network
         if let Some(kernel_size) = matches.value_of("kernel_size") {
             s.set("kernel_size", kernel_size.parse::<i64>().unwrap())?;
@@ -236,7 +235,38 @@ impl ConfigSettings {
             }
         }
 
-        s.try_into()
+        for (arg, key) in [
+            ("genesis_header", "genesis.header"),
+            ("genesis_body_hash", "genesis.body_hash"),
+            ("start_nonce", "genesis.start_nonce"),
+            ("nonce_count", "genesis.nonce_count"),
+            ("results_file", "genesis.results_file"),
+            ("stop_target", "genesis.stop_target"),
+        ] {
+            if let Some(value) = matches.value_of(arg) {
+                s.set(key, value)?;
+            }
+        }
+
+        let benchmarking = matches
+            .value_of("bench")
+            .is_some_and(|seconds| seconds != "0");
+        let config: Self = s.try_into()?;
+        // Benchmarks and the genesis grind contact no node and pay no one.
+        if expect_mine_to_address && !benchmarking && config.needs_mine_to_address() {
+            return Err(ConfigError::Message(format!(
+                "Must set mine_to_address config option. You can find it in {}.toml",
+                std::fs::canonicalize(config_path)
+                    .map(|path| path.to_string_lossy().to_string())
+                    .unwrap_or_else(|_| config_path.to_string())
+            )));
+        }
+        Ok(config)
+    }
+
+    /// Whether this run mines to an address that must be configured.
+    pub fn needs_mine_to_address(&self) -> bool {
+        self.mine_to_address.is_empty() && self.genesis.header.is_empty()
     }
 }
 

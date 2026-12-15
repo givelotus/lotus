@@ -53,3 +53,11 @@
   version 4, matching the node's current direct-mining RPC contract. The same
   RPC names on Lotus do not imply compatible jobs. Keep benchmark kernel batch
   rates distinct from application rates including polling and scheduling.
+
+- The offline genesis grind (`--genesis-header`/`--genesis-body-hash`, module
+  `genesis.rs`, guide `docs/lotus/guides/genesis-grind.md`) keeps the lowest id
+  over a nonce range. Ids are compared as little-endian numbers; the node
+  prints a hash as its bytes in order, so the lowest id is not the lowest
+  string. Its tests reproduce the node's mainnet vectors and grind the testnet
+  genesis nonce back out of the testnet header. On 2026-12-14 it ran at about
+  1.1 GH/s on a loaded Apple M5 Max; the kernel has never run on NVIDIA or AMD.

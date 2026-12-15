@@ -1,4 +1,5 @@
 mod block;
+pub mod genesis;
 mod miner;
 mod scrypt;
 pub mod settings;
@@ -495,6 +496,7 @@ mod dogecoin_rpc_tests {
             gpu_index: 0,
             protocol: settings::Protocol::V1,
             v2: settings::V2Settings::default(),
+            genesis: settings::GenesisSettings::default(),
         };
         let server = Arc::new(Server::from_config(config, Duration::from_secs(10)));
         let info = rpc(&server, "getblockchaininfo").await;

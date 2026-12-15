@@ -102,6 +102,9 @@ Each setting has a matching flag: `--protocol v2`, `--v2-mode`, `--worker-id`,
 stops the miner after N accepted blocks. `--bench S` measures the hasher for S seconds
 and doesn't connect to a node.
 
+To grind a genesis block offline (no node, no previous block), see
+[genesis-grind.md](genesis-grind.md).
+
 ```sh
 ./target/release/lotus-miner-cli -c regtest.toml                 # pool, GPU
 ./target/release/lotus-miner-cli -c regtest.toml --v2-mode solo --max-blocks 5
