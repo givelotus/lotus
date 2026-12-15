@@ -1506,8 +1506,8 @@ impl MinerApp {
                 );
             }
 
-            // Average dashed reference line
-            if chart_stats.samples.len() > 1 && chart_stats.avg_mh_s > 0.0 {
+            // Average dashed reference line (label pill drawn on top of curve below)
+            let avg_y_opt = if chart_stats.samples.len() > 1 && chart_stats.avg_mh_s > 0.0 {
                 let avg_norm = (chart_stats.avg_mh_s / y_max).clamp(0.0, 1.0) as f32;
                 let avg_y = plot_rect.bottom() - avg_norm * plot_rect.height();
                 theme::draw_dashed_hline(
@@ -1519,33 +1519,10 @@ impl MinerApp {
                     4.0,
                     Stroke::new(1.0_f32, p.chart_avg_line),
                 );
-                let avg_label = format!(
-                    "avg {}",
-                    theme::format_hashrate_inline(chart_stats.avg_mh_s)
-                );
-                let avg_galley =
-                    painter.layout_no_wrap(avg_label, label_font.clone(), p.chart_avg_line);
-                let pad = vec2(5.0, 1.5);
-                let box_size = avg_galley.size() + pad * 2.0;
-                let pill_rect = egui::Rect::from_min_size(
-                    pos2(
-                        plot_rect.right() - box_size.x - 2.0,
-                        (avg_y - box_size.y - 2.0).max(plot_rect.top()),
-                    ),
-                    box_size,
-                );
-                painter.rect_filled(
-                    pill_rect,
-                    CornerRadius::same(4),
-                    Color32::from_rgba_unmultiplied(
-                        p.console_bg.r(),
-                        p.console_bg.g(),
-                        p.console_bg.b(),
-                        215,
-                    ),
-                );
-                painter.galley(pill_rect.min + pad, avg_galley, p.chart_avg_line);
-            }
+                Some(avg_y)
+            } else {
+                None
+            };
 
             let window = self.hashrate_zoom.duration();
             let x_span_ms = match window {
@@ -1626,6 +1603,34 @@ impl MinerApp {
                 }
                 painter.circle_filled(last_pt, 3.5, p.chart_line);
                 painter.circle_stroke(last_pt, 3.5, Stroke::new(1.2_f32, p.console_bg));
+            }
+
+            if let Some(avg_y) = avg_y_opt {
+                let avg_label = format!(
+                    "avg {}",
+                    theme::format_hashrate_inline(chart_stats.avg_mh_s)
+                );
+                let avg_galley = painter.layout_no_wrap(avg_label, label_font, p.chart_avg_line);
+                let pad = vec2(5.0, 1.5);
+                let box_size = avg_galley.size() + pad * 2.0;
+                let pill_rect = egui::Rect::from_min_size(
+                    pos2(
+                        plot_rect.right() - box_size.x - 2.0,
+                        (avg_y - box_size.y - 2.0).max(plot_rect.top()),
+                    ),
+                    box_size,
+                );
+                painter.rect_filled(
+                    pill_rect,
+                    CornerRadius::same(4),
+                    Color32::from_rgba_unmultiplied(
+                        p.console_bg.r(),
+                        p.console_bg.g(),
+                        p.console_bg.b(),
+                        220,
+                    ),
+                );
+                painter.galley(pill_rect.min + pad, avg_galley, p.chart_avg_line);
             }
 
             // Interactive hover crosshair & tooltip
@@ -1814,13 +1819,14 @@ impl MinerApp {
                         .filter(|e| self.log_filter.matches(e.severity))
                         .collect();
 
-                    let row_height = 18.0_f32;
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    let row_height = ui.text_style_height(&egui::TextStyle::Monospace).max(15.0);
                     ScrollArea::vertical()
                         .id_salt("activity_log_scroll")
                         .auto_shrink([false, false])
                         .stick_to_bottom(true)
                         .show_rows(ui, row_height, filtered.len(), |ui, row_range| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
+                            let row_width = ui.available_width();
                             for entry in &filtered[row_range] {
                                 let (badge_text, badge_fg, badge_bg, msg_color) =
                                     match entry.severity {
@@ -1863,10 +1869,16 @@ impl MinerApp {
                                         ..Default::default()
                                     },
                                 );
-                                let resp = ui.add(egui::Label::new(job).truncate());
-                                if resp.hovered() {
-                                    resp.on_hover_text(&entry.msg);
-                                }
+                                ui.allocate_ui_with_layout(
+                                    vec2(row_width, row_height),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        let resp = ui.add(egui::Label::new(job).truncate());
+                                        if resp.hovered() {
+                                            resp.on_hover_text(&entry.msg);
+                                        }
+                                    },
+                                );
                             }
                         });
                 });
