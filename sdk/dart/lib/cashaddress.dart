@@ -23,11 +23,12 @@ class RawCashAddress {
     }
   }
 
-  RawCashAddress(
-      {this.addressType,
-      this.networkType,
-      this.addressBytes,
-      this.prefix = defaultPrefix});
+  RawCashAddress({
+    this.addressType,
+    this.networkType,
+    this.addressBytes,
+    this.prefix = defaultPrefix,
+  });
 }
 
 const globalDefaultPrefix = 'bitcoincash';
@@ -83,13 +84,16 @@ int calculateChecksum(String prefix, List<int> packedaddr) {
 
 /// FromCashAddr takes a CashAddr URI string, and returns and unpacked
 /// RawAddress, and possible an error.
-RawCashAddress Decode(String address,
-    [String defaultPrefix = globalDefaultPrefix]) {
+RawCashAddress Decode(
+  String address, [
+  String defaultPrefix = globalDefaultPrefix,
+]) {
   final splitAddress = SplitAddress(address, defaultPrefix);
   if (splitAddress.address!.toUpperCase() != splitAddress.address &&
       splitAddress.address!.toLowerCase() != splitAddress.address) {
     throw AddressFormatException(
-        'cashaddress contains mixed upper and lowercase characters');
+      'cashaddress contains mixed upper and lowercase characters',
+    );
   }
 
   final decoded = fromBase32(splitAddress.address!);
@@ -100,8 +104,10 @@ RawCashAddress Decode(String address,
   }
 
   // Unpack the address without the checksum bits
-  return unpackAddress(decoded.sublist(0, decoded.length - 8),
-      splitAddress.prefix.toLowerCase());
+  return unpackAddress(
+    decoded.sublist(0, decoded.length - 8),
+    splitAddress.prefix.toLowerCase(),
+  );
 }
 
 // SplitAddress takes a cashaddr string and returns the network prefix, and
@@ -167,7 +173,8 @@ AddressType getAddressTypeFromByte(int addressType) {
       return AddressType.SCRIPT_HASH;
     default:
       throw AddressFormatException(
-          'unknown address type specified in cashaddr verison byte');
+        'unknown address type specified in cashaddr verison byte',
+      );
   }
 }
 
@@ -192,13 +199,15 @@ RawCashAddress unpackAddress(List<int> packedaddr, String prefix) {
   final actualSize = output.length - 1;
   if (decoded_size != actualSize) {
     throw AddressFormatException(
-        'invalid size information ($decoded_size != $actualSize)');
+      'invalid size information ($decoded_size != $actualSize)',
+    );
   }
 
   return RawCashAddress(
-      addressBytes: output.sublist(1),
-      networkType: getNetworkTypeFromPrefix(prefix),
-      addressType: getAddressTypeFromByte(addrtype));
+    addressBytes: output.sublist(1),
+    networkType: getNetworkTypeFromPrefix(prefix),
+    addressType: getAddressTypeFromByte(addrtype),
+  );
 }
 
 // ToCashAddr expects a RawAddress and a prefix, and returns the CashAddr URI,

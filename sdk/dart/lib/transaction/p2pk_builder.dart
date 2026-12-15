@@ -17,8 +17,10 @@ mixin P2PKLockMixin on _P2PKLockBuilder implements LockingScriptBuilder {
     }
 
     var pubKeySize = HEX.decode(signerPubkey.toString()).length;
-    var scriptString =
-        sprintf('%s 0x%s OP_CHECKSIG', [pubKeySize, signerPubkey.toString()]);
+    var scriptString = sprintf('%s 0x%s OP_CHECKSIG', [
+      pubKeySize,
+      signerPubkey.toString(),
+    ]);
 
     return BCHScript.fromString(scriptString);
   }
@@ -38,7 +40,8 @@ abstract class _P2PKLockBuilder implements LockingScriptBuilder {
 
       if (chunkList.length != 2) {
         throw ScriptException(
-            'Wrong number of data elements for P2PK ScriptPubkey');
+          'Wrong number of data elements for P2PK ScriptPubkey',
+        );
       }
 
       signerPubkey = BCHPublicKey.fromDER(chunkList[0].buf);
@@ -60,8 +63,10 @@ mixin P2PKUnlockMixin on _P2PKUnlockBuilder implements UnlockingScriptBuilder {
     }
 
     var signatureSize = HEX.decode(signatures[0].toTxFormat()).length;
-    var scriptString =
-        sprintf('%s 0x%s', [signatureSize, signatures[0].toTxFormat()]);
+    var scriptString = sprintf('%s 0x%s', [
+      signatureSize,
+      signatures[0].toTxFormat(),
+    ]);
 
     return BCHScript.fromString(scriptString);
   }

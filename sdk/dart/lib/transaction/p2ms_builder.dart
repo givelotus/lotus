@@ -20,7 +20,8 @@ mixin P2MSLockMixin on _P2MSLockBuilder implements LockingScriptBuilder {
 
     if (publicKeys.length > 15) {
       throw ScriptException(
-          'Too many public keys. P2MS limit is 15 public keys');
+        'Too many public keys. P2MS limit is 15 public keys',
+      );
     }
 
     if (requiredSigs > publicKeys.length) {
@@ -28,18 +29,22 @@ mixin P2MSLockMixin on _P2MSLockBuilder implements LockingScriptBuilder {
     }
 
     if (sorting) {
-      publicKeys.sort((a, b) =>
-          a.toString().compareTo(b.toString())); // sort the keys by default
+      publicKeys.sort(
+        (a, b) => a.toString().compareTo(b.toString()),
+      ); // sort the keys by default
     }
     var pubKeyString = publicKeys.fold(
-        '',
-        (dynamic prev, elem) =>
-            prev +
-            sprintf(
-                ' %s 0x%s', [HEX.decode(elem.toHex()).length, elem.toHex()]));
+      '',
+      (dynamic prev, elem) =>
+          prev +
+          sprintf(' %s 0x%s', [HEX.decode(elem.toHex()).length, elem.toHex()]),
+    );
 
-    var scriptString = sprintf('OP_%s %s OP_%s OP_CHECKMULTISIG',
-        [requiredSigs, pubKeyString, publicKeys.length]);
+    var scriptString = sprintf('OP_%s %s OP_%s OP_CHECKMULTISIG', [
+      requiredSigs,
+      pubKeyString,
+      publicKeys.length,
+    ]);
 
     // OP_3 <pubKey1> <pubKey2> <pubKey3> <pubKey4> <pubKey5> OP_5 OP_CHECKMULTISIG
     return BCHScript.fromString(scriptString);
@@ -61,7 +66,8 @@ abstract class _P2MSLockBuilder implements LockingScriptBuilder {
       if (chunkList[chunkList.length - 1].opcodenum !=
           OpCodes.OP_CHECKMULTISIG) {
         throw ScriptException(
-            'Malformed multisig script. OP_CHECKMULTISIG is missing.');
+          'Malformed multisig script. OP_CHECKMULTISIG is missing.',
+        );
       }
 
       var keyCount = chunkList[0].opcodenum! - 80;
@@ -79,9 +85,11 @@ abstract class _P2MSLockBuilder implements LockingScriptBuilder {
 }
 
 class P2MSLockBuilder extends _P2MSLockBuilder with P2MSLockMixin {
-  P2MSLockBuilder(List<BCHPublicKey> publicKeys, int requiredSigs,
-      {sorting = true})
-      : super(publicKeys, requiredSigs, sorting);
+  P2MSLockBuilder(
+    List<BCHPublicKey> publicKeys,
+    int requiredSigs, {
+    sorting = true,
+  }) : super(publicKeys, requiredSigs, sorting);
 }
 
 /// ** P2MS (multisig) unlocking Script (scriptSig / Input script) ***
@@ -89,11 +97,14 @@ mixin P2MSUnlockMixin on _P2MSUnlockBuilder implements UnlockingScriptBuilder {
   @override
   BCHScript getScriptSig() {
     var multiSigs = signatures.fold(
-        '',
-        (dynamic prev, elem) =>
-            prev +
-            sprintf(' %s 0x%s',
-                [HEX.decode(elem.toTxFormat()).length, elem.toTxFormat()]));
+      '',
+      (dynamic prev, elem) =>
+          prev +
+          sprintf(' %s 0x%s', [
+            HEX.decode(elem.toTxFormat()).length,
+            elem.toTxFormat(),
+          ]),
+    );
 
     return BCHScript.fromString('OP_0 $multiSigs');
   }

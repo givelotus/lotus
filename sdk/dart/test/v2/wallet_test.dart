@@ -11,11 +11,14 @@ String _h(List<int> b) => HEX.encode(b);
 final _zeroAux = Uint8List(32);
 
 void main() {
-  final regtestChainId =
-      const LotusWalletProfile(V2Network.regtest).chainId;
-  final fixture = jsonDecode(
-    File('../fixtures/vase-v2-regtest/v2_transactions.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
+  final regtestChainId = const LotusWalletProfile(V2Network.regtest).chainId;
+  final fixture =
+      jsonDecode(
+            File(
+              '../fixtures/vase-v2-regtest/v2_transactions.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
   final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
   late final sharedFees =
       jsonDecode(

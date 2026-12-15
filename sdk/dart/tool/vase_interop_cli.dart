@@ -265,9 +265,12 @@ class _EdPoint {
 // CPace (CPACE-RISTR255-SHA512, draft-irtf-cfrg-cpace-21) + Sync Pairing
 // ---------------------------------------------------------------------------
 
-final Uint8List _cpaceDsi = Uint8List.fromList(utf8.encode('CPaceRistretto255'));
-final Uint8List _cpaceDsiIsk =
-    Uint8List.fromList(utf8.encode('CPaceRistretto255_ISK'));
+final Uint8List _cpaceDsi = Uint8List.fromList(
+  utf8.encode('CPaceRistretto255'),
+);
+final Uint8List _cpaceDsiIsk = Uint8List.fromList(
+  utf8.encode('CPaceRistretto255_ISK'),
+);
 final Uint8List _cpaceMacDsi = Uint8List.fromList(utf8.encode('CPaceMac'));
 const int _sha512BlockBytes = 128;
 
@@ -340,7 +343,10 @@ Uint8List _lvCat(List<Uint8List> parts) =>
 Uint8List _generatorString(Uint8List prs, Uint8List ci, Uint8List sid) {
   final zpad = max(
     0,
-    _sha512BlockBytes - _prependLen(prs).length - _prependLen(_cpaceDsi).length - 1,
+    _sha512BlockBytes -
+        _prependLen(prs).length -
+        _prependLen(_cpaceDsi).length -
+        1,
   );
   return _lvCat([_cpaceDsi, prs, Uint8List(zpad), ci, sid]);
 }
@@ -350,7 +356,9 @@ _EdPoint _calculateGenerator(Uint8List prs, Uint8List ci, Uint8List sid) =>
 
 Uint8List _randomBytes(int length) {
   final rng = Random.secure();
-  return Uint8List.fromList(List<int>.generate(length, (_) => rng.nextInt(256)));
+  return Uint8List.fromList(
+    List<int>.generate(length, (_) => rng.nextInt(256)),
+  );
 }
 
 Uint8List _sampleScalar() {
@@ -408,15 +416,15 @@ bool _bytesEqual(Uint8List a, Uint8List b) {
 
 class _DomainCtx {
   _DomainCtx(this.domain)
-      : ci = _lvCat([
-          Uint8List.fromList(utf8.encode(domain)),
-          Uint8List.fromList(utf8.encode('A_sender')),
-          Uint8List.fromList(utf8.encode('B_receiver')),
-        ]),
-        adSender = Uint8List.fromList(utf8.encode('$domain:sender')),
-        adReceiver = Uint8List.fromList(utf8.encode('$domain:receiver')),
-        saltPrefix = Uint8List.fromList(utf8.encode('$domain|')),
-        bundleInfo = Uint8List.fromList(utf8.encode('$domain|bundle'));
+    : ci = _lvCat([
+        Uint8List.fromList(utf8.encode(domain)),
+        Uint8List.fromList(utf8.encode('A_sender')),
+        Uint8List.fromList(utf8.encode('B_receiver')),
+      ]),
+      adSender = Uint8List.fromList(utf8.encode('$domain:sender')),
+      adReceiver = Uint8List.fromList(utf8.encode('$domain:receiver')),
+      saltPrefix = Uint8List.fromList(utf8.encode('$domain|')),
+      bundleInfo = Uint8List.fromList(utf8.encode('$domain|bundle'));
 
   final String domain;
   final Uint8List ci;
@@ -521,9 +529,11 @@ WalletStateBundle _bundleFromJson(Map<String, dynamic> j) {
   }
   final recipeHex = (j['encryptedRecipeVaultHex'] as String?) ?? '';
   return WalletStateBundle(
-    schemaVersion: (j['schemaVersion'] as num?)?.toInt() ??
+    schemaVersion:
+        (j['schemaVersion'] as num?)?.toInt() ??
         walletStateBundleCurrentVersion,
-    minReaderVersion: (j['minReaderVersion'] as num?)?.toInt() ??
+    minReaderVersion:
+        (j['minReaderVersion'] as num?)?.toInt() ??
         walletStateBundleCurrentVersion,
     seed: seed,
     contacts: contacts,
@@ -540,71 +550,71 @@ WalletStateBundle _bundleFromJson(Map<String, dynamic> j) {
 }
 
 Map<String, dynamic> _bundleToJson(WalletStateBundle b) => <String, dynamic>{
-      'schemaVersion': b.schemaVersion,
-      'minReaderVersion': b.minReaderVersion,
-      'seedHex': HEX.encode(b.seed),
-      'contacts': b.contacts
-          .map(
-            (c) => <String, dynamic>{
-              'id': c.id,
-              'name': c.name,
-              'paymentCode': c.paymentCode,
-              'addresses': c.addresses,
-              'notes': c.notes,
-              'updatedAtUnixMs': c.updatedAtUnixMs,
-            },
-          )
-          .toList(),
-      'txNotes': b.txNotes
-          .map(
-            (n) => <String, dynamic>{
-              'txid': n.txid,
-              'note': n.note,
-              'tags': n.tags,
-              'updatedAtUnixMs': n.updatedAtUnixMs,
-            },
-          )
-          .toList(),
-      'customerProfile': b.customerProfile == null
-          ? null
-          : <String, dynamic>{
-              'name': b.customerProfile!.name,
-              'email': b.customerProfile!.email,
-              'phone': b.customerProfile!.phone,
-              'shippingLine1': b.customerProfile!.shippingLine1,
-              'shippingLine2': b.customerProfile!.shippingLine2,
-              'shippingCity': b.customerProfile!.shippingCity,
-              'shippingRegion': b.customerProfile!.shippingRegion,
-              'shippingPostalCode': b.customerProfile!.shippingPostalCode,
-              'shippingCountry': b.customerProfile!.shippingCountry,
-            },
-      'pendingGifts': b.pendingGifts
-          .map(
-            (g) => <String, dynamic>{
-              'claimId': g.claimId,
-              'txid': g.txid,
-              'vout': g.vout,
-              'amountAtoms': g.amountAtoms.toString(),
-              'refundHeight': g.refundHeight,
-              'refundPrivkeyHex': HEX.encode(g.refundPrivkey),
-              'theme': g.theme,
-              'note': g.note,
-              'deleteToken': g.deleteToken,
-              'createdAtUnixMs': g.createdAtUnixMs,
-            },
-          )
-          .toList(),
-      'blockedSenders': b.blockedSenders,
-      'preferences': b.preferences == null
-          ? null
-          : <String, dynamic>{
-              'activeNetwork': b.preferences!.activeNetwork,
-              'displayUnit': b.preferences!.displayUnit,
-              'customServerUrl': b.preferences!.customServerUrl,
-            },
-      'encryptedRecipeVaultHex': HEX.encode(b.encryptedRecipeVault),
-      'exportedAtUnixMs': b.exportedAtUnixMs,
-    };
+  'schemaVersion': b.schemaVersion,
+  'minReaderVersion': b.minReaderVersion,
+  'seedHex': HEX.encode(b.seed),
+  'contacts': b.contacts
+      .map(
+        (c) => <String, dynamic>{
+          'id': c.id,
+          'name': c.name,
+          'paymentCode': c.paymentCode,
+          'addresses': c.addresses,
+          'notes': c.notes,
+          'updatedAtUnixMs': c.updatedAtUnixMs,
+        },
+      )
+      .toList(),
+  'txNotes': b.txNotes
+      .map(
+        (n) => <String, dynamic>{
+          'txid': n.txid,
+          'note': n.note,
+          'tags': n.tags,
+          'updatedAtUnixMs': n.updatedAtUnixMs,
+        },
+      )
+      .toList(),
+  'customerProfile': b.customerProfile == null
+      ? null
+      : <String, dynamic>{
+          'name': b.customerProfile!.name,
+          'email': b.customerProfile!.email,
+          'phone': b.customerProfile!.phone,
+          'shippingLine1': b.customerProfile!.shippingLine1,
+          'shippingLine2': b.customerProfile!.shippingLine2,
+          'shippingCity': b.customerProfile!.shippingCity,
+          'shippingRegion': b.customerProfile!.shippingRegion,
+          'shippingPostalCode': b.customerProfile!.shippingPostalCode,
+          'shippingCountry': b.customerProfile!.shippingCountry,
+        },
+  'pendingGifts': b.pendingGifts
+      .map(
+        (g) => <String, dynamic>{
+          'claimId': g.claimId,
+          'txid': g.txid,
+          'vout': g.vout,
+          'amountAtoms': g.amountAtoms.toString(),
+          'refundHeight': g.refundHeight,
+          'refundPrivkeyHex': HEX.encode(g.refundPrivkey),
+          'theme': g.theme,
+          'note': g.note,
+          'deleteToken': g.deleteToken,
+          'createdAtUnixMs': g.createdAtUnixMs,
+        },
+      )
+      .toList(),
+  'blockedSenders': b.blockedSenders,
+  'preferences': b.preferences == null
+      ? null
+      : <String, dynamic>{
+          'activeNetwork': b.preferences!.activeNetwork,
+          'displayUnit': b.preferences!.displayUnit,
+          'customServerUrl': b.preferences!.customServerUrl,
+        },
+  'encryptedRecipeVaultHex': HEX.encode(b.encryptedRecipeVault),
+  'exportedAtUnixMs': b.exportedAtUnixMs,
+};
 
 // ---------------------------------------------------------------------------
 // Live HTTP Pairing Bouncer Client (`/api/v1/pair/{sessionId}`)
@@ -630,11 +640,7 @@ class _BouncerClient {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: jsonEncode({
-          'role': role,
-          'kind': kind,
-          'envelope': envelope,
-        }),
+        body: jsonEncode({'role': role, 'kind': kind, 'envelope': envelope}),
       );
       if (res.statusCode != 429) {
         return res.statusCode;
@@ -738,10 +744,15 @@ Future<Map<String, dynamic>> _cmdPairSend(Map<String, dynamic> req) async {
             });
             continue;
           }
-          final pubB = Uint8List.fromList(HEX.decode(env['Yb'] as String? ?? ''));
-          final tagB = Uint8List.fromList(HEX.decode(env['Tb'] as String? ?? ''));
-          final sharedK =
-              pubB.length == 32 ? _scalarMultVfy(attemptYaScalar, pubB) : null;
+          final pubB = Uint8List.fromList(
+            HEX.decode(env['Yb'] as String? ?? ''),
+          );
+          final tagB = Uint8List.fromList(
+            HEX.decode(env['Tb'] as String? ?? ''),
+          );
+          final sharedK = pubB.length == 32
+              ? _scalarMultVfy(attemptYaScalar, pubB)
+              : null;
           final isk = sharedK != null
               ? _deriveIsk(
                   attemptSid,
@@ -752,7 +763,8 @@ Future<Map<String, dynamic>> _cmdPairSend(Map<String, dynamic> req) async {
                   ctx.adReceiver,
                 )
               : null;
-          final confirmed = isk != null &&
+          final confirmed =
+              isk != null &&
               tagB.length == 64 &&
               _bytesEqual(
                 tagB,
@@ -769,8 +781,12 @@ Future<Map<String, dynamic>> _cmdPairSend(Map<String, dynamic> req) async {
           final key = ctx.deriveBundleKey(attemptSid, isk);
           final aad = ctx.buildBundleAad(attemptSid, attemptYaPoint, pubB);
           final ct = _aesGcmEncrypt(key, nonce, aad, framedPayload);
-          final tagA =
-              _confirmationTag(attemptSid, isk, attemptYaPoint, ctx.adSender);
+          final tagA = _confirmationTag(
+            attemptSid,
+            isk,
+            attemptYaPoint,
+            ctx.adSender,
+          );
           await client.postMessage(sessionId, 'sender', 'confirm-reply', {
             'ok': true,
             'Ta': HEX.encode(tagA),
@@ -829,10 +845,7 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
 
     final helloReply = await waitFor('hello-reply');
     if (helloReply == null || helloReply['ok'] != true) {
-      return {
-        'ok': false,
-        'reason': helloReply?['reason'] ?? 'expired',
-      };
+      return {'ok': false, 'reason': helloReply?['reason'] ?? 'expired'};
     }
 
     final sid = Uint8List.fromList(HEX.decode(helloReply['sid'] as String));
@@ -848,18 +861,21 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
     if (sharedK == null) {
       return {'ok': false, 'reason': 'failed'};
     }
-    final isk = _deriveIsk(sid, sharedK, pubA, ctx.adSender, pubB, ctx.adReceiver);
+    final isk = _deriveIsk(
+      sid,
+      sharedK,
+      pubA,
+      ctx.adSender,
+      pubB,
+      ctx.adReceiver,
+    );
     final tagB = _confirmationTag(sid, isk, pubB, ctx.adReceiver);
 
     final postConfirm = await client.postMessage(
       sessionId,
       'receiver',
       'pair-confirm',
-      {
-        'sid': HEX.encode(sid),
-        'Yb': HEX.encode(pubB),
-        'Tb': HEX.encode(tagB),
-      },
+      {'sid': HEX.encode(sid), 'Yb': HEX.encode(pubB), 'Tb': HEX.encode(tagB)},
     );
     if (postConfirm >= 400) {
       return {'ok': false, 'reason': 'failed', 'status': postConfirm};
@@ -867,10 +883,7 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
 
     final confirmReply = await waitFor('confirm-reply');
     if (confirmReply == null || confirmReply['ok'] != true) {
-      return {
-        'ok': false,
-        'reason': confirmReply?['reason'] ?? 'expired',
-      };
+      return {'ok': false, 'reason': confirmReply?['reason'] ?? 'expired'};
     }
 
     final tagA = Uint8List.fromList(HEX.decode(confirmReply['Ta'] as String));
@@ -879,10 +892,12 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
       return {'ok': false, 'reason': 'pin-mismatch'};
     }
 
-    final nonce =
-        Uint8List.fromList(HEX.decode(confirmReply['nonce'] as String));
-    final ciphertext =
-        Uint8List.fromList(HEX.decode(confirmReply['ciphertext'] as String));
+    final nonce = Uint8List.fromList(
+      HEX.decode(confirmReply['nonce'] as String),
+    );
+    final ciphertext = Uint8List.fromList(
+      HEX.decode(confirmReply['ciphertext'] as String),
+    );
     final key = ctx.deriveBundleKey(sid, isk);
     final aad = ctx.buildBundleAad(sid, pubA, pubB);
     Uint8List plaintext;
@@ -907,8 +922,9 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
 
 Map<String, dynamic> _cmdEnvelopeUnlock(Map<String, dynamic> req) {
   final scope = WalletScope.fromJson(req['scope'] as Map<String, dynamic>);
-  final envelope =
-      WalletEnvelope.fromJson(req['envelope'] as Map<String, dynamic>);
+  final envelope = WalletEnvelope.fromJson(
+    req['envelope'] as Map<String, dynamic>,
+  );
   final secret = decodeOpaqueExportKey(req['exportKeyB64Url'] as String);
   final credential = WalletWrapCredential(
     kind: wrapKindOpaque,
@@ -926,8 +942,9 @@ Map<String, dynamic> _cmdEnvelopeUnlock(Map<String, dynamic> req) {
       }
       Map<String, dynamic>? updatedEnvelopeJson;
       if (req['updateBundle'] is Map<String, dynamic>) {
-        final nextBundle =
-            _bundleFromJson(req['updateBundle'] as Map<String, dynamic>);
+        final nextBundle = _bundleFromJson(
+          req['updateBundle'] as Map<String, dynamic>,
+        );
         final updated = updateWalletEnvelopeState(
           scope,
           envelope,

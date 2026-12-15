@@ -44,8 +44,10 @@ class TransactionOutput {
   /// This method is useful when iteratively reading the transaction
   /// outputs in a raw transaction, which is also how it is currently
   /// being used.
-  TransactionOutput.fromReader(ByteDataReader reader,
-      {LockingScriptBuilder? scriptBuilder}) {
+  TransactionOutput.fromReader(
+    ByteDataReader reader, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     _scriptBuilder = scriptBuilder ??= DefaultLockBuilder();
 
     satoshis = BigInt.from(reader.readUint64(Endian.little));
@@ -101,7 +103,7 @@ class TransactionOutput {
   Map<String, dynamic> toObject() {
     return {
       'satoshis': _satoshis.toInt(),
-      'script': _scriptBuilder!.getScriptPubkey().toHex()
+      'script': _scriptBuilder!.getScriptPubkey().toHex(),
     };
   }
 

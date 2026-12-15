@@ -21,6 +21,7 @@ import 'opaque_client.dart' show decodeBase64UrlNoPad, zeroBytes;
 
 const int walletEnvelopeVersion = 1;
 const int maxWalletEnvelopeWraps = 16;
+
 /// Plaintext bound for the state bundle: its AES-GCM ciphertext (plaintext
 /// plus a 16-byte tag) stays within the 256 KiB the backup service stores.
 const int maxWalletStatePlaintextBytes = 256 * 1024 - 16;
@@ -158,8 +159,9 @@ Uint8List decodeOpaqueExportKey(String text) {
 }
 
 /// Returns the versioned 32-byte WebAuthn PRF input (`SHA-256("lotus.wallet.webauthn.prf:v1")`).
-Uint8List walletPrfInput() =>
-    SHA256Digest().process(Uint8List.fromList(utf8.encode(_webAuthnPrfContext)));
+Uint8List walletPrfInput() => SHA256Digest().process(
+  Uint8List.fromList(utf8.encode(_webAuthnPrfContext)),
+);
 
 /// Immutable network chain identity bound to a backup scope.
 class WalletChainIdentity {
@@ -221,22 +223,22 @@ class WalletScope {
   final String checkpoint;
 
   List<String> get _values => <String>[
-        accountId,
-        walletId,
-        profileId,
-        chainId,
-        genesis,
-        checkpoint,
-      ];
+    accountId,
+    walletId,
+    profileId,
+    chainId,
+    genesis,
+    checkpoint,
+  ];
 
   Map<String, String> toJson() => <String, String>{
-        'AccountID': accountId,
-        'WalletID': walletId,
-        'ProfileID': profileId,
-        'ChainID': chainId,
-        'Genesis': genesis,
-        'Checkpoint': checkpoint,
-      };
+    'AccountID': accountId,
+    'WalletID': walletId,
+    'ProfileID': profileId,
+    'ChainID': chainId,
+    'Genesis': genesis,
+    'Checkpoint': checkpoint,
+  };
 
   factory WalletScope.fromJson(Map<String, dynamic> json) {
     if (json.length != _scopeKeys.length ||
@@ -249,8 +251,9 @@ class WalletScope {
       profileId: json['ProfileID'] is String ? json['ProfileID'] as String : '',
       chainId: json['ChainID'] is String ? json['ChainID'] as String : '',
       genesis: json['Genesis'] is String ? json['Genesis'] as String : '',
-      checkpoint:
-          json['Checkpoint'] is String ? json['Checkpoint'] as String : '',
+      checkpoint: json['Checkpoint'] is String
+          ? json['Checkpoint'] as String
+          : '',
     );
     return validateWalletScope(scope);
   }
@@ -266,14 +269,8 @@ class WalletScope {
       other.checkpoint == checkpoint;
 
   @override
-  int get hashCode => Object.hash(
-        accountId,
-        walletId,
-        profileId,
-        chainId,
-        genesis,
-        checkpoint,
-      );
+  int get hashCode =>
+      Object.hash(accountId, walletId, profileId, chainId, genesis, checkpoint);
 }
 
 /// Validates [scope] and returns it if all fields are well-formed.
@@ -362,10 +359,7 @@ void _validateCredential(WalletWrapCredential credential) {
       !_isValidEpoch(credential.keyEpoch)) {
     throw const InvalidWalletEnvelopeException();
   }
-  _requireBytes(
-    credential.secret,
-    credential.kind == wrapKindOpaque ? 64 : 32,
-  );
+  _requireBytes(credential.secret, credential.kind == wrapKindOpaque ? 64 : 32);
 }
 
 /// One wrapped copy of the per-wallet 32-byte DEK.
@@ -387,13 +381,13 @@ class WalletEnvelopeWrap {
   final String ciphertext;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'Kind': kind,
-        'CredentialID': credentialId,
-        'KeyEpoch': keyEpoch,
-        'Salt': salt,
-        'Nonce': nonce,
-        'Ciphertext': ciphertext,
-      };
+    'Kind': kind,
+    'CredentialID': credentialId,
+    'KeyEpoch': keyEpoch,
+    'Salt': salt,
+    'Nonce': nonce,
+    'Ciphertext': ciphertext,
+  };
 
   factory WalletEnvelopeWrap.fromJson(Map<String, dynamic> json) {
     if (json.length != _wrapKeys.length || !_wrapKeys.every(json.containsKey)) {
@@ -453,13 +447,13 @@ class WalletEnvelope {
   bool get hasState => stateNonce != null && stateCiphertext != null;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'Version': version,
-        'SeedNonce': seedNonce,
-        'SeedCiphertext': seedCiphertext,
-        'Wraps': wraps.map((w) => w.toJson()).toList(growable: false),
-        if (stateNonce != null) 'StateNonce': stateNonce,
-        if (stateCiphertext != null) 'StateCiphertext': stateCiphertext,
-      };
+    'Version': version,
+    'SeedNonce': seedNonce,
+    'SeedCiphertext': seedCiphertext,
+    'Wraps': wraps.map((w) => w.toJson()).toList(growable: false),
+    if (stateNonce != null) 'StateNonce': stateNonce,
+    if (stateCiphertext != null) 'StateCiphertext': stateCiphertext,
+  };
 
   factory WalletEnvelope.fromJson(Map<String, dynamic> json) {
     final hasAnyState = _optionalStateKeys.any(json.containsKey);
@@ -578,26 +572,24 @@ Uint8List _wrapAad(
   String kind,
   String credentialId,
   int keyEpoch,
-) =>
-    _contextBytes(_dekWrapContext, scope, <Object>[
-      seedNonce,
-      seedCiphertext,
-      kind,
-      credentialId,
-      keyEpoch,
-    ]);
+) => _contextBytes(_dekWrapContext, scope, <Object>[
+  seedNonce,
+  seedCiphertext,
+  kind,
+  credentialId,
+  keyEpoch,
+]);
 
 Uint8List _keyInfo(
   WalletScope scope,
   String kind,
   String credentialId,
   int keyEpoch,
-) =>
-    _contextBytes(_dekWrapKeyContext, scope, <Object>[
-      kind,
-      credentialId,
-      keyEpoch,
-    ]);
+) => _contextBytes(_dekWrapKeyContext, scope, <Object>[
+  kind,
+  credentialId,
+  keyEpoch,
+]);
 
 Uint8List _randomBytes(int length, [Random? random]) {
   final rng = random ?? Random.secure();
@@ -635,10 +627,7 @@ Uint8List _aesGcmEncrypt(
   Uint8List plaintext,
 ) {
   final cipher = GCMBlockCipher(AESEngine())
-    ..init(
-      true,
-      AEADParameters(KeyParameter(key), 128, nonce, aad),
-    );
+    ..init(true, AEADParameters(KeyParameter(key), 128, nonce, aad));
   return cipher.process(plaintext);
 }
 
@@ -649,10 +638,7 @@ Uint8List _aesGcmDecrypt(
   Uint8List ciphertext,
 ) {
   final cipher = GCMBlockCipher(AESEngine())
-    ..init(
-      false,
-      AEADParameters(KeyParameter(key), 128, nonce, aad),
-    );
+    ..init(false, AEADParameters(KeyParameter(key), 128, nonce, aad));
   return cipher.process(ciphertext);
 }
 
@@ -850,11 +836,7 @@ UnlockedWalletEnvelope unlockWalletEnvelope(
         ),
       );
     }
-    return UnlockedWalletEnvelope(
-      seed: seed,
-      dek: dek,
-      stateBytes: stateBytes,
-    );
+    return UnlockedWalletEnvelope(seed: seed, dek: dek, stateBytes: stateBytes);
   } catch (_) {
     zeroBytes(seed);
     zeroBytes(dek);

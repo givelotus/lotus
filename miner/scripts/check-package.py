@@ -1,43 +1,80 @@
 #!/usr/bin/env python3
-"""Smoke-check locally built packages without starting mining or opening the UI."""
+"""Smoke-check built packages without starting mining or opening the UI."""
 import hashlib
 from pathlib import Path
 import plistlib
+import platform
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 root = Path(__file__).resolve().parents[1]
-archives = list((root / 'dist').glob('*.tar.gz'))
+archives = sorted(
+    list((root / 'dist').glob('*.tar.gz')) + list((root / 'dist').glob('*.zip'))
+)
 if not archives:
     raise SystemExit('No packages found; run scripts/package.py first.')
+
+host_system = platform.system().lower()
+
 for archive in archives:
     expected = archive.with_suffix(archive.suffix + '.sha256').read_text().split()[0]
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, archive
     with tempfile.TemporaryDirectory(prefix='lotus-miner-smoke-') as directory:
-        with tarfile.open(archive) as source:
-            source.extractall(directory, filter='data')
+        if archive.name.endswith('.zip'):
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(directory)
+        else:
+            with tarfile.open(archive) as source:
+                source.extractall(directory, filter='data')
         package = next(Path(directory).iterdir())
-        for filename in ('README.md', 'LICENSE', 'DEPENDENCIES.json', 'BUILD.txt',
-                         'THIRD-PARTY-NOTICES.txt', 'config.example.toml'):
+        for filename in (
+            'README.md', 'LICENSE', 'DEPENDENCIES.json', 'BUILD.txt',
+            'THIRD-PARTY-NOTICES.txt', 'config.example.toml',
+        ):
             assert (package / filename).is_file(), filename
         assert (package / 'licenses').is_dir()
-        binaries = [package / 'bin' / 'lotus-miner-cli']
-        if (package / 'bin' / 'lotus-miner-gui').exists():
-            binaries.append(package / 'bin' / 'lotus-miner-gui')
+
+        is_windows = '-windows-' in archive.name
+        is_macos = 'apple-darwin' in archive.name
+        is_linux = 'unknown-linux-gnu' in archive.name
+        exe_suffix = '.exe' if is_windows else ''
+
+        cli_binary = package / 'bin' / f'lotus-miner-cli{exe_suffix}'
+        assert cli_binary.is_file(), cli_binary
+        binaries = [cli_binary]
+        gui_binary = package / 'bin' / f'lotus-miner-gui{exe_suffix}'
+        if gui_binary.exists():
+            binaries.append(gui_binary)
         for app in package.glob('*.app'):
             contents = app / 'Contents'
             assert (contents / 'Resources' / 'LICENSE').is_file()
             assert (contents / 'Resources' / 'DEPENDENCIES.json').is_file()
             info = plistlib.loads((contents / 'Info.plist').read_bytes())
             binaries.append(contents / 'MacOS' / info['CFBundleExecutable'])
-            subprocess.run(['codesign', '--verify', '--strict', str(app)], check=True)
+            if host_system == 'darwin':
+                subprocess.run(['codesign', '--verify', '--strict', str(app)], check=True)
+
+        can_exec = (
+            (is_macos and host_system == 'darwin')
+            or (is_linux and host_system == 'linux')
+            or (is_windows and host_system == 'windows')
+        )
+
         for binary in binaries:
-            # Clap exits before config writes, RPC, OpenCL setup or GUI initialization.
-            if '.app' in str(binary) or 'apple-darwin' in archive.name:
+            if is_macos and host_system == 'darwin':
                 linkage = subprocess.check_output(['otool', '-L', str(binary)], text=True)
                 for library in linkage.splitlines()[1:]:
                     assert library.strip().startswith(('/usr/lib/', '/System/Library/')), library
-            output = subprocess.check_output([str(binary), '--help'], cwd=directory, text=True)
-            assert '--mine-to-address' in output and '--rpc-url' in output
+            if is_linux and host_system == 'linux' and binary == cli_binary:
+                linkage = subprocess.check_output(['ldd', str(binary)], text=True)
+                for forbidden in ('libOpenCL', 'libssl', 'libcrypto'):
+                    assert forbidden not in linkage, f'{binary.name} must not dynamically link {forbidden}:\n{linkage}'
+            if can_exec:
+                # Clap exits before config writes, RPC, OpenCL setup or GUI initialization.
+                version_out = subprocess.check_output([str(binary), '--version'], cwd=directory, text=True)
+                assert 'Lotus GPU Miner' in version_out or binary.name.startswith('lotus-miner-gui'), version_out
+                help_out = subprocess.check_output([str(binary), '--help'], cwd=directory, text=True)
+                assert '--mine-to-address' in help_out and '--rpc-url' in help_out
     print(f'Verified {archive.name}')

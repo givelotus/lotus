@@ -2046,5 +2046,5 @@ const italian = [
   'zucchero',
   'zufolo',
   'zulu',
-  'zuppa'
+  'zuppa',
 ];

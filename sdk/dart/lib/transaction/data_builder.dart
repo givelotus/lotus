@@ -39,7 +39,8 @@ mixin DataLockMixin on _DataLockBuilder implements LockingScriptBuilder {
         if (len < OpCodes.OP_PUSHDATA1) {
           scriptPubkey = scriptPubkey + sprintf(' %s 0x%s', [len, encodedData]);
         } else {
-          scriptPubkey = scriptPubkey +
+          scriptPubkey =
+              scriptPubkey +
               sprintf(' %s %s 0x%s', [opcodenum, len, encodedData]);
         }
       }
@@ -78,8 +79,10 @@ abstract class _DataLockBuilder implements LockingScriptBuilder {
           chunks[1].opcodenum == OpCodes.OP_RETURN) {
         for (var i = 2; i < chunks.length; i++) {
           if (chunks[i].opcodenum! > OpCodes.OP_PUSHDATA4) {
-            throw ScriptException('Only data pushes allowed. Consider doing '
-                'a custom LockBuilder if you have a niche use case for data. ');
+            throw ScriptException(
+              'Only data pushes allowed. Consider doing '
+              'a custom LockBuilder if you have a niche use case for data. ',
+            );
           }
 
           dataStack.add(chunks[i].buf);

@@ -91,11 +91,17 @@ class Sighash {
   ///           and refers to `SCRIPT_ENABLE_SIGHASH_FORKID` and `SCRIPT_ENABLE_REPLAY_PROTECTION`
   Sighash();
 
-  String hash(Transaction txn, int sighashType, int inputNumber,
-      BCHScript subscript, BigInt? satoshis,
-      {flags = _DEFAULT_SIGN_FLAGS}) {
-    var txnCopy =
-        Transaction.fromHex(txn.serialize(performChecks: false)); // make a copy
+  String hash(
+    Transaction txn,
+    int sighashType,
+    int inputNumber,
+    BCHScript subscript,
+    BigInt? satoshis, {
+    flags = _DEFAULT_SIGN_FLAGS,
+  }) {
+    var txnCopy = Transaction.fromHex(
+      txn.serialize(performChecks: false),
+    ); // make a copy
     _txn = txnCopy;
     var subscriptCopy = BCHScript.fromHex(subscript.toHex()); // make a copy
 
@@ -110,8 +116,15 @@ class Sighash {
 
     if ((sighashType & SighashType.SIGHASH_FORKID != 0) &&
         (flags & ScriptFlags.SCRIPT_ENABLE_SIGHASH_FORKID != 0)) {
-      return HEX.encode(_sigHashForForkid(
-          txnCopy, sighashType, inputNumber, subscriptCopy, satoshis));
+      return HEX.encode(
+        _sigHashForForkid(
+          txnCopy,
+          sighashType,
+          inputNumber,
+          subscriptCopy,
+          satoshis,
+        ),
+      );
     }
 
     _sighashType = sighashType;
@@ -127,8 +140,13 @@ class Sighash {
 
     // setup the input we wish to sign
     var tmpInput = txnCopy.inputs[inputNumber];
-    tmpInput = TransactionInput(tmpInput.prevTxnId, tmpInput.prevTxnOutputIndex,
-        tmpInput.script, tmpInput.satoshis, tmpInput.sequenceNumber);
+    tmpInput = TransactionInput(
+      tmpInput.prevTxnId,
+      tmpInput.prevTxnOutputIndex,
+      tmpInput.script,
+      tmpInput.satoshis,
+      tmpInput.sequenceNumber,
+    );
     tmpInput.script = _subScript;
     txnCopy.inputs[inputNumber] = tmpInput;
 
@@ -148,7 +166,6 @@ class Sighash {
 
     if ((sighashType & 31) == SighashType.SIGHASH_NONE) {
       txnCopy.outputs.removeWhere((elem) => true); // remove the outputs
-
     } else if ((sighashType & 31) == SighashType.SIGHASH_SINGLE) {
       // The SIGHASH_SINGLE bug.
       // https:// bitcointalk.org/index.php?topic=260595.0
@@ -178,7 +195,6 @@ class Sighash {
       // add back the saved output in the corresponding position of inputIndex
       txnCopy.outputs[inputNumber] =
           txout; // FIXME : ??? Is this the correct way ?
-
     }
 
     if (_sighashType & SighashType.SIGHASH_ANYONECANPAY > 0) {
@@ -207,13 +223,19 @@ class Sighash {
     return HEX.encode(getHash());
   }
 
-  List<int> _sigHashForForkid(Transaction txn, int sighashType, int inputNumber,
-      BCHScript subscript, BigInt? satoshis,
-      // ignore: unused_element
-      {flags = _DEFAULT_SIGN_FLAGS}) {
+  List<int> _sigHashForForkid(
+    Transaction txn,
+    int sighashType,
+    int inputNumber,
+    BCHScript subscript,
+    BigInt? satoshis, {
+    // ignore: unused_element
+    flags = _DEFAULT_SIGN_FLAGS,
+  }) {
     if (satoshis == null) {
       throw BadParameterException(
-          'For ForkId=0 signatures, satoshis or complete input must be provided');
+        'For ForkId=0 signatures, satoshis or complete input must be provided',
+      );
     }
 
     var input = txn.inputs[inputNumber];

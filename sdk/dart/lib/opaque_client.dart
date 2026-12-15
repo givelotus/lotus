@@ -33,7 +33,11 @@ String encodeBase64UrlNoPad(Uint8List bytes) =>
     base64Url.encode(bytes).replaceAll('=', '');
 
 /// Strictly decodes canonical unpadded RFC 4648 base64url.
-Uint8List decodeBase64UrlNoPad(String value, {int? exactLength, int? maxLength}) {
+Uint8List decodeBase64UrlNoPad(
+  String value, {
+  int? exactLength,
+  int? maxLength,
+}) {
   if (value.isEmpty ||
       !_base64UrlNoPadPattern.hasMatch(value) ||
       value.length % 4 == 1) {
@@ -46,9 +50,7 @@ Uint8List decodeBase64UrlNoPad(String value, {int? exactLength, int? maxLength})
     throw const FormatException('Noncanonical base64url data.');
   }
   if (exactLength != null && bytes.length != exactLength) {
-    throw FormatException(
-      'Expected $exactLength bytes, got ${bytes.length}.',
-    );
+    throw FormatException('Expected $exactLength bytes, got ${bytes.length}.');
   }
   if (maxLength != null && bytes.length > maxLength) {
     throw FormatException(
@@ -64,11 +66,8 @@ Uint8List decodeBase64UrlNoPad(String value, {int? exactLength, int? maxLength})
 
 /// Error returned by the Lotus Account authority (`/api/auth/*`).
 class LotusAccountException implements Exception {
-  LotusAccountException(
-    this.statusCode, {
-    this.code,
-    String? detail,
-  }) : message = _sanitizeDetail(detail) ?? 'Account request failed';
+  LotusAccountException(this.statusCode, {this.code, String? detail})
+    : message = _sanitizeDetail(detail) ?? 'Account request failed';
 
   final int statusCode;
   final String? code;
@@ -164,20 +163,21 @@ class LotusAccountClient implements BackupAuthority {
     http.Client? httpClient,
     String? expectedServerPublicKeyBase64Url,
     Duration timeout = const Duration(seconds: 20),
-  })  : _baseOrigin = baseOrigin.endsWith('/')
-            ? baseOrigin.substring(0, baseOrigin.length - 1)
-            : baseOrigin,
-        _bridge = opaqueBridge,
-        _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null,
-        _expectedServerKey = expectedServerPublicKeyBase64Url != null &&
-                expectedServerPublicKeyBase64Url.isNotEmpty
-            ? decodeBase64UrlNoPad(
-                expectedServerPublicKeyBase64Url,
-                exactLength: 32,
-              )
-            : null,
-        _timeout = timeout;
+  }) : _baseOrigin = baseOrigin.endsWith('/')
+           ? baseOrigin.substring(0, baseOrigin.length - 1)
+           : baseOrigin,
+       _bridge = opaqueBridge,
+       _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null,
+       _expectedServerKey =
+           expectedServerPublicKeyBase64Url != null &&
+               expectedServerPublicKeyBase64Url.isNotEmpty
+           ? decodeBase64UrlNoPad(
+               expectedServerPublicKeyBase64Url,
+               exactLength: 32,
+             )
+           : null,
+       _timeout = timeout;
 
   final String _baseOrigin;
   final OpaqueClientBridge _bridge;
@@ -198,8 +198,9 @@ class LotusAccountClient implements BackupAuthority {
     final setCookie = headers['set-cookie'];
     if (setCookie == null || setCookie.isEmpty) return;
     // Extract `name=value` pairs for Lotus session cookies.
-    final match = RegExp(r'(lotus\.citizens_session=[^;\r\n]+)')
-        .firstMatch(setCookie);
+    final match = RegExp(
+      r'(lotus\.citizens_session=[^;\r\n]+)',
+    ).firstMatch(setCookie);
     if (match != null) {
       final pair = match.group(1)!;
       if (pair.endsWith('=')) {
@@ -252,8 +253,8 @@ class LotusAccountClient implements BackupAuthority {
         detail: parsed?['error'] is String
             ? parsed!['error'] as String
             : (parsed?['message'] is String
-                ? parsed!['message'] as String
-                : null),
+                  ? parsed!['message'] as String
+                  : null),
       );
     }
     if (parsed == null) {
@@ -272,7 +273,8 @@ class LotusAccountClient implements BackupAuthority {
     String credentialId,
     int credentialEpoch,
     int keyEpoch,
-  }) _parseIdentity(Map<String, dynamic> map) {
+  })
+  _parseIdentity(Map<String, dynamic> map) {
     final accountId = map['accountId'];
     final credentialId = map['credentialId'];
     final credentialEpoch = map['credentialEpoch'];
@@ -319,7 +321,9 @@ class LotusAccountClient implements BackupAuthority {
           flowId.isEmpty ||
           responseB64 is! String ||
           responseB64.isEmpty) {
-        throw const FormatException('Invalid authentication protocol response.');
+        throw const FormatException(
+          'Invalid authentication protocol response.',
+        );
       }
       final ke2Bytes = decodeBase64UrlNoPad(responseB64, maxLength: 320);
 
@@ -333,10 +337,7 @@ class LotusAccountClient implements BackupAuthority {
 
       final completed = await _request(
         'opaque/login/finish',
-        body: {
-          'flowId': flowId,
-          'request': encodeBase64UrlNoPad(finish.ke3),
-        },
+        body: {'flowId': flowId, 'request': encodeBase64UrlNoPad(finish.ke3)},
       );
       final id = _parseIdentity(completed);
       return OpaqueAuthIdentity(
@@ -482,8 +483,9 @@ class LotusAccountClient implements BackupAuthority {
     final credentialEpoch = map['credentialEpoch'];
     final token = map['token'];
     final expiresAtRaw = map['expiresAt'];
-    final expiresAt =
-        expiresAtRaw is String ? DateTime.tryParse(expiresAtRaw) : null;
+    final expiresAt = expiresAtRaw is String
+        ? DateTime.tryParse(expiresAtRaw)
+        : null;
 
     if (!_isValidUuid(accountId) ||
         !_isValidUuid(sessionId) ||

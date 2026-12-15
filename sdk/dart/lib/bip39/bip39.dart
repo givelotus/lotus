@@ -65,8 +65,10 @@ class Mnemonic {
   /// [strength] - Optional number of entropy bits
   ///
   /// [randomBytes] - A seed buffer of random data to provide entropy
-  String generateMnemonic(
-      {int strength = 128, RandomBytes randomBytes = _nextBytes}) {
+  String generateMnemonic({
+    int strength = 128,
+    RandomBytes randomBytes = _nextBytes,
+  }) {
     assert(strength % 32 == 0);
 
     final entropy = randomBytes(strength ~/ 8);
@@ -94,9 +96,11 @@ class Mnemonic {
   ///
   /// Returns a hex string containing the seed data
   String toSeedHex(String mnemonic, [String password = '']) {
-    return toSeed(mnemonic, password).map((byte) {
-      return byte.toRadixString(16).padLeft(2, '0');
-    }).join('');
+    return toSeed(mnemonic, password)
+        .map((byte) {
+          return byte.toRadixString(16).padLeft(2, '0');
+        })
+        .join('');
   }
 
   /// Checks a mnemonic string for validity against the known word list
@@ -155,14 +159,16 @@ class Mnemonic {
     }
 
     // convert word indices to 11bit binary strings
-    final bits = words.map((word) {
-      final index = _wordRes.indexOf(word);
-      if (index == -1) {
-        throw ArgumentError(_INVALID_MNEMONIC);
-      }
+    final bits = words
+        .map((word) {
+          final index = _wordRes.indexOf(word);
+          if (index == -1) {
+            throw ArgumentError(_INVALID_MNEMONIC);
+          }
 
-      return index.toRadixString(2).padLeft(11, '0');
-    }).join('');
+          return index.toRadixString(2).padLeft(11, '0');
+        })
+        .join('');
 
     // split the binary string into ENT/CS
     final dividerIndex = (bits.length / 33).floor() * 32;
@@ -171,10 +177,12 @@ class Mnemonic {
 
     final regex = RegExp(r'.{1,8}');
 
-    final entropyBytes = Uint8List.fromList(regex
-        .allMatches(entropyBits)
-        .map((match) => _binaryToByte(match.group(0)!))
-        .toList(growable: false));
+    final entropyBytes = Uint8List.fromList(
+      regex
+          .allMatches(entropyBits)
+          .map((match) => _binaryToByte(match.group(0)!))
+          .toList(growable: false),
+    );
     if (entropyBytes.length < 16) {
       throw StateError(_INVALID_ENTROPY);
     }

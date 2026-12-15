@@ -108,8 +108,10 @@ const publicTestnetGenesis =
 const publicTestnetChainId = testnetSigningChainId;
 const publicTestnetProfileId = '{active_testnet_id}';
 const publicTestnetSigningProfileId = '{registry['signing_profiles']['testnet']}';
-const String? publicTestnetIndexProfile = {json.dumps(testnet.get('indexProfile'))};
-const String? publicTestnetBlockOne = {json.dumps(testnet.get('blockOneDigest'))};
+const String? publicTestnetIndexProfile =
+    {json.dumps(testnet.get('indexProfile'))};
+const String? publicTestnetBlockOne =
+    {json.dumps(testnet.get('blockOneDigest'))};
 const publicTestnetCaip2 = '{testnet['caip2']}';
 const publicTestnetRpcReversesHashes = {str(testnet['reversesRpcHashes']).lower()};
 """

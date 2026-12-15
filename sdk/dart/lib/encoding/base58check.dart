@@ -283,12 +283,15 @@ List<int> decode(String input) {
     var carry = c < 256 ? MAP_BASE58[c] : -1;
     if (carry < 0) {
       throw AddressFormatException(
-          'Illegal character ${inputBytes[idx]} at position ${idx.toString()}');
+        'Illegal character ${inputBytes[idx]} at position ${idx.toString()}',
+      );
     }
     var i = 0;
-    for (var bIdx = buffer.length - 1;
-        (carry != 0 || i < length) && (bIdx >= 0);
-        bIdx--, i++) {
+    for (
+      var bIdx = buffer.length - 1;
+      (carry != 0 || i < length) && (bIdx >= 0);
+      bIdx--, i++
+    ) {
       carry += 58 * buffer[bIdx];
       buffer[bIdx] = (carry % 256);
       carry ~/= 256;
@@ -321,9 +324,11 @@ String encode(List<int> input) {
     var carry = input[idx];
     var i = 0;
     // Apply "b58 = b58 * 256 + ch".
-    for (var bIdx = b58.length - 1;
-        (carry != 0 || i < length) && (bIdx >= 0);
-        i++, bIdx--) {
+    for (
+      var bIdx = b58.length - 1;
+      (carry != 0 || i < length) && (bIdx >= 0);
+      i++, bIdx--
+    ) {
       carry += 256 * b58[bIdx];
       b58[bIdx] = carry % 58;
       carry ~/= 58;

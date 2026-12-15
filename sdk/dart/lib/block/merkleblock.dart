@@ -86,7 +86,7 @@ class MerkleBlock {
       'header': _header!.toObject(),
       'numTransactions': _numTransactions,
       'hashes': _hashes,
-      'flags': _flags
+      'flags': _flags,
     };
   }
 
@@ -107,20 +107,23 @@ class MerkleBlock {
     if (resultMap['hashesUsed'] != hashes!.length) {
       return false;
     }
-    return HEX.encode(resultMap['nodeValue']) == HEX.encode(header!.merkleRoot!);
+    return HEX.encode(resultMap['nodeValue']) ==
+        HEX.encode(header!.merkleRoot!);
   }
 
   List<String>? filteredTxsHash() {
     // Can't have more hashes than numTransactions
     if (hashes!.length > numTransactions!) {
       throw MerkleTreeException(
-          'Invalid merkle tree - more hashes than transactions');
+        'Invalid merkle tree - more hashes than transactions',
+      );
     }
 
     // Can't have more flag bits than num hashes
     if (flags!.length * 8 < hashes!.length) {
       throw MerkleTreeException(
-          'Invalid merkle tree - more flag bits than hashes');
+        'Invalid merkle tree - more flag bits than hashes',
+      );
     }
 
     // If there is only one hash the filter do not match any txs in the block
@@ -131,8 +134,13 @@ class MerkleBlock {
 
     var height = _calcTreeHeight();
     var hashesUsed = 0, flagBitsUsed = 0;
-    var result = _traverseMerkleTree(height, 0,
-        hashesUsed: hashesUsed, flagBitsUsed: flagBitsUsed, checkForTxs: true)!;
+    var result = _traverseMerkleTree(
+      height,
+      0,
+      hashesUsed: hashesUsed,
+      flagBitsUsed: flagBitsUsed,
+      checkForTxs: true,
+    )!;
     if (result['hashesUsed'] != hashes!.length) {
       throw MerkleTreeException('Invalid merkle tree');
     }
@@ -185,11 +193,14 @@ class MerkleBlock {
     }
   }
 
-  Map<String, dynamic>? _traverseMerkleTree(int depth, int pos,
-      {List<String>? txs,
-      int? hashesUsed = 0,
-      int flagBitsUsed = 0,
-      bool checkForTxs = false}) {
+  Map<String, dynamic>? _traverseMerkleTree(
+    int depth,
+    int pos, {
+    List<String>? txs,
+    int? hashesUsed = 0,
+    int flagBitsUsed = 0,
+    bool checkForTxs = false,
+  }) {
     // TODO: FIX I hate this, but optional params must be const. A lot of 'out' params in this method. Refactor!
     txs = txs ?? [];
 
@@ -197,7 +208,8 @@ class MerkleBlock {
       return null;
     }
 
-    var isParentOfMatch = (flags![flagBitsUsed >> 3] >> (flagBitsUsed++ & 7)) &
+    var isParentOfMatch =
+        (flags![flagBitsUsed >> 3] >> (flagBitsUsed++ & 7)) &
         1; // fucking magic math *facepalm*
     if (depth == 0 || isParentOfMatch == 0) {
       if (hashesUsed! >= hashes!.length) {
@@ -210,25 +222,31 @@ class MerkleBlock {
       return {
         'nodeValue': HEX.decode(hash),
         'hashesUsed': hashesUsed,
-        'flagBitsUsed': flagBitsUsed
+        'flagBitsUsed': flagBitsUsed,
       };
     } else {
-      var result = _traverseMerkleTree(depth - 1, pos * 2,
-          txs: txs,
-          hashesUsed: hashesUsed,
-          flagBitsUsed: flagBitsUsed,
-          checkForTxs: checkForTxs)!;
+      var result = _traverseMerkleTree(
+        depth - 1,
+        pos * 2,
+        txs: txs,
+        hashesUsed: hashesUsed,
+        flagBitsUsed: flagBitsUsed,
+        checkForTxs: checkForTxs,
+      )!;
       var left = result['nodeValue'];
       hashesUsed = result['hashesUsed'];
       flagBitsUsed = result['flagBitsUsed'];
 
       var right = left;
       if (pos * 2 + 1 < _calcTreeWidth(depth - 1)) {
-        result = _traverseMerkleTree(depth - 1, pos * 2 + 1,
-            txs: txs,
-            hashesUsed: hashesUsed,
-            flagBitsUsed: flagBitsUsed,
-            checkForTxs: checkForTxs)!;
+        result = _traverseMerkleTree(
+          depth - 1,
+          pos * 2 + 1,
+          txs: txs,
+          hashesUsed: hashesUsed,
+          flagBitsUsed: flagBitsUsed,
+          checkForTxs: checkForTxs,
+        )!;
         right = result['nodeValue'];
         hashesUsed = result['hashesUsed'];
         flagBitsUsed = result['flagBitsUsed'];
@@ -237,13 +255,13 @@ class MerkleBlock {
         return {
           'transactions': txs,
           'hashesUsed': hashesUsed,
-          'flagBitsUsed': flagBitsUsed
+          'flagBitsUsed': flagBitsUsed,
         };
       } else {
         return {
           'nodeValue': sha256Twice((left as List<int>) + (right as List<int>)),
           'hashesUsed': hashesUsed,
-          'flagBitsUsed': flagBitsUsed
+          'flagBitsUsed': flagBitsUsed,
         };
       }
     }
@@ -271,12 +289,13 @@ class MerkleBlock {
 
     var headerObj = blockObject['header'];
     _header = BlockHeader(
-        headerObj['version'],
-        HEX.decode(headerObj['prevHash']).reversed.toList(),
-        HEX.decode(headerObj['merkleRoot']).reversed.toList(),
-        headerObj['time'],
-        headerObj['bits'],
-        headerObj['nonce']);
+      headerObj['version'],
+      HEX.decode(headerObj['prevHash']).reversed.toList(),
+      HEX.decode(headerObj['merkleRoot']).reversed.toList(),
+      headerObj['time'],
+      headerObj['bits'],
+      headerObj['nonce'],
+    );
 
     _numTransactions = blockObject['numTransactions'];
     _hashes = blockObject['hashes'];
