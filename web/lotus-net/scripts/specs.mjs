@@ -11,11 +11,8 @@ import GithubSlugger from 'github-slugger'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
 const repo = path.resolve(project, '../..')
-const revision = '2e37bf844734499e0b3e383f86acd7522e473ec0'
-const shortRev = revision.slice(0, 8)
 const base = '/developers/specs/'
-const source = 'docs/lotus-v2/'
-const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
+const source = 'docs/lotus/'
 const fallbackSkipDirs = new Set(['.git', 'node_modules', '.build', 'dist', '.output', '.nuxt', 'target', '.cache'])
 function walkTree(rootDir, { includeDirs = false, skipDirs = fallbackSkipDirs } = {}) {
   const results = []
@@ -36,53 +33,40 @@ function walkTree(rootDir, { includeDirs = false, skipDirs = fallbackSkipDirs } 
   visit(rootDir, '')
   return results
 }
-function gitFallback(args, origErr) {
+// The site publishes the specification in the tree being built, so a merge that changes a
+// specification changes the site. The commit is used only for "view source" links.
+function buildRevision() {
+  for (const name of ['BUILD_VCS_NUMBER', 'GITHUB_SHA', 'CF_PAGES_COMMIT_SHA']) {
+    if (/^[0-9a-f]{40}$/.test(process.env[name] ?? '')) return process.env[name]
+  }
+  try {
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    if (/^[0-9a-f]{40}$/.test(head)) return head
+  } catch {}
+  return 'main'
+}
+const revision = buildRevision()
+const shortRev = revision.slice(0, 8)
+const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
+// Reads the working tree in the git call shape the publishers use. A missing file is fatal.
+const git = (...args) => {
   if (args[0] === 'ls-tree') {
     const includeDirs = args.includes('-t')
     const dashIdx = args.indexOf('--')
     if (dashIdx !== -1 && args[dashIdx + 1]) {
       const prefix = args[dashIdx + 1]
-      const mapped = prefix === 'docs/lotus-v2/' || prefix === 'docs/lotus/' ? 'docs/lotus' : prefix
-      const dir = path.join(repo, mapped)
-      if (!existsSync(dir)) throw origErr
       const normPrefix = prefix.endsWith('/') ? prefix : prefix + '/'
-      return walkTree(dir, { includeDirs }).map(rel => normPrefix + rel).join('\n')
+      return walkTree(path.join(repo, prefix), { includeDirs }).map(rel => normPrefix + rel).join('\n')
     }
-    const entries = walkTree(repo, { includeDirs })
-    const out = []
-    for (const entry of entries) {
-      out.push(entry)
-      if (entry === 'docs/lotus') out.push('docs/lotus-v2')
-      else if (entry.startsWith('docs/lotus/')) out.push('docs/lotus-v2/' + entry.slice('docs/lotus/'.length))
-    }
-    return out.join('\n')
+    return walkTree(repo, { includeDirs }).join('\n')
   }
-  if (args[0] === 'show' && typeof args[1] === 'string') {
-    const colon = args[1].indexOf(':')
-    if (colon === -1) throw origErr
-    const relPath = args[1].slice(colon + 1)
-    const candidates = []
-    if (relPath.startsWith('docs/lotus-v2/')) {
-      candidates.push(path.join(repo, 'docs/lotus', relPath.slice('docs/lotus-v2/'.length)))
-    }
-    candidates.push(path.join(repo, relPath))
-    if (relPath.startsWith('docs/lotus-v2/research/legacy-v1/')) {
-      candidates.push(path.join(repo, 'docs/archive', relPath.slice('docs/lotus-v2/research/legacy-v1/'.length)))
-    }
-    for (const candidate of candidates) {
-      if (existsSync(candidate) && statSync(candidate).isFile()) {
-        return readFileSync(candidate, 'utf8')
-      }
-    }
+  if (args[0] === 'show' && typeof args[1] === 'string' && args[1].includes(':')) {
+    const file = args[1].slice(args[1].indexOf(':') + 1)
+    const abs = path.join(repo, file)
+    if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`Specification file missing from the tree: ${file}`)
+    return readFileSync(abs, 'utf8')
   }
-  throw origErr
-}
-const git = (...args) => {
-  try {
-    return execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  } catch (err) {
-    return gitFallback(args, err)
-  }
+  throw new Error('Unsupported tree read: ' + args.join(' '))
 }
 const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
 const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
@@ -299,8 +283,7 @@ ${tableScrollStyle}`
 const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
 publishDocs({ project, revision, source, files, git, vectorSection, escape: esc })
 for (const [file, route] of published) {
-  const localLanguageDoc = file === source + 'lotus-language.md' ? path.join(repo, 'docs/lotus/lotus-language.md') : null
-  const content = localLanguageDoc && existsSync(localLanguageDoc) ? readFileSync(localLanguageDoc, 'utf8') : git('show', revision + ':' + file)
+  const content = git('show', revision + ':' + file)
   const isDoc = route.endsWith('/')
   const dest = path.join(project, 'public', base, route, isDoc ? 'index.html' : '')
   mkdirSync(path.dirname(dest), { recursive: true })

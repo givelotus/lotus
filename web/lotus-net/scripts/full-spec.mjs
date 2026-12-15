@@ -78,7 +78,7 @@ export function publishFullSpec({ project, directory, dest, revision, escape }) 
   const contents = [...chapters.values()].map(chapter =>
     `<article id="${chapter.id}" class="spec-chapter">
 ${renderChapter(chapter)}
-<p class="spec-source"><a href="${directory + chapter.route}">Open chapter separately</a> · <a href="https://github.com/givelotus/lotus/blob/${revision}/docs/lotus-v2/${chapter.slug}.md">View chapter source</a></p>
+<p class="spec-source"><a href="${directory + chapter.route}">Open chapter separately</a> · <a href="https://github.com/givelotus/lotus/blob/${revision}/docs/lotus/${chapter.slug}.md">View chapter source</a></p>
 </article>`).join('\n')
 
   const output = path.join(project, 'public', reader)
@@ -113,7 +113,7 @@ ${renderChapter(chapter)}
 </aside>
 <main id="content" tabindex="-1">
 ${developerSections(reader)}
-<p class="revision">Development draft · <a href="https://github.com/givelotus/lotus/tree/${revision}/docs/lotus-v2"><code>${revision.slice(0, 8)}</code></a></p>
+<p class="revision">Development draft · <a href="https://github.com/givelotus/lotus/tree/${revision}/docs/lotus"><code>${revision.slice(0, 8)}</code></a></p>
 <h1>Lotus protocol specification</h1>
 <p class="lead">Consensus rules, script semantics, network messages, and wallet formats from the same pinned revision. Chapter status notes describe what each document specifies.</p>
 <p><a href="/developers/specs/vectors/index.json">Conformance vectors</a></p>

@@ -270,6 +270,9 @@
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -334,7 +337,7 @@
 <div class="lens-card lens-engineer">
 <h4 id="under-the-hood">Under the Hood</h4>
 <ul>
-<li><strong>Multi-Branch AND/OR Matrix (<a href="consensus.html"><code>consensus.md</code> C05/C09</a>, <a href="decisions/encoding-and-signatures.html"><code>P01</code></a>):</strong> Each output commits <code>1..16</code> distinct 32-byte MAST roots (<code>branches</code>) and <code>1..16</code> spending <code>paths</code> (each a subset of branch indices representable as a single <code>uint16_t</code> bitmask). Spending via <code>path_index</code> requires satisfying <strong>every</strong> branch in <code>paths[path_index]</code>, giving native compositional covenants (e.g. <code>OwnerAuth ∧ VaultStateInvariant</code>) without script duplication.</li>
+<li><strong>Multi-Branch AND/OR Matrix (<a href="consensus.html"><code>consensus.md</code> C05/C09</a>, <a href="decisions/encoding-and-signatures.html"><code>P01</code></a>):</strong> Each output commits <code>1..MAX_OUTPUT_BRANCHES</code> distinct 32-byte MAST roots (<code>branches</code>) and <code>1..MAX_OUTPUT_PATHS</code> spending <code>paths</code> (each a subset of branch indices), bounded by C09. Spending via <code>path_index</code> requires satisfying <strong>every</strong> branch in <code>paths[path_index]</code>, giving native compositional covenants (e.g. <code>OwnerAuth ∧ VaultStateInvariant</code>) without script duplication.</li>
 <li><strong>Separate Mint-Root Token Identity (<code>C15</code>):</strong> A token's 32-byte <code>token_id</code> is the MAST root of its minting scripts. Positive token deltas require a dedicated <code>mint</code> input (<code>flags = 0x03</code>); transfers require zero mint inputs and conserve sums purely via <code>I_a &gt;= O_a</code>.</li>
 </ul>
 </div>
@@ -512,6 +515,18 @@
 <tr>
 <td><strong><a href="browser-connect.html">Browser Connect (<code>browser-connect.md</code>)</a></strong></td>
 <td>Privacy-preserving W3C <code>MessageChannel</code> (<code>browser-connect/1</code>) dApp-to-wallet capability protocol with zero supercookie tracking.</td>
+</tr>
+<tr>
+<td><strong><a href="open-handle-discovery.html">Open Handle Discovery (<code>open-handle-discovery.md</code>)</a></strong></td>
+<td>Brand-neutral <code>open-handle/1</code> handle discovery (<code>_handle</code> DNS, <code>/.well-known/handle.json</code>, RFC 8785 JCS signed records, CAIP-2 payments, and NIP-05/LNURL-pay projections).</td>
+</tr>
+<tr>
+<td><strong><a href="wallet-deep-links.html">Wallet Deep-Links (<code>wallet-deep-links.md</code>)</a></strong></td>
+<td>Multi-wallet <code>lotus:</code> URI v1 action dispatch (<code>lotus:pay</code>, <code>lotus:receive</code>, <code>lotus:sign</code>) and origin-bound HTTPS receive-callback protocol.</td>
+</tr>
+<tr>
+<td><strong><a href="mining-pool.html">Built-in Mining Pool (<code>mining-pool.md</code>)</a></strong></td>
+<td>Node-owned pool: job and share RPC and HTTP routes, unpaid-share settlement in the coinbase, and real-time-target block holding.</td>
 </tr>
 <tr>
 <td><strong><a href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions (<code>guides/mobile-deep-links-and-extensions.md</code>)</a></strong></td>

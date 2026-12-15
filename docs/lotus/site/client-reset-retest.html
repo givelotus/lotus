@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus client retest on the final node — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/client-reset-retest.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-client-retest-on-the-final-node">Lotus client retest on the final node</h1>
+<p>Use a disposable private chain and an Explorer instance connected to it. Supply <code>NODE_URL</code>, <code>CHRONIK_URL</code>, <code>EXPLORER_URL</code>, and any wallet or relay URL required by the client under test. Use loopback URLs or private tunnels to operator-approved endpoints. Keep outbound access to public testnet disabled. Supply authentication to the local clients separately from URLs and keep credentials, recovery material, and signed transaction bytes out of the test report.</p>
+<p>Record the approved binary revision and checksum, the client revision, and which test wallet and Explorer configuration you are exercising. Leave the release and cutover settings held. For a peer test, supply a second private node and its Chronik URL as separate inputs.</p>
+<h2 id="preconditions">Preconditions</h2>
+<ol>
+<li>Verify the supplied binary against the revision under test and start the private node with standard transaction policy and Chronik enabled. The preview qualification uses <code>lotus-v20.0.0-preview.4</code>. Use a fresh data directory for the first run. For a separate upgrade test, start from an isolated copy of a version 13 index and verify startup requests <code>-chronikreindex</code>. Restart that copy with the one-time flag. Wait for Chronik to catch up, then verify startup succeeds without the flag. Include the one-time rebuild in the operator handoff for every planned rollout that retains a version 13 Chronik volume.</li>
+<li>Read <code>getchainconfig</code> and <code>getblockhash</code> from <code>NODE_URL</code> and <code>/status</code> from <code>CHRONIK_URL</code>. Match the network, genesis, signing identity, and indexed block to the verified local capture. Use digest-order identifiers for lookups. Run each suite with the schema <code>lotus/fee-vectors/11</code> fixture and verify the shared file's SHA-256 is <code>82b149b67bbfb0ea70def8eb7c5071164c31707dc6c00d0e5d64424092cfc421</code>.</li>
+<li>Read the relay rate, floor, dust, quote height and quote <code>block_id</code> together. Require the quote's digest and height to match the authoritative tip used by the wallet. Exercise a mismatched quote and require the wallet to decline signing until it has a fresh view.</li>
+<li>For a private regtest Snowstorm mesh below the sample size, set <code>-snowstormminpolled</code> to the number of outbound peers each node can poll, then connect those peers before the tip arrives. Mine a new block if they connected after the current tip. Require <code>host.rounds_may_open</code> in <code>getsnowstorminfo</code> before expecting a freeze. The network-size estimate is informational. Use <code>-snowstorm=0</code> for ordinary wallet retests that mine immediately after submitting a payment.</li>
+</ol>
+<h2 id="signing-identity-and-backup-recovery">Signing identity and backup recovery</h2>
+<p>Read the current signing network from <code>signing_profiles</code> in the <a href="network-profiles/v1.json">network registry</a>. Deployed profiles keep their own checkpoint and signing identity together. Confirm that the reset testnet needs its own verified block-one checkpoint for hosted admission and that mainnet remains unavailable until its genesis exists.</p>
+<p>Run <a href="../../sdk/tools/check_testnet_signing_id.mjs">the private signing check</a> on an isolated node using reset <strong>testnet</strong> parameters and a confirmed, mature test coin. The tool signs two copies of the same payment intent with different signing IDs, then submits both to <code>testmempoolaccept</code> without broadcasting. Use the published fee quote and pass the disposable fixture key over standard input. Record whether the reset ID is accepted and the exact rejection fields returned for the earlier ID. A genesis-only node has no funding coin for this check.</p>
+<p>With a fixture passkey and a backup from the previous testnet, open the account panel using a qualified reset profile. Verify that the old backup is absent from the reset wallet's restore choices, that the reset notice says where it belongs, and that the same passkey cannot decrypt it under the new wallet ID. Keep the old backup untouched.</p>
+<h2 id="balances-payment-and-explorer">Balances, payment and Explorer</h2>
+<ol>
+<li>Supply a funded native address and its branch root from the private wallet fixture. Establish its confirmed balance in integer atoms from the node and Chronik. Compare with the wallet's displayed amount. Supply a token ID and a confirmed token outpoint on the same address. Its core Chronik UTXO and transaction output must have zero native <code>sats</code>, the exact token ID and quantity in <code>token</code>, and no token type requirement. Confirm the token leaves the native balance and native coin selection unchanged.</li>
+<li>For the funded branch and the token, compare the outpoints and transaction IDs returned by the native script history and UTXO endpoints. Check <code>branch</code>, its <code>taproot</code> alias, and <code>asset</code> where applicable. Compare single and batch replies using the same identities and exact amounts. Check confirmed and unconfirmed history separately.</li>
+<li>Send a known amount through the client's normal private wallet flow. Check recipient, change, and fee against the matched node quote before approval. Record the returned digest. Before mining, require the receiver or index view to show the payment as Unconfirmed and keep it out of the confirmed native balance. Check the core transaction lookup and unconfirmed history by the same digest. Use a small page size on <code>/branches/outputs</code> and <code>/branches/utxos</code>. Require the full <code>unconfirmed_items</code> list on the first page and an empty or absent list on every continuation. At the same block, start a new first-page request to see the current pending view.</li>
+<li>On a private Snowstorm mesh, check <code>host.min_polled</code>, <code>host.polled_per_round</code>, and <code>host.rounds_closed</code> as peers connect. Exercise a newly frozen payment against the lagged template. Advance the frozen layer with another controlled transaction if needed and allow the next block for inclusion. After requesting an empty block template, check that <code>getmininginfo.currentblocksize</code> is 10,141 bytes.</li>
+<li>Before mining, spend a confirmed funding coin and an eligible unconfirmed output in controlled private tests. Place one confirmed funding coin on a continuation page. Require the branch reads to keep these rows and mark them with <code>unconfirmed_spend</code>, including the spender digest, input index and status. Require core script UTXOs to omit each spent outpoint. Refresh every wallet's spendable list and start another payment. Verify that selection never offers either marked coin again. Repeat with an ordinary payment and a payment-code receive on Vase web and mobile.</li>
+<li>Mine the payment and find it by the same digest in the supplied Explorer. Require the wallet and Explorer to display Confirmed and require the output to move from <code>unconfirmed_items</code> to <code>items</code>. Compare the wallet's confirmed amount, Explorer's amount and fee, and the node's exact block totals. For a mint transaction, check every input position against the raw transaction. Require the mint marker, preserve the node's pseudo-outpoint, record that it spent no coin, and count it in the block's total inputs. Verify that height and digest block lookups return the same as-mined coinbase bytes.</li>
+<li>Check output bounds at four branches, six paths, and 227 bytes. Feed the client a valid boundary case and confirm it rejects each one-over case before signing. Retain the actual test conditions and results per client so offline coverage, a private no-peer proof, and a verified peer proof can each be reproduced.</li>
+</ol>
+<h2 id="live-watch-status">Live watch status</h2>
+<ol>
+<li>Watch the same pending transaction by ID and by the address or branch it touches. Wait for it to freeze, then mine a block that leaves it in the mempool to drop the old frozen layer. Wait for the payment to freeze again before mining it. Require Frozen → Unconfirmed → Frozen → Confirmed. Compare the pushed status with the core transaction and branch results. When a block includes a frozen payment, require a confirmation event with no intervening unfreeze event.</li>
+<li>Check that an ordinary freeze or unfreeze changes the watched label directly from the event. Preserve the confirmed balance and spendability until an event changes the underlying coins. In a mock WebSocket test, insert an unfamiliar transaction event between two known events. It must leave the current status intact and allow the sequence to continue.</li>
+<li>Disconnect while a transaction changes status and reconnect after the change. Require the client to restore subscriptions and reload all watched state over HTTP. Check the newest status when the missed event is never replayed. Repeat on the transaction and address views in Explorer and the Quickstart inspector.</li>
+<li>Freeze two payments in successive batches. Mine the first batch while the later one carries across the block. A subscriber to the shared branch should see the first payment confirm while the second stays Frozen, without a duplicate status event. Then mine the second payment and check its confirmation.</li>
+</ol>
+<h2 id="coin-status-by-client">Coin status by client</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Client</th>
+<th>Check during steps 3–6</th>
+</tr></thead><tbody>
+<tr>
+<td>TypeScript Chronik client and wrapper</td>
+<td>Follow the same digest from the core transaction to the typed and JSON branch reads. Compare the history and spendable lists when a confirmed or pending coin gets a pending spender.</td>
+</tr>
+<tr>
+<td>TypeScript wallet and Nakamoto payment codes</td>
+<td>Check a pending and a frozen receive in the spendable inventory. Rescan a pending payment-code notification that disappears, then confirm a later receive and verify only confirmed notification identities are retained. Rescan a marked outpoint before the block and verify it stays unavailable even if locally tracked as change.</td>
+</tr>
+<tr>
+<td>Dart Chronik and payment codes</td>
+<td>Compare confirmed history and the active spendable set after a pending spend. Check pending and frozen payment-code targets and remove them from the active view if their notification disappears.</td>
+</tr>
+<tr>
+<td>Vase web and mobile</td>
+<td>Check the three visible statuses using an ordinary payment and a payment-code receive. Test a confirmed funding coin and pending change for re-offer after a mempool spend.</td>
+</tr>
+<tr>
+<td>Explorer</td>
+<td>Check the three status labels and the spending transaction linked from the branch row. Follow the <a href="../../explorer/README.html#retest-pending-transactions-and-branch-outputs">Explorer checklist</a>.</td>
+</tr>
+<tr>
+<td>Quickstart Workbench</td>
+<td>In the inspector, follow the transaction status and check the spent funding outpoint. Follow the <a href="../../tools/testnet-quickstart/README.html">Workbench checklist</a>.</td>
+</tr>
+</tbody></table></div>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

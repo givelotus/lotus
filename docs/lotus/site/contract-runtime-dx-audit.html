@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus Contract Runtime &amp; Compiler DX Audit — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/contract-runtime-dx-audit.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-contract-runtime-amp-compiler-dx-audit">Lotus Contract Runtime &amp; Compiler DX Audit</h1>
+<blockquote><p><strong>Status:</strong> Living pre-mainnet-freeze audit log initiated during <strong>Phase 1 (<code>GiftClaim</code> + generic <code>lotus/contract-artifact/2</code> runtime)</strong>. Subsequent phases (<code>sdk/dart</code>, Vase PWA, Dart Vase) append cross-platform runtime and wallet-integration findings here.</p></blockquote>
+<hr/>
+<h2 id="1-executive-summary">1. Executive Summary</h2>
+<p>Building a real, non-hardcoded <code>GiftClaim</code> contract (<code>tools/lotus-compiler/examples/gallery/gift_claim.lotus</code>) and wiring it for on-device wallet instantiation across TypeScript, Python, and Dart surfaced <strong>seven concrete developer-experience (DX) and runtime-architecture friction points</strong>. The highest-priority blocker — lack of on-device parameterized template instantiation — was resolved in Phase 1 via <code>templateSlots</code> and <code>instantiateContractArtifact</code>. The remaining items are documented below with concrete pre-freeze recommendations.</p>
+<hr/>
+<h2 id="2-phase-1-findings-compiler-artifact-schema-amp-transaction-runtime">2. Phase 1 Findings (Compiler, Artifact Schema &amp; Transaction Runtime)</h2>
+<h3 id="dx-01-critical-resolved-in-phase-1-no-on-device-parameterized-template-instantiation">DX-01 (Critical — Resolved in Phase 1): No On-Device Parameterized Template Instantiation</h3>
+<ul>
+<li><strong>Observed Friction:</strong> <code>compileContract()</code> required every constructor parameter (<code>&lt;claim_key, refund_key, refund_height&gt;</code>) to be bound at compile time and baked the resulting constants directly into <code>methods[*].scriptHex</code> without recording patch offsets. Mobile (Dart Vase) and web (Vase PWA) wallets could not ship a single precompiled <code>lotus/contract-artifact/2</code> JSON and instantiate fresh per-gift keys and expiry heights on-device without bundling the full <code>.lotus</code> compiler.</li>
+<li><strong>Resolution Implemented:</strong></li>
+<li>Added optional <code>templateSlots: { name, type, byteStart, byteEnd }[]</code> to <code>MethodArtifact</code> in <code>tools/lotus-compiler/artifact-v2.schema.json</code>.</li>
+<li>Added <code>compileContractTemplate(source, { contract })</code> in <code>@givelotus/compiler/generic</code>, which compiles with distinct deterministic placeholders per parameter index and records exact P03 push-instruction byte spans for every constructor parameter occurrence.</li>
+<li>Added pure, zero-compiler <code>instantiateContractArtifact(template, bindings)</code> in <code>@givelotus/compiler/template</code> (re-exported from <code>transaction-runtime</code>, <code>call-runtime</code>, and <code>generic</code>) and <code>instantiate_contract_artifact(template, bindings)</code> in <code>python/lotus_v2_call_runtime.py</code> / <code>python/lotus_v2_transaction_runtime.py</code>.</li>
+<li>Instantiated artifacts are byte-for-byte identical to full <code>compileContract</code> output (including variable-width <code>Bytes(N)</code> push resizing, <code>sourceMap</code> shifting, <code>staticResources.scriptBytes</code>, leaf hashes, Merkle proofs, and <code>policy.root</code>).</li>
+</ul>
+<h3 id="dx-02-high-p01-outer-lock-bit-packing-footgun-height-lt-lt-8-kind">DX-02 (High): P01 Outer <code>lock</code> Bit-Packing Footgun (<code>(height &lt;&lt; 8) | kind</code>)</h3>
+<ul>
+<li><strong>Observed Friction:</strong> In <code>.lotus</code> source, <code>check_lock(1, refund_height)</code> takes two separate <code>Int</code> arguments (<code>kind = 1</code> for absolute block height, <code>bound = refund_height</code>). However, <code>TransactionIntent.lock</code> in <code>transaction-runtime</code> expects the raw wire-packed 64-bit integer <code>(BigInt(refund_height) &lt;&lt; 8n) | 1n</code> (low byte = lock kind <code>0|1|2</code>, upper 56 bits = lock value).</li>
+<li><strong>Silent Failure Hazard:</strong> Passing a raw block height such as <code>lock: 850000n</code> either fails with <code>invalid P01 lock encoding</code> (when <code>height &amp; 0xff &gt; 2</code>) or <strong>silently encodes the wrong block height</strong> (<code>height &gt;&gt; 8</code>, e.g., <code>850177</code> encodes <code>kind = 1, height = 3321</code>)!</li>
+<li><strong>Pre-Freeze Recommendation:</strong> Add a first-class helper <code>encodeAbsoluteLock({ kind: &#x27;height&#x27; | &#x27;time&#x27;, value: bigint })</code> (or accept a typed union on <code>TransactionIntent.lock</code>) across TypeScript, Python, and Dart runtimes so callers never hand-shift lock bits.</li>
+</ul>
+<h3 id="dx-03-high-assertcontractartifact-couples-typescript-runtime-to-the-full-compiler">DX-03 (High): <code>assertContractArtifact</code> Couples TypeScript Runtime to the Full Compiler</h3>
+<ul>
+<li><strong>Observed Friction:</strong> In <code>tools/lotus-compiler/src/call-runtime.ts</code>, <code>assertContractArtifact</code> calls <code>verifyArtifactSource</code>, which invokes <code>compileContract</code> (parser, typechecker, Forth IR, optimizer) to recompile <code>artifact.source</code>. Consequently, importing <code>@givelotus/compiler/transaction-runtime</code> in a browser wallet (Vase PWA) pulls in the entire compiler bundle, whereas Python (<code>lotus_v2_call_runtime.py</code>) and Dart (<code>sdk/dart/lib/contract_runtime.dart</code>) perform structural + P02 Merkle verification without a compiler.</li>
+<li><strong>Pre-Freeze Recommendation:</strong> Offer a compiler-free runtime entry (or explicit opt-in verification mode) for browser/mobile wallets that ship audited, pinned <code>templateSlots</code> artifacts, while keeping <code>verifyArtifactSource</code> enabled by default for untrusted third-party artifacts.</li>
+</ul>
+<h3 id="dx-04-medium-static-check-lock-check-sequence-bounds-are-not-exported-in-templateslots">DX-04 (Medium): Static <code>check_lock</code> / <code>check_sequence</code> Bounds Are Not Exported in <code>templateSlots</code></h3>
+<ul>
+<li><strong>Observed Friction:</strong> At compile time, <code>lockProblem()</code> in <code>src/generic.ts</code> statically rejects out-of-range lock bounds (e.g., <code>refund_height &lt; 0</code> or <code>refund_height &gt; 0xffffffff</code> for <code>check_lock(1, refund_height)</code>). When instantiating on-device via <code>instantiateContractArtifact</code>, only the <code>Int</code> signed-128-bit range is enforced; an invalid height is only caught later by <code>verifyArtifactSource</code> (TS) or P03 VM execution.</li>
+<li><strong>Pre-Freeze Recommendation:</strong> Extend <code>TemplateSlot</code> (or <code>constructor</code> metadata) with optional numeric domain bounds (<code>min</code>, <code>max</code>) derived from <code>check_lock</code> / <code>check_sequence</code> uses so all wallet runtimes fail fast before funding a gift UTXO.</li>
+</ul>
+<h3 id="dx-05-medium-typescript-vs-python-transaction-runtime-api-asymmetry">DX-05 (Medium): TypeScript vs. Python <code>transaction-runtime</code> API Asymmetry</h3>
+<ul>
+<li><strong>Observed Friction:</strong></li>
+<li>TypeScript exports <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, and <code>SPEC_FEE_PARAMETERS</code> directly from <code>@givelotus/compiler/transaction-runtime</code>.</li>
+<li>Python (<code>python/lotus_v2_transaction_runtime.py</code>) does not expose <code>estimate_transaction_cu_and_fee</code>, keeps <code>SPEC_FEE_PARAMETERS</code> only in <code>lotus_v2_fees</code>, and mixes dataclass fields (<code>plan.fee_atoms</code>) with plain <code>dict</code> entries (<code>plan.requests[0][&quot;digest&quot;]</code>, <code>plan.fee_requirement[&quot;requiredFeeAtoms&quot;]</code>).</li>
+<li><strong>Pre-Freeze Recommendation:</strong> Align exported helper names and return shapes across TypeScript, Python, and Dart runtimes.</li>
+</ul>
+<h3 id="dx-06-low-resolved-in-phase-1-optimizer-unary-hash-folding-ignored-foldable-false">DX-06 (Low — Resolved in Phase 1): Optimizer Unary Hash Folding Ignored <code>foldable: false</code></h3>
+<ul>
+<li><strong>Observed Friction:</strong> In <code>tools/lotus-compiler/src/optimizer.ts</code>, <code>foldUnary</code> folded <code>SHA256</code>, <code>HASH256</code>, and <code>BLAKE3</code> even on pushes marked <code>foldable: false</code> (constructor constants). For a contract hashing a constructor parameter, that would have silently erased the template slot.</li>
+<li><strong>Resolution Implemented:</strong> Guarded <code>foldUnary</code> with <code>if (a.templateParam) return undefined;</code> when emitting template slots.</li>
+</ul>
+<h3 id="dx-07-low-resolved-in-phase-1-identical-placeholder-keys-cause-duplicate-method-leaf-errors">DX-07 (Low — Resolved in Phase 1): Identical Placeholder Keys Cause Duplicate Method Leaf Errors</h3>
+<ul>
+<li><strong>Observed Friction:</strong> Compiling a multi-method template where two branches differ only by constructor key (e.g., <code>claim_key</code> vs. <code>refund_key</code>) would fail <code>tree()</code> with <code>duplicate method leaf</code> if both parameters received the same placeholder public key.</li>
+<li><strong>Resolution Implemented:</strong> <code>compileContractTemplate</code> assigns distinct deterministic valid placeholders per parameter index (<code>1*G</code>, <code>2*G</code>, <code>3*G</code>, … for <code>PublicKey</code>; <code>1</code>, <code>2</code>, … for <code>Int</code>/<code>Amount</code>).</li>
+</ul>
+<hr/>
+<h2 id="3-cross-language-fixtures-amp-reference-artifacts">3. Cross-Language Fixtures &amp; Reference Artifacts</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Artifact / Fixture</th>
+<th>Path</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td>Reference contract</td>
+<td><code>tools/lotus-compiler/examples/gallery/gift_claim.lotus</code></td>
+<td>Canonical CABI-04 <code>GiftClaim</code> contract (<code>claim</code> + height-locked <code>refund</code>)</td>
+</tr>
+<tr>
+<td>Precompiled template</td>
+<td><code>tools/lotus-compiler/fixtures/gift-claim-template.json</code></td>
+<td>Schema-2 <code>lotus/contract-artifact/2</code> template with <code>templateSlots</code></td>
+</tr>
+<tr>
+<td>Runtime test vectors</td>
+<td><code>tools/lotus-compiler/fixtures/gift-claim-runtime.json</code></td>
+<td>Byte-exact <code>claim</code> &amp; <code>refund</code> intents, <code>cu-share</code> fees, sighash digests, signatures, wire bytes, TxIDs, and TxHashes</td>
+</tr>
+<tr>
+<td>Fixture generator</td>
+<td><code>tools/lotus-compiler/examples/gallery/generate-gift-claim-fixtures.mjs</code></td>
+<td>Deterministic regeneration script</td>
+</tr>
+</tbody></table></div>
+<hr/>
+<h2 id="4-downstream-phase-findings-appended">4. Downstream Phase Findings (Appended)</h2>
+<h3 id="phase-2-sdk-dart-dart-contract-rt">Phase 2 (<code>sdk/dart</code> — <code>@dart-contract-rt</code>)</h3>
+<ul>
+<li><strong>DX-08 (<code>call-runtime.ts</code> vs. mobile runtimes):</strong> Confirms DX-03 — <code>authenticated()</code> in TS recompiles <code>source.text</code> via the full compiler (<code>verifyArtifactSource</code>), which Dart/Python/mobile runtimes cannot run without bundling the compiler.</li>
+<li><strong>DX-09 (<code>fee_vectors.json</code> vs. <code>fees.ts</code> / <code>lotus_v2_fees.py</code>):</strong> <code>tools/lotus-v2-reference/vectors/fee_vectors.json</code> uses <code>profile.index_tail</code> (rather than <code>genesis_tail</code>) and omits the <code>Q</code> concentration term from <code>cu_share.cu_share_atoms</code>, whereas <code>fees.ts</code> and <code>lotus_v2_fees.py</code> add <code>2 * (Q(block+C, up) - Q(block, down))</code> (+2 atoms at low cost).</li>
+<li><strong>DX-10 (Base schema template support):</strong> Confirms DX-01 — base <code>lotus/contract-artifact/2</code> lacked a native constructor-parameter relocation/template table for on-device instantiation (now addressed via <code>templateSlots</code>).</li>
+<li><strong>DX-11 (Wire codec vs. C06 planner caps):</strong> Minor bound divergence between <code>sdk/dart</code> wire codec (<code>maxScriptBytes = 10000</code>, <code>maxWitnessArguments = 65535</code>) and C06 planner caps (<code>8192</code>, <code>32</code>) until the network parameter manifest freezes.</li>
+</ul>
+<h3 id="phase-3-4-vase-pwa-amp-dart-vase">Phase 3–4 (Vase PWA &amp; Dart Vase)</h3>
+<ul>
+<li><em>(reserved for <code>@pwa-rain-gift</code> and <code>@dart-rain-gift</code>)</em></li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

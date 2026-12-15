@@ -75,7 +75,7 @@ ${content}</body></html>`
 
 export function publishReference({ project, directory, dest, revision, chapters, registry, instructionAnchors, escape }) {
   const semantics = directory + 'decisions/vm-semantics.html'
-  const sourceRevision = `<a href="https://github.com/givelotus/lotus/tree/${revision}/docs/lotus-v2"><code>${revision.slice(0, 8)}</code></a>`
+  const sourceRevision = `<a href="https://github.com/givelotus/lotus/tree/${revision}/docs/lotus"><code>${revision.slice(0, 8)}</code></a>`
   const opcodes = JSON.parse(registry).opcodes
   for (const { group, name } of opcodes) {
     if (!Object.hasOwn(opcodeGroups, group)) throw new Error(`Unknown opcode group for ${name}: ${group}`)
