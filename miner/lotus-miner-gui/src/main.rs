@@ -16,7 +16,7 @@ fn main() -> eframe::Result {
 
     let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_title("Lotus Miner")
-        .with_inner_size([1080.0, 720.0])
+        .with_inner_size([1120.0, 740.0])
         .with_min_inner_size([780.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")) {
         viewport = viewport.with_icon(icon);
