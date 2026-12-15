@@ -38,6 +38,7 @@
       "extension_signing_enabled": false,
       "native_address_hrp": "rxpi",
       "native_transaction_version": 7,
+      "chronik_index_profile_id": "68b338066ff9f3937f02eda0c89b6e45635898d8a3a06c56dc7e7ba8ab834e74",
       "rules": "the launch rules of mainnet and testnet",
       "genesis": {
         "bits_hex": "207fffff",
