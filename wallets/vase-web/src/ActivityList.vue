@@ -1,8 +1,8 @@
 <script setup>
 import { activityCopy } from './coin-expiry.js';
 import { computed, ref } from 'vue';
-import CompactAddress from './CompactAddress.vue';
 import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
+import { resolveHistoryRowDisplay } from './history-row.js';
 import { formatMaturingStatus } from './immature-balance.js';
 import {
   ANNOTATION_PRESET_TAGS,
@@ -122,9 +122,11 @@ function monogram(name) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 }
 
-function contactFor(address) {
-  if (!address || !props.contacts) return '';
-  return props.contacts[address.toLowerCase()] ?? '';
+function rowDisplay(record) {
+  return resolveHistoryRowDisplay(record, {
+    contacts: props.contacts,
+    note: annotationFor(record.txid).note,
+  });
 }
 
 function statusLabel(record) {
@@ -138,18 +140,6 @@ function statusClass(record) {
   if (record.maturing) return 'status-maturing';
   if (record.state === 'pending') return 'status-pending';
   return 'status-confirmed';
-}
-
-function rowTitle(record) {
-  if (record.purpose === 'coin-renewal') return activityCopy.renewalTitle;
-  if (record.purpose === 'expired-claim') return activityCopy.claimedTitle;
-  const contact = contactFor(record.recipient);
-  if (contact) {
-    return record.direction === 'sent' ? `Sent to ${contact}` : contact;
-  }
-  if (record.valueKind === 'net-wallet-debit') return 'Left this wallet';
-  if (record.maturing) return 'Mining reward';
-  return record.direction === 'sent' ? 'Sent' : 'Received';
 }
 
 function formattedTime(record) {
@@ -184,7 +174,7 @@ defineExpose({ exportCsv: onExportCsv });
       <li v-for="record in records" :key="record.txid" class="ledger-row">
         <div class="ledger-row-main">
           <button type="button" class="payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
-            <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
+            <span v-if="rowDisplay(record).avatarName" class="contact-avatar" aria-hidden="true">{{ monogram(rowDisplay(record).avatarName) }}</span>
             <span
               v-else
               class="direction-badge"
@@ -196,7 +186,12 @@ defineExpose({ exportCsv: onExportCsv });
             </span>
 
             <span class="payment-main">
-              <strong class="payment-title">{{ rowTitle(record) }}</strong>
+              <span class="payment-title-row">
+                <span v-if="rowDisplay(record).directionPrefix" class="direction-prefix">{{ rowDisplay(record).directionPrefix }}</span>
+                <strong class="payment-title" data-testid="history-row-title">{{ rowDisplay(record).title }}</strong>
+                <span v-if="rowDisplay(record).secondaryHandle" class="payment-handle" data-testid="history-row-handle">{{ rowDisplay(record).secondaryHandle }}</span>
+              </span>
+              <span v-if="rowDisplay(record).memo" class="private-note" data-testid="history-row-memo">{{ rowDisplay(record).memo }}</span>
               <span class="payment-meta">
                 <span class="payment-status" :class="statusClass(record)">{{ statusLabel(record) }}</span>
                 <template v-if="formattedTime(record).short">
@@ -208,12 +203,15 @@ defineExpose({ exportCsv: onExportCsv });
                   >{{ formattedTime(record).short }}</time>
                 </template>
                 <span v-if="annotationFor(record.txid).tag" class="private-tag" data-testid="tx-tag-badge">{{ annotationFor(record.txid).tag }}</span>
-                <template v-if="annotationFor(record.txid).note">
+                <template v-if="rowDisplay(record).secondaryAddress">
                   <span class="meta-dot" aria-hidden="true">·</span>
-                  <span class="private-note">{{ annotationFor(record.txid).note }}</span>
+                  <span
+                    class="payment-secondary-address"
+                    :title="rowDisplay(record).fullAddress"
+                    data-testid="history-row-address"
+                  >{{ rowDisplay(record).secondaryAddress }}</span>
                 </template>
               </span>
-              <CompactAddress v-if="record.recipient && !record.purpose && !contactFor(record.recipient)" :address="record.recipient" />
             </span>
 
             <span class="payment-amount-col">
@@ -397,6 +395,18 @@ defineExpose({ exportCsv: onExportCsv });
   gap: .18rem;
   min-inline-size: 0;
 }
+.payment-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: .35rem;
+  min-inline-size: 0;
+}
+.direction-prefix {
+  flex: 0 0 auto;
+  font-size: .78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
 .payment-title {
   font-size: .95rem;
   font-weight: 650;
@@ -404,6 +414,22 @@ defineExpose({ exportCsv: onExportCsv });
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.payment-handle {
+  flex: 0 1 auto;
+  font-size: .8rem;
+  font-weight: 600;
+  color: #f9a8d4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.payment-secondary-address {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .74rem;
+  color: var(--text-secondary);
+  opacity: .75;
+  white-space: nowrap;
 }
 .payment-meta {
   display: flex;
@@ -483,11 +509,11 @@ defineExpose({ exportCsv: onExportCsv });
   color: #f9a8d4;
 }
 .payment-history .private-note {
-  color: var(--text-primary);
+  font-size: .84rem;
+  color: #e2e8f0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-inline-size: 16rem;
 }
 .row-chevron { color: var(--text-secondary); opacity: .6; display: inline-flex; }
 .row-actions {

@@ -4,7 +4,10 @@ import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
 import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
+import BalanceDiffCard from './BalanceDiffCard.vue';
+import SnowstormStepper from './SnowstormStepper.vue';
 import CompactAddress from './CompactAddress.vue';
+import { createReceiptAutoPoller, getSnowstormProgress } from './snowstorm-progress.js';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
 import AmountCalculator from './AmountCalculator.vue';
@@ -529,9 +532,38 @@ const receiptContactLabel = computed(() => {
 const receiptTimestamp = computed(() => paymentTimestampMs(receipt.value?.record));
 const receiptTime = computed(() => formatPaymentTimestamp(receiptTimestamp.value));
 const receiptShowFullRecipient = ref(false);
+const receiptWasLive = ref(false);
 watch(() => receipt.value?.txid, () => {
   receiptShowFullRecipient.value = false;
+  receiptWasLive.value = false;
 });
+const receiptSnowstormProgress = computed(() =>
+  getSnowstormProgress(receipt.value, { wasLive: receiptWasLive.value }),
+);
+const receiptAutoPoller = createReceiptAutoPoller({
+  onTick: async (txid) => {
+    if (!wallet || !mounted || screen.value !== 'receipt' || receipt.value?.txid !== txid) return;
+    await refreshWatchedReceipt(txid);
+  },
+  canTick: () =>
+    mounted
+    && screen.value === 'receipt'
+    && !busy.value
+    && !syncInFlight
+    && !props.externalBusy
+    && (typeof document === 'undefined' || !document.hidden),
+});
+watch(
+  [screen, () => receipt.value?.txid, () => receiptSnowstormProgress.value.shouldPoll],
+  ([activeScreen, txid, shouldPoll]) => {
+    if (activeScreen === 'receipt' && shouldPoll && txid) {
+      receiptWasLive.value = true;
+      receiptAutoPoller.start(txid);
+    } else {
+      receiptAutoPoller.stop();
+    }
+  },
+);
 const receiptStatusLabel = computed(() => {
   const current = receipt.value;
   if (!current) return '';
@@ -1985,6 +2017,7 @@ onBeforeUnmount(() => {
   mounted = false;
   disconnectLedgerObserver();
   clearTimeout(contactCopyTimer);
+  receiptAutoPoller.stop();
   stopBlockSubscription();
   cancelHandleLookup();
   wallet = undefined;
@@ -2566,6 +2599,11 @@ onBeforeUnmount(() => {
             Network: {{ paymentIntent.chainId }}
           </p>
         </div>
+        <BalanceDiffCard
+          kind="send"
+          :amount-atoms="payment.amountAtoms"
+          :fee-atoms="payment.feeAtoms"
+        />
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address
           :always-show-address="Boolean(paymentIntent)" />
         <p v-if="priceReference" class="small muted" role="note">
@@ -2913,6 +2951,11 @@ onBeforeUnmount(() => {
           </p>
           <a v-if="manualCheckoutReturn" class="explorer-link receipt-checkout-link" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
         </header>
+
+        <SnowstormStepper
+          :progress="receiptSnowstormProgress"
+          :live="receiptSnowstormProgress.shouldPoll"
+        />
 
         <dl class="receipt-card" data-testid="receipt-card">
           <div class="receipt-row">
