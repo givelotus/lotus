@@ -1,122 +1,55 @@
 # Lotus addresses ("xpi1...")
 
-## Status and provisional design decision
+A Lotus address names the output a payer creates: either an explicit branch root (type 0) or a public-key hash that expands to the standard keyhash program (type 1). This page specifies the address types, the string layout, the checksum, decoding, and the payout rules for coinbases. The output layout itself is in [Serialization formats](serialization.md).
 
-This format is pre-release and remains open to revision during testnet,
-before a production format is frozen. The accepted direction is a typed
-address: either an explicit MAST commitment or parameters for an exactly
-specified common spending-program template. There is no requirement to
-preserve unreleased address encodings through such revisions.
+## Address types
 
-The integrated implementation baseline has only type 0. A separate candidate
-adds the type-1 codec/template and native message RPC support described here.
-Its build and runtime validation status must be recorded with its delivery;
-this document does not claim the candidate is integrated. Native wallet
-receive/spend wiring is a distinct dependency. Existing type-0 bytes and
-vectors are unchanged.
+| Type | Meaning | Payload | Accepted by the node |
+| --- | --- | --- | --- |
+| 0 | Explicit branch root | One 32-byte branch root | Yes |
+| 1 | Keyhash template | 32-byte `BLAKE3` of an x-only public key | Yes |
+| 2 | Payment-code descriptor | 64 bytes: scan x-only key `\|\|` spend x-only key | No; wallet SDKs only |
+| 3–30 | Unassigned | | No |
+| 31 | Unassigned (extension escape) | | No |
 
-## Address types and extension
+- The first body symbol is the five-bit type selector.
+- The node's decoder accepts types 0 and 1 and rejects every other selector.
+- Unknown types are never guessed or read as type 0.
+- Each assigned template fixes its exact program bytes, parameter encoding and branch-root derivation. A change to a template's meaning needs a new type.
+- Types 3–31 are unassigned. See [Not in Lotus at launch](not-in-lotus-at-launch.md).
 
-| Type ID | Meaning | Payload |
-|---|---|---|
-| 0 | Explicit MAST root | One 32-byte branch root |
-| 1 | Standard keyhash spending-program template | Public-key hash |
-| 2 | Payment-code descriptor (experimental) | 64 bytes: scan x-only key || spend x-only key |
-| 3–30 | Reserved for future standardized templates | Defined by each template |
-| 31 | Escape introducing an extended template ID | Extended ID followed by that template's parameters |
+### Type 0: explicit branch root
 
-The first address-body character carries the five-bit type selector. IDs
-0–30 fit in that character; selector 31 introduces an extended ID instead
-of requiring extra characters for common types. Do not use ad hoc ranges
-of ordinary IDs to signal that another byte is relevant. Extension fields
-are address-alphabet symbols, not implicitly eight-bit bytes.
+A Lotus output locks coins to branch roots: an ordinary payment is one 32-byte root over every way the coins can be spent. A type-0 address carries exactly that root; the output it describes is `flags=0, branches=[root], paths=[[0]]`.
 
-The exact extended-ID encoding, maximum encoded length, and any extended-ID
-range assignments must be specified and tested before implementation. The
-encoding must be bounded and canonical: a direct ID must not also have an
-extended spelling, and overlong or truncated encodings must be rejected.
-All type/extension/payload symbols must be covered by the checksum.
+- Type 0 is an explicit commitment, not an unknown program; a payer need not know its preimage.
+- An opaque root cannot in general be turned back into a template address.
 
-Each allocated template defines exact program bytes, parameter encoding and
-lengths, and deterministic branch-root derivation. A change to an allocated
-template's interpretation requires a new ID.
+Example (mainnet, root `sha256("example branch root")`):
 
-### Type 1: x-only keyhash template (candidate)
+```
+xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx
+```
 
-The payload is **32 bytes: unkeyed BLAKE3 of the 32-byte big-endian x
-coordinate of a valid secp256k1 public key**. This is the same x-only public
-key representation consumed by native BIP340 `CHECKSIG`, not HASH160 of SEC
-bytes. Points P and -P intentionally have one address and the same BIP340
-spending authority. No compressed-key parity bit is hashed.
+### Type 1: x-only keyhash
 
-The exact 37-byte native VM program is:
+The payload is **32 bytes: unkeyed BLAKE3 of the 32-byte big-endian x coordinate of a valid secp256k1 public key**. This is the x-only key that native BIP340 `CHECKSIG` consumes, not HASH160 of SEC bytes. Points P and −P have one address and the same BIP340 spending authority; no parity bit is hashed.
+
+The exact 37-byte program is:
 
 ```
 7a ba 20 <keyhash:32> 92 bb
 DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG
 ```
 
-The argument stack is `[signature, xonly_public_key]`, with the public key
-on top. The signature is the existing native transaction BIP340 signature
-(64 bytes in default sighash mode, or the existing explicit-mode encoding).
-No new opcode, transaction signature algorithm or consensus exception is
-introduced. `CHECKSIG` enforces a valid 32-byte x-only point. The ordinary
-payment output is `flags=0, branches=[BranchLeaf(program)], paths=[[0]]`,
-with its value supplied by the payer. The recipient reconstructs this exact
-program to spend the output. Native ownership detection must not mutate
-canonical transaction output bytes into scripts.
+- The argument stack is `[signature, xonly_public_key]`, public key on top.
+- The signature is the native transaction BIP340 signature (64 bytes in the default mode, or the explicit-mode encoding).
+- `CHECKSIG` requires a valid 32-byte x-only point.
+- The payment output is `flags=0, branches=[BranchLeaf(program)], paths=[[0]]`, with its value set by the payer. The recipient rebuilds this exact program to spend it.
+- Native ownership detection must not rewrite canonical output bytes into scripts.
+- Type 1 uses the same 52-symbol payload, four zero padding bits, eight-symbol checksum, 61-symbol body and network constants as type 0; only the selector changes from 0 (`q`) to 1 (`p`). The fixed-length checksum analysis below applies unchanged.
 
-Type 1 uses the same 52-symbol payload, four zero padding bits, eight-symbol
-checksum, 61-symbol body and network constants as type 0; only the first
-selector changes from 0 (`q`) to 1 (`p`). Therefore the existing fixed-length
-checksum substitution/length analysis applies without a new shorter body.
-Type 2 is an experimental, non-spendable descriptor defined below. Its longer
-body has not inherited the type-0/type-1 error-detection guarantees; those must
-be independently measured before this allocation is frozen. Types 3–31 remain
-rejected until separately defined.
-
-### Type 2: payment-code descriptor (experimental)
-
-The payload is exactly 64 bytes: `scan_xonly || spend_xonly`, each a 32-byte
-big-endian x-coordinate of a valid secp256k1 point. The encoded payload is the
-515-bit integer `P = (int(payload, big-endian) << 3)`, rendered as 103
-five-bit symbols (515 bits); decoding requires the low three padding bits to
-be zero. The body is selector + payload + checksum = 112 symbols, making a
-116-character mainnet address and 117-character testnet/regtest address. The
-existing network checksum constant and generator are applied over all 112
-body symbols, including the selector and full payload. Type 2 is an identity
-descriptor only: it is never a payment output or spend template. A wallet
-must resolve it to a fresh type-1 one-time destination before constructing a
-payment.
-
-Both keys are deterministically recoverable from the wallet's BIP39 seed via
-BIP32 using coin type 10605. For account `a`, the exact paths are
-`m/44'/10605'/a'/2'/0'` (scan private key) and
-`m/44'/10605'/a'/2'/1'` (spend private key). The `2'` branch is reserved for
-this payment-code purpose. Normalize each private scalar to the even-Y
-representative before exposing its x-only public key. The account number,
-path, key normalization, and payload order are protocol data. Web and Dart
-Vase must implement identical vectors; losing either branch means the code
-cannot scan and spend recovered payments.
-
-For a notification, the sender chooses a fresh ephemeral scalar `e` and
-publishes its even-Y x-only public key `E`. The zero-value burn has no paths
-and three ordered branches: the generic protocol marker
-`BLAKE3("Lotus/payment-code/notify/1\0" || context)`, `E`, and the recognition
-tag `BLAKE3("Lotus/payment-code/recognize/1\0" || context || compressed(S))`,
-where `context = "Lotus/payment-code/network/1\0" || chain_id || genesis`.
-The sender and receiver compute the same ECDH point (`S = e * scan_pub` or
-`S = scan_priv * E`), then derive a nonzero scalar tweak from BLAKE3 over the
-domain `Lotus/payment-code/tweak/1\0`, context, the compressed shared point,
-and a four-byte big-endian retry counter; interpret the 32-byte digest as a
-big-endian integer, reduce modulo the secp256k1 order and retry zero. The spend
-key plus tweak gives the one-time type-1 key. Only
-consensus network identity (`chain_id` and `genesis`) is bound; an indexer's
-service/profile identity must not affect address derivation. See
-[payment-codes.md](../payment-codes.md) for full protocol details and privacy
-caveats.
-
-Independent Python `blake3` reference vector (public scalar 1):
+Reference vector (public scalar 1), computed with Python `blake3`:
 
 ```
 xonly = 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
@@ -125,109 +58,52 @@ BranchLeaf(program) = ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce2
 regtest = rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u
 ```
 
-This preserves a full 256-bit hash instead of shortening to HASH160. It
-fits the existing native VM and address body without introducing a hash
-opcode or legacy ECDSA transaction template. It remains provisional through
-testnet. Enabling the codec alone is insufficient to make these addresses
-the wallet default: coin selection, signing, change, ownership, rescan,
-restart and reorg must first pass the native wallet lifecycle gates.
+A paying wallet expands a type-1 address into the program and its branch leaf. Paying and receiving wallets must implement the template identically. Application message signing for type 1 uses the [compact recoverable ECDSA message proof](message-signing.md); it does not alter native BIP340 transaction signatures.
 
-A paying wallet expands a recognized template into the canonical program
-and MAST commitment. The on-chain output can retain the ordinary root
-representation if the existing VM can express that exact template. Both
-paying and receiving wallets must implement the template identically.
-Unknown types are unsupported, never guessed or interpreted as type 0.
-Type 0 is an explicit commitment, not an unknown/invalid program; a payer
-need not know its preimage. An opaque root cannot in general be converted
-back into a template address.
+### Type 2: payment-code descriptor
 
-Before activation, extend the C++/Python codecs, wallet/RPC integrations,
-PWA/SDK consumers and shared vectors together. Add negative vectors for
-unknown IDs, noncanonical extensions, lengths/padding, malformed parameters
-and wrong networks. Re-evaluate checksum/error-detection bounds for every
-new body length: the existing 61-symbol guarantees do not automatically
-apply to shorter keyhash or extended addresses. Current decoders must
-continue rejecting unsupported types until that work is complete.
+Type 2 is a wallet-level identity descriptor, implemented by the Dart and TypeScript SDKs. It is never a payment output or spend template, and the node's decoder rejects it (`bad length`). A wallet resolves it to a fresh type-1 one-time destination before it pays.
 
-Application message signing for type 1 uses the separately specified
-[compact recoverable ECDSA message proof](message-signing.md). It deliberately
-retains the familiar address/message/signature workflow; it does not alter
-native BIP340 transaction signatures or accept arbitrary MAST policies as
-single-key statements.
+- The payload is exactly 64 bytes: `scan_xonly || spend_xonly`, each a 32-byte big-endian x-coordinate of a valid secp256k1 point.
+- The encoded payload is the 515-bit integer `P = (int(payload, big-endian) << 3)`, written as 103 five-bit symbols; decoding requires the low three padding bits to be zero.
+- The body is selector + payload + checksum = 112 symbols: a 116-character mainnet address and a 117-character testnet or regtest address. The network checksum constant and generator cover all 112 body symbols.
+- The type-0/type-1 error-detection guarantees below are measured for 61-symbol bodies only; they are not measured for the 112-symbol body.
 
-## Native coinbase payout policy
+Key derivation:
 
-A version-7 coinbase must pay a genuine native output. Mining RPCs accept
-native type-0/type-1 addresses, or an explicitly typed native program/output
-where that RPC defines such an input. They must reject legacy cashaddr,
-Base58 destinations and legacy-script descriptors as native payout requests.
-An explicitly requested legacy version-2 coinbase remains a separate option
-only where the active consensus rules permit it.
+- Both keys come from the wallet's BIP39 seed via BIP32 with coin type 10605. For account `a`: `m/44'/10605'/a'/2'/0'` (scan) and `m/44'/10605'/a'/2'/1'` (spend). The `2'` branch is reserved for payment codes.
+- Each private scalar is normalized to its even-Y representative before its x-only public key is exposed.
+- The account number, path, normalization and payload order are protocol data. Web and Dart Vase must give identical vectors; losing either branch means recovered payments cannot be scanned and spent.
 
-There is no automatic translation based on whether the node happens to own
-the key. A legacy P2PKH address contains HASH160 of a SEC-encoded public key;
-a payer or miner cannot derive BLAKE3 of the x-only public key from that
-hash alone. Native script bytes execute with the native VM opcode table,
-not the legacy Bitcoin Script table. Hashing raw legacy P2PKH bytecode into
-a native branch therefore does not create the type-1 program above.
+Notification and one-time keys:
 
-Already committed branch roots cannot be reinterpreted to authorize a
-replacement program. Rescan, restart, address relabeling or a wallet ownership
-lookup cannot repair native payouts committed to the wrong script bytes.
-In particular, raw legacy P2PKH bytecode is unsatisfiable under the current
-native VM's stack/opcode rules; new typed-address support does not recover
-those outputs. Any proposed historical reinterpretation would need an
-explicit consensus decision, not a wallet workaround.
+- The sender chooses a fresh ephemeral scalar `e` and publishes its even-Y x-only public key `E`.
+- The notification is a zero-value burn with no paths and three ordered branches: the protocol marker `BLAKE3("Lotus/payment-code/notify/1\0" || context)`, `E`, and the recognition tag `BLAKE3("Lotus/payment-code/recognize/1\0" || context || compressed(S))`, where `context = "Lotus/payment-code/network/1\0" || chain_id || genesis`.
+- Sender and receiver compute the same ECDH point (`S = e * scan_pub` or `S = scan_priv * E`).
+- The tweak is BLAKE3 over the domain `Lotus/payment-code/tweak/1\0`, the context, the compressed shared point and a four-byte big-endian retry counter, read as a big-endian integer and reduced modulo the secp256k1 order; zero is retried. The spend key plus the tweak is the one-time type-1 key.
+- Only consensus network identity (`chain_id` and `genesis`) is bound; an indexer's service identity never affects derivation.
 
-A genuine native payout policy for miner-fund, staking-reward and treasury
-recipients has not yet been specified. Record that as an unresolved integration
-and launch requirement. Implementations must fail closed when a required
-native payment cannot be constructed; they must not invent a recipient,
-silently translate legacy hashes, or disable the existing payment rules.
+[payment-codes.md](../payment-codes.md) gives the full protocol and its privacy limits.
 
-## Specification and implementation tracking
-
-This monorepo document is the design-decision home.
-The daemon source mirrors the address-format document at
-`doc/standards/xpiaddr.md`; its owning patch is currently `v2/065` in the
-consolidated stack. Keep the owner document and this decision synchronized
-when either changes. The earlier addendum-source update is commit
-`4ecbec839b`; it is an implementation-facing mirror, not a separate authority.
-
-Implementation tracking: the original type-0 codec is integrated. The type-1
-codec/template and compact message RPC support are in a separate candidate;
-native wallet receive/spend wiring is being validated independently. The PWA
-obtains addresses from the daemon and must not relabel a legacy address as
-native. This status does not reconcile every older specification with the
-current implementation stack.
-
-## Implemented type 0
-
-A Lotus output locks coins to branch roots: an ordinary payment is one
-32-byte root over every way the coins can be spent. A version 0 address carries
-exactly that root; the output it describes is `flags=0, branches=[root],
-paths=[[0]]`.
-
-Example (mainnet, root `sha256("example branch root")`):
+## String layout
 
 ```
-xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx
+<hrp> "1" <type> <payload: 52 symbols> <checksum: 8 symbols>
 ```
 
-Design goals: one double-click selects the whole address (no `:`); the prefix
-says the network; a checksum detects typos and wrong-network pastes but never
-corrects anything; and the format is simple to implement exactly. It uses
-cashaddr's alphabet and 40-bit BCH checksum, but drops cashaddr's prefix
-expansion, size-coded version byte, variable-length regrouping and optional
-prefix.
+| Field | Symbols | Content |
+| --- | --- | --- |
+| hrp | 3 or 4 chars | `xpi` mainnet, `txpi` testnet, `rxpi` regtest; literal, lowercase |
+| separator | 1 | the character `1` (not in CHARSET) |
+| type | 1 | `0` (`q`) branch root, `1` (`p`) keyhash |
+| payload | 52 | 260 bits: the 256-bit payload, most significant bit first, then 4 zero bits; cut into 52 five-bit groups, first group first |
+| checksum | 8 | makes `PolyMod(body) == K[hrp]`, where body is the 61 symbols after `1` |
 
-Daemon-source implementations: `src/lotus_v2/address.{h,cpp}` (C++) and
-`test/functional/test_framework/xpiaddr.py` (Python reference). Test vectors:
-`src/test/data/lotus_v2_address.json` (valid and invalid, with the exact
-rejection reason for each invalid one).
+- Total length: 65 characters (`xpi`), 66 (`txpi`, `rxpi`).
+- Payload as an integer: `P = (int(payload, big-endian) << 4)`; payload symbol `i` (0-based) is `(P >> (5 * (51 - i))) & 31`.
+- Decoding: `P = fold(acc = acc*32 + s)` over the 52 symbols; require `P & 15 == 0`; payload = `P >> 4` as 32 big-endian bytes.
 
-
-## Alphabet and symbols
+### Alphabet
 
 ```
 CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"      (symbol value = index, 0..31)
@@ -235,29 +111,9 @@ CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"      (symbol value = index, 0..31)
 
 A symbol's uppercase form is accepted on input only (see Case).
 
-## String layout (versions 0 and 1; type 2 experimental)
+### Design
 
-```
-<hrp> "1" <version> <payload: 52 symbols> <checksum: 8 symbols>
-```
-
-| field | symbols | content |
-|---|---|---|
-| hrp | 3 or 4 chars | `xpi` mainnet, `txpi` testnet, `rxpi` regtest; literal, lowercase |
-| separator | 1 | the character `1` (not in CHARSET) |
-| version | 1 | `0` (`q`) = one 32-byte branch root |
-| payload | 52 | 260 bits: the root's 256 bits, most significant bit first, followed by 4 zero bits; cut into 52 five-bit groups, first group first |
-| checksum | 8 | makes `PolyMod(body) == K[hrp]` where body = the 61 symbols after `1` |
-
-Total length: 65 characters (`xpi`), 66 (`txpi`, `rxpi`) for type 0 and 1.
-Their bodies are exactly 61 symbols; type 1 uses the same layout with selector
-1. Type 2 has its separate 112-symbol layout described above. Unsupported
-types MUST be rejected. Each future template must specify its exact payload
-length; the extension envelope is described above.
-
-Payload as an integer: `P = (int(root, big-endian) << 4)`; payload symbol `i` (0-based) is
-`(P >> (5 * (51 - i))) & 31`. Decoding: `P = fold(acc = acc*32 + s)` over the 52 symbols;
-require `P & 15 == 0`; root = `P >> 4` as 32 big-endian bytes.
+One double-click selects the whole address (no `:`); the prefix names the network; the checksum detects typos and wrong-network pastes but never corrects anything. The format uses cashaddr's alphabet and 40-bit BCH checksum, without cashaddr's prefix expansion, size-coded version byte, variable-length regrouping or optional prefix.
 
 ## Checksum
 
@@ -275,76 +131,23 @@ def polymod(symbols):           # identical to cashaddr's PolyMod without the fi
     return c
 ```
 
-Constants (40 bits each; literals, part of the spec):
+| Network constant | Value (40 bits) |
+| --- | --- |
+| `K["xpi"]` | `0xb70061479e` |
+| `K["txpi"]` | `0xadda0f1635` |
+| `K["rxpi"]` | `0x8172b45d63` |
 
-```
-K["xpi"]  = 0xb70061479e
-K["txpi"] = 0xadda0f1635
-K["rxpi"] = 0x8172b45d63
-```
+- Encoding: `mod = polymod(data + [0]*8) ^ K[hrp]`; checksum symbol `i` = `(mod >> (5*(7-i))) & 31`, where `data` is the type and payload symbols.
+- Verification: `polymod(all 61 body symbols) == K[hrp]`.
+- Nothing from the hrp is fed to `polymod`. There is no "expand prefix" step and no "^ 1".
 
-Encoding: `mod = polymod(data + [0]*8) ^ K[hrp]`; checksum symbol `i` = `(mod >> (5*(7-i))) & 31`
-(`data` = version + payload symbols).
-Verification for type 0: `polymod(all 61 body symbols) == K[hrp]`.
+Guarantees for a 61-symbol body: any ≤ 6 substitutions (claimed by cashaddr; ≤ 5 verified exhaustively when this format was designed), any burst of ≤ 8 symbols, any single insertion or deletion (length), any uncorrupted wrong-network string, and any wrong-network string with ≤ 4 substitutions. Everything else is missed with probability about 2^-40.
 
-Nothing from the hrp is fed to `polymod`. There is no "expand prefix" step and no "^ 1".
+### Provenance of the constants
 
-Guarantees (61-symbol body): any <= 6 substitutions (claimed by cashaddr;
-<= 5 verified exhaustively when this format was designed), any burst of <= 8 symbols, any single insertion or deletion
-(length), any uncorrupted wrong-network string, any wrong-network string with <= 4
-substitutions; everything else missed with probability ~2^-40.
+`K = SHA256("xpi address checksum" || chain_id || counter)[0:5]` as a big-endian integer, with `counter` the smallest single byte such that (a) `K >> 35 != 0` and (b) for every existing network constant `K'`, no pattern of ≤ 4 symbol substitutions has syndrome `K ^ K'` (checked meet-in-the-middle: `K ^ K'` must not be the sum of two syndromes of weight ≤ 2, of which there are about 1.76 million). For the three networks `counter = 0`.
 
-## Case
-
-Encoders output lowercase. Decoders accept a string that is entirely lowercase or entirely
-uppercase (letters only matter; digits and `1` are caseless) and MUST reject mixed case; after
-the check, lowercase the string. Uppercase is intended for QR codes.
-
-## Decoding, in order (each step's failure reason is the string the reference uses)
-
-1. `mixed case`: reject if `s != lower(s) and s != upper(s)`; then `s = lower(s)`.
-2. `unknown prefix`: split at the **last** `1`; the part before it must be one of `xpi`, `txpi`,
-   `rxpi`. (If the application knows which network it is on and the hrp differs: `wrong network`.)
-3. `bad length`: the body (after the `1`) must be exactly 61 characters (or 112 for experimental selector 2).
-4. `bad character`: every body character must be in CHARSET.
-5. `bad checksum`: `polymod(body symbols) != K[hrp]`.
-6. `unknown version`: body symbol 0 must be 0, 1, or experimental 2.
-7. `bad length`: selector 2 requires 112 symbols; selectors 0 and 1 require
-   61 symbols.
-8. `nonzero padding`: the low 4 bits for selector 0/1, or low 3 bits for
-   selector 2, must be zero.
-9. `invalid payment-code key`: for selector 2, each decoded x-coordinate
-   must lift to a secp256k1 point using even Y.
-
-The step-2 `wrong network` check is a caller-side check. The decoder resolves the network from
-the string's own prefix and completes all applicable format checks against it. Only after a
-successful decode does a caller that knows its network compare the result and report `wrong
-network`. Implementations MUST report the decoder's reason strings in the order listed: a string
-that fails several checks reports the first one it fails. `wrong network` comes only after all
-format checks pass.
-
-Output: (network, type-0 32-byte root; type-1 keyhash and derived program/root;
-or type-2 scan/spend x-only keys). Decoders MUST NOT attempt error correction
-or suggest corrected strings. Callers strip whitespace and URI framing before
-decoding.
-
-## URI and QR
-
-Payment request: `xpi:<address>[?amount=<decimal XPI>...]`, BIP21 style; scheme matching is
-case-insensitive, parameter names are case-sensitive. QR encoders SHOULD emit `XPI:` + the
-uppercase address when there are no parameters (fits QR alphanumeric mode) and the lowercase
-URI otherwise.
-
-## Adding a network (provenance of K)
-
-`K = SHA256("xpi address checksum" || chain_id || counter)[0:5]` as a big-endian integer, with
-`counter` the smallest single byte such that (a) `K >> 35 != 0` and (b) for every existing
-network constant `K'`, no pattern of <= 4 symbol substitutions has syndrome `K ^ K'`
-(checked meet-in-the-middle: `K ^ K'` must not be the sum of two syndromes of weight <= 2, of
-which there are about 1.76 million). For the three defined networks `counter = 0`. The
-constants were fixed from the chain ids the networks had at the time. The chain ids have
-since changed ([P02](decisions/commitments-and-state.md)); the constants have not, and they
-are not derived again:
+The constants were fixed from the chain ids the networks had at the time. The chain ids have since changed ([network parameters](network-parameters.md#networks)); the constants have not, and they are never derived again:
 
 ```
 mainnet, from 960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597 -> 0xb70061479e
@@ -352,20 +155,43 @@ testnet, from 5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b -
 regtest, from 00..00                                                            -> 0x8172b45d63
 ```
 
-Implementations hardcode the literals; they never run this derivation.
+Implementations hardcode the literals.
 
-## Current rejection and future allocation
+## Case
 
-The type-0 decoder rejects selectors 1–31. The type-1 implementation accepts
-0 and 1. The experimental payment-code implementation additionally accepts
-selector 2 and retains rejection of 3–31, including the selector-31 negative
-vector. Selector 31 is reserved for the provisional extension escape; it is
-not permanently invalid by design.
+Encoders output lowercase. Decoders accept a string that is entirely lowercase or entirely uppercase (letters only matter; digits and `1` are caseless) and MUST reject mixed case; after the check, they lowercase the string. Uppercase is for QR codes.
 
-Future types retain the first symbol as selector and use checksum-covered,
-strictly specified parameters. Extended IDs must be canonical and bounded,
-not arbitrary variable-length fields. Any decision to retain the current
-checksum/constants for new body lengths requires the checks described above.
+## Decoding
+
+Each step's failure reason is the string the node returns. A string that fails several checks reports the first one it fails.
+
+1. `mixed case`: reject if `s != lower(s) and s != upper(s)`; then `s = lower(s)`.
+2. `unknown prefix`: split at the **last** `1`; the part before it must be `xpi`, `txpi` or `rxpi`.
+3. `bad length`: the body (after the `1`) must be exactly 61 characters.
+4. `bad character`: every body character must be in CHARSET.
+5. `bad checksum`: `polymod(body symbols) != K[hrp]`.
+6. `unknown version`: the type symbol must be 0 or 1.
+7. `nonzero padding`: the low 4 bits of the payload must be zero.
+
+- `wrong network` is a caller-side check. The decoder resolves the network from the string's own prefix and completes every format check; only after a successful decode does a caller that knows its network compare it.
+- The output is the network and, for type 0, the root or, for type 1, the keyhash with its program and branch leaf.
+- Decoders MUST NOT attempt error correction or suggest corrected strings. Callers strip whitespace and URI framing first.
+- Wallet SDKs that accept type 2 add: `bad length` for a 112-symbol body with selector 0 or 1, or a 61-symbol body with selector 2; `nonzero padding` for the low 3 bits with selector 2; and `invalid payment-code key` when either x-coordinate does not lift to a secp256k1 point with even Y.
+
+Implementations: `src/lotus_v2/address.{h,cpp}` in the node and `test/functional/test_framework/xpiaddr.py` (Python reference). Test vectors: `src/test/data/lotus_v2_address.json`, valid and invalid with the exact rejection reason for each invalid one. The node's `doc/standards/xpiaddr.md` mirrors this page.
+
+## URI and QR
+
+Payment request: `xpi:<address>[?amount=<decimal XPI>...]`, BIP21 style. Scheme matching is case-insensitive; parameter names are case-sensitive. QR encoders SHOULD emit `XPI:` + the uppercase address when there are no parameters (fits QR alphanumeric mode), and the lowercase URI otherwise.
+
+## Coinbase payouts
+
+- A version-7 coinbase pays a native output. The mining RPCs take a native type-0 or type-1 address for the node's network and pay `branches=[root], paths=[[0]]`; any other address is refused ("Native coinbase requires a native address for this network; legacy address payouts are unsupported").
+- Coinbase versions 1 and 2 (legacy) are accepted only on regtest, with a legacy address.
+- There is no automatic translation based on whether the node owns the key. A legacy P2PKH address holds HASH160 of a SEC public key; BLAKE3 of the x-only key cannot be derived from it.
+- Native scripts run with the native opcode table, not the legacy Bitcoin Script table. Hashing raw legacy P2PKH bytecode into a native branch does not make the type-1 program, and such an output is unspendable. Rescan, restart, relabeling or ownership lookup cannot repair it.
+- The staking reward is paid to the proof's payout script, which must be a native keyhash program ([stake ownership](networking.md#stake-ownership)). The treasury share is paid to the treasury slate Avalanche selects ([coinbase payouts](monetary.md#coinbase-payouts)).
+- Implementations fail closed when a required native payment cannot be built; they never invent a recipient or translate legacy hashes.
 
 ---
 

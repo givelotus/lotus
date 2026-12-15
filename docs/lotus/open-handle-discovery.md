@@ -1,8 +1,11 @@
 # Open Handle Discovery (`open-handle/1`)
 
-Status: **candidate open specification** (`open-handle/1`). This is a brand-neutral,
-application-layer identity and payment-endpoint discovery protocol. It defines no
-blockchain consensus rules and binds to no single wallet, relay vendor, or chain.
+`open-handle/1` resolves a handle such as `alice@example.com` to signed payment and
+messaging endpoints. It is a brand-neutral, application-layer discovery protocol. It
+defines no consensus rules and binds to no single wallet, relay vendor, or chain.
+
+The TypeScript resolver is `@givelotus/open-handle` (`sdk/typescript/open-handle`); Vase
+uses it (`wallets/vase-web/src/handle-resolution.js`).
 
 ---
 
@@ -30,8 +33,8 @@ messaging endpoints.
    publish `MX` records for standard RFC 5321/5322 email alongside `TXT _handle.<domain>`
    and `SRV _handle._tcp.<domain>` without conflict. `open-handle/1` resolves *who* to pay
    or message; interactive transaction fulfillment and web-app sessions remain the
-   responsibility of transport-layer wallet bridges (such as `lotus-connect/1` or deep-link
-   protocols).
+   responsibility of transport-layer wallet bridges (such as `browser-connect/1` or payment
+   links).
 4. **Zero-server static hosting as a first-class mode**: An individual or small
    organization with only a static web host (GitHub Pages, Cloudflare Pages, S3) can serve
    `/.well-known/handle.json` and signed `/.well-known/handles/<local>.json` files without

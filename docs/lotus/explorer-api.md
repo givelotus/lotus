@@ -1,10 +1,12 @@
 # Explorer API, network stats, and energy-spend price oracle
 
-Status: active development draft, promoting and extending the `/api/v1/explorer` contract ([implementation plan](research/plans/lotus-v2-explorer-api.md)) with canonical network statistics (`/api/v1/stats`), circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.
+The Explorer serves read-only chain data over HTTP: blocks, transactions, outputs, tokens and branches, network statistics with circulation and burn accounting, and an energy-spend reference for XPI. This page specifies its routes, the common response envelope, and the oracle methodology. The implementation is `explorer/` (Node server `server.mjs`, `oracle-api.mjs`; Go server `explorer/stats/`), reading the node's Chronik routes.
 
 ## Representation and common envelope
 
-All Explorer data endpoints live under `/api/v1/explorer` (where `v1` is the Explorer API major version; Lotus Legacy endpoints, if ever added, use `/legacy/explorer`). Underlying `lotusd` Chronik routes live at the bare Chronik root (`/{status,branches/*,outputs/*}` and `/explorer/*`), serving binary Protobuf (`application/x-protobuf`) by default and canonical Proto3 JSON on `Accept: application/json`.
+- All Explorer data routes are under `/api/v1/explorer`; `v1` is the Explorer API major version.
+- The Explorer serves no Lotus Legacy routes; `/legacy/explorer` is reserved for them.
+- The node's Chronik routes are at the bare Chronik root (`/{status,branches/*,outputs/*}` and `/explorer/*`). They serve binary Protobuf (`application/x-protobuf`) by default and canonical Proto3 JSON on `Accept: application/json`.
 
 - **Hashes:** 64 lowercase hex characters in native digest/wire order (never reversed).
 - **Integers and amounts:** All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (`avu_per_xpi`, `usd_per_xpi`, `usd_per_kwh`, `inflation_pct`) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are `null` (never `0`).
@@ -37,13 +39,20 @@ Every data route accepts optional `snapshot_token` to pin multi-request views to
 
 ### Capabilities (`/status`)
 
-`/api/v1/explorer/status` reports `capabilities` booleans so clients degrade honestly:
+`/api/v1/explorer/status` reports `capabilities` booleans so a client can turn off what is not served.
 
-`blocks`, `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`, `branches`, `accepted_pool`, `detached_history`, `finality`, `stats`, `pool_telemetry`, `price_oracle`.
+| Capability | Source |
+| --- | --- |
+| `blocks`, `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`, `branches`, `finality` | the node (`LotusCapabilities`, fields 1–7 and 10, `lotus_index.proto`) |
+| `accepted_pool`, `detached_history` | the node; always `false` |
+| `stats` | the Explorer: true when `blocks`, `transactions` and `outputs` are all true |
+| `price_oracle` | the Explorer: true when `stats` is true and the testnet reference is configured |
+
+No `pool_telemetry` capability is reported.
 
 ### Block size limit (`/status`)
 
-`block_size_limit` (field 13 of the status message) gives the consensus size limit of the block that follows the tip (C25):
+`block_size_limit` (field 13 of the status message) gives the consensus size limit of the block that follows the tip:
 
 | Field | Meaning |
 | --- | --- |
@@ -60,12 +69,12 @@ Four fields of the status message give a wallet what it needs to price a transac
 
 | Field | Number | Meaning |
 | --- | --- | --- |
-| `fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }` | 11 | The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip `height` and 32-byte `block_id` (digest order) read together from one tip (P05). |
-| `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }` | 12 | The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15. |
-| `dust_limit_atoms` | 14 | The consensus dust limit of the next block (C14c). |
+| `fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }` | 11 | The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip `height` and 32-byte `block_id` (digest order) read together from one tip. |
+| `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }` | 12 | The network's coin lifespan parameters: 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15. |
+| `dust_limit_atoms` | 14 | The consensus dust limit of the next block. |
 | `rent_atoms_per_block_q32` | 15 | The rent of the next block: atoms per block per coin times $2^{32}$, a decimal string of a value up to 128 bits. A coin lives `min_blocks + floor(fee_share · 2^32 / rent)` blocks, at most `max_blocks`. |
 
-Output and UTXO records carry `expiry_height`, the height from which anyone may spend the coin, for coins the node holds unspent. The [client changes](client-changes-testnet-reset.md) give the field numbers, the node branch that adds each, and how to test them.
+Output and UTXO records carry `expiry_height`, the height from which anyone may spend the coin, for coins the node holds unspent. The [client changes](client-changes-testnet-reset.md) give the field numbers and how to test them.
 
 ## Core chain routes
 
@@ -92,7 +101,7 @@ Output and UTXO records carry `expiry_height`, the height from which anyone may 
 
 ## Network stats, circulation, burns, and pool telemetry
 
-These routes satisfy the canonical network dashboard requirements (Issue #47) without exposing private daemon RPCs. All chain-derived aggregates are bound to `(profile_id, genesis, tip, height)` and must replace affected ranges atomically on reorg.
+These routes serve the network dashboard without exposing private node RPCs. Every chain-derived aggregate is bound to `(profile_id, genesis, tip, height)` and replaces affected ranges atomically on a reorg.
 
 | Route | Query | Description |
 | --- | --- | --- |
@@ -115,15 +124,19 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 | `rewards` | object | Latest block's `total_subsidy_atoms`, `miner_atoms`, `staker_atoms`, `treasury_atoms`, and `burned_fees_atoms` (each decimal atoms string or `null` when unqualified). An optional `coinbase_payout_atoms` is the exact gross qualified native payout. |
 | `activity.non_coinbase_tx_count` | u64 string | Non-coinbase transactions in `window_blocks`. |
 | `mempool` | object \| `null` | `{ tx_count, bytes, min_fee_per_kb_atoms }` when a public mempool source is configured; `null` otherwise. |
-| `mining_pool` | object \| `null` | Read-only aggregate telemetry for the hosted browser mining pool (`fee_bps`, `active_workers`, `share_window_secs`, `blocks_found`, `payout_count`, `observed_at`); `null` when unavailable. Never inferred from coinbase text and never exposes worker identities. |
+| `mining_pool` | object \| `null` | Aggregate pool telemetry (`fee_bps`, `active_workers`, `share_window_secs`, `blocks_found`, `payout_count`, `observed_at`). No telemetry source is connected, so the field is always `null`. It is never inferred from coinbase text and never exposes worker identities. |
 
 ## Energy-spend XPI reference
 
-The reference estimates expected electricity expenditure per XPI under disclosed assumptions. It is not an exchange rate, redemption claim, guarantee of value, floor, actual miner contract price, or measurement of all miner electricity use. The currently qualified public network is **current Lotus testnet**, not Lotus Legacy or mainnet. It is not eligible for real-money use.
+The reference estimates the expected electricity spent per XPI under disclosed assumptions. It is not an exchange rate, redemption claim, guarantee of value, floor, actual miner contract price, or measurement of all miner electricity use.
+
+The qualified public network is the current Lotus testnet, not Lotus Legacy or mainnet. It is not eligible for real-money use.
 
 ### Methodology `pow-avu-v2`
 
-For each included canonical block, decode compact target T and take integer expected nonce trials H = floor(2^256 / (T + 1)). A Lotus trial evaluates the complete tagged PoW path including the final BlockID hash, not generic BLAKE3 bulk throughput. Genesis is not a rewarded mining observation and is excluded from both numerator and denominator for the testnet proxy.
+- For each included canonical block, decode the compact target T. The expected nonce trials are the integer H = floor(2^256 / (T + 1)).
+- A Lotus trial evaluates the complete tagged proof-of-work path including the final BlockID hash, not generic BLAKE3 bulk throughput.
+- Genesis is not a rewarded mining observation. It is excluded from both numerator and denominator.
 
 For hardware assumption e (joules per billion complete trials) and electricity rate p (USD/kWh), selected at the block's native UTC timestamp:
 
@@ -131,9 +144,34 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 - AVU/XPI = sum(energy) × 1,000,000 / sum(matching reward atoms);
 - USD/XPI = sum(energy × p) × 1,000,000 / sum(matching reward atoms).
 
-1 AVU = 1 kWh; 1 XPI = 1,000,000 atoms. Exact integer/rational arithmetic rounds once at output to 24 significant decimal digits, without exponent notation. Returned values are decimal strings, not IEEE754 currency amounts. Historical buckets use all their included work, not a silently truncated trailing window, and use dated applicable source inputs rather than the current value.
+| Constant | Value |
+| --- | --- |
+| 1 AVU | 1 kWh |
+| 1 XPI | 1,000,000 atoms |
+| Output precision | 24 significant decimal digits, rounded once, no exponent notation |
 
-The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`, summing qualified gross plain-native coinbase outputs across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply. Other profiles use `verified_miner_reward`; if not proven the reference is null. Missing denominators, energy assumptions or retail rates yield null, never zero. Calculation coverage distinguishes post-genesis included blocks (priced_blocks), known work, known payout and dated hardware/electricity inputs. Source freshness is independent of a missing reward denominator. Current calculation_inputs groups exact work and matching payout atoms by applied efficiency/electricity observation IDs; use their exact rational and decimal values to reproduce the quote without multiplying rounded average fields. Durable bucket rows include exact expected work and matching reward atoms. Current EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3; hardware model scenario is explicitly not a measured benchmark. See `/oracle/methodology` and observation resources for provenance.
+#### Arithmetic
+
+- Arithmetic is exact integer or rational arithmetic, rounded once at output.
+- Returned values are decimal strings, not IEEE 754 currency amounts.
+- A historical bucket uses all its included work, not a truncated trailing window.
+- A historical bucket uses the dated source inputs that applied, not the current value.
+
+#### Reward basis
+
+- The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`: the qualified gross plain-native coinbase outputs, summed across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply.
+- Other profiles use `verified_miner_reward`. If it is not proven, the reference is null.
+- A missing denominator, energy assumption or retail rate yields null, never zero.
+
+#### Coverage and inputs
+
+- Calculation coverage distinguishes post-genesis included blocks (`priced_blocks`), known work, known payout and dated hardware and electricity inputs.
+- Source freshness is independent of a missing reward denominator.
+- `calculation_inputs` groups exact work and matching payout atoms by the applied efficiency and electricity observation IDs. Reproduce a quote from their exact rational and decimal values, not by multiplying rounded average fields.
+- Durable bucket rows include exact expected work and matching reward atoms.
+- The EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3.
+- The hardware model scenario is not a measured benchmark.
+- `/oracle/methodology` and the observation resources give provenance.
 
 ### Public routes (relative to /api/v1/explorer)
 
@@ -145,13 +183,64 @@ The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`, s
 | `/electricity/history`, `/mining/efficiency/history` | optional paired UTC dates `from`, exclusive `to` (up to 20 years, 1900–2200), `as_known_at`, `revisions=all` (explicit range up to two years, no cutoff), `page_size=1..100`, `cursor`, `snapshot_token` |
 | `/oracle/methodology` | optional `snapshot_token` |
 
-History dates are between 1970 and 2200 and use YYYY-MM-DD or aligned RFC3339 UTC hour boundaries YYYY-MM-DDTHH:00:00Z; daily boundaries require 00:00:00. Maximum 168 hourly or 366 daily buckets per bounded date range. Without a date range defaults to the latest bounded interval ending after the current UTC bucket. Self-hosted without durable stats can still serve the old recent-window history route with no date parameters; `history_coverage.complete=false` and explicit reason, no claim of long-range history. Explicit ranges without durable source return 503, not a substituted recent series. For earlier ranges clients request a separate bounded interval. Timestamps are native header time, which can regress or be forward dated; empty UTC buckets are not zero-price observations. Recent-window fallback also reports its actual observed timestamp extent, without implying complete date coverage. Returned nonempty buckets identify their height scope; a current/provisional bucket can change as records arrive.
+#### History ranges
 
-Every successful response keeps the v1 envelope: `api_version`, native `snapshot_token`, `snapshot`, `coverage`, `data`. Native coverage indicates canonical height coverage, not date coverage or monetary-state accounting. History adds `history_coverage`, `dataset_revision`, `history_revision`, `mode`, `as_known_at`; continuation binds normalized query, interval/range, methodology, dataset and history revisions and native snapshot. Repeat the same query and snapshot token with next_cursor; changed chain or source revision returns 409 stale_snapshot, malformed query/cursor 400 invalid_request, unqualified/index unavailable 503 index_unavailable. Clients should restart a stale pagination sequence, not blend pages. HTTP Cache-Control: no-store; clients may keep an explicitly stale displayed previous sample but cannot treat it as live. All reads are bounded to 256 KiB public responses (page size may be reduced to fit), server ingestion and read concurrency limited; do not issue unbounded parallel history calls.
+| Limit | Value |
+| --- | --- |
+| Date range | 1970 to 2200 |
+| Date forms | `YYYY-MM-DD`, or an aligned RFC 3339 UTC hour boundary `YYYY-MM-DDTHH:00:00Z`; a daily boundary requires `00:00:00` |
+| Buckets per bounded range | at most 168 hourly or 366 daily |
+
+- Without a date range, the route returns the latest bounded interval ending after the current UTC bucket.
+- A self-hosted Explorer without durable stats serves the recent-window history route with no date parameters. It reports `history_coverage.complete=false` with a reason and claims no long-range history.
+- An explicit range without a durable source returns 503, not a substituted recent series. For earlier ranges, a client requests a separate bounded interval.
+- Timestamps are header time, which can regress or be forward dated. An empty UTC bucket is not a zero-price observation.
+- The recent-window fallback reports the timestamp extent it actually observed, without implying complete date coverage.
+- A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.
+
+#### Envelope, paging and errors
+
+- Every successful response keeps the v1 envelope: `api_version`, `snapshot_token`, `snapshot`, `coverage`, `data`.
+- `coverage` is canonical height coverage, not date coverage or monetary-state accounting.
+- History adds `history_coverage`, `dataset_revision`, `history_revision`, `mode` and `as_known_at`.
+- A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with `next_cursor`.
+- A client restarts a stale pagination sequence; it never blends pages.
+
+| Condition | Response |
+| --- | --- |
+| chain or source revision changed | `409 stale_snapshot` |
+| malformed query or cursor | `400 invalid_request` |
+| unqualified, or index unavailable | `503 index_unavailable` |
+
+#### Caching and bounds
+
+- Responses carry `Cache-Control: no-store`. A client may keep showing a previous sample marked stale, but never treats it as live.
+- A public response is at most 256 KiB; the page size may be reduced to fit.
+- Server ingestion and read concurrency are limited. Clients do not issue unbounded parallel history calls.
 
 ### Source vintages
 
-Observation resources return `items` with series/series_id, ID, kind, effective UTC period, publication date when evidence exists, first and last verified retrieval timestamps, original and normalized exact values/units, region, provenance/source URL, publication release, digest, and status. Source revisions preserve prior observations; the persistent source resources expose every vintage in a bounded explicit range with `revisions=all`. A bundled baseline is not a complete revision audit. Revised history selects the newest validated vintage of an effective observation; `as_known_at` additionally excludes data not yet verified by that instant. A later publication is not evidence of what was known earlier. The latest prior valid observation may be carried forward only under disclosed dates and freshness. No future observation is substituted. A bundled verified baseline is explicitly identified as such; a configured persistent source failure does not silently switch to baseline. Monthly rate freshness allows normal publication lag (effective period end at most 100 days old, last verification at most 14 days old, and no failed latest poll when persistent). A stale numeric estimate can remain visible but reference eligibility is false; a bundled baseline is never represented as live ingestion. Measured efficiency freshness requires a currently curated observation effective at most 365 days ago. Hardware scenarios are separate from measured hardware observations; absence of measured Lotus-trial power evidence is not zero. No SHA-256/Bitcoin mining data enters Lotus calculations.
+Observation resources return `items`. Each item has: series and `series_id`, ID, kind, effective UTC period, publication date when evidence exists, first and last verified retrieval timestamps, original and normalized exact values and units, region, provenance and source URL, publication release, digest, and status.
+
+#### Revisions
+
+- Source revisions preserve prior observations. The persistent source resources expose every vintage in a bounded explicit range with `revisions=all`.
+- A bundled baseline is not a complete revision audit.
+- Revised history selects the newest validated vintage of an effective observation.
+- `as_known_at` also excludes data not yet verified at that instant. A later publication is not evidence of what was known earlier.
+- The latest prior valid observation may be carried forward only under disclosed dates and freshness. No future observation is substituted.
+- A bundled verified baseline is identified as such. A failure of a configured persistent source does not silently switch to the baseline, and a baseline is never shown as live ingestion.
+
+#### Freshness
+
+| Input | Fresh when |
+| --- | --- |
+| Monthly electricity rate | effective period ended at most 100 days ago, last verified at most 14 days ago, and (for a persistent source) the latest poll did not fail |
+| Measured hardware efficiency | a curated observation effective at most 365 days ago |
+
+- A stale numeric estimate can remain visible, but reference eligibility is false.
+- Hardware scenarios are separate from measured hardware observations. Absence of measured Lotus-trial power evidence is not zero.
+- No SHA-256 or Bitcoin mining data enters Lotus calculations.
 
 ### Typed consumer fields
 
@@ -198,10 +287,26 @@ type PriceReference = {
 };
 ```
 
-Price history items retain legacy fields plus block count, provisional flag, applicable observation IDs, and qualified payout/coverage when durable. Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved; full supply, issuance, protocol burns and fund allocations remain null unless qualified. Do not relabel gross native coinbase sum as supply. `/stats` may expose an accounting subobject with genesis-reconciled totals and reason/coverage, distinct from legacy unknown supply fields.
+- Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.
+- Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved.
+- Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.
+- `/stats` may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.
 
 ### Consumer examples (synthetic units only; not a testnet pilot)
 
-For an independently qualified, non-testnet reference R in USD/XPI and rate E USD/kWh, use exact decimal arithmetic. USD supplier cost C → AVU = C/E. XPI = C/R. If a merchant independently chooses acceptance fraction f=0.90 and margin m=0.10, required XPI = C × (1+m)/(R × f), round up once to atoms. For a synthetic illustration C=1.08, E=0.09, R=0.18, then 12 AVU and 6 XPI at neutral reference; merchant-specific quote 7.333334 XPI (7,333,334 atoms). These numbers are fictional and not recommended pricing. A merchant may lock that quote and the relevant reference snapshot for five minutes in its own system; the neutral oracle has no quote lock, discount, margin, treasury limits or settlement behavior. Customer-visible values should be XPI or AVU; USD is for internal accounting/cost.
+For an independently qualified, non-testnet reference R in USD/XPI and rate E in USD/kWh, use exact decimal arithmetic:
 
-A strict commercial consumer pins chain/profile/genesis/checkpoint and checks freshness/qualification before accepting positive rates; use `strict=true` and independently validate the response. Public testnet and model-only scenarios must be rejected even if the price is positive. No current public testnet response is commercially eligible. The existing Top-Up `ExplorerOracle` parser only checks API v1 and a positive decimal with at most 8 fractional places; it rejects tiny prices, but does not check network or freshness. This is **not** a production-safe contract without consumer qualification changes. Do not round up tiny testnet values to make that parser accept them. No new fiat payout or exchange is introduced.
+- USD supplier cost C gives AVU = C/E and XPI = C/R.
+- With a merchant's own acceptance fraction f and margin m, required XPI = C × (1+m)/(R × f), rounded up once to atoms.
+
+Synthetic illustration (fictional numbers, not recommended pricing): C=1.08, E=0.09, R=0.18 give 12 AVU and 6 XPI at the neutral reference. With f=0.90 and m=0.10 the merchant's quote is 7.333334 XPI (7,333,334 atoms).
+
+- A merchant may lock that quote and the reference snapshot for five minutes in its own system. The neutral oracle has no quote lock, discount, margin, treasury limits or settlement behavior.
+- Customer-visible values are XPI or AVU; USD is for internal accounting and cost.
+
+#### Strict consumers
+
+- A strict commercial consumer pins chain, profile, genesis and checkpoint, and checks freshness and qualification before accepting a positive rate. It uses `strict=true` and validates the response independently.
+- Public testnet and model-only scenarios are rejected even when the price is positive. No public testnet response is commercially eligible.
+- The Top-Up `ExplorerOracle` parser checks only API v1 and a positive decimal with at most 8 fractional places. It rejects tiny prices but checks neither network nor freshness, so it is not a production-safe consumer. Tiny testnet values are never rounded up to make it accept them.
+- The oracle introduces no fiat payout or exchange.

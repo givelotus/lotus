@@ -21,7 +21,7 @@ const papers = computed(() => [
     primaryHref: '/research/papers/snowstorm-0.2.pdf',
     primaryLabel: 'Read PDF (v0.2)',
     links: [
-      { href: '/developers/specs/snowstorm/#8-benchmark-summary', label: 'Protocol benchmark table' },
+      { href: 'https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary', label: 'Protocol benchmark table' },
       { href: 'https://beige-worrying-unicorn-969.mypinata.cloud/ipfs/bafybeigsbdid4znwtmoqh55yid2etxkujci33dzqt3ia6bt5vwsnllfqym', label: 'Earlier edition (IPFS PDF)' },
       { href: 'https://delvingbitcoin.org/t/snowball-to-snowstorm/3014', label: 'Delving Bitcoin thread' },
     ],
@@ -139,7 +139,7 @@ const papers = computed(() => [
         most peers starting with incoming transactions already delivered (raw transaction propagation
         bandwidth is excluded). Reconciliation figures measure the pre-block diff exchange across
         four peers; measuring sustained public-network capacity requires multi-host deployment under
-        live load. <a href="/developers/specs/snowstorm/#8-benchmark-summary">View the full benchmark setup in the Snowstorm protocol reference</a>.
+        live load. <a href="https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary">View the full benchmark setup in the Snowstorm protocol reference</a>.
       </p>
     </details>
 
@@ -176,7 +176,7 @@ const papers = computed(() => [
         cost, and bounded loops yield exact worst-case <code>cu</code> costs at compile time.
       </p>
       <div class="arch-actions">
-        <a class="button" href="/developers/specs/lotus-vm/">Read Lotus VM Spec</a>
+        <a class="button" href="/developers/specs/scripts/">Read Lotus VM Spec</a>
         <a class="button-secondary" href="/developers/specs/lotus-language/">Read Lotus Language Reference</a>
       </div>
     </section>

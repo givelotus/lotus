@@ -1,25 +1,17 @@
 # Lotus built-in mining pool protocol
 
-This specification describes the node-owned pool that pays its workers
-from shares it has kept and not yet paid. It is written against the node's
-integration branch at commit `52c999accb1ef480c0e78ce9330b25e4f66de8ee`
-(`src/node/mining_pool.cpp`, `src/node/pool_payout.cpp`, `src/rpc/mining.cpp`,
-`src/httprpc.cpp`). The pool is an application interface. Block proof of
-work and validity are governed by the chain rules.
-[Header and mining rules](decisions/header-and-mining.md) ·
-[GPU mining guide](guides/mining.md)
+The node has a mining pool built in. It hands out jobs over JSON-RPC and HTTP, accepts shares, and pays its workers directly in the coinbase of each block it finds, from the shares it has kept and not yet paid. It holds no funds. Block proof of work and validity follow the [block rules](blocks.md); see also the [GPU mining guide](guides/mining.md).
 
-Hashes that the pool shows (`prev_block_hash`, `block_hash`, `share_hash`)
-and the two targets are in the node's RPC display form today. Spec rule C04
-in [consensus.md](consensus.md) puts every hash in digest order; the node
-changes to that form in a separate piece of work, and this document then
-changes with it. Header bytes and the `body_hash` and `chain_id` fields are
-raw bytes already.
+The node implements the pool in `src/node/mining_pool.cpp`, `src/node/pool_payout.cpp`, `src/rpc/mining.cpp` and `src/httprpc.cpp`.
+
+## Hash display order
+
+- `prev_block_hash`, `block_hash`, `share_hash` and the two targets are shown in the node's RPC display form: the raw digest bytes reversed.
+- Header bytes and the `body_hash` and `chain_id` fields are raw bytes.
 
 ## Transport
 
-The authenticated node JSON-RPC interface exposes these methods. The
-table gives positional parameters in order.
+The authenticated node JSON-RPC interface exposes these methods. The table gives positional parameters in order.
 
 | Method | Parameters | Result |
 | --- | --- | --- |
@@ -28,11 +20,12 @@ table gives positional parameters in order.
 | `getpoolinfo` | None. | Pool status and configuration. |
 | `getpoolworker` | `worker_id`. | Worker status and an observation of pool activity. |
 
-The daemon also serves three routes on its RPC HTTP listener. The listener's
-IP access policy applies to them. The route handlers do not run the
-JSON-RPC authentication check. They send wildcard CORS response headers.
-Treat access to this listener as operator-controlled. A `-publicbind`
-listener serves only its public paths and answers these routes with HTTP 404.
+- The daemon also serves three routes on its RPC HTTP listener.
+- The listener's IP access policy applies to them.
+- The route handlers do not run the JSON-RPC authentication check.
+- They send wildcard CORS response headers.
+- Treat access to this listener as operator-controlled.
+- A `-publicbind` listener serves only its public paths and answers these routes with HTTP 404.
 
 | Method and path | Request | Response |
 | --- | --- | --- |
@@ -40,8 +33,7 @@ listener serves only its public paths and answers these routes with HTTP 404.
 | `POST /pool/submit` | JSON object with `job_id` and `nonce`. Use `worker` or `worker_id` to identify the worker. The first string value wins, otherwise `default`. Optional `time` takes precedence over `ntime`. The handler tries `ntime` only when parsing `time` returns false and keeps the job time when both return false. | Same share result as RPC. HTTP 200 means the request reached share validation. Read `accepted` and `block_found` separately. |
 | `GET /pool/stats` | Optional `worker` or `worker_id` query parameter. | Without a worker, pool-wide status, as in `getpoolinfo`. With one, that worker's status, as in `getpoolworker`. |
 
-The node matches the path exactly and passes a query string to the handler.
-`/pool/jobs` reads these parameters:
+The node matches the path exactly and passes a query string to the handler. `/pool/jobs` reads these parameters:
 
 | Parameter | Meaning |
 | --- | --- |
@@ -50,45 +42,30 @@ The node matches the path exactly and passes a query string to the handler.
 | `timeout_ms` | Long-poll wait in milliseconds, clamped to 10 through 60,000. Default 15,000. |
 | `sse`, `format` | `sse=1`, `sse=true` or `format=sse` selects SSE as `Accept: text/event-stream` does. |
 
-The routes accept `OPTIONS`. An unsupported method receives HTTP 405.
-Disabled or unavailable pools return HTTP 503 with a JSON body `error` of
-`mining-pool-disabled` or `mining-pool-unavailable` and a `code` of
-`disabled` or `unavailable`. The named RPCs return an RPC error in those
-cases. When the chain moves while a job is being built, the job request is
-asked to retry: the RPC returns error code -28 (`RPC_IN_WARMUP`), and
-`/pool/jobs` returns HTTP 503 with `Retry-After: 1` and a `code` of `retry`.
-Ask again. Invalid submit JSON, job ID or nonce return HTTP 400 with
-`accepted: false` and a `reason` of `invalid-json`, `invalid-job-id` or
-`invalid-nonce`. Other exceptions return HTTP 500. RPC parse failures return
-an RPC error. A native share rejection is a normal result object.
+### Errors
 
-The pool exists only on a node that runs with `-server=1`; it is on by
-default there, and `-miningpool=0` turns it off. The Lotus Node browser
-wallet consumes these JSON-RPC methods through its application RPC client.
-Review of the terms in that client is application behavior. Stratum has a
-separate design proposal.
-[Browser pool client](../../wallets/node-pwa/src/lib/browser-pool-miner.js) ·
-[Stratum design](guides/mining-stratum.md)
+- The routes accept `OPTIONS`. An unsupported method receives HTTP 405.
+- A disabled or unavailable pool returns HTTP 503 with a JSON body `error` of `mining-pool-disabled` or `mining-pool-unavailable` and a `code` of `disabled` or `unavailable`. The named RPCs return an RPC error in those cases.
+- While the node is in initial block download, `/pool/jobs` returns HTTP 503 with `Retry-After: 10` and a `code` of `initial_sync`; `getminingjob` returns `RPC_CLIENT_IN_INITIAL_DOWNLOAD`.
+- When the chain moves while a job is being built, the request is to be retried: `getminingjob` returns error code -28 (`RPC_IN_WARMUP`), and `/pool/jobs` returns HTTP 503 with `Retry-After: 1` and a `code` of `retry`. Ask again.
+- Each peer address may make 240 requests to the pool routes in a sliding 60-second window. Beyond that the node returns HTTP 429 with `Retry-After`, an `error` of `rate-limited` and a `code` of `retry`.
+- `POST /pool/submit` refuses a body larger than 4,096 bytes (`POOL_MAX_SUBMIT_BODY`) with HTTP 413 and a `reason` of `body-too-large`.
+- Invalid submit JSON, job ID or nonce return HTTP 400 with `accepted: false` and a `reason` of `invalid-json`, `invalid-job-id` or `invalid-nonce`.
+- Other exceptions return HTTP 500. RPC parse failures return an RPC error. A share rejection is a normal result object.
+
+### Enabling the pool
+
+- The pool exists only on a node that runs with `-server=1`. It is on by default there, and `-miningpool=0` turns it off.
+- The Lotus Node browser wallet uses these JSON-RPC methods through its application RPC client ([browser pool client](../../wallets/node-pwa/src/lib/browser-pool-miner.js)). The pool speaks no Stratum; see [Not in Lotus at launch](not-in-lotus-at-launch.md).
 
 ## Worker and job identity
 
-A worker ID is a string and the full string identifies its share
-target, counters, and nonce prefix. The empty string resolves to
-`default`. An address worker supplies a native address for the active
-network, optionally followed by `.rig` or another suffix. The part
-before the first dot selects the native output policy. Distinct full
-IDs may pay the same policy. Job creation and share submission reject
-wrong-network and malformed native addresses, legacy addresses, and
-script hex when resolving the worker payout. The reserved
-`default`, `sub:<label>`, and simple symbolic labels pay the operator's
-configured pool address. A symbolic label has fewer than 40 characters,
-has no dot or colon, uses letters, digits, underscores or hyphens, and is
-not hex according to the daemon's `IsHex` check.
-
-Pool jobs and worker IDs are local to one daemon. The worker ID is
-a payout selector and accounting label. The submit handler uses the
-submitted worker's record and prefix. A job slot itself contains the
-frozen block template and coinbase.
+- A worker ID is a string. The full string identifies its share target, counters and nonce prefix. The empty string resolves to `default`.
+- An address worker supplies a native address for the active network, optionally followed by `.rig` or another suffix. The part before the first dot selects the native output policy. Distinct full IDs may pay the same policy.
+- Job creation and share submission reject wrong-network and malformed native addresses, legacy addresses, and script hex when resolving the worker payout.
+- The reserved `default`, `sub:<label>`, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's `IsHex` check.
+- Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.
+- A job slot holds the frozen block template and coinbase.
 
 | Job fields | Representation and meaning |
 | --- | --- |
@@ -102,44 +79,32 @@ frozen block template and coinbase.
 | `coinbase_tx_hex`, `coinbase_outputs` | Version-7 coinbase serialization and ordered output descriptions. Each description has integer `value_sats` in atomic units, `script_hex` containing the native wire output bytes for the amount and branch/path policy, and `branch_root` in raw native byte order. |
 | `operator_fee_bps`, `operator_address`, `operator_commission_sats`, `worker_reward_sats` | Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job. |
 
-A new worker takes the next 24-bit prefix, counting up from 1; the prefix
-wraps and skips 0. A worker's first share target is the network's proof-of-work
-limit (on regtest, a target that is 75% of the hash space). The target then
-follows the worker's last eight share intervals: it tightens by 5% to 15% when
-the average interval is under 80% of `-pooltargetspacing`, and loosens by
-15% to 100% when it is over 125%, never above its first value and never below
-the network limit shifted right by 32 bits (6 on regtest).
+A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by 5% to 15% when the average interval is under 80% of `-pooltargetspacing`, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).
 
 ## Work and submission
 
-Check the chain and proof-of-work descriptor from `getchainconfig` before
-mining. Use the chain ID, 134-byte layout, and tagged BLAKE3 construction
-specified in [P04](decisions/header-and-mining.md). The job lets the miner
-keep the template body unchanged and search the low 40 nonce bits under
-its assigned prefix. In the serialized header, the compact target occupies
-bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49,
-all little-endian. The numeric proof-of-work digest is the block ID
-interpreted as an unsigned little-endian 256-bit integer, with an inclusive
-target comparison. RPC display order reverses the raw digest bytes.
+- Check the chain and proof-of-work descriptor from `getchainconfig` before mining.
+- Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in the [header rules](blocks.md#headers) and [Serialization formats](serialization.md).
+- The job lets the miner keep the template body unchanged and search the low 40 nonce bits under its assigned prefix.
+- In the serialized header, the compact target occupies bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49, all little-endian.
+- The numeric proof-of-work digest is the block ID interpreted as an unsigned little-endian 256-bit integer, with an inclusive target comparison.
+- RPC display order reverses the raw digest bytes.
 
-Submit the issued decimal job string and the same worker ID. Send the nonce
-(and `ntime`, and `job_id`) as an unsigned decimal string, as `0x` followed
-by hex digits, or as a JSON integer where the caller can preserve all bits.
-A string without `0x` that holds only digits is decimal; a string without
-`0x` that holds any of the letters a to f is read as hex. Always prefix hex
-with `0x`. Keep the original time unless rolling it deliberately. If rolling
-time, hash and submit the same unsigned 48-bit timestamp. The interface
-accepts a 64-bit value and serializes only its lowest 48 bits. Candidate
-blocks must pass ordinary block time validation, and the job's compact target
-remains fixed.
+- Submit the issued decimal job string and the same worker ID.
+- Send the nonce (and `ntime`, and `job_id`) as an unsigned decimal string, as `0x` followed by hex digits, or as a JSON integer where the caller can preserve all bits.
+- A string without `0x` that holds only digits is decimal; a string without `0x` that holds any of the letters a to f is read as hex.
+- Always prefix hex with `0x`.
+- Keep the original time unless rolling it deliberately.
+- If rolling time, hash and submit the same unsigned 48-bit timestamp.
+- The interface accepts a 64-bit value and serializes only its lowest 48 bits.
+- Candidate blocks must pass ordinary block time validation, and the job's compact target remains fixed.
 
-The daemon checks the worker's current share target at submission time. An
-intervening accepted share can change that target. Fetch fresh work after a
-share or a tip change. Each job accepts the submitting worker's assigned
-prefix or an all-zero high 24-bit prefix. The job tracks duplicates by full
-nonce after a share is accepted, regardless of the submitted time. Job IDs
-and nonce records live in memory: they restart from 1 with the node, so fetch
-a new job after reconnecting.
+- The daemon checks the worker's current share target at submission time.
+- An intervening accepted share can change that target.
+- Fetch fresh work after a share or a tip change.
+- Each job accepts the submitting worker's assigned prefix or an all-zero high 24-bit prefix.
+- The job tracks duplicates by full nonce after a share is accepted, regardless of the submitted time.
+- Job IDs and nonce records live in memory: they restart from 1 with the node, so fetch a new job after reconnecting.
 
 | Result field | Meaning |
 | --- | --- |
@@ -149,24 +114,19 @@ a new job after reconnecting.
 | `accepted_shares`, `rejected_shares` | Per-worker counters. |
 | `newsletter_credits_usd_cents`, `subscription_unlocked` | Daemon-local subscriber work telemetry and an eligibility flag. The fields convey no account settlement. |
 
-`accepted: true, block_found: false` can mean a share met only the share
-target, that its block is held for the real-time target, or that its block
-did not join the chain. An accepted share is unpaid work either way.
+`accepted: true, block_found: false` can mean a share met only the share target, that its block is held for the real-time target, or that its block did not join the chain. An accepted share is unpaid work either way.
 
 ## Payout calculation
 
-The node creates a version-7 coinbase and computes its transaction and
-state commitments before issuing work. The outputs and values are visible in
-the issued coinbase, and the coinbase of a block the pool finds is the coinbase
-of the job that found it.
+The node creates a version-7 coinbase and computes its transaction and state commitments before issuing work. The outputs and values are visible in the issued coinbase, and the coinbase of a block the pool finds is the coinbase of the job that found it.
 
-The pool pays workers directly in the coinbase of each block it finds, and
-that is all it does with money. It holds no funds and owes none. What it keeps
-is work: the shares it has not paid. A share is kept until a block pays for it,
-and it is paid once. A share's weight is its difficulty: the proof-of-work limit
-divided by the share target, in units of 1/65536 (at least one unit, at most
-2^48). A recipient is a payout address; all workers of one address are one
-recipient. A round is the work between two blocks of the pool.
+- The pool pays workers directly in the coinbase of each block it finds, and that is all it does with money.
+- It holds no funds and owes none.
+- What it keeps is work: the shares it has not paid.
+- A share is kept until a block pays for it, and it is paid once.
+- A share's weight is its difficulty: the proof-of-work limit divided by the share target, in units of 1/65536 (at least one unit, at most 2^48).
+- A recipient is a payout address; all workers of one address are one recipient.
+- A round is the work between two blocks of the pool.
 
 - `-server` enables the RPC service. The built-in pool defaults to enabled
   with it and can be disabled with `-miningpool=0`. Job generation requires
@@ -186,9 +146,7 @@ recipient. A round is the work between two blocks of the pool.
 - Configuration freezes on the first worker or job; a change needs a node
   restart, and jobs already issued keep their outputs and fee terms.
 
-A coinbase is limited to 10,000 bytes and 256 outputs, which leaves room for
-about 217 worker outputs beside the fee, the staking reward and the treasury.
-For a job with worker reward `R` and room for `N` worker outputs:
+A coinbase is limited to 10,000 bytes and 256 outputs, which leaves room for about 217 worker outputs beside the fee, the staking reward and the treasury. For a job with worker reward `R` and room for `N` worker outputs:
 
 1. **Target.** The block pays for one eighth of all the unpaid weight, the
    oldest first. A share is therefore paid some seven pool blocks after it
@@ -212,31 +170,21 @@ For a job with worker reward `R` and room for `N` worker outputs:
 6. **Remainder.** The few atoms the division leaves go to the recipient
    with the most work paid (of equals, the lowest address root).
 
-The worker outputs sum to exactly `R`, each is at least the dust limit, and
-the coinbase is never over its size or output limit. A job is always created,
-however many workers there are. When the pool has no unpaid work that can be
-paid, the job pays the worker asking for it. When `R` itself is below the
-dust limit no worker is paid and the coinbase does not claim it.
+The worker outputs sum to exactly `R`, each is at least the dust limit, and the coinbase is never over its size or output limit. A job is always created, however many workers there are. When the pool has no unpaid work that can be paid, the job pays the worker asking for it. When `R` itself is below the dust limit no worker is paid and the coinbase does not claim it.
 
-An accepted share adds its weight to the unpaid work of its recipient, to be
-paid by **later jobs**; the share that seals a job cannot change that job's
-outputs. The work a block pays for is taken from the unpaid shares when the
-block is on the chain, and not before. A block that is reorganised out gives
-its work back; jobs that found no block, and blocks found by others, change
-nothing. After 100 blocks (when its coinbase matures) a pool block is final.
-Subscriber work (`sub:` workers) adds 25 telemetry cents per unit of accepted
-weight and pays the pool address like any symbolic worker.
+- An accepted share adds its weight to the unpaid work of its recipient, to be paid by **later jobs**; the share that seals a job cannot change that job's outputs.
+- The work a block pays for is taken from the unpaid shares when the block is on the chain, and not before.
+- A block that is reorganised out gives its work back; jobs that found no block, and blocks found by others, change nothing.
+- After 100 blocks (when its coinbase matures) a pool block is final.
+- Subscriber work (`sub:` workers) adds 25 telemetry cents per unit of accepted weight and pays the pool address like any symbolic worker.
 
 ### What is kept, and what can be lost
 
-Unpaid shares are kept by recipient and round, as weights. They are written
-to `pool_unpaid_shares.dat` in the node's data directory when the pool finds a
-block, when the chain changes under one of its blocks, on shutdown, and
-otherwise at most every 30 seconds; a crash can lose the shares of the last 30
-seconds. The file has a version and a checksum and is replaced whole. A node
-does not start its pool on a file it cannot read: restore the file, or move it
-away to start with no unpaid shares. Jobs, workers, counters and nonce records
-are not kept and start again after a restart.
+- Unpaid shares are kept by recipient and round, as weights.
+- They are written to `pool_unpaid_shares.dat` in the node's data directory when the pool finds a block, when the chain changes under one of its blocks, on shutdown, and otherwise at most every 30 seconds; a crash can lose the shares of the last 30 seconds.
+- The file has a version and a checksum and is replaced whole.
+- A node does not start its pool on a file it cannot read: restore the file, or move it away to start with no unpaid shares.
+- Jobs, workers, counters and nonce records are not kept and start again after a restart.
 
 What is kept is bounded:
 
@@ -249,61 +197,31 @@ What is kept is bounded:
   is still worth less than the dust limit.
 - Total unpaid weight stays below 2^62.
 
-Unpaid shares are a claim on blocks the pool has yet to find. If the pool
-stops finding blocks, they are never paid: there is nothing to pay them
-from. A miner that leaves a pool that goes on is paid; the miners of a pool
-that ends lose its unpaid work.
+Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. A miner that leaves a pool that goes on is paid; the miners of a pool that ends lose its unpaid work.
 
 ## Real-time targeting
 
-A node with a finalized tip holds every new block to a real-time target as
-well as to the network target: the block's hash must not exceed a target that
-starts far below the network's and grows with the seconds since the node
-received the block's parent. A block that arrives too soon for its hash is
-parked.
+A node with a finalized tip holds every new block to a real-time target as well as to the network target: the block's hash must not exceed a target that starts far below the network's and grows with the seconds since the node received the block's parent. A block that arrives too soon for its hash is parked.
 
-The pool asks the node's own rule before it submits a block. A share that
-meets the network target and the real-time target is submitted at once. A
-share that meets the network target only is held: the pool keeps the block
-with the lowest hash found on the current tip (for blocks on different
-parents, the one from the newer job) and submits it in the second the
-real-time target reaches that hash, which it checks every second and on every
-share. If another block becomes the tip first, the held block is dropped; its
-shares stay unpaid for later pool blocks. A held block is not kept across a
-restart. `-enablertt=0` turns the rule off for the node and the pool together.
+- The pool asks the node's own rule before it submits a block.
+- A share that meets the network target and the real-time target is submitted at once.
+- A share that meets the network target only is held: the pool keeps the block with the lowest hash found on the current tip (for blocks on different parents, the one from the newer job) and submits it in the second the real-time target reaches that hash, which it checks every second and on every share.
+- If another block becomes the tip first, the held block is dropped; its shares stay unpaid for later pool blocks.
+- A held block is not kept across a restart.
+- `-enablertt=0` turns the rule off for the node and the pool together.
 
-The share is accepted and counted whether or not its block is held. The reply
-says `block_found` only if that share's block joined the chain in the same
-call. A held block shows as `block_held` in pool status; when the chain has
-the block, `blocks_found` and the finder's `worker_blocks_found` go up.
+The share is accepted and counted whether or not its block is held. The reply says `block_found` only if that share's block joined the chain in the same call. A held block shows as `block_held` in pool status; when the chain has the block, `blocks_found` and the finder's `worker_blocks_found` go up.
 
 ## Statistics
 
-Pool status (`getpoolinfo`, `GET /pool/stats`) includes `enabled`,
-`payout_ready`, `payout_error`, `pool_address`, `operator_fee_bps`,
-`operator_address`, `active_operations`, `active_workers`, `pool_hashrate`,
-`blocks_found`, `block_held`, `total_accepted_shares`,
-`total_rejected_shares`, `total_work`, `unpaid_recipients`, `unpaid_weight`,
-`payout_round` and `target_spacing_sec`. `unpaid_recipients` is how many
-addresses have unpaid work; `unpaid_weight` is its total weight, a decimal
-string because it can be too large for a client that reads JSON numbers as
-doubles; `payout_round` is how many of the pool's blocks have paid.
-`active_workers` counts worker records, and hashrates estimate work from
-targets and observed share intervals.
+Pool status (`getpoolinfo`, `GET /pool/stats`) includes `enabled`, `payout_ready`, `payout_error`, `pool_address`, `operator_fee_bps`, `operator_address`, `active_operations`, `active_workers`, `pool_hashrate`, `blocks_found`, `block_held`, `total_accepted_shares`, `total_rejected_shares`, `total_work`, `unpaid_recipients`, `unpaid_weight`, `payout_round` and `target_spacing_sec`. `unpaid_recipients` is how many addresses have unpaid work; `unpaid_weight` is its total weight, a decimal string because it can be too large for a client that reads JSON numbers as doubles; `payout_round` is how many of the pool's blocks have paid. `active_workers` counts worker records, and hashrates estimate work from targets and observed share intervals.
 
-Worker status (`getpoolworker`, `GET /pool/stats?worker=`) includes
-`worker_id`, `nonce_prefix`, `share_target`, `accepted_shares`,
-`rejected_shares`, `worker_blocks_found`, `cumulative_work`,
-`estimated_hashrate`, `is_newsletter_subscriber`,
-`newsletter_credits_usd_cents`, `subscription_unlocked`, plus the pool-wide
-observations `active_workers`, `pool_hashrate`, `blocks_found` and
-`unpaid_recipients`. Known workers also return `nonce_prefix_hex`. It also
-returns `unpaid_weight`, a decimal string, the unpaid weight of the worker's
-address; and, once the pool has built a job, `paid_next_block`, whether a
-block found now would pay that address, and `expected_payment_sats`, how much,
-on the terms of the last job. These change with every share the pool accepts.
-An unseen worker returns zero work and counters, a nonce prefix of 0 and the
-initial share target. Reading its stats leaves it unregistered.
+- Worker status (`getpoolworker`, `GET /pool/stats?worker=`) includes `worker_id`, `nonce_prefix`, `share_target`, `accepted_shares`, `rejected_shares`, `worker_blocks_found`, `cumulative_work`, `estimated_hashrate`, `is_newsletter_subscriber`, `newsletter_credits_usd_cents`, `subscription_unlocked`, plus the pool-wide observations `active_workers`, `pool_hashrate`, `blocks_found` and `unpaid_recipients`.
+- Known workers also return `nonce_prefix_hex`.
+- It also returns `unpaid_weight`, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, `paid_next_block`, whether a block found now would pay that address, and `expected_payment_sats`, how much, on the terms of the last job.
+- These change with every share the pool accepts.
+- An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.
+- Reading its stats leaves it unregistered.
 
 ## Implementation references
 

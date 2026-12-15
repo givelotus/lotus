@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { publishVectors } from './spec-vectors.mjs'
 import { publishDocs } from './full-docs.mjs'
 import MarkdownIt from 'markdown-it'
@@ -9,77 +9,70 @@ import catalog from '../app/data/tooling.json' with { type: 'json' }
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import GithubSlugger from 'github-slugger'
 
+// The published specification, in reading order. Each entry is one page; the sidebar,
+// the previous/next links, the full reader and the documentation index all follow this list.
+// `file` is relative to docs/lotus/ in the tree being built; `slug` '' is the index page.
+export const specPages = [
+  { group: 'Protocol', slug: '', file: 'README.md', label: 'Overview' },
+  { group: 'Protocol', slug: 'serialization', file: 'serialization.md', label: 'Serialization formats' },
+  { group: 'Protocol', slug: 'transactions', file: 'transactions.md', label: 'Transactions' },
+  { group: 'Protocol', slug: 'scripts', file: 'scripts.md', label: 'Scripts and opcodes' },
+  { group: 'Protocol', slug: 'costs-and-fees', file: 'costs-and-fees.md', label: 'Costs and fees' },
+  { group: 'Protocol', slug: 'blocks', file: 'blocks.md', label: 'Blocks, headers and proof of work' },
+  { group: 'Protocol', slug: 'monetary', file: 'monetary.md', label: 'Monetary rules' },
+  { group: 'Protocol', slug: 'state', file: 'state.md', label: 'State and commitments' },
+  { group: 'Protocol', slug: 'addresses', file: 'addresses.md', label: 'Addresses' },
+  { group: 'Protocol', slug: 'tokens', file: 'tokens.md', label: 'Tokens' },
+  { group: 'Protocol', slug: 'snowstorm', file: 'snowstorm.md', label: 'Snowstorm' },
+  // Frozen by the node's Snowstorm tests: published as its normative span, with its own § numbers.
+  { group: 'Protocol', slug: 'snowstorm-core', file: 'snowstorm-core.md', label: 'Snowstorm reconciliation core', span: 'snowstorm-core-normative', numbered: false },
+  { group: 'Protocol', slug: 'networking', file: 'networking.md', label: 'Networking and sync' },
+  { group: 'Protocol', slug: 'network-parameters', file: 'network-parameters.md', label: 'Network parameters' },
+  { group: 'Protocol', slug: 'not-in-lotus-at-launch', file: 'not-in-lotus-at-launch.md', label: 'Not in Lotus at launch' },
+  { group: 'Building on Lotus', slug: 'lotus-language', file: 'lotus-language.md', label: 'Lotus language' },
+  { group: 'Building on Lotus', slug: 'script-abi', file: 'script-abi.md', label: 'Script ABI' },
+  { group: 'Building on Lotus', slug: 'psbt', file: 'psbt.md', label: 'Partially signed transactions' },
+  { group: 'Building on Lotus', slug: 'message-signing', file: 'message-signing.md', label: 'Message signing' },
+  { group: 'Building on Lotus', slug: 'mining-pool', file: 'mining-pool.md', label: 'Mining' },
+  { group: 'Building on Lotus', slug: 'explorer-api', file: 'explorer-api.md', label: 'Explorer API' },
+  { group: 'Building on Lotus', slug: 'browser-connect', file: 'browser-connect.md', label: 'Browser Connect' },
+  { group: 'Building on Lotus', slug: 'wallet-deep-links', file: 'wallet-deep-links.md', label: 'Wallet deep links' },
+  { group: 'Building on Lotus', slug: 'recovery-codes', file: 'recovery-codes.md', label: 'Recovery codes' },
+  { group: 'Building on Lotus', slug: 'open-handle-discovery', file: 'open-handle-discovery.md', label: 'Open handle discovery' },
+  { group: 'Conformance', slug: 'conformance', file: 'conformance.md', label: 'Conformance tests' },
+]
+
 const project = fileURLToPath(new URL('../', import.meta.url))
 const repo = path.resolve(project, '../..')
 const base = '/developers/specs/'
-const source = 'docs/lotus/'
-const fallbackSkipDirs = new Set(['.git', 'node_modules', '.build', 'dist', '.output', '.nuxt', 'target', '.cache'])
-function walkTree(rootDir, { includeDirs = false, skipDirs = fallbackSkipDirs } = {}) {
-  const results = []
-  function visit(absDir, relPrefix) {
-    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
-      if (entry.isDirectory() && skipDirs.has(entry.name)) continue
-      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
-      const abs = path.join(absDir, entry.name)
-      if (entry.isDirectory()) {
-        if (includeDirs) results.push(rel)
-        visit(abs, rel)
-      } else if (entry.isFile()) {
-        results.push(rel)
-      }
-    }
-  }
-  visit(rootDir, '')
-  return results
-}
-// The site publishes the specification in the tree being built, so a merge that changes a
-// specification changes the site. The commit is used only for "view source" links.
-function buildRevision() {
+const docsDir = 'docs/lotus/'
+
+// The revision the site is built from, used only for "view source" links.
+export function buildRevision(env = process.env, cwd = repo) {
   for (const name of ['BUILD_VCS_NUMBER', 'GITHUB_SHA', 'CF_PAGES_COMMIT_SHA']) {
-    if (/^[0-9a-f]{40}$/.test(process.env[name] ?? '')) return process.env[name]
+    if (/^[0-9a-f]{40}$/.test(env[name] ?? '')) return env[name]
   }
   try {
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
     if (/^[0-9a-f]{40}$/.test(head)) return head
   } catch {}
   return 'main'
 }
-const revision = buildRevision()
-const shortRev = revision.slice(0, 8)
-const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
-// Reads the working tree in the git call shape the publishers use. A missing file is fatal.
-const git = (...args) => {
-  if (args[0] === 'ls-tree') {
-    const includeDirs = args.includes('-t')
-    const dashIdx = args.indexOf('--')
-    if (dashIdx !== -1 && args[dashIdx + 1]) {
-      const prefix = args[dashIdx + 1]
-      const normPrefix = prefix.endsWith('/') ? prefix : prefix + '/'
-      return walkTree(path.join(repo, prefix), { includeDirs }).map(rel => normPrefix + rel).join('\n')
-    }
-    return walkTree(repo, { includeDirs }).join('\n')
-  }
-  if (args[0] === 'show' && typeof args[1] === 'string' && args[1].includes(':')) {
-    const file = args[1].slice(args[1].indexOf(':') + 1)
-    const abs = path.join(repo, file)
-    if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`Specification file missing from the tree: ${file}`)
-    return readFileSync(abs, 'utf8')
-  }
-  throw new Error('Unsupported tree read: ' + args.join(' '))
-}
-const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
-const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
-mkdirSync(path.join(project, 'public/developers'), { recursive: true })
-writeFileSync(path.join(project, 'public/developers/tooling-v1.json'), JSON.stringify({ ...catalog, testedProfiles }, null, 2) + '\n')
 
-const files = git('ls-tree', '-r', '--name-only', revision, '--', source).trim().split('\n')
-const published = new Map()
-for (const file of files) {
-  const name = file.slice(source.length)
-  if (/^(?:[\w-]+\.md|decisions\/[\w-]+\.md|examples\/[\w-]+\.json)$/.test(name))
-    published.set(file, name.endsWith('.md') ? name.slice(0, -3).toLowerCase() + '/' : name)
+// Read a file of the tree being built. A missing file is fatal: the site must never publish
+// an older copy of the specification in place of the one in this commit.
+function readTree(root, file) {
+  const abs = path.join(root, file)
+  if (!existsSync(abs)) throw new Error(`Published specification file is missing from the tree: ${file}`)
+  return readFileSync(abs, 'utf8')
 }
+
+// Links inside frozen text that name a page or heading since folded into a topic page.
+const frozenLinks = new Map([
+  ['docs/lotus/peering.md#estimated-network-size-netsize-as-built', 'docs/lotus/networking.md#estimated-network-size-netsize'],
+])
+
+const routeOf = page => base + (page.slug ? page.slug + '/' : '')
 const md = new MarkdownIt({ html: true })
 const esc = md.utils.escapeHtml
 let sdkTabGroupSeq = 0
@@ -232,9 +225,12 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
   const token = tokens[index]
   const href = token.attrGet('href')
   if (href && !/^(?:#|[a-z]+:|\/\/)/i.test(href)) {
-    const url = new URL(href, 'https://source.invalid/' + env.file)
-    const file = url.pathname.slice(1)
-    token.attrSet('href', (published.has(file) ? base + published.get(file) : blob + file) + url.search + url.hash)
+    let url = new URL(href, 'https://source.invalid/' + env.file)
+    const moved = frozenLinks.get(decodeURIComponent(url.pathname.slice(1)) + url.hash)
+    if (moved) url = new URL(moved, 'https://source.invalid/')
+    const file = decodeURIComponent(url.pathname.slice(1))
+    const route = env.routes.get(file)
+    token.attrSet('href', (route ?? env.blob + file) + url.search + url.hash)
   }
   return self.renderToken(tokens, index, options)
 }
@@ -280,46 +276,225 @@ ${katexHead}
 <link rel="stylesheet" href="/spec.css">
 ${tableScrollStyle}`
 }
-const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
-publishDocs({ project, revision, source, files, git, vectorSection, escape: esc })
-for (const [file, route] of published) {
-  const content = git('show', revision + ':' + file)
-  const isDoc = route.endsWith('/')
-  const dest = path.join(project, 'public', base, route, isDoc ? 'index.html' : '')
-  mkdirSync(path.dirname(dest), { recursive: true })
-  const title = content.match(/^# (.+)/m)?.[1] ?? 'Lotus'
-  const fullTitle = `${title} · Lotus Developers`
-  const description = extractDescription(content, `${title} — Lotus protocol specification.`)
-  const bodyHtml = isDoc ? renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1))) : ''
-  const tabScript = isDoc && bodyHtml.includes('data-sdk-tabs') ? sdkTabsScript : ''
-  writeFileSync(dest, isDoc ? `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${specHead({ fullTitle, description, canonicalPath: base + route })}
-<nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
-<main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
-${bodyHtml}</main>${tabScript}</html>` : content)
+const stripTags = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+
+// Number the page's h2 and h3 headings (page n: n.1, n.1.1, ...) and collect them for the tree.
+// The page must have exactly one h1, no skipped heading levels and no repeated id.
+export function structure(html, number, file) {
+  const problems = []
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map(m => Number(m[1]))
+  if (levels.filter(level => level === 1).length !== 1) problems.push(`${file}: needs exactly one h1, has ${levels.filter(level => level === 1).length}`)
+  if (levels[0] !== 1) problems.push(`${file}: the first heading is not the h1`)
+  levels.forEach((level, i) => {
+    if (i && level > levels[i - 1] + 1) problems.push(`${file}: heading level skips from h${levels[i - 1]} to h${level}`)
+  })
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
+  for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) problems.push(`${file}: duplicate anchor #${id}`)
+  if (problems.length) throw new Error('Specification structure:\n' + problems.join('\n'))
+  const headings = []
+  let h2 = 0
+  let h3 = 0
+  const body = html.replace(/<h([23]) id="([^"]+)">([\s\S]*?)<\/h\1>/g, (_, level, id, inner) => {
+    if (level === '2') { h2++; h3 = 0 } else h3++
+    const label = number ? (level === '2' ? `${number}.${h2}` : `${number}.${h2}.${h3}`) : ''
+    headings.push({ level: Number(level), id, title: stripTags(inner), number: label })
+    return `<h${level} id="${id}">${label ? `<span class="secno">${label}</span> ` : ''}${inner}</h${level}>`
+  })
+  return { body, headings }
 }
 
-// Keep historical V1 text separate from the current V2 reference.
-for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
-  const file = source + 'research/legacy-v1/' + slug + '.md'
-  let content
-  try {
-    content = git('show', revision + ':' + file)
-  } catch {
-    continue
+function tree(pages, current, where) {
+  const groups = []
+  for (const page of pages) {
+    let group = groups.find(g => g.name === page.group)
+    if (!group) groups.push(group = { name: page.group, pages: [] })
+    group.pages.push(page)
   }
-  const rawTitle = content.match(/^title: "(.+)"$/m)?.[1] ?? slug
-  const title = esc(rawTitle)
-  const body = content.replace(/^---\n[\s\S]*?\n---\n/, '')
-  const dir = path.join(project, 'public/legacy/specs', slug)
-  mkdirSync(dir, { recursive: true })
-  const fullTitle = `${rawTitle} · Lotus Legacy`
-  const description = extractDescription(body, `${rawTitle} — Lotus Legacy (v1) protocol specification.`)
-  writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
+  const label = (number, text) => (number ? `<span class="secno">${number}</span> ` : '') + esc(text)
+  const branch = page => {
+    const sections = []
+    for (const heading of page.headings) {
+      if (heading.level === 2) sections.push({ ...heading, children: [] })
+      else sections.at(-1)?.children.push(heading)
+    }
+    const link = heading => `<a href="${page.route}#${esc(heading.id)}">${label(heading.number, heading.title)}</a>`
+    const list = sections.map(section => `<li>${link(section)}${section.children.length ? `<ul>${section.children.map(child => `<li>${link(child)}</li>`).join('')}</ul>` : ''}</li>`).join('')
+    const top = `<a href="${page.route}"${page === current ? ' aria-current="page"' : ''}>${label(page.number, page.label)}</a>`
+    return list
+      ? `<li><details${page === current ? ' open' : ''}><summary>${top}</summary><ul>${list}</ul></details></li>`
+      : `<li class="spec-leaf">${top}</li>`
+  }
+  return `<nav class="spec-nav" aria-label="Specification">${groups.map((group, n) => `<p class="spec-nav-label" id="spec-nav-${where}-${n}">${esc(group.name)}</p>
+<ul class="spec-tree" aria-labelledby="spec-nav-${where}-${n}">${group.pages.map(branch).join('')}</ul>`).join('\n')}</nav>`
+}
+
+function pager(pages, index) {
+  const prev = pages[index - 1]
+  const next = pages[index + 1]
+  return `<nav class="spec-pager" aria-label="Previous and next pages">${prev ? `<a rel="prev" href="${prev.route}"><small>Previous</small>${esc(prev.label)}</a>` : '<span></span>'}${next ? `<a rel="next" href="${next.route}"><small>Next</small>${esc(next.label)}</a>` : ''}</nav>`
+}
+
+// Highlight the heading being read in the sidebar tree. The tree works without it.
+const scrollSpy = `<script>(function(){
+var links={};
+document.querySelectorAll('.spec-nav a[href*="#"]').forEach(function(a){if(a.pathname!==location.pathname)return;var id=decodeURIComponent(a.hash.slice(1));(links[id]=links[id]||[]).push(a)});
+var heads=[].slice.call(document.querySelectorAll('.spec-article h2[id],.spec-article h3[id]')).filter(function(h){return links[h.id]});
+if(!heads.length)return;
+var on=[],queued=false;
+function mark(){queued=false;var line=window.innerHeight*0.25,current=null;for(var i=0;i<heads.length;i++){if(heads[i].getBoundingClientRect().top<=line)current=heads[i];else break}
+var next=current?links[current.id]:[];if(next===on)return;on.forEach(function(a){a.removeAttribute('aria-current')});on=next;on.forEach(function(a){a.setAttribute('aria-current','location')})}
+function queue(){if(!queued){queued=true;requestAnimationFrame(mark)}}
+addEventListener('scroll',queue,{passive:true});addEventListener('resize',queue);mark();
+})();</script>`
+
+// Anchor the opcode table rows so the opcode index can link to each instruction.
+function anchorInstructions(html, anchors) {
+  return html.replace(/<tr>\s*<td>(?:<code>)?([0-9a-f]{2})(?:–[0-9a-f]{2})?(?:<\/code>)?<\/td>\s*<td>(?:<code>)?(?:OP_)?[A-Z0-9][A-Z0-9_n]*(?:<\/code>)?<\/td>/g, (row, byte) => {
+    if (anchors.has(byte)) return row
+    anchors.add(byte)
+    return row.replace('<tr>', `<tr id="instruction-${byte}">`)
+  })
+}
+
+export function renderSpecs({ root = repo, out = path.join(project, 'public'), revision = buildRevision(), vectorSection = () => '' } = {}) {
+  const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
+  const routes = new Map(specPages.map(page => [docsDir + page.file, routeOf(page)]))
+  const examples = path.join(root, docsDir, 'examples')
+  if (existsSync(examples)) {
+    for (const name of readdirSync(examples)) {
+      if (!/^[\w-]+\.json$/.test(name)) continue
+      routes.set(docsDir + 'examples/' + name, base + 'examples/' + name)
+      mkdirSync(path.join(out, base, 'examples'), { recursive: true })
+      writeFileSync(path.join(out, base, 'examples', name), readTree(root, docsDir + 'examples/' + name))
+    }
+  }
+  const instructionAnchors = new Set()
+  let counter = 0
+  // First pass: render every page, so each page's sidebar can show every other page's headings.
+  const pages = specPages.map(page => {
+    const file = docsDir + page.file
+    let content = readTree(root, file)
+    if (page.span) {
+      const begin = content.indexOf(`<!-- ${page.span}:begin -->`)
+      const end = content.indexOf(`<!-- ${page.span}:end -->`)
+      if (begin < 0 || end < begin) throw new Error(`${file}: missing ${page.span} markers`)
+      content = content.slice(content.indexOf('\n', begin) + 1, end)
+    }
+    const title = content.match(/^# (.+)/m)?.[1] ?? page.label
+    const number = page.slug ? String(++counter) : ''
+    let html = renderMarkdown(content, { file, routes, blob, slugger: new GithubSlugger() })
+    if (page.slug === 'scripts') html = anchorInstructions(html, instructionAnchors)
+    const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
+    const vectors = vectorSection(page.slug)
+    const article = body.replace(/<\/h1>/, () => '</h1>' + vectors)
+    const ids = [...article.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
+    const repeated = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
+    if (repeated.length) throw new Error(`Specification structure:\n${file}: duplicate anchor ${repeated.map(id => '#' + id).join(', ')} with the test-vector section`)
+    return { ...page, file, content, title, number, route: routeOf(page), article, headings, source: blob + file }
+  })
+  pages.forEach((page, index) => {
+    const description = extractDescription(page.content, `${page.title} — Lotus protocol specification.`)
+    const tabScript = page.article.includes('data-sdk-tabs') ? sdkTabsScript : ''
+    const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${specHead({ fullTitle: `${page.title} · Lotus Developers`, description, canonicalPath: page.route })}
+</head>
+<body class="spec-page">
+<a class="skip" href="#content">Skip to content</a>
+<header class="spec-masthead"><nav aria-label="Lotus developer navigation"><a href="/">Lotus</a><a href="/developers/">Developers</a><a href="${base}">Specification</a><a href="/developers/docs/spec/">Single page</a></nav></header>
+<details class="spec-menu"><summary>Specification contents</summary>${tree(pages, page, 'menu')}</details>
+<div class="spec-shell">
+<aside class="spec-sidebar">${tree(pages, page, 'side')}</aside>
+<main id="content" tabindex="-1">
+<article class="spec-article">${page.article}</article>
+<p class="meta"><a href="${page.source}">Source of this page</a> · <a href="${base}vectors/index.json">Conformance vectors</a></p>
+${pager(pages, index)}
+</main>
+</div>
+${scrollSpy}${tabScript}</body></html>
+`
+    const dest = path.join(out, page.route, 'index.html')
+    mkdirSync(path.dirname(dest), { recursive: true })
+    writeFileSync(dest, html)
+  })
+  const chapters = pages.map(({ content, ...page }) => page)
+  return { chapters, instructionAnchors, blob }
+}
+
+// Every link from a generated page into /developers/ must reach a generated file, and its
+// fragment must name an element of that file.
+export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
+  const pages = new Map()
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(abs)
+      else pages.set('/' + path.relative(out, abs).split(path.sep).join('/'), abs)
+    }
+  }
+  for (const prefix of prefixes) if (existsSync(path.join(out, prefix))) walk(path.join(out, prefix))
+  const ids = new Map()
+  const idsOf = file => {
+    if (!ids.has(file)) ids.set(file, new Set([...readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g)].map(m => m[1])))
+    return ids.get(file)
+  }
+  const broken = []
+  for (const [route, file] of pages) {
+    if (!file.endsWith('.html')) continue
+    const html = readFileSync(file, 'utf8')
+    for (const [, raw] of html.matchAll(/\shref="([^"]+)"/g)) {
+      const href = raw.replaceAll('&amp;', '&')
+      let target = file
+      let fragment = ''
+      if (href.startsWith('#')) fragment = href.slice(1)
+      else if (prefixes.some(prefix => href.startsWith(prefix))) {
+        const url = new URL(href, 'https://lotus.net')
+        const key = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname
+        target = pages.get(key)
+        fragment = decodeURIComponent(url.hash.slice(1))
+        if (!target) { broken.push(`${route}: ${href} (no such page)`); continue }
+      } else continue
+      if (fragment && target.endsWith('.html') && !idsOf(target).has(fragment)) broken.push(`${route}: ${href} (no such anchor)`)
+    }
+  }
+  if (broken.length) throw new Error('Broken links in the generated specification:\n' + broken.join('\n'))
+  return pages.size
+}
+
+function publishLegacy(root, out, blob) {
+  // Historical Lotus Legacy specifications, kept apart from the current specification.
+  for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
+    const file = docsDir + 'research/legacy-v1/' + slug + '.md'
+    const content = readTree(root, file)
+    const rawTitle = content.match(/^title: "(.+)"$/m)?.[1] ?? slug
+    const body = content.replace(/^---\n[\s\S]*?\n---\n/, '')
+    const dir = path.join(out, 'legacy/specs', slug)
+    mkdirSync(dir, { recursive: true })
+    const fullTitle = `${rawTitle} · Lotus Legacy`
+    const description = extractDescription(body, `${rawTitle} — Lotus Legacy (v1) protocol specification.`)
+    writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${specHead({ fullTitle, description, canonicalPath: `/legacy/specs/${slug}/` })}
 <nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
-<main><h1>${title}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source at ${shortRev}</a></p>
-${renderMarkdown(body, { file, slugger: new GithubSlugger() })}</main></html>`)
+<main><h1>${esc(rawTitle)}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source</a></p>
+${renderMarkdown(body, { file, routes: new Map(), blob, slugger: new GithubSlugger() })}</main></html>`)
+  }
 }
+
+async function main() {
+  const out = path.join(project, 'public')
+  const revision = buildRevision()
+  const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
+  const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
+  mkdirSync(path.join(out, 'developers'), { recursive: true })
+  writeFileSync(path.join(out, 'developers/tooling-v1.json'), JSON.stringify({ ...catalog, testedProfiles }, null, 2) + '\n')
+  const read = file => readTree(repo, file)
+  const vectorSection = await publishVectors({ project, revision, base, read, escape: esc })
+  const { chapters, instructionAnchors, blob } = renderSpecs({ out, revision, vectorSection })
+  publishDocs({ project, revision, chapters, registry: read(docsDir + 'tools/opcodes.json'), instructionAnchors, escape: esc })
+  publishLegacy(repo, out, blob)
+  const checked = checkLinks(out)
+  console.log(`specs: ${chapters.length} pages at ${revision}, ${checked} files link-checked`)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
