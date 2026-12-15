@@ -212,6 +212,21 @@ function independent(target: HTMLElement, signal: AbortSignal, task: () => Promi
     });
   };
 }
+function infoTip(label: string, bodyNodes: (string | HTMLElement)[]) {
+  const wrap = node('details');
+  wrap.className = 'analytics-info-tip';
+  const btn = node('summary', '?');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  const body = node('div');
+  body.className = 'analytics-info-body';
+  for (const item of bodyNodes) {
+    body.append(typeof item === 'string' ? node('p', item) : item);
+  }
+  wrap.append(btn, body);
+  return wrap;
+}
+
 function sourceStatus(env: Envelope): HTMLElement[] {
   const data = env.data;
   const assumptions = record(data.assumptions);
@@ -232,7 +247,14 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   const rate = assumptions?.rate_source;
   const effective = assumptions?.rate_effective_date;
   if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + (assumptions?.rate_carried_forward===true?' — latest prior reported period.':'.')));
-  return [notes, source, node('p', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.')];
+  const metaRow = node('div');
+  metaRow.className = 'analytics-meta-row';
+  const observed = node('span', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.');
+  observed.className = 'analytics-observed';
+  const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
+  methodApi.href = '/api/v1/explorer/oracle/methodology';
+  metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
+  return [notes, metaRow];
 }
 function currentCards(env: Envelope, area: Area, selection?: Selection) {
   const grid = node('div');
@@ -309,11 +331,10 @@ function chartOptions(selection: Selection) {
     if (selection.range === range) item.setAttribute('aria-current', 'page');
     ranges.append(item);
   }
-  const dates = node('details');
+  const dates = node('div');
   dates.className = 'analytics-custom-dates';
-  if (selection.range === 'custom') dates.setAttribute('open', '');
   const form = node('form') as HTMLFormElement;
-  form.className = 'history-dates';
+  form.className = 'history-dates analytics-dates-inline';
   const defaultTo = Math.floor(Date.now() / day) * day + day;
   const field = (text: string, value: string) => {
     const dateLabel = node('label', text);
@@ -336,7 +357,7 @@ function chartOptions(selection: Selection) {
     validation.textContent = '';
     location.hash = routeFor(selection.area, selection.metric.id, 'custom', selection.window, chosen);
   });
-  dates.append(node('summary', 'Choose dates'), form);
+  dates.append(form);
   controls.append(metricField, ranges, dates);
   if (selection.note) controls.append(statusText(selection.note));
   return controls;
@@ -495,14 +516,17 @@ function chart(series: Series, metric: Metric) {
   slider.type = 'range';
   slider.min = '0'; slider.max = String(series.points.length - 1); slider.step = '1';
   slider.value = String(series.points.reduce((last, p, i) => p.value === null ? last : i, 0));
-  const selected = node('p');
-  selected.className = 'analytics-selected';
+  const selected = node('div');
+  selected.className = 'analytics-selected analytics-meta-row';
   selected.setAttribute('aria-live', 'polite');
   function update() {
     const i = Number(slider.value);
     const point = series.points[i]!;
     const description = bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : point.value + (metric.unit ? ' ' + metric.unit : '')) + ' · ' + point.status;
-    selected.textContent = description + (point.provenance ? ' · ' + point.provenance : '');
+    const compact = node('span', bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : numberWithUnit(point.value, metric)) + ' · ' + point.status);
+    if (point.value !== null) compact.title = point.value + (metric.unit ? ' ' + metric.unit : '');
+    selected.replaceChildren(compact);
+    if (point.provenance) selected.append(infoTip('Point provenance notes', [point.provenance]));
     slider.setAttribute('aria-valuetext', description);
     cursor.setAttribute('x1', String(x(i)));
     cursor.setAttribute('x2', String(x(i)));
@@ -562,7 +586,12 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));
     }
     provenance.append(revisions, technical(series.anchor.snapshot));
-    return [node('p', note + dates), node('p', series.notes + vintage), node('p', 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.'), chart(series, selection.metric), provenance];
+    const metaRow = node('div');
+    metaRow.className = 'analytics-meta-row';
+    const rangeSummary = node('span', note + dates + ' · Block ' + series.anchor.snapshot.height + '.');
+    rangeSummary.className = 'analytics-observed';
+    metaRow.append(rangeSummary, infoTip('Coverage and revision notes', [series.notes + vintage, 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.']));
+    return [metaRow, chart(series, selection.metric), provenance];
   });
   const controls = chartOptions(selection);
   history.section.insertBefore(controls, history.content);
