@@ -107,8 +107,12 @@ const props = defineProps({
   initialScreen: { type: String, default: '' },
   externalBusy: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
+  networkChoices: { type: Array, default: () => [] },
+  activeNetworkId: { type: String, default: '' },
+  activeNetworkLabel: { type: String, default: '' },
+  switchingNetwork: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
@@ -2099,7 +2103,20 @@ onBeforeUnmount(() => {
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
-        <p class="wallet-network network-pill">{{ networkLabel }}</p>
+        <select
+          v-if="props.networkChoices.length > 1"
+          class="wallet-network network-pill network-pill-select"
+          aria-label="Active Lotus network"
+          data-testid="wallet-network-switch"
+          :value="props.activeNetworkId"
+          :disabled="chainBusy || props.switchingNetwork"
+          @change="emit('switch-network', $event.target.value)"
+        >
+          <option v-for="item in props.networkChoices" :key="item.id" :value="item.id">
+            {{ item.notice ? `${item.name} · ${item.notice}` : item.name }}
+          </option>
+        </select>
+        <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
       </div>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
@@ -3488,6 +3505,20 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+.network-pill-select {
+  appearance: auto;
+  cursor: pointer;
+  background: rgba(16, 185, 129, .1);
+  color: inherit;
+  font: inherit;
+  border: 1px solid rgba(52, 211, 153, .32);
+  border-radius: 999px;
+  padding: .26rem .75rem;
+}
+.network-pill-select:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 .header-mining-chip {
   display: inline-flex;

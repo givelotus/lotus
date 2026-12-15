@@ -78,7 +78,7 @@ test('a passkey from the old testnet cannot restore its backup on the reset netw
  };
  assert.deepEqual(await flow.inspectCloudWallets(authority, auth, currentChain), { backups:[], previousTestnet:true });
  assert.deepEqual(await flow.inspectCloudWallets(authority, auth, oldChain), { backups:summaries, previousTestnet:false });
- const resetError = { message:'The Lotus testnet was reset. This backup belongs to the old testnet and can’t be opened on the new one.' };
+ const resetError = { message: binding.resetTestnetBackupMessage };
  requests.length = 0;
  await assert.rejects(flow.openAccountWallet({ action:'restore', auth, credential:passkey, authority,
    chain:currentChain, checkpoint:resetSlot, selected:summaries[0], ensureCurrent:() => {} }), resetError);

@@ -292,13 +292,45 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       await api.qualify();
       const existing=await api.list();
       if(existing.some(record=>!record.deleted)) throw new Error('An encrypted backup already exists. Restore it instead of creating another wallet.');
-      const seed=crypto.getRandomValues(new Uint8Array(32));
+      let reusedSeed=null;
+      try {
+        // Option A seamless upgrade: if this Lotus account already has an
+        // active encrypted wallet on another network (e.g. testnet -> mainnet),
+        // unlock and reuse that master seed under the new network's signing
+        // domain so the user lands in a 0-balance wallet with the same keys.
+        const otherScopes=(await api.listAllScopes()).filter(
+          item=>!item.deleted && item.scope.AccountID===auth.accountId && item.scope.ProfileID!==chain.ProfileID,
+        );
+        for (const candidate of otherScopes) {
+          const candidateChain={
+            ProfileID:candidate.scope.ProfileID,
+            ChainID:candidate.scope.ChainID,
+            Genesis:candidate.scope.Genesis,
+            Checkpoint:candidate.scope.Checkpoint,
+          };
+          const sourceApi=createBackupClient(authority,auth,candidateChain);
+          try {
+            const remote=await sourceApi.get(candidate.scope);
+            const unlocked=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
+            reusedSeed=new Uint8Array(unlocked.seed);
+            clearUnlocked(unlocked);
+            break;
+          } catch {
+            // Ignore backups wrapped with a different credential or retired scope.
+          } finally {
+            sourceApi.close();
+          }
+        }
+      } catch {
+        // Non-fatal: fall back to generating a fresh seed if cross-network lookup fails.
+      }
+      const seed=reusedSeed ?? crypto.getRandomValues(new Uint8Array(32));
       try {
         const binding={AccountID:auth.accountId,...chain};
         const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
         const envelope=await createWalletEnvelope(scope,seed,credential);
         ensureCurrent();
-        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false});
+        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
         ensureCurrent();
         return opened;
       } finally {seed.fill(0);}

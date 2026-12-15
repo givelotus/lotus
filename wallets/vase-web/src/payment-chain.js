@@ -36,8 +36,15 @@ export function qualifiedHostedPaymentChain(id, checkpoint, profiles = registry)
 }
 
 function paymentChainFromProfile(id, profile) {
+  const base = lotusTestnetDescriptor(id, profile.signing_chain_id_hex, profile.genesis_chronik_hex);
+  const isMainnet = profile.rpc_network === 'main';
   return Object.freeze({
-    ...lotusTestnetDescriptor(id, profile.signing_chain_id_hex, profile.genesis_chronik_hex),
+    ...base,
+    ...(isMainnet && { network: 'mainnet', addressHrp: 'xpi' }),
     caip2: profile.caip2,
   });
+}
+
+export function paymentChainForVerifiedProfile(id, profile) {
+  return paymentChainFromProfile(id, profile);
 }

@@ -24,22 +24,40 @@ const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true) : nul
 export const networkChoices = hostedPayments ? offeredNetworks(deploymentNetworks()) : [];
 export const network = selectNetwork(networkChoices, storedNetworkChoice());
 export const networkChoiceVisible = showNetworkChoice(networkChoices);
-// The page binds to one network when it loads, so choosing another reloads it.
+let activeNetworkState = network;
+const verifiedProfiles = new Map();
+
+export function currentNetwork() {
+  return activeNetworkState;
+}
+
+export function selectActiveNetwork(id) {
+  const chosen = selectNetwork(networkChoices, id);
+  if (!chosen) throw new Error('No Lotus network is available in this wallet.');
+  storeNetworkChoice(networkChoices, chosen.id);
+  activeNetworkState = chosen;
+  return chosen;
+}
+
+// The page binds to one network when it loads, so choosing another reloads it
+// when called from the logged-out screen.
 export function chooseNetwork(id) {
   storeNetworkChoice(networkChoices, id);
   location.reload();
 }
 // A path on the wallet's origin that reaches the node of the network in use.
 // A local build has one node, at the paths the wallet has always used.
-export function networkEndpoint(name) {
-  return profile ? activeNetwork().endpoints[name] : { nodeProfile: '/node-profile', chronik: '/api/v1/chronik' }[name];
+export function networkEndpoint(name, target = activeNetworkState) {
+  return profile ? activeNetwork(target).endpoints[name] : { nodeProfile: '/node-profile', chronik: '/api/v1/chronik' }[name];
 }
-function activeNetwork() {
-  // The bundled profile carries the network facts for the network in use.
-  if (!network || network.rpcNetwork !== profile.rpc_network || network.addressPrefix !== profile.native_address_hrp) {
+function activeNetwork(target = activeNetworkState) {
+  if (!target) {
     throw new Error('No Lotus network is available in this wallet.');
   }
-  return network;
+  if (target.rpcNetwork === 'test' && (target.rpcNetwork !== profile.rpc_network || target.addressPrefix !== profile.native_address_hrp)) {
+    throw new Error('No Lotus network is available in this wallet.');
+  }
+  return target;
 }
 let verifiedProfile = null;
 let verifiedPoolOrigin = '';
@@ -47,9 +65,10 @@ const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 
 // The chain identity the gateway last verified in this page. Signing and
 // index reads bind to it.
-export function verifiedChainProfile() {
-  if (!verifiedProfile) throw new Error('Vase has not verified the network.');
-  return verifiedProfile;
+export function verifiedChainProfile(target = activeNetworkState) {
+  const found = (target && verifiedProfiles.get(target.id)) || verifiedProfile;
+  if (!found) throw new Error('Vase has not verified the network.');
+  return found;
 }
 
 export function miningPoolOrigin() {
@@ -82,30 +101,55 @@ export const explorerOrigin = hostedPayments
 export const networkName = profile ? (network?.name ?? 'Lotus') : 'Local Lotus network';
 export const networkLabel = profile ? (network ? labelFor(network) : 'No network available') : networkName + ' · Test funds only';
 
-export async function walletCheckpoint({ signal } = {}) {
+export async function walletCheckpoint({ signal, targetNetwork = activeNetworkState } = {}) {
+  const endpoint = networkEndpoint('nodeProfile', targetNetwork);
   if (isExtensionOrigin) {
     if (regtestCapture && location.protocol !== 'chrome-extension:') {
       throw new Error('Open Vase at its configured address.');
     }
     // The extension page has its own origin. Ask its wallet gateway for the
     // verified checkpoint before opening the wallet or its vault.
-    return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, {
+    return verifiedCheckpoint(await fetch(`${walletOrigin}${endpoint}`, {
       cache: 'no-store',
       signal,
       ...(!profile && { redirect: 'error' }),
-    }));
+    }), targetNetwork);
   }
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
   }
-  return verifiedCheckpoint(await fetch(networkEndpoint('nodeProfile'), {
+  return verifiedCheckpoint(await fetch(endpoint, {
     cache: 'no-store',
     signal,
     ...(regtestCapture && { redirect: 'error' }),
-  }));
+  }), targetNetwork);
 }
 
-async function verifiedCheckpoint(response) {
+function mainnetChainProfileFromIdentity(identity) {
+  const expected = identity?.expectedIdentity ?? {};
+  const chainId = identity?.chain?.chainid;
+  const genesisChronik = expected.genesisChronik ?? identity?.chain?.genesis;
+  const genesisRpc = expected.genesisRpc ?? identity?.rpcGenesis ?? genesisChronik;
+  const indexProfile = expected.indexProfile ?? identity?.explorer?.binding?.profile_id;
+  const blockOne = identity?.checkpoint?.hash;
+  if (![chainId, genesisChronik, genesisRpc, indexProfile, blockOne].every(v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))) {
+    throw new Error('Incomplete mainnet identity from node.');
+  }
+  return Object.freeze({
+    rpc_network: 'main',
+    native_address_hrp: 'xpi',
+    native_transaction_version: 7,
+    rpc_genesis_byte_order: 'native',
+    signing_chain_id_hex: chainId,
+    genesis_chronik_hex: genesisChronik,
+    genesis_rpc_hex: genesisRpc,
+    chronik_index_profile_id: indexProfile,
+    block_1_rpc_hex: blockOne,
+    caip2: `bip122:${genesisRpc.slice(0, 32)}`,
+  });
+}
+
+async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) {
   if (!response.ok) throw new Error('Vase could not verify the network.');
   const identity = await response.json();
   const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
@@ -114,12 +158,20 @@ async function verifiedCheckpoint(response) {
     if (failure) throw mismatch;
     return identity.checkpoint;
   }
+  const active = activeNetwork(targetNetwork);
   let chainProfile;
-  try { chainProfile = gatewayChainProfile(profile, identity); } catch { throw mismatch; }
-  if (identity.walletPayments !== true || identity.profileId !== profileId
-      || networkIdentityFailure(activeNetwork(), identity)
-      || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
+  if (active.rpcNetwork === 'main') {
+    try { chainProfile = mainnetChainProfileFromIdentity(identity); } catch { throw mismatch; }
+    if (identity.walletPayments !== true || networkIdentityFailure(active, identity)
+        || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
+  } else {
+    try { chainProfile = gatewayChainProfile(profile, identity); } catch { throw mismatch; }
+    if (identity.walletPayments !== true || identity.profileId !== profileId
+        || networkIdentityFailure(active, identity)
+        || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
+  }
   verifiedProfile = chainProfile;
+  verifiedProfiles.set(active.id, chainProfile);
   verifiedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
   try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
   return identity.checkpoint;
