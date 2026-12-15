@@ -236,6 +236,116 @@ int _csWidth(int n) => n < 253
     ? 5
     : 9;
 
+const int _maxOutputBranches = 4;
+const int _maxOutputPaths = 6;
+
+int _popCount16(int m) {
+  var n = 0;
+  for (; m != 0; m &= m - 1) {
+    n++;
+  }
+  return n;
+}
+
+/// How many stack operands ENFORCEOUTPUT pops besides its claim and
+/// template, for template bytes the node's ParseOutputTemplate accepts: a
+/// FROM_STACK value, one root per branch_stack_mask bit, a stack state root
+/// and a stack output index. Null for a malformed template.
+int? _templateStackOperands(Uint8List t) {
+  var at = 0;
+  int? le(int width) {
+    if (t.length - at < width) return null;
+    var v = 0;
+    for (var i = width - 1; i >= 0; i--) {
+      v = (v << 8) | t[at + i];
+    }
+    at += width;
+    return v;
+  }
+
+  bool skip(int width) {
+    if (t.length - at < width) return false;
+    at += width;
+    return true;
+  }
+
+  // Shortest-form CompactSize no larger than `cap`.
+  int? compact(int cap) {
+    final lead = le(1);
+    if (lead == null) return null;
+    if (lead < 253) return lead <= cap ? lead : null;
+    final width = lead == 253
+        ? 2
+        : lead == 254
+        ? 4
+        : 8;
+    final v = le(width);
+    final min = width == 2
+        ? 253
+        : width == 4
+        ? 0x10000
+        : 0x100000000;
+    // An 8-byte value with its top bit set reads negative: over any cap.
+    if (v == null || v < min) return null;
+    return v <= cap ? v : null;
+  }
+
+  final flags = le(1);
+  if (flags == null) return null;
+  final valueMode = flags & 3;
+  final tokenMode = (flags >> 2) & 3;
+  final pathsMode = (flags >> 4) & 3;
+  final burn = flags & 0x40 != 0;
+  if (pathsMode == 3) return null;
+  if ((valueMode == 1 || valueMode == 2) && !skip(8)) return null;
+  if (tokenMode == 2 && !skip(32)) return null;
+  final count = le(1);
+  final mask = le(2);
+  final stackMask = le(2);
+  final stateMode = le(1);
+  final outputMode = le(1);
+  if (count == null ||
+      mask == null ||
+      stackMask == null ||
+      stateMode == null ||
+      outputMode == null) {
+    return null;
+  }
+  if (count > _maxOutputBranches ||
+      stateMode > 2 ||
+      outputMode > 2 ||
+      mask & stackMask != 0) {
+    return null;
+  }
+  if (count != 0 && (mask | stackMask) >> count != 0) return null;
+  if (stateMode == 1) {
+    if (t.length - at < 32) return null;
+    if (t.sublist(at, at + 32).every((b) => b == 0)) return null;
+    at += 32;
+  }
+  if (outputMode == 1 && !skip(2)) return null;
+  if (!skip(32 * _popCount16(mask))) return null;
+  var paths = 0;
+  if (pathsMode == 1) {
+    final pathCount = compact(_maxOutputPaths);
+    if (pathCount == null) return null;
+    paths = pathCount;
+    for (var p = 0; p < pathCount; p++) {
+      final length = compact(_maxOutputBranches);
+      if (length == null) return null;
+      for (var i = 0; i < length; i++) {
+        if (compact(_maxOutputBranches - 1) == null) return null;
+      }
+    }
+  }
+  if (at != t.length) return null;
+  if (burn && (pathsMode == 2 || (pathsMode == 1 && paths > 0))) return null;
+  return (valueMode == 3 ? 1 : 0) +
+      _popCount16(stackMask) +
+      (stateMode == 2 ? 1 : 0) +
+      (outputMode == 2 ? 1 : 0);
+}
+
 final Set<int> _numericOps = {
   0x78,
   0x8b,
@@ -669,7 +779,19 @@ BigInt staticInvocationCu(
         }
         push(32);
       } else if (op == 0xeb) {
-        return (_unknown, worst(op));
+        // Exact only for `<template push> <claim push> ENFORCEOUTPUT`: the
+        // template then fixes how many operands are popped. Nothing is pushed.
+        final template = before?.data;
+        final extra =
+            previous != null && previous.op <= 0x5d && template != null
+            ? _templateStackOperands(template)
+            : null;
+        if (extra == null) return (_unknown, worst(op));
+        pop(); // claim
+        pop(); // template
+        for (var i = 0; i < extra; i++) {
+          pop();
+        }
       } else if (op == 0xc3) {
         final k = _literal(previous);
         if (k == null || k < 0 || k > 64) return (_unknown, worst(op));
