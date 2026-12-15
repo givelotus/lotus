@@ -3578,6 +3578,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
   transition: background .15s ease, border-color .15s ease;
 }
 .header-mining-chip:hover {
@@ -3591,8 +3592,13 @@ onBeforeUnmount(() => {
   background: #34d399;
   box-shadow: 0 0 0 3px rgba(52, 211, 153, .22);
   flex-shrink: 0;
+  pointer-events: none;
 }
-.header-mining-label { line-height: 1; }
+.header-mining-label {
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
 .icon-action-btn {
   display: inline-grid;
   place-items: center;
