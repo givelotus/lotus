@@ -1671,8 +1671,6 @@
     "leadAfter": "à la compilation afin que chaque dépense ait un coût connu dans le pire cas avant diffusion. Appuyé sur un indexeur Chronik intégré au nœud et des jetons natifs garantis par le consensus.",
     "hero": {
       "languageRef": "Référence du langage Lotus",
-      "vmSpec": "Spécification Lotus VM",
-      "exchangeIntegration": "Intégration des plateformes d’échange",
       "playground": "Ouvrir le Playground de Contrats"
     },
     "showcase": {

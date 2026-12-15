@@ -1671,8 +1671,6 @@
     "leadAfter": "para que cada gasto tenha um custo conhecido no pior caso antes da transmissão. Apoiado por um indexador Chronik integrado no nó e tokens nativos garantidos pelo consenso.",
     "hero": {
       "languageRef": "Referência da Linguagem Lotus",
-      "vmSpec": "Especificação da VM Lotus",
-      "exchangeIntegration": "Integração de corretoras",
       "playground": "Abrir Playground de Contratos"
     },
     "showcase": {

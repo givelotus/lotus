@@ -21,7 +21,7 @@ const specs = '/developers/specs/'
 
 const sectionKeyByHref = {
   '/developers/': 'developersPage.sections.overview',
-  '/developers/docs/spec/': 'developersPage.sections.spec',
+  '/developers/specs/': 'developersPage.sections.spec',
   '/developers/docs/': 'developersPage.sections.search',
 }
 const localizedSections = computed(() =>
@@ -46,15 +46,15 @@ const localizedTools = computed(() =>
 )
 
 const chapters = computed(() => [
-  ['', t('developersPage.specs.chapters.consensus')],
-  ['scripts/', t('developersPage.specs.chapters.lotusVm')],
-  ['lotus-language/', t('developersPage.specs.chapters.lotusLanguage')],
-  ['scripts/#opcode-tables', t('developersPage.specs.chapters.vmSemantics')],
-  ['script-abi/', t('developersPage.specs.chapters.scriptAbi')],
-  ['addresses/', t('developersPage.specs.chapters.addresses')],
-  ['psbt/', t('developersPage.specs.chapters.psbt')],
-  ['browser-connect/', t('developersPage.specs.chapters.browserConnect')],
-  ['message-signing/', t('developersPage.specs.chapters.messageSigning')],
+  ['/developers/specs/', t('developersPage.specs.chapters.consensus')],
+  ['/developers/specs/scripts/', t('developersPage.specs.chapters.lotusVm')],
+  ['/developers/specs/lotus-language/', t('developersPage.specs.chapters.lotusLanguage')],
+  ['/developers/specs/scripts/#opcode-tables', t('developersPage.specs.chapters.vmSemantics')],
+  ['/developers/specs/script-abi/', t('developersPage.specs.chapters.scriptAbi')],
+  ['/developers/specs/addresses/', t('developersPage.specs.chapters.addresses')],
+  ['/developers/specs/psbt/', t('developersPage.specs.chapters.psbt')],
+  ['/developers/specs/browser-connect/', t('developersPage.specs.chapters.browserConnect')],
+  ['/developers/specs/message-signing/', t('developersPage.specs.chapters.messageSigning')],
 ])
 
 const sampleContract = `pragma edition "2026.3";
@@ -154,9 +154,8 @@ const stack = computed(() => [
 
     <div class="hero-actions">
       <NuxtLink class="button" :to="lp('/developers/playground/')">{{ t('developersPage.hero.playground') }}</NuxtLink>
+      <a class="button-secondary" :href="specs">{{ t('developersPage.sections.spec') }}</a>
       <a class="button-secondary" :href="specs + 'lotus-language/'">{{ t('developersPage.hero.languageRef') }}</a>
-      <a class="button-secondary" :href="specs + 'lotus-vm/'">{{ t('developersPage.hero.vmSpec') }}</a>
-      <NuxtLink class="text-link" :to="lp('/developers/exchanges/')">{{ t('developersPage.hero.exchangeIntegration') }} &rarr;</NuxtLink>
     </div>
 
     <section class="code-showcase" :aria-label="t('developersPage.showcase.aria')">
@@ -257,8 +256,8 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 
     <h2 id="specifications">{{ t('developersPage.specs.heading') }}</h2>
     <ul class="spec-grid">
-      <li v-for="[slug, label] in chapters" :key="slug">
-        <a :href="specs + slug">{{ label }}</a>
+      <li v-for="[href, label] in chapters" :key="href">
+        <a :href="href">{{ label }}</a>
       </li>
     </ul>
     <p>

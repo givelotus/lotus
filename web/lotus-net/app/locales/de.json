@@ -1671,8 +1671,6 @@
     "leadAfter": "-Grenzen, damit jede Ausgabe vor dem Versand bekannte Worst-Case-Kosten hat. Unterstützt von einem im Node eingebetteten Chronik-Indexer und konsensgesicherten nativen Token.",
     "hero": {
       "languageRef": "Lotus-Sprachreferenz",
-      "vmSpec": "Lotus-VM-Spezifikation",
-      "exchangeIntegration": "Börsenintegration",
       "playground": "Contract-Playground öffnen"
     },
     "showcase": {

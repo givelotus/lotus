@@ -1671,8 +1671,6 @@
     "leadAfter": "en tiempo de compilación para que cada gasto tenga un costo conocido en el peor caso antes de transmitirse. Respaldado por un indexador Chronik integrado en el nodo y tokens nativos aplicados por consenso.",
     "hero": {
       "languageRef": "Referencia del lenguaje Lotus",
-      "vmSpec": "Especificación de Lotus VM",
-      "exchangeIntegration": "Integración para exchanges",
       "playground": "Abrir Playground de Contratos"
     },
     "showcase": {

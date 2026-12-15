@@ -1671,8 +1671,6 @@
     "leadAfter": "pada waktu kompilasi sehingga setiap pembelanjaan memiliki biaya terburuk yang pasti sebelum disiarkan. Didukung pengindeks Chronik di dalam node dan token native yang ditegakkan oleh konsensus.",
     "hero": {
       "languageRef": "Referensi Bahasa Lotus",
-      "vmSpec": "Spesifikasi Lotus VM",
-      "exchangeIntegration": "Integrasi bursa",
       "playground": "Buka Contract Playground"
     },
     "showcase": {
