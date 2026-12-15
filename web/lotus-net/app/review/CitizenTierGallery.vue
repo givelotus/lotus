@@ -128,7 +128,8 @@ const SWATCHES = {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.4rem 0.72rem;
+  min-height: 40px;
+  padding: 0.45rem 0.8rem;
   border: 1.5px solid #d5c5de;
   border-radius: 999px;
   background: #fff;
