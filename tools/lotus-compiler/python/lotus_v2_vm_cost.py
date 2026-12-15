@@ -15,6 +15,10 @@ from math import ceil
 LIMIT = 8192
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
+CHECKDATASIG_PRICES = (210, 620, 49_400, 210)
+MERKLE_STEP_PRICES = (2, 2, 2, 4)
+SIGNATURE_PRICE = 210
+MAX_CHECKMULTISIG_KEYS = 64
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
 for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
@@ -26,9 +30,7 @@ _COSTS.update({
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
     0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0),
-    # BIP340 checks; CHECKDATASIG at its dearest profile (Ed25519), since the
-    # selector is a runtime value.
-    0xBB: 210, 0xBC: 210, 0xBD: 49_400,
+    0xBB: SIGNATURE_PRICE, 0xBC: SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
 
 
@@ -108,8 +110,99 @@ def _literal(ins):
     return None
 
 
+def _multisig_counts(previous, before):
+    """CHECKMULTISIG's counts (m, n), when they are constants pushed by the
+    two instructions just before it with 1 <= m <= n <= 64."""
+    n, m = _literal(previous), _literal(before)
+    if n is None or m is None or not 1 <= m <= n <= MAX_CHECKMULTISIG_KEYS:
+        return None
+    return m, n
+
+
 def _cs(n: int) -> int:
     return 1 if n < 253 else 3 if n <= 0xFFFF else 5 if n <= 0xFFFFFFFF else 9
+
+
+MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS = 4, 6
+
+
+def _template_stack_operands(t: bytes):
+    """How many stack operands ENFORCEOUTPUT pops besides its claim and
+    template, for template bytes the node's ParseOutputTemplate accepts; None
+    for a malformed template."""
+    at = 0
+
+    def le(width):
+        nonlocal at
+        if len(t) - at < width:
+            return None
+        v = int.from_bytes(t[at:at + width], "little")
+        at += width
+        return v
+
+    def skip(width):
+        nonlocal at
+        if len(t) - at < width:
+            return False
+        at += width
+        return True
+
+    def compact(cap):
+        lead = le(1)
+        if lead is None:
+            return None
+        if lead < 253:
+            return lead if lead <= cap else None
+        width = 2 if lead == 253 else 4 if lead == 254 else 8
+        v = le(width)
+        if v is None or v < (253 if width == 2 else 0x10000 if width == 4 else 0x100000000):
+            return None
+        return v if v <= cap else None
+
+    flags = le(1)
+    if flags is None:
+        return None
+    value_mode, token_mode, paths_mode, burn = flags & 3, (flags >> 2) & 3, (flags >> 4) & 3, bool(flags & 0x40)
+    if paths_mode == 3:
+        return None
+    if value_mode in (1, 2) and not skip(8):
+        return None
+    if token_mode == 2 and not skip(32):
+        return None
+    count, mask, stack_mask, state_mode, output_mode = le(1), le(2), le(2), le(1), le(1)
+    if None in (count, mask, stack_mask, state_mode, output_mode):
+        return None
+    if count > MAX_OUTPUT_BRANCHES or state_mode > 2 or output_mode > 2 or mask & stack_mask:
+        return None
+    if count and (mask | stack_mask) >> count:
+        return None
+    if state_mode == 1:
+        if len(t) - at < 32 or not any(t[at:at + 32]):
+            return None
+        at += 32
+    if output_mode == 1 and not skip(2):
+        return None
+    if not skip(32 * bin(mask).count("1")):
+        return None
+    paths = 0
+    if paths_mode == 1:
+        path_count = compact(MAX_OUTPUT_PATHS)
+        if path_count is None:
+            return None
+        paths = path_count
+        for _ in range(path_count):
+            length = compact(MAX_OUTPUT_BRANCHES)
+            if length is None:
+                return None
+            for _ in range(length):
+                if compact(MAX_OUTPUT_BRANCHES - 1) is None:
+                    return None
+    if at != len(t):
+        return None
+    if burn and (paths_mode == 2 or (paths_mode == 1 and paths > 0)):
+        return None
+    return ((1 if value_mode == 3 else 0) + bin(stack_mask).count("1") + (1 if state_mode == 2 else 0)
+            + (1 if output_mode == 2 else 0))
 
 
 NUMERIC = frozenset((0x78, 0x8B, 0x8C, *range(0x98, 0xB5), 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD,
@@ -147,21 +240,23 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
     def scan(op):
         return ENFORCE_PER_OUTPUT * output_count if op == 0xEB else 0
 
-    def merkle_step(selector):
-        options = [_charge(0xBA, [96], [32]), _charge(0xBA, [64], [32]), _charge(0xB8, [64], [32]),
-                   _charge(0xB9, [64], [32])]
-        return options[selector] if selector is not None and 0 <= selector <= 3 else max(options)
+    def selector_price(prices, previous):
+        selector = _literal(previous)
+        return prices[selector] if selector is not None and 0 <= selector < len(prices) else max(prices)
 
-    def add_merkle(op, base, selector, proof):
-        if op == 0xC0:
-            steps = 64 if proof is None else min(64, proof // 32)
-        elif op == 0xC1:
-            steps = min(256, LIMIT // 32) if proof is None else min(256, proof // 32)
-        else:
-            return base
-        return base + merkle_step(selector) * steps if steps else base
+    def operation_cu(op, operands, results, previous, proof_bound=None, before=None):
+        if op == 0xBD:
+            return selector_price(CHECKDATASIG_PRICES, previous)
+        if op == 0xC4:
+            counts = _multisig_counts(previous, before)
+            return SIGNATURE_PRICE * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+        if op in (0xC0, 0xC1):
+            cap = 64 if op == 0xC0 else 256
+            steps = min(cap, (LIMIT if proof_bound is None else proof_bound) // 32)
+            return 3 + selector_price(MERKLE_STEP_PRICES, previous) * steps
+        return _charge(op, operands, results) + scan(op)
 
-    def worst(op):
+    def worst(op, previous=None, before=None):
         ops = [LIMIT] * 6
         if op == 0xEB:
             ops = [LIMIT] * 21
@@ -171,7 +266,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             l = max(1, (min(LIMIT, 1024) + 15) // 16)
             if l * l > 1:
                 ops = ops + [(l * l - 1) * 16]
-        return add_merkle(op, _charge(op, ops, [LIMIT] * 4) + scan(op), None, None)
+        return operation_cu(op, ops, [LIMIT] * 4, previous, None, before)
 
     def clamp(n):
         return min(max(n, MIN_NUMERIC), MAX_NUMERIC)
@@ -179,13 +274,13 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
     def limbs(n):
         return max(1, (min(n, MAX_NUMERIC) + 15) // 16)
 
-    def transfer(ins, state, previous):
+    def transfer(ins, state, previous, before):
         _, op, data = ins
         if state is None:
-            return None, worst(op)
+            return None, worst(op, previous, before)
         main, alt = list(state[0]), list(state[1])
         operands, result = [], []
-        merkle = None
+        proof_bound = None
 
         def pop():
             if not main:
@@ -295,7 +390,9 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 if op in (0xA0, 0xA1, 0xA2) and limbs(a) * limbs(b) > 1:
                     operands.append((limbs(a) * limbs(b) - 1) * 16)
                 if op == 0xA0:
-                    push(16 if a <= 16 and b <= 16 else min(MAX_MUL, ca + cb))
+                    # A product is as wide as it needs to be, up to the sum of its
+                    # operands' widths, and every later instruction is charged by that.
+                    push(min(MAX_MUL, ca + cb))
                 elif op == 0xA3:
                     push(ca)
                 elif op in (0x9E, 0x9F, 0xA1, 0xA2, 0xAD, 0xAE):
@@ -315,16 +412,22 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 w = clamp(max(a, b)); push(w); push(w)
             elif op in HASHES:
                 arity = {0xBF: 2, 0xC0: 3, 0xC1: 4, 0xC2: 1, 0xD9: 2, 0xE4: 2}.get(op, 0 if op in (0xCE, 0xCF, 0xF2) else 1)
-                proof = 0
                 for i in range(arity):
                     s = pop()
                     if op in (0xC0, 0xC1) and i == 1:
-                        proof = s
+                        proof_bound = s
                 push(32)
-                if op in (0xC0, 0xC1):
-                    merkle = (op, _literal(previous), proof)
             elif op == 0xEB:
-                return None, worst(op)
+                # Exact only for `<template push> <claim push> ENFORCEOUTPUT`: the
+                # template then fixes how many operands are popped. Nothing is pushed.
+                extra = (_template_stack_operands(before[2])
+                         if previous is not None and previous[1] <= 0x5D and before is not None
+                         and before[2] is not None else None)
+                if extra is None:
+                    return None, worst(op)
+                pop(); pop()  # claim, template
+                for _ in range(extra):
+                    pop()
             elif op == 0xC3:
                 k = _literal(previous)
                 if k is None or not 0 <= k <= 64:
@@ -339,14 +442,20 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop()
                 if op == 0xBB:
                     push(16)
+            elif op == 0xC4:
+                # bitfield sig_1..sig_m key_1..key_n N(m) N(n) -> Boolean
+                counts = _multisig_counts(previous, before)
+                if counts is None:
+                    return None, worst(op, previous, before)
+                for _ in range(counts[0] + counts[1] + 3):
+                    pop()
+                push(16)
             elif op == 0xBD:
                 pop(); pop(); pop(); pop(); push(16)
             elif op == 0xDD:
                 pop(); pop(); push(16)
             elif op == 0xEC:
                 pop(); push(16); push(16)
-            elif op == 0xED:
-                pop()
             elif op in (0xF3, 0xF4):
                 # CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
                 pop(); pop()
@@ -370,13 +479,11 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 else:
                     push(max(sizes) if sizes else LIMIT)
             else:
+                # STATEVERIFY (0xED) too: the node's size pass does not follow it.
                 return None, worst(op)
         except _Under:
-            return None, worst(op)
-        base = _charge(op, operands, result) + scan(op)
-        if merkle:
-            base = add_merkle(merkle[0], base, merkle[1], merkle[2])
-        return (main, alt), base
+            return None, worst(op, previous, before)
+        return (main, alt), operation_cu(op, operands, result, previous, proof_bound, before)
 
     def drop(state, n):
         return (state[0][:-n], state[1]) if state is not None and len(state[0]) >= n else None
@@ -385,7 +492,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         current = state
         exits: dict[int, object] = {}
         total = worst_total = 0
-        previous = None
+        previous = before = None
 
         def exit_to(depth, s):
             exits[depth] = _merge(exits.get(depth, _ABSENT), s)
@@ -400,7 +507,8 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                     targets = [1] if lit == 1 and entries else range(1, len(entries) + 1)
                     for depth in targets:
                         exit_to(depth, after if _same_height(after, entries[len(entries) - depth]) else None)
-                    depth_size = 16 if starting is not None else LIMIT
+                    # The depth is charged at the bound of the stack slot it is popped from.
+                    depth_size = starting[0][-1] if starting is not None and starting[0] else LIMIT
                     if op == 0x6B:
                         part = _charge(op, [depth_size], [])
                         current = _ABSENT
@@ -413,10 +521,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                     part = _charge(op, [starting[0][-1] if starting is not None and starting[0] else LIMIT], [])
                     current = nxt if current is not _ABSENT else _ABSENT
                 else:
-                    nxt, part = transfer(node, starting, previous)
+                    nxt, part = transfer(node, starting, previous, before)
                     current = nxt if current is not _ABSENT else _ABSENT
-                worst_part = worst(op)
-                previous = node
+                worst_part = worst(op, previous, before)
+                before, previous = previous, node
             elif node[0] == "cond":
                 _, op, then, other, has_else = node
                 cond = starting[0][-1] if starting is not None and starting[0] else LIMIT
@@ -429,7 +537,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 for source in (left[2], right[2]):
                     for d, s in source.items():
                         exit_to(d, s)
-                previous = None
+                previous = before = None
             else:
                 entry = drop(starting, 1)
                 prev_op = previous[1] if previous is not None and previous[2] is None else None
@@ -464,7 +572,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 for d, s in body[2].items():
                     if d > 1:
                         exit_to(d - 1, s)
-                previous = None
+                previous = before = None
             total += part
             worst_total += worst_part
         return total, current, exits, worst_total

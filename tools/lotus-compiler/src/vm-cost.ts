@@ -277,7 +277,9 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       } else if ([0x9e, 0x9f, 0xa0, 0xa1, 0xa2, 0xa3].includes(op) || (op >= 0xa4 && op < 0xaf)) {
         const b = pop(), a = pop(), ca = clamp(a), cb = clamp(b);
         if (op === 0xa0 || op === 0xa1 || op === 0xa2) { const q = limbs(a) * limbs(b); if (q > 1) operands.push((q - 1) * 16); }
-        if (op === 0xa0) push(a <= 16 && b <= 16 ? 16 : Math.min(MAX_MUL, ca + cb));
+        // A product is as wide as it needs to be, up to the sum of its
+        // operands' widths, and every later instruction is charged by that.
+        if (op === 0xa0) push(Math.min(MAX_MUL, ca + cb));
         else if (op === 0xa3) push(ca);
         else if ([0x9e, 0x9f, 0xa1, 0xa2, 0xad, 0xae].includes(op)) push(Math.max(ca, cb));
         else if (op !== 0xa7) push(16);
@@ -320,7 +322,6 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       else if (op === 0xbd) { pop(); pop(); pop(); pop(); push(16); }
       else if (op === 0xdd) { pop(); pop(); push(16); }
       else if (op === 0xec) { pop(); push(16); push(16); }
-      else if (op === 0xed) pop();
       // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
       else if (op === 0xf3 || op === 0xf4) { pop(); pop(); }
       else if (op === 0xdf) { pop(); pop(); pop(); push(LIMIT); }
@@ -335,7 +336,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         push(op === 0xf0 ? script.length
           : sizes?.length && index !== undefined && index >= 0 && index < sizes.length ? sizes[index]!
             : sizes?.length ? Math.max(...sizes) : LIMIT);
-      } else return [UNKNOWN, worst(op)];
+      } else return [UNKNOWN, worst(op)]; // STATEVERIFY (ed) too: the node's size pass does not follow it
     } catch (e) {
       if (e instanceof Under) return [UNKNOWN, worst(op, previous, before)];
       throw e;
@@ -362,7 +363,8 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
             const target = entries[entries.length - depth];
             exits.set(depth, merge(exits.get(depth), sameHeight(after, target) ? after : UNKNOWN)!);
           }
-          const depthSize = starting !== null ? 16 : LIMIT;
+          // The depth is charged at the bound of the stack slot it is popped from.
+          const depthSize = starting !== null && starting.main.length ? starting.main.at(-1)! : LIMIT;
           if (node.op === 0x6b) { part = charge(node.op, [depthSize], []); current = undefined; }
           else {
             const condSize = starting !== null && starting.main.length >= 2 ? starting.main.at(-2)! : LIMIT;

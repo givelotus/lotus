@@ -1,0 +1,112 @@
+// Writes test/fixtures/node-static-cost.json: scripts and the static charge
+// the node gives each, for the estimators in src/vm-cost.ts,
+// python/lotus_v2_vm_cost.py and sdk/dart/lib/src/v2/vm_cost.dart to match.
+//
+//   node test/node-static-cost/generate.mjs LOTUSD_COMMIT HARNESS
+//
+// HARNESS is harness.cpp built against that lotusd commit. From an export of
+// its tree (git archive LOTUSD_COMMIT src | tar -x -C OUT), in OUT:
+//
+//   for f in blake3 blake3_dispatch blake3_portable; do
+//     cc -c -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 \
+//       -DBLAKE3_USE_NEON=0 src/lotus_v2/vendor/blake3/$f.c -o $f.o; done
+//   c++ -std=c++20 -w -DPACKAGE_BUGREPORT='""' -DPACKAGE_NAME='""' \
+//     -Isrc -Isrc/lotus_v2 -Isrc/secp256k1/include -I$OPENSSL/include \
+//     -include src/lotus_v2/deferred_checks.h -include src/span.h \
+//     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output}.cpp \
+//     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/hmac_sha256.cpp blake3*.o \
+//     LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//
+// Scripts the node does not size (AUTO or ERR) are left out.
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [commit, harness] = process.argv.slice(2);
+if (!commit || !harness) throw new Error('usage: generate.mjs LOTUSD_COMMIT HARNESS');
+
+let seed = 0x5eed;
+const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };
+const hx = (o) => o.toString(16).padStart(2, '0');
+const cases = [];
+const add = (script, sizes, inputs = 1, outputs = 1) => cases.push([script, sizes, inputs, outputs]);
+
+// MUL across operand widths. LOG after it charges 175 cu per KiB of its
+// operand, so the width the product is given shows in the total.
+for (let a = 1; a <= 64; a++) for (let b = 1; b <= 64; b++) add('a0b3', [a, b]);
+// Chained MUL, two to five deep, alone and with a follow-up.
+for (let k = 2; k <= 5; k++) for (let w = 1; w <= 64; w++) {
+  add('a0'.repeat(k - 1), Array(k).fill(w));
+  add('a0'.repeat(k - 1) + 'b3', Array(k).fill(w));
+  add('a0'.repeat(k - 1) + '8b', Array(k).fill(w));
+}
+for (const f of ['8b', '9e', 'a1', 'a0', 'b2', 'b3', 'b4', 'a3']) for (let w = 1; w <= 64; w += 7) add('a0' + f, [w, w, w]);
+
+// Every opcode alone, on a stocked stack, after each kind of literal, and on
+// an empty stack.
+const singles = [];
+for (let op = 0; op < 256; op++) if (![0x61, 0x62, 0x63, 0x64, 0x69, 0x6a].includes(op) && !(op >= 1 && op <= 0x4c)) singles.push(op);
+for (const op of singles) {
+  for (const w of [16, 33, 100, 2000]) add(hx(op), Array(8).fill(w), 2, 3);
+  for (const lit of ['00', '4e', '51', '4d']) add(lit + hx(op), Array(8).fill(40), 2, 3);
+  add(hx(op), [], 2, 3);
+}
+
+// ENFORCEOUTPUT after a template push and a claim push.
+const template = (flags = 0, { pre = '', count = 0, mask = 0, smask = 0, state = 0, output = 0, post = '' } = {}) => {
+  const u16 = (n) => hx(n & 0xff) + hx(n >> 8);
+  const t = hx(flags) + pre + hx(count) + u16(mask) + u16(smask) + hx(state) + hx(output) + post;
+  return hx(t.length / 2) + t;
+};
+const templates = [template(), template(3, { smask: 1 }), template(0, { state: 2, output: 2 }),
+  template(1, { pre: '0100000000000000' }), template(8, { pre: '22'.repeat(32) }),
+  template(0, { state: 1, post: '11'.repeat(32) }), template(0, { output: 1, post: '0500' }),
+  template(0, { count: 2, mask: 2, post: '33'.repeat(32) }), template(0x10, { post: '010103' }),
+  '09' + '00'.repeat(9), template(0, { count: 1, mask: 2 }), template(0, { state: 1, post: '00'.repeat(32) }),
+  template(0x10, { post: '010104' }), template(0x10, { post: 'fd01000103' }), template(0x60),
+  template(3, { count: 4, smask: 15, state: 2, output: 2 })];
+for (const t of templates) for (const claim of ['00', '51', '1001000000000000000000000000000000'])
+  for (const after of ['', 'b8', 'a0a0']) for (const sizes of [[32], [7, 32, 16], Array(8).fill(40)]) add(t + claim + 'eb' + after, sizes, 1, 2);
+
+// CHECKMULTISIG with constant and malformed counts.
+const literal = (x) => (x === 0 ? '00' : hx(0x4d + x));
+for (let m = 0; m <= 4; m++) for (let n = 0; n <= 4; n++) for (const after of ['', '7a', 'a0'])
+  add(literal(m) + literal(n) + 'c4' + after, Array(2 * n + 6).fill(33));
+
+// Random programs: stack and numeric operations over a deep stack, with
+// conditionals, loops and breaks, where sizes stay known for many steps.
+const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
+  0x7f, 0x80, 0x81, 0x88, 0x89, 0x8b, 0x8c, 0x8d, 0x8e, 0x93, 0x94, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f, 0xa0, 0xa0,
+  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb8, 0xba, 0xc3, 0xed];
+const program = (len, depth, ops) => {
+  let s = '';
+  for (let i = 0; i < len; i++) {
+    const r = rnd(14);
+    if (r === 0) s += ['00', '4e', '4f', '50', '51'][rnd(5)];
+    else if (r === 1 && depth < 2) s += '61' + program(rnd(4), depth + 1, ops) + (rnd(2) ? '63' + program(rnd(4), depth + 1, ops) : '') + '64';
+    else if (r === 2 && depth < 2) s += ['4e', '50', 'c9', 'ca', ''][rnd(5)] + '69' + program(1 + rnd(5), depth + 1, ops) + '6a';
+    else s += hx(ops[rnd(ops.length)]);
+  }
+  return s;
+};
+for (let i = 0; i < 3000; i++)
+  add(program(2 + rnd(14), 0, stackOps), Array.from({ length: 6 + rnd(14) }, () => 1 + rnd(80)), 1 + rnd(3), 1 + rnd(3));
+// The same over every opcode with sizes up to the element limit.
+for (let i = 0; i < 1000; i++)
+  add(program(1 + rnd(10), 0, singles), Array.from({ length: rnd(12) }, () => [1, 16, 17, 32, 33, 64, 100, 1024, 1025, 2000, 8192][rnd(11)]),
+    1 + rnd(3), 1 + rnd(3));
+
+const input = cases.map(([s, z, i, o]) => `${s} ${z.length ? z.join(',') : '-'} ${i} ${o}`).join('\n') + '\n';
+const charges = execFileSync(harness, { input, maxBuffer: 1 << 28 }).toString().trim().split('\n');
+if (charges.length !== cases.length) throw new Error('harness output does not match its input');
+const vectors = cases.flatMap((c, i) => (/^\d+$/.test(charges[i]) ? [[...c, Number(charges[i])]] : []));
+const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'node-static-cost.json');
+writeFileSync(out, JSON.stringify({
+  description: 'Static charge of one invocation under the approved cost schedule, from the lotusd size pass. '
+    + 'Each vector is [script hex, argument sizes, input count, output count, charge]. '
+    + 'Regenerate with test/node-static-cost/generate.mjs.',
+  lotusd: commit,
+  vectors,
+}).replace(/\],\[/g, '],\n[') + '\n');
+console.log(`${vectors.length} vectors written to ${out}`);

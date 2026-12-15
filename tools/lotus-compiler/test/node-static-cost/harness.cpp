@@ -1,0 +1,60 @@
+// Prints the node's static charge of one invocation under the approved cost
+// schedule: script bytes plus the size pass of src/lotus_v2/vm_cost.inc.
+// It includes vm.cpp to reach the size pass, which has no public entry point.
+//
+// One case per line on standard input: SCRIPTHEX SIZES INPUTS OUTPUTS, where
+// SIZES is a comma-separated list of argument sizes or "-". Each line prints
+// the charge, AUTO for a script that succeeds on scan, or ERR and the reason.
+// See generate.mjs for how to build it against a lotusd checkout.
+#include "lotus_v2/vm.cpp"
+
+#include <iostream>
+#include <sstream>
+
+namespace lotus::v2 {
+const DeferredKindKey kStateAuthorizationKind{"state-authorization"};
+const DeferredKindKey kOutputClaimsKind{"output-claims"};
+
+std::string ChargeLine(const std::string &line) {
+    std::istringstream in(line);
+    std::string hex, sizes;
+    unsigned inputs = 0, outputs = 0;
+    in >> hex >> sizes >> inputs >> outputs;
+    std::vector<uint8_t> script;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2)
+        script.push_back(uint8_t(std::stoul(hex.substr(i, 2), nullptr, 16)));
+    std::vector<VmBytes> args;
+    if (sizes != "-") {
+        std::istringstream list(sizes);
+        std::string item;
+        while (std::getline(list, item, ','))
+            args.emplace_back(std::stoul(item), 0);
+    }
+    const VmProfile vm{8192, 64, 8192, 1000, 1000, 1 << 20, 64, 1000000};
+    const VmCostProfile cost = ApprovedVmCostProfile(VmCostUnits(1) << 40);
+    try {
+        std::vector<Instruction> code;
+        if (Scan(script, vm, code, false, false)) return "AUTO";
+        Structure(code, vm);
+        const VmCostUnits charge = CostAdd(
+            script.size(),
+            SizePass(code, vm, cost, script.size(), inputs, outputs)
+                .Charge(args, false),
+            cost);
+        return std::to_string(uint64_t(charge));
+    } catch (const std::exception &e) {
+        return std::string("ERR ") + e.what();
+    }
+}
+} // namespace lotus::v2
+
+// Batch signature randomizers are linked in but never drawn by the size pass.
+void GetStrongRandBytes(Span<unsigned char> bytes) {
+    for (auto &b : bytes) b = 0;
+}
+
+int main() {
+    std::string line;
+    while (std::getline(std::cin, line))
+        std::cout << lotus::v2::ChargeLine(line) << '\n';
+}

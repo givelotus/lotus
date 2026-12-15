@@ -740,7 +740,9 @@ BigInt staticInvocationCu(
           if (q > 1) operands.add((q - 1) * 16);
         }
         if (op == 0xa0) {
-          push(a <= 16 && b <= 16 ? 16 : math.min(_maxMul, ca + cb));
+          // A product is as wide as it needs to be, up to the sum of its
+          // operands' widths, and every later instruction is charged by that.
+          push(math.min(_maxMul, ca + cb));
         } else if (op == 0xa3) {
           push(ca);
         } else if (op == 0x9e ||
@@ -828,8 +830,6 @@ BigInt staticInvocationCu(
         pop();
         push(16);
         push(16);
-      } else if (op == 0xed) {
-        pop();
       } else if (op == 0xf3 || op == 0xf4) {
         // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
         pop();
@@ -871,6 +871,7 @@ BigInt staticInvocationCu(
           push(_limit);
         }
       } else {
+        // STATEVERIFY (0xed) too: the node's size pass does not follow it.
         return (_unknown, worst(op));
       }
     } on _Underflow {
@@ -929,7 +930,12 @@ BigInt staticInvocationCu(
                 _sameHeight(after, target) ? after : _unknown,
               )!;
             }
-            final depthSize = starting is _KnownState ? 16 : _limit;
+            // The depth is charged at the bound of the stack slot it is
+            // popped from.
+            final depthSize =
+                starting is _KnownState && starting.main.isNotEmpty
+                ? starting.main.last
+                : _limit;
             if (node.op == 0x6b) {
               part = _charge(node.op, [depthSize], const []);
               current = null;
