@@ -270,6 +270,9 @@
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link active" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -377,9 +380,9 @@
 <th>Meaning</th>
 </tr></thead><tbody>
 <tr>
-<td><code>fee_rate { atoms_per_kcu, height }</code></td>
+<td><code>fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }</code></td>
 <td>11</td>
-<td>The relay fee rate to pay, in atoms per 1,000 cost units: the highest of the last 10 tips (P05).</td>
+<td>The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip <code>height</code> and 32-byte <code>block_id</code> (digest order) read together from one tip (P05).</td>
 </tr>
 <tr>
 <td><code>coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }</code></td>

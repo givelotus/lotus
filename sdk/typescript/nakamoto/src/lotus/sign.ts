@@ -305,11 +305,12 @@ export function verifyLotusLegacyP2pkh(
 
 /**
  * CHECKSIG of witness `j` of input `i`, as P01 defines it: the operand's
- * length selects the mode (64 bytes: 00; 65 bytes: 64 then 01 or 02). Any other
- * length (an empty signature included), an explicit 00 mode byte, mode 02
- * without a paired output, or a key that is not a valid x-only point throws
- * {@link LotusScriptError}; a well-formed signature that does not verify is
- * `false`.
+ * length selects the mode (64 bytes: 00; 65 bytes: 64 then 01 or 02). A key
+ * that is not a valid x-only point throws {@link LotusScriptError}. Any
+ * signature that does not verify is `false`: one of any other length (the
+ * empty one included), an explicit 00 mode byte, mode 02 without a paired
+ * output, and a well-formed one that fails (P03, owner decision 2026-12-15;
+ * CHECKSIGVERIFY turns that `false` into a script failure).
  */
 export function verifyLotusSignature(
   chain: LotusChainDescriptor,
@@ -320,13 +321,13 @@ export function verifyLotusSignature(
   xOnlyPublicKey: Uint8Array,
 ): boolean {
   if (!validXOnly(xOnlyPublicKey))
-    throw new LotusScriptError('CHECKSIG wire encoding')
+    throw new LotusScriptError('CHECKSIG key encoding')
   const mode = operandMode(operand)
   if (
     mode === undefined ||
     (mode === 2 && target.inputIndex >= tx.outputs.length)
   )
-    throw new LotusScriptError('CHECKSIG wire encoding')
+    return false
   const coin = coins[target.inputIndex]
   if (coin !== undefined && isLotusLegacyCoin(coin))
     // A legacy-bridge input runs no V2 script.

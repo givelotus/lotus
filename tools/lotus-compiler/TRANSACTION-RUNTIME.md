@@ -17,13 +17,13 @@ P01 defines three CHECKSIG messages. A `Signature` arg selects one, or abstains:
 | `null` or `"FULL"` | 00 | the whole transaction (TxID and CoinsRoot) | 64 bytes |
 | `"OWN_INPUT_ALL_OUTPUTS"` | 01 | the version, lock, this input and its coin, and every output | 64 bytes and `01` |
 | `"OWN_INPUT_ONE_OUTPUT"` | 02 | the version, lock, this input and its coin, and the output at this input's index | 64 bytes and `02` |
-| `"ABSTAIN"` | none | nothing; no request is made | 64 zero bytes |
+| `"ABSTAIN"` | none | nothing; no request is made | empty |
 
 Each request reports `mode` (0, 1 or 2) and `signingMode`, and its `digest` is the P01 message for that mode. The signer always returns the 64-byte BIP340 signature, and the planner appends the mode byte. Modes 01 and 02 are defined only for spends; a mint slot that asks for them is rejected. Mode 02 needs an output at the input's index. A partial-mode signature stays valid in any transaction that keeps what it covers, so another party can add inputs (and, in mode 02, outputs at other indices); a wallet must show the mode to the user.
 
-`"ABSTAIN"` is for counting contracts such as k-of-n, where `if (checksig(s, key)) { n += 1; }` should count a missing signer as false. P01 makes an empty CHECKSIG operand a script error, so the planner never emits one; 64 zero bytes are correctly sized and are not a valid BIP340 signature for any key, so CHECKSIG pushes false. A slot read by `require(checksig(...))` still fails when it abstains.
+`"ABSTAIN"` is for counting contracts such as k-of-n, where `if (checksig(s, key)) { n += 1; }` should count a missing signer as false. The planner leaves the slot empty: the plain forms `CHECKSIG` and `CHECKMULTISIG` push false for any signature that does not verify, the empty one included, and the VERIFY forms fail the script (P03, owner decision of 2026-12-15). There is no 64-zero abstain value. A slot read by `require(checksig(...))` compiles to `CHECKSIGVERIFY` and fails when it abstains.
 
-`checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n)` takes its signatures like any other `Signature` slots: the caller supplies the bitfield argument naming the m keys that sign, and one signature for each of them in key order. Its slots abstain together or not at all: when every one of the m slots is `"ABSTAIN"` the call is false, and a mix of signatures and abstentions is a script error.
+`checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n)` takes its signatures like any other `Signature` slots: the caller supplies the bitfield argument naming the m keys that sign, and one signature for each of them in key order. If any of the m slots does not verify (an `"ABSTAIN"` slot, say) the plain call is false; a `require(checkmultisig(...))` compiles to `CHECKMULTISIGVERIFY` and fails the script.
 
 ## Fees
 

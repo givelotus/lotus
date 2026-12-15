@@ -1,10 +1,12 @@
-"""CHECKDATASIG's result rule, as the node has it (owner decision 2026-12-15).
+"""CHECKDATASIG (bd) and CHECKDATASIGVERIFY (c6): the owner's decision of
+2026-12-15.
 
-Under every algorithm: a malformed key is a script error whatever the
-signature; an empty signature pushes false with no cryptographic check; a
-non-empty signature that is not 64 bytes is a script error; a 64-byte
-signature that fails is a script error (NULLFAIL); one that verifies pushes
-true. A script can therefore observe false only for an empty signature.
+Under every algorithm: a malformed key, algorithm or message is a script
+error under both opcodes, whatever the signature. Otherwise the result is
+whether the signature verifies: a signature that is not 64 bytes, the
+empty one included, does not (with no cryptographic check), and neither
+does a 64-byte one that fails. CHECKDATASIG pushes the result;
+CHECKDATASIGVERIFY pushes nothing and fails the script when it is false.
 """
 
 import hashlib
@@ -27,16 +29,31 @@ def _push(data: bytes) -> bytes:
 
 
 def _run(signature: bytes, message: bytes, key: bytes, algorithm: int) -> bool:
-    """The pushed result, or VMError. The result is compared in script."""
+    """The result CHECKDATASIG pushes, compared in script, or VMError.
+
+    CHECKDATASIGVERIFY must agree: it succeeds when the result is true and
+    fails with "CHECKDATASIGVERIFY false" when it is false; a script error
+    is the same error under both."""
     args = (signature, message, key, number(algorithm, 16))
+    try:
+        evaluate(b"\xc6\x4e", args, PROFILE)
+        verify = None
+    except VMError as error:
+        verify = str(error)
     for expected, pushed in ((True, ONE), (False, ZERO)):
         script = b"\xbd" + _push(pushed) + b"\x92\x4e"
         try:
             evaluate(script, args, PROFILE)
-            return expected
         except VMError as error:
             if "CHECKDATASIG" in str(error):
+                if verify != str(error):
+                    raise AssertionError(
+                        f"CHECKDATASIGVERIFY: {verify}, CHECKDATASIG: {error}")
                 raise
+            continue
+        if verify != (None if expected else "CHECKDATASIGVERIFY false"):
+            raise AssertionError(f"CHECKDATASIGVERIFY: {verify}, CHECKDATASIG: {expected}")
+        return expected
     raise AssertionError("CHECKDATASIG pushed neither true nor false")
 
 
@@ -96,19 +113,12 @@ class CheckDataSigRuleTests(unittest.TestCase):
         for name, algorithm, sig, msg, key, bad_key in cases:
             with self.subTest(name):
                 self.assertTrue(_run(sig, msg, key, algorithm))
-                # Empty: false, no cryptographic check.
-                self.assertFalse(_run(b"", msg, key, algorithm))
-                # A correctly sized signature that fails is NULLFAIL.
+                # A signature that does not verify is false, of any size.
                 flipped = bytes((msg[0] ^ 1,)) + msg[1:]
-                with self.assertRaisesRegex(VMError, "NULLFAIL"):
-                    _run(sig, flipped, key, algorithm)
-                with self.assertRaisesRegex(VMError, "NULLFAIL"):
-                    _run(bytes(64), msg, key, algorithm)
-                # Any other size is a script error.
-                for wrong in (sig[:63], sig + b"\x00", b"\x00"):
-                    with self.assertRaisesRegex(VMError, "width"):
-                        _run(wrong, msg, key, algorithm)
-                # A malformed key is a script error, even with no signature.
+                self.assertFalse(_run(sig, flipped, key, algorithm))
+                for wrong in (b"", bytes(64), sig[:63], sig + b"\x00", b"\x00"):
+                    self.assertFalse(_run(wrong, msg, key, algorithm))
+                # A malformed key is a script error, whatever the signature.
                 for signature in (b"", sig):
                     with self.assertRaisesRegex(VMError, "key encoding"):
                         _run(signature, msg, bad_key, algorithm)
@@ -117,18 +127,21 @@ class CheckDataSigRuleTests(unittest.TestCase):
                     with self.assertRaisesRegex(VMError, "message width"):
                         _run(signature, msg[:31], key, algorithm)
 
-    def test_a_canonical_torsion_key_is_false_only_when_empty(self):
+    def test_a_canonical_torsion_key_is_well_formed(self):
         # 32 zero bytes decode to a point of small order: a well-formed key,
-        # so an empty signature is false and any 64-byte one is NULLFAIL.
+        # so no signature verifies under it and none is a script error.
         self.assertFalse(_run(b"", bytes(32), bytes(32), 2))
-        with self.assertRaisesRegex(VMError, "NULLFAIL"):
-            _run(bytes(64), bytes(32), bytes(32), 2)
+        self.assertFalse(_run(bytes(64), bytes(32), bytes(32), 2))
 
-    def test_high_s_is_nullfail(self):
+    def test_high_s_is_false(self):
         r, s = _P256_SIG[:32], int.from_bytes(_P256_SIG[32:], "big")
         high = r + (_P256.n - s).to_bytes(32, "big")
-        with self.assertRaisesRegex(VMError, "NULLFAIL"):
-            _run(high, _P256_MSG, _P256_KEY, 1)
+        self.assertFalse(_run(high, _P256_MSG, _P256_KEY, 1))
+
+    def test_unknown_algorithm_is_an_error_under_both(self):
+        for algorithm in (-1, 4, 255):
+            with self.assertRaisesRegex(VMError, "CHECKDATASIG algorithm"):
+                _run(bytes(64), bytes(32), bytes(33), algorithm)
 
 
 if __name__ == "__main__":

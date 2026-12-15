@@ -11,9 +11,14 @@ const LIMIT = 8192; // MAX_ELEMENT_BYTES
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
 const ENFORCE_PER_OUTPUT = 1n;
+// By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
+// VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
+// no saving) and priced from that measurement (owner decision 2026-12-15).
 const CHECKDATASIG_PRICES = [210, 620, 49_400, 210];
+const CHECKDATASIGVERIFY_PRICES = [150, 620, 32_000, 210];
 const MERKLE_STEP_PRICES = [2, 2, 2, 4];
 const SIGNATURE_PRICE = 210;
+const VERIFY_SIGNATURE_PRICE = 150;
 const MAX_CHECKMULTISIG_KEYS = 64;
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
@@ -27,8 +32,9 @@ const COSTS: Record<number, Formula> = (() => {
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
     0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0],
-    0xbb: SIGNATURE_PRICE, 0xbc: SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
-    0xc4: SIGNATURE_PRICE, // CHECKMULTISIG, for each of its m signatures
+    0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
+    // CHECKMULTISIG(VERIFY), for each of its m signatures
+    0xc4: SIGNATURE_PRICE, 0xc5: VERIFY_SIGNATURE_PRICE,
   });
   return ops;
 })();
@@ -196,8 +202,10 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
   const operationCu = (op: number, operands: number[], results: number[], previous: Ins | undefined,
     proofBound?: number, before?: Ins): bigint => {
     if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
-    if (op === 0xc4) {
-      return BigInt(SIGNATURE_PRICE) * BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
+    if (op === 0xc6) return selectorPrice(CHECKDATASIGVERIFY_PRICES, previous);
+    if (op === 0xc4 || op === 0xc5) {
+      return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
+        BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
     }
     if (op === 0xc0 || op === 0xc1) {
       const cap = op === 0xc0 ? 64 : 256;
@@ -312,14 +320,14 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         for (let i = 0; i < k; i++) framing += cs(pop());
         operands.push(framing); push(32);
       } else if (op === 0xbb || op === 0xbc) { pop(); pop(); if (op === 0xbb) push(16); }
-      else if (op === 0xc4) {
-        // bitfield sig_1..sig_m key_1..key_n N(m) N(n) -> Boolean
+      else if (op === 0xc4 || op === 0xc5) {
+        // bitfield sig_1..sig_m key_1..key_n N(m) N(n) -> Boolean (c4) or nothing (c5)
         const counts = multisigCounts(previous, before);
         if (!counts) return [UNKNOWN, worst(op, previous, before)];
         for (let i = 0; i < counts[0] + counts[1] + 3; i++) pop();
-        push(16);
+        if (op === 0xc4) push(16);
       }
-      else if (op === 0xbd) { pop(); pop(); pop(); pop(); push(16); }
+      else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
       else if (op === 0xdd) { pop(); pop(); push(16); }
       else if (op === 0xec) { pop(); push(16); push(16); }
       // STATEVERIFY: Hash32 -> empty; the root is charged at its bound.

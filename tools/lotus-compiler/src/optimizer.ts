@@ -361,6 +361,8 @@ function optimizeInstructionsV1(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'DUP', 0x7a)); i++; changed = true;
       } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKSIGVERIFY', 0xbc)); i++; changed = true;
+        // v1 is frozen: it does not fuse CHECKDATASIG or CHECKMULTISIG with
+        // VERIFY (v2 does), so the roots it produces never change.
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'EQUALVERIFY', 0x92)); i++; changed = true;
       } else next.push(a);
@@ -446,7 +448,7 @@ const symbolicOpsV2 = new Set([
   'NIP', 'OVER', 'ROT', '2DROP', '2DUP',
   'CAT', 'SPLIT', 'SIZE', 'NUM2BIN', 'BIN2NUM', 'INVERT', 'AND', 'OR', 'XOR', 'LESSSWAP', 'RAWLEFTBITSHIFT',
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
-  'CHECKDATASIG', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SIGHASH',
+  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
@@ -612,6 +614,10 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'DUP', opcodeByte('DUP'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKDATASIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKDATASIGVERIFY', opcodeByte('CHECKDATASIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'EQUALVERIFY', opcodeByte('EQUALVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'NUMEQUAL' && b.map.op === 'VERIFY') {

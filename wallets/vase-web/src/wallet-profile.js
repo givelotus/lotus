@@ -8,6 +8,7 @@ import {
   showNetworkChoice, storeNetworkChoice, storedNetworkChoice,
 } from './networks.js';
 import { getRawExtensionApi } from '../extension/runtime-adapter.js';
+import { isTauriOrigin } from './desktop-keyring.js';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
@@ -19,8 +20,10 @@ export function nodeProfileCacheKey(origin, endpoint) {
 export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
   globalThis.location?.protocol ?? '',
 );
+export const isDesktopOrigin = isTauriOrigin();
+export const isStandaloneOrigin = isExtensionOrigin || isDesktopOrigin;
 export const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
-export const sharedAccountWallet = !isExtensionOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
+export const sharedAccountWallet = !isStandaloneOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
 export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 export { regtestCapture };
 // Network facts from the bundled registry row. The chain instance (genesis,
@@ -97,8 +100,10 @@ export function lastVerifiedCheckpoint() {
   } catch { return null; }
 }
 
-export const walletOrigin = isExtensionOrigin
-  ? (hostedPayments ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net') : liveConnectOrigin)
+export const walletOrigin = isStandaloneOrigin
+  ? (hostedPayments
+    ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net')
+    : (import.meta.env.VITE_VASE_WALLET_ORIGIN || liveConnectOrigin))
   : resolveWalletOrigin({
     hosted: hostedPayments,
     sharedAccounts: sharedAccountWallet,
@@ -122,11 +127,11 @@ export async function walletCheckpoint({
   skipCache = false,
 } = {}) {
   const endpoint = networkEndpoint('nodeProfile', targetNetwork);
-  if (isExtensionOrigin) {
-    if (regtestCapture && location.protocol !== 'chrome-extension:') {
+  if (isStandaloneOrigin) {
+    if (isExtensionOrigin && regtestCapture && location.protocol !== 'chrome-extension:') {
       throw new Error('Open Vase at its configured address.');
     }
-    const api = extensionApi ?? getRawExtensionApi();
+    const api = isExtensionOrigin ? (extensionApi ?? getRawExtensionApi()) : null;
     const url = `${walletOrigin}${endpoint}`;
     const cacheKey = nodeProfileCacheKey(walletOrigin, endpoint);
     const fetchLive = async (fetchSignal) => {

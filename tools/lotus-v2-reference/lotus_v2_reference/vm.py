@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus/tools/opcodes.json: 227 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 229 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
@@ -31,7 +31,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc4), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc6), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -153,24 +153,17 @@ class SigningContext:
 
 def _verify_checksig(signature: bytes, public_key: bytes,
                      context: SigningContext | None) -> bool:
-    if len(signature) == 64:
-        mode = 0
-    elif len(signature) == 65 and signature[-1] in (1, 2):
-        mode = signature[-1]
-    else:
-        raise VMError("invalid CHECKSIG signature length or mode encoding")
-    if len(public_key) != 32:
-        raise VMError("CHECKSIG key must be 32-byte x-only encoding")
+    """CHECKSIG's check of one pair (owner decision 2026-12-15).
+
+    A key that is not a 32-byte x-only point is a script error. A signature
+    that does not verify is false, whatever its size: one that is not 64
+    bytes, or 65 with mode 01 or 02, a mode the invocation cannot use, and a
+    64-byte signature that fails all give false.
+    """
     if context is None:
         raise UnsupportedFeature("CHECKSIG requires an authenticated signing context")
-    if mode and context.invocation_kind != "spend":
-        raise VMError("partial CHECKSIG mode is spend-only")
-    if mode == 2 and context.input_index >= context.output_count:
-        raise VMError("mode 02 has no paired output")
-    try:
-        message = context.messages[mode]
-    except KeyError as exc:
-        raise UnsupportedFeature(f"signing message for mode {mode:02x} is unavailable") from exc
+    if len(public_key) != 32:
+        raise VMError("CHECKSIG key encoding")
     try:
         from coincurve import PublicKeyXOnly
     except ImportError as exc:
@@ -178,7 +171,21 @@ def _verify_checksig(signature: bytes, public_key: bytes,
     try:
         key = PublicKeyXOnly(public_key)
     except ValueError as exc:
-        raise VMError("malformed CHECKSIG x-only key") from exc
+        raise VMError("CHECKSIG key encoding") from exc
+    if len(signature) == 64:
+        mode = 0
+    elif len(signature) == 65 and signature[-1] in (1, 2):
+        mode = signature[-1]
+    else:
+        return False
+    if mode and context.invocation_kind != "spend":
+        return False
+    if mode == 2 and context.input_index >= context.output_count:
+        return False
+    try:
+        message = context.messages[mode]
+    except KeyError as exc:
+        raise UnsupportedFeature(f"signing message for mode {mode:02x} is unavailable") from exc
     try:
         return key.verify(signature[:64], message)
     except ValueError:
@@ -192,7 +199,6 @@ MAX_NUMERIC_BYTES = 1024
 MAX_STATEHASH_ITEMS = 64
 # CHECKMULTISIG (c4): the most public keys one instruction names.
 MAX_CHECKMULTISIG_KEYS = 64
-ABSTAIN_SIGNATURE = bytes(64)
 MAX_MUL_BYTES = 2048
 BIGINT_MIN = -(1 << (8 * MAX_NUMERIC_BYTES - 1))
 BIGINT_MAX = (1 << (8 * MAX_NUMERIC_BYTES - 1)) - 1
@@ -441,14 +447,14 @@ def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
 
 def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
                     algorithm: int) -> bool:
-    """CHECKDATASIG as the node has it (owner decision 2026-12-15).
+    """CHECKDATASIG's check (owner decision 2026-12-15).
 
-    A malformed key is a script error whatever the signature. An empty
-    signature is false, with no cryptographic check. Any other signature
-    must be 64 bytes and must verify: a wrong size is a script error, and so
-    is a 64-byte signature that fails (NULLFAIL). The result a script can
-    observe is therefore true, or false for an empty signature only, which
-    lets the node defer a signature check to its batch verifier.
+    The algorithm, the message width and the key are checked first: any
+    of them malformed is a script error whatever the signature. The result
+    is then whether the signature verifies: one that is not 64 bytes, the
+    empty one included, is false with no cryptographic check, and so is a
+    64-byte signature that fails. CHECKDATASIG pushes the result;
+    CHECKDATASIGVERIFY fails the script when it is false.
     """
     if algorithm not in (0, 1, 2, 3):
         raise VMError("CHECKDATASIG algorithm")
@@ -461,20 +467,14 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
             raise VMError("CHECKDATASIG Ed25519 key encoding")
     elif (_P256 if algorithm == 1 else _SECP256K1).lift_key(public_key) is None:
         raise VMError("CHECKDATASIG key encoding")
-    if not signature:
-        return False
     if len(signature) != 64:
-        raise VMError("CHECKDATASIG signature width")
+        return False
     if algorithm == 0:
-        valid = _verify_bip340_message(signature, key, message)
-    elif algorithm == 2:
-        valid = _verify_ed25519(signature, public_key, message)
-    else:
-        valid = (_P256 if algorithm == 1 else _SECP256K1).verify_digest(
-            public_key, signature, message)
-    if not valid:
-        raise VMError("CHECKDATASIG NULLFAIL")
-    return True
+        return _verify_bip340_message(signature, key, message)
+    if algorithm == 2:
+        return _verify_ed25519(signature, public_key, message)
+    return (_P256 if algorithm == 1 else _SECP256K1).verify_digest(
+        public_key, signature, message)
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
@@ -1031,10 +1031,17 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if value < 0:
                     raise VMError("SQRT requires x>=0")
                 push(number(math.isqrt(value), len(raw_a)))
-            elif op == 0xbd:
+            elif op in (0xbd, 0xc6):
+                # CHECKDATASIG pushes the result; CHECKDATASIGVERIFY pushes
+                # nothing and fails when it is false.
                 algorithm = _numeric(pop())
                 public_key, message, signature = pop(), pop(), pop()
-                push(number(int(_verify_datasig(signature, message, public_key, algorithm))))
+                verified = _verify_datasig(signature, message, public_key, algorithm)
+                if op == 0xc6:
+                    if not verified:
+                        raise VMError("CHECKDATASIGVERIFY false")
+                else:
+                    push(number(int(verified)))
             elif op in (0xb8, 0xb9):
                 data = pop()
                 digest = sha256(data).digest()
@@ -1051,11 +1058,12 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 verified = _verify_checksig(signature, public_key, signing)
                 if op == 0xbc:
                     if not verified:
-                        raise VMError("CHECKSIGVERIFY failed")
+                        raise VMError("CHECKSIGVERIFY false")
                 else:
                     push(number(int(verified)))
-            elif op == 0xc4:
-                # CHECKMULTISIG: bitfield sig_1..sig_m key_1..key_n N(m) N(n).
+            elif op in (0xc4, 0xc5):
+                # CHECKMULTISIG(VERIFY): bitfield sig_1..sig_m key_1..key_n
+                # N(m) N(n).
                 n = _numeric(pop())
                 m = _numeric(pop())
                 if not 1 <= n <= MAX_CHECKMULTISIG_KEYS or not 1 <= m <= n:
@@ -1075,18 +1083,20 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if len(selected) != m:
                     raise VMError("CHECKMULTISIG bitfield count")
                 # Each signature answers the next selected key, lowest first,
-                # through CHECKSIG's own check. If every signature is the
-                # abstain value the result is false; otherwise a signature
-                # that does not verify fails the script.
-                all_abstain = all(sig == ABSTAIN_SIGNATURE for sig in signatures)
+                # through CHECKSIG's own check. Every pair is checked, so a
+                # malformed selected key is a script error even after a
+                # signature that does not verify. The result is true when
+                # all verify: CHECKMULTISIG pushes it, CHECKMULTISIGVERIFY
+                # fails when it is false.
                 outcome = True
                 for index, signature in zip(selected, signatures):
-                    if _verify_checksig(signature, keys[index], signing):
-                        continue
-                    if not all_abstain:
-                        raise VMError("CHECKMULTISIG signature")
-                    outcome = False
-                push(number(int(outcome)))
+                    if not _verify_checksig(signature, keys[index], signing):
+                        outcome = False
+                if op == 0xc5:
+                    if not outcome:
+                        raise VMError("CHECKMULTISIGVERIFY false")
+                else:
+                    push(number(int(outcome)))
             elif op == 0xbe:
                 push(branch_leaf_hash(pop()))
             elif op == 0xbf:

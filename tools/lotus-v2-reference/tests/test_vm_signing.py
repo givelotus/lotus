@@ -49,20 +49,25 @@ class SigningTests(unittest.TestCase):
         wrong = context(script, {0: bytes([1])*32})
         self.assertEqual(evaluate(script, (SIGNATURE,), PROFILE, input_count=1,
                                   output_count=1, signing=wrong).stack, (number(1),))
-        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY failed"):
+        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY false"):
             verify = SCRIPT[:-1] + b"\xbc\x4e"
             evaluate(verify, (SIGNATURE,), PROFILE, input_count=1,
                      output_count=1, signing=context(verify, {0: bytes([1])*32}))
         invalid_key_script = b"\x20" + BAD_KEY + b"\xbb"
-        with self.assertRaisesRegex(VMError, "malformed CHECKSIG x-only key"):
+        with self.assertRaisesRegex(VMError, "CHECKSIG key encoding"):
             evaluate(invalid_key_script, (SIGNATURE,), PROFILE, input_count=1,
                      output_count=1, signing=context(invalid_key_script))
 
     def test_mode_and_context_errors(self):
+        # A signature of another size or mode byte does not verify: false,
+        # which NOT turns into success (owner decision 2026-12-15).
         for sig in (b"", SIGNATURE[:-1], SIGNATURE + b"\x00", SIGNATURE + b"\x03"):
-            with self.subTest(sig=sig.hex()[:8]), self.assertRaises(VMError):
-                evaluate(SCRIPT, (sig,), PROFILE, input_count=1, output_count=1,
-                         signing=context())
+            with self.subTest(sig=sig.hex()[:8]):
+                negated = SCRIPT + b"\x9c"
+                self.assertEqual(evaluate(negated, (sig,), PROFILE, input_count=1,
+                                          output_count=1,
+                                          signing=context(negated)).stack,
+                                 (number(1),))
         with self.assertRaises(UnsupportedFeature):
             evaluate(SCRIPT, (SIGNATURE,), PROFILE, input_count=1, output_count=1)
         with self.assertRaisesRegex(VMError, "selected leaf"):
@@ -72,15 +77,22 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(evaluate(SCRIPT, (partial,), PROFILE, input_count=1,
                                   output_count=1, signing=context(messages={1: MESSAGE})).stack,
                          (number(1),))
-        with self.assertRaisesRegex(VMError, "spend-only"):
-            evaluate(SCRIPT, (partial,), PROFILE, input_count=1, output_count=1,
-                     signing=context(messages={1: MESSAGE}, kind="mint"))
+        # A partial mode outside a spend, or mode 02 without a paired
+        # output, does not verify.
+        negated = SCRIPT + b"\x9c"
+        self.assertEqual(evaluate(negated, (partial,), PROFILE, input_count=1,
+                                  output_count=1,
+                                  signing=context(negated, messages={1: MESSAGE},
+                                                  kind="mint")).stack,
+                         (number(1),))
         with self.assertRaisesRegex(UnsupportedFeature, "unavailable"):
             evaluate(SCRIPT, (partial,), PROFILE, input_count=1, output_count=1,
                      signing=context())
-        with self.assertRaisesRegex(VMError, "paired output"):
-            evaluate(SCRIPT, (SIGNATURE+b"\x02",), PROFILE, input_count=1,
-                     output_count=0, signing=context(messages={2: MESSAGE}, output_count=0))
+        self.assertEqual(evaluate(negated, (SIGNATURE+b"\x02",), PROFILE, input_count=1,
+                                  output_count=0,
+                                  signing=context(negated, messages={2: MESSAGE},
+                                                  output_count=0)).stack,
+                         (number(1),))
 
     def test_json_runner_stages_and_explicit_costs(self):
         values = {name: getattr(PROFILE, name) for name in (

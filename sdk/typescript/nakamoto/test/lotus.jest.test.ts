@@ -507,18 +507,18 @@ describe('Lotus transactions (reference tool vectors)', () => {
     expect(verifyLotusSignature(chain, tx, [coin], target, operand, key)).toBe(
       true,
     )
-    // An explicit 00 mode byte is a script error, never a FULL signature.
-    // So are an empty signature and any other length (P01; lotusd's empty-
-    // signature `false` is a consensus bug, Lotus coordinator 2026-11-19).
+    // An explicit 00 mode byte is never a FULL signature; it, an empty
+    // signature and any other length do not verify, so CHECKSIG is false
+    // (P03, owner decision 2026-12-15).
     for (const bad of [
       Uint8Array.from([...operand, 0]),
       new Uint8Array(0),
       operand.subarray(0, 63),
       Uint8Array.from([...operand, 3]),
     ])
-      expect(() =>
+      expect(
         verifyLotusSignature(chain, tx, [coin], target, bad, key),
-      ).toThrow(LotusScriptError)
+      ).toBe(false)
     // A key that is not an x-only point is a script error too.
     expect(() =>
       verifyLotusSignature(
@@ -1290,14 +1290,14 @@ describe('Lotus CHECKSIG operand cases (validation.md "Signature-operand cases")
     )
   const good = firstArgument(signed.transaction.inputs[0]!)
 
-  test('empty, 63, 66 and 00-terminated 65-byte operands are script errors', () => {
+  test('empty, 63, 66 and 00-terminated 65-byte operands do not verify: false', () => {
     for (const operand of [
       new Uint8Array(0),
       good.subarray(0, 63),
       Uint8Array.from([...good, 1, 1]),
       Uint8Array.from([...good, 0]),
     ])
-      expect(() => check(operand)).toThrow(LotusScriptError)
+      expect(check(operand)).toBe(false)
   })
 
   test('a correctly sized signature that does not verify is false; a bad key is a script error', () => {

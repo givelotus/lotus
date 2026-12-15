@@ -2807,7 +2807,7 @@
         "accounting": 38,
         "cap": 1000000,
         "enforcement": 38,
-        "error": "CHECKSIGVERIFY failed",
+        "error": "CHECKSIGVERIFY false",
         "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
         "status": "error"
       },
@@ -2872,7 +2872,7 @@
             "accounting": 38,
             "cap": 38,
             "enforcement": 38,
-            "error": "CHECKSIGVERIFY failed",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }
@@ -2890,7 +2890,7 @@
             "accounting": 38,
             "cap": 45,
             "enforcement": 38,
-            "error": "CHECKSIGVERIFY failed",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }
@@ -2908,7 +2908,7 @@
             "accounting": 38,
             "cap": 46,
             "enforcement": 38,
-            "error": "CHECKSIGVERIFY failed",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }
@@ -2921,7 +2921,7 @@
         "accounting": 38,
         "cap": 1000000,
         "enforcement": 38,
-        "error": "invalid CHECKSIG signature length or mode encoding",
+        "error": "CHECKSIGVERIFY false",
         "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
         "status": "error"
       },
@@ -2932,7 +2932,7 @@
         "accounting": 46,
         "cap": 1000000,
         "enforcement": 46,
-        "error": "invalid CHECKSIG signature length or mode encoding",
+        "error": "VERIFY failed",
         "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
         "status": "error"
       },
@@ -2986,7 +2986,7 @@
             "accounting": 38,
             "cap": 38,
             "enforcement": 38,
-            "error": "invalid CHECKSIG signature length or mode encoding",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }
@@ -3004,7 +3004,7 @@
             "accounting": 38,
             "cap": 45,
             "enforcement": 38,
-            "error": "invalid CHECKSIG signature length or mode encoding",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }
@@ -3014,7 +3014,7 @@
             "accounting": 46,
             "cap": 46,
             "enforcement": 46,
-            "error": "invalid CHECKSIG signature length or mode encoding",
+            "error": "VERIFY failed",
             "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
             "status": "error"
           },
@@ -3022,7 +3022,7 @@
             "accounting": 38,
             "cap": 46,
             "enforcement": 38,
-            "error": "invalid CHECKSIG signature length or mode encoding",
+            "error": "CHECKSIGVERIFY false",
             "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "status": "error"
           }

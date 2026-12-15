@@ -136,6 +136,8 @@ export const P03_OPCODES = {
   SIGHASH: op(0xc2, 'cryptography', 1, 1),
   STATEHASH: op(0xc3, 'cryptography', null, 1),
   CHECKMULTISIG: op(0xc4, 'cryptography', null, 1),
+  CHECKMULTISIGVERIFY: op(0xc5, 'cryptography', null, 0),
+  CHECKDATASIGVERIFY: op(0xc6, 'cryptography', 4, 0),
 
   // Transaction introspection
   TXVERSION: op(0xc8, 'transaction', 0, 1),

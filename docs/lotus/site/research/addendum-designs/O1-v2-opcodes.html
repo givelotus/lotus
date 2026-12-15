@@ -270,6 +270,9 @@
 <a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="../../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../../mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="../../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -376,7 +379,7 @@
 <li>All TxID, OutputsRoot, OutputLeaf, CoinEntry and OwnInputHash computations go through <code>EncodeOutput</code> (<code>signing.cpp</code>, <code>transaction.cpp</code>), so a state root added to <code>EncodeOutput</code> reaches every identity and sighash automatically. <code>validation.cpp</code> also takes <code>ptxTo-&gt;GetOutputsHash()</code> from the primitives serializer, which must match.</li>
 <li><code>tagged_hash.cpp</code> <strong>already uses <code>Lotus/v2/state</code> (<code>HashDomain::State</code>)</strong> for the chain StateRoot envelope (<code>sparse_state.cpp::StateRoot</code>, 130-byte preimage).</li>
 <li>Caches are keyed by TxHash: <code>ScriptCacheKey</code> uses <code>tx.GetHash()</code>, and <code>OrdinaryCacheKey</code> includes txid and txhash.</li>
-<li>Existing divergences that are <strong>out of scope</strong> but should be noted: <code>CHECKSIG</code> has an empty-signature special case (<code>vm.cpp</code> ~1925), while P01 says "No empty-signature special case". An invalid correctly-sized signature throws <code>NULLFAIL</code>, while P01 says it "pushes false".</li>
+<li>Divergences noted here earlier are settled by one rule for every signature opcode (owner decision of 2026-12-15, <a href="../../decisions/vm-semantics.html#signature-results">P03</a>): the plain forms <code>CHECKSIG</code>, <code>CHECKDATASIG</code> and <code>CHECKMULTISIG</code> push false for any signature that does not verify (empty, wrong size or failing) and are checked inline; the VERIFY forms <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIGVERIFY</code> (<code>c6</code>) and <code>CHECKMULTISIGVERIFY</code> (<code>c5</code>) push nothing, fail the script for such a signature, and are deferred to a batch, which is exact because their result is never observed.</li>
 <li>The registry has 225 names, no duplicates, and 31 unassigned bytes: <code>5e 5f 67 68 6d 6e 6f 82–87 95–97 b5–b7 c4–c7 f7–fe</code>. This matches the P03 listing. Registry bytes for every opcode in this plan match the P03 tables: ENUMERATE 69, ENDENUMERATE 6a, BREAK 6b, EMITLOG 6c, STATEHASH c3, TXINPUTCOUNT c9, TXOUTPUTCOUNT ca, UTXOFLAGS de, INPUTWITNESSARG df, ENFORCEOUTPUT eb, TXTOKENBALANCE ec, STATEVERIFY ed, UTXOSTATEROOT ee, OUTPUTSTATEROOT ef, ACTIVEBRANCHINDEX f5, ACTIVEWITNESSINDEX f6, EXT2 ff.</li>
 </ul>
 <h3 id="assumed-not-verified">Assumed (not verified)</h3>
@@ -809,7 +812,7 @@ no trailing bytes; total ≤ element cap (max 865 bytes)</code></pre>
 <li>paths: explicit or inherited; OMIT gives the single path <code>[0..count−1]</code>;</li>
 <li>burn: per bit 6 (burn ⇒ <code>paths=[]</code>);</li>
 <li>state: the expected root when <code>state_mode != 0</code>. Report <code>{draft index, template bytes, popped values, claim, preceding &quot;lotus.output.draft&quot; event}</code>.</li>
-<li>CHECKSIG/CHECKSIGVERIFY/CHECKDATASIG: <code>SimOptions::signatures = Verify | AssumeValid</code>. With AssumeValid, a correctly sized signature pushes true and records a signing request (input, witness, mode, provisional digest).</li>
+<li>The signature opcodes: <code>SimOptions::signatures = Verify | AssumeValid</code>. With AssumeValid, a correctly sized signature verifies and records a signing request (input, witness, mode, provisional digest). A signature of any other size is not a request: it takes the ordinary path, so a plain form pushes false and a VERIFY form fails (P03).</li>
 <li>TXID, SIGHASH, OUTPUTRECORD, OUTPUTSTATEROOT and counts are flagged <strong>provisional</strong> in the result whenever drafts were appended.</li>
 <li>The post-check is reported, not enforced.</li>
 </ul>

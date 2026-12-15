@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
+import { createServer as createViteServer } from 'vite';
+import { fixtureIdentity } from './connect-fixture.js';
 import {
   deleteDesktopKek,
   desktopKeyringSlot,
@@ -235,4 +237,48 @@ test('low-level desktop keyring helpers roundtrip and delete KEK', async () => {
 
   assert.equal(await deleteDesktopKek(slot, { tauriInvoke: mock.invoke }), true);
   assert.equal(await getDesktopKek(slot, { tauriInvoke: mock.invoke }), null);
+});
+
+test('walletOrigin and walletCheckpoint work cleanly on tauri://localhost and http://tauri.localhost', async (t) => {
+  const identity = fixtureIdentity();
+  for (const originUrl of ['tauri://localhost/index.html', 'http://tauri.localhost/index.html']) {
+    const prevWalletOrigin = process.env.VITE_VASE_WALLET_ORIGIN;
+    process.env.VITE_VASE_WALLET_ORIGIN = 'https://wallet.lotus.net';
+    const vite = await createViteServer({
+      configFile: false,
+      logLevel: 'silent',
+      server: { middlewareMode: true },
+      define: { __VASE_REGTEST_CAPTURE__: 'null' },
+    });
+    try {
+      await withTauriGlobals(
+        { location: new URL(originUrl), tauriInvoke: null },
+        async () => {
+          const mod = await vite.ssrLoadModule('/src/wallet-profile.js');
+          assert.equal(mod.isDesktopOrigin, true, `expected isDesktopOrigin=true for ${originUrl}`);
+          assert.equal(mod.isExtensionOrigin, false);
+          assert.equal(mod.isStandaloneOrigin, true);
+          assert.equal(mod.sharedAccountWallet, false);
+          assert.equal(mod.walletOrigin, 'https://wallet.lotus.net');
+
+          const fetched = [];
+          const checkpoint = await mod.walletCheckpoint({
+            fetchImpl: async (url, init) => {
+              fetched.push({ url, init });
+              return Response.json(identity);
+            },
+          });
+          assert.equal(checkpoint.hash, identity.checkpoint.hash);
+          assert.deepEqual(
+            fetched.map(req => req.url),
+            ['https://wallet.lotus.net/node-profile'],
+          );
+        },
+      );
+    } finally {
+      await vite.close();
+      if (prevWalletOrigin === undefined) delete process.env.VITE_VASE_WALLET_ORIGIN;
+      else process.env.VITE_VASE_WALLET_ORIGIN = prevWalletOrigin;
+    }
+  }
 });

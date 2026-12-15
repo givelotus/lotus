@@ -88,10 +88,17 @@ for (const tail of stateTails) {
   add('4e6979' + root + 'ed4e4e6d6a' + tail, []);
 }
 
-// CHECKMULTISIG with constant and malformed counts.
+// CHECKMULTISIG and CHECKMULTISIGVERIFY with constant and malformed counts.
 const literal = (x) => (x === 0 ? '00' : hx(0x4d + x));
-for (let m = 0; m <= 4; m++) for (let n = 0; n <= 4; n++) for (const after of ['', '7a', 'a0'])
-  add(literal(m) + literal(n) + 'c4' + after, Array(2 * n + 6).fill(33));
+for (const op of ['c4', 'c5'])
+  for (let m = 0; m <= 4; m++) for (let n = 0; n <= 4; n++) for (const after of ['', '7a', 'a0', '51'])
+    add(literal(m) + literal(n) + op + after, Array(2 * n + 6).fill(33));
+
+// CHECKDATASIG and CHECKDATASIGVERIFY after every selector, a computed one and none.
+for (const op of ['bd', 'c6'])
+  for (const sel of ['00', '4e', '4f', '50', '51', '4e4e9e', ''])
+    for (const after of ['', '51', '7a'])
+      add(sel + op + after, [64, 32, 33, 1, 33]);
 
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.

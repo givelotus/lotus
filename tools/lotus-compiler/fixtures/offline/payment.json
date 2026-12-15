@@ -691,7 +691,7 @@
         "expected": {
           "accepted_invocation": false,
           "charged_cost": 1037,
-          "error": "CHECKSIGVERIFY failed",
+          "error": "CHECKSIGVERIFY false",
           "error_kind": "VMError",
           "stage": "execution",
           "trace": [
@@ -710,5 +710,5 @@
       }
     }
   },
-  "sha256": "ba385b07f0891e559d772ec67154b282daf9ebfe45a7bf90f2ee2ecb77e809c5"
+  "sha256": "3b60f7ee120052490299c3ab9116357b3bdc7ae0aba265af75531c28b91d67a1"
 }

@@ -897,6 +897,16 @@
       "group": "cryptography"
     },
     {
+      "name": "CHECKMULTISIGVERIFY",
+      "byte": "c5",
+      "group": "cryptography"
+    },
+    {
+      "name": "CHECKDATASIGVERIFY",
+      "byte": "c6",
+      "group": "cryptography"
+    },
+    {
       "name": "TXVERSION",
       "byte": "c8",
       "group": "transaction"

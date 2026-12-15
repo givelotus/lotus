@@ -49,7 +49,7 @@ std::string ChargeLine(const std::string &line) {
 } // namespace lotus::v2
 
 // Batch signature randomizers are linked in but never drawn by the size pass.
-void GetStrongRandBytes(Span<unsigned char> bytes) {
+void GetStrongRandBytes(Span<unsigned char> bytes) noexcept {
     for (auto &b : bytes) b = 0;
 }
 

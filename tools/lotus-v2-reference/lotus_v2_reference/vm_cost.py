@@ -208,8 +208,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
 
     def charge(op: int, operands: tuple[int, ...], results: tuple[int, ...], *,
                enforce: bool = True, selector: int | None = None) -> int:
-        if profile.approved_dynamic_pricing and op == 0xbd:
-            amount = checkdatasig_charge(selector, SIG_ED25519)
+        if profile.approved_dynamic_pricing and op in (0xbd, 0xc6):
+            amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
         else:
@@ -220,8 +220,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = formula(operands, results) if callable(formula) else formula
             if type(amount) is not int or amount <= 0:
                 raise ValueError(f"invalid cost formula for {op:02x}")
-        if op == 0xc4:
-            # CHECKMULTISIG pays its base once per signature: `selector` is
+        if op in (0xc4, 0xc5):
+            # CHECKMULTISIG(VERIFY) pays its base once per signature: `selector` is
             # the constant m, and without one it pays for the most
             # signatures one instruction can check. A cost function is
             # asked for the base with no operands.
@@ -276,7 +276,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                        before: Instruction | None) -> int | None:
         """The constant that sets the price of `op`: CHECKMULTISIG's m, or
         under approved pricing the selector pushed just before."""
-        if op == 0xc4:
+        if op in (0xc4, 0xc5):
             counts = _multisig_counts(previous, before)
             return counts[0] if counts else None
         return _literal(previous) if profile.approved_dynamic_pricing else None
@@ -284,7 +284,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
     def worst_charge(op: int, *, enforce: bool, previous: Instruction | None = None,
                      before: Instruction | None = None) -> int:
         ops: tuple[int, ...] = (limit,) * 6
-        if op == 0xc4:
+        if op in (0xc4, 0xc5):
             # Both counts, 64 keys, 64 signatures and the bitfield.
             ops = (limit,) * (2 * MAX_CHECKMULTISIG_KEYS + 3)
         if op == 0xeb:
@@ -514,16 +514,17 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op in (0xbb, 0xbc):
                 pop(); pop()
                 if op == 0xbb: push(16)
-            elif op == 0xbd:
-                pop(); pop(); pop(); pop(); push(16)
-            elif op == 0xc4:
+            elif op in (0xbd, 0xc6):
+                pop(); pop(); pop(); pop()
+                if op == 0xbd: push(16)
+            elif op in (0xc4, 0xc5):
                 counts = _multisig_counts(previous, before)
                 if counts is None:
                     return UNKNOWN, worst_charge(op, enforce=True)
                 # n, m, n keys, m signatures and the bitfield.
                 for _ in range(counts[0] + counts[1] + 3):
                     pop()
-                push(16)
+                if op == 0xc4: push(16)
             elif op == 0xdd:
                 pop(); pop(); push(16)
             elif op == 0xec:
@@ -561,7 +562,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
-        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4) else None
+        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6) else None
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:

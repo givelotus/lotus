@@ -46,15 +46,15 @@ function reference(t, final, plan, run) {
   return JSON.parse(p.stdout);
 }
 
-test("a k-of-n signer can abstain with 64 zero bytes, and the plan asks only the others", (t) => {
+test("a k-of-n signer can abstain with an empty slot, and the plan asks only the others", (t) => {
   const plan = prepareTransactionCall(intent([spend(threshold, { sa: null, sb: "ABSTAIN", sc: null }, 100_000n)],
     [coin(wallet, 90_000n)]));
   assert.deepEqual(plan.requests.map((r) => r.key), ["0:0:sa", "0:0:sc"]);
   assert.ok(plan.requests.every((r) => r.mode === 0 && r.signingMode === "FULL"));
   const final = finalizeTransactionCall(plan, { "0:0:sa": sign(plan.requests[0].digest, 3), "0:0:sc": sign(plan.requests[1].digest, 5) });
   assert.equal(final.wire.length, plan.projectedFullBytes);
-  assert.ok(hex(final.wire).includes("40" + "00".repeat(64)), "the abstaining slot is 64 zero bytes");
-  // A signature for an abstaining slot is refused, and an empty signature is never produced.
+  assert.ok(!hex(final.wire).includes("40" + "00".repeat(64)), "there is no 64-zero abstain value");
+  // A signature for an abstaining slot is refused, and a requested slot is never left empty.
   assert.throws(() => finalizeTransactionCall(plan, { "0:0:sa": new Uint8Array(64), "0:0:sb": new Uint8Array(64), "0:0:sc": new Uint8Array(64) }),
     /signature slots mismatch/);
   assert.throws(() => finalizeTransactionCall(plan, { "0:0:sa": new Uint8Array(), "0:0:sc": new Uint8Array(64) }), /64-byte BIP340 signature/);

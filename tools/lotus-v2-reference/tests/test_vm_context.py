@@ -115,7 +115,7 @@ class ContextTests(unittest.TestCase):
                       kind="mint", index=0, root=mint_root, delta=1000)
         with self.assertRaisesRegex(VMError, "VERIFY failed"):
             evaluate(ISSUE, (SIGNATURE,), VM_PROFILE, invocation=bad, signing=signing)
-        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY failed"):
+        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY false"):
             evaluate(ISSUE, (SIGNATURE,), VM_PROFILE, invocation=mint,
                      signing=SigningContext(branch_leaf_hash(ISSUE),
                                             {0: b"\x01" * 32}, "mint", 0, 1))

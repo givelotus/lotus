@@ -488,6 +488,8 @@ class LotusContractArtifact {
 }
 
 /// Placeholder for a `Signature` argument in a contract witness call.
+/// [LotusSignatureSlot.abstain] leaves the slot empty, which the plain
+/// signature forms read as false.
 class LotusSignatureSlot {
   final V2SigMode mode;
   final bool abstain;
@@ -987,7 +989,8 @@ List<Uint8List> _encodeMethodArgs({
             ? val
             : const LotusSignatureSlot.full();
         if (slot.abstain) {
-          encoded.add(Uint8List(64));
+          // An empty signature: the plain forms push false, VERIFY forms fail.
+          encoded.add(Uint8List(0));
           continue;
         }
         if (isMint && slot.mode != V2SigMode.full) {

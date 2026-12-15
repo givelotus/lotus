@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Open Handle Discovery (`open-handle/1`) — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link active" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/open-handle-discovery.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Resolve human-readable user@domain handles to multi-chain payments and messaging endpoints without vendor lock-in or trusting DNS alone.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Share alice@example.com for payments and messaging with end-to-end signed records and static hosting support.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: Brand-neutral open-handle/1 discovery via _handle DNS TXT/SRV, /.well-known/handle.json, RFC 8785 JCS signed records, and TOFU key pinning.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="open-handle-discovery-open-handle-1">Open Handle Discovery (<code>open-handle/1</code>)</h1>
+<p>Status: <strong>candidate open specification</strong> (<code>open-handle/1</code>). This is a brand-neutral, application-layer identity and payment-endpoint discovery protocol. It defines no blockchain consensus rules and binds to no single wallet, relay vendor, or chain.</p>
+<hr/>
+<h2 id="1-scope-amp-design-goals">1. Scope &amp; Design Goals</h2>
+<p><code>open-handle/1</code> defines how any Internet domain (for example, <code>example.com</code>) publishes cryptographically verifiable, human-readable handles of the form <code>localpart@domain</code> (or bare <code>domain</code>) that resolve to multi-chain payment instructions and federated messaging endpoints.</p>
+<h3 id="core-design-invariants">Core Design Invariants</h3>
+<ol>
+<li><strong>Brand-neutral, open namespace</strong>: Discovery labels (<code>_handle</code>, <code>/.well-known/handle.json</code>, <code>/.well-known/handles/&lt;local&gt;.json</code>) carry no vendor, wallet, or chain branding. Any wallet, messaging client, or directory service can implement <code>open-handle/1</code> without lock-in.</li>
+<li><strong>DNS is discovery only, never cryptographic authority</strong>: DNS records locate a domain's directory or relay endpoint in <span class="math-inline">$O(1)$</span> records per domain (zero per-user DNS records required). Cryptographic trust is anchored in HTTPS/TLS, end-to-end self-custodial signatures on the per-handle document, and client-side Trust-On-First-Use (TOFU) identity-key pinning. DNSSEC is <strong>strongly recommended</strong> and verified opportunistically when available, but resolvers MUST NOT fail closed solely because a domain lacks DNSSEC.</li>
+<li><strong>Coexistence with Internet email (<code>MX</code>) and browser wallet bridges</strong>: A domain can publish <code>MX</code> records for standard RFC 5321/5322 email alongside <code>TXT _handle.&lt;domain&gt;</code> and <code>SRV _handle._tcp.&lt;domain&gt;</code> without conflict. <code>open-handle/1</code> resolves <em>who</em> to pay or message; interactive transaction fulfillment and web-app sessions remain the responsibility of transport-layer wallet bridges (such as <code>lotus-connect/1</code> or deep-link protocols).</li>
+<li><strong>Zero-server static hosting as a first-class mode</strong>: An individual or small organization with only a static web host (GitHub Pages, Cloudflare Pages, S3) can serve <code>/.well-known/handle.json</code> and signed <code>/.well-known/handles/&lt;local&gt;.json</code> files without operating a dynamic directory server.</li>
+<li><strong>Deterministic ecosystem projection</strong>: A single signed handle record is the canonical source of truth from which directories project standard NIP-05 (<code>/.well-known/nostr.json</code>), LNURL-pay (<code>/.well-known/lnurlp/&lt;local&gt;</code>), BIP-353, and OpenAlias views.</li>
+</ol>
+<hr/>
+<h2 id="2-handle-normalization-amp-grammar">2. Handle Normalization &amp; Grammar</h2>
+<p>Clients accepting user input MUST normalize handles deterministically before performing any DNS or HTTPS lookup.</p>
+<h3 id="2-1-input-forms">2.1 Input Forms</h3>
+<ul>
+<li><strong>Standard handle</strong>: <code>localpart@domain</code> (optional leading <code>@</code> stripped by UI layers only when unambiguous, e.g., <code>@alice@example.com</code> → <code>alice@example.com</code>).</li>
+<li><strong>Bare domain handle</strong>: <code>example.com</code> (no <code>@</code> separator) MUST normalize to the root localpart <code>_</code>: <code>example.com</code> → <code>_@example.com</code> (matching NIP-05's <code>_</code> convention).</li>
+</ul>
+<h3 id="2-2-normalization-rules">2.2 Normalization Rules</h3>
+<ol>
+<li>Trim leading and trailing ASCII whitespace (<code>0x20</code>, <code>0x09</code>, <code>0x0A</code>, <code>0x0D</code>).</li>
+<li>Split on <code>@</code>:</li>
+<li>Zero <code>@</code> characters: <code>local = &quot;_&quot;</code>, <code>domain = input</code>.</li>
+<li>Exactly one <code>@</code> character: <code>local</code>, <code>domain</code>.</li>
+<li>More than one <code>@</code> character: MUST reject as syntactically invalid.</li>
+<li><strong>Domain normalization</strong>:</li>
+<li>Strip a single trailing <code>.</code> if present.</li>
+<li>Convert internationalized domain names (IDN) to lowercase ASCII via IDNA2008 Punycode (<code>ToASCII</code> with <code>UseSTD3ASCIIRules=true</code>, <code>VerifyDnsLength=true</code>).</li>
+<li>Reject IP address literals (<code>192.0.2.1</code>, <code>[::1]</code>), single-label hostnames without a dot (e.g., <code>localhost</code>), and domains exceeding 253 ASCII octets.</li>
+<li><strong>Localpart normalization</strong>:</li>
+<li>Convert ASCII uppercase <code>A-Z</code> to lowercase <code>a-z</code>.</li>
+<li>Reject any localpart not matching the normative ABNF grammar below.</li>
+</ol>
+<h3 id="2-3-normative-grammar-abnf-rfc-5234">2.3 Normative Grammar (ABNF, RFC 5234)</h3>
+<pre><code class="language-abnf">handle    = localpart &quot;@&quot; domain
+localpart = &quot;_&quot; / ( label-char *( label-char / &quot;.&quot; / &quot;-&quot; / &quot;_&quot; ) )
+          ; Length: 1..64 octets.
+          ; Must not start or end with &quot;.&quot; and must not contain &quot;..&quot;.
+label-char = ALPHA / DIGIT ; lowercase ASCII a-z, 0-9 after normalization
+domain    = sub-domain 1*( &quot;.&quot; sub-domain )
+sub-domain = ( ALPHA / DIGIT ) *( ALPHA / DIGIT / &quot;-&quot; ) ( ALPHA / DIGIT )
+           / ( ALPHA / DIGIT )</code></pre>
+<p>Regex equivalent for normalized <code>localpart</code> (excluding bare <code>_</code>):</p>
+<pre><code class="language-text">^(?:_|[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)$</code></pre>
+<p>Localparts containing <code>..</code> MUST be rejected to prevent path-traversal attacks against static <code>/.well-known/handles/&lt;local&gt;.json</code> endpoints.</p>
+<hr/>
+<h2 id="3-level-1-domain-discovery">3. Level 1: Domain Discovery</h2>
+<p>Level 1 discovery locates the authoritative HTTPS directory and/or messaging relay for <code>&lt;domain&gt;</code> using <span class="math-inline">$O(1)$</span> domain-scoped records.</p>
+<h3 id="3-1-primary-dns-txt-record-handle-lt-domain-gt">3.1 Primary DNS TXT Record (<code>_handle.&lt;domain&gt;</code>)</h3>
+<p>Domains delegating handle hosting without operating an apex web server publish a single DNS <code>TXT</code> record at <code>_handle.&lt;domain&gt;</code>:</p>
+<pre><code class="language-dns">_handle.example.com. 3600 IN TXT &quot;v=oh1 dir=https://dir.example.com relay=https://relay.example.com&quot;</code></pre>
+<h4 id="txt-tag-grammar">TXT Tag Grammar</h4>
+<p>The record consists of space-separated <code>key=value</code> tokens (ASCII, single space <code>0x20</code> delimiter; multi-string TXT RDATA concatenated per RFC 1035 before parsing):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Tag</th>
+<th>Required</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>v</code></td>
+<td>Yes</td>
+<td>Protocol version tag; MUST be the first token and equal <code>oh1</code>.</td>
+</tr>
+<tr>
+<td><code>dir</code></td>
+<td>Conditional</td>
+<td>Canonical <code>https://</code> origin (no trailing slash, no query/fragment) of the Level 2 handle directory. Required unless <code>relay</code> also serves <code>/v1/handles/&lt;local&gt;</code> or <code>/.well-known/handle.json</code> is served.</td>
+</tr>
+<tr>
+<td><code>relay</code></td>
+<td>No</td>
+<td>Canonical <code>https://</code> origin of the domain's primary federated messaging relay.</td>
+</tr>
+<tr>
+<td><code>net</code></td>
+<td>No</td>
+<td>Optional default network hint (e.g., <code>mainnet</code>).</td>
+</tr>
+</tbody></table></div>
+<p>Rules:</p>
+<ul>
+<li>Clients MUST ignore <code>TXT</code> records at <code>_handle.&lt;domain&gt;</code> whose first token is not <code>v=oh1</code>.</li>
+<li>If more than one <code>v=oh1</code> <code>TXT</code> record is present at <code>_handle.&lt;domain&gt;</code>, the domain configuration is ambiguous and MUST fail closed with a <code>DISCOVERY_AMBIGUOUS</code> error.</li>
+<li>Unknown <code>key=value</code> tags MUST be ignored for forward compatibility.</li>
+<li>Any URL value (<code>dir</code>, <code>relay</code>) MUST use <code>https://</code>, MUST NOT contain userinfo, query, or fragment components, and MUST NOT be an IP literal.</li>
+</ul>
+<h3 id="3-2-optional-dns-srv-record-handle-tcp-lt-domain-gt">3.2 Optional DNS SRV Record (<code>_handle._tcp.&lt;domain&gt;</code>)</h3>
+<p>Domains requiring priority/weight failover across multiple federated relays MAY publish RFC 2782 <code>SRV</code> records at <code>_handle._tcp.&lt;domain&gt;</code>:</p>
+<pre><code class="language-dns">_handle._tcp.example.com. 3600 IN SRV 10 50 443 relay1.example.com.
+_handle._tcp.example.com. 3600 IN SRV 10 50 443 relay2.example.com.
+_handle._tcp.example.com. 3600 IN SRV 20  0 443 backup-relay.example.com.</code></pre>
+<ul>
+<li><strong>Port</strong> MUST be <code>443</code> for standard HTTPS deployments (non-443 ports MAY be rejected by browser and mobile clients).</li>
+<li><strong>Target</strong> <code>.</code> (RFC 2782 "service decidedly not available") signals explicit opt-out.</li>
+<li>Clients sort targets by ascending <code>priority</code> and weighted random selection within equal priorities per RFC 2782.</li>
+<li>When both <code>TXT _handle.&lt;domain&gt;</code> and <code>SRV _handle._tcp.&lt;domain&gt;</code> exist, <code>TXT</code> supplies <code>dir</code> (and default <code>relay</code>), while <code>SRV</code> supplies the ordered relay failover pool.</li>
+</ul>
+<h3 id="3-3-https-well-known-discovery-well-known-handle-json">3.3 HTTPS Well-Known Discovery (<code>/.well-known/handle.json</code>)</h3>
+<p>Domains operating an HTTPS web server at <code>&lt;domain&gt;</code> publish a static JSON discovery document (RFC 8615) at:</p>
+<pre><code class="language-http">GET /.well-known/handle.json HTTP/1.1
+Host: example.com
+Accept: application/json</code></pre>
+<p>Required HTTP response headers:</p>
+<ul>
+<li><code>Content-Type: application/json</code> (optional <code>; charset=utf-8</code>)</li>
+<li><code>Access-Control-Allow-Origin: *</code> (mandatory for browser/PWA clients)</li>
+<li><code>Cache-Control: public, max-age=3600</code> (recommended)</li>
+</ul>
+<h4 id="json-schema">JSON Schema</h4>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;directory&quot;: &quot;https://dir.example.com&quot;,
+  &quot;relay&quot;: &quot;https://relay.example.com&quot;,
+  &quot;relays&quot;: [
+    { &quot;endpoint&quot;: &quot;https://relay1.example.com&quot;, &quot;priority&quot;: 10, &quot;weight&quot;: 50 },
+    { &quot;endpoint&quot;: &quot;https://relay2.example.com&quot;, &quot;priority&quot;: 10, &quot;weight&quot;: 50 }
+  ],
+  &quot;mail_gateway&quot;: &quot;mail.example.com&quot;,
+  &quot;network&quot;: &quot;mainnet&quot;
+}</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>version</code></td>
+<td>integer</td>
+<td>Yes</td>
+<td>MUST be <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string (<code>https://</code> origin)</td>
+<td>No</td>
+<td>Base origin serving <code>GET &lt;directory&gt;/v1/handles/&lt;local&gt;</code>. If omitted, clients fall back to static <code>GET https://&lt;domain&gt;/.well-known/handles/&lt;local&gt;.json</code>.</td>
+</tr>
+<tr>
+<td><code>relay</code></td>
+<td>string (<code>https://</code> origin)</td>
+<td>No</td>
+<td>Primary federated messaging relay origin.</td>
+</tr>
+<tr>
+<td><code>relays</code></td>
+<td>array of objects</td>
+<td>No</td>
+<td>Optional priority/weight-ordered relay failover list (<code>endpoint</code>, <code>priority</code>, <code>weight</code>).</td>
+</tr>
+<tr>
+<td><code>mail_gateway</code></td>
+<td>string (FQDN)</td>
+<td>No</td>
+<td>Optional SMTP ↔ federated messaging gateway domain.</td>
+</tr>
+<tr>
+<td><code>network</code></td>
+<td>string</td>
+<td>No</td>
+<td>Optional default network identifier.</td>
+</tr>
+</tbody></table></div>
+<p>All URLs in <code>handle.json</code> MUST be <code>https://</code> origins without query strings, fragments, userinfo, or IP literals.</p>
+<h3 id="3-4-legacy-migration-amp-deprecation">3.4 Legacy Migration &amp; Deprecation</h3>
+<p>To ensure an orderly transition for existing CashWeb deployments while removing vendor-specific discovery labels:</p>
+<ol>
+<li><strong>Read-only transition fallback (<code>/.well-known/cashweb.json</code>)</strong>: When neither <code>_handle</code> DNS records nor <code>/.well-known/handle.json</code> exist for <code>&lt;domain&gt;</code>, clients supporting legacy CashWeb domains MAY perform a read-only fallback fetch to <code>GET https://&lt;domain&gt;/.well-known/cashweb.json</code> (and <code>_cashweb._tcp.&lt;domain&gt;</code> SRV). New domain deployments MUST publish <code>/.well-known/handle.json</code> and/or <code>_handle</code> DNS records.</li>
+<li><strong>Formal deprecation and retirement of <code>_frank._tcp</code> and <code>/.well-known/frank-relay</code></strong>: The legacy vendor-branded DNS SRV label <code>_frank._tcp.&lt;domain&gt;</code> and well-known path <code>/.well-known/frank-relay</code> are <strong>formally deprecated and retired</strong>. Compliant <code>open-handle/1</code> resolvers MUST NOT query <code>_frank._tcp.&lt;domain&gt;</code> or <code>/.well-known/frank-relay</code>, and domain operators MUST migrate to <code>_handle</code> and <code>/.well-known/handle.json</code>.</li>
+</ol>
+<hr/>
+<h2 id="4-level-2-signed-per-handle-document">4. Level 2: Signed Per-Handle Document</h2>
+<p>Level 2 resolves the normalized <code>localpart</code> to a self-custodial, cryptographically signed JSON document.</p>
+<h3 id="4-1-endpoints">4.1 Endpoints</h3>
+<ol>
+<li><strong>Directory API endpoint</strong> (when Level 1 advertised <code>directory</code>): ``<code>http GET &lt;directory&gt;/v1/handles/&lt;local&gt; HTTP/1.1 Accept: application/json </code>`<code> Where </code>&lt;local&gt;<code> is URL-encoded normalized </code>localpart<code> (for bare domains, </code>_`).</li>
+<li><strong>Zero-server static fallback</strong> (when Level 1 omitted <code>directory</code>, or when a domain hosts static files directly without a dynamic directory): ``<code>http GET https://&lt;domain&gt;/.well-known/handles/&lt;local&gt;.json HTTP/1.1 Accept: application/json </code>``</li>
+</ol>
+<p>Both endpoints MUST return <code>Content-Type: application/json</code> and <code>Access-Control-Allow-Origin: *</code>. Unlisted or deleted handles MUST return HTTP <code>404</code> with a uniform body (see Section 7.3).</p>
+<h3 id="4-2-json-schema">4.2 JSON Schema</h3>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;handle&quot;: &quot;alice@example.com&quot;,
+  &quot;seq&quot;: 1,
+  &quot;updated_at&quot;: &quot;2026-12-06T00:00:00Z&quot;,
+  &quot;identity&quot;: {
+    &quot;alg&quot;: &quot;secp256k1-schnorr-bip340&quot;,
+    &quot;pubkey&quot;: &quot;79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798&quot;
+  },
+  &quot;payments&quot;: {
+    &quot;bip122:000000000019d6689c085ae165831e93&quot;: {
+      &quot;silent_payment&quot;: &quot;sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv&quot;,
+      &quot;bolt12&quot;: &quot;lno1...&quot;,
+      &quot;lnurlp&quot;: &quot;https://dir.example.com/.well-known/lnurlp/alice&quot;
+    },
+    &quot;eip155:1&quot;: {
+      &quot;address&quot;: &quot;0x000000000000000000000000000000000000dEaD&quot;
+    },
+    &quot;solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&quot;: {
+      &quot;address&quot;: &quot;11111111111111111111111111111111&quot;
+    }
+  },
+  &quot;messaging&quot;: {
+    &quot;cashweb&quot;: {
+      &quot;relay&quot;: &quot;https://relay.example.com&quot;,
+      &quot;encryption_pubkey&quot;: &quot;02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;,
+      &quot;dksap_stamp_pubkey&quot;: &quot;02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9&quot;
+    },
+    &quot;nostr&quot;: {
+      &quot;pubkey&quot;: &quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;,
+      &quot;relays&quot;: [&quot;wss://relay.example.com&quot;]
+    },
+    &quot;email&quot;: {
+      &quot;address&quot;: &quot;alice@example.com&quot;,
+      &quot;gateway&quot;: true
+    }
+  },
+  &quot;attestations&quot;: [
+    {
+      &quot;type&quot;: &quot;ens&quot;,
+      &quot;name&quot;: &quot;alice.eth&quot;,
+      &quot;chain&quot;: &quot;eip155:1&quot;,
+      &quot;proof&quot;: &quot;&lt;hex-or-base64-signature&gt;&quot;
+    }
+  ],
+  &quot;signature&quot;: &quot;&lt;lowercase-hex-signature&gt;&quot;
+}</code></pre>
+<h4 id="top-level-fields">Top-Level Fields</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>version</code></td>
+<td>integer</td>
+<td>Yes</td>
+<td>MUST be <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>handle</code></td>
+<td>string</td>
+<td>Yes</td>
+<td>Normalized handle (<code>localpart@domain</code>, or <code>_@domain</code> for bare domain). Clients MUST verify exact equality with the queried normalized handle.</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>integer (<code>&gt;= 1</code>)</td>
+<td>Yes</td>
+<td>Strictly monotonically increasing unsigned 64-bit revision number (JSON safe integer <code>1..2^53-1</code>). Used for anti-rollback protection.</td>
+</tr>
+<tr>
+<td><code>updated_at</code></td>
+<td>string (RFC 3339 UTC)</td>
+<td>Yes</td>
+<td>UTC timestamp (<code>YYYY-MM-DDTHH:MM:SSZ</code>) when this revision was signed.</td>
+</tr>
+<tr>
+<td><code>identity</code></td>
+<td>object</td>
+<td>Yes</td>
+<td>Self-custodial signing key object (<code>alg</code>, <code>pubkey</code>).</td>
+</tr>
+<tr>
+<td><code>payments</code></td>
+<td>object</td>
+<td>No</td>
+<td>Map keyed by <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> chain identifier to a typed payment-method object.</td>
+</tr>
+<tr>
+<td><code>messaging</code></td>
+<td>object</td>
+<td>No</td>
+<td>Map of messaging protocol profiles (<code>cashweb</code>, <code>nostr</code>, <code>email</code>, or future extensions).</td>
+</tr>
+<tr>
+<td><code>attestations</code></td>
+<td>array</td>
+<td>No</td>
+<td>Optional external identity claims (e.g., ENS <code>.eth</code>, SNS <code>.sol</code>, DNS, Keybase) verified bi-directionally.</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>string</td>
+<td>No</td>
+<td>Optional lifecycle status. Omit or <code>&quot;active&quot;</code> for normal records; <code>&quot;revoked&quot;</code> for signed tombstones (Section 7.4).</td>
+</tr>
+<tr>
+<td><code>signature</code></td>
+<td>string (lowercase hex)</td>
+<td>Yes</td>
+<td>Cryptographic signature over the canonical JCS payload (excluding <code>signature</code>).</td>
+</tr>
+</tbody></table></div>
+<h4 id="payments-typed-polymorphic-fields"><code>payments</code> Typed Polymorphic Fields</h4>
+<p>Each entry under <code>payments[&quot;&lt;caip2&gt;&quot;]</code> is a JSON object containing one or more typed payment fields. Clients select the highest-privacy method they support for the target chain (preferring reusable stealth / silent-payment / BOLT 12 methods over static addresses):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Format</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>address</code></td>
+<td>string</td>
+<td>Native chain address (e.g., Bech32m, CashAddr, EIP-55 <code>0x...</code>, Base58).</td>
+</tr>
+<tr>
+<td><code>stealth_pubkey</code></td>
+<td>string</td>
+<td>Reusable stealth-address scan/spend public key encoding for the target chain.</td>
+</tr>
+<tr>
+<td><code>silent_payment</code></td>
+<td>string</td>
+<td>BIP-352 Silent Payment reusable address (<code>sp1...</code> / <code>tsp1...</code>).</td>
+</tr>
+<tr>
+<td><code>bolt12</code></td>
+<td>string</td>
+<td>Lightning BOLT 12 reusable offer (<code>lno1...</code>).</td>
+</tr>
+<tr>
+<td><code>lnurlp</code></td>
+<td>string (<code>https://</code> URL)</td>
+<td>LNURL-pay endpoint URL.</td>
+</tr>
+<tr>
+<td><code>dksap_stamp_pubkey</code></td>
+<td>string (compressed hex pubkey)</td>
+<td>Dual-Key Stealth Address Protocol stamp/payment public key.</td>
+</tr>
+</tbody></table></div>
+<h4 id="messaging-profiles"><code>messaging</code> Profiles</h4>
+<ul>
+<li><strong><code>cashweb</code></strong>:</li>
+<li><code>relay</code>: <code>https://</code> origin of the user's federated CashWeb relay.</li>
+<li><code>encryption_pubkey</code>: 33-byte compressed secp256k1 (or X25519) public key for E2EE direct messages.</li>
+<li><code>dksap_stamp_pubkey</code>: 33-byte compressed secp256k1 public key for DKSAP postage stamps.</li>
+<li><strong><code>nostr</code></strong>:</li>
+<li><code>pubkey</code>: 32-byte lowercase hex x-only secp256k1 public key (64 hex chars, NIP-01).</li>
+<li><code>relays</code>: Optional array of <code>wss://</code> relay URLs (max 16).</li>
+<li><strong><code>email</code></strong>:</li>
+<li><code>address</code>: RFC 5322 email address (typically identical to <code>handle</code>).</li>
+<li><code>gateway</code>: Optional boolean indicating whether inbound SMTP is bridged to encrypted messaging.</li>
+</ul>
+<h3 id="4-3-canonicalization-tagged-hashing-amp-signature-verification">4.3 Canonicalization, Tagged Hashing &amp; Signature Verification</h3>
+<p>To eliminate JSON serialization ambiguity across languages and runtimes, <code>open-handle/1</code> signs the <strong>RFC 8785 JSON Canonicalization Scheme (JCS)</strong> representation of the handle document with the top-level <code>&quot;signature&quot;</code> member removed.</p>
+<ol>
+<li>Remove the top-level <code>&quot;signature&quot;</code> property from the parsed JSON object.</li>
+<li>Serialize the remaining object to UTF-8 bytes <code>jcs_bytes</code> using <strong>RFC 8785 (JCS)</strong> (lexicographically sorted object keys by UTF-16 code units, no insignificant whitespace, IEEE 754 shortest decimal numbers).</li>
+<li>Compute the 32-byte domain-separated tagged hash (BIP-340 tagged hash construction): ``<code>text tag_hash = SHA256(UTF8(&quot;open-handle/record/v1&quot;)) digest   = SHA256(tag_hash || tag_hash || jcs_bytes) </code>`<code> Where </code>tag_hash = b270dbae8fbf33ce767aab0086a042c0e1e6868822a09db97ca8e2109ea8b7ba`.</li>
+<li>Verify <code>signature</code> against <code>identity.pubkey</code> using <code>identity.alg</code>:</li>
+</ol>
+<div class="table-wrap"><table><thead><tr>
+<th><code>identity.alg</code></th>
+<th><code>identity.pubkey</code> encoding</th>
+<th><code>signature</code> encoding</th>
+<th>Verification rule</th>
+</tr></thead><tbody>
+<tr>
+<td><code>secp256k1-schnorr-bip340</code></td>
+<td>32-byte x-only pubkey (64 lowercase hex)</td>
+<td>64-byte BIP-340 Schnorr signature (128 lowercase hex)</td>
+<td>BIP-340 verify over 32-byte <code>digest</code>.</td>
+</tr>
+<tr>
+<td><code>secp256k1-ecdsa-low-s</code></td>
+<td>33-byte compressed SEC pubkey (66 lowercase hex)</td>
+<td>64-byte compact <code>r || s</code> (128 lowercase hex)</td>
+<td>secp256k1 ECDSA verify over 32-byte <code>digest</code>; MUST enforce <code>0 &lt; r &lt; n</code> and <code>0 &lt; s &lt;= n/2</code> (low-S).</td>
+</tr>
+<tr>
+<td><code>ed25519</code></td>
+<td>32-byte Ed25519 pubkey (64 lowercase hex)</td>
+<td>64-byte Ed25519 signature (128 lowercase hex)</td>
+<td>RFC 8032 Ed25519 verify over 32-byte <code>digest</code> (strict canonical <code>S &lt; L</code> and non-small-order <code>A</code>).</td>
+</tr>
+</tbody></table></div>
+<p>Clients MUST reject records with unknown <code>identity.alg</code>, malformed hex lengths, non-low-S ECDSA signatures, or invalid signatures.</p>
+<h3 id="4-4-strict-role-key-separation">4.4 Strict Role-Key Separation</h3>
+<p><code>identity.pubkey</code> is a <strong>dedicated handle-signing authority key</strong>. Implementations MUST enforce role-key separation:</p>
+<ul>
+<li><code>identity.pubkey</code> SHOULD NOT be reused as a messaging E2EE key (<code>messaging.cashweb.encryption_pubkey</code>), a DKSAP stamp key, or a hot payment spend key.</li>
+<li>Compromising a messaging session key or rotating a payment address MUST NOT require rotating <code>identity.pubkey</code> (which preserves client TOFU pins).</li>
+<li>Wallets deriving keys from a BIP-32/SLIP-10 seed SHOULD derive <code>identity.pubkey</code> on a dedicated purpose path independent of payment and messaging encryption keys.</li>
+</ul>
+<hr/>
+<h2 id="5-client-resolution-algorithm-amp-operational-bounds">5. Client Resolution Algorithm &amp; Operational Bounds</h2>
+<h3 id="5-1-deterministic-resolution-flow">5.1 Deterministic Resolution Flow</h3>
+<div class="mermaid">flowchart TD
+    Start[&quot;Input handle&quot;] --&gt; Norm[&quot;1. Normalize local@domain&lt;br/&gt;(bare domain -&gt; _@domain)&quot;]
+    Norm --&gt;|Invalid| ErrSyntax[&quot;Error: INVALID_HANDLE&quot;]
+    Norm --&gt;|Valid| L1DNS[&quot;2. Level 1 DNS:&lt;br/&gt;TXT _handle.&amp;lt;domain&amp;gt;&lt;br/&gt;(+ optional SRV _handle._tcp.&amp;lt;domain&amp;gt;)&quot;]
+    L1DNS --&gt;|Positive v=oh1 TXT| L2Dir[&quot;3. Fetch Level 2:&lt;br/&gt;GET &amp;lt;dir&amp;gt;/v1/handles/&amp;lt;local&amp;gt;&quot;]
+    L1DNS --&gt;|No _handle DNS / Browser-only| L1WK[&quot;2b. Level 1 HTTPS:&lt;br/&gt;GET https://&amp;lt;domain&amp;gt;/.well-known/handle.json&quot;]
+    L1WK --&gt;|200 Valid JSON| L2Check{&quot;directory field&lt;br/&gt;present?&quot;}
+    L2Check --&gt;|Yes| L2Dir
+    L2Check --&gt;|No| L2Static[&quot;3b. Fetch static Level 2:&lt;br/&gt;GET https://&amp;lt;domain&amp;gt;/.well-known/handles/&amp;lt;local&amp;gt;.json&quot;]
+    L1WK --&gt;|404 Not Found| Legacy[&quot;4. Optional Legacy Fallback:&lt;br/&gt;cashweb.json / NIP-05 / BIP-353 / LNURL-pay / MX&quot;]
+    L1WK --&gt;|Malformed / Network Error| FailClosed[&quot;Error: DISCOVERY_FAILED&lt;br/&gt;(Fail Closed — NEVER downgrade)&quot;]
+    L2Dir --&gt;|200 JSON| Verify[&quot;5. Verify JCS + Tagged Hash + Sig&lt;br/&gt;+ handle match + TOFU pin + seq&quot;]
+    L2Static --&gt;|200 JSON| Verify
+    L2Dir --&gt;|404 / Error| FailClosed
+    L2Static --&gt;|404 / Error| FailClosed
+    Verify --&gt;|Valid| Done[&quot;Return verified handle record&quot;]
+    Verify --&gt;|Invalid / Key Change / Rollback| ErrTrust[&quot;Halt with security error&quot;]</div>
+<h3 id="5-2-browser-amp-dns-over-https-doh-constraints">5.2 Browser &amp; DNS-over-HTTPS (DoH) Constraints</h3>
+<p>Browser and PWA clients lack raw UDP/TCP DNS sockets. They have two compliant paths:</p>
+<ol>
+<li><strong>HTTPS-first (<code>/.well-known/handle.json</code>)</strong>: Query <code>GET https://&lt;domain&gt;/.well-known/handle.json</code> directly over <code>fetch()</code>. Because <code>handle.json</code> requires <code>Access-Control-Allow-Origin: *</code>, this works in every browser without external DNS dependencies.</li>
+<li><strong>RFC 8484 DoH (<code>application/dns-message</code>)</strong>: When <code>/.well-known/handle.json</code> returns <code>404</code> or is unreachable (e.g., apex domain has no web server and relies solely on <code>TXT _handle.&lt;domain&gt;</code>), browsers MAY query a configured RFC 8484 DoH resolver for <code>TXT _handle.&lt;domain&gt;</code> and <code>SRV _handle._tcp.&lt;domain&gt;</code>.</li>
+</ol>
+<p>Native desktop, mobile, and server clients SHOULD query <code>TXT _handle.&lt;domain&gt;</code> (and optional <code>SRV _handle._tcp.&lt;domain&gt;</code>) first, falling back to <code>/.well-known/handle.json</code> only on <code>NXDOMAIN</code> or <code>NODATA</code>.</p>
+<h3 id="5-3-fail-closed-positive-advertisement-invariant">5.3 Fail-Closed Positive Advertisement Invariant</h3>
+<p>Once a domain publishes <strong>any positive <code>open-handle/1</code> advertisement</strong> (<code>TXT _handle.&lt;domain&gt;</code> with <code>v=oh1</code>, <code>SRV _handle._tcp.&lt;domain&gt;</code> with non-<code>.</code> target, or HTTP <code>200</code> on <code>/.well-known/handle.json</code>):</p>
+<ul>
+<li>If the advertised <code>directory</code> or <code>relay</code> is malformed, unreachable, times out, returns a non-200 error, or returns a document with an invalid signature, the resolver <strong>MUST fail closed</strong> and surface an explicit error to the user.</li>
+<li>The resolver <strong>MUST NOT</strong> silently fall back to unencrypted SMTP/email, unauthenticated LNURL-pay, or legacy <code>cashweb.json</code> endpoints. This prevents active network attackers from stripping end-to-end encryption or redirecting payments via downgrade attacks.</li>
+</ul>
+<h3 id="5-4-transport-size-timeout-amp-redirect-bounds">5.4 Transport, Size, Timeout &amp; Redirect Bounds</h3>
+<p>Every HTTP request performed during <code>open-handle/1</code> resolution MUST enforce:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Constraint</th>
+<th>Normative Requirement</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Scheme</strong></td>
+<td><code>https://</code> only (TLS 1.2+, standard certificate validation). Plain <code>http://</code> MUST be rejected.</td>
+</tr>
+<tr>
+<td><strong>Redirects</strong></td>
+<td><code>redirect: &#x27;error&#x27;</code> (zero HTTP 3xx redirects permitted on discovery or handle fetches to prevent open-redirect hijacking and SSRF).</td>
+</tr>
+<tr>
+<td><strong>Timeout</strong></td>
+<td><code>&lt;= 5,000 ms</code> per HTTP request.</td>
+</tr>
+<tr>
+<td><strong>Response Size Cap</strong></td>
+<td><code>&lt;= 4,096 bytes</code> (4 KiB) for <code>/.well-known/handle.json</code>; <code>&lt;= 16,384 bytes</code> (16 KiB) for Level 2 handle documents. Streams exceeding the cap MUST be aborted immediately.</td>
+</tr>
+<tr>
+<td><strong>CORS</strong></td>
+<td>Servers MUST emit <code>Access-Control-Allow-Origin: *</code> on <code>handle.json</code>, <code>/v1/handles/&lt;local&gt;</code>, and <code>/.well-known/handles/&lt;local&gt;.json</code>.</td>
+</tr>
+<tr>
+<td><strong>Private Network Blocking</strong></td>
+<td>Native clients MUST reject resolved targets in loopback, RFC 1918, link-local (<code>169.254.0.0/16</code>, <code>fe80::/10</code>), and ULA (<code>fc00::/7</code>) ranges unless explicitly running in a local development/regtest mode.</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-5-tofu-identity-key-pinning-amp-monotonic-seq-anti-rollback">5.5 TOFU Identity-Key Pinning &amp; Monotonic <code>seq</code> Anti-Rollback</h3>
+<p>DNS and HTTPS CAs can be compromised. Clients MUST maintain a local trust store mapping normalized <code>handle</code> → <code>{ identity.alg, identity.pubkey, max_seq, last_verified_at }</code>:</p>
+<ol>
+<li><strong>First observation (TOFU)</strong>: Verify the Level 2 signature, confirm <code>doc.handle == queried_handle</code>, and persist <code>(identity.alg, identity.pubkey, seq)</code>.</li>
+<li><strong>Subsequent resolutions</strong>:</li>
+<li>If <code>doc.identity.pubkey != pinned.pubkey</code> (or <code>alg</code> differs): <strong>HALT</strong> all automated payments and encrypted messaging. Present an unmistakable, blocking key-change warning requiring explicit user re-verification out-of-band before updating the pin.</li>
+<li>If <code>doc.identity.pubkey == pinned.pubkey</code> and <code>doc.seq &lt; pinned.max_seq</code>: <strong>REJECT</strong> as a rollback/replay attack (<code>ERR_SEQ_ROLLBACK</code>).</li>
+<li>If <code>doc.identity.pubkey == pinned.pubkey</code> and <code>doc.seq &gt;= pinned.max_seq</code>: accept and update <code>max_seq = doc.seq</code>.</li>
+</ol>
+<hr/>
+<h2 id="6-deterministic-ecosystem-projections-amp-legacy-interop">6. Deterministic Ecosystem Projections &amp; Legacy Interop</h2>
+<p>A compliant <code>open-handle/1</code> directory server SHOULD project third-party discovery formats deterministically from the same signed Level 2 handle record, eliminating dual-maintenance drift.</p>
+<h3 id="6-1-nip-05-projection-well-known-nostr-json">6.1 NIP-05 Projection (<code>/.well-known/nostr.json</code>)</h3>
+<p>When a handle record contains <code>messaging.nostr.pubkey</code>, the directory serves <code>GET https://&lt;domain&gt;/.well-known/nostr.json?name=&lt;local&gt;</code> (with <code>Access-Control-Allow-Origin: *</code>):</p>
+<pre><code class="language-json">{
+  &quot;names&quot;: {
+    &quot;alice&quot;: &quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;
+  },
+  &quot;relays&quot;: {
+    &quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;: [
+      &quot;wss://relay.example.com&quot;
+    ]
+  }
+}</code></pre>
+<p>Unmatched <code>name</code> queries MUST return <code>{&quot;names&quot;:{}}</code> (or HTTP <code>404</code>) without enumerating other users on the domain.</p>
+<h3 id="6-2-lnurl-pay-projection-well-known-lnurlp-lt-local-gt">6.2 LNURL-pay Projection (<code>/.well-known/lnurlp/&lt;local&gt;</code>)</h3>
+<p>When a handle record advertises a Lightning endpoint (<code>payments[&quot;bip122:...&quot;].lnurlp</code> or directory-managed Lightning node), the directory MAY serve LUD-16 <code>GET /.well-known/lnurlp/&lt;local&gt;</code> pointing to the same verified user record.</p>
+<h3 id="6-3-bip-353-amp-openalias-dns-export">6.3 BIP-353 &amp; OpenAlias DNS Export</h3>
+<p>Directory operators with DNS write access MAY optionally mirror <code>payments</code> entries into:</p>
+<ul>
+<li><strong>BIP-353</strong>: <code>TXT &lt;local&gt;.user._bitcoin-payment.&lt;domain&gt;</code> (<code>bitcoin:?sp=...&amp;lno=...</code>)</li>
+<li><strong>OpenAlias</strong>: <code>TXT &lt;domain&gt;</code> (<code>oa1:btc recipient_address=...;</code>)</li>
+</ul>
+<p>These exports are read-only projections for legacy wallets; the signed <code>open-handle/1</code> record remains the canonical source of truth.</p>
+<h3 id="6-4-explicit-smtp-mx-fallback">6.4 Explicit SMTP / MX Fallback</h3>
+<p>When a user enters <code>alice@example.com</code> in a hybrid messaging client and <strong>no positive <code>open-handle/1</code> or <code>cashweb.json</code> advertisement exists</strong> for <code>example.com</code>, the client MAY check <code>MX</code> records (or route via its configured outbound email gateway) and clearly indicate to the user that delivery will occur over <strong>unencrypted legacy SMTP</strong> rather than end-to-end encrypted messaging.</p>
+<hr/>
+<h2 id="7-security-amp-privacy-considerations">7. Security &amp; Privacy Considerations</h2>
+<h3 id="7-1-dns-spoofing-amp-bgp-hijacking">7.1 DNS Spoofing &amp; BGP Hijacking</h3>
+<p>Because DNS without DNSSEC is trivially spoofable on hostile Wi-Fi networks, <code>open-handle/1</code> never trusts DNS alone:</p>
+<ul>
+<li>Every Level 1 redirect target requires valid HTTPS/TLS for the advertised host.</li>
+<li>Every Level 2 record requires a valid self-custodial signature matching the TOFU-pinned <code>identity.pubkey</code>.</li>
+<li>An attacker who spoofs <code>TXT _handle.example.com</code> to point to <code>https://evil.example</code> cannot forge a signature from Alice's <code>identity.pubkey</code>, triggering an immediate client key-change halt for existing contacts.</li>
+</ul>
+<h3 id="7-2-cdn-hosting-amp-directory-compromise">7.2 CDN, Hosting &amp; Directory Compromise</h3>
+<p>A compromised directory server or static CDN cannot silently swap a user's payment address or messaging encryption key without holding the user's private <code>identity</code> key:</p>
+<ul>
+<li>Swapping payment addresses invalidates <code>signature</code>.</li>
+<li>Serving an older valid record with a lower <code>seq</code> is blocked by monotonic <code>seq</code> checking.</li>
+<li>Substituting a new <code>identity.pubkey</code> is blocked by TOFU key pinning.</li>
+</ul>
+<h3 id="7-3-uniform-404-anti-enumeration">7.3 Uniform <code>404</code> Anti-Enumeration</h3>
+<p>Directory servers MUST NOT expose a public <code>GET /v1/handles</code> listing endpoint. Requests for unknown, suspended, or tombstoned handles MUST return uniform HTTP <code>404 Not Found</code> responses with identical body structure and comparable response timing, preventing bulk user enumeration.</p>
+<h3 id="7-4-key-rotation-amp-signed-tombstones">7.4 Key Rotation &amp; Signed Tombstones</h3>
+<ul>
+<li><strong>Planned key rotation</strong>: To rotate <code>identity.pubkey</code> without triggering an unexplained TOFU break, the user signs a final record at <code>seq = N + 1</code> with the <strong>old</strong> key containing <code>&quot;next_identity&quot;: { &quot;alg&quot;: &quot;...&quot;, &quot;pubkey&quot;: &quot;...&quot; }</code> alongside a counter-signature or dual-signed transition record; clients that verify the chain from pinned old key to <code>next_identity</code> MAY seamlessly advance the pin.</li>
+<li><strong>Revocation / Tombstoning</strong>: A user retiring a handle signs a record at <code>seq = N + 1</code> with <code>&quot;status&quot;: &quot;revoked&quot;</code>, empty <code>payments: {}</code>, and empty <code>messaging: {}</code>. Clients observing a valid signed tombstone MUST immediately cease sending funds or messages to the handle and retain the tombstone's <code>seq</code> to block replay of older active records.</li>
+</ul>
+<hr/>
+<h2 id="8-normative-test-vectors">8. Normative Test Vectors</h2>
+<p>Implementations MUST reproduce the following vectors byte-for-byte.</p>
+<h3 id="8-1-vector-1-level-1-dns-txt-amp-srv-records">8.1 Vector 1 — Level 1 DNS TXT &amp; SRV Records</h3>
+<pre><code class="language-dns">_handle.example.com.      3600 IN TXT &quot;v=oh1 dir=https://dir.example.com relay=https://relay.example.com&quot;
+_handle._tcp.example.com. 3600 IN SRV 10 50 443 relay1.example.com.
+_handle._tcp.example.com. 3600 IN SRV 10 50 443 relay2.example.com.
+_handle._tcp.example.com. 3600 IN SRV 20  0 443 backup-relay.example.com.</code></pre>
+<p>Expected Level 1 resolution result:</p>
+<ul>
+<li><code>directory</code>: <code>https://dir.example.com</code></li>
+<li><code>relay</code>: <code>https://relay.example.com</code></li>
+<li><code>relays</code>: <code>[relay1.example.com:443 (p=10, w=50), relay2.example.com:443 (p=10, w=50), backup-relay.example.com:443 (p=20, w=0)]</code></li>
+</ul>
+<h3 id="8-2-vector-2-level-1-well-known-handle-json">8.2 Vector 2 — Level 1 <code>/.well-known/handle.json</code></h3>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;directory&quot;: &quot;https://dir.example.com&quot;,
+  &quot;relay&quot;: &quot;https://relay.example.com&quot;,
+  &quot;mail_gateway&quot;: &quot;mail.example.com&quot;,
+  &quot;network&quot;: &quot;mainnet&quot;
+}</code></pre>
+<h3 id="8-3-vector-3-level-2-canonical-jcs-tagged-hash-amp-bip-340-signature">8.3 Vector 3 — Level 2 Canonical JCS, Tagged Hash &amp; BIP-340 Signature</h3>
+<p>Public test vector signing key (DO NOT use in production):</p>
+<ul>
+<li>Secret scalar: <code>d = 0x0000000000000000000000000000000000000000000000000000000000000001</code></li>
+<li><code>identity.alg</code>: <code>secp256k1-schnorr-bip340</code></li>
+<li><code>identity.pubkey</code> (<code>x(1*G)</code>): <code>79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798</code></li>
+<li>BIP-340 auxiliary randomness <code>aux_rand</code>: 32 zero bytes (<code>00</code> × 32)</li>
+</ul>
+<p>Exact RFC 8785 (JCS) canonical UTF-8 byte string (977 bytes, excluding <code>&quot;signature&quot;</code>):</p>
+<pre><code class="language-json">{&quot;handle&quot;:&quot;alice@example.com&quot;,&quot;identity&quot;:{&quot;alg&quot;:&quot;secp256k1-schnorr-bip340&quot;,&quot;pubkey&quot;:&quot;79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798&quot;},&quot;messaging&quot;:{&quot;cashweb&quot;:{&quot;dksap_stamp_pubkey&quot;:&quot;02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9&quot;,&quot;encryption_pubkey&quot;:&quot;02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;,&quot;relay&quot;:&quot;https://relay.example.com&quot;},&quot;email&quot;:{&quot;address&quot;:&quot;alice@example.com&quot;,&quot;gateway&quot;:true},&quot;nostr&quot;:{&quot;pubkey&quot;:&quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;,&quot;relays&quot;:[&quot;wss://relay.example.com&quot;]}},&quot;payments&quot;:{&quot;bip122:000000000019d6689c085ae165831e93&quot;:{&quot;silent_payment&quot;:&quot;sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv&quot;},&quot;eip155:1&quot;:{&quot;address&quot;:&quot;0x000000000000000000000000000000000000dEaD&quot;},&quot;solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&quot;:{&quot;address&quot;:&quot;11111111111111111111111111111111&quot;}},&quot;seq&quot;:1,&quot;updated_at&quot;:&quot;2026-12-06T00:00:00Z&quot;,&quot;version&quot;:1}</code></pre>
+<p>Exact cryptographic outputs:</p>
+<pre><code class="language-text">tag_hash  = b270dbae8fbf33ce767aab0086a042c0e1e6868822a09db97ca8e2109ea8b7ba
+digest    = 5f636365c2aa8021f6284896d89c210d4c983116a21fe0aaf125c6e56ca38287
+signature = 79d1ba3183a7d726aebdb1e99262efcae855b73382df36c11a5f361236fd711b084e9209627d6ee2c6a91cb5610c959254514d1d37be088c9febe9a2a4a1020e</code></pre>
+<h3 id="8-4-vector-4-deterministic-nip-05-projection">8.4 Vector 4 — Deterministic NIP-05 Projection</h3>
+<p>From Vector 3, <code>GET https://example.com/.well-known/nostr.json?name=alice</code> MUST return:</p>
+<pre><code class="language-json">{
+  &quot;names&quot;: {
+    &quot;alice&quot;: &quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;
+  },
+  &quot;relays&quot;: {
+    &quot;c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5&quot;: [
+      &quot;wss://relay.example.com&quot;
+    ]
+  }
+}</code></pre>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>RFC 2782</strong> — A. Gulbrandsen, P. Vixie, L. Esibov, <em>"A DNS RR for specifying the location of services (DNS SRV)"</em>, February 2000.</li>
+<li><strong>RFC 8484</strong> — P. Hoffman, P. McManus, <em>"DNS Queries over HTTPS (DoH)"</em>, October 2018.</li>
+<li><strong>RFC 8615</strong> — M. Nottingham, <em>"Well-Known Uniform Resource Identifiers (URIs)"</em>, May 2019.</li>
+<li><strong>RFC 8785</strong> — A. Rundgren, B. Jordan, S. Erdtman, <em>"JSON Canonicalization Scheme (JCS)"</em>, June 2020.</li>
+<li><strong>CAIP-2</strong> — Chain Agnostic Improvement Proposals, <em>"Blockchain ID Specification"</em>, <code>https://chainagnostic.org/CAIPs/caip-2</code>.</li>
+<li><strong>BIP 340</strong> — P. Wuille, J. Nick, T. Ruffing, <em>"Schnorr Signatures for secp256k1"</em>, January 2020.</li>
+<li><strong>BIP 352 / BIP 353</strong> — Silent Payments &amp; DNS Payment Instructions.</li>
+<li><strong>NIP-05</strong> — Nostr Implementation Possibilities, <em>"Mapping Nostr keys to DNS-based internet identifiers"</em>.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
