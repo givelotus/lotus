@@ -65,3 +65,38 @@ test('proxies /api/* and /chronik/* to VASE_API_ORIGIN preserving method, path, 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('routes /api/auth/* and /api/v1/backups* directly to CITIZENS_ORIGIN when CITIZENS_EDGE_SECRET is set', async () => {
+  const originalFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (req) => {
+    captured = req;
+    return new Response(JSON.stringify({ status: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const req = new Request('https://wallet.lotus.net/api/auth/start-enrollment', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://wallet.lotus.net',
+        'CF-Connecting-IP': '203.0.113.42',
+      },
+      body: JSON.stringify({ email: 'test@example.com' }),
+    });
+    const res = await handleVaseEdgeRequest(req, {
+      VASE_API_ORIGIN: 'https://wallet-origin.lotus.net',
+      CITIZENS_ORIGIN: 'https://citizens-origin.lotus.net',
+      CITIZENS_EDGE_SECRET: 'A'.repeat(43),
+      ASSETS: { fetch: async () => new Response('unexpected', { status: 500 }) },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(captured.url, 'https://citizens-origin.lotus.net/api/auth/start-enrollment');
+    assert.equal(captured.headers.get('x-lotus-citizens-edge'), 'A'.repeat(43));
+    assert.equal(captured.headers.get('x-lotus-client-ip'), '203.0.113.42');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
