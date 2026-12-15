@@ -55,6 +55,8 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | `upgradable-token-rules.lotus` | Edition `2026.2` in-place token contract upgrade keeping the exact same `token_id`: governance publishes one reusable `checkdatasig` attestation over `(token_id, new_rules, upgrade_version)` so holders can asynchronously migrate their own UTXOs. |
 | `wrapped-token-vault.lotus` | Edition `2026.2` trustless wrapped-token vault: atomic deposit + mint in 1 transaction and atomic burn + withdraw in 1 transaction with zero `approve`/`transferAndCall` and zero circular hash dependency (`VaultState` commits `wrapped_token`). |
 | `atomic-dex-swap.lotus` | Edition `2026.2` constant-product atomic DEX pool: spends user token UTXO + pool reserve UTXOs in 1 atomic transaction using `mul128_wide` invariant checks and `[AtomicDexPool, token_rules]` mandatory paths. |
+| `vesting.lotus` | Linear vesting with `view` functions: the amount a claim pays at a height, the successor coin's value, whether a claim is open, and when nothing remains locked. The views and the claim share one helper; a test runs each view's result through the compiled claim in the reference VM and rejects it one atom off. |
+| `fixed-price-sale.lotus` | A coin of tokens sold at a fixed price, with `view` quotes: the atoms for a number of tokens (rounded up, as the script rounds), the tokens a payment buys, and the tokens left in the successor. The same test checks the views against the compiled `buy` method. |
 
 The fungible token gallery can also be generated on its own:
 
