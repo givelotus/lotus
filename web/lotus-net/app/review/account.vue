@@ -22,6 +22,7 @@ import LotusiaCard from './LotusiaCard.vue'
 import CitizenTierGallery from './CitizenTierGallery.vue'
 import CitizenProfileEditor from './CitizenProfileEditor.vue'
 import CitizenCardOrder from './CitizenCardOrder.vue'
+import PasswordEntropyBar from '../components/ui/PasswordEntropyBar.vue'
 import { resolveTier, unlockedTiers } from './citizen-tiers.js'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
@@ -638,7 +639,7 @@ async function submit(event, signupCard = false) {
       message.value = 'If this email belongs to a verified account, check for a reset link.'
     } else if (submittedMode === 'enroll') {
       if (publicCitizens && !enrollmentEmail.value) return
-      if (!publicCitizens && password.value !== confirmation.value) {
+      if (password.value !== confirmation.value) {
         error.value = 'The passwords must match.'
         return
       }
@@ -720,10 +721,19 @@ async function submit(event, signupCard = false) {
     if (publicCitizens && (!failure.statusCode || failure.statusCode === 404 || failure.statusCode >= 500)) {
       serviceUnavailable.value = true
     } else if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
-    else if (submittedMode === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
+    else if (submittedMode === 'enroll' && (failure.data?.code === 'INVALID_ENROLLMENT_TOKEN' || failure.data?.code === 'INVALID_TOKEN')) {
       await switchMode('signup')
       error.value = 'This account link is invalid or has expired. Request a new link.'
-    } else if (submittedMode === 'enroll') error.value = 'Your password could not be saved. Try again shortly.'
+    } else if (submittedMode === 'enroll') {
+      const serverMsg = typeof failure.data?.error === 'string' && failure.data.error.trim()
+        ? failure.data.error.trim()
+        : typeof failure.data?.message === 'string' && failure.data.message.trim()
+          ? failure.data.message.trim()
+          : ''
+      error.value = serverMsg || (failure.data?.code === 'ACCOUNT_UNTRUSTED'
+        ? 'Security verification failed. Refresh the page and try again.'
+        : 'Your password could not be saved. Your verification link may have expired — request a new link and try again.')
+    }
     else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
       error.value = 'An account link could not be requested. Check your email address and try again.'
     } else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
@@ -1581,14 +1591,22 @@ async function changeSponsorRecognition(event) {
             required
             :disabled="busy"
           >
+          <PasswordEntropyBar v-if="mode === 'enroll'" :password="password" />
         </div>
 
-        <div v-if="mode === 'enroll' && !publicCitizens" class="auth-field">
-          <label for="citizens-enroll-confirm">Confirm new password</label>
+        <div v-if="mode === 'enroll'" class="auth-field">
+          <div class="auth-field-header">
+            <label for="citizens-enroll-confirm">Confirm new password</label>
+            <span
+              v-if="confirmation.length > 0"
+              class="pw-match-badge"
+              :class="password === confirmation ? 'is-match' : 'is-mismatch'"
+            >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+          </div>
           <input
             id="citizens-enroll-confirm"
             v-model="confirmation"
-            type="password"
+            :type="showPassword ? 'text' : 'password'"
             autocomplete="new-password"
             minlength="12"
             maxlength="128"
@@ -1608,8 +1626,8 @@ async function changeSponsorRecognition(event) {
 
         <template v-if="publicCitizens && mode === 'enroll'">
           <p class="auth-card-note">Get release news and ways to take part by email. You can turn it off anytime.</p>
-          <button class="auth-primary-btn" type="submit" value="account-and-updates" :disabled="busy">Create account and get updates</button>
-          <button class="auth-secondary-btn" type="submit" value="account-only" :disabled="busy">Create account only</button>
+          <button class="auth-primary-btn" type="submit" value="account-and-updates" :disabled="busy || password.length < 12 || password !== confirmation">Create account and get updates</button>
+          <button class="auth-secondary-btn" type="submit" value="account-only" :disabled="busy || password.length < 12 || password !== confirmation">Create account only</button>
         </template>
         <button v-else class="auth-primary-btn" type="submit" :disabled="busy">{{ ({
           recover: 'Request a reset link',
@@ -2586,5 +2604,14 @@ strong { overflow-wrap: anywhere; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.pw-match-badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.pw-match-badge.is-match { color: #047857; }
+.pw-match-badge.is-mismatch { color: #b91c1c; }
+.auth-card {
+  margin-bottom: max(2.5rem, env(safe-area-inset-bottom));
 }
 </style>
