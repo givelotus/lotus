@@ -1,34 +1,77 @@
 <template>
-  <div
-    v-if="modelValue && isOverlay"
-    class="ui-drawer__backdrop"
-    data-ui-drawer-backdrop
-    aria-hidden="true"
-    @click="closeOverlay"
-  />
-  <aside
-    v-show="modelValue"
-    class="ui-drawer"
-    :class="[
-      `ui-drawer--${side}`,
-      isOverlay ? 'ui-drawer--overlay' : 'ui-drawer--standard',
-      {
-        'ui-drawer--bordered': bordered,
-        'ui-drawer--elevated': elevated,
-      },
-    ]"
-    :style="drawerStyle"
-    data-ui-drawer
-    :data-ui-drawer-side="side"
-    :data-ui-drawer-overlay="isOverlay ? 'true' : undefined"
-    :data-ui-overlay="isOverlay && modelValue ? 'true' : undefined"
-    :data-state="modelValue ? 'open' : 'closed'"
-    v-bind="$attrs"
-  >
-    <div class="ui-drawer__content">
-      <slot />
-    </div>
-  </aside>
+  <Teleport to="body" :disabled="!shouldTeleport">
+    <div
+      v-if="isOpen && isOverlay"
+      class="ui-drawer__backdrop"
+      data-ui-drawer-backdrop
+      aria-hidden="true"
+      @click="closeOverlay"
+    />
+    <aside
+      v-show="isOpen"
+      class="ui-drawer"
+      :class="[
+        `ui-drawer--${side}`,
+        isOverlay ? 'ui-drawer--overlay' : 'ui-drawer--standard',
+        {
+          'ui-drawer--bordered': bordered,
+          'ui-drawer--elevated': elevated,
+          'ui-drawer--flush': flush,
+        },
+      ]"
+      :style="drawerStyle"
+      data-ui-drawer
+      :data-ui-drawer-side="side"
+      :data-ui-drawer-overlay="isOverlay ? 'true' : undefined"
+      :data-ui-overlay="isOverlay && isOpen ? 'true' : undefined"
+      :data-state="isOpen ? 'open' : 'closed'"
+      :role="isLabelled && isOverlay ? 'dialog' : undefined"
+      :aria-modal="isLabelled && isOverlay ? 'true' : undefined"
+      :aria-labelledby="isLabelled && isOverlay && titleId ? titleId : undefined"
+      :aria-label="
+        isLabelled && isOverlay && !titleId ? ariaLabel || title : undefined
+      "
+      v-bind="$attrs"
+    >
+      <div class="ui-drawer__content" :data-testid="contentTestId || undefined">
+        <header v-if="title" class="ui-drawer__header" data-ui-drawer-header>
+          <div class="ui-drawer__heading">
+            <h2 :id="titleId || undefined" class="ui-drawer__title">{{ title }}</h2>
+            <p v-if="subtitle" class="ui-drawer__subtitle">{{ subtitle }}</p>
+          </div>
+          <div class="ui-drawer__header-actions">
+            <slot name="header-actions" />
+            <button
+              type="button"
+              class="ui-drawer__close"
+              data-ui-drawer-close
+              :aria-label="resolvedCloseLabel"
+              @click="closeOverlay"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div v-if="title" class="ui-drawer__body" data-ui-drawer-body>
+          <slot />
+        </div>
+        <slot v-else />
+      </div>
+    </aside>
+  </Teleport>
 </template>
 
 <script lang="ts">
@@ -40,6 +83,7 @@ export default {
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useUiLayoutShell } from '../../../src/helpers/UiLayoutShell'
+import { useUiTranslate } from '../../../src/helpers/ui-context'
 
 const props = withDefaults(
   defineProps<{
@@ -54,6 +98,22 @@ const props = withDefaults(
     elevated?: boolean
     overlay?: boolean
     behavior?: 'default' | 'desktop' | 'mobile'
+    /** Additive: alias for `modelValue` (matches the legacy VaseDrawer `open` prop). `open` wins when both are set. */
+    open?: boolean
+    /**
+     * Additive: flush full-height sheet pinned to the `side` edge. Implies overlay
+     * behavior, `overscroll-behavior: contain`, and mobile safe-area padding.
+     */
+    flush?: boolean
+    /** Additive: render into `document.body` (disabled during SSR). Default `false`. */
+    teleport?: boolean
+    /** Additive: when set, renders a header with title, subtitle, `header-actions` slot, and a close button. */
+    title?: string
+    subtitle?: string
+    titleId?: string
+    ariaLabel?: string
+    closeLabel?: string
+    contentTestId?: string
   }>(),
   {
     modelValue: false,
@@ -66,6 +126,15 @@ const props = withDefaults(
     elevated: false,
     overlay: false,
     behavior: 'default',
+    open: undefined,
+    flush: false,
+    teleport: false,
+    title: '',
+    subtitle: '',
+    titleId: undefined,
+    ariaLabel: undefined,
+    closeLabel: undefined,
+    contentTestId: undefined,
   },
 )
 
@@ -73,9 +142,18 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'show'): void
   (e: 'hide'): void
+  /** Additive: fires whenever the drawer requests to close (backdrop, Escape, close button). */
+  (e: 'close'): void
 }>()
 
 const shell = useUiLayoutShell()
+const translate = useUiTranslate()
+
+const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined'
+const isOpen = computed(() => props.open ?? props.modelValue)
+const shouldTeleport = computed(() => props.teleport && isBrowser)
+const isLabelled = computed(() => Boolean(props.title || props.ariaLabel))
+const resolvedCloseLabel = computed(() => translate('close', props.closeLabel, 'Close'))
 
 function evaluateBelowBreakpoint(bp: number): boolean {
   if (typeof window === 'undefined') return false
@@ -139,7 +217,7 @@ watch(
 )
 
 const isOverlay = computed(() => {
-  if (props.overlay || props.behavior === 'mobile') return true
+  if (props.overlay || props.flush || props.behavior === 'mobile') return true
   if (props.behavior === 'desktop') return false
   if (props.viewportWidth !== undefined) {
     return props.viewportWidth <= props.breakpoint
@@ -152,19 +230,20 @@ const drawerStyle = computed(() => ({
 }))
 
 function closeOverlay() {
-  if (props.modelValue) {
+  if (isOpen.value) {
     emit('update:modelValue', false)
+    emit('close')
   }
 }
 
 function onWindowKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.modelValue && isOverlay.value) {
+  if (event.key === 'Escape' && isOpen.value && isOverlay.value) {
     closeOverlay()
   }
 }
 
 watch(
-  () => props.modelValue && isOverlay.value,
+  () => isOpen.value && isOverlay.value,
   active => {
     if (typeof window === 'undefined') return
     if (active) {
@@ -181,14 +260,14 @@ watch(
   (nextOverlay, prevOverlay) => {
     if (!props.showIfAbove) return
     if (prevOverlay === undefined) {
-      if (!nextOverlay && !props.modelValue) {
+      if (!nextOverlay && !isOpen.value) {
         emit('update:modelValue', true)
       }
       return
     }
-    if (nextOverlay && !prevOverlay && props.modelValue) {
+    if (nextOverlay && !prevOverlay && isOpen.value) {
       emit('update:modelValue', false)
-    } else if (!nextOverlay && prevOverlay && !props.modelValue) {
+    } else if (!nextOverlay && prevOverlay && !isOpen.value) {
       emit('update:modelValue', true)
     }
   },
@@ -196,7 +275,7 @@ watch(
 )
 
 watch(
-  () => props.modelValue,
+  () => isOpen.value,
   (open, prev) => {
     if (prev === undefined) return
     if (open) emit('show')
@@ -206,7 +285,7 @@ watch(
 
 watchEffect(() => {
   if (!shell) return
-  const dockedWidth = !isOverlay.value && props.modelValue ? props.width : 0
+  const dockedWidth = !isOverlay.value && isOpen.value ? props.width : 0
   if (props.side === 'left') {
     shell.setLeftDrawerWidth?.(dockedWidth)
   } else {

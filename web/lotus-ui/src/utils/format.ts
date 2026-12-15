@@ -121,3 +121,19 @@ export function buildLotusUri(
   }
   return `${base}?amount=${encodeURIComponent(String(num))}`;
 }
+
+/**
+ * Convert a canonical decimal XPI string (e.g. `"12.5"`, `"12."`, `".5"`) into raw atoms
+ * using exact integer math (never floating point). Digits beyond 6 decimals are truncated.
+ * Returns `null` when the input is empty or not a plain non-negative decimal.
+ */
+export function xpiStringToAtoms(value: string): bigint | null {
+  const trimmed = (value ?? "").trim();
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(trimmed);
+  if (!match || (match[1] === "" && (match[2] ?? "") === "")) {
+    return null;
+  }
+  const whole = match[1] === "" ? "0" : match[1];
+  const frac = (match[2] ?? "").slice(0, XPI_DECIMALS).padEnd(XPI_DECIMALS, "0");
+  return BigInt(whole) * ATOMS_PER_XPI + BigInt(frac);
+}

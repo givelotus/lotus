@@ -45,6 +45,16 @@ export { default as UiSeparator } from '../app/components/ui/UiSeparator.vue'
 export { default as UiSkeleton } from '../app/components/ui/UiSkeleton.vue'
 export { default as UiSpinner } from '../app/components/ui/UiSpinner.vue'
 export { default as UiProgress } from '../app/components/ui/UiProgress.vue'
+export { default as UiPasswordStrength } from '../app/components/ui/UiPasswordStrength.vue'
+export {
+  estimatePasswordEntropyBits,
+  evaluatePasswordStrength,
+  formatPasswordBits,
+} from './utils/password'
+export type {
+  PasswordStrengthResult,
+  PasswordStrengthTier,
+} from './utils/password'
 export { default as UiInnerLoading } from '../app/components/ui/UiInnerLoading.vue'
 export { default as UiScrollArea } from '../app/components/ui/UiScrollArea.vue'
 export type { UiScrollInfo } from '../app/components/ui/UiScrollArea.vue'

@@ -332,6 +332,69 @@ function renderThemeVars(theme) {
   return lines.join("\n");
 }
 
+/**
+ * Pre-Vase neutral dark values. Rapture and the Signet Stone palettes inherit any
+ * --ui-* / --lotus-* variable they do not set themselves from the generic dark
+ * block, so their dark blocks pin these values to stay byte-for-byte identical in
+ * computed style when the Lotus dark theme changes.
+ */
+const LEGACY_NEUTRAL_DARK = {
+  surface: {
+    bg: "#0F1115",
+    paper: "#171A21",
+    subtle: "#1C2029",
+    muted: "#232834",
+    elevated: "#1F2430",
+    overlay: "rgba(5, 7, 10, 0.72)",
+  },
+  ink: { primary: "#F4F4F5", secondary: "#D4D4D8", muted: "#A1A1AA", onAccent: "#0F1115" },
+  border: { default: "#2A2F3D", strong: "#41485C", subtle: "#1E222D" },
+  accent: {
+    primary: "#C084FC",
+    hover: "#D8B4FE",
+    text: "#D8B4FE",
+    bg: "#2B193D",
+    border: "#6B3899",
+  },
+  focus: { color: "#38BDF8", ring: "2px solid #38BDF8", offset: "2px" },
+  shadow: {
+    sm: "0 1px 2px rgba(0, 0, 0, 0.35)",
+    md: "0 8px 24px rgba(0, 0, 0, 0.45)",
+    lg: "0 20px 48px rgba(0, 0, 0, 0.60)",
+  },
+};
+
+function renderFontVars(fontFamily) {
+  const lines = [];
+  for (const [k, v] of Object.entries(fontFamily)) {
+    lines.push(`  --ui-font-${kebab(k)}: ${v};`);
+    lines.push(`  --lotus-font-${kebab(k)}: ${v};`);
+  }
+  return lines;
+}
+
+function varName(line) {
+  return line.trim().split(":")[0];
+}
+
+/**
+ * Lines that restore the legacy neutral dark value for every variable that the
+ * Lotus dark theme changed and the palette block does not set itself.
+ */
+function renderLegacyDarkPins(tokens, paletteBlock) {
+  const set = new Set(paletteBlock.split("\n").map(varName));
+  const legacyTheme = { ...tokens.themes.dark, ...LEGACY_NEUTRAL_DARK };
+  const legacy = [
+    ...renderThemeVars(legacyTheme).split("\n"),
+    ...renderFontVars(tokens.typography.fontFamily),
+  ].filter((l) => l.trim().startsWith("--"));
+  const current = new Set([
+    ...renderThemeVars(tokens.themes.dark).split("\n"),
+    ...renderFontVars({ ...tokens.typography.fontFamily, ...tokens.typography.fontFamilyDark }),
+  ]);
+  return legacy.filter((l) => !current.has(l) && !set.has(varName(l))).join("\n");
+}
+
 function renderPaletteVars(palette, modeObj) {
   return [
     `  --ui-primary: ${palette.primary};`,
@@ -440,11 +503,15 @@ function generateCss(tokens) {
   rootLines.push("  --ui-viewport-height: 100dvh;");
   rootLines.push("  --ui-bottom-nav-offset: 0px;");
 
-  sections.push(`:root,\n[data-ui-brand="lotus"] {\n${rootLines.join("\n")}\n}`);
+  sections.push(`:root,\n[data-ui-brand="lotus"],\n[data-ui-theme="lotus-light"] {\n${rootLines.join("\n")}\n}`);
 
-  const darkVars = `  color-scheme: dark;\n${renderThemeVars(tokens.themes.dark)}`;
+  const darkFonts = renderFontVars({
+    ...tokens.typography.fontFamily,
+    ...tokens.typography.fontFamilyDark,
+  }).join("\n");
+  const darkVars = `  color-scheme: dark;\n${renderThemeVars(tokens.themes.dark)}\n\n  /* Typography (Lotus dark — Brandon) */\n${darkFonts}`;
   sections.push(
-    `[data-theme="dark"],\n.ui-dark,\n.lotus-dark,\nbody.body--dark {\n${darkVars}\n}`,
+    `[data-theme="dark"],\n.ui-dark,\n.lotus-dark,\n[data-ui-theme="lotus-dark"],\nbody.body--dark {\n${darkVars}\n}`,
   );
   sections.push(
     `@media (prefers-color-scheme: dark) {\n  [data-theme="auto"] {\n${darkVars
@@ -474,7 +541,11 @@ function generateCss(tokens) {
     sections.push(
       `/* ${palette.comment} — Dark Mode */\n${darkSelectors.join(
         ",\n",
-      )} {\n${renderPaletteVars(palette, palette.dark)}\n}`,
+      )} {\n${(() => {
+        const block = renderPaletteVars(palette, palette.dark);
+        const pins = renderLegacyDarkPins(tokens, block);
+        return pins ? `${block}\n${pins}` : block;
+      })()}\n}`,
     );
   }
 

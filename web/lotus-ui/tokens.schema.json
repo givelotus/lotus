@@ -28,6 +28,11 @@
           "required": ["sans", "display", "mono"],
           "additionalProperties": { "type": "string" }
         },
+        "fontFamilyDark": {
+          "type": "object",
+          "description": "Lotus dark-theme font stack overrides (Brandon), applied only inside the Lotus dark theme.",
+          "additionalProperties": { "type": "string" }
+        },
         "scale": {
           "type": "object",
           "required": ["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl"],
