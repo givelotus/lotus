@@ -528,8 +528,6 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 pop(); pop(); push(16)
             elif op == 0xec:
                 pop(); push(16); push(16)
-            elif op == 0xed:
-                pop()
             elif op in (0xf3, 0xf4):
                 # CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
                 pop(); pop()
@@ -557,6 +555,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     size = max(sizes) if sizes else limit
                 push(size)
             else:
+                # STATEVERIFY (0xed) too: the node's size pass does not follow it.
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
