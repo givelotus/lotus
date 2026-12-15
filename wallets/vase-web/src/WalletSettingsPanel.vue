@@ -251,7 +251,7 @@ onMounted(() => {
     <div class="settings-toggle-row">
       <div class="settings-toggle-copy">
         <strong>Coarse Location</strong>
-        <p class="small muted">Local alerts &amp; teleportation protection (5–15 km client-side noise, OFF by default).</p>
+        <p class="small muted">Local alerts &amp; teleportation protection (5–15 km client-side noise, ON by default on mobile).</p>
       </div>
       <label class="settings-switch">
         <input
@@ -324,8 +324,19 @@ onMounted(() => {
   align-items: center;
   gap: 1rem;
 }
+.settings-toggle-copy {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
 .settings-toggle-copy p {
   margin: 0.2rem 0 0;
+}
+.settings-toggle-row > button {
+  flex: 0 0 auto;
+  inline-size: auto;
+  min-inline-size: fit-content;
+  white-space: nowrap;
+  padding-inline: 1rem;
 }
 .settings-switch {
   display: inline-flex;

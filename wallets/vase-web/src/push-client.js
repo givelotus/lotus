@@ -631,10 +631,31 @@ export function getCoarseLocationConsent(storage) {
 }
 
 /**
- * Returns whether Coarse Location is currently enabled (strictly OFF by default).
+ * Detects whether the current environment is a mobile/touch-primary device.
  */
-export function isCoarseLocationEnabled(storage) {
-  return getCoarseLocationConsent(storage) === true;
+export function isMobileDevice(win = globalThis) {
+  try {
+    if (typeof win?.matchMedia === 'function') {
+      if (win.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore matchMedia errors in non-browser contexts.
+  }
+  const ua = String(win?.navigator?.userAgent ?? '');
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+/**
+ * Returns whether Coarse Location is currently enabled.
+ * Defaults to ON on mobile devices unless the user explicitly opted out;
+ * defaults to OFF on desktop unless the user explicitly opted in.
+ */
+export function isCoarseLocationEnabled(storage, { mobile = isMobileDevice() } = {}) {
+  const consent = getCoarseLocationConsent(storage);
+  if (consent !== null) return consent;
+  return Boolean(mobile);
 }
 
 /**
