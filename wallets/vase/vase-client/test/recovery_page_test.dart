@@ -179,7 +179,7 @@ void main() {
       expect(find.text('Share 1 of 3'), findsOneWidget);
       expect(find.text('Share 3 of 3'), findsOneWidget);
 
-      await tester.tap(find.text('Verify saved shares'));
+      await tester.tap(find.byKey(const ValueKey('verify-backup-btn')));
       await tester.pumpAndSettle();
       final shares = encodeWalletRecoveryShares(
         legacyWords,
@@ -191,6 +191,45 @@ void main() {
       await tester.enterText(
         find.byKey(const ValueKey('verify-shares')),
         '${shares[0]}\n${shares[1]}',
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Verify'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('backup-verified')), findsOneWidget);
+      expect(wallet.imports, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Test my backup is always visible without generating shares and verifies single Recovery Code non-destructively',
+    (tester) async {
+      final wallet = await mount(tester, restore: false);
+      final verifyBtn = find.byKey(const ValueKey('verify-backup-btn'));
+      expect(verifyBtn, findsOneWidget);
+      expect(find.text('Test my backup'), findsOneWidget);
+
+      await tester.tap(verifyBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Verify Recovery Code'), findsOneWidget);
+
+      // Mismatched code shows generalized error and does not mutate wallet.
+      final wrongCode = encodeWalletRecoveryCode(legacyWords, 'Different');
+      await tester.enterText(
+        find.byKey(const ValueKey('verify-shares')),
+        wrongCode,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Verify'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Recovery Code or Recovery Shares do not match this wallet'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('backup-verified')), findsNothing);
+
+      // Matching single Recovery Code succeeds without generating shares.
+      final code = encodeWalletRecoveryCode(legacyWords, 'Secret');
+      await tester.enterText(
+        find.byKey(const ValueKey('verify-shares')),
+        code,
       );
       await tester.tap(find.widgetWithText(TextButton, 'Verify'));
       await tester.pumpAndSettle();

@@ -383,10 +383,11 @@ class _RecoveryPageState extends State<RecoveryPage>
     }
   }
 
-  Future<void> _verifyShares() async {
+  Future<void> _verifyBackup() async {
+    if (_material == null) return;
     final verified = await showDialog<bool>(
       context: context,
-      builder: (_) => _VerifySharesDialog(
+      builder: (_) => _VerifyBackupDialog(
         verify: (text) {
           final restored = text.trim().toLowerCase().startsWith('fr1')
               ? materialFromShares(
@@ -408,7 +409,7 @@ class _RecoveryPageState extends State<RecoveryPage>
         },
       ),
     );
-    if (!mounted || verified != true || _shares.isEmpty) return;
+    if (!mounted || verified != true) return;
     setState(() {
       _verified = true;
       _error = null;
@@ -534,6 +535,25 @@ class _RecoveryPageState extends State<RecoveryPage>
                       onPressed: _toggleRevealRecoveryCode,
                       icon: const Icon(Icons.visibility, size: 18),
                       label: const Text('Reveal Recovery Code'),
+                    ),
+                  const SizedBox(height: LotusTokens.space3),
+                  OutlinedButton.icon(
+                    key: const ValueKey('verify-backup-btn'),
+                    onPressed: _material == null ? null : _verifyBackup,
+                    icon: const Icon(Icons.verified_user_outlined, size: 18),
+                    label: const Text('Test my backup'),
+                  ),
+                  if (_verified)
+                    const Padding(
+                      padding: EdgeInsets.only(top: LotusTokens.space2),
+                      child: Text(
+                        'Recovery backup verified',
+                        key: ValueKey('backup-verified'),
+                        style: TextStyle(
+                          color: LotusTokens.darkSemanticSuccessText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -661,22 +681,6 @@ class _RecoveryPageState extends State<RecoveryPage>
                           ],
                         ),
                       ),
-                    OutlinedButton(
-                      onPressed: _verifyShares,
-                      child: const Text('Verify saved shares'),
-                    ),
-                    if (_verified)
-                      const Padding(
-                        padding: EdgeInsets.only(top: LotusTokens.space2),
-                        child: Text(
-                          'Saved shares verified',
-                          key: ValueKey('backup-verified'),
-                          style: TextStyle(
-                            color: LotusTokens.darkSemanticSuccessText,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
                   ],
                 ],
               ),
@@ -770,15 +774,15 @@ class _RecoveryPageState extends State<RecoveryPage>
   }
 }
 
-class _VerifySharesDialog extends StatefulWidget {
-  const _VerifySharesDialog({required this.verify});
+class _VerifyBackupDialog extends StatefulWidget {
+  const _VerifyBackupDialog({required this.verify});
   final bool Function(String) verify;
 
   @override
-  State<_VerifySharesDialog> createState() => _VerifySharesDialogState();
+  State<_VerifyBackupDialog> createState() => _VerifyBackupDialogState();
 }
 
-class _VerifySharesDialogState extends State<_VerifySharesDialog>
+class _VerifyBackupDialogState extends State<_VerifyBackupDialog>
     with WidgetsBindingObserver {
   final _input = TextEditingController();
   bool _invalid = false;
@@ -804,10 +808,19 @@ class _VerifySharesDialogState extends State<_VerifySharesDialog>
   @override
   Widget build(BuildContext context) => AlertDialog(
         backgroundColor: LotusTokens.darkSurfacePaper,
-        title: const Text('Verify your saved shares'),
+        title: const Text('Verify Recovery Code'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Text(
+              'Paste your saved Recovery Code or Recovery Shares to confirm they match this wallet. Nothing will be changed.',
+              style: TextStyle(
+                color: LotusTokens.darkInkSecondary,
+                fontSize: LotusTokens.fontSizeXs,
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space3),
             TextField(
               key: const ValueKey('verify-shares'),
               controller: _input,
@@ -816,15 +829,16 @@ class _VerifySharesDialogState extends State<_VerifySharesDialog>
               autocorrect: false,
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,
+              style: const TextStyle(fontFamily: 'monospace'),
               decoration: const InputDecoration(
-                labelText: 'Paste saved Recovery Shares',
+                labelText: 'Recovery Code or Recovery Shares',
               ),
             ),
             if (_invalid)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  'Shares do not match this wallet',
+                  'Recovery Code or Recovery Shares do not match this wallet',
                   style: TextStyle(color: LotusTokens.darkSemanticDangerText),
                 ),
               ),
