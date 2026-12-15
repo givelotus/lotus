@@ -562,9 +562,6 @@ useSeoMeta({
 
 .hero-eyebrow {
   margin: 0 0 0.6rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hero-tagline {
@@ -607,6 +604,13 @@ useSeoMeta({
   padding: .65em 1.25em;
   border-radius: 2em;
   text-align: center;
+}
+
+@media (max-width: 640px) {
+  .hero .actions .button {
+    font-size: 0.93rem;
+    padding: 0.65em 1.05em;
+  }
 }
 
 .secondary-cta {

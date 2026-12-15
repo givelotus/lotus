@@ -871,11 +871,7 @@ onBeforeUnmount(() => {
       </div>
     </LotusCard>
 
-    <div v-if="compilerLoading" class="playground-loading" role="status">
-      {{ t('playground.editor.loadingCompiler') }}
-    </div>
-
-    <div v-else-if="compilerLoadError" class="playground-fatal" role="alert">
+    <div v-if="compilerLoadError" class="playground-fatal" role="alert">
       <strong>{{ t('playground.editor.compilerLoadError') }}</strong>
       <p>{{ compilerLoadError }}</p>
     </div>
@@ -939,7 +935,10 @@ onBeforeUnmount(() => {
               'is-ok': !isCompiling && compileDiagnostics.length === 0 && lintWarnings.length === 0 && artifact,
             }"
           >
-            <template v-if="isCompiling || compilerLoading">
+            <template v-if="compilerLoading">
+              {{ t('playground.editor.loadingCompiler') }}
+            </template>
+            <template v-else-if="isCompiling">
               {{ t('playground.status.compiling') }}
             </template>
             <template v-else-if="compileDiagnostics.length > 0">
@@ -1450,13 +1449,18 @@ onBeforeUnmount(() => {
 .binding-input {
   width: 100%;
   min-width: 0;
-  padding: 0.45rem 0.65rem;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
   border-radius: 0.45rem;
   border: 1px solid #d5c7da;
   background: #ffffff;
   color: #221c25;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.82rem;
+}
+
+.output-card :deep([role="tab"]) {
+  min-height: 40px;
 }
 
 .binding-input:focus-visible {

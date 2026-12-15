@@ -1487,13 +1487,13 @@ watch(currentSlide, (idx) => {
 }
 
 .tour-dot {
-  width: 1.85rem;
-  height: 1.85rem;
+  width: 2.35rem;
+  height: 2.35rem;
   border-radius: 999px;
   border: 1px solid #cfc2d6;
   background: #fff;
   color: #5b4f64;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -2033,6 +2033,7 @@ watch(currentSlide, (idx) => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  min-height: 40px;
   padding: 0.44rem 1rem;
   border-radius: 999px;
   font-weight: 700;
