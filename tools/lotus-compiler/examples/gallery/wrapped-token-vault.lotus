@@ -1,0 +1,113 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Canonical Wrapped-Token Vault for Lotus.
+//
+// Demonstrates why Lotus requires no `approve` / `transferFrom` / `transferAndCall`:
+// - Atomic Deposit + Mint (1 transaction):
+//   The user spends their underlying token UTXO directly into a WrappedVault
+//   custody UTXO while simultaneously invoking `WrappedToken.mint_wrapped` as a
+//   mint input in the same transaction.
+// - Atomic Burn + Withdraw (1 transaction):
+//   The user spends their wrapped token UTXO (implicitly burning `withdraw_amount`
+//   via native token conservation) and spends the WrappedVault custody UTXO in
+//   the same transaction, receiving the underlying tokens immediately.
+//
+// Zero circular hash dependency:
+//   1. Compile `WrappedVault<underlying_token, underlying_rules>` -> root V.
+//   2. Compile `WrappedToken<underlying_token, V, underlying_rules, wrapped_rules>` -> root W.
+//   3. `WrappedToken.mint_wrapped` commits `VaultState(this.root)` onto every
+//      vault output, binding the custody UTXO cryptographically to W without
+//      requiring `WrappedVault` to embed W in its own constructor.
+
+state inline VaultState {
+    wrapped_token: TokenId,
+}
+
+contract VaultHolderWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract WrappedVault<
+    underlying_token: TokenId,
+    underlying_rules: BranchRoot
+> {
+    function withdraw(wrapped_token: TokenId, withdraw_amount: Amount) {
+        require(withdraw_amount > 0);
+        require(this.coin.token_id == underlying_token);
+        require(VaultState.verify(wrapped_token));
+
+        wrapped_in = 0;
+        vault_in = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == wrapped_token {
+                wrapped_in += input.coin.value;
+            }
+            if input.is_spend &&
+               input.coin.token_id == underlying_token &&
+               input.coin.requires_branch(this.root) &&
+               input.coin.state_root == this.coin.state_root {
+                vault_in += input.coin.value;
+            }
+        }
+
+        wrapped_out = 0;
+        vault_out = 0;
+        for output in tx.outputs {
+            if output.token_id == wrapped_token {
+                wrapped_out += output.value;
+            }
+            if output.token_id == underlying_token && output.requires_branch(this.root) {
+                require(output.requires_branch(underlying_rules));
+                require(!output.exclusive_branch(this.root));
+                require(VaultState.matches(output, wrapped_token));
+                vault_out += output.value;
+            }
+        }
+
+        require(wrapped_in >= wrapped_out);
+        burned = wrapped_in - wrapped_out;
+        require(burned >= withdraw_amount);
+        require(vault_in >= withdraw_amount);
+        require(vault_out + burned >= vault_in);
+    }
+}
+
+token WrappedToken<
+    underlying_token: TokenId,
+    vault_branch: BranchRoot,
+    underlying_rules: BranchRoot,
+    wrapped_rules: BranchRoot
+> {
+    function mint_wrapped(amount: Amount) {
+        require(amount > 0);
+
+        vault_in = 0;
+        for input in tx.inputs {
+            if input.is_spend &&
+               input.coin.token_id == underlying_token &&
+               input.coin.requires_branch(vault_branch) {
+                require(input.coin.state_root == VaultState.hash(this.root));
+                vault_in += input.coin.value;
+            }
+        }
+
+        vault_out = 0;
+        for output in tx.outputs {
+            if output.token_id == underlying_token && output.requires_branch(vault_branch) {
+                require(output.requires_branch(underlying_rules));
+                require(!output.exclusive_branch(vault_branch));
+                require(VaultState.matches(output, this.root));
+                vault_out += output.value;
+            }
+            if output.token_id == this.root {
+                require(output.requires_branch(wrapped_rules));
+                require(!output.exclusive_branch(wrapped_rules));
+            }
+        }
+
+        require(vault_out >= vault_in + amount);
+    }
+}

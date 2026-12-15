@@ -1,0 +1,148 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Canonical Atomic Constant-Product DEX Swap for Lotus.
+//
+// Demonstrates spending a user's token UTXO + pool reserve UTXOs in 1 atomic
+// transaction without approvals, allowances, or intermediate escrow contracts.
+//
+// Both pool reserve UTXOs carry `[AtomicDexPool, token_rules]` with mandatory
+// path `[[0, 1]]`. Reserves are read directly from consensus-enforced UTXO
+// values, and the constant-product invariant is checked with full 256-bit
+// `mul128_wide` arithmetic.
+
+contract DexUserWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract AtomicDexPool<
+    token_a: TokenId,
+    token_b: TokenId,
+    rules_a: BranchRoot,
+    rules_b: BranchRoot,
+    fee_bps: Int
+> {
+    function swap_a_for_b(min_out: Amount) {
+        require(fee_bps >= 0 && fee_bps < 10000);
+        require(min_out > 0);
+
+        pool_a_in = 0;
+        pool_b_in = 0;
+        old_a = 0;
+        old_b = 0;
+        for input in tx.inputs {
+            if input.is_spend &&
+               input.coin.token_id == token_a &&
+               input.coin.requires_branch(this.root) {
+                pool_a_in += 1;
+                old_a = input.coin.value;
+            }
+            if input.is_spend &&
+               input.coin.token_id == token_b &&
+               input.coin.requires_branch(this.root) {
+                pool_b_in += 1;
+                old_b = input.coin.value;
+            }
+        }
+        require(pool_a_in == 1 && pool_b_in == 1);
+        require(old_a > 0 && old_b > 0);
+
+        pool_a_out = 0;
+        pool_b_out = 0;
+        new_a = 0;
+        new_b = 0;
+        for output in tx.outputs {
+            if output.token_id == token_a && output.requires_branch(this.root) {
+                require(output.requires_branch(rules_a));
+                require(!output.exclusive_branch(this.root));
+                pool_a_out += 1;
+                new_a = output.value;
+            }
+            if output.token_id == token_b && output.requires_branch(this.root) {
+                require(output.requires_branch(rules_b));
+                require(!output.exclusive_branch(this.root));
+                pool_b_out += 1;
+                new_b = output.value;
+            }
+        }
+        require(pool_a_out == 1 && pool_b_out == 1);
+        require(new_a > old_a && old_b > new_b && new_b > 0);
+
+        dx = new_a - old_a;
+        dy = old_b - new_b;
+        require(dy >= min_out);
+
+        let (lhs_hi, lhs_lo) = mul128_wide(new_a * 10000 - dx * fee_bps, new_b * 10000);
+        let (rhs_hi, rhs_lo) = mul128_wide(old_a * 10000, old_b * 10000);
+        let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
+        let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
+        require(
+            (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
+            (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
+        );
+        require(size(min_hi) == 16 && size(min_lo) == 16);
+    }
+
+    function swap_b_for_a(min_out: Amount) {
+        require(fee_bps >= 0 && fee_bps < 10000);
+        require(min_out > 0);
+
+        pool_a_in = 0;
+        pool_b_in = 0;
+        old_a = 0;
+        old_b = 0;
+        for input in tx.inputs {
+            if input.is_spend &&
+               input.coin.token_id == token_a &&
+               input.coin.requires_branch(this.root) {
+                pool_a_in += 1;
+                old_a = input.coin.value;
+            }
+            if input.is_spend &&
+               input.coin.token_id == token_b &&
+               input.coin.requires_branch(this.root) {
+                pool_b_in += 1;
+                old_b = input.coin.value;
+            }
+        }
+        require(pool_a_in == 1 && pool_b_in == 1);
+        require(old_a > 0 && old_b > 0);
+
+        pool_a_out = 0;
+        pool_b_out = 0;
+        new_a = 0;
+        new_b = 0;
+        for output in tx.outputs {
+            if output.token_id == token_a && output.requires_branch(this.root) {
+                require(output.requires_branch(rules_a));
+                require(!output.exclusive_branch(this.root));
+                pool_a_out += 1;
+                new_a = output.value;
+            }
+            if output.token_id == token_b && output.requires_branch(this.root) {
+                require(output.requires_branch(rules_b));
+                require(!output.exclusive_branch(this.root));
+                pool_b_out += 1;
+                new_b = output.value;
+            }
+        }
+        require(pool_a_out == 1 && pool_b_out == 1);
+        require(new_b > old_b && old_a > new_a && new_a > 0);
+
+        dy = new_b - old_b;
+        dx = old_a - new_a;
+        require(dx >= min_out);
+
+        let (lhs_hi, lhs_lo) = mul128_wide(new_b * 10000 - dy * fee_bps, new_a * 10000);
+        let (rhs_hi, rhs_lo) = mul128_wide(old_b * 10000, old_a * 10000);
+        let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
+        let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
+        require(
+            (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
+            (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
+        );
+        require(size(min_hi) == 16 && size(min_lo) == 16);
+    }
+}
