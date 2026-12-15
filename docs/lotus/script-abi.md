@@ -96,7 +96,7 @@ The interface `digest` is computed with the tagged BLAKE3 domain-separation conv
 
 ```text
 interface_digest = BLAKE3(
-    "Lotus/v2/interface\0"
+    "Lotus/interface\0"
     || len_u32_le(utf8(id)) || utf8(id)
     || u8(kind)                                   // 0x00 = contract (spend), 0x01 = token (mint)
     || u32_le(methods.length)

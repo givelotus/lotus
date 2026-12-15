@@ -53,7 +53,7 @@ async function withViteModules(fn, define = {}) {
   }
 }
 
-test('reset networks block payment links before wallet or indexer work', async () => {
+test('retired commitment networks block payment links before wallet or indexer work', async () => {
   const reset = JSON.parse(readFileSync(new URL(
     '../../../tools/lotus-compiler/test/fixtures/reset-gift-claim.json', import.meta.url,
   ), 'utf8'));
@@ -63,15 +63,20 @@ test('reset networks block payment links before wallet or indexer work', async (
   await withViteModules(async ({ giftMod, sdkMod, server }) => {
     const { paymentChain } = await server.ssrLoadModule('/src/live-wallet.js');
     const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
+    const retiredChain = Object.freeze({
+      ...paymentChain,
+      hash: Object.freeze({ kind: 'blake3-tagged', tagPrefix: 'Lotus/v2/' }),
+    });
 
     assert.equal(paymentChain.chainId, reset.chainId);
     assert.equal(giftMod.chainNetworkName(paymentChain), 'regtest');
-    assert.equal(giftMod.supportsGiftClaim(paymentChain), false);
+    assert.equal(giftMod.supportsGiftClaim(paymentChain), true);
     assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_REGTEST), true);
-    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), false);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), true);
     assert.equal(giftMod.supportsGiftClaim(sdkMod.lotusTestnetDescriptor(
       historicalId, historical.signing_chain_id_hex, historical.genesis_chronik_hex,
     )), true);
+    assert.equal(giftMod.supportsGiftClaim(retiredChain), false);
 
     const unused = new Proxy({}, {
       get: (_target, key) => assert.fail(`Payment link touched ${String(key)}`),
@@ -83,33 +88,37 @@ test('reset networks block payment links before wallet or indexer work', async (
       refundHeight: 850_000n,
     };
     await assert.rejects(() => giftMod.createAndFundGift({
-      chain: paymentChain, giftAtoms: 1_000_000n, wallet: unused,
+      chain: retiredChain, giftAtoms: 1_000_000n, wallet: unused,
       randomBytesFn: () => assert.fail('Payment link generated a secret'),
     }), expected);
     await assert.rejects(() => giftMod.claimGift({
-      chain: paymentChain, indexer: unused, parsedLink: parsedClaim,
+      chain: retiredChain, indexer: unused, parsedLink: parsedClaim,
     }), expected);
     await assert.rejects(() => giftMod.refundGift({
-      chain: paymentChain, indexer: unused, giftRecord: parsedClaim,
+      chain: retiredChain, indexer: unused, giftRecord: parsedClaim,
     }), expected);
 
     const render = (chain, props) => renderToString(createSSRApp(GiftClaimView, {
       chain, open: true, ...props,
     }));
     for (const claim of [parsedClaim, { isShortBlob: true }]) {
-      const html = await render(paymentChain, { mode: 'claim', parsedClaim: claim });
+      const html = await render(retiredChain, { mode: 'claim', parsedClaim: claim });
       assert.ok(html.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
       assert.doesNotMatch(html, /data-testid="gift-claim-btn"/);
     }
-    for (const chain of [paymentChain, sdkMod.LOTUS_TESTNET]) {
-      const createHtml = await render(chain, { mode: 'create' });
-      assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
-      assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    const createHtml = await render(retiredChain, { mode: 'create' });
+    assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+    assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    for (const chain of [paymentChain, sdkMod.LOTUS_REGTEST, sdkMod.LOTUS_TESTNET]) {
+      assert.match(
+        await render(chain, { mode: 'claim', parsedClaim }),
+        /data-testid="gift-claim-btn"/,
+      );
+      assert.match(
+        await render(chain, { mode: 'create' }),
+        /data-testid="gift-create-btn"/,
+      );
     }
-    assert.match(
-      await render(sdkMod.LOTUS_REGTEST, { mode: 'claim', parsedClaim }),
-      /data-testid="gift-claim-btn"/,
-    );
   }, {
     __VASE_REGTEST_CAPTURE__: JSON.stringify({
       profile: { signing_chain_id_hex: reset.chainId },

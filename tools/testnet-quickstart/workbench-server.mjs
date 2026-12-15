@@ -246,7 +246,7 @@ async function getLocalRegtest(node) {
       status.binding.genesis !== convertNodeHash(genesis)) {
     throw new Error('The demonstration needs a local regtest node and its matching index');
   }
-  const commitmentProfile = network.kind === 'lotus' ? 'reset' : 'commissioned';
+  const commitmentProfile = 'reset';
   return { sdk, chronik, status, network, commitmentProfile };
 }
 
@@ -265,9 +265,6 @@ async function getDemoTools(node) {
   const chain = {
     ...sdk.LOTUS_REGTEST,
     chainId: network.chainid,
-    hash: commitmentProfile === 'reset'
-      ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' }
-      : sdk.LOTUS_REGTEST.hash,
   };
   const probe = Uint8Array.of(0x51);
   const hash = compiler.commitmentHasher(commitmentProfile);

@@ -84,9 +84,7 @@ void main() {
         final ids = tx.identities(chainId);
         expect(_h(ids.txid), s['txid']);
         expect(_h(ids.txhash), s['txhash']);
-      },
-          skip:
-              'compiler fixture sdk/fixtures/vase-v2-regtest/v2_transactions.json uses retired tags; regenerate');
+      });
     }
   });
 

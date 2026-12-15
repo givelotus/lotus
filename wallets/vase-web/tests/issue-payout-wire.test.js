@@ -153,8 +153,8 @@ async function payoutOperator(t, { captured, order, finalized }) {
   }) : undefined
   identity.expectedCheckpoint = checkpoint
   identity.checkpoint.hash = checkpoint
-  identity.chronikCheckpoint = reverse(blockOne)
-  identity.chronikGenesis = reverse(genesis)
+  identity.chronikCheckpoint = blockOne
+  identity.chronikGenesis = genesis
   const serviceEpoch = Buffer.alloc(16, 1)
   const tokenBase = serviceEpoch.toString('hex') + '0000000000000001' + chain_id + genesis + profile_id
     + blockOne + '0000000000000001'

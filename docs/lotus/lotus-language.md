@@ -1021,14 +1021,14 @@ contract ArbiterEscrow<buyer: PublicKey, seller: PublicKey, arbiter: PublicKey, 
 Lotus separates a token's **mint contract** (`token ...`, whose MAST root *is* the 32-byte `TokenId`, executed on `flags = 0x03` mint inputs) from its **transfer-rules contract** (`contract ...`, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules `BranchRoot` (typically `StandardTransferRules`) and enforces that each newly minted output carries that branch alongside an owner/custody branch.
 
 #### 6. `StandardTransferRules`
-Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the **universal `BranchRoot`** `985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc` (pinned to optimizer `"v1"`), allowing wallets and DEXs to recognize standard fungible tokens in $O(1)$.
+Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the **universal `BranchRoot`** `97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32` (pinned to optimizer `"v1"`), allowing wallets and DEXs to recognize standard fungible tokens in $O(1)$.
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v1";
 
 // Lotus Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
-// Universal BranchRoot: 985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc
+// Universal BranchRoot: 97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32
 contract StandardTransferRules {
     function transfer() {
         for output in tx.outputs {

@@ -127,8 +127,8 @@ export function profileIdentityFailure(identity, profile, peerEnabled, { pinNati
       || !nativeCheckpoint
       || (!peerEnabled && (snapshot.version !== 2 || snapshot.snapshot.chain_id !== profile.signing_chain_id_hex
         || snapshot.snapshot.profile_id !== profile.chronik_index_profile_id
-        || identity.chronikGenesis !== coreHashHex(fromHex(nativeGenesis))
-        || identity.chronikCheckpoint !== coreHashHex(fromHex(nativeCheckpoint))))) {
+        || identity.chronikGenesis !== nativeGenesis
+        || identity.chronikCheckpoint !== nativeCheckpoint))) {
     return {
       ...mismatch,
       ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus testnet.' } : {}),
