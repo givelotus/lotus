@@ -16,13 +16,14 @@ LIMIT = 8192
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
 # By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
-# VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
-# no saving) and priced from that measurement (owner decision 2026-12-15).
-CHECKDATASIG_PRICES = (210, 620, 49_400, 210)
-CHECKDATASIGVERIFY_PRICES = (150, 620, 32_000, 210)
+# VERIFY forms are deferred (BIP340 and Ed25519 in a batch, ECDSA in
+# parallel) and priced for a batch of one, the costliest a charge can be
+# checked in (owner decision 2026-12-15; lotusd vm_cost.inc).
+CHECKDATASIG_PRICES = (210, 720, 49_400, 210)
+CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210)
 MERKLE_STEP_PRICES = (2, 2, 2, 4)
 SIGNATURE_PRICE = 210
-VERIFY_SIGNATURE_PRICE = 150
+VERIFY_SIGNATURE_PRICE = 210
 MAX_CHECKMULTISIG_KEYS = 64
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}

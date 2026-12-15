@@ -62,14 +62,14 @@ test('a compiled 2-of-3 and 3-of-5 are the scripts of the shared vectors, at the
     for (const pragma of ['', 'pragma optimizer "v1";']) {
       const frozen = compile(m, n, pragma);
       assert.equal(frozen.scriptHex, row.script.slice(0, 2 * at) + 'c465' + row.script.slice(2 * at + 2), `${name} ${pragma}`);
-      assert.equal(cost(frozen.scriptHex, m, n), BigInt(row.static_cost) + 1n + 2n + 60n * BigInt(m));
+      assert.equal(cost(frozen.scriptHex, m, n), BigInt(row.static_cost) + 1n + 2n);
       assert.equal(frozen.staticResources.dynamicSignatureChecks, m);
     }
   }
   // The compiled script holds the hand-built one, <keys> N(m) N(n), then
   // CHECKMULTISIGVERIFY: the result is only required.
   assert.ok(compile(2, 3, 'pragma optimizer "v2";').scriptHex.includes(vector('2-of-3 keys 1+2').script.slice(0, -2) + 'c5'));
-  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 442);
+  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 562);
   assert.equal(vector('2-of-3 keys 1+2').static_cost, 532);
 });
 
@@ -107,7 +107,7 @@ test('compiled contracts above 16 keys push the counts as 16-byte constants', ()
   // bytes + 17 keys, 18 argument copies (constant and PICK), two counts,
   // 18 DROPs and TRUE, each 2, + 17 signatures at the CHECKMULTISIGVERIFY
   // price.
-  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 18 + 1) + 150 * 17));
+  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 18 + 1) + 210 * 17));
 });
 
 test('checkmultisig is typed by its arguments', () => {

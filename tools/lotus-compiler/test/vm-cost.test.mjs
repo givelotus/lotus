@@ -10,8 +10,8 @@ function instructionCost(scriptHex, initialSizes = []) {
 test('CHECKDATASIG charges the immediately preceding literal selector', () => {
   const operands = [64, 32, 32];
   for (const [literal, price] of [
-    ['00', 210n], ['4e', 620n], ['4f', 49_400n], ['50', 210n],
-    ['51', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 620n],
+    ['00', 210n], ['4e', 720n], ['4f', 49_400n], ['50', 210n],
+    ['51', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 720n],
   ]) {
     assert.equal(instructionCost(literal + 'bd', operands), instructionCost(literal) + price, literal);
   }

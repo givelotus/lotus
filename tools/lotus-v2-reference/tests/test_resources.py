@@ -142,7 +142,7 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual(rows["CHECKDATASIG Ed25519 (approved)"], 49_328)
 
     def test_approved_weights(self):
-        self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (210, 210, 620))
+        self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (210, 210, 720))
         self.assertEqual(r.SIG_ED25519, 49_400)
         self.assertEqual(r.checkdatasig_charge(2, r.SIG_ED25519), 49_400)
         # The launch rule charges only bytes and scripts.
