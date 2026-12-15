@@ -3,10 +3,12 @@ use std::{
     time::Duration,
 };
 
-use eframe::egui::{self, Color32, RichText, ScrollArea, TextEdit};
+use eframe::egui::{
+    self, pos2, Color32, Pos2, Rect, RichText, ScrollArea, Shape, Stroke, TextEdit,
+};
 use lotus_miner_lib::{
     backend::{self, DevicePreference},
-    settings,
+    chrono, settings,
     v2_mine::{self, V2MinerConfig, V2RunControl, V2Stats},
     v2_rpc, ConfigSettings, Log, LogEntry, LogSeverity, Miner,
 };
@@ -124,12 +126,42 @@ impl GuiSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum HashrateZoom {
+    #[default]
+    T10m,
+    T1h,
+    T1d,
+    Max,
+}
+
+impl HashrateZoom {
+    fn label(self) -> &'static str {
+        match self {
+            Self::T10m => "10m",
+            Self::T1h => "1h",
+            Self::T1d => "1d",
+            Self::Max => "Max",
+        }
+    }
+
+    fn duration(self) -> Option<chrono::Duration> {
+        match self {
+            Self::T10m => Some(chrono::Duration::minutes(10)),
+            Self::T1h => Some(chrono::Duration::hours(1)),
+            Self::T1d => Some(chrono::Duration::days(1)),
+            Self::Max => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 enum WorkerState {
     #[default]
     Idle,
     Starting,
     Mining,
+    PoolUnreachable,
     Stopping,
     Benchmarking,
     Error(String),
@@ -139,7 +171,11 @@ impl WorkerState {
     fn is_busy(&self) -> bool {
         matches!(
             self,
-            Self::Starting | Self::Mining | Self::Stopping | Self::Benchmarking
+            Self::Starting
+                | Self::Mining
+                | Self::PoolUnreachable
+                | Self::Stopping
+                | Self::Benchmarking
         )
     }
 
@@ -148,6 +184,7 @@ impl WorkerState {
             Self::Idle => "Idle",
             Self::Starting => "Initializing backend...",
             Self::Mining => "Mining",
+            Self::PoolUnreachable => "Pool unreachable (reconnecting...)",
             Self::Stopping => "Stopping...",
             Self::Benchmarking => "Benchmarking (5s)...",
             Self::Error(_) => "Error",
@@ -157,7 +194,9 @@ impl WorkerState {
     fn color(&self) -> Color32 {
         match self {
             Self::Idle => Color32::GRAY,
-            Self::Starting | Self::Benchmarking => Color32::from_rgb(230, 175, 45),
+            Self::Starting | Self::Benchmarking | Self::PoolUnreachable => {
+                Color32::from_rgb(230, 175, 45)
+            }
             Self::Mining => Color32::from_rgb(70, 190, 110),
             Self::Stopping => Color32::from_rgb(215, 140, 60),
             Self::Error(_) => Color32::from_rgb(220, 75, 75),
@@ -182,6 +221,8 @@ pub struct MinerApp {
     logs: Vec<LogEntry>,
     status: Arc<Mutex<SharedStatus>>,
     active_control: Option<Arc<V2RunControl>>,
+    hashrate_zoom: HashrateZoom,
+    last_seen_jobs: u64,
 }
 
 impl MinerApp {
@@ -216,11 +257,18 @@ impl MinerApp {
             logs: Vec::new(),
             status: Arc::new(Mutex::new(SharedStatus::default())),
             active_control: None,
+            hashrate_zoom: HashrateZoom::default(),
+            last_seen_jobs: 0,
         }
     }
 
     fn drain_logs(&mut self) {
         let mut fresh = self.log.get_logs_and_clear();
+        let saw_pool_error = fresh.iter().any(|entry| {
+            let msg = entry.to_string();
+            (entry.severity == LogSeverity::Error && msg.contains("cannot get a mining job"))
+                || (entry.severity == LogSeverity::Warn && msg.contains("pool rate limited"))
+        });
         if !fresh.is_empty() {
             self.logs.append(&mut fresh);
             if self.logs.len() > MAX_LOG_ENTRIES {
@@ -228,10 +276,34 @@ impl MinerApp {
                 self.logs.drain(..overflow);
             }
         }
-        if let Some(latest) = self.log.hashrates().last() {
-            let mut status = self.status.lock().unwrap();
+        let current_jobs = self
+            .active_control
+            .as_ref()
+            .map(|c| c.snapshot().jobs)
+            .unwrap_or(0);
+        let got_new_job = current_jobs > self.last_seen_jobs;
+        if got_new_job {
+            self.last_seen_jobs = current_jobs;
+        }
+        let latest_hashrate = self
+            .log
+            .hashrates()
+            .last()
+            .map(|entry| entry.hashrate / 1e6);
+        let mut status = self.status.lock().unwrap();
+        if matches!(
+            status.state,
+            WorkerState::Mining | WorkerState::PoolUnreachable
+        ) {
+            if got_new_job {
+                status.state = WorkerState::Mining;
+            } else if saw_pool_error {
+                status.state = WorkerState::PoolUnreachable;
+            }
             if matches!(status.state, WorkerState::Mining) {
-                status.measured_mh_s = Some(latest.hashrate / 1e6);
+                if let Some(mh_s) = latest_hashrate {
+                    status.measured_mh_s = Some(mh_s);
+                }
             }
         }
     }
@@ -262,6 +334,7 @@ impl MinerApp {
 
         let control = Arc::new(V2RunControl::new());
         self.active_control = Some(Arc::clone(&control));
+        self.last_seen_jobs = 0;
 
         {
             let mut status = self.status.lock().unwrap();
@@ -371,7 +444,10 @@ impl MinerApp {
         if let Some(control) = &self.active_control {
             control.request_stop();
             let mut status = self.status.lock().unwrap();
-            if matches!(status.state, WorkerState::Starting | WorkerState::Mining) {
+            if matches!(
+                status.state,
+                WorkerState::Starting | WorkerState::Mining | WorkerState::PoolUnreachable
+            ) {
                 status.state = WorkerState::Stopping;
             }
             self.log.info("Stop requested...");
@@ -417,6 +493,7 @@ impl MinerApp {
             match result {
                 Ok(Ok((kind, device, bench))) => {
                     let mh_s = bench.rate() / 1e6;
+                    log.report_hashrate(bench.rate());
                     log.info(format!(
                         "Benchmark complete on {kind} ({device}): {} nonces in {:.2}s ({} batches) = {:.2} MH/s",
                         bench.hashes, bench.seconds, bench.batches, mh_s
@@ -442,12 +519,149 @@ impl MinerApp {
     }
 
     fn current_stats(&self, last_stats: &V2Stats, state: &WorkerState) -> V2Stats {
-        if matches!(state, WorkerState::Mining | WorkerState::Stopping) {
+        if matches!(
+            state,
+            WorkerState::Mining | WorkerState::PoolUnreachable | WorkerState::Stopping
+        ) {
             if let Some(control) = &self.active_control {
                 return control.snapshot();
             }
         }
         last_stats.clone()
+    }
+
+    fn render_hashrate_graph(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Hashrate History").strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for zoom in [
+                        HashrateZoom::Max,
+                        HashrateZoom::T1d,
+                        HashrateZoom::T1h,
+                        HashrateZoom::T10m,
+                    ] {
+                        ui.selectable_value(&mut self.hashrate_zoom, zoom, zoom.label());
+                    }
+                });
+            });
+
+            ui.add_space(4.0);
+
+            let graph_height = 120.0;
+            let desired_size = egui::vec2(ui.available_width(), graph_height);
+            let (_id, outer_rect) = ui.allocate_space(desired_size);
+            let painter = ui.painter_at(outer_rect);
+
+            let bg_color = ui.visuals().extreme_bg_color;
+            let border_color = ui.visuals().widgets.noninteractive.bg_stroke.color;
+            painter.rect(
+                outer_rect,
+                4.0,
+                bg_color,
+                Stroke::new(1.0_f32, border_color),
+                egui::StrokeKind::Inside,
+            );
+
+            let plot_rect = outer_rect.shrink2(egui::vec2(8.0, 12.0));
+            let now = chrono::Local::now();
+            let window = self.hashrate_zoom.duration();
+            let hashrates = self.log.hashrates();
+
+            let mut points: Vec<(f64, f64)> = Vec::new();
+            let mut max_age_ms = 0.0_f64;
+            let mut max_mh_s = 0.0_f64;
+            for entry in hashrates.iter() {
+                let age = now.signed_duration_since(entry.timestamp);
+                if age < chrono::Duration::zero() {
+                    continue;
+                }
+                if let Some(limit) = window {
+                    if age > limit {
+                        continue;
+                    }
+                }
+                let age_ms = age.num_milliseconds().max(0) as f64;
+                let mh_s = (entry.hashrate / 1e6).max(0.0);
+                points.push((age_ms, mh_s));
+                if age_ms > max_age_ms {
+                    max_age_ms = age_ms;
+                }
+                if mh_s > max_mh_s {
+                    max_mh_s = mh_s;
+                }
+            }
+
+            if points.is_empty() {
+                painter.text(
+                    outer_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Waiting for hashrate samples...",
+                    egui::FontId::proportional(12.0),
+                    ui.visuals().weak_text_color(),
+                );
+                return;
+            }
+
+            let y_max = (max_mh_s * 1.15).max(1.0);
+            let grid_color = border_color.gamma_multiply(0.5);
+            for frac in [0.0_f32, 0.5, 1.0] {
+                let y = plot_rect.bottom() - frac * plot_rect.height();
+                painter.line_segment(
+                    [pos2(plot_rect.left(), y), pos2(plot_rect.right(), y)],
+                    Stroke::new(1.0_f32, grid_color),
+                );
+            }
+
+            let x_span_ms = match window {
+                Some(limit) => (limit.num_milliseconds().max(1) as f64).max(max_age_ms),
+                None => max_age_ms.max(1.0),
+            };
+
+            let map_point = |age_ms: f64, mh_s: f64| -> Pos2 {
+                let x_norm = if points.len() == 1 {
+                    1.0
+                } else {
+                    (1.0 - (age_ms / x_span_ms)).clamp(0.0, 1.0)
+                };
+                let y_norm = (mh_s / y_max).clamp(0.0, 1.0);
+                pos2(
+                    plot_rect.left() + (x_norm as f32) * plot_rect.width(),
+                    plot_rect.bottom() - (y_norm as f32) * plot_rect.height(),
+                )
+            };
+
+            let screen_points: Vec<Pos2> = points
+                .iter()
+                .map(|&(age_ms, mh_s)| map_point(age_ms, mh_s))
+                .collect();
+
+            let line_color = Color32::from_rgb(235, 64, 150);
+            if screen_points.len() == 1 {
+                painter.circle_filled(screen_points[0], 3.5, line_color);
+            } else {
+                painter.add(Shape::line(screen_points, Stroke::new(2.0_f32, line_color)));
+            }
+
+            let label_font = egui::FontId::monospace(10.0);
+            let label_color = ui.visuals().weak_text_color();
+            painter.text(
+                pos2(plot_rect.left() + 2.0, plot_rect.top() - 2.0),
+                egui::Align2::LEFT_TOP,
+                format!("{y_max:.0} MH/s"),
+                label_font.clone(),
+                label_color,
+            );
+            painter.text(
+                pos2(plot_rect.left() + 2.0, plot_rect.bottom() + 2.0),
+                egui::Align2::LEFT_BOTTOM,
+                "0 MH/s",
+                label_font,
+                label_color,
+            );
+            let _ = Rect::NOTHING;
+        });
     }
 }
 
@@ -482,7 +696,10 @@ impl eframe::App for MinerApp {
 
         let live_stats = self.current_stats(&last_stats, &state);
         let is_busy = state.is_busy();
-        let can_stop = matches!(state, WorkerState::Starting | WorkerState::Mining);
+        let can_stop = matches!(
+            state,
+            WorkerState::Starting | WorkerState::Mining | WorkerState::PoolUnreachable
+        );
 
         egui::SidePanel::left("settings_panel")
             .resizable(true)
@@ -604,10 +821,6 @@ impl eframe::App for MinerApp {
                                 });
                             });
                             ui.end_row();
-
-                            ui.label("Poll Interval (s):");
-                            ui.add(egui::Slider::new(&mut self.settings.poll_interval, 1..=30));
-                            ui.end_row();
                         });
                 });
 
@@ -680,9 +893,13 @@ impl eframe::App for MinerApp {
                         ui.end_row();
 
                         ui.label(RichText::new("Hashrate:").strong());
-                        let rate_text = match measured_mh_s {
-                            Some(rate) => format!("{rate:.2} MH/s"),
-                            None => "—".to_string(),
+                        let rate_text = if matches!(state, WorkerState::PoolUnreachable) {
+                            "— (waiting for pool)".to_string()
+                        } else {
+                            match measured_mh_s {
+                                Some(rate) => format!("{rate:.2} MH/s"),
+                                None => "—".to_string(),
+                            }
                         };
                         ui.label(RichText::new(rate_text).heading());
                         ui.end_row();
@@ -698,6 +915,8 @@ impl eframe::App for MinerApp {
                     });
             });
 
+            ui.add_space(8.0);
+            self.render_hashrate_graph(ui);
             ui.add_space(8.0);
 
             ui.horizontal(|ui| {

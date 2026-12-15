@@ -13,6 +13,7 @@ pub mod v2_rpc;
 pub mod v2_search;
 pub mod wgpu_search;
 
+pub use chrono;
 use eyre::Result;
 pub use miner::Miner;
 pub use settings::ConfigSettings;
