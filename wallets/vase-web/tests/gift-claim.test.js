@@ -1085,7 +1085,7 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
     assert.match(source, /navigator\.share\(\{[\s\S]*title:\s*'Lotus \(XPI\) Payment Link'[\s\S]*text:\s*shareText[\s\S]*url:\s*createdShareUrl\.value/);
     assert.match(source, /if \(err\?\.name === 'AbortError'\) return;/);
 
-    // Pending mode renders dedicated Pending Payment Links sheet
+    // Pending mode renders dedicated Pending Payment Links sheet with compact icon-only copy button
     const pendingHtml = await renderToString(createSSRApp(GiftClaimView, {
       chain: sdkMod.LOTUS_TESTNET,
       open: true,
@@ -1094,6 +1094,13 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
     assert.match(pendingHtml, /data-testid="gift-pending-sheet"/);
     assert.match(pendingHtml, /Pending Payment Links/);
     assert.match(pendingHtml, /data-testid="gift-new-link-btn"/);
+    assert.match(source, /data-testid="gift-pending-copy-btn"/);
+    assert.match(source, /:aria-label="pendingCopiedId === item\.id \? 'Copied link' : 'Copy link'"/);
+    assert.match(source, /:title="pendingCopiedId === item\.id \? 'Copied' : 'Copy link'"/);
+    assert.doesNotMatch(source, /pendingCopiedId === item\.id \? 'Copied' : 'Copy Link'/);
+    assert.match(source, /data-testid="gift-copy-link-btn"[\s\S]*?<span>\{\{\s*linkCopied \? 'Copied' : 'Copy Link'\s*\}\}<\/span>/);
+    assert.match(source, /\.gift-pending-meta\s*\{[\s\S]*?min-width:\s*0;[\s\S]*?flex:\s*1;/);
+    assert.match(source, /\.gift-pending-copy-btn\s*\{[\s\S]*?width:\s*34px;[\s\S]*?height:\s*34px;[\s\S]*?padding:\s*0;[\s\S]*?flex-shrink:\s*0;/);
 
     // LiveWallet header has Gift icon button + Done returns to Home + non-gift Pay again guard
     const liveWalletSource = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
