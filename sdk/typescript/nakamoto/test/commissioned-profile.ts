@@ -25,4 +25,5 @@ export const commissionedRegtest = {
   ...LOTUS_REGTEST,
   chainId: profile.signing_chain_id_hex,
   genesisHash: profile.genesis_chronik_hex,
+  hash: { kind: 'blake3-tagged' as const, tagPrefix: 'Lotus/v2/' },
 }

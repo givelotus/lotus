@@ -162,7 +162,14 @@ test('wallet signing domains match the network names and mainnet fails without g
   assert.throws(() => lotusRecipientRoot(LOTUS_MAINNET, RECIPIENT_ROOT), /mainnet.*genesis/);
 });
 
-test('a caller-qualified descriptor keeps its commitment domain for recovery and payments', async () => {
+// lotusd cda82be7e1 src/test/data/fee_vectors.json "keyhash-payment-1in-2out": the coin of the
+// x-only generator key is locked to this keyhash branch leaf under the node's "Lotus/" tags.
+const NODE_GENERATOR_KEYHASH_LEAF = 'ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48';
+const GENERATOR_KEYHASH = 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
+
+test('every descriptor commits under the node domain and refuses the retired one', async () => {
+  const generator = encodeLotusAddress(NAKAMOTO_REGTEST, 1, Buffer.from(GENERATOR_KEYHASH, 'hex'));
+  assert.equal(lotusRecipientRoot(LOTUS_REGTEST, generator), NODE_GENERATOR_KEYHASH_LEAF);
   const hash = { kind: 'blake3-tagged', tagPrefix: 'Lotus/' };
   const descriptor = {
     ...LOTUS_REGTEST,
@@ -171,19 +178,19 @@ test('a caller-qualified descriptor keeps its commitment domain for recovery and
     hash,
   };
   const chain = { ...NAKAMOTO_REGTEST, chainId: descriptor.chainId, hash: { ...hash } };
-  const commissioned = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const implicit = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const recovered = deriveLotusLeadReceiveAddress(descriptor, SEED);
   const branch = lotusBranchLeaf(chain, lotusKeyhashTemplate(recovered.xOnlyPubkey).script);
-  assert.deepEqual(recovered.xOnlyPubkey, commissioned.xOnlyPubkey);
-  assert.equal(recovered.address, commissioned.address);
-  assert.notEqual(recovered.root, commissioned.root);
+  assert.equal(recovered.address, implicit.address);
+  assert.equal(recovered.root, implicit.root);
   assert.equal(recovered.root, Buffer.from(branch).toString('hex'));
   assert.equal(lotusRecipientRoot(descriptor, recovered.address), recovered.root);
-  assert.equal(lotusRecipientRoot(LOTUS_REGTEST, recovered.address), commissioned.root);
-  assert.throws(
-    () => deriveLotusLeadReceiveAddress({ ...descriptor, hash: { ...hash, tagPrefix: 'Other/' } }, SEED),
-    /Unsupported Lotus commitment domain/,
-  );
+  for (const tagPrefix of ['Lotus/v2/', 'Other/']) {
+    assert.throws(
+      () => deriveLotusLeadReceiveAddress({ ...descriptor, hash: { ...hash, tagPrefix } }, SEED),
+      /Unsupported Lotus commitment domain/,
+    );
+  }
 
   const value = 100_000n;
   const chronik = makeMockChronik({
@@ -194,7 +201,7 @@ test('a caller-qualified descriptor keeps its commitment domain for recovery and
   const wallet = new LotusWallet({ descriptor, masterSeed: SEED, chronik });
   try {
     // The wallet has captured its commitment capability, which the caller cannot change in place.
-    hash.tagPrefix = NAKAMOTO_REGTEST.hash.tagPrefix;
+    hash.tagPrefix = 'Lotus/v2/';
     const result = await wallet.send({ to: RECIPIENT_ADDR, amount: 30_000n });
     assert.equal(result.broadcast, true);
     assert.equal(chronik.broadcasts.length, 1);
@@ -206,8 +213,8 @@ test('a caller-qualified descriptor keeps its commitment domain for recovery and
     const coins = [{ value, branches: [branch], paths: [[0]] }];
     const target = { inputIndex: 0, witnessIndex: 0 };
     assert.equal(verifyLotusSignature(chain, tx, coins, target, signature, recovered.xOnlyPubkey), true);
-    const commissionedChain = { ...chain, hash: NAKAMOTO_REGTEST.hash };
-    assert.equal(verifyLotusSignature(commissionedChain, tx, coins, target, signature, recovered.xOnlyPubkey), false);
+    const retiredChain = { ...chain, hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/v2/' } };
+    assert.equal(verifyLotusSignature(retiredChain, tx, coins, target, signature, recovered.xOnlyPubkey), false);
   } finally {
     wallet.dispose();
   }

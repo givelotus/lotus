@@ -2,10 +2,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 import { reverseBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from './types.js'
-import {
-  LOTUS_SIGNING_PROFILES,
-  LOTUS_TESTNET_COMMITMENT_PROFILES,
-} from './lotus-signing.generated.js'
+import { LOTUS_SIGNING_PROFILES } from './lotus-signing.generated.js'
 
 // Mainnet signing metadata is known before a genesis admits transactions.
 
@@ -17,14 +14,6 @@ export const LOTUS_RESET_COMMITMENTS: LotusChainDescriptor['hash'] =
     kind: 'blake3-tagged',
     tagPrefix: 'Lotus/',
   })
-
-function testnetCommitments(profileId: string): LotusChainDescriptor['hash'] {
-  const profile =
-    LOTUS_TESTNET_COMMITMENT_PROFILES[
-      profileId as keyof typeof LOTUS_TESTNET_COMMITMENT_PROFILES
-    ]
-  return profile === 'reset' ? LOTUS_RESET_COMMITMENTS : LOTUS_REGTEST.hash
-}
 
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   format: 'lotus' as const,
@@ -48,10 +37,7 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   chainId: LOTUS_SIGNING_PROFILES.regtest.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.regtest.genesisHash,
   transactionVersion: 7 as const,
-  hash: Object.freeze({
-    kind: 'blake3-tagged' as const,
-    tagPrefix: 'Lotus/v2/' as const,
-  }),
+  hash: LOTUS_RESET_COMMITMENTS,
   merkle: Object.freeze({
     kind: 'indexed-tagged' as const,
     oddRule: 'pad-zero' as const,
@@ -81,7 +67,6 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
   chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
-  hash: testnetCommitments(LOTUS_SIGNING_PROFILES.testnet.profileId),
   identityProbes: Object.freeze([]),
   allowedProxyCapabilities: Object.freeze([]),
   address: Object.freeze({
@@ -166,7 +151,6 @@ export function lotusTestnetDescriptor(
     network: 'testnet' as const,
     chainId,
     genesisHash,
-    hash: testnetCommitments(id),
     address: Object.freeze({
       ...LOTUS_REGTEST.address,
       hrp: 'txpi',
