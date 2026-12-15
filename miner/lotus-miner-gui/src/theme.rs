@@ -363,10 +363,7 @@ fn segmented_control_inner<T: Copy + PartialEq>(
         ((w - inner_pad * 2.0 - gap * (count - 1.0)) / count).max(40.0)
     });
 
-    let desired_inner = match total_width {
-        Some(w) => vec2((w - inner_pad * 2.0).max(40.0), 24.0),
-        None => vec2(0.0, 22.0),
-    };
+    let reverse = ui.layout().main_dir() == egui::Direction::RightToLeft;
 
     Frame::new()
         .fill(p.input_bg)
@@ -375,40 +372,45 @@ fn segmented_control_inner<T: Copy + PartialEq>(
         .inner_margin(Margin::same(inner_pad as i8))
         .show(ui, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                ui.allocate_ui_with_layout(
-                    desired_inner,
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        for &(value, label) in options {
-                            let is_selected = *current == value;
-                            let fill = if is_selected {
-                                p.accent
-                            } else {
-                                Color32::TRANSPARENT
-                            };
-                            let text_color = if is_selected {
-                                p.ink_on_accent
-                            } else {
-                                p.ink_secondary
-                            };
-                            let btn = egui::Button::new(
-                                RichText::new(label).size(12.0).color(text_color).strong(),
-                            )
-                            .fill(fill)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(6));
-                            let resp = match segment_width {
-                                Some(w) => ui.add_sized(vec2(w, 24.0), btn),
-                                None => ui.add(btn.min_size(vec2(0.0, 22.0))),
-                            };
-                            if resp.clicked() && !is_selected {
-                                *current = value;
-                                changed = true;
-                            }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let mut draw_option = |value: T, label: &str| {
+                        let is_selected = *current == value;
+                        let fill = if is_selected {
+                            p.accent
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        let text_color = if is_selected {
+                            p.ink_on_accent
+                        } else {
+                            p.ink_secondary
+                        };
+                        let btn = egui::Button::new(
+                            RichText::new(label).size(12.0).color(text_color).strong(),
+                        )
+                        .fill(fill)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(6));
+                        let resp = match segment_width {
+                            Some(w) => ui.add_sized(vec2(w, 24.0), btn),
+                            None => ui.add(btn.min_size(vec2(0.0, 22.0))),
+                        };
+                        if resp.clicked() && !is_selected {
+                            *current = value;
+                            changed = true;
                         }
-                    },
-                );
+                    };
+                    if reverse {
+                        for &(value, label) in options.iter().rev() {
+                            draw_option(value, label);
+                        }
+                    } else {
+                        for &(value, label) in options {
+                            draw_option(value, label);
+                        }
+                    }
+                });
             });
         });
     changed
