@@ -22,14 +22,15 @@
       "status": "implemented-regtest",
       "source_commit": null,
       "rpc_network": "regtest",
-      "genesis_rpc_hex": "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5",
+      "genesis_rpc_hex": "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
       "genesis_chronik_hex": "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
       "signing_chain_id_hex": "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
-      "caip2": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
-      "rpc_genesis_byte_order": "reverse-native",
+      "caip2": "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
+      "rpc_genesis_byte_order": "native",
       "extension_signing_enabled": false,
       "native_address_hrp": "rxpi",
       "native_transaction_version": 7,
+      "chronik_index_profile_id": "68b338066ff9f3937f02eda0c89b6e45635898d8a3a06c56dc7e7ba8ab834e74",
       "rules": "the launch rules of mainnet and testnet",
       "genesis": {
         "bits_hex": "207fffff",
@@ -37,8 +38,8 @@
         "unix_time": 1296688602,
         "block_work": 2,
         "retargeting": false,
-        "state_root_rpc_hex": "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4",
-        "merkle_root_rpc_hex": "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4"
+        "state_root_rpc_hex": "e4296fc83db7d7299f9a7a0f0c1b3db04b2932b6af2e818f321da0c0907ef638",
+        "merkle_root_rpc_hex": "c4d11d3dea01f1f8504bd7eda30ef112c3c4ad928cc1fb0d908f559a33bc48b4"
       }
     },
     "lotus-v2-regtest-4d310308": {
