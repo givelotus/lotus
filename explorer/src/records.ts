@@ -522,8 +522,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
     outpointLink.className = 'id-pill';
     headerAmount = amount(coin);
     if (coin.has_token) badges.push(txBadge('Token', 'token'));
-    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')],
-      ['Value carried in', headerAmount]);
+    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')]);
     if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
@@ -573,15 +572,17 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   const paths = record.paths as Json[][];
   const branches = record.branches as string[];
   const formattedValue = amount(record);
-  const rows: [string, string | HTMLElement][] = [
-    ['Value', formattedValue],
-    ['Transaction status', transactionStatusLabel(record.tx_status)],
+  const rows: [string, string | HTMLElement][] = [];
+  if (record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
+    rows.push(['Transaction status', transactionStatusLabel(record.tx_status)]);
+  }
+  rows.push(
     ['Spend status', record.is_burn ? 'Burned' : spend
       ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')
       : pendingSpend ? 'A pending transaction spends this output'
       : record.creation === null ? 'No spend observed' : 'Unspent in this snapshot'],
     ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
-  ];
+  );
   if (pendingSpend) {
     rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
       ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);

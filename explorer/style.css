@@ -33,7 +33,7 @@ a:hover { color: #f9a8d4; }
 
 .app-rail {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
   gap: .9rem;
   padding: .9rem .7rem;
   min-block-size: 0;
@@ -477,7 +477,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monos
 .tx-flow-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-block: .65rem .9rem; }
 .tx-flow-grid > section { margin: 0; }
 .tx-flow-arrow { display: none; }
-@media (min-width: 58rem) {
+@media (min-width: 74rem) {
   .tx-flow-grid {
     grid-template-columns: minmax(0, 1fr) 2.2rem minmax(0, 1fr);
     align-items: start;
@@ -502,7 +502,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monos
   .tx-flow-col-outputs { order: 3; }
 }
 
-.flow-card { padding: .75rem .85rem; border: 1px solid var(--line); border-radius: .6rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); }
+.flow-card { padding: .8rem .95rem; border: 1px solid var(--line); border-radius: .65rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); }
+.flow-card dl { grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr); gap: .3rem .75rem; font-size: .87rem; }
+.flow-card dd { font-variant-numeric: tabular-nums; }
+.flow-card .copyable-id { display: flex; max-inline-size: 100%; }
+.flow-card .id-pill {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .flow-card-head {
   display: flex;
   flex-wrap: wrap;
@@ -548,7 +558,9 @@ a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: r
 .tx-badge-frozen { background: rgba(56, 189, 248, 0.16); border-color: rgba(125, 211, 252, 0.45); color: #7dd3fc; }
 .tx-badge-unconfirmed { background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.38); color: #fbbf24; }
 .tx-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .4rem .6rem; }
-.flow-card details, section > details { margin-block: .55rem 0; padding: .55rem .65rem; background: rgba(255, 255, 255, 0.03); }
+.flow-card details, section > details { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; }
+.flow-card details summary { color: var(--muted); font-weight: 600; }
+.flow-card details summary:hover { color: var(--ink); }
 .flow-card > button, section > button { margin-block-start: .55rem; }
 .block-transactions, .asset-list { padding: 0; margin: 0; list-style: none; }
 .block-list { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
