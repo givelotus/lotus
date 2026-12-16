@@ -386,6 +386,9 @@ pub struct Submission {
     pub accepted: bool,
     pub block_found: bool,
     pub reason: String,
+    /// Updated worker share target returned by the pool (little-endian raw bytes).
+    /// When present, the miner applies it in-place without an extra `GET /pool/jobs`.
+    pub share_target: Option<[u8; 32]>,
 }
 
 /// HTTP client for a Lotus node's built-in mining pool (or public relay such
@@ -550,10 +553,15 @@ impl PoolClient {
         let text = response.text().await?;
         if let Ok(reply) = serde_json::from_str::<Value>(&text) {
             if let Some(accepted) = reply.get("accepted").and_then(Value::as_bool) {
+                let share_target = reply
+                    .get("share_target")
+                    .and_then(Value::as_str)
+                    .and_then(|hex| target_from_rpc_hex(hex).ok());
                 return Ok(Submission {
                     accepted,
                     block_found: reply["block_found"] == true,
                     reason: reply["reason"].as_str().unwrap_or_default().to_string(),
+                    share_target,
                 });
             }
         }

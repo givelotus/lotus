@@ -204,11 +204,20 @@ pub struct AfterSubmit {
 }
 
 pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
-    if result.accepted && (result.block_found || is_block) {
-        // This job's block is taken (or held by the pool); any other block
-        // in the batch is for the same height.
+    if result.accepted && result.block_found {
+        // The block joined the chain; refetch immediately for the new height.
         return AfterSubmit {
             refetch: true,
+            stop: true,
+        };
+    }
+    if result.accepted && is_block {
+        // This share met the network target and the pool is holding the block
+        // (waiting for the real-time target) or the chain already moved.
+        // Stop sending remaining hits from this batch, but let the long-poll
+        // watcher push the next height instead of hammering GET /pool/jobs.
+        return AfterSubmit {
+            refetch: false,
             stop: true,
         };
     }
@@ -218,10 +227,17 @@ pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
             stop: false,
         };
     }
-    // A rejected block, a stale job, or a share above the worker's current
-    // share target (the pool tightened it since the job): the job in hand
-    // is stale, so fetch a fresh one at once rather than keep hashing at
-    // the old target until the poll interval.
+    if result.reason == "high-hash" && result.share_target.is_some() {
+        // The pool included the tightened share_target in the reply; the caller
+        // applies it in-place without an extra GET /pool/jobs round-trip.
+        return AfterSubmit {
+            refetch: false,
+            stop: true,
+        };
+    }
+    // A rejected block, a stale job, or a high-hash without an inline
+    // share_target: the job in hand is stale, so fetch a fresh one at once
+    // rather than keep hashing at the old target until the poll interval.
     AfterSubmit {
         refetch: is_block || result.reason == "job-not-found" || result.reason == "high-hash",
         stop: false,
@@ -527,7 +543,7 @@ pub async fn run_cancellable(
             break 'jobs;
         }
         drain_logs(&mut log_rx, log);
-        let job = loop {
+        let mut job = loop {
             if let Some(job) = job_rx.borrow_and_update().clone() {
                 break job;
             }
@@ -585,6 +601,9 @@ pub async fn run_cancellable(
                     refetch = true;
                     break;
                 };
+                if let Some(updated_target) = result.share_target {
+                    job.search.target = updated_target;
+                }
                 if result.accepted {
                     stats.shares_accepted += 1;
                 } else {
@@ -974,9 +993,21 @@ mod tests {
             accepted: false,
             block_found: false,
             reason: reason.to_string(),
+            share_target: None,
         };
         let next = after_submit(false, &rejected("high-hash"));
         assert!(next.refetch && !next.stop);
+        let inline_high_hash = Submission {
+            share_target: Some(target(8)),
+            ..rejected("high-hash")
+        };
+        assert_eq!(
+            after_submit(false, &inline_high_hash),
+            AfterSubmit {
+                refetch: false,
+                stop: true
+            }
+        );
         assert!(after_submit(false, &rejected("job-not-found")).refetch);
         assert!(after_submit(true, &rejected("duplicate")).refetch);
         assert!(!after_submit(false, &rejected("duplicate")).refetch);
@@ -984,6 +1015,7 @@ mod tests {
             accepted: true,
             block_found: false,
             reason: String::new(),
+            share_target: None,
         };
         assert_eq!(
             after_submit(false, &accepted),
@@ -992,11 +1024,26 @@ mod tests {
                 stop: false
             }
         );
-        assert!(after_submit(true, &accepted).stop);
+        // Held block (accepted, meets network target, not yet on chain):
+        // stop this batch but let long-poll deliver the next height.
+        assert_eq!(
+            after_submit(true, &accepted),
+            AfterSubmit {
+                refetch: false,
+                stop: true
+            }
+        );
         let found = Submission {
             block_found: true,
             ..accepted
         };
+        assert_eq!(
+            after_submit(true, &found),
+            AfterSubmit {
+                refetch: true,
+                stop: true
+            }
+        );
         assert!(after_submit(false, &found).stop);
     }
 
