@@ -5156,8 +5156,10 @@ onBeforeUnmount(() => {
 }
 .send-composer-amount-stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: .25rem;
+  min-width: 0;
   padding: .15rem 0 0;
 }
 .send-composer-amount-row {

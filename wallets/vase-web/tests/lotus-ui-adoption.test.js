@@ -429,3 +429,15 @@ test('cross-network vault supports locked backup() and archiveVault() reset back
     }
   });
 });
+
+test('layout guards: sr-only inputs, long errors and the amount stage cannot widen the document', () => {
+  const css = read('../src/style.css');
+  // The global 100%-wide input rule would otherwise beat `.sr-only` and add a
+  // viewport-wide absolutely positioned input (horizontal scroll on phones).
+  assert.match(css, /input\.sr-only:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)\s*\{[^}]*width:\s*1px/);
+  assert.match(css, /\.error\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  const wallet = read('../src/LiveWallet.vue');
+  assert.match(wallet, /\.send-composer-amount-stage\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  const gift = read('../src/GiftClaimView.vue');
+  assert.match(gift, /\.gift-share-box\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});

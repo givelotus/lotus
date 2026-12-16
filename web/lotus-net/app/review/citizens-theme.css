@@ -67,3 +67,12 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .recover
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .pw-match-badge.is-match { color: var(--ui-success-text); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .pw-match-badge.is-mismatch { color: var(--ui-danger-text); }
+/* The reset "Go to sign in" action is a link-styled button: keep the accent fill and on-accent label. */
+main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn {
+  background: var(--ui-accent-primary);
+  border-color: var(--ui-accent-primary);
+  color: var(--ui-ink-on-accent);
+}
+main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn:hover {
+  background: var(--ui-accent-hover);
+}

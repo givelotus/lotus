@@ -424,6 +424,10 @@ type explorerServer struct {
 	csp       string
 }
 
+// rekaSelectViewportStyleHash allows the single fixed inline <style> that Reka UI's
+// SelectViewport renders (explorer/tests/csp-reka-select.test.mjs keeps it in sync).
+const rekaSelectViewportStyleHash = "'sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='"
+
 func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handler) http.Handler {
 	if staticFS == nil {
 		if cfg.staticDir != "" {
@@ -453,7 +457,7 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 		connectPolicy = "'self'"
 	}
 	csp := "default-src 'self'; connect-src " + connectPolicy +
-		"; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		"; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 	srv := &explorerServer{
 		cfg:       cfg,

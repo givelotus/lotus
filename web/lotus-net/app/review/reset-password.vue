@@ -142,17 +142,29 @@ async function resetPassword() {
 
 <style scoped>
 .reset-page {
+  padding-block-start: 1.25rem;
+  padding-inline: 0.75rem;
   padding-block-end: max(4rem, calc(env(safe-area-inset-bottom) + 2.5rem));
 }
 .reset-card {
-  max-inline-size: 28rem;
-  margin-inline: auto;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 29.5rem;
+  margin: 0.5rem auto 1rem;
+  padding: clamp(1.4rem, 4vw, 2.15rem);
+  border: 1px solid var(--ui-border, #e4dbe8);
+  border-radius: 14px;
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05rem;
 }
 .reset-card h1 {
   margin: 0;
-  line-height: 1.1;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.45rem, 3vw, 1.78rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 .reset-lead {
   margin: 0;
@@ -189,6 +201,7 @@ label {
   min-block-size: 1.15rem;
   margin-top: 0.15rem;
   flex-shrink: 0;
+  accent-color: var(--ui-accent-primary, #e85d99);
 }
 input:not([type="checkbox"]) {
   inline-size: 100%;

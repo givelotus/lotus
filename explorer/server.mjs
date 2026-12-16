@@ -310,12 +310,16 @@ const oracleSource = pinned ? createOracleSource({
   },
 }) : null;
 
+// Reka UI's SelectViewport renders one fixed inline <style>; allow exactly that text.
+// tests/csp-reka-select.test.mjs keeps this hash in sync with the installed reka-ui.
+const rekaSelectViewportStyleHash = "'sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='";
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; connect-src " + connectPolicy +
-    "; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    "; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
 
   try {
     if (req.url.length > 32768) {
