@@ -49,32 +49,63 @@ test('block totals retain amounts above 64 bits and require canonical decimal st
   }
 })
 
-// The node writes and reads every Chronik hash in digest order (lotusd cda82be7e1
-// chronik/native/core/query/util.cpp ParseHashHex, src/uint256.cpp GetHex).
-test('a default client reads the testnet block-one checkpoint the node serves', async () => {
+// Standalone hash text follows rpc_genesis_byte_order: byte-reversed by default
+// (d77e93ddce+, regtest, mainnet) and digest order when coreHashOrder is 'native' (preview.7).
+test('default and profile-configured clients read regtest and testnet checkpoints in their profile hash order', async () => {
   const registry = JSON.parse(readFileSync(new URL('../../../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'))
-  const blockOne: string = registry.profiles['lotus-testnet'].block_1_rpc_hex
-  const blockInfo = {
+  const regtest = registry.profiles[registry.signing_profiles.regtest]
+  const testnet = registry.profiles[registry.signing_profiles.testnet]
+
+  // Default client uses reverse-native (matching regtest & d77e93ddce+).
+  const regtestBlockInfo = {
     ...CoreProto.BlockInfo.decode(new Uint8Array()),
-    height: 1,
-    hash: fromHex(blockOne),
+    height: 0,
+    hash: fromHex(regtest.genesis_chronik_hex),
     sumInputSats: '0',
     sumCoinbaseOutputSats: '0',
     sumNormalOutputSats: '0',
     sumBurnedSats: '0',
   }
-  const paths: string[] = []
-  const client = new ChronikClient({
+  const defaultPaths: string[] = []
+  const defaultClient = new ChronikClient({
     baseUrl: 'https://n1.example',
     fetch: async input => {
-      paths.push(new URL(String(input)).pathname)
-      return pbResponse(CoreProto.Block.encode({ blockInfo }).finish())
+      defaultPaths.push(new URL(String(input)).pathname)
+      return pbResponse(CoreProto.Block.encode({ blockInfo: regtestBlockInfo }).finish())
     },
   })
-  assert.equal(client.coreHashFromDigest(blockOne), blockOne)
-  assert.equal((await client.block(blockOne)).blockInfo.hash, blockOne)
-  assert.equal((await client.block(1)).blockInfo.hash, blockOne)
-  assert.deepEqual(paths, [`/block/${blockOne}`, '/block/1'])
+  assert.equal(defaultClient.coreHashFromDigest(regtest.genesis_chronik_hex), regtest.genesis_rpc_hex)
+  assert.equal((await defaultClient.block(regtest.genesis_rpc_hex)).blockInfo.hash, regtest.genesis_rpc_hex)
+  assert.equal((await defaultClient.block(0)).blockInfo.hash, regtest.genesis_rpc_hex)
+  assert.deepEqual(defaultPaths, [`/block/${regtest.genesis_rpc_hex}`, '/block/0'])
+
+  // Profile-configured client follows lotus-testnet's rpc_genesis_byte_order (native on preview.7).
+  const blockOneRpc: string = testnet.block_1_rpc_hex
+  const blockOneDigest = testnet.rpc_genesis_byte_order === 'native'
+    ? blockOneRpc
+    : Buffer.from(blockOneRpc, 'hex').reverse().toString('hex')
+  const testnetBlockInfo = {
+    ...CoreProto.BlockInfo.decode(new Uint8Array()),
+    height: 1,
+    hash: fromHex(blockOneDigest),
+    sumInputSats: '0',
+    sumCoinbaseOutputSats: '0',
+    sumNormalOutputSats: '0',
+    sumBurnedSats: '0',
+  }
+  const testnetPaths: string[] = []
+  const testnetClient = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    coreHashOrder: testnet.rpc_genesis_byte_order,
+    fetch: async input => {
+      testnetPaths.push(new URL(String(input)).pathname)
+      return pbResponse(CoreProto.Block.encode({ blockInfo: testnetBlockInfo }).finish())
+    },
+  })
+  assert.equal(testnetClient.coreHashFromDigest(blockOneDigest), blockOneRpc)
+  assert.equal((await testnetClient.block(blockOneRpc)).blockInfo.hash, blockOneRpc)
+  assert.equal((await testnetClient.block(1)).blockInfo.hash, blockOneRpc)
+  assert.deepEqual(testnetPaths, [`/block/${blockOneRpc}`, '/block/1'])
 })
 
 test('block totals must match the requested height or block hash in either core order', async () => {
@@ -190,15 +221,18 @@ test('native token coins carry their quantity without a legacy type and mint inp
   assert.equal(found.outputs[0]?.sats, 0n)
 })
 
-test('native script aliases work on the core single and batch routes without counting token atoms as sats', async () => {
+test('native script aliases format URL payloads by hash order while batch protobuf stays raw', async () => {
+  const branchRoot = '01' + '23'.repeat(30) + '45'
+  const assetId = 'ab' + 'cd'.repeat(30) + 'ef'
+  const p2pkhHash = '0102030405060708090a0b0c0d0e0f1011121314'
   const refs = [
-    { scriptType: 'branch', payload: '01'.repeat(32) },
-    { scriptType: 'taproot', payload: '01'.repeat(32) },
-    { scriptType: 'asset', payload: 'ab'.repeat(32) },
+    { scriptType: 'branch', payload: branchRoot },
+    { scriptType: 'taproot', payload: branchRoot },
+    { scriptType: 'asset', payload: assetId },
   ] as const
   const token = {
     ...CoreProto.Token.decode(new Uint8Array()),
-    tokenId: refs[2].payload, atoms: 5n, entryIdx: -1,
+    tokenId: assetId, atoms: 5n, entryIdx: -1,
   }
   const utxos = {
     script: new Uint8Array(),
@@ -207,52 +241,62 @@ test('native script aliases work on the core single and batch routes without cou
       { ...CoreProto.ScriptUtxo.decode(new Uint8Array()), token },
     ],
   }
-  const tx = { ...CoreProto.Tx.decode(new Uint8Array()), txid: fromHex('fe'.repeat(32)) }
+  const txidDigest = 'fe' + 'dc'.repeat(30) + 'ba'
+  const tx = { ...CoreProto.Tx.decode(new Uint8Array()), txid: fromHex(txidDigest) }
   const scriptRefs = refs.map(ref => ({ ...ref, payload: fromHex(ref.payload) }))
-  const requests: string[] = []
-  let wrongOrder = false
-  const client = new ChronikClient({
-    baseUrl: 'https://n1.example',
-    fetch: async (input, init) => {
-      const path = new URL(String(input)).pathname
-      requests.push(path)
-      if (path.startsWith('/script/batch/')) {
-        assert.equal(init?.method, 'POST')
-        const body = new Uint8Array(init?.body as Uint8Array)
-        if (path.endsWith('/utxos')) {
-          assert.deepEqual(CoreProto.ScriptBatchUtxosRequest.decode(body).params?.scripts, scriptRefs)
-          const returned = wrongOrder ? [...scriptRefs].reverse() : scriptRefs
-          return pbResponse(CoreProto.ScriptBatchUtxosResponse.encode({
-            rows: returned.map(script => ({ script, utxos })),
+  for (const coreHashOrder of [undefined, 'native'] as const) {
+    const requests: string[] = []
+    let wrongOrder = false
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname
+        requests.push(path)
+        if (path.startsWith('/script/batch/')) {
+          assert.equal(init?.method, 'POST')
+          const body = new Uint8Array(init?.body as Uint8Array)
+          if (path.endsWith('/utxos')) {
+            assert.deepEqual(CoreProto.ScriptBatchUtxosRequest.decode(body).params?.scripts, scriptRefs)
+            const returned = wrongOrder ? [...scriptRefs].reverse() : scriptRefs
+            return pbResponse(CoreProto.ScriptBatchUtxosResponse.encode({
+              rows: returned.map(script => ({ script, utxos })),
+            }).finish())
+          }
+          assert.deepEqual(CoreProto.ScriptBatchSummaryRequest.decode(body).params?.scripts, scriptRefs)
+          return pbResponse(CoreProto.ScriptBatchSummaryResponse.encode({
+            rows: scriptRefs.map(script => ({ script, numTxs: 1, numUtxos: 2, latestTx: tx })),
           }).finish())
         }
-        assert.deepEqual(CoreProto.ScriptBatchSummaryRequest.decode(body).params?.scripts, scriptRefs)
-        return pbResponse(CoreProto.ScriptBatchSummaryResponse.encode({
-          rows: scriptRefs.map(script => ({ script, numTxs: 1, numUtxos: 2, latestTx: tx })),
-        }).finish())
+        return path.endsWith('/utxos')
+          ? pbResponse(CoreProto.ScriptUtxos.encode(utxos).finish())
+          : pbResponse(CoreProto.TxHistoryPage.encode({ txs: [tx], numPages: 1, numTxs: 1 }).finish())
+      },
+    })
+    for (const { scriptType, payload } of refs) {
+      const view = client.script(scriptType, payload)
+      const expectedUrlPayload = client.coreHashFromDigest(payload)
+      const { utxos: coins } = await view.utxos()
+      assert.equal(coins.reduce((sum, coin) => sum + coin.sats, 0n), 3_001n)
+      assert.equal(coins[1]?.token?.atoms, 5n)
+      assert.equal((await view.history()).numTxs, 1)
+      assert.equal((await view.confirmedTxs()).numTxs, 1)
+      assert.equal((await view.unconfirmedTxs()).numTxs, 1)
+      for (const route of ['utxos', 'history', 'confirmed-txs', 'unconfirmed-txs']) {
+        assert.ok(requests.includes(`/script/${scriptType}/${expectedUrlPayload}/${route}`))
       }
-      return path.endsWith('/utxos')
-        ? pbResponse(CoreProto.ScriptUtxos.encode(utxos).finish())
-        : pbResponse(CoreProto.TxHistoryPage.encode({ txs: [tx], numPages: 1, numTxs: 1 }).finish())
-    },
-  })
-  for (const { scriptType, payload } of refs) {
-    const view = client.script(scriptType, payload)
-    const { utxos: coins } = await view.utxos()
-    assert.equal(coins.reduce((sum, coin) => sum + coin.sats, 0n), 3_001n)
-    assert.equal(coins[1]?.token?.atoms, 5n)
-    assert.equal((await view.history()).numTxs, 1)
-    assert.equal((await view.confirmedTxs()).numTxs, 1)
-    assert.equal((await view.unconfirmedTxs()).numTxs, 1)
-    for (const route of ['utxos', 'history', 'confirmed-txs', 'unconfirmed-txs']) {
-      assert.ok(requests.includes(`/script/${scriptType}/${payload}/${route}`))
     }
+    // Non-native script payloads (p2pkh, p2sh, p2pk, other) are never byte-reversed.
+    await client.script('p2pkh', p2pkhHash).utxos()
+    assert.ok(requests.includes(`/script/p2pkh/${p2pkhHash}/utxos`))
+
+    assert.deepEqual((await client.scriptBatchUtxos(refs)).map(row => row.script), refs)
+    const expectedTxid = client.coreHashFromDigest(txidDigest)
+    assert.deepEqual((await client.scriptBatchSummary(refs)).map(row => row.latestTx?.txid), refs.map(() => expectedTxid))
+    wrongOrder = true
+    await assert.rejects(() => client.scriptBatchUtxos(refs), /requested scripts/)
+    assert.throws(() => client.script('branch', 'ab'), /32 bytes/)
   }
-  assert.deepEqual((await client.scriptBatchUtxos(refs)).map(row => row.script), refs)
-  assert.deepEqual((await client.scriptBatchSummary(refs)).map(row => row.latestTx?.txid), refs.map(() => 'fe'.repeat(32)))
-  wrongOrder = true
-  await assert.rejects(() => client.scriptBatchUtxos(refs), /requested scripts/)
-  assert.throws(() => client.script('branch', 'ab'), /32 bytes/)
 })
 
 test('core transaction and UTXO statuses keep protocol values and recover old confirmation provenance', async () => {
@@ -313,7 +357,7 @@ test('uses the selected identifier order for core HTTP while keeping native hash
   }]
   tx.block = { hash: bytes, height: 7, timestamp: 8n, isFinal: false }
 
-  for (const [coreHashOrder, expected] of [[undefined, digest], ['reverse-native', display]] as const) {
+  for (const [coreHashOrder, expected] of [[undefined, display], ['native', digest]] as const) {
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',
       ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
@@ -364,7 +408,7 @@ test('raw-tx preserves the native transaction bytes in either hash text order', 
   const response = CoreProto.RawTx.encode({ rawTx }).finish()
   const reversedTxid = Buffer.from(payment.txid, 'hex').reverse().toString('hex')
 
-  for (const [coreHashOrder, expectedTxid] of [[undefined, payment.txid], ['reverse-native', reversedTxid]] as const) {
+  for (const [coreHashOrder, expectedTxid] of [[undefined, reversedTxid], ['native', payment.txid]] as const) {
     const paths: string[] = []
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',
@@ -414,67 +458,73 @@ test('native wire chunks match the selected transaction, range and pinned view',
   }
   const first = { ...whole, wireBytes: frame.slice(0, 117), nextOffset: 117n }
   const last = { ...whole, offset: 117n, wireBytes: frame.slice(117) }
-  let reply: LotusProto.LotusTxWireResponse = whole
-  let status = 200
-  const requests: URL[] = []
-  const client = new ChronikClient({
-    baseUrl: 'https://index.example',
-    coreHashOrder: 'reverse-native',
-    maxTransientRetries: 0,
-    fetch: async input => {
-      const url = new URL(String(input))
-      requests.push(url)
-      assert.equal(url.pathname, `/explorer/transactions/by-id/${payment.txid}/wire`)
-      return status === 200
-        ? pbResponse(LotusProto.LotusTxWireResponse.encode(reply).finish())
-        : pbResponse(LotusProto.LotusError.encode({ code: 'invalid_range', message: 'outside transaction' }).finish(), status)
-    },
-  })
-  assert.equal((await client.explorerTxWire(payment.txid)).wireBytes, payment.transaction_hex)
-  reply = { ...whole, snapshotToken: '' }
-  await assert.rejects(() => client.explorerTxWire(payment.txid, { snapshotToken: '' }),
-    /requested transaction wire/)
-  reply = first
-  const prefix = await client.explorerTxWire(payment.txid, { length: 117 })
-  reply = last
-  const suffixOptions = { offset: prefix.nextOffset, length: 200n, snapshotToken: prefix.snapshotToken }
-  const suffix = await client.explorerTxWire(payment.txid, suffixOptions)
-  assert.equal(prefix.wireBytes + suffix.wireBytes, payment.transaction_hex)
-  assert.deepEqual(Object.fromEntries(requests.at(-1)!.searchParams), {
-    offset: '117', length: '200', snapshot_token: token,
-  })
-  await assert.rejects(() => client.explorerTxWire(payment.txid, { offset: 117, length: 200 }),
-    /requested transaction wire/)
+  const reversedPaymentTxid = Buffer.from(payment.txid, 'hex').reverse().toString('hex')
+  for (const [coreHashOrder, expectedUrlTxid] of [
+    [undefined, reversedPaymentTxid],
+    ['native', payment.txid],
+  ] as const) {
+    let reply: LotusProto.LotusTxWireResponse = whole
+    let status = 200
+    const requests: URL[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://index.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = new URL(String(input))
+        requests.push(url)
+        assert.equal(url.pathname, `/explorer/transactions/by-id/${expectedUrlTxid}/wire`)
+        return status === 200
+          ? pbResponse(LotusProto.LotusTxWireResponse.encode(reply).finish())
+          : pbResponse(LotusProto.LotusError.encode({ code: 'invalid_range', message: 'outside transaction' }).finish(), status)
+      },
+    })
+    assert.equal((await client.explorerTxWire(payment.txid)).wireBytes, payment.transaction_hex)
+    reply = { ...whole, snapshotToken: '' }
+    await assert.rejects(() => client.explorerTxWire(payment.txid, { snapshotToken: '' }),
+      /requested transaction wire/)
+    reply = first
+    const prefix = await client.explorerTxWire(payment.txid, { length: 117 })
+    reply = last
+    const suffixOptions = { offset: prefix.nextOffset, length: 200n, snapshotToken: prefix.snapshotToken }
+    const suffix = await client.explorerTxWire(payment.txid, suffixOptions)
+    assert.equal(prefix.wireBytes + suffix.wireBytes, payment.transaction_hex)
+    assert.deepEqual(Object.fromEntries(requests.at(-1)!.searchParams), {
+      offset: '117', length: '200', snapshot_token: token,
+    })
+    await assert.rejects(() => client.explorerTxWire(payment.txid, { offset: 117, length: 200 }),
+      /requested transaction wire/)
 
-  for (const invalid of [
-    { ...last, txid: fromHex(payment.txid).reverse() },
-    { ...last, txhash: new Uint8Array(31) },
-    { ...last, offset: 118n, wireBytes: frame.slice(118) },
-    { ...last, snapshotToken: 'other-view' },
-    { ...last, wireBytes: last.wireBytes.slice(1) },
-    { ...last, wireBytes: frame },
-    { ...last, nextOffset: total },
-  ]) {
-    reply = invalid
-    await assert.rejects(() => client.explorerTxWire(payment.txid, suffixOptions), /requested transaction wire/)
-  }
-  for (const invalid of [
-    { ...first, nextOffset: undefined },
-    { ...first, nextOffset: 116n },
-    { ...first, wireBytes: frame.slice(0, 116), nextOffset: 116n },
-  ]) {
-    reply = invalid
-    await assert.rejects(() => client.explorerTxWire(payment.txid, { length: 117 }), /requested transaction wire/)
-  }
+    for (const invalid of [
+      { ...last, txid: fromHex(payment.txid).reverse() },
+      { ...last, txhash: new Uint8Array(31) },
+      { ...last, offset: 118n, wireBytes: frame.slice(118) },
+      { ...last, snapshotToken: 'other-view' },
+      { ...last, wireBytes: last.wireBytes.slice(1) },
+      { ...last, wireBytes: frame },
+      { ...last, nextOffset: total },
+    ]) {
+      reply = invalid
+      await assert.rejects(() => client.explorerTxWire(payment.txid, suffixOptions), /requested transaction wire/)
+    }
+    for (const invalid of [
+      { ...first, nextOffset: undefined },
+      { ...first, nextOffset: 116n },
+      { ...first, wireBytes: frame.slice(0, 116), nextOffset: 116n },
+    ]) {
+      reply = invalid
+      await assert.rejects(() => client.explorerTxWire(payment.txid, { length: 117 }), /requested transaction wire/)
+    }
 
-  const eof = { offset: total, snapshotToken: token }
-  reply = { ...whole, offset: total, wireBytes: new Uint8Array() }
-  assert.equal((await client.explorerTxWire(payment.txid, eof)).wireBytes, '')
-  reply = { ...whole, totalBytes: 0n, wireBytes: new Uint8Array() }
-  await assert.rejects(() => client.explorerTxWire(payment.txid), /requested transaction wire/)
-  status = 416
-  await assert.rejects(() => client.explorerTxWire(payment.txid, { ...eof, offset: total + 1n }),
-    error => error instanceof ChronikHttpError && error.status === 416)
+    const eof = { offset: total, snapshotToken: token }
+    reply = { ...whole, offset: total, wireBytes: new Uint8Array() }
+    assert.equal((await client.explorerTxWire(payment.txid, eof)).wireBytes, '')
+    reply = { ...whole, totalBytes: 0n, wireBytes: new Uint8Array() }
+    await assert.rejects(() => client.explorerTxWire(payment.txid), /requested transaction wire/)
+    status = 416
+    await assert.rejects(() => client.explorerTxWire(payment.txid, { ...eof, offset: total + 1n }),
+      error => error instanceof ChronikHttpError && error.status === 416)
+  }
 })
 
 function makeSnapshot(overrides: Partial<LotusProto.LotusSnapshot> = {}): LotusProto.LotusSnapshot {
@@ -525,9 +575,11 @@ function makeOutputRecord(value = 500_000n): LotusProto.LotusOutputRecord {
   }
 }
 
-test('native lookups bind outpoints, transaction IDs and full hashes in digest order', async () => {
+test('native lookups format URL selectors by hash order while binding raw protobuf digests', async () => {
   const txid = '01' + '23'.repeat(30) + '45'
   const txhash = '67' + '89'.repeat(30) + 'ab'
+  const reversedTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
+  const reversedTxhash = Buffer.from(txhash, 'hex').reverse().toString('hex')
   const outIdx = 3
   const output = { ...makeOutputRecord(), txid: fromHex(txid), outIdx }
   const summary = {
@@ -535,49 +587,54 @@ test('native lookups bind outpoints, transaction IDs and full hashes in digest o
     txid: fromHex(txid),
     txhash: fromHex(txhash),
   }
-  let returnedOutput: LotusProto.LotusOutputRecord | undefined = output
-  let returnedSummary: LotusProto.LotusTxSummary | undefined = summary
-  const client = new ChronikClient({
-    baseUrl: 'https://n1.example',
-    coreHashOrder: 'reverse-native',
-    fetch: async input => {
-      const path = new URL(input.toString()).pathname
-      if (path === `/outputs/${txid}/${outIdx}`) {
-        return pbResponse(LotusProto.LotusOutputResponse.encode({
+  for (const [coreHashOrder, urlTxid, urlTxhash] of [
+    [undefined, reversedTxid, reversedTxhash],
+    ['native', txid, txhash],
+  ] as const) {
+    let returnedOutput: LotusProto.LotusOutputRecord | undefined = output
+    let returnedSummary: LotusProto.LotusTxSummary | undefined = summary
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      fetch: async input => {
+        const path = new URL(input.toString()).pathname
+        if (path === `/outputs/${urlTxid}/${outIdx}`) {
+          return pbResponse(LotusProto.LotusOutputResponse.encode({
+            snapshotToken: 'snapshot',
+            output: returnedOutput,
+          }).finish())
+        }
+        assert.ok(path === `/explorer/transactions/by-id/${urlTxid}` ||
+          path === `/explorer/transactions/by-hash/${urlTxhash}`)
+        return pbResponse(LotusProto.LotusTxResponse.encode({
           snapshotToken: 'snapshot',
-          output: returnedOutput,
+          tx: returnedSummary ? {
+            ...LotusProto.LotusTxDetail.decode(new Uint8Array()),
+            summary: returnedSummary,
+          } : undefined,
         }).finish())
-      }
-      assert.ok(path === `/explorer/transactions/by-id/${txid}` ||
-        path === `/explorer/transactions/by-hash/${txhash}`)
-      return pbResponse(LotusProto.LotusTxResponse.encode({
-        snapshotToken: 'snapshot',
-        tx: returnedSummary ? {
-          ...LotusProto.LotusTxDetail.decode(new Uint8Array()),
-          summary: returnedSummary,
-        } : undefined,
-      }).finish())
-    },
-  })
+      },
+    })
 
-  assert.equal((await client.output(txid, outIdx)).output?.outIdx, outIdx)
-  for (const different of [
-    { ...output, txid: fromHex(txhash) },
-    { ...output, outIdx: outIdx + 1 },
-    undefined,
-  ]) {
-    returnedOutput = different
-    await assert.rejects(() => client.output(txid, outIdx), /requested outpoint/)
+    assert.equal((await client.output(txid, outIdx)).output?.outIdx, outIdx)
+    for (const different of [
+      { ...output, txid: fromHex(txhash) },
+      { ...output, outIdx: outIdx + 1 },
+      undefined,
+    ]) {
+      returnedOutput = different
+      await assert.rejects(() => client.output(txid, outIdx), /requested outpoint/)
+    }
+
+    assert.equal((await client.explorerTxById(txid)).tx?.summary.txhash, txhash)
+    assert.equal((await client.explorerTxByHash(txhash)).tx?.summary.txid, txid)
+    returnedSummary = { ...summary, txid: fromHex(txhash) }
+    await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
+    returnedSummary = { ...summary, txhash: fromHex(txid) }
+    await assert.rejects(() => client.explorerTxByHash(txhash), /requested transaction/)
+    returnedSummary = undefined
+    await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
   }
-
-  assert.equal((await client.explorerTxById(txid)).tx?.summary.txhash, txhash)
-  assert.equal((await client.explorerTxByHash(txhash)).tx?.summary.txid, txid)
-  returnedSummary = { ...summary, txid: fromHex(txhash) }
-  await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
-  returnedSummary = { ...summary, txhash: fromHex(txid) }
-  await assert.rejects(() => client.explorerTxByHash(txhash), /requested transaction/)
-  returnedSummary = undefined
-  await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
 })
 
 test('native output and branch queries enforce the inclusive per-output amount limit', async () => {
@@ -1149,7 +1206,7 @@ describe('All Lotus confirmed-index & explorer routes', () => {
   })
 })
 
-test('native block details bind exact height and digest independently of the core hash order', async () => {
+test('native block details bind exact height and digest while formatting URL selectors by hash order', async () => {
   const blockId = '01' + '23'.repeat(30) + '89'
   const reversed = Buffer.from(fromHex(blockId)).reverse().toString('hex')
   const height = 9_007_199_254_740_993n
@@ -1159,37 +1216,42 @@ test('native block details bind exact height and digest independently of the cor
     height,
   }
   const matching = { ...LotusProto.LotusBlockDetail.decode(new Uint8Array()), summary }
-  let detail: LotusProto.LotusBlockDetail | undefined = matching
-  let notFound = false
-  const paths: string[] = []
-  const client = new ChronikClient({
-    baseUrl: 'https://chronik.example',
-    coreHashOrder: 'reverse-native',
-    maxTransientRetries: 0,
-    fetch: async input => {
-      const url = new URL(String(input))
-      paths.push(url.pathname)
-      assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
-      return notFound
-        ? pbResponse(LotusProto.LotusError.encode({ code: 'not_found', message: 'missing block' }).finish(), 404)
-        : pbResponse(LotusProto.LotusBlockResponse.encode({ snapshotToken: 'block-view', block: detail }).finish())
-    },
-  })
-  const opts = { snapshotToken: 'block-view' }
-  assert.equal((await client.explorerBlockByHeight(height, opts)).block?.summary.height, height)
-  assert.equal((await client.explorerBlock(blockId, opts)).block?.summary.blockId, blockId)
-  assert.deepEqual(paths, [`/explorer/blocks/by-height/${height}`, `/explorer/blocks/${blockId}`])
-  detail = { ...matching, summary: { ...summary, height: height - 1n } }
-  await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
-  detail = { ...matching, summary: { ...summary, blockId: fromHex(reversed) } }
-  await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
-  detail = { ...matching, summary: { ...summary, blockId: new Uint8Array() } }
-  await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
-  detail = undefined
-  await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
-  notFound = true
-  await assert.rejects(() => client.explorerBlock(blockId, opts),
-    error => error instanceof ChronikHttpError && error.status === 404)
+  for (const [coreHashOrder, expectedUrlBlockId] of [
+    [undefined, reversed],
+    ['native', blockId],
+  ] as const) {
+    let detail: LotusProto.LotusBlockDetail | undefined = matching
+    let notFound = false
+    const paths: string[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://chronik.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = new URL(String(input))
+        paths.push(url.pathname)
+        assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
+        return notFound
+          ? pbResponse(LotusProto.LotusError.encode({ code: 'not_found', message: 'missing block' }).finish(), 404)
+          : pbResponse(LotusProto.LotusBlockResponse.encode({ snapshotToken: 'block-view', block: detail }).finish())
+      },
+    })
+    const opts = { snapshotToken: 'block-view' }
+    assert.equal((await client.explorerBlockByHeight(height, opts)).block?.summary.height, height)
+    assert.equal((await client.explorerBlock(blockId, opts)).block?.summary.blockId, blockId)
+    assert.deepEqual(paths, [`/explorer/blocks/by-height/${height}`, `/explorer/blocks/${expectedUrlBlockId}`])
+    detail = { ...matching, summary: { ...summary, height: height - 1n } }
+    await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
+    detail = { ...matching, summary: { ...summary, blockId: fromHex(reversed) } }
+    await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
+    detail = { ...matching, summary: { ...summary, blockId: new Uint8Array() } }
+    await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
+    detail = undefined
+    await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
+    notFound = true
+    await assert.rejects(() => client.explorerBlock(blockId, opts),
+      error => error instanceof ChronikHttpError && error.status === 404)
+  }
 })
 
 test('native block details keep the summary and typed header tied to the shared block wire', async () => {
@@ -1270,36 +1332,98 @@ test('native block details keep the summary and typed header tied to the shared 
   await assert.rejects(readList, /transaction count/)
 })
 
-test('native block transaction pages require every row to name the selected block', async () => {
+test('native block transaction pages require every row to name the selected block in either URL hash order', async () => {
   const blockId = '01' + '23'.repeat(30) + '89'
+  const reversed = Buffer.from(fromHex(blockId)).reverse().toString('hex')
   const matching = {
     ...LotusProto.LotusTxSummary.decode(new Uint8Array()),
     txid: fromHex(TXID_1),
     txhash: fromHex(TXHASH_1),
     location: { blockId: fromHex(blockId), height: 1n, txIndex: 2 },
   }
-  let items: LotusProto.LotusTxSummary[] = [matching]
-  const client = new ChronikClient({
-    baseUrl: 'https://chronik.example',
-    maxTransientRetries: 0,
-    fetch: async input => {
-      const url = new URL(String(input))
-      assert.equal(url.pathname, `/explorer/blocks/${blockId}/transactions`)
-      assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
-      assert.equal(url.searchParams.get('cursor'), 'block-page')
-      return pbResponse(LotusProto.LotusBlockTxsResponse.encode({
-        snapshotToken: 'block-view', items, exhausted: true,
-      }).finish())
-    },
-  })
-  const opts = { snapshotToken: 'block-view', cursor: 'block-page' }
-  assert.equal((await client.explorerBlockTransactions(blockId, opts)).items[0]?.location?.blockId, blockId)
-  for (const location of [undefined, { ...matching.location, blockId: fromHex(TIP_B) }]) {
-    items = [matching, { ...matching, location }]
-    await assert.rejects(() => client.explorerBlockTransactions(blockId, opts), /requested block/)
+  for (const [coreHashOrder, expectedUrlBlockId] of [
+    [undefined, reversed],
+    ['native', blockId],
+  ] as const) {
+    let items: LotusProto.LotusTxSummary[] = [matching]
+    const client = new ChronikClient({
+      baseUrl: 'https://chronik.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = new URL(String(input))
+        assert.equal(url.pathname, `/explorer/blocks/${expectedUrlBlockId}/transactions`)
+        assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
+        assert.equal(url.searchParams.get('cursor'), 'block-page')
+        return pbResponse(LotusProto.LotusBlockTxsResponse.encode({
+          snapshotToken: 'block-view', items, exhausted: true,
+        }).finish())
+      },
+    })
+    const opts = { snapshotToken: 'block-view', cursor: 'block-page' }
+    assert.equal((await client.explorerBlockTransactions(blockId, opts)).items[0]?.location?.blockId, blockId)
+    for (const location of [undefined, { ...matching.location, blockId: fromHex(TIP_B) }]) {
+      items = [matching, { ...matching, location }]
+      await assert.rejects(() => client.explorerBlockTransactions(blockId, opts), /requested block/)
+    }
+    items = []
+    assert.deepEqual((await client.explorerBlockTransactions(blockId, opts)).items, [])
   }
-  items = []
-  assert.deepEqual((await client.explorerBlockTransactions(blockId, opts)).items, [])
+})
+
+test('explorer tx subroutes and asset routes format non-palindromic URL hashes by coreHashOrder', async () => {
+  const txid = '01' + '23'.repeat(30) + '45'
+  const tokenId = '67' + '89'.repeat(30) + 'ab'
+  const reversedTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
+  const reversedTokenId = Buffer.from(tokenId, 'hex').reverse().toString('hex')
+  for (const [coreHashOrder, urlTxid, urlTokenId] of [
+    [undefined, reversedTxid, reversedTokenId],
+    ['native', txid, tokenId],
+  ] as const) {
+    const paths: string[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://chronik.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      fetch: async input => {
+        const path = new URL(String(input)).pathname
+        paths.push(path)
+        if (path.endsWith('/inputs')) {
+          return pbResponse(LotusProto.LotusTxInputsResponse.encode({ snapshotToken: 's', items: [], nextCursor: '', exhausted: true }).finish())
+        }
+        if (path.endsWith('/outputs') && path.includes('/transactions/')) {
+          return pbResponse(LotusProto.LotusTxOutputsResponse.encode({ snapshotToken: 's', items: [], nextCursor: '', exhausted: true }).finish())
+        }
+        if (path.endsWith('/witnesses')) {
+          return pbResponse(LotusProto.LotusTxWitnessesResponse.encode({ snapshotToken: 's', items: [], nextCursor: '', exhausted: true }).finish())
+        }
+        if (path.endsWith('/events')) {
+          return pbResponse(LotusProto.LotusAssetEventsResponse.encode({ snapshotToken: 's', items: [], nextCursor: '', exhausted: true }).finish())
+        }
+        if (path.endsWith('/outputs')) {
+          return pbResponse(LotusProto.LotusAssetOutputsResponse.encode({ snapshotToken: 's', items: [], nextCursor: '', exhausted: true }).finish())
+        }
+        return pbResponse(LotusProto.LotusAssetResponse.encode({
+          snapshotToken: 's',
+          asset: { tokenId: fromHex(tokenId), eventCount: 1n, outputCount: 2n },
+        }).finish())
+      },
+    })
+    await client.explorerTxInputs(txid)
+    await client.explorerTxOutputs(txid)
+    await client.explorerTxWitnesses(txid)
+    const asset = await client.explorerAsset(tokenId)
+    assert.equal(asset.asset?.tokenId, tokenId)
+    await client.explorerAssetEvents(tokenId)
+    await client.explorerAssetOutputs(tokenId)
+    assert.deepEqual(paths, [
+      `/explorer/transactions/by-id/${urlTxid}/inputs`,
+      `/explorer/transactions/by-id/${urlTxid}/outputs`,
+      `/explorer/transactions/by-id/${urlTxid}/witnesses`,
+      `/explorer/assets/${urlTokenId}`,
+      `/explorer/assets/${urlTokenId}/events`,
+      `/explorer/assets/${urlTokenId}/outputs`,
+    ])
+  }
 })
 
 describe('Coin expiry', () => {

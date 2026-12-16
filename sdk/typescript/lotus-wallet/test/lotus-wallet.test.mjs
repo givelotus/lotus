@@ -156,6 +156,7 @@ test('wallet signing domains match the network names and mainnet fails without g
     assert.equal(Buffer.from(derived).toString('hex'), profile.signing_chain_id_hex);
     assert.equal(descriptor.chainId, profile.signing_chain_id_hex);
     assert.equal(descriptor.genesisHash, profile.genesis_chronik_hex);
+    assert.equal(descriptor.rpcGenesisByteOrder, profile.rpc_genesis_byte_order);
   }
   assert.throws(() => lotusDescriptorForNetwork('mainnet'), /mainnet.*genesis/);
   assert.throws(() => deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED), /mainnet.*genesis/);

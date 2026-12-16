@@ -16,8 +16,8 @@ const TIP_HASH = "33".repeat(32);
 const CHECKPOINT_WIRE = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
 const CHECKPOINT_RPC = reverseHex32(CHECKPOINT_WIRE);
 const ROOT = "aa".repeat(32);
-const TXID_1 = "bb".repeat(32);
-const TXID_2 = "cc".repeat(32);
+const TXID_1 = "10" + "bb".repeat(30) + "01";
+const TXID_2 = "20" + "cc".repeat(30) + "02";
 const SNAPSHOT_TOKEN = "snap-tok-1";
 
 const PROFILE: LotusNativeReadProfile = {
@@ -165,7 +165,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
         })
       );
     }
-    if (url.pathname === `/v2/explorer/v1/transactions/by-id/${TXID_1}`) {
+    if (url.pathname === `/v2/explorer/v1/transactions/by-id/${reverseHex32(TXID_1)}`) {
       return jsonResponse(
         nativeEnvelope({
           txid: TXID_1,
@@ -174,7 +174,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
         })
       );
     }
-    if (url.pathname === `/v2/explorer/v1/transactions/by-id/${TXID_2}`) {
+    if (url.pathname === `/v2/explorer/v1/transactions/by-id/${reverseHex32(TXID_2)}`) {
       return jsonResponse(
         {
           ...nativeEnvelope(null),
@@ -229,6 +229,36 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
   assert.equal(await snapshot.hasHistory(ROOT), true);
   assert.equal(await snapshot.transactionState(TXID_1), "confirmed");
   assert.equal(await snapshot.transactionState(TXID_2), "pending");
+
+  // Also verify native (preview.7) rpcOrder sends digest-order URL paths.
+  const nativePaths: string[] = [];
+  const nativeClient = createLotusChronikClient({
+    url: "https://chronik.example",
+    fetch: async (input) => {
+      const url = new URL(typeof input === "string" ? input : input.toString());
+      nativePaths.push(url.pathname);
+      if (url.pathname === "/v2/explorer/v1/blocks/by-height/50") {
+        return jsonResponse(
+          nativeEnvelope({ height: "50", block_id: CHECKPOINT_WIRE, status: "confirmed" })
+        );
+      }
+      if (url.pathname === `/v2/explorer/v1/transactions/by-id/${TXID_1}`) {
+        return jsonResponse(
+          nativeEnvelope({
+            txid: TXID_1,
+            status: "confirmed",
+            location: { block_id: CHECKPOINT_WIRE, height: "50", tx_index: "1" },
+          })
+        );
+      }
+      throw new Error(`Unexpected native request: ${url.toString()}`);
+    },
+    nativeRead: { ...PROFILE, rpcOrder: "native" },
+    chronikClient: stubChronik(),
+  });
+  const nativeSnap = await nativeClient.readSnapshot!({ height: 50, hash: CHECKPOINT_WIRE });
+  assert.equal(await nativeSnap.transactionState(TXID_1), "confirmed");
+  assert.ok(nativePaths.includes(`/v2/explorer/v1/transactions/by-id/${TXID_1}`));
 });
 
 test("native snapshot throws LotusSnapshotExpired on HTTP 409 stale_snapshot and retries 503", async () => {

@@ -40,10 +40,11 @@ export function fromReversedHex(hex: string): Uint8Array {
 
 export type ChronikCoreHashOrder = 'native' | 'reverse-native'
 
-// The node writes and reads every core and native route hash in digest order.
-export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = 'native'
+// Standalone hash text defaults to byte-reversed order (d77e93ddce+).
+// Pass 'native' for preview.7 nodes. Binary Protobuf bytes fields stay raw.
+export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = 'reverse-native'
 
-/** Format a binary core hash in the order used by the node’s string identifiers. */
+/** Format a binary hash in the order used by the node’s text identifiers. */
 export function coreHashHex(
   digest: Uint8Array,
   order: ChronikCoreHashOrder = DEFAULT_CORE_HASH_ORDER,

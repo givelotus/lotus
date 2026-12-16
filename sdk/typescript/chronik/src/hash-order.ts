@@ -4,8 +4,9 @@ export type ChronikCoreHashOrder = "native" | "reverse-native";
 
 // The upstream client's binary decoder always returns display-order hex.
 export const UPSTREAM_CORE_HASH_ORDER = "reverse-native";
-// The node writes and reads every hash in digest order.
-export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = "native";
+// Standalone hash text defaults to byte-reversed order (d77e93ddce+).
+// Pass "native" for preview.7 nodes.
+export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = "reverse-native";
 
 export function convertCoreHashOrder(
   hash: string,

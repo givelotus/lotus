@@ -25,7 +25,7 @@ const { WebSocketServer } = createRequire(require.resolve("chronik-client"))("ws
 const DIGEST = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const DISPLAY = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
 const DIGEST_BYTES = Buffer.from(DIGEST, "hex");
-const MODES = [[{}, DIGEST], [{ coreHashOrder: "reverse-native" }, DISPLAY]] as const;
+const MODES = [[{}, DISPLAY], [{ coreHashOrder: "native" }, DIGEST]] as const;
 
 async function listen(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -64,7 +64,7 @@ test("the default HTTP client uses the configured order for core transaction and
     assert.equal(await client.blockHash(7), expected);
     assert.equal(await client.blockTimestamp?.(7), 1_700_000_000);
   }
-  assert.deepEqual(requested.filter(path => path.startsWith("/tx/")), [`/tx/${DIGEST}`, `/tx/${DISPLAY}`]);
+  assert.deepEqual(requested.filter(path => path.startsWith("/tx/")), [`/tx/${DISPLAY}`, `/tx/${DIGEST}`]);
 });
 
 test("the hash-order option leaves injected HTTP clients on the existing contract", async () => {
@@ -160,81 +160,89 @@ test("the default WebSocket client formats hashes and preserves Chronik message 
   }
 });
 
-test("a watched transaction gets live status transitions and reloads after reconnect", {
+test("a watched transaction gets live status transitions and reloads after reconnect in either hash order", {
   timeout: 5_000,
 }, async (t) => {
-  const requests: string[] = [];
-  const server = createServer((request, response) => {
-    requests.push(request.url!);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ txStatus: "unconfirmed" }));
-  });
-  const sockets = new WebSocketServer({ server, path: "/ws" });
-  t.after(() => {
-    for (const socket of sockets.clients) socket.terminate();
-    sockets.close();
-    server.close();
-  });
-
-  const transitions = Promise.withResolvers<void>();
-  const resumed = Promise.withResolvers<void>();
-  const reloaded = Promise.withResolvers<string>();
-  const { TxMsgType: MsgType, TxStatus: Status } = CoreProto;
-  let connections = 0;
-  let first: { close(): void } | undefined;
-  sockets.on("connection", (socket) => {
-    socket.on("message", (data) => {
-      const subscription = WsSub.decode(data);
-      if (subscription.txid?.txid !== DIGEST || subscription.isUnsub) return;
-      if (++connections > 1) {
-        resumed.resolve();
-        return;
-      }
-      first = socket;
-      function emit(
-        msgType: CoreProto.TxMsgType,
-        txStatus = Status.TX_STATUS_UNCONFIRMED,
-      ) {
-        socket.send(CoreProto.WsMsg.encode({
-          tx: { msgType, txid: DIGEST_BYTES, txStatus },
-        }).finish());
-      }
-      emit(MsgType.TX_STATUS_CHANGED, Status.TX_STATUS_FROZEN);
-      emit(111 as CoreProto.TxMsgType);
-      emit(MsgType.TX_STATUS_CHANGED);
-      emit(MsgType.TX_STATUS_CHANGED, Status.TX_STATUS_FROZEN);
-      emit(MsgType.TX_CONFIRMED);
+  for (const [options, expected] of MODES) {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url!);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ txStatus: "unconfirmed" }));
     });
-  });
+    const sockets = new WebSocketServer({ server, path: "/ws" });
+    t.after(() => {
+      for (const socket of sockets.clients) socket.terminate();
+      sockets.close();
+      server.close();
+    });
 
-  const url = await listen(server);
-  const events: ChronikWsMessage[] = [];
-  const subscription = subscribeChronikBlocks({
-    url,
-    coreHashOrder: "native",
-    txids: [DIGEST],
-    initialDelayMs: 1,
-    onTx: msg => {
-      events.push(msg);
-      if (msg.msgType === "TX_CONFIRMED") transitions.resolve();
-    },
-    onReconnect: () => {
-      void fetch(`${url}/tx/${DIGEST}`)
-        .then(response => response.json())
-        .then(tx => reloaded.resolve(tx.txStatus), reloaded.reject);
-    },
-  });
-  t.after(() => subscription.close());
-  await transitions.promise;
-  assert.deepEqual(events, [
-    { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: DIGEST, txStatus: "frozen" },
-    { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: DIGEST, txStatus: "unconfirmed" },
-    { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: DIGEST, txStatus: "frozen" },
-    { type: "Tx", msgType: "TX_CONFIRMED", txid: DIGEST },
-  ]);
-  assert.deepEqual(requests, []);
-  first!.close();
-  await resumed.promise;
-  assert.equal(await reloaded.promise, "unconfirmed");
-  assert.deepEqual(requests, [`/tx/${DIGEST}`]);
+    const transitions = Promise.withResolvers<void>();
+    const resumed = Promise.withResolvers<void>();
+    const reloaded = Promise.withResolvers<string>();
+    const { TxMsgType: MsgType, TxStatus: Status } = CoreProto;
+    let connections = 0;
+    let first: { close(): void } | undefined;
+    sockets.on("connection", (socket) => {
+      socket.on("message", (data) => {
+        const subscription = WsSub.decode(data);
+        if (subscription.txid?.txid !== expected || subscription.isUnsub) return;
+        if (++connections > 1) {
+          resumed.resolve();
+          return;
+        }
+        first = socket;
+        function emit(
+          msgType: CoreProto.TxMsgType,
+          txStatus = Status.TX_STATUS_UNCONFIRMED,
+        ) {
+          socket.send(CoreProto.WsMsg.encode({
+            tx: { msgType, txid: DIGEST_BYTES, txStatus },
+          }).finish());
+        }
+        emit(MsgType.TX_STATUS_CHANGED, Status.TX_STATUS_FROZEN);
+        emit(111 as CoreProto.TxMsgType);
+        emit(MsgType.TX_STATUS_CHANGED);
+        emit(MsgType.TX_STATUS_CHANGED, Status.TX_STATUS_FROZEN);
+        emit(MsgType.TX_CONFIRMED);
+      });
+    });
+
+    const url = await listen(server);
+    const events: ChronikWsMessage[] = [];
+    const subscription = subscribeChronikBlocks({
+      url,
+      ...options,
+      txids: [expected],
+      initialDelayMs: 1,
+      onTx: msg => {
+        events.push(msg);
+        if (msg.msgType === "TX_CONFIRMED") transitions.resolve();
+      },
+      onReconnect: () => {
+        void fetch(`${url}/tx/${expected}`)
+          .then(response => response.json())
+          .then(tx => reloaded.resolve(tx.txStatus), reloaded.reject);
+      },
+    });
+    try {
+      await transitions.promise;
+      assert.deepEqual(events, [
+        { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: expected, txStatus: "frozen" },
+        { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: expected, txStatus: "unconfirmed" },
+        { type: "Tx", msgType: "TX_STATUS_CHANGED", txid: expected, txStatus: "frozen" },
+        { type: "Tx", msgType: "TX_CONFIRMED", txid: expected },
+      ]);
+      assert.deepEqual(requests, []);
+      first!.close();
+      await resumed.promise;
+      assert.equal(await reloaded.promise, "unconfirmed");
+      assert.deepEqual(requests, [`/tx/${expected}`]);
+    } finally {
+      subscription.close();
+      for (const socket of sockets.clients) socket.terminate();
+      sockets.close();
+      server.close();
+    }
+  }
 });

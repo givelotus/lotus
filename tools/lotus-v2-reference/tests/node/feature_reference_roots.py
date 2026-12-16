@@ -88,10 +88,21 @@ from test_framework.wallet import NativeMiniWallet  # noqa: E402
 COINBASE_MATURITY = 100
 
 
-def le(txid_hex):
-    """A transaction id as the node orders it: the bytes the node prints, read
-    as a 256-bit integer, least significant byte first."""
-    return int.from_bytes(bytes.fromhex(txid_hex), "little")
+def rpc_hash_to_digest(hex_text, reversed_rpc):
+    """Convert a standalone 32-byte RPC hash string to raw digest bytes."""
+    raw = bytes.fromhex(hex_text)
+    return raw[::-1] if reversed_rpc else raw
+
+
+def digest_to_rpc_hash(digest, reversed_rpc):
+    """Convert raw 32-byte digest bytes to the standalone hex form RPC prints."""
+    return (digest[::-1] if reversed_rpc else digest).hex()
+
+
+def le(txid_hex, reversed_rpc=True):
+    """A transaction id as the node orders it: its raw digest bytes read as a
+    256-bit unsigned integer, least significant byte first."""
+    return int.from_bytes(rpc_hash_to_digest(txid_hex, reversed_rpc), "little")
 
 
 class ReferenceRootsTest(BitcoinTestFramework):
@@ -137,7 +148,20 @@ class ReferenceRootsTest(BitcoinTestFramework):
         assert tip + 1 - coin["height"] >= COINBASE_MATURITY
         return wallet.get_utxo(txid=coin["txid"], vout=coin["vout"])
 
-    def descending_chain(self, wallet, length):
+    def detect_reversed_rpc(self):
+        from lotus_v2_reference.regtest_genesis import regtest_genesis
+
+        genesis = regtest_genesis().block_id
+        rpc_genesis = self.nodes[0].getblockhash(0)
+        if rpc_genesis == genesis[::-1].hex():
+            return True
+        if rpc_genesis == genesis.hex():
+            return False
+        raise AssertionError(
+            f"unexpected regtest genesis {rpc_genesis}; expected {genesis[::-1].hex()} or {genesis.hex()}"
+        )
+
+    def descending_chain(self, wallet, length, reversed_rpc):
         """A chain of `length` payments, each spending the one before, whose
         ids descend: block order is the reverse of spending order. The fee of
         the first is varied until the ids fall that way."""
@@ -150,28 +174,28 @@ class ReferenceRootsTest(BitcoinTestFramework):
                 chain_length=1, utxo_to_spend=funding, fee=fee)
             chain += wallet.create_self_transfer_chain(
                 chain_length=length - 1, utxo_to_spend=chain[0]["new_utxo"])
-            ids = [le(tx["txid"]) for tx in chain]
+            ids = [le(tx["txid"], reversed_rpc) for tx in chain]
             if all(a > b for a, b in zip(ids, ids[1:])):
                 return chain
         raise AssertionError("no descending chain found")
 
-    def disagreeing_pair(self, wallet):
+    def disagreeing_pair(self, wallet, reversed_rpc):
         """Two unrelated payments whose ids order one way as little-endian
-        integers and the other way as byte strings."""
+        integers and the other way as raw digest byte strings."""
         first = wallet.create_self_transfer(utxo_to_spend=self.matured_coinbase(wallet))
         funding = self.matured_coinbase(wallet)
         size = len(first["tx"].serialize())
         base = wallet.default_fee(size, 1)
-        raw = bytes.fromhex(first["txid"])
+        raw = rpc_hash_to_digest(first["txid"], reversed_rpc)
         for extra in range(1, 100_000):
             second = wallet.create_self_transfer(
                 utxo_to_spend=funding, fee=wallet._currency.from_atoms(base + extra))
-            other = bytes.fromhex(second["txid"])
-            if (raw < other) != (le(first["txid"]) < le(second["txid"])):
+            other = rpc_hash_to_digest(second["txid"], reversed_rpc)
+            if (raw < other) != (le(first["txid"], reversed_rpc) < le(second["txid"], reversed_rpc)):
                 return first, second
         raise AssertionError("no pair found")
 
-    def build_chain(self):
+    def build_chain(self, reversed_rpc):
         node = self.nodes[0]
         wallet = NativeMiniWallet(node)
         marks = {}
@@ -188,7 +212,7 @@ class ReferenceRootsTest(BitcoinTestFramework):
         marks["matured coinbase spend"] = node.getblockcount()
 
         self.log.info("A parent and its child in one block, the child first")
-        parent, child = self.descending_chain(wallet, 2)
+        parent, child = self.descending_chain(wallet, 2, reversed_rpc)
         self.send(wallet, parent)
         self.send(wallet, child)
         (block,) = self.mine(wallet)
@@ -198,7 +222,7 @@ class ReferenceRootsTest(BitcoinTestFramework):
         self.mine(wallet, 2)
 
         self.log.info("A chain of three in one block, in reverse")
-        chain = self.descending_chain(wallet, 3)
+        chain = self.descending_chain(wallet, 3, reversed_rpc)
         for tx in chain:
             self.send(wallet, tx)
         (block,) = self.mine(wallet)
@@ -206,12 +230,13 @@ class ReferenceRootsTest(BitcoinTestFramework):
         marks["chain of three in reverse"] = node.getblockcount()
 
         self.log.info("Two payments that byte order and integer order place differently")
-        first, second = self.disagreeing_pair(wallet)
+        first, second = self.disagreeing_pair(wallet, reversed_rpc)
         self.send(wallet, first)
         self.send(wallet, second)
         (block,) = self.mine(wallet)
         mined = node.getblock(block)["tx"][1:]
-        assert_equal(mined, sorted((first["txid"], second["txid"]), key=le))
+        assert_equal(mined, sorted((first["txid"], second["txid"]),
+                                   key=lambda txid: le(txid, reversed_rpc)))
         marks["byte order disagrees"] = node.getblockcount()
 
         self.log.info("Several unrelated payments and a chain in one block")
@@ -229,7 +254,7 @@ class ReferenceRootsTest(BitcoinTestFramework):
 
     # ---- the comparison -----------------------------------------------------
 
-    def served(self):
+    def served(self, reversed_rpc):
         from _replay import NodeBlock
 
         node = self.nodes[0]
@@ -239,13 +264,13 @@ class ReferenceRootsTest(BitcoinTestFramework):
             monetary = node.getblockmonetarystate(block_hash)
             blocks.append(NodeBlock(
                 bytes.fromhex(node.getblock(block_hash, 0)),
-                bytes.fromhex(node.getblockheader(block_hash)["stateroot"]),
+                rpc_hash_to_digest(node.getblockheader(block_hash)["stateroot"], reversed_rpc),
                 bytes.fromhex(monetary["core"]),
-                bytes.fromhex(monetary["history_root"]),
+                rpc_hash_to_digest(monetary["history_root"], reversed_rpc),
             ))
         return blocks
 
-    def check_order(self, blocks, marks):
+    def check_order(self, blocks, marks, reversed_rpc):
         """The node's order is the reference's order of the same bytes."""
         from _replay import REGTEST_TX_PROFILE, ordinary_txids
         from lotus_v2_reference.block import check_transaction_order, txid_order_key
@@ -256,8 +281,8 @@ class ReferenceRootsTest(BitcoinTestFramework):
         several = 0
         for height, served in enumerate(blocks):
             ids = ordinary_txids(served.wire)
-            # The reference's id is the node's, byte for byte.
-            assert_equal([txid.hex() for txid in ids],
+            # The reference's id matches the node's in the node's RPC text order.
+            assert_equal([digest_to_rpc_hash(txid, reversed_rpc) for txid in ids],
                          node.getblock(node.getblockhash(height))["tx"][1:])
             check_transaction_order(ids)
             assert_equal(ids, sorted(ids, key=txid_order_key))
@@ -298,25 +323,27 @@ class ReferenceRootsTest(BitcoinTestFramework):
         assert_equal(fresh.getbestblockhash(), node.getblockhash(height))
 
     def run_test(self):
-        marks = self.build_chain()
-        blocks = self.served()
+        reversed_rpc = self.detect_reversed_rpc()
+        marks = self.build_chain(reversed_rpc)
+        blocks = self.served(reversed_rpc)
         if self.options.dump:
             with open(self.options.dump, "w", encoding="utf8") as out:
                 json.dump({
                     "marks": marks,
-                    # `txids` is the node's own list for the block, as it
-                    # prints transaction ids; the rest is `_replay.NodeBlock`.
+                    # `txids` is the node's own list for the block, as raw
+                    # digest bytes; the rest is `_replay.NodeBlock`.
                     "blocks": [{"wire": b.wire.hex(), "state_root": b.state_root.hex(),
                                 "monetary_record": b.monetary_record.hex(),
                                 "history_root": b.history_root.hex(),
-                                "txids": self.nodes[0].getblock(
-                                    self.nodes[0].getblockhash(height))["tx"]}
+                                "txids": [rpc_hash_to_digest(txid, reversed_rpc).hex()
+                                          for txid in self.nodes[0].getblock(
+                                              self.nodes[0].getblockhash(height))["tx"]]}
                                for height, b in enumerate(blocks)],
                 }, out, indent=0)
                 out.write("\n")
 
         self.log.info("The node's block order is the reference's")
-        self.check_order(blocks, marks)
+        self.check_order(blocks, marks, reversed_rpc)
 
         self.log.info("Replay %d blocks through the reference", len(blocks))
         from _replay import child_before_parent, replay

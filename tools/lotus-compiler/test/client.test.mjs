@@ -36,7 +36,11 @@ const PK_B = 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659';
 const ROOT_A = '11'.repeat(32);
 const ROOT_B = '22'.repeat(32);
 const TXID_A = 'aa'.repeat(32);
-const CAIP2_TESTNET = 'bip122:5041555a85275ac0428b7aa9c65b65f7';
+const networkProfiles = JSON.parse(
+  readFileSync(resolve(pkgRoot, '../../docs/lotus/network-profiles/v1.json'), 'utf8'),
+);
+const CAIP2_TESTNET = networkProfiles.profiles[networkProfiles.signing_profiles.testnet].caip2;
+const CAIP2_REGTEST = networkProfiles.profiles[networkProfiles.signing_profiles.regtest].caip2;
 
 // Helper to encode a canonical Lotus Type-0 or Type-1 Bech32m address for testing.
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -446,9 +450,13 @@ test('createContractClient: fund, call (start/enter/claim), payToAddress, and al
   assert.ok(fundIntent.maxFeeAtoms > 22_640n, `fund maxFeeAtoms (${fundIntent.maxFeeAtoms}) must cover 1-3 input Vase funding fees`);
   assert.ok(fundIntent.maxFeeAtoms < 100_000n, `fund maxFeeAtoms (${fundIntent.maxFeeAtoms}) should stay sane`);
 
-  // Fund respects baseFeeOpts overrides
-  const highRateClient = createContractClient(flappyArtifact, { feeRateAtomsPerKCu: 20_000n });
+  // Fund respects baseFeeOpts overrides and explicit CAIP-2 (including reversed regtest CAIP-2)
+  const highRateClient = createContractClient(flappyArtifact, {
+    caip2: CAIP2_REGTEST,
+    feeRateAtomsPerKCu: 20_000n,
+  });
   const highRateFund = highRateClient.fund({ value: 1_000_000n });
+  assert.equal(highRateFund.caip2, CAIP2_REGTEST);
   assert.ok(highRateFund.maxFeeAtoms > fundIntent.maxFeeAtoms);
 
   // 2. Phase 1 -> Phase 2: start (stateless input -> stateful output)

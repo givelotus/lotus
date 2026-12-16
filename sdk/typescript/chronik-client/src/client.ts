@@ -285,12 +285,20 @@ export class ChronikClient {
   private readonly encodeCoreHash = (digest: Uint8Array): string =>
     coreHashHex(digest, this.coreHashOrder)
 
-  /** Convert a digest to the identifier expected by the core HTTP and WebSocket routes. */
+  /** Convert a digest to the identifier expected by the node's text routes and WebSocket subscriptions. */
   coreHashFromDigest(digest: string): string {
     if (!/^[0-9a-f]{64}$/.test(digest)) {
       throw new Error('Expected 32-byte lowercase hex string')
     }
     return this.encodeCoreHash(fromHex(digest))
+  }
+
+  /** Format a 32-byte digest hex string for an HTTP URL path segment. */
+  private urlHashFromDigest(digest: string): string {
+    if (!/^[0-9a-fA-F]{64}$/.test(digest)) {
+      return encodeURIComponent(digest)
+    }
+    return this.encodeCoreHash(fromHex(digest.toLowerCase()))
   }
 
   // =========================================================================
@@ -492,10 +500,11 @@ export class ChronikClient {
   }
 
   script(scriptType: ScriptType, payloadHex: string) {
-    if (scriptType === 'branch' || scriptType === 'taproot' || scriptType === 'asset') {
-      scriptPayload(scriptType, payloadHex)
-    }
-    const prefix = `/script/${encodeURIComponent(scriptType)}/${encodeURIComponent(payloadHex)}`
+    const urlPayload =
+      scriptType === 'branch' || scriptType === 'taproot' || scriptType === 'asset'
+        ? this.encodeCoreHash(scriptPayload(scriptType, payloadHex))
+        : payloadHex
+    const prefix = `/script/${encodeURIComponent(scriptType)}/${encodeURIComponent(urlPayload)}`
     return {
       utxos: async (options?: RequestOptions): Promise<ScriptUtxos> => {
         const { value } = await this.transport.read({
@@ -910,7 +919,7 @@ export class ChronikClient {
     const expected = txid.toLowerCase()
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
-      path: `/outputs/${encodeURIComponent(txid)}/${outIdx}${qs}`,
+      path: `/outputs/${this.urlHashFromDigest(txid)}/${outIdx}${qs}`,
       decode: (bytes, url) => {
         const response = convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url)
         const output = response.output
@@ -975,7 +984,7 @@ export class ChronikClient {
   ): Promise<LotusBlockResponse> {
     const expected = blockId.toLowerCase()
     return this.explorerBlockDetail(
-      encodeURIComponent(blockId),
+      this.urlHashFromDigest(blockId),
       summary => summary.blockId === expected,
       options,
     )
@@ -1019,7 +1028,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/blocks/${encodeURIComponent(blockId)}/transactions${qs}`,
+      path: `/explorer/blocks/${this.urlHashFromDigest(blockId)}/transactions${qs}`,
       decode: (bytes, url) => {
         const response = convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url)
         if (response.items.some(({ location }) =>
@@ -1063,7 +1072,7 @@ export class ChronikClient {
     const field = selector === 'by-id' ? 'txid' : 'txhash'
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/${selector}/${encodeURIComponent(digest)}${qs}`,
+      path: `/explorer/transactions/${selector}/${this.urlHashFromDigest(digest)}${qs}`,
       decode: (bytes, url) => {
         const response = convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url)
         const actual = response.tx?.summary[field]
@@ -1093,7 +1102,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/inputs${qs}`,
+      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/inputs${qs}`,
       decode: (bytes, url) =>
         convertTxInputsResponse(LotusProto.LotusTxInputsResponse.decode(bytes), url),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
@@ -1117,7 +1126,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/outputs${qs}`,
+      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/outputs${qs}`,
       decode: (bytes, url) =>
         convertTxOutputsResponse(LotusProto.LotusTxOutputsResponse.decode(bytes), url),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
@@ -1141,7 +1150,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/witnesses${qs}`,
+      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/witnesses${qs}`,
       decode: (bytes, url) =>
         convertTxWitnessesResponse(
           LotusProto.LotusTxWitnessesResponse.decode(bytes),
@@ -1170,7 +1179,7 @@ export class ChronikClient {
       length,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/wire${qs}`,
+      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/wire${qs}`,
       decode: (bytes, url) => {
         const wire = LotusProto.LotusTxWireResponse.decode(bytes)
         // The native wire endpoint uses this limit as its default range size.
@@ -1241,7 +1250,7 @@ export class ChronikClient {
   ): Promise<LotusAssetResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
-      path: `/explorer/assets/${encodeURIComponent(tokenId)}${qs}`,
+      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}${qs}`,
       decode: (bytes, url) =>
         convertAssetResponse(LotusProto.LotusAssetResponse.decode(bytes), url),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.asset ?? null),
@@ -1265,7 +1274,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/assets/${encodeURIComponent(tokenId)}/events${qs}`,
+      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}/events${qs}`,
       decode: (bytes, url) =>
         convertAssetEventsResponse(
           LotusProto.LotusAssetEventsResponse.decode(bytes),
@@ -1292,7 +1301,7 @@ export class ChronikClient {
       cursor: params?.cursor,
     })
     const { value } = await this.transport.read({
-      path: `/explorer/assets/${encodeURIComponent(tokenId)}/outputs${qs}`,
+      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}/outputs${qs}`,
       decode: (bytes, url) =>
         convertAssetOutputsResponse(
           LotusProto.LotusAssetOutputsResponse.decode(bytes),

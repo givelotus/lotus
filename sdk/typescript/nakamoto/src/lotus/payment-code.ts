@@ -1,7 +1,8 @@
 // Experimental Lotus payment-code address and notification protocol.
 // Type 2 is an address-level descriptor; it is never a spend destination.
 
-import { concatBytes } from '../bytes.js'
+import { concatBytes, reverseBytes } from '../bytes.js'
+import type { LotusRpcGenesisByteOrder } from '../chain/lotus-signing.generated.js'
 import type { LotusChainDescriptor } from '../chain/types.js'
 import { ecdh, tweakAddPrivateKey, tweakAddPublicKey } from '../curve.js'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../keys.js'
@@ -37,6 +38,8 @@ export const LOTUS_PAYMENT_CODE_ROOT_PATH = "m/44'/10605'/0'/2'"
 export interface LotusPaymentCodeNetworkBinding {
   readonly chainId: string
   readonly genesis: string
+  /** Standalone hash order used by Chronik Proto3 JSON (`Accept: application/json`). Defaults to `'reverse-native'`. */
+  readonly rpcGenesisByteOrder?: LotusRpcGenesisByteOrder
 }
 
 export interface PaymentCodeFetchResponse {
@@ -69,6 +72,8 @@ export interface LotusPaymentCodeOutputs {
 export interface LotusPaymentCodeRecoveryOptions {
   /** Previously recognized burn outpoints from the same wallet and code. */
   readonly knownNotificationOutpoints?: readonly string[]
+  /** Override the Chronik Proto3 JSON standalone hash order (defaults to `binding.rpcGenesisByteOrder ?? 'reverse-native'`). */
+  readonly rpcGenesisByteOrder?: LotusRpcGenesisByteOrder
 }
 
 export type PaymentCodeFetch = (
@@ -547,9 +552,98 @@ type BranchHistoryItem = Record<string, unknown> & {
   }
 }
 
+const DEFAULT_PAYMENT_CODE_HASH_ORDER: LotusRpcGenesisByteOrder =
+  'reverse-native'
+
+function resolveHashOrder(
+  binding: LotusPaymentCodeNetworkBinding,
+  options?: { readonly rpcGenesisByteOrder?: LotusRpcGenesisByteOrder },
+): LotusRpcGenesisByteOrder {
+  return (
+    options?.rpcGenesisByteOrder ??
+    binding.rpcGenesisByteOrder ??
+    DEFAULT_PAYMENT_CODE_HASH_ORDER
+  )
+}
+
+function decodeHash32Hex(
+  value: unknown,
+  hashOrder: LotusRpcGenesisByteOrder,
+): string | null {
+  const raw = decodeBytes32Hex(value)
+  if (raw === null) return null
+  return hashOrder === 'reverse-native' ? hex(reverseBytes(fromHex(raw))) : raw
+}
+
+function encodeHash32Base64(
+  digestHex: string,
+  hashOrder: LotusRpcGenesisByteOrder,
+): string {
+  const raw = fromHex(digestHex)
+  return bytesToBase64(hashOrder === 'reverse-native' ? reverseBytes(raw) : raw)
+}
+
+function normalizeLocationHashes(
+  value: unknown,
+  hashOrder: LotusRpcGenesisByteOrder,
+): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const loc = value as Record<string, unknown>
+  const out: Record<string, unknown> = { ...loc }
+  for (const field of ['block_id', 'txid', 'txhash'] as const) {
+    if (field in out) {
+      const normalized = decodeHash32Hex(out[field], hashOrder)
+      if (normalized !== null) out[field] = normalized
+    }
+  }
+  return out
+}
+
+function normalizeRecordHashes(
+  record: Record<string, unknown>,
+  hashOrder: LotusRpcGenesisByteOrder,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...record }
+  for (const field of ['txid', 'token_id', 'state_root'] as const) {
+    if (field in out) {
+      const normalized = decodeHash32Hex(out[field], hashOrder)
+      if (normalized !== null) out[field] = normalized
+    }
+  }
+  if (Array.isArray(out.branches)) {
+    out.branches = out.branches.map(
+      branch => decodeHash32Hex(branch, hashOrder) ?? branch,
+    )
+  }
+  if (out.creation && typeof out.creation === 'object') {
+    out.creation = normalizeLocationHashes(out.creation, hashOrder)
+  }
+  if (out.spend && typeof out.spend === 'object' && !Array.isArray(out.spend)) {
+    const spend = out.spend as Record<string, unknown>
+    out.spend =
+      spend.transaction && typeof spend.transaction === 'object'
+        ? {
+            ...spend,
+            transaction: normalizeLocationHashes(spend.transaction, hashOrder),
+          }
+        : spend
+  }
+  if (
+    out.unconfirmed_spend &&
+    typeof out.unconfirmed_spend === 'object' &&
+    !Array.isArray(out.unconfirmed_spend)
+  ) {
+    const spend = out.unconfirmed_spend as Record<string, unknown>
+    const txid = decodeHash32Hex(spend.txid, hashOrder)
+    if (txid !== null) out.unconfirmed_spend = { ...spend, txid }
+  }
+  return out
+}
+
 function branchHistoryItem(
   item: BranchHistoryItem,
   absent: LotusCoinStatus,
+  hashOrder: LotusRpcGenesisByteOrder,
 ): BranchHistoryItem {
   if (!item.record) return item
   const txStatus = normalizeLotusCoinStatus(item.record.tx_status, absent)
@@ -559,7 +653,10 @@ function branchHistoryItem(
     )
   return {
     ...item,
-    record: { ...item.record, tx_status: txStatus },
+    record: {
+      ...normalizeRecordHashes(item.record, hashOrder),
+      tx_status: txStatus,
+    },
   }
 }
 
@@ -616,6 +713,7 @@ async function verifyChronikBinding(
   chain: LotusChainDescriptor,
   binding: LotusPaymentCodeNetworkBinding,
   fetcher: PaymentCodeFetch,
+  hashOrder: LotusRpcGenesisByteOrder,
 ): Promise<string> {
   chainContext(chain, binding)
   const base = apiBase.replace(/\/+$/, '')
@@ -635,7 +733,7 @@ async function verifyChronikBinding(
     status.capabilities.outputs !== true ||
     !status.binding ||
     decodeBytes32Hex(status.binding.chain_id) !== binding.chainId ||
-    decodeBytes32Hex(status.binding.genesis) !== binding.genesis
+    decodeHash32Hex(status.binding.genesis, hashOrder) !== binding.genesis
   )
     throw new Error('Chronik belongs to a different Lotus chain')
   return `${base}/branches/outputs`
@@ -645,6 +743,7 @@ async function fetchBranchHistory(
   url: string,
   roots: readonly string[],
   fetcher: PaymentCodeFetch,
+  hashOrder: LotusRpcGenesisByteOrder,
   snapshotToken?: string,
   includeBurn = true,
 ): Promise<BranchHistoryResult> {
@@ -664,7 +763,7 @@ async function fetchBranchHistory(
         'accept': 'application/json',
       },
       body: JSON.stringify({
-        any_branch: roots.map(root => bytesToBase64(fromHex(root))),
+        any_branch: roots.map(root => encodeHash32Base64(root, hashOrder)),
         page_size: 100,
         include_burn: includeBurn,
         ...(cursor ? { cursor } : {}),
@@ -698,9 +797,11 @@ async function fetchBranchHistory(
         throw new Error('Chronik omitted the payment-code scan snapshot token')
       pinnedToken = page.snapshot_token
     }
-    items.push(...page.items.map(item => branchHistoryItem(item, 'confirmed')))
+    items.push(
+      ...page.items.map(item => branchHistoryItem(item, 'confirmed', hashOrder)),
+    )
     unconfirmedItems.push(
-      ...pending.map(item => branchHistoryItem(item, 'unconfirmed')),
+      ...pending.map(item => branchHistoryItem(item, 'unconfirmed', hashOrder)),
     )
     const nextCursor =
       typeof page.next_cursor === 'string' && page.next_cursor.length > 0
@@ -750,9 +851,21 @@ export async function fetchLotusPaymentCodeRecovery(
     throw new TypeError(
       'payment-code private keys do not match the supplied code',
     )
-  const url = await verifyChronikBinding(apiBase, chain, binding, fetcher)
+  const hashOrder = resolveHashOrder(binding, options)
+  const url = await verifyChronikBinding(
+    apiBase,
+    chain,
+    binding,
+    fetcher,
+    hashOrder,
+  )
   const marker = hex(lotusPaymentCodeNotificationTag(chain, binding))
-  const notifications = await fetchBranchHistory(url, [marker], fetcher)
+  const notifications = await fetchBranchHistory(
+    url,
+    [marker],
+    fetcher,
+    hashOrder,
+  )
   const targets: LotusPaymentCodeDiscoveredTarget[] = []
   const pendingTargets: (LotusPaymentCodeDiscoveredTarget & {
     readonly txStatus: Exclude<LotusCoinStatus, 'confirmed'>
@@ -846,6 +959,7 @@ export async function fetchLotusPaymentCodeRecovery(
       url,
       roots,
       fetcher,
+      hashOrder,
       notifications.snapshotToken,
       false,
     )
@@ -904,8 +1018,16 @@ export async function fetchLotusPaymentNotifications(
   chain: LotusChainDescriptor,
   binding: LotusPaymentCodeNetworkBinding,
   fetcher: PaymentCodeFetch,
+  options?: { readonly rpcGenesisByteOrder?: LotusRpcGenesisByteOrder },
 ): Promise<readonly Record<string, unknown>[]> {
-  const url = await verifyChronikBinding(apiBase, chain, binding, fetcher)
+  const hashOrder = resolveHashOrder(binding, options)
+  const url = await verifyChronikBinding(
+    apiBase,
+    chain,
+    binding,
+    fetcher,
+    hashOrder,
+  )
   const marker = hex(lotusPaymentCodeNotificationTag(chain, binding))
-  return (await fetchBranchHistory(url, [marker], fetcher)).items
+  return (await fetchBranchHistory(url, [marker], fetcher, hashOrder)).items
 }

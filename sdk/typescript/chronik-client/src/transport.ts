@@ -13,8 +13,10 @@ export type ChronikBroadcastStrategy = 'failover' | 'fanout'
 
 export interface ChronikClientConfig {
   /**
-   * Order for core HTTP identifiers and WebSocket hashes (defaults to display order).
-   * All configured nodes must use the same order. Native index hashes are always digests.
+   * Byte order for standalone hash text (HTTP URL path selectors, core decoded hashes, and
+   * WebSocket string IDs). Defaults to `'reverse-native'` (`d77e93ddce`+); pass `'native'`
+   * for `preview.7` nodes. All configured nodes must use the same order. Binary Protobuf
+   * `bytes` fields on native index routes always stay raw digest bytes.
    */
   readonly coreHashOrder?: ChronikCoreHashOrder
   /** Single Chronik base URL (e.g. "https://chronik.example/chronik"). */

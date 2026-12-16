@@ -253,7 +253,7 @@ describe('ChronikWsEndpoint', () => {
     const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
     const blockHash = fromHex(digest)
 
-    for (const [coreHashOrder, expected] of [[undefined, digest], ['reverse-native', display]] as const) {
+    for (const [coreHashOrder, expected] of [[undefined, display], ['native', digest]] as const) {
       FakeWebSocket.instances = []
       const client = new ChronikClient({
         baseUrl: 'https://n1.example',
@@ -266,7 +266,14 @@ describe('ChronikWsEndpoint', () => {
       try {
         sock.emitOpen()
         ws.subscribeToTxid(client.coreHashFromDigest(digest))
+        ws.subscribeToTokenId(client.coreHashFromDigest(digest))
+        ws.subscribeToScript('branch', digest)
         assert.equal(CoreProto.WsSub.decode(sock.sent[0]!).txid?.txid, expected)
+        assert.equal(CoreProto.WsSub.decode(sock.sent[1]!).tokenId?.tokenId, expected)
+        assert.deepEqual(CoreProto.WsSub.decode(sock.sent[2]!).script, {
+          scriptType: 'branch',
+          payload: blockHash,
+        })
 
         sock.emitBinary(CoreProto.WsMsg.encode({
           block: {
