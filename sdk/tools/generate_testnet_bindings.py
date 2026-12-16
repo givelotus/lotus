@@ -28,9 +28,16 @@ def signing_profile(registry, network):
     if not isinstance(name, str) or not name or any(ord(char) < 32 for char in name):
         raise ValueError(f'Invalid signing name for {network}')
 
+    byte_order = profile['rpc_genesis_byte_order']
+    if byte_order not in ('native', 'reverse-native'):
+        raise ValueError(f'Invalid RPC hash byte order for {network}')
+    reverses_rpc = byte_order == 'reverse-native'
+
     identity = {
         'name': name,
         'chainId': digest(profile, 'signing_chain_id_hex', required=True),
+        'rpcGenesisByteOrder': byte_order,
+        'reversesRpcHashes': reverses_rpc,
     }
     genesis = digest(profile, 'genesis_chronik_hex', required=network != 'mainnet')
     rpc_genesis = digest(profile, 'genesis_rpc_hex', required=genesis is not None)
@@ -42,14 +49,12 @@ def signing_profile(registry, network):
             raise ValueError(f'{network} checkpoints require genesis')
         return identity
 
-    byte_order = profile['rpc_genesis_byte_order']
-    if byte_order not in ('native', 'reverse-native') or caip2 != f'bip122:{rpc_genesis[:32]}':
+    if caip2 != f'bip122:{rpc_genesis[:32]}':
         raise ValueError(f'Invalid genesis identity for {network}')
-    reverses_rpc = byte_order == 'reverse-native'
     if (bytes.fromhex(rpc_genesis)[::-1].hex() if reverses_rpc else rpc_genesis) != genesis:
         raise ValueError(f'Genesis byte orders disagree for {network}')
     identity.update(
-        genesisHash=genesis, rpcGenesisHash=rpc_genesis, reversesRpcHashes=reverses_rpc, caip2=caip2,
+        genesisHash=genesis, rpcGenesisHash=rpc_genesis, caip2=caip2,
     )
     if rpc_checkpoint is not None:
         identity['blockOneDigest'] = bytes.fromhex(rpc_checkpoint)[::-1].hex() if reverses_rpc else rpc_checkpoint
@@ -94,6 +99,8 @@ def bindings(registry):
     dart_identities = ''.join(
         f"const {network}SigningNetworkName = {json.dumps(profile['name'])};\n"
         f"const {network}SigningChainId =\n    '{profile['chainId']}';\n"
+        f"const {network}SigningRpcGenesisByteOrder = '{profile['rpcGenesisByteOrder']}';\n"
+        f"const {network}SigningRpcReversesHashes = {str(profile['reversesRpcHashes']).lower()};\n"
         for network, profile in signing.items()
     )
     yield 'sdk/dart/lib/src/v2/signing_profiles.g.dart', HEADER + dart_identities
@@ -113,25 +120,37 @@ const String? publicTestnetIndexProfile =
 const String? publicTestnetBlockOne =
     {json.dumps(testnet.get('blockOneDigest'))};
 const publicTestnetCaip2 = '{testnet['caip2']}';
+const publicTestnetRpcGenesisByteOrder = '{testnet['rpcGenesisByteOrder']}';
 const publicTestnetRpcReversesHashes = {str(testnet['reversesRpcHashes']).lower()};
 """
 
     ts_signing = {**signing, 'testnet': {'profileId': registry['signing_profiles']['testnet'], **testnet}}
     ts_identities = '\n'.join(
         f'  {network}: Object.freeze({{\n'
-        + ''.join(f'    {key}: {json.dumps(value)},\n' for key, value in profile.items())
+        + ''.join(
+            f'    {key}: {json.dumps(value)} as LotusRpcGenesisByteOrder,\n'
+            if key == 'rpcGenesisByteOrder'
+            else f'    {key}: {json.dumps(value)},\n'
+            for key, value in profile.items()
+        )
         + '  }),'
         for network, profile in ts_signing.items()
     )
     yield 'sdk/typescript/nakamoto/src/chain/lotus-signing.generated.ts', (
-        HEADER + f'export const LOTUS_SIGNING_PROFILES = Object.freeze({{\n{ts_identities}\n}})\n'
+        HEADER
+        + "export type LotusRpcGenesisByteOrder = 'native' | 'reverse-native'\n"
+        + f'export const LOTUS_SIGNING_PROFILES = Object.freeze({{\n{ts_identities}\n}})\n'
         + '\nexport const LOTUS_TESTNET_COMMITMENT_PROFILES = Object.freeze('
         + json.dumps(testnet_commitments, indent=2) + ' as const)\n'
     )
     yield 'sdk/typescript/browser-connect/src/lotus-networks.generated.ts', HEADER + f"""\
+export type LotusRpcGenesisByteOrder = 'native' | 'reverse-native'
 export const LOTUS_MAINNET_CAIP2: string | null = {json.dumps(signing['mainnet'].get('caip2'))}
 export const LOTUS_TESTNET_CAIP2 = '{testnet['caip2']}' as const
 export const LOTUS_REGTEST_CAIP2 = '{signing['regtest']['caip2']}' as const
+export const LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER: LotusRpcGenesisByteOrder = '{signing['mainnet']['rpcGenesisByteOrder']}'
+export const LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER: LotusRpcGenesisByteOrder = '{testnet['rpcGenesisByteOrder']}'
+export const LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER: LotusRpcGenesisByteOrder = '{signing['regtest']['rpcGenesisByteOrder']}'
 """
     historical_payout_id = digest(
         registry['profiles']['lotus-public-testnet-2'], 'signing_chain_id_hex', required=True,

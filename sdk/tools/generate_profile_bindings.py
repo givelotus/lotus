@@ -40,6 +40,8 @@ const regtestGenesisRpc =
     '{rpc_genesis}';
 const regtestGenesisChronik =
     '{genesis}';
+const regtestRpcGenesisByteOrder = '{order}';
+const regtestRpcReversesHashes = {str(order == 'reverse-native').lower()};
 const regtestSigningDomain =
     '{chain_id}';
 const regtestHrp = '{hrp}';
@@ -52,11 +54,17 @@ export const regtestChainId =
   '{chain_id}'
 export const regtestGenesisHash =
   '{genesis}'
+export const regtestRpcGenesisHash =
+  '{rpc_genesis}'
+export const regtestRpcGenesisByteOrder: 'native' | 'reverse-native' =
+  '{order}'
 """
     if include_browser_connect:
         # The existing public browser identifier stays in use until a profile cutover.
         yield 'sdk/typescript/browser-connect/src/lotus-regtest.generated.ts', HEADER + f"""
 export const LOTUS_REGTEST_CAIP2 = '{caip2}' as const
+export const LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER: 'native' | 'reverse-native' =
+  '{order}'
 """
 
 

@@ -19,7 +19,15 @@ export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
 export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 
-export { LOTUS_MAINNET_CAIP2, LOTUS_REGTEST_CAIP2, LOTUS_TESTNET_CAIP2 } from './lotus-networks.generated.js'
+export {
+  LOTUS_MAINNET_CAIP2,
+  LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER,
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER,
+  LOTUS_TESTNET_CAIP2,
+  LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER,
+  type LotusRpcGenesisByteOrder,
+} from './lotus-networks.generated.js'
 
 export const CAIP2_CHAINS = Object.freeze({
   LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,

@@ -13,4 +13,5 @@ const String? publicTestnetIndexProfile =
 const String? publicTestnetBlockOne =
     "9b6886908cfee568dd161e2f589f04420e73686254d55a9f54e07cea02000000";
 const publicTestnetCaip2 = 'bip122:5041555a85275ac0428b7aa9c65b65f7';
+const publicTestnetRpcGenesisByteOrder = 'native';
 const publicTestnetRpcReversesHashes = false;

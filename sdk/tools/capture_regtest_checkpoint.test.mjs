@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import {
   blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings,
-  verifyChronikCoinbaseSelector, verifyChronikDigestSelector,
+  verifyChronikBlockSelector, verifyChronikCoinbaseSelector, verifyChronikDigestSelector,
 } from './capture_regtest_checkpoint.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
@@ -22,8 +22,10 @@ const MONETARY_CORE = '15'.repeat(92);
 const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
 const CAPTURE_COMMAND = fileURLToPath(new URL('capture_regtest_checkpoint.mjs', import.meta.url));
 const PROFILE_RENDERER = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
+const TESTNET_RENDERER = fileURLToPath(new URL('generate_testnet_bindings.py', import.meta.url));
 const HEADER_HISTORY_VECTORS = new URL('../../tools/lotus-v2-reference/vectors/header_history_vectors.json', import.meta.url);
 const execFileAsync = promisify(execFile);
+const projectHash = (digest, order) => (order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex'));
 
 // Derived with Nakamoto's native transaction codec and reset commitments.
 const coinbaseDigests = {
@@ -172,8 +174,11 @@ function mockNode(order, options = {}) {
         const wrongCore = height === 0 ? options.badGenesisOpening : options.badOpening;
         const reportedCore = wrongCore ? '16'.repeat(92) : height === 0 ? MONETARY_CORE : core;
         return {
-          height, utxo_root: options.omitUtxoRoot ? undefined : utxo,
-          history_root: reportedHistory, core: reportedCore, committed: reportedCore + reportedHistory,
+          height,
+          utxo_root: options.omitUtxoRoot ? undefined : rpcDigest(utxo, height),
+          history_root: rpcDigest(reportedHistory, height),
+          core: reportedCore,
+          committed: reportedCore + reportedHistory,
         };
       }
       case 'getblock':
@@ -205,9 +210,10 @@ function mockNode(order, options = {}) {
 
 test('checks the active SDK bindings against the profile registry', async () => {
   await execFileAsync('python3', [PROFILE_RENDERER, '--check']);
+  await execFileAsync('python3', [TESTNET_RENDERER, '--check']);
 });
 
-for (const order of ['native', 'reverse-native']) {
+for (const order of ['reverse-native', 'native']) {
   test(`captures the RPC ${order} order from the header and Chronik`, async () => {
     const mock = mockNode(order);
     const result = await captureRegtestCheckpoint(mock.rpc, mock.status);
@@ -217,12 +223,13 @@ for (const order of ['native', 'reverse-native']) {
     assert.equal(result.profile_pins.genesis_chronik_hex, mock.genesis.id);
     assert.equal(result.profile_pins.caip2, `bip122:${mock.genesis.verbose.hash.slice(0, 32)}`);
     assert.equal(result.profile_pins.chronik_index_profile_id, INDEX_PROFILE);
-    assert.equal(result.genesis.utxo_root_rpc_hex, UTXO_ROOT);
+    assert.equal(result.genesis.utxo_root_rpc_hex, projectHash(UTXO_ROOT, order));
     assert.equal(result.genesis.history_root_rpc_hex, '00'.repeat(32));
     assert.equal(result.block_one.raw_header_hex, mock.blockOne.raw);
     assert.equal(result.block_one.block_id_hex, mock.blockOne.id);
     assert.equal(result.block_one.state_root_rpc_hex, mock.blockOne.verbose.stateroot);
-    assert.equal(result.block_one.utxo_root_rpc_hex, UTXO_ROOT);
+    assert.equal(result.block_one.utxo_root_rpc_hex, projectHash(UTXO_ROOT, order));
+    assert.equal(result.block_one.history_root_rpc_hex, projectHash(result.block_one.committed_monetary_state_hex.slice(-64), order));
     assert.equal(result.block_one.raw_block_hex, mock.rawBlock.toString('hex'));
     assert.equal(result.block_one.coinbase_txid_hex, coinbaseDigests[1].txid);
     assert.equal(result.block_one.coinbase_txhash_hex, coinbaseDigests[1].txhash);
@@ -233,90 +240,121 @@ for (const order of ['native', 'reverse-native']) {
   });
 }
 
-test('enforces digest-order RPC hashes when explicitly required', async () => {
-  const native = mockNode('native');
-  const opts = { requireDigestOrder: true };
-  const result = await captureRegtestCheckpoint(native.rpc, native.status, opts);
-  assert.equal(result.genesis.rpc_block_id_hex, result.genesis.block_id_hex);
-  assert.equal(result.block_one.rpc_block_id_hex, result.block_one.block_id_hex);
-
+test('enforces an explicit RPC hash byte order when required', async () => {
   const reversed = mockNode('reverse-native');
-  await assert.rejects(captureRegtestCheckpoint(reversed.rpc, reversed.status, opts), /RPC block ID byte order/);
-  assert.equal(await reversed.rpc('getblockcount'), 0);
+  const reversedResult = await captureRegtestCheckpoint(reversed.rpc, reversed.status, {
+    expectedOrder: 'reverse-native',
+  });
+  assert.equal(
+    reversedResult.genesis.rpc_block_id_hex,
+    projectHash(reversedResult.genesis.block_id_hex, 'reverse-native'),
+  );
+  assert.equal(
+    reversedResult.block_one.rpc_block_id_hex,
+    projectHash(reversedResult.block_one.block_id_hex, 'reverse-native'),
+  );
 
-  const mixed = mockNode('native', { blockOneOrder: 'reverse-native' });
-  await assert.rejects(captureRegtestCheckpoint(mixed.rpc, mixed.status, opts), /RPC digest order across heights/);
+  const nativeRejected = mockNode('native');
+  await assert.rejects(
+    captureRegtestCheckpoint(nativeRejected.rpc, nativeRejected.status, { expectedOrder: 'reverse-native' }),
+    /RPC block ID byte order/,
+  );
+  assert.equal(await nativeRejected.rpc('getblockcount'), 0);
+
+  const native = mockNode('native');
+  const nativeOpts = { requireDigestOrder: true };
+  const nativeResult = await captureRegtestCheckpoint(native.rpc, native.status, nativeOpts);
+  assert.equal(nativeResult.genesis.rpc_block_id_hex, nativeResult.genesis.block_id_hex);
+  assert.equal(nativeResult.block_one.rpc_block_id_hex, nativeResult.block_one.block_id_hex);
+
+  const reversedRejected = mockNode('reverse-native');
+  await assert.rejects(captureRegtestCheckpoint(reversedRejected.rpc, reversedRejected.status, nativeOpts), /RPC block ID byte order/);
+  assert.equal(await reversedRejected.rpc('getblockcount'), 0);
+
+  const mixed = mockNode('reverse-native', { blockOneOrder: 'native' });
+  await assert.rejects(
+    captureRegtestCheckpoint(mixed.rpc, mixed.status, { expectedOrder: 'reverse-native' }),
+    /RPC digest order across heights/,
+  );
 });
 
-test('accepts and documents the digest-order option in the capture command', async () => {
-  const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--require-digest-order', '--help']);
-  assert.match(stdout, /--require-digest-order to require digest-order RPC hashes and Chronik block and raw transaction lookups/);
+test('accepts and documents the hash-order options in the capture command', async () => {
+  const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--hash-order', 'reverse-native', '--help']);
+  assert.match(stdout, /--hash-order/);
+  assert.match(stdout, /--require-digest-order/);
 });
 
-test('qualifies a Chronik digest selector only when it returns the captured block', async t => {
-  const mock = mockNode('native');
-  const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
-  const digest = Buffer.from(checkpoint.block_id_hex, 'hex');
-  // Block.block_info contains the raw hash in field 1 and the height in field 3.
-  const reply = (hash, height) => Buffer.from([0x0a, 36, 0x0a, 32, ...hash, 0x18, height]);
-  let response = reply(digest, checkpoint.height);
-  let status = 200;
-  const requests = [];
-  const server = createServer((req, res) => {
-    requests.push(req.url);
-    res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(response);
-  }).listen(0, '127.0.0.1');
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  await once(server, 'listening');
-  const { port } = server.address();
-  await verifyChronikDigestSelector(port, checkpoint);
+for (const order of ['reverse-native', 'native']) {
+  test(`qualifies a Chronik ${order} block selector only when it returns the captured block`, async t => {
+    const mock = mockNode(order);
+    const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
+    const digest = Buffer.from(checkpoint.block_id_hex, 'hex');
+    const selector = projectHash(checkpoint.block_id_hex, order);
+    // Block.block_info contains the raw hash in field 1 and the height in field 3.
+    const reply = (hash, height) => Buffer.from([0x0a, 36, 0x0a, 32, ...hash, 0x18, height]);
+    let response = reply(digest, checkpoint.height);
+    let status = 200;
+    const requests = [];
+    const server = createServer((req, res) => {
+      requests.push(req.url);
+      res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(response);
+    }).listen(0, '127.0.0.1');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await once(server, 'listening');
+    const { port } = server.address();
+    const verify = order === 'native' ? verifyChronikDigestSelector : verifyChronikBlockSelector;
+    await verify(port, checkpoint, order);
 
-  status = 404;
-  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest-order block lookup returned HTTP 404/);
-  status = 200;
-  response = reply(Buffer.from(digest).reverse(), checkpoint.height);
-  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest selector and raw header/);
-  response = reply(digest, checkpoint.height + 1);
-  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest selector height/);
-  assert.deepEqual(requests, Array(4).fill(`/block/${checkpoint.block_id_hex}`));
-});
+    status = 404;
+    await assert.rejects(verify(port, checkpoint, order), new RegExp(`Chronik ${order}-order block lookup returned HTTP 404`));
+    status = 200;
+    response = reply(Buffer.from(digest).reverse(), checkpoint.height);
+    await assert.rejects(verify(port, checkpoint, order), /Chronik block selector and raw header/);
+    response = reply(digest, checkpoint.height + 1);
+    await assert.rejects(verify(port, checkpoint, order), /Chronik block selector height/);
+    assert.deepEqual(requests, Array(4).fill(`/block/${selector}`));
+  });
 
-test('qualifies the Chronik transaction selector against the exact mined coinbase', async t => {
-  const mock = mockNode('native', { multiplePayouts: true });
-  const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
-  const coinbase = mockCoinbase(mock.genesis.id, 5);
-  assert.ok(coinbase.length > 127 && coinbase.length < 16384);
-  const rawPrefix = Buffer.from([0x0a, (coinbase.length & 0x7f) | 0x80, coinbase.length >> 7]);
-  const rawTx = Buffer.concat([rawPrefix, coinbase]);
-  let body = rawTx;
-  let status = 200;
-  const requests = [];
-  const server = createServer((req, res) => {
-    requests.push(req.url);
-    res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(body);
-  }).listen(0, '127.0.0.1');
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  await once(server, 'listening');
-  const { port } = server.address();
-  await verifyChronikCoinbaseSelector(port, checkpoint);
+  test(`qualifies the Chronik ${order} transaction selector against the exact mined coinbase`, async t => {
+    const mock = mockNode(order, { multiplePayouts: true });
+    const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
+    const coinbase = mockCoinbase(mock.genesis.id, 5);
+    assert.ok(coinbase.length > 127 && coinbase.length < 16384);
+    const rawPrefix = Buffer.from([0x0a, (coinbase.length & 0x7f) | 0x80, coinbase.length >> 7]);
+    const rawTx = Buffer.concat([rawPrefix, coinbase]);
+    let body = rawTx;
+    let status = 200;
+    const requests = [];
+    const server = createServer((req, res) => {
+      requests.push(req.url);
+      res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(body);
+    }).listen(0, '127.0.0.1');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await once(server, 'listening');
+    const { port } = server.address();
+    await verifyChronikCoinbaseSelector(port, checkpoint, order);
 
-  status = 404;
-  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /raw transaction lookup returned HTTP 404/);
-  status = 200;
-  body = Buffer.from(rawTx);
-  body[body.length - 1] ^= 1;
-  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /did not return the captured coinbase bytes/);
-  body = rawTx.subarray(0, -1);
-  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /Truncated protobuf bytes/);
-  assert.deepEqual(requests, Array(4).fill(`/raw-tx/${coinbaseDigests[5].txid}`));
-});
+    status = 404;
+    await assert.rejects(
+      verifyChronikCoinbaseSelector(port, checkpoint, order),
+      new RegExp(`Chronik ${order}-order raw transaction lookup returned HTTP 404`),
+    );
+    status = 200;
+    body = Buffer.from(rawTx);
+    body[body.length - 1] ^= 1;
+    await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint, order), /did not return the captured coinbase bytes/);
+    body = rawTx.subarray(0, -1);
+    await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint, order), /Truncated protobuf bytes/);
+    assert.deepEqual(requests, Array(4).fill(`/raw-tx/${projectHash(coinbaseDigests[5].txid, order)}`));
+  });
+}
 
 test('refuses a wrong RPC family or identifier before capturing block one', async () => {
   for (const [overrides, reason] of [
     [{ chainFamily: 'other' }, /Chain family/],
     [{ chainIdentifier: `lotus-regtest:${'ff'.repeat(32)}` }, /Chain identifier/],
   ]) {
-    const mock = mockNode('native', overrides);
+    const mock = mockNode('reverse-native', overrides);
     await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), reason);
     assert.equal(await mock.rpc('getblockcount'), 0);
   }
@@ -334,7 +372,7 @@ test('derives the genesis-only history root from the shared vectors', async () =
 });
 
 test('captures a canonical wide transaction frame with multiple payouts and an empty burn', async () => {
-  const mock = mockNode('native', { multiplePayouts: true });
+  const mock = mockNode('reverse-native', { multiplePayouts: true });
   const result = await captureRegtestCheckpoint(mock.rpc, mock.status);
   assert.equal(mock.rawBlock[138], 253);
   assert.equal(result.block_one.raw_block_hex, mock.rawBlock.toString('hex'));
@@ -352,7 +390,7 @@ for (const [description, options, error] of [
   ['different raw and verbose coinbase bytes', { badVerboseCoinbase: true }, /Verbose coinbase and raw block bytes disagrees/],
 ]) {
   test(`rejects ${description}`, async () => {
-    const mock = mockNode('native', options);
+    const mock = mockNode('reverse-native', options);
     await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), error);
   });
 }
@@ -363,12 +401,12 @@ test('rejects node data without the post-coinbase-pipeline UTXO commitment', asy
 });
 
 test('rejects an RPC state root that disagrees with the raw header', async () => {
-  const mock = mockNode('native', { badStateRoot: true });
+  const mock = mockNode('reverse-native', { badStateRoot: true });
   await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /RPC state root disagrees/);
 });
 
 test('rejects monetary state bytes that do not open the raw header commitment', async () => {
-  const mock = mockNode('native', { badOpening: true });
+  const mock = mockNode('reverse-native', { badOpening: true });
   await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Monetary state opening and raw header disagrees/);
 });
 
@@ -379,13 +417,13 @@ for (const [description, options, error] of [
   ['a self-consistent monetary record outside the launch size', { wrongRecordSize: true }, /Missing or invalid monetary state record/],
 ]) {
   test(`rejects ${description}`, async () => {
-    const mock = mockNode('native', options);
+    const mock = mockNode('reverse-native', options);
     await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), error);
   });
 }
 
 test('rejects a different Chronik block-one anchor', async () => {
-  const mock = mockNode('native', { badIndex: true });
+  const mock = mockNode('reverse-native', { badIndex: true });
   await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Chronik indexed_anchor and raw header disagrees/);
 });
 
@@ -400,7 +438,7 @@ async function mockCandidate(t, order) {
   return { dir, candidate, pins: checkpoint.profile_pins };
 }
 
-for (const order of ['native', 'reverse-native']) {
+for (const order of ['reverse-native', 'native']) {
   test(`renders candidate Dart and TypeScript bindings from ${order} RPC data`, async t => {
     const { dir, candidate, pins } = await mockCandidate(t, order);
     await renderCandidateBindings(candidate);
@@ -411,16 +449,21 @@ for (const order of ['native', 'reverse-native']) {
     assert.ok(dart.includes(`'lotus-regtest-${pins.genesis_rpc_hex.slice(0, 8)}'`));
     assert.ok(dart.includes(`regtestGenesisRpc =\n    '${pins.genesis_rpc_hex}'`));
     assert.ok(dart.includes(`regtestGenesisChronik =\n    '${pins.genesis_chronik_hex}'`));
+    assert.ok(dart.includes(`regtestRpcGenesisByteOrder = '${order}'`));
+    assert.ok(dart.includes(`regtestRpcReversesHashes = ${order === 'reverse-native'}`));
     assert.ok(dart.includes(`regtestChronikIndexProfile =\n    '${pins.chronik_index_profile_id}'`));
     assert.ok(nakamoto.includes(`regtestGenesisHash =\n  '${pins.genesis_chronik_hex}'`));
+    assert.ok(nakamoto.includes(`regtestRpcGenesisHash =\n  '${pins.genesis_rpc_hex}'`));
+    assert.ok(nakamoto.includes(`regtestRpcGenesisByteOrder: 'native' | 'reverse-native' =\n  '${order}'`));
     assert.ok(nakamoto.includes(`regtestChainId =\n  '${pins.signing_chain_id_hex}'`));
     assert.ok(browser.includes(`LOTUS_REGTEST_CAIP2 = '${pins.caip2}'`));
+    assert.ok(browser.includes(`LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER: 'native' | 'reverse-native' =\n  '${order}'`));
     await assert.rejects(renderCandidateBindings(candidate), /File exists/);
   });
 }
 
 test('requires explicit candidate input and restricts output to worktree scratch', async t => {
-  const { dir, candidate } = await mockCandidate(t, 'native');
+  const { dir, candidate } = await mockCandidate(t, 'reverse-native');
   await assert.rejects(execFileAsync('python3', [PROFILE_RENDERER]), /use --check or specify both --candidate and --output/);
   await assert.rejects(execFileAsync('python3', [PROFILE_RENDERER, '--candidate', candidate]), /specify both --candidate and --output/);
   const sourceDir = fileURLToPath(new URL('.', import.meta.url));

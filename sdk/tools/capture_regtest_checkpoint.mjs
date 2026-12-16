@@ -170,13 +170,14 @@ export function blockOneHistoryRoot(chainId, genesis) {
   ]))).toString('hex');
 }
 
-function verifyStateOpening(state, utxoRoot, chainId, header, expectedHistory) {
+function verifyStateOpening(state, utxoRootRpc, chainId, header, expectedHistory, order) {
   requireEqual(state.height, header.height, 'Monetary state height');
-  const history = hex(state.history_root, ID_BYTES, 'getblockmonetarystate.history_root');
-  requireEqual(history, expectedHistory, 'Monetary state history root');
+  const historyRpc = hex(state.history_root, ID_BYTES, 'getblockmonetarystate.history_root');
+  requireEqual(historyRpc, projectDigest(expectedHistory, order), 'Monetary state history root');
+  const utxoRoot = projectDigest(utxoRootRpc, order);
   const record = hex(state.core, MONETARY_RECORD_BYTES, 'monetary state record');
   const committed = hex(state.committed, MONETARY_RECORD_BYTES + ID_BYTES, 'committed monetary state');
-  requireEqual(committed, record + history, 'Monetary state record and history opening');
+  requireEqual(committed, record + expectedHistory, 'Monetary state record and history opening');
   // The state commitment exposes the history root separately from the coin tree and monetary record.
   const stateCore = taggedBlake3('Lotus/state', Buffer.concat([
     Buffer.from([1]), Buffer.from(utxoRoot, 'hex'), Buffer.from([MONETARY_RECORD_BYTES]), Buffer.from(record, 'hex'),
@@ -184,10 +185,10 @@ function verifyStateOpening(state, utxoRoot, chainId, header, expectedHistory) {
   const height = Buffer.alloc(8);
   height.writeBigUInt64LE(BigInt(header.height));
   const stateRoot = taggedBlake3('Lotus/state', Buffer.concat([
-    Buffer.from([0]), chainId, height, stateCore, Buffer.from(history, 'hex'),
+    Buffer.from([0]), chainId, height, stateCore, Buffer.from(expectedHistory, 'hex'),
   ]));
   requireEqual(Buffer.from(stateRoot).toString('hex'), header.state_root_hex, 'Monetary state opening and raw header');
-  return { utxo_root_rpc_hex: utxoRoot, history_root_rpc_hex: history, committed_monetary_state_hex: committed };
+  return { utxo_root_rpc_hex: utxoRootRpc, history_root_rpc_hex: historyRpc, committed_monetary_state_hex: committed };
 }
 
 async function captureHeader(rpc, rpcId, chainId, height) {
@@ -223,7 +224,24 @@ async function captureHeader(rpc, rpcId, chainId, height) {
   };
 }
 
-export async function captureRegtestCheckpoint(rpc, statusAtHeightOne, { requireDigestOrder = false } = {}) {
+function validateHashOrder(order, label) {
+  if (order !== 'native' && order !== 'reverse-native') {
+    throw new Error(`Unsupported ${label}: ${order}`);
+  }
+  return order;
+}
+
+export async function captureRegtestCheckpoint(
+  rpc,
+  statusAtHeightOne,
+  { requireDigestOrder = false, expectedOrder } = {},
+) {
+  if (requireDigestOrder && expectedOrder && expectedOrder !== 'native') {
+    throw new Error('Cannot combine requireDigestOrder with a non-native expectedOrder');
+  }
+  const requiredOrder = expectedOrder !== undefined
+    ? validateHashOrder(expectedOrder, 'expected RPC hash order')
+    : (requireDigestOrder ? 'native' : undefined);
   requireEqual(await rpc('getblockcount'), 0, 'Initial regtest height');
   const config = await rpc('getchainconfig');
   requireEqual(config.version, 1, 'Chain configuration version');
@@ -241,12 +259,14 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne, { require
   requireEqual(config.chain.genesis, genesisId, 'Configured genesis ID');
   requireEqual(config.chain.identifier, `${config.chain.kind}-${config.chain.network}:${genesisId}`, 'Chain identifier');
   const genesis = await captureHeader(rpc, genesisId, chainId, 0);
-  if (requireDigestOrder) requireEqual(genesis.order, 'native', 'RPC block ID byte order');
+  if (requiredOrder !== undefined) requireEqual(genesis.order, requiredOrder, 'RPC block ID byte order');
   const genesisState = await rpc('getblockmonetarystate', [genesisId]);
-  const genesisUtxo = readUtxoRoot(genesisState);
+  const genesisUtxoRpc = readUtxoRoot(genesisState);
   const emptyUtxo = Buffer.from(taggedBlake3('Lotus/utxo', Buffer.from([2]))).toString('hex');
-  requireEqual(genesisUtxo, emptyUtxo, 'Genesis UTXO root');
-  const genesisOpening = verifyStateOpening(genesisState, genesisUtxo, chainId, genesis.evidence, '00'.repeat(ID_BYTES));
+  requireEqual(projectDigest(genesisUtxoRpc, genesis.order), emptyUtxo, 'Genesis UTXO root');
+  const genesisOpening = verifyStateOpening(
+    genesisState, genesisUtxoRpc, chainId, genesis.evidence, '00'.repeat(ID_BYTES), genesis.order,
+  );
   const mockTime = genesis.evidence.unix_time + MOCK_TIME_OFFSET;
   const address = encode(config.address.nativehrp, new Uint8Array(ID_BYTES).fill(1));
   await rpc('setmocktime', [mockTime]);
@@ -261,10 +281,10 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne, { require
   requireEqual(blockOne.evidence.unix_time, mockTime, 'Mocked block-one timestamp');
 
   const state = await rpc('getblockmonetarystate', [blockId]);
-  const utxoRoot = readUtxoRoot(state);
-  requireEqual(utxoRoot, genesisUtxo, 'Block-one and genesis UTXO roots');
+  const utxoRootRpc = readUtxoRoot(state);
+  requireEqual(utxoRootRpc, genesisUtxoRpc, 'Block-one and genesis UTXO roots');
   const history = blockOneHistoryRoot(chainId, genesis.evidence);
-  const opening = verifyStateOpening(state, utxoRoot, chainId, blockOne.evidence, history);
+  const opening = verifyStateOpening(state, utxoRootRpc, chainId, blockOne.evidence, history, blockOne.order);
   const pivot = await captureBlockOne(rpc, blockOne.evidence, blockOne.order, chainId);
 
   const status = await statusAtHeightOne();
@@ -314,29 +334,37 @@ async function readChronikStatus(port) {
   throw new Error('Chronik did not index regtest block one');
 }
 
-export async function verifyChronikDigestSelector(port, block) {
+export async function verifyChronikBlockSelector(port, block, order = 'reverse-native') {
+  validateHashOrder(order, 'Chronik hash order');
   const digest = hex(block.block_id_hex, ID_BYTES, 'block digest');
-  const response = await fetch(`http://127.0.0.1:${port}/block/${digest}`, {
+  const selector = projectDigest(digest, order);
+  const response = await fetch(`http://127.0.0.1:${port}/block/${selector}`, {
     headers: { Accept: 'application/x-protobuf' },
     signal: AbortSignal.timeout(5_000),
   });
-  if (!response.ok) throw new Error(`Chronik digest-order block lookup returned HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Chronik ${order}-order block lookup returned HTTP ${response.status}`);
   const { blockId, height } = decodeBlockTotals(await response.arrayBuffer());
-  requireEqual(blockId, digest, 'Chronik digest selector and raw header');
-  requireEqual(height, String(block.height), 'Chronik digest selector height');
+  requireEqual(blockId, digest, 'Chronik block selector and raw header');
+  requireEqual(height, String(block.height), 'Chronik block selector height');
 }
 
-export async function verifyChronikCoinbaseSelector(port, block) {
+export function verifyChronikDigestSelector(port, block, order = 'native') {
+  return verifyChronikBlockSelector(port, block, order);
+}
+
+export async function verifyChronikCoinbaseSelector(port, block, order = 'reverse-native') {
+  validateHashOrder(order, 'Chronik hash order');
   const digest = hex(block.coinbase_txid_hex, ID_BYTES, 'coinbase digest');
-  const response = await fetch(`http://127.0.0.1:${port}/raw-tx/${digest}`, {
+  const selector = projectDigest(digest, order);
+  const response = await fetch(`http://127.0.0.1:${port}/raw-tx/${selector}`, {
     headers: { Accept: 'application/x-protobuf' },
     signal: AbortSignal.timeout(5_000),
   });
-  if (!response.ok) throw new Error(`Chronik digest-order raw transaction lookup returned HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Chronik ${order}-order raw transaction lookup returned HTTP ${response.status}`);
   const transaction = decodeCoreRawTransaction(await response.arrayBuffer());
   const expected = coinbaseFrame(Buffer.from(block.raw_block_hex, 'hex'));
   if (!transaction || !expected.equals(transaction)) {
-    throw new Error('Chronik digest selector did not return the captured coinbase bytes');
+    throw new Error('Chronik coinbase selector did not return the captured coinbase bytes');
   }
 }
 
@@ -347,12 +375,13 @@ export async function renderCandidateBindings(candidate) {
 async function main() {
   const { values } = parseArgs({ options: {
     node: { type: 'string' },
+    'hash-order': { type: 'string' },
     'require-digest-order': { type: 'boolean' },
     help: { type: 'boolean' },
   } });
-  const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd [--require-digest-order]';
+  const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd [--hash-order native|reverse-native] [--require-digest-order]';
   if (values.help) {
-    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to require digest-order RPC hashes and Chronik block and raw transaction lookups.`);
+    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nVerifies Chronik block and raw transaction lookups using the detected rpc_genesis_byte_order. Use --hash-order (or --require-digest-order for native) to require a specific RPC and Chronik text hash byte order.`);
     return;
   }
   if (!values.node) throw new Error(usage);
@@ -381,11 +410,11 @@ async function main() {
   try {
     checkpoint = await captureRegtestCheckpoint(node.rpc, () => readChronikStatus(chronikPort), {
       requireDigestOrder: values['require-digest-order'],
+      expectedOrder: values['hash-order'],
     });
-    if (values['require-digest-order']) {
-      await verifyChronikDigestSelector(chronikPort, checkpoint.block_one);
-      await verifyChronikCoinbaseSelector(chronikPort, checkpoint.block_one);
-    }
+    const order = checkpoint.profile_pins.rpc_genesis_byte_order;
+    await verifyChronikBlockSelector(chronikPort, checkpoint.block_one, order);
+    await verifyChronikCoinbaseSelector(chronikPort, checkpoint.block_one, order);
   } finally {
     await node.stop();
   }
