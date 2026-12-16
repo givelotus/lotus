@@ -842,6 +842,16 @@
       "group": "arithmetic"
     },
     {
+      "name": "WOTS_PK",
+      "byte": "b5",
+      "group": "cryptography"
+    },
+    {
+      "name": "TWEAK_MERKLE",
+      "byte": "b6",
+      "group": "cryptography"
+    },
+    {
       "name": "SHA256",
       "byte": "b8",
       "group": "cryptography"
@@ -1160,6 +1170,22 @@
       "name": "EXT2",
       "byte": "ff",
       "group": "invocation_and_locks"
+    }
+  ],
+  "reserved": [
+    {
+      "name": "CHECKSHRINCS",
+      "byte": "fb",
+      "group": "cryptography",
+      "status": "OP_SUCCESS_251",
+      "note": "Reserved unassigned OP_SUCCESS_N for future BIP 363 (SHRINCS) soft fork; not active at genesis"
+    },
+    {
+      "name": "CHECKSHRINCSVERIFY",
+      "byte": "fc",
+      "group": "cryptography",
+      "status": "OP_SUCCESS_252",
+      "note": "Reserved unassigned OP_SUCCESS_N for future BIP 363 (SHRINCS) soft fork; not active at genesis"
     }
   ]
 }

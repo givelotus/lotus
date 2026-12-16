@@ -1,0 +1,190 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Proof-of-sufficiency wallet script (c): full stateless BIP 363 v0.2.0
+// fallback path (`slh_dsa_verify`: n=16, d=5, h'=9, a=13, k=10, w=16, len=35)
+// built purely from Part A primitives (`wots_pk` 0xb5 and `tweak_merkle` 0xb6).
+//
+// Parameters:
+//   WOTS_PK params = 136 (SHA-256, n=16, b=4, WOTS-TW, tweaked)
+//   TWEAK_MERKLE params = 24 (FORS: SHA-256, n=16, payload-update, hash_leaf=1)
+//   TWEAK_MERKLE params = 8  (XMSS: SHA-256, n=16, payload-update, hash_leaf=0)
+
+function be32(x: Int): Bytes(8192) {
+    let (b0, r1) = split(num2bin(x, 5), 1);
+    let (b1, r2) = split(r1, 1);
+    let (b2, r3) = split(r2, 1);
+    let (b3, r4) = split(r3, 1);
+    require(bin2num(r4) == 0);
+    return cat(cat(b3, b2), cat(b1, b0));
+}
+
+function be64(x: Int): Bytes(8192) {
+    let (b0, r1) = split(num2bin(x, 9), 1);
+    let (b1, r2) = split(r1, 1);
+    let (b2, r3) = split(r2, 1);
+    let (b3, r4) = split(r3, 1);
+    let (b4, r5) = split(r4, 1);
+    let (b5, r6) = split(r5, 1);
+    let (b6, r7) = split(r6, 1);
+    let (b7, r8) = split(r7, 1);
+    require(bin2num(r8) == 0);
+    return cat(cat(cat(b7, b6), cat(b5, b4)), cat(cat(b3, b2), cat(b1, b0)));
+}
+
+function be_to_int2(b: Bytes(8192)): Int {
+    let (b0, b1) = split(b, 1);
+    return bin2num(cat(cat(b1, b0), num2bin(0, 1)));
+}
+
+function be_to_int5(b: Bytes(8192)): Int {
+    let (b0, r1) = split(b, 1);
+    let (b1, r2) = split(r1, 1);
+    let (b2, r3) = split(r2, 1);
+    let (b3, b4) = split(r3, 1);
+    return bin2num(cat(cat(cat(b4, b3), cat(b2, b1)), cat(b0, num2bin(0, 1))));
+}
+
+function be_to_int17(b: Bytes(8192)): Int {
+    let (c0, r1) = split(b, 4);
+    let (c1, r2) = split(r1, 4);
+    let (c2, r3) = split(r2, 4);
+    let (c3, c4) = split(r3, 4);
+    let (a0, a123) = split(c0, 1); let (a1, a23) = split(a123, 1); let (a2, a3) = split(a23, 1);
+    let (d0, d123) = split(c1, 1); let (d1, d23) = split(d123, 1); let (d2, d3) = split(d23, 1);
+    let (e0, e123) = split(c2, 1); let (e1, e23) = split(e123, 1); let (e2, e3) = split(e23, 1);
+    let (f0, f123) = split(c3, 1); let (f1, f23) = split(f123, 1); let (f2, f3) = split(f23, 1);
+    let rev_hi: Bytes(8192) = cat(cat(cat(f3, f2), cat(f1, f0)), cat(cat(e3, e2), cat(e1, e0)));
+    let rev_lo: Bytes(8192) = cat(cat(cat(d3, d2), cat(d1, d0)), cat(cat(a3, a2), cat(a1, a0)));
+    return bin2num(cat(cat(c4, rev_hi), cat(rev_lo, num2bin(0, 1))));
+}
+
+function fors_step(
+    chunk: Bytes(8192),
+    pk_seed: Bytes(16),
+    prefix14: Bytes(8192),
+    tree_idx_val: Int
+): Bytes(8192) {
+    let (preimage, auth) = split(chunk, 16);
+    let adrs: Bytes(8192) = cat(cat(prefix14, num2bin(0, 4)), be32(tree_idx_val));
+    return tweak_merkle(preimage, auth, pk_seed, adrs, 24);
+}
+
+function ht_step(
+    layer_sig: Bytes(8192),
+    msg16: Bytes(8192),
+    pk_seed: Bytes(16),
+    layer: Int,
+    ti: Int,
+    li: Int
+): Bytes(8192) {
+    let (wots_sig, xmss_auth) = split(layer_sig, 560);
+    let hdr: Bytes(8192) = cat(num2bin(layer, 1), be64(ti));
+    let wots_adrs: Bytes(8192) = cat(cat(hdr, num2bin(0, 1)), cat(be32(li), num2bin(0, 8)));
+    let leaf_pk: Bytes(8192) = wots_pk(wots_sig, msg16, pk_seed, wots_adrs, 136);
+    let xmss_adrs: Bytes(8192) = cat(cat(hdr, num2bin(2, 1)), cat(num2bin(0, 8), be32(li)));
+    return tweak_merkle(leaf_pk, xmss_auth, pk_seed, xmss_adrs, 8);
+}
+
+function verify_shrincs_sl(
+    pk_seed: Bytes(16),
+    sl_root: Bytes(8192),
+    sf_root: Bytes(16),
+    msg: Bytes32,
+    r: Bytes(16),
+    fors_sig: Bytes(2240),
+    ht_sig: Bytes(3520)
+): Bool {
+    require(size(r) == 16);
+    require(size(fors_sig) == 2240);
+    require(size(ht_sig) == 3520);
+
+    // H_msg_sl with cross-path binding (ctx = empty, bound to sf_root || msg)
+    let ctx_msg: Bytes(8192) = cat(cat(num2bin(0, 2), sf_root), msg);
+    let inner: Bytes32 = sha256(cat(cat(r, pk_seed), cat(sl_root, ctx_msg)));
+    let digest: Bytes32 = sha256(cat(cat(r, pk_seed), cat(inner, num2bin(0, 4))));
+
+    let (fors_digest, rest1) = split(digest, 17);
+    let (ti_bytes, rest2) = split(rest1, 5);
+    let (li_bytes, unused) = split(rest2, 2);
+    require(size(unused) == 8);
+
+    let ti0: Int = be_to_int5(ti_bytes) % 68719476736;
+    let li0: Int = be_to_int2(li_bytes) % 512;
+    let fval: Int = be_to_int17(fors_digest);
+
+    // FORS: 10 trees of height 13
+    let fors_prefix: Bytes(8192) = cat(cat(cat(num2bin(0, 1), be64(ti0)), num2bin(3, 1)), be32(li0));
+    let (f0, fr1) = split(fors_sig, 224);
+    let (f1, fr2) = split(fr1, 224);
+    let (f2, fr3) = split(fr2, 224);
+    let (f3, fr4) = split(fr3, 224);
+    let (f4, fr5) = split(fr4, 224);
+    let (f5, fr6) = split(fr5, 224);
+    let (f6, fr7) = split(fr6, 224);
+    let (f7, fr8) = split(fr7, 224);
+    let (f8, f9) = split(fr8, 224);
+
+    let roots0: Bytes(8192) = cat(
+        fors_step(f0, pk_seed, fors_prefix, 0 * 8192 + (mulpow2(fval, -123) % 8192)),
+        fors_step(f1, pk_seed, fors_prefix, 1 * 8192 + (mulpow2(fval, -110) % 8192))
+    );
+    let roots1: Bytes(8192) = cat(
+        fors_step(f2, pk_seed, fors_prefix, 2 * 8192 + (mulpow2(fval, -97) % 8192)),
+        fors_step(f3, pk_seed, fors_prefix, 3 * 8192 + (mulpow2(fval, -84) % 8192))
+    );
+    let roots2: Bytes(8192) = cat(
+        fors_step(f4, pk_seed, fors_prefix, 4 * 8192 + (mulpow2(fval, -71) % 8192)),
+        fors_step(f5, pk_seed, fors_prefix, 5 * 8192 + (mulpow2(fval, -58) % 8192))
+    );
+    let roots3: Bytes(8192) = cat(
+        fors_step(f6, pk_seed, fors_prefix, 6 * 8192 + (mulpow2(fval, -45) % 8192)),
+        fors_step(f7, pk_seed, fors_prefix, 7 * 8192 + (mulpow2(fval, -32) % 8192))
+    );
+    let roots4: Bytes(8192) = cat(
+        fors_step(f8, pk_seed, fors_prefix, 8 * 8192 + (mulpow2(fval, -19) % 8192)),
+        fors_step(f9, pk_seed, fors_prefix, 9 * 8192 + (mulpow2(fval, -6) % 8192))
+    );
+    let all_roots: Bytes(8192) = cat(cat(cat(roots0, roots1), cat(roots2, roots3)), roots4);
+
+    // T_k(pk_seed, ForsRoots(0, ti0, li0), all_roots)[:16]
+    let tk_adrs: Bytes(8192) = cat(cat(cat(num2bin(0, 1), be64(ti0)), num2bin(4, 1)), cat(be32(li0), num2bin(0, 8)));
+    let tk_full: Bytes32 = sha256(cat(cat(pk_seed, num2bin(0, 48)), cat(tk_adrs, all_roots)));
+    let (fors_pk, tk_tail) = split(tk_full, 16);
+    require(size(tk_tail) == 16);
+
+    // Hypertree: 5 XMSS layers of height 9
+    let (h0, hr1) = split(ht_sig, 704);
+    let (h1, hr2) = split(hr1, 704);
+    let (h2, hr3) = split(hr2, 704);
+    let (h3, h4) = split(hr3, 704);
+
+    let m1: Bytes(8192) = ht_step(h0, fors_pk, pk_seed, 0, ti0, li0);
+    let li1: Int = ti0 % 512;
+    let ti1: Int = ti0 / 512;
+    let m2: Bytes(8192) = ht_step(h1, m1, pk_seed, 1, ti1, li1);
+    let li2: Int = ti1 % 512;
+    let ti2: Int = ti1 / 512;
+    let m3: Bytes(8192) = ht_step(h2, m2, pk_seed, 2, ti2, li2);
+    let li3: Int = ti2 % 512;
+    let ti3: Int = ti2 / 512;
+    let m4: Bytes(8192) = ht_step(h3, m3, pk_seed, 3, ti3, li3);
+    let li4: Int = ti3 % 512;
+    let ti4: Int = ti3 / 512;
+    let m5: Bytes(8192) = ht_step(h4, m4, pk_seed, 4, ti4, li4);
+
+    return m5 == sl_root;
+}
+
+contract PqShrincsStateless<pk_seed: Bytes(16), sl_root: Bytes(8192), sf_root: Bytes(16)> {
+    function spend_stateless(
+        r: Bytes(16),
+        fors_sig: Bytes(2240),
+        ht_sig: Bytes(3520)
+    ) {
+        require(verify_shrincs_sl(
+            pk_seed, sl_root, sf_root, bytes32(sighash(0)),
+            r, fors_sig, ht_sig
+        ));
+    }
+}

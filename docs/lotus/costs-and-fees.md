@@ -152,6 +152,17 @@ The maximum number of steps is the proof byte bound divided by 32 and rounded do
 
 `SMT_ROOT` has a fixed charge of **515 `cu`** (`3 + 2 × 256`), independent of the number of supplied siblings.
 
+### Hash-based signature primitives (`WOTS_PK` and `TWEAK_MERKLE`)
+
+`WOTS_PK` (`0xb5`) and `TWEAK_MERKLE` (`0xb6`) are priced directly from their top `N(params)` operand when pushed as a valid constant by the immediately preceding instruction (`LiteralValue(previous)`), and fall back to their worst-case bound when `params` is absent or invalid (e.g., inside an unexecuted conditional arm). Per the proven-selector rule above, a valid preceding constant `params` still applies when `SizeState` is `Unknown`.
+
+| Opcode | Valid constant `params` charge (`cu`) | Absent or invalid `params` fallback (`cu`) |
+| --- | --- | --- |
+| `WOTS_PK` (`0xb5`) | `4 + 2 · (S_max + c_T + grind)` where `S_max = L·(w−1) − target_sum` for WOTS+C (`mode == 1`, `grind = 1`) or `L·(w−1)` for WOTS-TW / plain WOTS (`grind = 0`), and `c_T = ceil((22 + L·n + 9) / 64)` | `17,380` (`4 + 2 · (34 · 255 + 18)`) |
+| `TWEAK_MERKLE` (`0xb6`) | `3 + step_cost · (min(255, floor(proof_bound / n)) + hash_leaf)` where `step_cost = 2` for `n = 16` and `4` for `n = 32` (`proof_bound = MAX_ELEMENT_BYTES` when `SizeState` is `Unknown`) | `3 + 4 · (min(255, floor(proof_bound / 16)) + 1)` (`1,027` in `Unknown` state) |
+
+Worked examples: BIP 363 WOTS+C (`n=16, b=4, L=32, S=240`) costs `504 cu`; BIP 363 WOTS-TW (`n=16, b=4, L=35`) costs `1,074 cu`; 67-chain plain WOTS (`n=32, b=4`) costs `2,082 cu`; `TWEAK_MERKLE` (`n=16`) costs `5 cu` for a 1-step UXMSS proof, `21 cu` for a 9-step XMSS proof, and `31 cu` for a 13-step FORS proof (`hash_leaf = 1`).
+
 ### Worked prices
 
 - The standard 1-in/2-out payment, spending and paying the type-1 keyhash address ([addresses](addresses.md): `DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, arguments signature and x-only key, a script charge of 256 `cu`), is 287 bytes and costs $L = 2 \cdot 287 + 256 = 830$ `cu`.

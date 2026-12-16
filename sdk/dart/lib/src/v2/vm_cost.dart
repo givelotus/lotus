@@ -79,6 +79,8 @@ final Map<int, _CostFormula> _costs = () {
     0xb2: _LinearFormula(2, 8, 8),
     0xb3: _LinearFormula(3, 175, 1),
     0xb4: _LinearFormula(4, 34, 1),
+    0xb5: _LinearFormula(4, 0, 0),
+    0xb6: _LinearFormula(3, 0, 0),
     0xb8: _LinearFormula(3, 5, 0),
     0xb9: _LinearFormula(4, 5, 0),
     0xba: _LinearFormula(2, 11, 0),
@@ -222,6 +224,67 @@ int? _literal(_Ins? ins) {
   if (ins.op == 0x4d) return -1;
   if (ins.op >= 0x4e && ins.op <= 0x5d) return ins.op - 0x4d;
   return null;
+}
+
+const int _wotsPkFallbackCu = 17380;
+const List<int> _wotsWBits = [2, 4, 8];
+
+({int n, int w, int mode, int targetSum, int L})? _decodeWotsPkParams(int? raw) {
+  if (raw == null || raw < 0 || raw > 0x1ffffff) return null;
+  final hashAlg = raw & 3;
+  if (hashAlg != 0 && hashAlg != 1) return null;
+  final nCode = (raw >> 2) & 1;
+  final n = nCode == 0 ? 16 : 32;
+  final wCode = (raw >> 3) & 3;
+  if (wCode > 2) return null;
+  final b = _wotsWBits[wCode];
+  final w = 1 << b;
+  final mode = (raw >> 5) & 3;
+  if (mode > 2) return null;
+  final adrsMode = (raw >> 7) & 3;
+  if (adrsMode > 1 || (adrsMode == 0) != (mode == 2)) return null;
+  if (mode == 2 && nCode != 1) return null;
+  final targetSum = (raw >> 9) & 0xffff;
+  final len1 = (8 * n) ~/ b;
+  if (mode == 1) {
+    final maxSum = len1 * (w - 1);
+    if (targetSum < 1 || targetSum > maxSum - 1) return null;
+    return (n: n, w: w, mode: mode, targetSum: targetSum, L: len1);
+  }
+  if (targetSum != 0) return null;
+  final maxCs = len1 * (w - 1);
+  final len2 = (maxCs.bitLength + b - 1) ~/ b;
+  return (n: n, w: w, mode: mode, targetSum: targetSum, L: len1 + len2);
+}
+
+({int n, int hashLeaf})? _decodeTweakMerkleParams(int? raw) {
+  if (raw == null || raw < 0 || raw > 31) return null;
+  final hashAlg = raw & 3;
+  if (hashAlg != 0 && hashAlg != 1) return null;
+  final n = ((raw >> 2) & 1) == 0 ? 16 : 32;
+  final hashLeaf = (raw >> 4) & 1;
+  return (n: n, hashLeaf: hashLeaf);
+}
+
+BigInt _wotsPkCu(_Ins? previous) {
+  final params = _decodeWotsPkParams(_literal(previous));
+  if (params == null) return BigInt.from(_wotsPkFallbackCu);
+  final cT = (22 + params.L * params.n + 9 + 63) ~/ 64;
+  final sMax = params.mode == 1
+      ? params.L * (params.w - 1) - params.targetSum
+      : params.L * (params.w - 1);
+  final grind = params.mode == 1 ? 1 : 0;
+  return BigInt.from(4 + 2 * (sMax + cT + grind));
+}
+
+BigInt _tweakMerkleCu(_Ins? previous, int? proofBound) {
+  final pb = proofBound ?? _limit;
+  final params = _decodeTweakMerkleParams(_literal(previous));
+  if (params == null) {
+    return BigInt.from(3 + 4 * (math.min(255, pb ~/ 16) + 1));
+  }
+  final stepCost = params.n == 32 ? 4 : 2;
+  return BigInt.from(3 + stepCost * (math.min(255, pb ~/ params.n) + params.hashLeaf));
 }
 
 ({int signatures, int keys})? _multisigCounts(_Ins? previous, _Ins? before) {
@@ -524,6 +587,8 @@ BigInt staticInvocationCu(
     _Ins? before,
     int? proofBound,
   }) {
+    if (op == 0xb5) return _wotsPkCu(previous);
+    if (op == 0xb6) return _tweakMerkleCu(previous, proofBound);
     if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
     if (op == 0xc6) return selectorPrice(_checkDataSigVerifyPrices, previous);
     if (op == 0xc4 || op == 0xc5) {
@@ -803,6 +868,19 @@ BigInt staticInvocationCu(
         final w = clamp(math.max(a, b));
         push(w);
         push(w);
+      } else if (op == 0xb5) {
+        for (var i = 0; i < 5; i++) {
+          pop();
+        }
+        final params = _decodeWotsPkParams(_literal(previous));
+        push(params?.n ?? 32);
+      } else if (op == 0xb6) {
+        for (var i = 0; i < 5; i++) {
+          final operand = pop();
+          if (i == 3) proofBound = operand;
+        }
+        final params = _decodeTweakMerkleParams(_literal(previous));
+        push(params?.n ?? 32);
       } else if (_hashOps.contains(op)) {
         final arity = _hashArity[op] ?? (_zeroArityHashes.contains(op) ? 0 : 1);
         for (var i = 0; i < arity; i++) {

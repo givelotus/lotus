@@ -117,6 +117,29 @@ for (const sib of [0, 32, 256, 8192]) {
   }
 }
 
+// WOTS_PK (0xb5) and TWEAK_MERKLE (0xb6) with valid, invalid, dynamic, and skipped-IF params.
+const push16Le = (n) => {
+  let x = BigInt(n);
+  if (x < 0n) x += 1n << 128n;
+  let out = '10';
+  for (let i = 0; i < 16; i++) { out += hx(Number(x & 0xffn)); x >>= 8n; }
+  return out;
+};
+for (const p of [push16Le(123048), push16Le(136), push16Le(76), push16Le(2), push16Le(64), '4e4e9e', '']) {
+  for (const after of ['', 'b8', '7a']) {
+    add(p + 'b5' + after, [514, 32, 16, 22, 16]);
+    add('0061' + p + 'b564' + after, [514, 32, 16, 22, 16]);
+  }
+}
+for (const p of ['00', '55', push16Le(24), push16Le(13), push16Le(29), push16Le(2), push16Le(32), '4e4e9e', '']) {
+  for (const authLen of [0, 16, 144, 208, 4080, 8192]) {
+    for (const after of ['', 'b8']) {
+      add(p + 'b6' + after, [16, authLen, 16, 22, 16]);
+      add('0061' + p + 'b664' + after, [16, authLen, 16, 22, 16]);
+    }
+  }
+}
+
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
