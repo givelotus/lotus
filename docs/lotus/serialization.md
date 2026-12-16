@@ -15,7 +15,8 @@ This page gives the byte layout of every structure Lotus puts on the wire, on di
 | `h32` | 32 raw digest bytes, in digest order |
 | `x \|\| y` | Concatenation, no padding |
 
-- A hash is written, displayed and accepted as the hex of its 32 bytes in digest order. No interface reverses it.
+- Binary forms (wire messages, on-disk storage, Chronik binary Protobuf `bytes` fields, serialized transactions and blocks, raw hex of whole structures such as `scriptPubKey.hex`, raw transaction/block hex, and PSBT maps, plus keys, signatures, push data, and `xpi1...` addresses) carry `h32` as 32 raw digest bytes.
+- Standalone hash identifiers in text forms (JSON-RPC results and arguments, REST paths and results, Chronik URL paths and Proto3 JSON, WebSocket string subscriptions, wallet/CLI tools, logs, and `decodepsbt`) are byte-reversed hex (`reverse-native`). `20.0.0-preview.7` used digest-order text (`native`); clients select the text order from the network profile's `rpc_genesis_byte_order`, and live testnet switches when upgraded.
 - Where consensus orders two hashes, it reads them as unsigned little-endian 256-bit integers: the last byte is the most significant.
 - Every amount is a `u64` of atoms and is at most `MAX_MONEY = 2^62`.
 

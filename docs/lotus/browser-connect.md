@@ -11,7 +11,7 @@ Implementations: `@givelotus/browser-connect` (`sdk/typescript/browser-connect`)
 the Dart SDK (`sdk/dart/lib/src/v2/lotus_connect.dart`), the Go SDK
 (`sdk/go/browserconnect`), and the Vase wallet (`wallets/vase-web`).
 
-In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`, following the profile's `rpc_genesis_byte_order`). The mainnet value does not exist until the mainnet genesis is mined.
 
 ## Why legacy Web3 attachment protocols fail
 
@@ -132,8 +132,8 @@ chains).
 | Chain family | Network | Canonical `caip2` identifier | Lotus `ChainID[32]` / native binding |
 | --- | --- | --- | --- |
 | Lotus (`xpi`) | Mainnet | `bip122:` and the first 32 hex characters of the genesis block id (set at launch) | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
-| Lotus (`xpi`) | Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` (the first 32 hex characters of `getblockhash 0`, in digest order) | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
-| Lotus (`xpi`) | Regtest | `bip122:a5333ff94c5e5c1d82649917d3f6ed5d` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
+| Lotus (`xpi`) | Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` (`preview.7`, `rpc_genesis_byte_order: "native"`; switches to `bip122:00000003bcd153666757a5cfe795200b` when live testnet upgrades to `"reverse-native"`) | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
+| Lotus (`xpi`) | Regtest | `bip122:40c4d549e3c74ebfafa991bdee3f79ef` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
 | Solana (`solana`) | Mainnet / Devnet / Testnet | `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` / `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` | 32-byte genesis hash |
 | Bitcoin (`btc`) | Mainnet / Testnet3 / Testnet4 / Regtest | `bip122:000000000019d6689c085ae165831e93` / `bip122:000000000933ea01ad0ee984209779ba` / `bip122:00000000da84f2bafbbc53dee25a72ae` / `bip122:btc-regtest` | Genesis hash prefix |
@@ -142,10 +142,15 @@ chains).
 | Dogecoin (`doge`) | Mainnet / Testnet | `bip122:1a91e3dace36e2be3bf030a65679fe82` / `bip122:bb0a78264637406b6360aad926284d54` | Genesis hash prefix |
 | Litecoin (`ltc`) | Mainnet / Testnet | `bip122:12a765e31ffd4059bada1e25190f6e98` / `bip122:4966625a4b2851d9fdee139e56211a0d` | Genesis hash prefix |
 
-The mainnet Lotus value is set at launch, from the mainnet genesis block id.
-The other chain families are listed so that a request naming one is
-identified. Vase fulfils requests only for the Lotus network it is on and
-rejects any other `caip2`.
+The mainnet Lotus value is set at launch, from the mainnet genesis block id
+(`rpc_genesis_byte_order: "reverse-native"`). Standalone hashes in text forms
+(RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and
+`decodepsbt`) are byte-reversed; binary forms (Chronik binary Protobuf, wire,
+disk, raw transaction/block/script/PSBT hex, keys, signatures, and `xpi1...`
+addresses) stay raw. `preview.7` used digest order, and live testnet switches
+via `rpc_genesis_byte_order` when upgraded. The other chain families are listed
+so that a request naming one is identified. Vase fulfils requests only for the
+Lotus network it is on and rejects any other `caip2`.
 
 ## Core primitive 1: `wallet_fulfillIntent` (connectless transaction and contract-call fulfillment)
 
@@ -1211,18 +1216,18 @@ Uses the exact canonical BIP-340 test vector from
 
 1. **Universal Link request (mining pool requesting a payout address; the vector is for regtest):**
    ```text
-   https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fpool.example.org&chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&destinationKind=address&expiresAt=2026-12-08T00%3A05%3A00Z&callback=https%3A%2F%2Fpool.example.org%2Fpayouts&responseMode=fragment&state=st_payout_0123456789abcdef0123456789abcdef
+   https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fpool.example.org&chainId=bip122%3A40c4d549e3c74ebfafa991bdee3f79ef&destinationKind=address&expiresAt=2026-12-08T00%3A05%3A00Z&callback=https%3A%2F%2Fpool.example.org%2Fpayouts&responseMode=fragment&state=st_payout_0123456789abcdef0123456789abcdef
    ```
 2. **Wallet-approved fragment bounce-back to `callback`:**
    ```text
-   https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&status=ok&result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOmE1MzMzZmY5NGM1ZTVjMWQ4MjY0OTkxN2QzZjZlZDVkIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoicnhwaTFxcXFxc3lxY3lxNXJxd3pxZnBnOXNjcmd3cHVncHp5c256czIzdjljY3J5ZHBrOHFhcmMwczVucHRzNjN2In0
+   https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&status=ok&result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOjQwYzRkNTQ5ZTNjNzRlYmZhZmE5OTFiZGVlM2Y3OWVmIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoicnhwaTFxcXFxc3lxY3lxNXJxd3pxZnBnOXNjcmd3cHVncHp5c256czIzdjljY3J5ZHBrOHFhcmMwczVucHRzNjN2In0
    ```
 3. **Decoded `result` JSON:**
    ```json
    {
      "action": "payout",
      "origin": "https://pool.example.org",
-     "chainId": "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
+     "chainId": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
      "destinationKind": "address",
      "receiveAddress": "rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v"
    }
@@ -1232,17 +1237,17 @@ Uses the exact canonical BIP-340 test vector from
 
 1. **Universal Link request (merchant checkout for `25 XPI`; the vector is for regtest):**
    ```text
-   https://wallet.lotus.net/send?to=rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v&amount=25&chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&origin=https%3A%2F%2Fshop.example.org&callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&responseMode=fragment&broadcast=true&intentId=inv_20261208_0042&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_pay_fedcba9876543210fedcba9876543210
+   https://wallet.lotus.net/send?to=rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v&amount=25&chainId=bip122%3A40c4d549e3c74ebfafa991bdee3f79ef&origin=https%3A%2F%2Fshop.example.org&callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&responseMode=fragment&broadcast=true&intentId=inv_20261208_0042&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_pay_fedcba9876543210fedcba9876543210
    ```
 2. **Wallet-approved fragment bounce-back to `callback`:**
    ```text
-   https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&status=ok&result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjphNTMzM2ZmOTRjNWU1YzFkODI2NDk5MTdkM2Y2ZWQ1ZCIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ
+   https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&status=ok&result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjo0MGM0ZDU0OWUzYzc0ZWJmYWZhOTkxYmRlZTNmNzllZiIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ
    ```
 3. **Decoded `result` JSON:**
    ```json
    {
      "intentId": "inv_20261208_0042",
-     "chainId": "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
+     "chainId": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
      "broadcast": true,
      "txid": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
    }

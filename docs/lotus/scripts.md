@@ -93,6 +93,8 @@ Stacks contain bounded byte strings. Every push, duplicate, move and concatenati
 | Unsigned integer `U(x)` | `0..1024` bytes, little-endian unsigned | Used by `ADDCARRY`, `SUBCARRY` and `MUL128_WIDE`; shorter operands zero-pad to `W = max(16, len(a), len(b))`, and results are `W`-byte unsigned limbs. |
 | Canonical Boolean | Exact 16-byte `N(0)` or `N(1)` | All Boolean consumers (`IF`, `NOTIF`, `VERIFY`, `NOT`, `BOOLAND`, `BOOLOR`, `COND_BREAK`) reject any other byte string. Comparisons and signature checks always produce canonical Booleans. |
 
+- Every 32-byte hash pushed onto the VM stack (`TXID`, `OUTPOINTTXID`, `CHAINID`, `BRANCHROOT`, `UTXOTOKENID`, `UTXOSTATEROOT`, `SIGHASH`, and hash opcodes) and inside serialized scripts, transactions, blocks, PSBT maps, Chronik binary Protobuf, wire messages, disk storage, keys, signatures, and addresses stays in raw digest order. Standalone hashes in text forms (RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and `decodepsbt`) are byte-reversed; `preview.7` used digest order and live testnet switches via `rpc_genesis_byte_order` when upgraded.
+
 ### Push framing
 
 | Bytes | Name | Effect |

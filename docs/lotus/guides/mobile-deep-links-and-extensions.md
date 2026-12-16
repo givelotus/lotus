@@ -6,7 +6,7 @@ For the **canonical normative specification** (RFC 2119 requirements, exact ABNF
 
 This guide specifies how Lotus web applications and mobile wallets connect across iOS and Android without vendor lock-in, broken custom-scheme dead ends, or ambient `window.*` tracking.
 
-In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`, following the profile's `rpc_genesis_byte_order`). The mainnet value does not exist until the mainnet genesis is mined.
 
 ---
 

@@ -38,15 +38,15 @@ A wallet shows the amount in XPI and in exact atoms before it pays.
 
 ## Chain identifiers
 
-The address prefix selects the network. Applications that need a chain identifier use [CAIP-2](https://chainagnostic.org/CAIPs/caip-2), defined in [browser connect](browser-connect.md#caip-2-chain-identification): `bip122:` and the first 32 hex characters of the genesis block id as the node prints it (`getblockhash 0`).
+The address prefix selects the network. Applications that need a chain identifier use [CAIP-2](https://chainagnostic.org/CAIPs/caip-2), defined in [browser connect](browser-connect.md#caip-2-chain-identification): `bip122:` and the first 32 hex characters of the genesis block id as the node prints it (`getblockhash 0`, following the network profile's `rpc_genesis_byte_order`).
 
 | Network | CAIP-2 | Address prefix | Chain id (32 bytes) |
 | --- | --- | --- | --- |
-| Mainnet | set at launch, from the mainnet genesis block id | `xpi` | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` |
-| Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` | `txpi` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` |
-| Regtest | `bip122:a5333ff94c5e5c1d82649917d3f6ed5d` | `rxpi` | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` |
+| Mainnet | set at launch, from the mainnet genesis block id (`reverse-native`) | `xpi` | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` |
+| Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` (`preview.7`, `native`; switches to `bip122:00000003bcd153666757a5cfe795200b` when live testnet upgrades to `reverse-native`) | `txpi` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` |
+| Regtest | `bip122:40c4d549e3c74ebfafa991bdee3f79ef` | `rxpi` | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` |
 
-The mainnet CAIP-2 value exists once the mainnet genesis block is mined.
+The mainnet CAIP-2 value exists once the mainnet genesis block is mined. Standalone hashes in text forms (RPC, REST, Chronik URLs/JSON, WebSocket strings, logs, and `decodepsbt`) are byte-reversed, while binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and addresses) stay raw; `preview.7` used digest order and live testnet switches via `rpc_genesis_byte_order` when upgraded.
 
 ## QR codes
 
