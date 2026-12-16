@@ -5,8 +5,9 @@
  * report the price of a coffee that costs $5.00 at t = 0 under equation-of-
  * exchange clearing:  P(t) = 5 * (S(t)/S0) / (D(t)/D0).
  *
- *   - Lotus:   exact monthly consensus schedule (stepLotusMonetaryMonth) with an
- *              endogenous PoW work response W = sqrt(D/D0).
+ *   - Lotus:   exact monthly consensus schedule (stepLotusMonetaryMonth) with
+ *              endogenous PoW work: miners chase revenue (purchasing power of XPI
+ *              times subsidy per block), so W adjusts toward that equilibrium.
  *   - Bitcoin: fixed 21M cap, 4-year halving issuance, plus a deterministic
  *              halving-cycle speculative value multiplier.
  *   - Fiat:    credit-money CPI path from creditMoneyAbm `current_2026`.
@@ -26,6 +27,8 @@ export const DEMAND_SURGE = {
   ADOPTION_MULTIPLE: 5,
   START_PRICE_USD: 5,
   LOTUS_START_CHAIN_MONTHS: 480,
+  /** Monthly fraction of the gap between current and revenue-equilibrium work closed by miners. */
+  LOTUS_WORK_ADJUST_PER_MONTH: 0.15,
   BTC_CYCLE_AMPLITUDE: 0.7,
   BTC_CYCLE_YEARS: 4,
   BTC_START_SUPPLY: 19_700_000,
@@ -49,6 +52,8 @@ export function runDemandSurgeCoffeeSim(): DemandSurgeCoffeeSeries {
     initialChainMonths: DEMAND_SURGE.LOTUS_START_CHAIN_MONTHS,
   });
   const lotusS0 = lotusState.supplyXpi;
+  const lotusRev0 = lotusState.bootstrapPerBlockXpi + lotusState.tailPerBlockXpi;
+  let lotusWork = lotusState.workMultiple;
   const lotus: number[] = [P0];
 
   // Bitcoin (halving at t = 0, 4, 8 relative to the sim start)
@@ -66,7 +71,13 @@ export function runDemandSurgeCoffeeSim(): DemandSurgeCoffeeSeries {
     const t = m / 12;
     const d = demandMultiple(t);
 
-    lotusState = stepLotusMonetaryMonth(lotusState, { workMultiple: Math.sqrt(d) }).state;
+    // Endogenous PoW: miners chase revenue in purchasing-power terms. One XPI is worth
+    // v = D/(S/S0) coffees (relative to t = 0); revenue/block = v * subsidy/block.
+    const v = d / (lotusState.supplyXpi / lotusS0);
+    const lotusSubsidy = lotusState.bootstrapPerBlockXpi + lotusState.tailPerBlockXpi;
+    const targetWork = (v * lotusSubsidy) / lotusRev0;
+    lotusWork += (targetWork - lotusWork) * DEMAND_SURGE.LOTUS_WORK_ADJUST_PER_MONTH;
+    lotusState = stepLotusMonetaryMonth(lotusState, { workMultiple: lotusWork }).state;
 
     const halvings = Math.floor(t / DEMAND_SURGE.BTC_CYCLE_YEARS);
     const subsidy = DEMAND_SURGE.BTC_START_SUBSIDY / Math.pow(2, halvings);

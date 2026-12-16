@@ -25,6 +25,13 @@ describe('tour Slide 4 demand-surge sim', () => {
     for (const k of ['fiat', 'btc', 'lotus'] as const)
       for (const v of sim[k]) assert.ok(v > 0 && v < 9, `${k} ${v}`);
   });
+  it('lotus endogenous PoW issuance deflates less than the fixed 1/D floor', () => {
+    // A pure fixed-supply coin would clear at 5 / 5 = $1.00 after the 5x surge; Lotus's
+    // work-responsive tail adds supply on top, so it must land strictly above that floor
+    // (but the sqrt(W/A) tail is deliberately bounded, so the lift is modest).
+    assert.ok(sim.lotus[10]! > 1.0 && sim.lotus[10]! < 4.0, `lotus[10]=${sim.lotus[10]}`);
+    assert.ok(sim.lotus[10]! > 5 / 5);
+  });
   it('bitcoin is the most volatile with the deepest trough', () => {
     assert.ok(std(logReturns(sim.btc)) > std(logReturns(sim.lotus)));
     assert.ok(std(logReturns(sim.btc)) > std(logReturns(sim.fiat)));
