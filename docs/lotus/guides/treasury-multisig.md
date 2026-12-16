@@ -24,17 +24,17 @@ multisig address for the same keys leaves those coins at their existing address.
 
 ### Which form is cheaper
 
-xpimulti/1 is somewhat cheaper to spend, since its leaves check all but the last
-signature with `CHECKSIGVERIFY` at 150 `cu` (owner decision of 2026-12-15) and
-the node's `CHECKMULTISIG` script ends in the plain opcode at 210 per signature. Per input, in bytes of witness and in cost
+Both forms price each signature at 210 `cu`: xpimulti/1's leaves check all but
+the last signature with `CHECKSIGVERIFY` and the last with `CHECKSIG`, and the
+node's `CHECKMULTISIG` script checks each signature at the same price. Per input, in bytes of witness and in cost
 units (`2 · bytes + script charge`), with the proof depth of the best and the
 worst leaf:
 
 | Policy | xpimulti/1 leaves | xpimulti/1 witness | xpimulti/1 cost | `CHECKMULTISIG` witness | `CHECKMULTISIG` cost |
 | --- | --- | --- | --- | --- | --- |
-| 2-of-3 | 3 | 233 to 265 B | 898 to 962 `cu` | 237 B | 1,006 `cu` |
-| 3-of-5 | 10 | 364 to 428 B | 1,346 to 1,474 `cu` | 368 B | 1,548 `cu` |
-| 11-of-15 | 1,365 | 1,254 to 1,446 B | 4,614 to 4,998 `cu` | 1,221 B | 5,284 `cu` |
+| 2-of-3 | 3 | 233 to 265 B | 958 to 1,022 `cu` | 237 B | 1,006 `cu` |
+| 3-of-5 | 10 | 364 to 428 B | 1,466 to 1,594 `cu` | 368 B | 1,548 `cu` |
+| 11-of-15 | 1,365 | 1,254 to 1,446 B | 5,214 to 5,598 `cu` | 1,221 B | 5,284 `cu` |
 
 - xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys
   that did not sign. It is cheaper when few keys are left out and the tree is
@@ -47,8 +47,8 @@ worst leaf:
   the transaction is built, because the bitfield and the signatures are not
   part of the TxID. Every spend reveals all n keys.
 
-For a 2-of-3 or 3-of-5 treasury the difference is under 210 cost units per
-input. Choose by whether the signers should be free to change after the
+For a 2-of-3 or 3-of-5 treasury the two forms are within 100 cost units per
+input either way. Choose by whether the signers should be free to change after the
 transaction is drafted (`CHECKMULTISIG`) or the unused keys should stay
 private (xpimulti/1).
 
