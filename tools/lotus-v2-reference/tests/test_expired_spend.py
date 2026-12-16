@@ -125,9 +125,12 @@ class ExpiredSpendWireTests(unittest.TestCase):
         nonfinal = raw[:16 + 36] + bytes(4) + raw[16 + 40:]
         with self.assertRaisesRegex(SigningError, "expired spend carries no authorization"):
             decode_transaction(nonfinal, TX)
-        # Kind 5 is not assigned.
-        with self.assertRaisesRegex(SigningError, "input flags"):
+        # Kind 5 is a read, which does not consume: alone it leaves no input.
+        with self.assertRaisesRegex(SigningError, "transaction header"):
             decode_transaction(raw[:16 + 40] + b"\x05" + raw[16 + 41:], TX)
+        # Kind 6 is not assigned.
+        with self.assertRaisesRegex(SigningError, "input flags"):
+            decode_transaction(raw[:16 + 40] + b"\x06" + raw[16 + 41:], TX)
 
     def test_a_signature_commits_to_the_kind_of_every_input(self):
         held = native(50_000)

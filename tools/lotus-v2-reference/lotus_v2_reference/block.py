@@ -13,6 +13,13 @@ registered first, then every input is resolved against the parent's coin set
 and those outputs, so a child may come before its parent. A coin created and
 spent in the same block never enters the coin tree.
 
+A transaction's read inputs are resolved before any spend of the block, each
+against the coin set of the block's parent (`resolve_reads`): a coin created
+in the same block cannot be read, and a coin another transaction of the block
+spends still can. A read consumes nothing and adds no value, tokens, fee or
+burn; the coin it names stays in the coin set unchanged, so reads change
+neither the coin tree nor the state root.
+
 A block's own coinbase coins do not enter its coin tree. They are held
 (`Connected.pending_coinbase`) and the child block inserts them
 (`Parent.pending_coinbase`), carrying the height of the block that created
@@ -45,6 +52,7 @@ import blake3
 
 from . import coin as coin_record, utxo_tree
 from .header_history import Frontier, work_of_bits
+from .legacy import LegacyOutput
 from .encoding import LAUNCH_PROFILE, Output, Profile, decode_output, encode_compact_size, encode_output
 from . import approved_cost
 from .monetary import (
@@ -817,15 +825,42 @@ def asset_totals(spent_outputs, outputs):
     return native_inputs, native_outputs, token_inputs, token_outputs
 
 
+def resolve_reads(tx, parent_coins: dict, *, height: int, maturity: int) -> tuple[Output, ...]:
+    """The coins of `tx`'s read inputs, in order, from `parent_coins`, the
+    coin set of the parent of the block at `height` (before any of the
+    block's spends).
+
+    A read coin was created in an earlier block and not spent before this
+    one; a coinbase coin is mature. A legacy coin cannot be read. An expired
+    coin can: validity does not depend on its expiry."""
+    coins = []
+    for read in tx.reads:
+        coin = parent_coins.get((read.prev_txid, read.prev_index))
+        if coin is None or coin.creation_height >= height:
+            raise ValueError('bad-txns-read-missing')
+        if isinstance(coin.output, LegacyOutput):
+            raise ValueError('bad-txns-read-legacy-coin')
+        if coin.coinbase and height - coin.creation_height < maturity:
+            raise ValueError('bad-txns-premature-read-of-coinbase')
+        coins.append(_coin_output(coin))
+    return tuple(coins)
+
+
 def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
-                       maturity, vm_profile, tx_profile, block_cap, claimed=None):
+                       maturity, vm_profile, tx_profile, block_cap, claimed=None,
+                       read_coins=None):
     """Authenticate full transaction effects; return monetary record and VM sum.
 
     `coins` is everything a spend may name: the parent's set and the outputs
     of the block. `claimed` holds the outpoints the block has spent so far;
-    an outpoint is spent once, within a transaction and across them."""
+    an outpoint is spent once, within a transaction and across them.
+    `read_coins` are the coins of the transaction's reads (`resolve_reads`);
+    the scripts run with the inputs' coins followed by them."""
     if claimed is None:
         claimed = set()
+    read_coins = () if read_coins is None else tuple(read_coins)
+    if len(read_coins) != len(tx.reads):
+        raise ValueError('read coins unresolved')
     from .vm_context import authenticated_context
     from .signing import _prepare
     from .monetary import U128, uint
@@ -891,7 +926,7 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     for i, inp in enumerate(tx.inputs):
         for j, witness in enumerate(inp.witnesses):
             context, signing = authenticated_context(tx, tx_profile,
-                parent.chain_id, tuple(resolved), i, j)
+                parent.chain_id, tuple(resolved) + read_coins, i, j)
             result = evaluate(witness.script, witness.arguments, vm_profile,
                               invocation=context, signing=signing)
             if not result.success:
@@ -1034,6 +1069,9 @@ def _complete_block(wire: bytes, parent: Parent, history, header_profile,
             if n:
                 view[coin.key()] = coin
                 registered.add(coin.key())
+    # Reads, before any spend: each against the parent's coin set.
+    reads = {n: resolve_reads(tx, staged, height=height, maturity=coinbase_maturity)
+             for n, tx in enumerate(block.transactions) if n and tx.reads}
     # Phase 2: every input against the parent's set and the block's outputs.
     accounted, linear, created, removed = [], [], [], []
     claimed: set[tuple[bytes, int]] = set()
@@ -1054,7 +1092,7 @@ def _complete_block(wire: bytes, parent: Parent, history, header_profile,
         record, invocation, spent = _complete_ordinary(tx, parent, view,
             monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
             vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap,
-            claimed=claimed)
+            claimed=claimed, read_coins=reads.get(n))
         # L(tx), the cost the fee floor prices the transaction at. The
         # coinbase pays no fee and its bytes are not part of the block's cost.
         cost = approved_cost.transaction_linear_cost(

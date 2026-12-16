@@ -58,6 +58,21 @@ the block's parent committed, which is `monetary.indexed_dust_limit`: the
 profile's constant at launch conditions, following the chain's index from
 there.
 
+## Read inputs
+
+A read input (kind 5, `signing.READ`) names a coin the transaction reads
+without spending it: 41 bytes, the outpoint, a final sequence and the kind
+byte. Reads follow every other input, count in the header's input count and
+its cap, and are kept in `Transaction.reads`, apart from the inputs, so the
+coins root, accounting and the input opcodes never see them. The transaction
+ID and hash commit to them through their input leaves, and signature modes 01
+and 02 append `signing.reads_root` when there is at least one. Scripts read the
+read coins with `TXREADCOUNT` (85) and `READCOIN` (86). A block resolves every
+read against its parent's coin set before its spends
+(`block.resolve_reads`), and a read changes nothing in the coin set.
+`tests/test_read_inputs.py` holds the node's byte vector (`ReadInputVector`
+in `src/lotus_v2/test_vm.cpp`) and the block rule.
+
 ## Legacy coins and the legacy bridge
 
 `lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire

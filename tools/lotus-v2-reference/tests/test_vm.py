@@ -21,9 +21,14 @@ ZERO = bytes(16)
 
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
-        # 0x67/0x68 are retired; 0x95/0x96 (SLICE/SPLICE) and 0xc7 (SMT_ROOT) are assigned: 232/24.
-        self.assertEqual(len(ASSIGNED), 232)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 24)
+        # 0x67/0x68 are retired; 0x85/0x86 (TXREADCOUNT/READCOIN), 0x95/0x96
+        # (SLICE/SPLICE) and 0xc7 (SMT_ROOT) are assigned: 234/22.
+        self.assertEqual(len(ASSIGNED), 234)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 22)
+        self.assertFalse(success_scan(bytes.fromhex("85"), PROFILE))
+        self.assertFalse(success_scan(bytes.fromhex("86"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("84"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("87"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("95"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("96"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("97"), PROFILE))

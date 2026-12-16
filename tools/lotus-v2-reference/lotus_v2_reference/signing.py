@@ -52,6 +52,15 @@ class Witness:
 # spend: the coin's value enters the transaction and the coin leaves the set.
 SPEND, COINBASE, MINT, EXPIRED_SPEND = 1, 2, 3, 4
 EXPIRED_SPEND_INPUT_BYTES = 41
+# A read input names a coin the transaction reads without spending it: the
+# outpoint, sequence ffffffff and the kind byte 05, 41 bytes with nothing
+# after them. Every read follows every other input on the wire and counts in
+# the header's input count and its cap. Reads are kept apart from
+# `Transaction.inputs`, so nothing that walks the inputs (accounting, the
+# coins root, signatures, the VM's input opcodes, the coin set update) sees
+# one; a read coin is visible only through TXREADCOUNT and READCOIN.
+READ = 5
+READ_INPUT_BYTES = 41
 
 
 def spends_coin(inp) -> bool:
@@ -71,10 +80,18 @@ class Input:
 
 
 @dataclass(frozen=True)
+class ReadInput:
+    prev_txid: bytes
+    prev_index: int
+
+
+@dataclass(frozen=True)
 class Transaction:
     lock: int
     inputs: tuple[Input, ...]
     outputs: tuple[Output, ...]
+    # Read inputs in wire order, after all of `inputs`.
+    reads: tuple[ReadInput, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -183,10 +200,21 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
     return encoded + _witness_wire(inp.witnesses[0], profile, core)
 
 
+def encode_read_input(read: ReadInput) -> bytes:
+    """The 41 wire bytes of a read input, which are also its core."""
+    if (not isinstance(read, ReadInput) or not isinstance(read.prev_txid, bytes)
+            or len(read.prev_txid) != 32):
+        raise SigningError("read input")
+    return (read.prev_txid + _u32(read.prev_index, "prev index")
+            + (0xFFFFFFFF).to_bytes(4, "little") + bytes([READ]))
+
+
 def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     _valid_profile(profile)
     # C06: every transaction, ordinary or coinbase, has at least one output.
-    if (not isinstance(tx, Transaction) or not tx.inputs or len(tx.inputs) > profile.max_inputs
+    # Reads count towards the input cap.
+    if (not isinstance(tx, Transaction) or not tx.inputs or not isinstance(tx.reads, tuple)
+            or len(tx.inputs) + len(tx.reads) > profile.max_inputs
             or not tx.outputs or len(tx.outputs) > profile.max_outputs or type(tx.lock) is not int
             or not 0 <= tx.lock <= 2**64 - 1 or (tx.lock & 255) > 2
             or ((tx.lock & 255) == 0 and tx.lock != 0)):
@@ -203,11 +231,18 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
         if key in seen:
             raise SigningError("repeated outpoint")
         seen.add(key)
+    # An outpoint appears once across all inputs and reads.
+    for read in tx.reads:
+        encode_read_input(read)
+        key = (read.prev_txid, read.prev_index)
+        if key in seen:
+            raise SigningError("repeated outpoint")
+        seen.add(key)
     if has_coinbase:
         # One coinbase input, lock zero, at least one native output, no spend required.
         # A coinbase runs no scripts, so no HAS_STATE output of it could ever
-        # be authorized (C12a); reject it here.
-        if (len(tx.inputs) != 1 or tx.inputs[0].flags != 2 or tx.lock != 0
+        # be authorized (C12a); reject it here. A coinbase has no reads.
+        if (len(tx.inputs) != 1 or tx.inputs[0].flags != 2 or tx.lock != 0 or tx.reads
                 or not tx.outputs or any(output.flags & 5 for output in tx.outputs)):
             raise SigningError("coinbase shape")
     for inp in tx.inputs:
@@ -224,6 +259,8 @@ def encode_transaction(tx: Transaction, profile: TxProfile) -> bytes:
     encoded = _header(tx)
     for inp in tx.inputs:
         encoded += _input_wire(inp, profile, False)
+    for read in tx.reads:
+        encoded += encode_read_input(read)
     for output in tx.outputs:
         encoded += _output_bytes(output)
     return encoded
@@ -231,7 +268,8 @@ def encode_transaction(tx: Transaction, profile: TxProfile) -> bytes:
 
 def _header(tx: Transaction) -> bytes:
     return ((7).to_bytes(4, "little") + tx.lock.to_bytes(8, "little")
-            + len(tx.inputs).to_bytes(2, "little") + len(tx.outputs).to_bytes(2, "little"))
+            + (len(tx.inputs) + len(tx.reads)).to_bytes(2, "little")
+            + len(tx.outputs).to_bytes(2, "little"))
 
 
 def _indexed_root(leaves: tuple[bytes, ...] | list[bytes]) -> bytes:
@@ -285,8 +323,11 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
     if not isinstance(chain_id, bytes) or len(chain_id) != 32:
         raise SigningError("chain id")
     _require_transaction(tx, profile)
-    cores = tuple(_input_wire(inp, profile, True) for inp in tx.inputs)
-    fulls = tuple(_input_wire(inp, profile, False) for inp in tx.inputs)
+    # A read has no witness: its core and full wires are its 41 bytes, and its
+    # leaves follow the other inputs' leaves in wire order.
+    read_wires = tuple(encode_read_input(read) for read in tx.reads)
+    cores = tuple(_input_wire(inp, profile, True) for inp in tx.inputs) + read_wires
+    fulls = tuple(_input_wire(inp, profile, False) for inp in tx.inputs) + read_wires
     output_wires = tuple(_output_bytes(output) for output in tx.outputs)
     output_leaves = tuple(_leaf_bytes("Lotus/output", wire) for wire in output_wires)
     inputs_root = _indexed_root(tuple(_tagged("Lotus/inputcore", core) for core in cores))
@@ -298,6 +339,15 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
         _tagged("Lotus/txhash", chain_id + header + full_root + outputs_root),
         inputs_root, full_root, outputs_root, output_leaves,
     )
+
+
+def reads_root(tx: Transaction) -> bytes:
+    """IndexedTreeRoot of the reads' InputCoreLeafs; defined when the
+    transaction has at least one read."""
+    if not isinstance(tx, Transaction) or not tx.reads:
+        raise SigningError("reads root needs a read")
+    return _indexed_root(tuple(_tagged("Lotus/inputcore", encode_read_input(read))
+                               for read in tx.reads))
 
 
 def coins_root(tx: Transaction, resolved: tuple[Coin | None, ...]) -> bytes:
@@ -354,6 +404,7 @@ class _Prepared:
     output_leaves: tuple[bytes, ...]
     own_input_hashes: tuple[bytes | None, ...]
     invocations: tuple[tuple[_Invocation, ...], ...]
+    reads_root: bytes | None = None
 
 
 def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
@@ -417,6 +468,7 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
     return _Prepared(
         chain_id, tx.lock, identities.txid, coins_root(tx, resolved), identities.outputs_root,
         identities.output_leaves, tuple(own), tuple(invocations),
+        reads_root(tx) if tx.reads else None,
     )
 
 
@@ -427,7 +479,11 @@ def _nonzero(delta: bytes) -> bool:
 def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
                     resolved: tuple[Coin | None, ...], input_index: int, witness_index: int,
                     mode: int, positive_delta: bytes | None = None) -> bytes:
-    """Hash one fixed-width sighash preimage. Widths are 138, 150, and 178."""
+    """Hash one fixed-width sighash preimage. Widths are 138, 150, 182 and 178.
+
+    Modes 01 and 02 append ReadsRoot after the output commitment when the
+    transaction reads (182 bytes), so nobody can add, remove or swap a read
+    after a partial signature; mode 00 commits to reads through the TxID."""
     prepared = _prepare(tx, profile, chain_id, resolved)
     if (type(mode) is not int or mode > 2 or type(input_index) is not int
             or type(witness_index) is not int or input_index < 0 or witness_index < 0
@@ -456,13 +512,16 @@ def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
         preimage += (7).to_bytes(4, "little") + prepared.lock.to_bytes(8, "little") + own
         commitment = prepared.outputs_root if mode == 1 else prepared.output_leaves[input_index]
         preimage += commitment
+        if prepared.reads_root is not None:
+            preimage += prepared.reads_root
     if invocation.kind == 3:
         if not isinstance(positive_delta, bytes):
             raise SigningError("mint selector delta/mode")
         preimage += invocation.selector[:33] + positive_delta + invocation.selector[49:]
     else:
         preimage += invocation.selector
-    expected = 178 if invocation.kind == 3 else (138 if mode == 0 else 150)
+    expected = (178 if invocation.kind == 3 else 138 if mode == 0
+                else 182 if prepared.reads_root is not None else 150)
     if len(preimage) != expected:
         raise SigningError("sighash preimage width")
     return _tagged("Lotus/sighash", bytes(preimage))
@@ -532,6 +591,11 @@ def _read_input(reader: Reader, profile: TxProfile) -> Input:
         return Input(prev_txid, prev_index, sequence, flags, 0, (_read_witness(reader, profile),))
     if flags == 4:
         return Input(prev_txid, prev_index, sequence, flags)
+    if flags == READ:
+        # Nothing follows the kind byte. The caller moves it to `reads`.
+        if sequence != 0xFFFFFFFF:
+            raise DecodeError("read input sequence")
+        return Input(prev_txid, prev_index, sequence, flags)
     raise DecodeError("input flags")
 
 
@@ -550,11 +614,21 @@ def decode_transaction(frame: bytes, profile: TxProfile) -> Transaction:
         if (input_count == 0 or input_count > profile.max_inputs
                 or output_count == 0 or output_count > profile.max_outputs):
             raise DecodeError("transaction count")
-        inputs = tuple(_read_input(reader, profile) for _ in range(input_count))
+        inputs: list[Input] = []
+        reads: list[ReadInput] = []
+        for _ in range(input_count):
+            inp = _read_input(reader, profile)
+            if inp.flags == READ:
+                reads.append(ReadInput(inp.prev_txid, inp.prev_index))
+                continue
+            if reads:
+                # Every read input follows every other input.
+                raise DecodeError("read input order")
+            inputs.append(inp)
         outputs = tuple(_read_output(reader) for _ in range(output_count))
         reader.finish()
     except DecodeError as exc:
         raise SigningError(str(exc)) from exc
-    transaction = Transaction(lock, inputs, outputs)
+    transaction = Transaction(lock, tuple(inputs), outputs, tuple(reads))
     _require_transaction(transaction, profile)
     return transaction
