@@ -525,6 +525,10 @@ class Compiler {
   private hasBuiltin(name: string): boolean {
     return builtinInEdition(name, this.resolvedEdition);
   }
+  /** A constant ML-DSA algorithm (4 or 5) for checkdatasig, under an edition before "2026.5". */
+  private mlDsaBelowEdition(alg: Expr): boolean {
+    return !editionAtLeast(this.resolvedEdition, '2026.5') && alg.kind === 'number' && ['4', '5'].includes(String(BigInt(alg.value!)));
+  }
   private editionBuiltin(name: string, expr: Expr, frames: Frame[]): 'Error' {
     const since = BUILTIN_EDITIONS[name]!;
     return this.problem('E0145', `${name} requires compiler edition "${since}"`, expr.span, frames, {
@@ -1362,6 +1366,9 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+            help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+          });
           const s = infer(args[0]!, scope, active, frames), m = infer(args[1]!, scope, active, frames),
             k = infer(args[2]!, scope, active, frames), alg = infer(args[3]!, scope, active, frames);
           if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';
@@ -2397,6 +2404,9 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+            help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+          });
           const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
             k = expression(args[2]!, scope, origin, frames), alg = expression(args[3]!, scope, origin, frames);
           if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';

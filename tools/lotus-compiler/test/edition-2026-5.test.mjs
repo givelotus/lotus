@@ -108,3 +108,15 @@ test('package builds follow the edition too: an old-edition helper may take a 20
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('checkdatasig algorithms 4 and 5 (ML-DSA) need edition 2026.5', () => {
+  const body = (alg) => `contract C { function f(s: Bytes(32), m: Bytes(32), k: Bytes(32)) { require(checkdatasig(s, m, k, ${alg})); } }`;
+  const options = { contract: 'C', bindings: { C: {} } };
+  for (const alg of [4, 5]) {
+    for (const edition of ['2026.2', '2026.3', '2026.4']) {
+      assert.throws(() => compileContract(`pragma edition "${edition}"; ${body(alg)}`, options), /E0145/, `${alg} under ${edition}`);
+    }
+    assert.doesNotThrow(() => compileContract(`pragma edition "2026.5"; ${body(alg)}`, options));
+  }
+  for (const alg of [0, 1, 2, 3]) assert.doesNotThrow(() => compileContract(`pragma edition "2026.2"; ${body(alg)}`, options));
+});
