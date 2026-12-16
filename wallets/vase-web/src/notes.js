@@ -222,7 +222,7 @@ function formatLocalIso(ms) {
  * AVU/USD basis columns (`reference_avu_per_xpi`, `value_avu`,
  * `reference_avu_per_usd`, `reference_usd_per_xpi`, `value_usd`).
  */
-export function buildTransactionsCsv(records, { annotations = {}, notes = {}, contacts = {}, oracleRate = null } = {}) {
+export function buildTransactionsCsv(records, { annotations = {}, notes = {}, contacts = {}, oracleRate = null, formatTxid = null } = {}) {
   const lines = [TX_CSV_HEADER];
   const list = Array.isArray(records) ? records : [];
 
@@ -280,7 +280,7 @@ export function buildTransactionsCsv(records, { annotations = {}, notes = {}, co
       escapeCsvField(counterparty),
       escapeCsvField(tag),
       escapeCsvField(note),
-      escapeCsvField(record?.txid ?? '', { preventFormulaInjection: false }),
+      escapeCsvField(formatTxid ? formatTxid(record?.txid ?? '') : (record?.txid ?? ''), { preventFormulaInjection: false }),
       escapeCsvField(refAvuPerXpiStr, { preventFormulaInjection: false }),
       escapeCsvField(valueAvuStr, { preventFormulaInjection: false }),
       escapeCsvField(refAvuPerUsdStr, { preventFormulaInjection: false }),

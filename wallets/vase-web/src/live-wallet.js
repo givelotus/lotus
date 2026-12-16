@@ -28,6 +28,7 @@ export async function openVaseWallet(seed, onIdentity, { targetNetwork = current
     return factory({
       profileId: chainIdentifier, chainId: activeChain.chainId, genesis: verified.genesis_chronik_hex,
       indexProfile: verified.chronik_index_profile_id, blockOne: checkpoint.hash,
+      rpcOrder: verified.rpc_genesis_byte_order,
       chronikUrl, seed, storeFor,
     });
   }
@@ -39,7 +40,7 @@ export async function openVaseWallet(seed, onIdentity, { targetNetwork = current
       if (detected && detected.genesis_chronik_hex !== regtestProfile.genesis_chronik_hex) {
         activeRegtestProfile = detected;
         activePaymentChain =
-          detected.rpc_genesis_byte_order === 'native'
+          detected.rpc_chain_kind === 'lotus'
             ? capturedRegtestPaymentChain({ profile: detected })
             : Object.freeze({
                 ...admittedRegtestPaymentChain,

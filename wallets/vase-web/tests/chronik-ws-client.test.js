@@ -160,95 +160,101 @@ test('watched branches and payments are restored before reloading after reconnec
   }
 });
 
-test('freeze and thaw update watched activity directly while confirmation and reconnect reload', async () => {
-  const txid = '01' + '23'.repeat(31);
-  const unchanged = { txid: '45'.repeat(32), direction: 'received', state: 'pending', txStatus: 'unconfirmed' };
-  let records = [
-    { txid, direction: 'sent', value: 1_000_000n, state: 'pending', txStatus: 'unconfirmed' },
-    unchanged,
-  ];
-  const observed = [];
-  const sockets = [];
-  class PreviewSocket {
-    readyState = 0;
-    sent = [];
-    constructor() {
-      sockets.push(this);
-      queueMicrotask(() => {
-        this.readyState = 1;
-        this.onopen();
-      });
+for (const [label, coreHashOrder, expectedSubTxid] of [
+  ['default (reverse-native)', undefined, '23'.repeat(31) + '01'],
+  ['reverse-native', 'reverse-native', '23'.repeat(31) + '01'],
+  ['native', 'native', '01' + '23'.repeat(31)],
+]) {
+  test(`freeze and thaw update watched activity directly with ${label} hash order`, async () => {
+    const txid = '01' + '23'.repeat(31);
+    const unchanged = { txid: '45'.repeat(32), direction: 'received', state: 'pending', txStatus: 'unconfirmed' };
+    let records = [
+      { txid, direction: 'sent', value: 1_000_000n, state: 'pending', txStatus: 'unconfirmed' },
+      unchanged,
+    ];
+    const observed = [];
+    const sockets = [];
+    class PreviewSocket {
+      readyState = 0;
+      sent = [];
+      constructor() {
+        sockets.push(this);
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen();
+        });
+      }
+      send(data) { this.sent.push(CoreProto.WsSub.decode(new Uint8Array(data))); }
+      close() { this.readyState = 3; }
     }
-    send(data) { this.sent.push(CoreProto.WsSub.decode(new Uint8Array(data))); }
-    close() { this.readyState = 3; }
-  }
-  const tracker = trackActivityStatus();
-  let reloads = 0;
-  let didReconnect;
-  const reconnected = new Promise(resolve => { didReconnect = resolve; });
-  const sub = subscribeChronikBlocks({
-    origin: 'http://127.0.0.1:4181',
-    currentOrigin: 'http://127.0.0.1:4181',
-    coreHashOrder: 'reverse-native',
-    initialDelayMs: 0,
-    onTransaction: () => { reloads += 1; },
-    onTransactionStatus: (id, status) => {
-      observed.push([id, status]);
-      tracker.record(id, status);
-      records = records.map(record => record.txid === id ? withActivityStatus(record, status) : record);
-    },
-    onReconnect: async () => {
-      reloads += 1;
-      records = await tracker.read(async (updates) => {
-        const indexed = { ...records[0], state: 'pending', txStatus: 'unconfirmed' };
-        return [withActivityStatus(indexed, updates.get(txid)), unchanged];
-      });
-      didReconnect();
-    },
-    clientFactory: (baseUrl, coreHashOrder) =>
-      new ChronikClient({ baseUrl, coreHashOrder, WebSocket: PreviewSocket }),
-  });
-  try {
-    sub.setWatches({ branchRoots: [], txids: [txid] });
-    await setImmediate();
-    assert.equal(sockets[0].sent.find(subscription => subscription.txid).txid.txid, '23'.repeat(31) + '01');
-    const defaults = CoreProto.MsgTx.decode(new Uint8Array());
-    const { TX_STATUS_CHANGED, TX_CONFIRMED } = CoreProto.TxMsgType;
-    const statusEnum = {
-      unconfirmed: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
-      frozen: CoreProto.TxStatus.TX_STATUS_FROZEN,
-      confirmed: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
-    };
-    const emit = async (msgType, status = 'unconfirmed') => {
-      const data = CoreProto.WsMsg.encode({
-        tx: { ...defaults, msgType, txid: fromHex(txid), txStatus: statusEnum[status] },
-      }).finish();
-      sockets[0].onmessage({ data });
+    const tracker = trackActivityStatus();
+    let reloads = 0;
+    let didReconnect;
+    const reconnected = new Promise(resolve => { didReconnect = resolve; });
+    const sub = subscribeChronikBlocks({
+      origin: 'http://127.0.0.1:4181',
+      currentOrigin: 'http://127.0.0.1:4181',
+      ...(coreHashOrder !== undefined && { coreHashOrder }),
+      initialDelayMs: 0,
+      onTransaction: () => { reloads += 1; },
+      onTransactionStatus: (id, status) => {
+        observed.push([id, status]);
+        tracker.record(id, status);
+        records = records.map(record => record.txid === id ? withActivityStatus(record, status) : record);
+      },
+      onReconnect: async () => {
+        reloads += 1;
+        records = await tracker.read(async (updates) => {
+          const indexed = { ...records[0], state: 'pending', txStatus: 'unconfirmed' };
+          return [withActivityStatus(indexed, updates.get(txid)), unchanged];
+        });
+        didReconnect();
+      },
+      clientFactory: (baseUrl, order) =>
+        new ChronikClient({ baseUrl, coreHashOrder: order, WebSocket: PreviewSocket }),
+    });
+    try {
+      sub.setWatches({ branchRoots: [], txids: [txid] });
       await setImmediate();
-    };
-    for (const state of ['frozen', 'unconfirmed', 'frozen']) {
-      await emit(TX_STATUS_CHANGED, state);
-      assert.equal(records[0].txStatus, state);
+      assert.equal(sockets[0].sent.find(subscription => subscription.txid).txid.txid, expectedSubTxid);
+      const defaults = CoreProto.MsgTx.decode(new Uint8Array());
+      const { TX_STATUS_CHANGED, TX_CONFIRMED } = CoreProto.TxMsgType;
+      const statusEnum = {
+        unconfirmed: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+        frozen: CoreProto.TxStatus.TX_STATUS_FROZEN,
+        confirmed: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
+      };
+      const emit = async (msgType, status = 'unconfirmed') => {
+        const data = CoreProto.WsMsg.encode({
+          tx: { ...defaults, msgType, txid: fromHex(txid), txStatus: statusEnum[status] },
+        }).finish();
+        sockets[0].onmessage({ data });
+        await setImmediate();
+      };
+      for (const state of ['frozen', 'unconfirmed', 'frozen']) {
+        await emit(TX_STATUS_CHANGED, state);
+        assert.equal(records[0].txStatus, state);
+      }
+      await emit(89);
+      await emit(TX_STATUS_CHANGED, 'confirmed');
+      assert.equal(records[0].txStatus, 'frozen');
+      assert.equal(reloads, 0);
+      await emit(TX_CONFIRMED);
+      assert.equal(records[0].txStatus, 'confirmed');
+      assert.equal(records[0].state, 'confirmed');
+      assert.equal(records[0].value, 1_000_000n);
+      assert.equal(records[1], unchanged);
+      assert.equal(reloads, 1);
+      assert.deepEqual(observed, ['frozen', 'unconfirmed', 'frozen', 'confirmed'].map(status => [txid, status]));
+      sockets[0].onclose({ code: 1006 });
+      await reconnected;
+      assert.equal(reloads, 2);
+      assert.equal(records[0].txStatus, 'unconfirmed');
+    } finally {
+      sub.close();
     }
-    await emit(89);
-    await emit(TX_STATUS_CHANGED, 'confirmed');
-    assert.equal(records[0].txStatus, 'frozen');
-    assert.equal(reloads, 0);
-    await emit(TX_CONFIRMED);
-    assert.equal(records[0].txStatus, 'confirmed');
-    assert.equal(records[0].state, 'confirmed');
-    assert.equal(records[0].value, 1_000_000n);
-    assert.equal(records[1], unchanged);
-    assert.equal(reloads, 1);
-    assert.deepEqual(observed, ['frozen', 'unconfirmed', 'frozen', 'confirmed'].map(status => [txid, status]));
-    sockets[0].onclose({ code: 1006 });
-    await reconnected;
-    assert.equal(reloads, 2);
-    assert.equal(records[0].txStatus, 'unconfirmed');
-  } finally {
-    sub.close();
-  }
-});
+  });
+}
 
 test('a status event during an HTTP read wins over its older status', async () => {
   const tracker = trackActivityStatus();

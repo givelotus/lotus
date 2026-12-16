@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bytesToHex, hexToBytes, setHeaderNonce } from '../../node-pwa/src/lib/mining-hashes.js';
-import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-hash.js';
+import { lotusRpcHashOrder } from '../../node-pwa/src/lib/lotus-rpc-hash.js';
 import { compactTarget } from '../../node-pwa/src/lib/mining-work.js';
 import { decodePoolJob, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
@@ -14,34 +14,42 @@ const address = encodeTyped('txpi', new Uint8Array(32).fill(3), 1);
 const worker = `${address}.vase-fixture`;
 const parent = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
 const checkpoint = '02'.repeat(32);
-const profile = {
+const baseProfile = {
   genesis_chronik_hex: '03'.repeat(32), signing_chain_id_hex: '04'.repeat(32),
-  chronik_index_profile_id: '05'.repeat(32), native_address_hrp: 'txpi', rpc_genesis_byte_order: 'native',
+  chronik_index_profile_id: '05'.repeat(32), native_address_hrp: 'txpi', rpc_genesis_byte_order: 'reverse-native',
 };
-const binding = { genesis: profile.genesis_chronik_hex, chainId: profile.signing_chain_id_hex, profileId: profile.chronik_index_profile_id };
+const reverseHex = value => bytesToHex(hexToBytes(value).reverse());
+const rpcHexFor = (digest, rpcOrder) => rpcOrder === 'native' ? digest : reverseHex(digest);
+const binding = { genesis: baseProfile.genesis_chronik_hex, chainId: baseProfile.signing_chain_id_hex, profileId: baseProfile.chronik_index_profile_id };
 const feeAddress = encodeTyped('txpi', new Uint8Array(32).fill(6), 1);
 const header = new Uint8Array(134);
 header.set(hexToBytes(parent));
 new DataView(header.buffer).setUint32(32, 0x207fffff, true);
-const job = {
-  protocol: 1, worker_id: worker, job_id: '18446744073709551615', height: 5,
-  chain_id: binding.chainId, prev_block_hash: parent, nonce_prefix: 0xffffff,
-  header_hex: bytesToHex(setHeaderNonce(header, 0xffffffn << 40n)),
-  share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()),
-  operator_fee_bps: 125, operator_address: feeAddress,
-  worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
-  coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }],
-};
+function makeJob(rpcOrder = 'reverse-native') {
+  return {
+    protocol: 1, worker_id: worker, job_id: '18446744073709551615', height: 5,
+    chain_id: binding.chainId, prev_block_hash: rpcHexFor(parent, rpcOrder), nonce_prefix: 0xffffff,
+    header_hex: bytesToHex(setHeaderNonce(header, 0xffffffn << 40n)),
+    share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()),
+    operator_fee_bps: 125, operator_address: feeAddress,
+    worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
+    coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }],
+  };
+}
+const job = makeJob('reverse-native');
+const wonBlockDigest = '07' + '89'.repeat(31);
 
-function fixture({ poolOrigin = '', EventSource } = {}) {
+function fixture({ poolOrigin = '', EventSource, rpcOrder = 'reverse-native' } = {}) {
   const calls = [];
+  const profile = { ...baseProfile, rpc_genesis_byte_order: rpcOrder };
   const tip = { blockId: parent, height: 4n };
+  const initialJob = makeJob(rpcOrder);
   const data = {
-    checkpoint, job, block: null, tip,
+    checkpoint, job: initialJob, block: null, tip,
     status: { ready: true, binding, indexedAnchor: tip, authoritativeAnchor: tip },
     stats: { enabled: true, payout_ready: true, pool_address: feeAddress, operator_fee_bps: 125, operator_address: feeAddress, unpaid_weight: '42042' },
     async verifyCheckpoint() { return { hash: data.checkpoint }; },
-    async submit() { return { accepted: true, block_found: true, block_hash: '07'.repeat(32) }; },
+    async submit() { return { accepted: true, block_found: true, block_hash: rpcHexFor(wonBlockDigest, rpcOrder) }; },
   };
   const pool = createNativeMiningPool({
     address, label: 'vase-fixture', profile, checkpoint, poolOrigin, EventSource,
@@ -67,40 +75,61 @@ function fixture({ poolOrigin = '', EventSource } = {}) {
   return { calls, pool, data };
 }
 
-test('native wallet mining preserves the numeric job, digest parent and direct JSON uint64 submit', async () => {
-  const { calls, pool, data } = fixture({ poolOrigin: 'https://testnet.lotus.net' });
-  const { terms, worker: stats } = await pool.review();
-  assert.deepEqual(poolWorkerPayout(stats), { eligible: true, atoms: '9007199254740993' });
-  const raw = await pool.call('getminingjob', [pool.workerId], {});
-  const work = decodePoolJob(raw, pool.descriptor, pool.workerId, terms, DIRECT_NODE_RPC_HASH_ORDER);
-  assert.equal(work.parent, parent);
-  assert.equal(work.payout.worker_reward_sats, '9007199254740993');
-  const nonce = '18446744073709551615';
-  const result = await pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {});
-  assert.deepEqual(calls.at(-1), {
-    origin: 'https://testnet.lotus.net',
-    url: '/pool/submit',
-    query: {},
-    method: 'POST',
-    body: { job_id: work.jobId, worker, nonce },
-    credentials: 'omit',
-  });
-  assert.equal(result.accepted, true);
-  assert.equal(await pool.confirmedBlock(result), false);
-  data.block = {
-    summary: { blockId: result.block_hash, status: 'confirmed', confirmations: 1n },
-    headerWire: job.header_hex,
-  };
-  assert.equal(await pool.confirmedBlock(result), false);
-  data.block.headerWire = bytesToHex(setHeaderNonce(header, BigInt(nonce)));
-  assert.equal(await pool.confirmedBlock(result), true);
-  await assert.rejects(pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {}), /current work/);
+for (const rpcOrder of ['reverse-native', 'native']) {
+  test(`native wallet mining preserves numeric job, ${rpcOrder} parent and direct JSON uint64 submit`, async () => {
+    const { calls, pool, data } = fixture({ poolOrigin: 'https://testnet.lotus.net', rpcOrder });
+    assert.equal(pool.rpcHashOrder, lotusRpcHashOrder(rpcOrder));
+    const { terms, worker: stats } = await pool.review();
+    assert.deepEqual(poolWorkerPayout(stats), { eligible: true, atoms: '9007199254740993' });
+    const raw = await pool.call('getminingjob', [pool.workerId], {});
+    const work = decodePoolJob(raw, pool.descriptor, pool.workerId, terms, pool.rpcHashOrder);
+    assert.equal(work.parent, rpcHexFor(parent, rpcOrder));
+    assert.equal(work.payout.worker_reward_sats, '9007199254740993');
+    const nonce = '18446744073709551615';
+    const result = await pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {});
+    assert.deepEqual(calls.at(-1), {
+      origin: 'https://testnet.lotus.net',
+      url: '/pool/submit',
+      query: {},
+      method: 'POST',
+      body: { job_id: work.jobId, worker, nonce },
+      credentials: 'omit',
+    });
+    assert.equal(result.accepted, true);
+    assert.equal(result.block_hash, rpcHexFor(wonBlockDigest, rpcOrder));
+    assert.equal(await pool.confirmedBlock(result), false);
+    data.block = {
+      summary: { blockId: wonBlockDigest, status: 'confirmed', confirmations: 1n },
+      headerWire: data.job.header_hex,
+    };
+    assert.equal(await pool.confirmedBlock(result), false);
+    data.block.headerWire = bytesToHex(setHeaderNonce(header, BigInt(nonce)));
+    assert.equal(await pool.confirmedBlock(result), true);
+    if (rpcOrder === 'reverse-native') {
+      data.block.summary = { ...data.block.summary, blockId: result.block_hash };
+      assert.equal(await pool.confirmedBlock(result), false);
+      data.block.summary = { ...data.block.summary, blockId: wonBlockDigest };
+    }
+    await assert.rejects(pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {}), /current work/);
 
-  data.submit = async () => ({ accepted: true, block_found: false });
-  const next = await pool.call('submitminingshare', [work.jobId, pool.workerId, '18446744073709551614'], {});
-  assert.equal(next.accepted, true);
-  assert.equal(await pool.confirmedBlock(next), false);
-  assert.equal(await pool.confirmedBlock(result), true);
+    data.submit = async () => ({ accepted: true, block_found: false });
+    const next = await pool.call('submitminingshare', [work.jobId, pool.workerId, '18446744073709551614'], {});
+    assert.equal(next.accepted, true);
+    assert.equal(await pool.confirmedBlock(next), false);
+    assert.equal(await pool.confirmedBlock(result), true);
+
+    // Opposite-order prev_block_hash is rejected as a tip mismatch.
+    data.job = { ...data.job, prev_block_hash: reverseHex(data.job.prev_block_hash) };
+    await assert.rejects(pool.call('getminingjob', [pool.workerId], {}), /tip changed/);
+  });
+}
+
+test('native mining rejects unknown RPC hash byte orders', () => {
+  assert.throws(() => createNativeMiningPool({
+    address, label: 'vase-fixture', checkpoint,
+    profile: { ...baseProfile, rpc_genesis_byte_order: 'unknown' },
+    chronik: {}, verifyCheckpoint: async () => ({ hash: checkpoint }),
+  }), /verified Lotus network/);
 });
 
 test('distinct shares can be in flight for one job, without posting duplicate or retired work', async () => {
@@ -291,94 +320,97 @@ function createFakeEventSourceClass() {
   return { FakeEventSource, instances };
 }
 
-function makeNextTipJob(nextParent, nextHeight, nextJobId) {
+function makeNextTipJob(nextParent, nextHeight, nextJobId, rpcOrder = 'reverse-native') {
   const nextHeader = new Uint8Array(134);
   nextHeader.set(hexToBytes(nextParent));
   new DataView(nextHeader.buffer).setUint32(32, 0x207fffff, true);
   return {
-    ...job,
+    ...makeJob(rpcOrder),
     job_id: nextJobId,
     height: nextHeight,
-    prev_block_hash: nextParent,
+    prev_block_hash: rpcHexFor(nextParent, rpcOrder),
     header_hex: bytesToHex(setHeaderNonce(nextHeader, 0xffffffn << 40n)),
   };
 }
 
-test('SSE happy path delivers pushed job events immediately to BrowserPoolMiner without polling', async () => {
-  const { FakeEventSource, instances } = createFakeEventSourceClass();
-  const { calls, pool, data } = fixture({
-    poolOrigin: 'https://testnet.lotus.net',
-    EventSource: FakeEventSource,
+for (const rpcOrder of ['reverse-native', 'native']) {
+  test(`SSE happy path delivers pushed ${rpcOrder} job events immediately to BrowserPoolMiner without polling`, async () => {
+    const { FakeEventSource, instances } = createFakeEventSourceClass();
+    const { calls, pool, data } = fixture({
+      poolOrigin: 'https://testnet.lotus.net',
+      EventSource: FakeEventSource,
+      rpcOrder,
+    });
+    const { terms } = await pool.review();
+
+    const messages = [];
+    const secondWorkDispatched = Promise.withResolvers();
+    const fakeWorker = {
+      terminated: false,
+      postMessage(msg) {
+        messages.push(msg);
+        if (msg.type === 'work') secondWorkDispatched.resolve(msg);
+      },
+      terminate() { this.terminated = true; },
+    };
+
+    const states = [];
+    const miner = new BrowserPoolMiner({
+      rpc: pool,
+      rpcHashOrder: pool.rpcHashOrder,
+      createWorker: () => fakeWorker,
+      jobRefreshMs: 60_000,
+      onState: patch => states.push(patch),
+    });
+
+    try {
+      await miner.start(pool.workerId, pool.descriptor, terms);
+      assert.equal(instances.length, 1);
+      const source = instances[0];
+      const sseUrl = new URL(source.url);
+      assert.equal(sseUrl.origin, 'https://testnet.lotus.net');
+      assert.equal(sseUrl.pathname, '/pool/jobs');
+      assert.equal(sseUrl.searchParams.get('worker'), worker);
+      assert.equal(sseUrl.searchParams.get('sse'), '1');
+      assert.equal(sseUrl.searchParams.get('longpoll'), '1');
+      assert.deepEqual(source.options, { withCredentials: false });
+      assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
+      assert.equal(messages.filter(m => m.type === 'start').length, 1);
+
+      // Advance chain tip and push new job over SSE `event: job`.
+      const nextParent = '11' + '23'.repeat(31);
+      const pushedJob = makeNextTipJob(nextParent, 6, '18446744073709551614', rpcOrder);
+      const nextTip = { blockId: nextParent, height: 5n };
+      data.tip = nextTip;
+      data.status = { ready: true, binding, indexedAnchor: nextTip, authoritativeAnchor: nextTip };
+      data.job = pushedJob;
+
+      source.emit('open');
+      source.emit('job', { data: JSON.stringify(pushedJob) });
+      const dispatched = await secondWorkDispatched.promise;
+      assert.equal(dispatched.type, 'work');
+      assert.equal(bytesToHex(dispatched.work.header), pushedJob.header_hex);
+      // No additional GET /pool/jobs poll was needed.
+      assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
+
+      // Simulate normal lotusd single-event EOF reconnect (CONNECTING = 0): must NOT fall back.
+      source.readyState = FakeEventSource.CONNECTING;
+      source.emit('error');
+      assert.equal(source.closed, false);
+
+      // Shares against the SSE-pushed job are accepted by native-mining-pool.
+      const shareResult = await pool.call('submitminingshare', [pushedJob.job_id, pool.workerId, '18446744073709551615'], {});
+      assert.equal(shareResult.accepted, true);
+
+      miner.stop();
+      assert.equal(source.closed, true);
+      assert.equal(fakeWorker.terminated, true);
+      assert.equal(states.some(s => s.running === false && /error|failed|unavailable/i.test(s.status ?? '')), false);
+    } finally {
+      miner.stop();
+    }
   });
-  const { terms } = await pool.review();
-
-  const messages = [];
-  const secondWorkDispatched = Promise.withResolvers();
-  const fakeWorker = {
-    terminated: false,
-    postMessage(msg) {
-      messages.push(msg);
-      if (msg.type === 'work') secondWorkDispatched.resolve(msg);
-    },
-    terminate() { this.terminated = true; },
-  };
-
-  const states = [];
-  const miner = new BrowserPoolMiner({
-    rpc: pool,
-    rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
-    createWorker: () => fakeWorker,
-    jobRefreshMs: 60_000,
-    onState: patch => states.push(patch),
-  });
-
-  try {
-    await miner.start(pool.workerId, pool.descriptor, terms);
-    assert.equal(instances.length, 1);
-    const source = instances[0];
-    const sseUrl = new URL(source.url);
-    assert.equal(sseUrl.origin, 'https://testnet.lotus.net');
-    assert.equal(sseUrl.pathname, '/pool/jobs');
-    assert.equal(sseUrl.searchParams.get('worker'), worker);
-    assert.equal(sseUrl.searchParams.get('sse'), '1');
-    assert.equal(sseUrl.searchParams.get('longpoll'), '1');
-    assert.deepEqual(source.options, { withCredentials: false });
-    assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
-    assert.equal(messages.filter(m => m.type === 'start').length, 1);
-
-    // Advance chain tip and push new job over SSE `event: job`.
-    const nextParent = '11'.repeat(32);
-    const pushedJob = makeNextTipJob(nextParent, 6, '18446744073709551614');
-    const nextTip = { blockId: nextParent, height: 5n };
-    data.tip = nextTip;
-    data.status = { ready: true, binding, indexedAnchor: nextTip, authoritativeAnchor: nextTip };
-    data.job = pushedJob;
-
-    source.emit('open');
-    source.emit('job', { data: JSON.stringify(pushedJob) });
-    const dispatched = await secondWorkDispatched.promise;
-    assert.equal(dispatched.type, 'work');
-    assert.equal(bytesToHex(dispatched.work.header), pushedJob.header_hex);
-    // No additional GET /pool/jobs poll was needed.
-    assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
-
-    // Simulate normal lotusd single-event EOF reconnect (CONNECTING = 0): must NOT fall back.
-    source.readyState = FakeEventSource.CONNECTING;
-    source.emit('error');
-    assert.equal(source.closed, false);
-
-    // Shares against the SSE-pushed job are accepted by native-mining-pool.
-    const shareResult = await pool.call('submitminingshare', [pushedJob.job_id, pool.workerId, '18446744073709551615'], {});
-    assert.equal(shareResult.accepted, true);
-
-    miner.stop();
-    assert.equal(source.closed, true);
-    assert.equal(fakeWorker.terminated, true);
-    assert.equal(states.some(s => s.running === false && /error|failed|unavailable/i.test(s.status ?? '')), false);
-  } finally {
-    miner.stop();
-  }
-});
+}
 
 test('SSE 404/unsupported error seamlessly falls back to GET /pool/jobs polling with zero errors', async () => {
   const { FakeEventSource, instances } = createFakeEventSourceClass();
@@ -399,7 +431,7 @@ test('SSE 404/unsupported error seamlessly falls back to GET /pool/jobs polling 
   const states = [];
   const miner = new BrowserPoolMiner({
     rpc: pool,
-    rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
+    rpcHashOrder: pool.rpcHashOrder,
     createWorker: () => fakeWorker,
     jobRefreshMs: 25,
     onState: patch => states.push(patch),
@@ -413,8 +445,8 @@ test('SSE 404/unsupported error seamlessly falls back to GET /pool/jobs polling 
     assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
 
     // Advance chain tip for the next polled job, then simulate 404/501/non-SSE error.
-    const nextParent = '22'.repeat(32);
-    const polledJob = makeNextTipJob(nextParent, 6, '999');
+    const nextParent = '22' + '34'.repeat(31);
+    const polledJob = makeNextTipJob(nextParent, 6, '999', 'reverse-native');
     const nextTip = { blockId: nextParent, height: 5n };
     data.tip = nextTip;
     data.status = { ready: true, binding, indexedAnchor: nextTip, authoritativeAnchor: nextTip };

@@ -61,8 +61,9 @@ async function perform(action, limits) {
         const indexer = chronikLotusIndexer({
             url: node.chronikUrl, fetch: node.fetchChronik, nativeRead: {
                 chainId: chain.chainId, genesis: profile.genesis_chronik_hex,
-                indexProfile: profile.chronik_index_profile_id, rpcOrder: 'native',
+                indexProfile: profile.chronik_index_profile_id, rpcOrder: profile.rpc_genesis_byte_order,
             },
+            coreHashOrder: profile.rpc_genesis_byte_order,
         });
         if (action === 'probe') {
             const identity = await node.identity();

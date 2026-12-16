@@ -1043,3 +1043,139 @@ test('the loopback gateway picks up new RPC authentication after a daemon restar
   }
   assert.notEqual(authorization[0], authorization[1]);
 });
+
+test('hosted gateway runtime identity upgrades cleanly between native and reverse-native orders', async t => {
+  const id = profiles.active_profiles.testnet;
+  const bundled = selectVaseTestnetProfile(id, true);
+  assert.equal(bundled.rpc_genesis_byte_order, 'native');
+  const chronikGenesis = '14' + 'c3'.repeat(27) + '00000000';
+  const chronikBlockOne = '42' + '8b'.repeat(29) + '0000';
+  const chronikTip = '5d'.repeat(31) + 'f1';
+  const indexProfile = '16' + '9e'.repeat(31);
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const binding = { chainId: bytes(bundled.signing_chain_id_hex), genesis: bytes(chronikGenesis), profileId: bytes(indexProfile) };
+  const anchor = { height: 7n, blockId: bytes(chronikTip) };
+  const serviceEpoch = Buffer.alloc(16, 2);
+  const snapshot = { ...binding, tip: anchor.blockId, height: anchor.height, serviceEpoch, generation: 3n };
+  const coverage = { fromHeight: 0n, throughHeight: 7n, complete: true, scope: 'canonical_confirmed' };
+
+  const chronikServer = createServer((req, res) => {
+    const proto = data => res.writeHead(200, { 'content-type': protobuf }).end(data);
+    const { pathname } = new URL(req.url, 'http://127.0.0.1');
+    if (pathname === '/status') {
+      return proto(LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor, serviceEpoch, generation: 3n,
+      }).finish());
+    }
+    const height = /^\/explorer\/blocks\/by-height\/([01])$/.exec(pathname)?.[1];
+    if (height !== undefined) {
+      const blockId = height === '0' ? bytes(chronikGenesis) : bytes(chronikBlockOne);
+      return proto(LotusProto.LotusBlockResponse.encode({
+        snapshot, coverage, snapshotToken: 'direct-chronik-order-token',
+        block: {
+          headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId, prevId: bytes(chronikGenesis), height: BigInt(height), time: 1n, size: 134n,
+            txCount: 1, confirmations: 7n, status: 'confirmed' },
+        },
+      }).finish());
+    }
+    res.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  t.after(() => chronikServer.close());
+  await once(chronikServer, 'listening');
+  const chronikOrigin = `http://127.0.0.1:${chronikServer.address().port}`;
+
+  for (const order of ['reverse-native', 'native']) {
+    const formatRpc = hash => order === 'reverse-native' ? reverse(hash) : hash;
+    const expectedGenesisRpc = formatRpc(chronikGenesis);
+    const expectedBlockOneRpc = formatRpc(chronikBlockOne);
+    const expectedTipRpc = formatRpc(chronikTip);
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      import { checkIdentity } from './scripts/lab-node.mjs';
+      console.log(JSON.stringify(await checkIdentity()));
+    `], {
+      cwd: vaseRoot,
+      env: {
+        PATH: process.env.PATH,
+        VITE_VASE_HOSTED_TESTNET: '1',
+        VITE_VASE_TESTNET_REVIEW_PROFILE: id,
+        VASE_CHRONIK_ORIGIN: chronikOrigin,
+        VASE_GENESIS_CHRONIK: chronikGenesis,
+        VASE_INDEX_PROFILE: indexProfile,
+        VASE_TESTNET_CHECKPOINT: expectedBlockOneRpc,
+        VASE_RPC_GENESIS_BYTE_ORDER: order,
+      },
+    });
+    const identity = JSON.parse(stdout);
+    assert.equal(identity.rpcGenesis, expectedGenesisRpc);
+    assert.equal(identity.chain.genesis, expectedGenesisRpc);
+    assert.equal(identity.checkpoint.hash, expectedBlockOneRpc);
+    assert.equal(identity.rpcAfter.bestblockhash, expectedTipRpc);
+    assert.equal(identity.explorer.binding.genesis, chronikGenesis);
+    assert.equal(identity.nativeCheckpoints[1].blockId, chronikBlockOne);
+    assert.equal(identity.expectedIdentity.rpcGenesisByteOrder, order);
+    const adopted = gatewayChainProfile(bundled, identity);
+    assert.equal(adopted.rpc_genesis_byte_order, order);
+    assert.equal(adopted.genesis_rpc_hex, expectedGenesisRpc);
+    assert.equal(adopted.genesis_chronik_hex, chronikGenesis);
+    assert.equal(profileIdentityFailure(identity, adopted, true), undefined);
+  }
+});
+
+test('local reset regtest with reverse-native RPC keeps Lotus/ commitment domain', async t => {
+  const pins = captureFixture.profile_pins;
+  assert.equal(pins.rpc_chain_kind, 'lotus');
+  assert.equal(pins.rpc_genesis_byte_order, 'reverse-native');
+  const identity = fixtureIdentity({
+    profile: pins,
+    checkpoint: { height: 1, hash: captureFixture.block_one.rpc_block_id_hex },
+  });
+  const origin = 'http://127.0.0.1:4181';
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const blockOne = bytes(blockOneDigest);
+  const binding = {
+    genesis: bytes(genesisDigest), profileId: bytes(pins.chronik_index_profile_id),
+    chainId: bytes(pins.signing_chain_id_hex),
+  };
+  const snapshot = { ...binding, tip: blockOne, height: 1n, serviceEpoch: Buffer.alloc(16, 1), generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+  const proto = data => new Response(data, { headers: { 'content-type': protobuf } });
+  const vite = await createViteServer({
+    root: vaseRoot, configFile: resolve(vaseRoot, 'vite.live.config.js'),
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
+  });
+  t.after(() => vite.close());
+  const restore = ['location', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of restore) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  Object.defineProperty(globalThis, 'location', { value: new URL(origin), configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
+  t.mock.method(globalThis, 'fetch', async input => {
+    const { pathname } = new URL(input, origin);
+    if (pathname === '/node-profile') return Response.json(identity);
+    if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
+      return proto(LotusProto.LotusBlockResponse.encode({
+        snapshot, coverage, snapshotToken: 'local-reset-reverse',
+        block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId: blockOne, prevId: binding.genesis, height: 1n, time: 1n, size: 134n,
+            txCount: 1, confirmations: 1n, status: 'confirmed' } },
+      }).finish());
+    }
+    if (pathname === '/api/v1/chronik/branches/utxos' || pathname === '/api/v1/chronik/branches/outputs') {
+      return proto(LotusProto.BranchQueryResponse.encode({
+        ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+        snapshot, coverage, snapshotToken: 'local-reset-reverse', exhausted: true,
+      }).finish());
+    }
+    return new Response(null, { status: 404 });
+  });
+  const { openVaseWallet } = await vite.ssrLoadModule('/src/live-wallet.js');
+  const wallet = await openVaseWallet(new Uint8Array(32).fill(5));
+  assert.equal(wallet.chain.hash.tagPrefix, 'Lotus/');
+  assert.equal(wallet.chain.chainId, pins.signing_chain_id_hex);
+});

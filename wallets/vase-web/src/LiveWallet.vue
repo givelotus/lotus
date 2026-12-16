@@ -1,5 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { coreHashHex, fromHex } from '@givelotus/chronik-client';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
 import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
@@ -260,12 +261,26 @@ const ledgerSentinelRef = ref(null);
 let ledgerObserver;
 const receipt = ref();
 const receiptIdField = ref(null);
+function activeRpcHashOrder() {
+  try {
+    return (hostedPayments ? verifiedChainProfile().rpc_genesis_byte_order
+      : (regtestCapture?.profile.rpc_genesis_byte_order ?? verifiedChainProfile().rpc_genesis_byte_order))
+      ?? 'reverse-native';
+  } catch {
+    return regtestCapture?.profile.rpc_genesis_byte_order ?? 'reverse-native';
+  }
+}
+function displayTxid(txid) {
+  if (typeof txid !== 'string' || !/^[0-9a-f]{64}$/i.test(txid)) return txid ?? '';
+  return coreHashHex(fromHex(txid.toLowerCase()), activeRpcHashOrder());
+}
+const receiptDisplayTxid = computed(() => displayTxid(receipt.value?.txid));
 const receiptUrl = computed(() => {
   const current = receipt.value;
   if (!current?.txid) return '';
   const confirmed = current.status === 'confirmed'
     || (current.status === 'checking' && (current.record?.state === 'confirmed' || current.record?.txStatus === 'confirmed'));
-  return confirmed ? explorerOrigin + '/#/transactions/by-id/' + current.txid : '';
+  return confirmed ? explorerOrigin + '/#/transactions/by-id/' + receiptDisplayTxid.value : '';
 });
 const copyStatus = ref('');
 const contactStatus = ref('');
@@ -907,7 +922,7 @@ const visiblePayments = computed(() => {
     if (directionFilter.value === 'received' && record.direction !== 'received') return false;
     if (contactFilter.value && record.recipient?.toLowerCase() !== contactFilter.value) return false;
     if (!query) return true;
-    if (record.txid.toLowerCase().includes(query)) return true;
+    if (record.txid.toLowerCase().includes(query) || displayTxid(record.txid).includes(query)) return true;
     if (record.recipient?.toLowerCase().includes(query)) return true;
     const contact = record.recipient ? contactsByAddress.value[record.recipient.toLowerCase()] : '';
     if (contact && contact.toLowerCase().includes(query)) return true;
@@ -1062,8 +1077,7 @@ function startBlockSubscription() {
     try {
       blockSubscription = subscribeChronikBlocks({
         origin: walletOrigin,
-        coreHashOrder: hostedPayments ? verifiedChainProfile().rpc_genesis_byte_order
-          : regtestCapture?.profile.rpc_genesis_byte_order,
+        coreHashOrder: activeRpcHashOrder(),
         onBlock: scheduleBlockSync,
         onTransaction: scheduleBlockSync,
         onTransactionStatus: applyWatchedPaymentStatus,
@@ -1628,10 +1642,11 @@ async function send(event) {
       const allowLoopback =
         typeof location !== 'undefined' &&
         (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+      const submittedTxid = displayTxid(result.txHash);
       const callbackRedirect = activeIntent
         ? buildPaymentCallbackRedirectUrl(
             activeIntent,
-            { status: 'ok', txid: result.txHash },
+            { status: 'ok', txid: submittedTxid },
             { allowLoopback },
           )
         : null;
@@ -1640,10 +1655,10 @@ async function send(event) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
         // The checkout capability stays in memory. Keep only the acknowledged public
         // transaction ID available to the wallet shell when Back opens it offline.
-        if (rememberSubmittedReceipt(result.txHash) && await hasOfflineReceiptShell()) {
+        if (rememberSubmittedReceipt(submittedTxid) && await hasOfflineReceiptShell()) {
           if (!mounted) return;
           try {
-            window.history.replaceState(null, '', `/#payments=${result.txHash}`);
+            window.history.replaceState(null, '', `/#payments=${submittedTxid}`);
             location.assign(returnHref);
             return;
           } catch { /* The local receipt remains available. */ }
@@ -1675,15 +1690,16 @@ async function send(event) {
 }
 
 async function copyTransactionId() {
-  const txid = receipt.value?.txid || receiptIdField.value?.value;
+  const rawTxid = receipt.value?.txid;
+  const txid = receiptDisplayTxid.value || receiptIdField.value?.value;
   if (!txid) return;
   try {
     await navigator.clipboard.writeText(txid);
-    if (screen.value === 'receipt' && receipt.value?.txid === txid) {
+    if (screen.value === 'receipt' && receipt.value?.txid === rawTxid) {
       copyStatus.value = 'Transaction ID copied.';
     }
   } catch {
-    if (screen.value === 'receipt' && receipt.value?.txid === txid) {
+    if (screen.value === 'receipt' && receipt.value?.txid === rawTxid) {
       copyStatus.value = 'Could not copy automatically. Copy the transaction ID from the explorer.';
     }
   }
@@ -2351,6 +2367,7 @@ onBeforeUnmount(() => {
           :unresolved-payment="unresolved"
           :contacts="contactsByAddress"
           :notes="notesByTxid"
+          :format-txid="displayTxid"
           :show-export="false"
           @open="openReceipt"
           @pay-again="payAgain"
@@ -2619,6 +2636,7 @@ onBeforeUnmount(() => {
               :unresolved-payment="unresolved"
               :contacts="contactsByAddress"
               :notes="notesByTxid"
+              :format-txid="displayTxid"
               @open="openReceipt"
               @pay-again="payAgain"
             />
@@ -2700,7 +2718,7 @@ onBeforeUnmount(() => {
           <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
         </select>
         <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
-          :records="paginatedPayments.items" :tip-height="tipHeight" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+          :records="paginatedPayments.items" :tip-height="tipHeight" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" :format-txid="displayTxid" @open="openReceipt" @pay-again="payAgain" />
         <div
           v-if="paginatedPayments.hasMore"
           ref="ledgerSentinelRef"
@@ -3065,9 +3083,9 @@ onBeforeUnmount(() => {
                 id="live-txid"
                 ref="receiptIdField"
                 class="receipt-txid-code"
-                :value="receipt.txid"
-                :title="receipt.txid"
-              ><span class="receipt-txid-head">{{ receipt.txid.length > 12 ? receipt.txid.slice(0, -8) : receipt.txid }}</span><span v-if="receipt.txid.length > 12" class="receipt-txid-tail">{{ receipt.txid.slice(-8) }}</span></data>
+                :value="receiptDisplayTxid"
+                :title="receiptDisplayTxid"
+              ><span class="receipt-txid-head">{{ receiptDisplayTxid.length > 12 ? receiptDisplayTxid.slice(0, -8) : receiptDisplayTxid }}</span><span v-if="receiptDisplayTxid.length > 12" class="receipt-txid-tail">{{ receiptDisplayTxid.slice(-8) }}</span></data>
               <span class="receipt-txid-actions">
                 <button
                   type="button"
@@ -3240,6 +3258,7 @@ onBeforeUnmount(() => {
       :checkpoint="props.checkpoint"
       :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
+      :format-txid="displayTxid"
       @close="rainOpen = false"
       @complete="() => void sync()"
     />

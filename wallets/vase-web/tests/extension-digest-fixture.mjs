@@ -118,7 +118,8 @@ export function digestExtensionFixture(capture) {
       }
       const published = scenario === 'foreign-chain' ? { ...binding, chainId: new Uint8Array(32).fill(9) } : binding;
       return protobufReply(response, LotusProto.LotusStatusResponse, {
-        ready: true, binding: published, indexedAnchor: anchor, authoritativeAnchor: anchor,
+        ready: true, binding: published, capabilities: { branches: true, outputs: true },
+        indexedAnchor: anchor, authoritativeAnchor: anchor,
         serviceEpoch: snapshot.serviceEpoch, generation: snapshot.generation,
         feeRate: { atomsPerKcu: 14_800n, floorAtomsPerKcu: 3_701n, height: anchor.height, blockId: anchor.blockId },
         dustLimitAtoms: 10_000n,

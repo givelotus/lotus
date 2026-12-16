@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { ChronikClient } from '@givelotus/chronik-client';
+import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
 import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
@@ -43,18 +43,34 @@ if (!directChronikOrigin && !relay && !cookiePath) {
 // left unset fall back to the registry row; nothing here comes from the build.
 function configuredTestnetProfile() {
   const genesisChronik = process.env.VASE_GENESIS_CHRONIK || baseTestnetProfile.genesis_chronik_hex;
-  const sameOrder = baseTestnetProfile.rpc_genesis_byte_order === 'native';
+  const envOrder = process.env.VASE_RPC_GENESIS_BYTE_ORDER;
+  let byteOrder = envOrder;
+  if (!byteOrder) {
+    if (process.env.VASE_GENESIS_RPC && /^[0-9a-f]{64}$/.test(genesisChronik)) {
+      if (process.env.VASE_GENESIS_RPC === genesisChronik) byteOrder = 'native';
+      else if (process.env.VASE_GENESIS_RPC === coreHashHex(fromHex(genesisChronik), 'reverse-native')) byteOrder = 'reverse-native';
+      else byteOrder = baseTestnetProfile.rpc_genesis_byte_order;
+    } else {
+      byteOrder = baseTestnetProfile.rpc_genesis_byte_order;
+    }
+  }
+  const genesisRpc = process.env.VASE_GENESIS_RPC
+    || ((process.env.VASE_GENESIS_CHRONIK || envOrder) && /^[0-9a-f]{64}$/.test(genesisChronik) && ['native', 'reverse-native'].includes(byteOrder)
+      ? coreHashHex(fromHex(genesisChronik), byteOrder)
+      : baseTestnetProfile.genesis_rpc_hex);
   return withChainIdentity(baseTestnetProfile, {
     checkpoint,
     genesisChronik,
-    genesisRpc: process.env.VASE_GENESIS_RPC
-      || (sameOrder && process.env.VASE_GENESIS_CHRONIK ? genesisChronik : baseTestnetProfile.genesis_rpc_hex),
+    genesisRpc,
     indexProfile: process.env.VASE_INDEX_PROFILE || baseTestnetProfile.chronik_index_profile_id,
+    rpcGenesisByteOrder: byteOrder,
   });
 }
 const testnetProfile = baseTestnetProfile ? configuredTestnetProfile() : null;
+// lab-node reads binary block(0)/block(1) as digest-order identity hashes (chronikGenesis/chronikCheckpoint).
 const chronik = new ChronikClient({
   baseUrl: chronikUrl,
+  coreHashOrder: 'native',
   fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),
 });
 
@@ -169,20 +185,24 @@ export async function checkIdentity(request = rpc, options) {
     if (!blockOneId) {
       throw new Error('Chronik block-1 checkpoint unavailable.');
     }
-    const chainDescription = rpcChainDescription(testnetProfile, genesisId);
+    const rpcByteOrder = testnetProfile?.rpc_genesis_byte_order ?? 'reverse-native';
+    const formatRpc = digest => coreHashHex(fromHex(digest), rpcByteOrder);
+    const rpcGenesis = formatRpc(genesisId);
+    const rpcBlockOne = formatRpc(blockOneId);
+    const chainDescription = rpcChainDescription(testnetProfile, rpcGenesis);
     if (!chainDescription) throw new Error('The pinned profile has an unsupported RPC chain kind.');
     const height = Number(status.indexedAnchor.height);
     const tip = {
       chain: chainDescription.network,
       blocks: height,
-      bestblockhash: status.indexedAnchor.blockId,
+      bestblockhash: formatRpc(status.indexedAnchor.blockId),
     };
     const identity = {
       configVersion: 1,
       chain: {
         family: 'bitcoin',
         ...chainDescription,
-        genesis: genesisId,
+        genesis: rpcGenesis,
         chainid: status.binding.chainId,
       },
       addressHrp: testnetProfile?.native_address_hrp ?? 'txpi',
@@ -191,9 +211,9 @@ export async function checkIdentity(request = rpc, options) {
       ...(testnetProfile && { profileId: testnetProfileId }),
       rpcBefore: tip,
       rpcAfter: tip,
-      rpcGenesis: genesisId,
-      checkpoint: { height: 1, hash: blockOneId },
-      expectedCheckpoint: checkpoint || blockOneId,
+      rpcGenesis,
+      checkpoint: { height: 1, hash: rpcBlockOne },
+      expectedCheckpoint: checkpoint || rpcBlockOne,
       ...(testnetProfile && { expectedIdentity: publishedChainIdentity(testnetProfile) }),
       explorer,
       nativeCheckpoints,

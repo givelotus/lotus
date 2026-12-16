@@ -31,6 +31,7 @@ const props = defineProps({
   checkpoint: { type: String, default: '' },
   payreqServerOrigin: { type: String, default: '' },
   busy: { type: Boolean, default: false },
+  formatTxid: { type: Function, default: (txid) => txid },
 });
 
 const emit = defineEmits(['close', 'complete']);
@@ -293,7 +294,7 @@ watch(
           </p>
           <p class="small muted">
             Fee {{ formatGroupedExactXpi(result.feeAtoms) }} · Payment ID
-            <code>{{ result.txid.slice(0, 14) }}…{{ result.txid.slice(-8) }}</code>
+            <code>{{ props.formatTxid(result.txid).slice(0, 14) }}…{{ props.formatTxid(result.txid).slice(-8) }}</code>
           </p>
           <p v-if="result.failedNotifications.length > 0" class="small muted">
             The payment went through. A private message could not be delivered to {{ result.failedNotifications.length }}

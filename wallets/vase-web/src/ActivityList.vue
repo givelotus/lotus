@@ -28,6 +28,7 @@ const props = defineProps({
   oracleRate: { type: Object, default: null },
   showExport: { type: Boolean, default: true },
   allowAnnotate: { type: Boolean, default: true },
+  formatTxid: { type: Function, default: null },
 });
 const emit = defineEmits(['open', 'pay-again', 'update-annotation', 'export-csv']);
 
@@ -114,6 +115,7 @@ function onExportCsv() {
     notes: props.notes,
     contacts: props.contacts,
     oracleRate: props.oracleRate,
+    formatTxid: props.formatTxid,
   });
   const downloaded = downloadTransactionsCsv(csv);
   exportStatus.value = downloaded ? `Exported ${rows.length} rows to CSV.` : 'CSV ready.';

@@ -1,4 +1,4 @@
-import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile, resolveRegtestProfile } from './connect-check.js';
+import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile, resolveRegtestProfile, rpcHashToNative } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
@@ -205,18 +205,28 @@ export async function walletCheckpoint({
 function mainnetChainProfileFromIdentity(identity) {
   const expected = identity?.expectedIdentity ?? {};
   const chainId = identity?.chain?.chainid;
-  const genesisChronik = expected.genesisChronik ?? identity?.chain?.genesis;
-  const genesisRpc = expected.genesisRpc ?? identity?.rpcGenesis ?? genesisChronik;
+  const genesisChronik = expected.genesisChronik ?? identity?.explorer?.binding?.genesis ?? identity?.chain?.genesis;
+  const genesisRpc = expected.genesisRpc ?? identity?.rpcGenesis ?? identity?.chain?.genesis;
   const indexProfile = expected.indexProfile ?? identity?.explorer?.binding?.profile_id;
   const blockOne = identity?.checkpoint?.hash;
   if (![chainId, genesisChronik, genesisRpc, indexProfile, blockOne].every(v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))) {
     throw new Error('Incomplete mainnet identity from node.');
   }
+  const reversedRpc = genesisRpc.match(/../g)?.reverse().join('') ?? '';
+  let byteOrder = expected.rpcGenesisByteOrder;
+  if (byteOrder === undefined) {
+    if (genesisChronik === genesisRpc) byteOrder = 'native';
+    else if (genesisChronik === reversedRpc) byteOrder = 'reverse-native';
+  }
+  if (!['native', 'reverse-native'].includes(byteOrder)
+      || rpcHashToNative(genesisRpc, { rpc_genesis_byte_order: byteOrder }) !== genesisChronik) {
+    throw new Error('Inconsistent mainnet genesis byte order from node.');
+  }
   return Object.freeze({
     rpc_network: 'main',
     native_address_hrp: 'xpi',
     native_transaction_version: 7,
-    rpc_genesis_byte_order: 'native',
+    rpc_genesis_byte_order: byteOrder,
     signing_chain_id_hex: chainId,
     genesis_chronik_hex: genesisChronik,
     genesis_rpc_hex: genesisRpc,

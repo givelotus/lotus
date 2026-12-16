@@ -15,7 +15,8 @@ import QRCode from 'qrcode';
 import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
 
-await checkIdentity();
+const identity = await checkIdentity();
+const rpcOrder = identity.rpcGenesis === identity.chronikGenesis ? 'native' : 'reverse-native';
 const site = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const password = 'Disposable browser test password';
 const chronik = new ChronikClient([chronikUrl]);
@@ -171,10 +172,11 @@ try {
     await waitText('[role="status"]', 'Sent · Waiting for confirmation');
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[0-9a-f]{64}$/);
-    const rpcTxid = bytesToHex(hexToBytes(txid).reverse());
+    const rpcTxid = txid;
     const raw = hexToBytes(await rpc('getrawtransaction', [rpcTxid]));
     const transaction = decodeLotusTransaction(LOTUS_REGTEST, raw);
-    assert.equal(bytesToHex(lotusTransactionIdentities(LOTUS_REGTEST, transaction).txid), txid);
+    const digest = lotusTransactionIdentities(LOTUS_REGTEST, transaction).txid;
+    assert.equal(bytesToHex(rpcOrder === 'native' ? digest : digest.slice().reverse()), txid);
     assert.equal(transaction.outputs[0].value, value);
     const decoded = decodeLotusAddress(LOTUS_REGTEST, destination.address);
     assert.deepEqual(transaction.outputs[0].branches[0], decoded.value.root);

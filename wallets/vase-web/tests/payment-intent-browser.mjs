@@ -186,7 +186,7 @@ try {
   assert.equal(receipts.at(-1), undefined);
   const afterFailure = (await rpc('getrawmempool')).filter(txid => !beforeFailure.includes(txid));
   assert.equal(afterFailure.length, 1);
-  const txid = Buffer.from(afterFailure[0], 'hex').reverse().toString('hex');
+  const txid = afterFailure[0];
 
   await page.goBack();
   assert.equal(page.url(), new URL(`/#payments=${txid}`, vase).href);
