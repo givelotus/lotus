@@ -522,9 +522,11 @@ test('claim link on existing locked wallet skips pre-init modal flash and prompt
 test('session allowance approval renders editable XPI cap inputs and forwards overrides', async () => {
   const access = read('../src/WalletAccess.vue');
   assert.match(access, /extra\?\.sessionAllowance \? \{ sessionAllowance: extra\.sessionAllowance \} : \{\}/);
+  assert.match(access, /grantSessionAllowance: extra\.grantSessionAllowance/);
+  assert.match(access, /editedSessionAllowance: extra\.editedSessionAllowance/);
 
   const checkout = read('../src/CheckoutApproval.vue');
-  assert.match(checkout, /:disabled="busy \|\| \(isSessionAllowance && !allowanceCapValidation\.valid\)"/);
+  assert.match(checkout, /:disabled="busy \|\| \(shouldValidateAllowanceCaps && !allowanceCapValidation\.valid\)"/);
   assert.match(checkout, /input\.checkout-cap-input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
 
   await withVite(async (server) => {

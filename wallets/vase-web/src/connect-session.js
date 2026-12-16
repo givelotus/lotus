@@ -275,7 +275,10 @@ export function startExtensionApprovalSession({
             }
           : options.fulfillIntent;
       const response =
-        silentOnly && (item.request?.method !== 'wallet_fulfillIntent' || !fulfillOptions)
+        silentOnly &&
+        (item.request?.method !== 'wallet_fulfillIntent' ||
+          item.request?.sessionAllowance !== undefined ||
+          !fulfillOptions)
           ? ((interactiveRequired = true), errorResponse(item.id, new WalletConnectError('user_rejected'), 'Vase'))
           : SESSION_ALLOWANCE_METHODS.has(item.request?.method) && fulfillOptions
             ? await handleSessionAllowanceRequest(
@@ -414,7 +417,11 @@ export function startExtensionApprovalSession({
       next.request?.method === 'wallet_revokeSessionAllowance' ||
       next.request?.method === 'wallet_getSessionAllowanceStatus';
     if (silentOnly) {
-      if (next.request?.method === 'wallet_fulfillIntent' && (await options.keys.isUnlocked())) {
+      if (
+        next.request?.method === 'wallet_fulfillIntent' &&
+        next.request?.sessionAllowance === undefined &&
+        (await options.keys.isUnlocked())
+      ) {
         void processPending();
       } else {
         cleanupSilentRequest();

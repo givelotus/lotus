@@ -6,7 +6,12 @@ import {
   LOTUS_REGTEST_CAIP2,
   formatLotusTokenCaip19,
 } from '@givelotus/browser-connect';
-import { validateBrowserConnectRequest } from '../extension/background.js';
+import {
+  canAttemptSilentFulfill,
+  validateBrowserConnectRequest,
+} from '../extension/background.js';
+import { VAULT_SESSION_STORAGE_KEY } from '../src/extension-vault-session.js';
+import { SESSION_ALLOWANCE_STORAGE_KEY } from '../src/session-allowance.js';
 
 const TOKEN_ID = 'ab'.repeat(32);
 const TOKEN_CAIP19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, TOKEN_ID);
@@ -1557,6 +1562,270 @@ test('MV3 offscreen handoff: silentOnly works when chrome.storage is undefined, 
       assert.equal(activeSilentSeed, null);
 
       session.close();
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test('Compound opt-in sessionAllowance on wallet_fulfillIntent: atomic grant after broadcast, uncheck, cap edit, failure fail-closed, silent block, and unscoped rejection', async () => {
+  await withViteModules(async ({ walletMod, networkMod, intentMod, allowanceMod }) => {
+    const { handleFulfillIntentRequest } = intentMod;
+    const { createSessionAllowanceStore } = allowanceMod;
+    const { createSSRApp } = await import('vue');
+    const { renderToString } = await import('vue/server-renderer');
+    const server = await createServer({
+      configFile: 'vite.live.config.js',
+      server: { middlewareMode: true, watch: null, hmr: false },
+      appType: 'custom',
+    });
+
+    try {
+      const { default: CheckoutApproval } = await server.ssrLoadModule('/src/CheckoutApproval.vue');
+      const ctx = await createFundedTestWallet(
+        { walletMod, networkMod },
+        { nativeCoins: [10_000_000n, 10_000_000n, 10_000_000n, 10_000_000n] },
+      );
+      const clock = 1_700_000_000_000;
+      const CHESS_ORIGIN = 'https://chess.lotus.net';
+      const BRANCH_ROOT = 'ab'.repeat(32);
+
+      // 1. Rejects unscoped contractCall sessionAllowance (missing allowedMethods or allowedBranchRoots)
+      assert.throws(
+        () =>
+          validateBrowserConnectRequest(
+            {
+              protocol: BROWSER_CONNECT_PROTOCOL,
+              id: 'cmp-unscoped-methods',
+              method: 'wallet_fulfillIntent',
+              caip2: LOTUS_REGTEST_CAIP2,
+              intent: {
+                kind: 'payment',
+                recipient: ctx.recipientAddress,
+                amountAtoms: 50_000n,
+              },
+              sessionAllowance: {
+                maxPerTxAtoms: 15_000n,
+                maxTotalAtoms: 250_000n,
+                allowedKinds: ['contractCall'],
+                allowedBranchRoots: [BRANCH_ROOT],
+              },
+            },
+            clock,
+          ),
+        /allowedMethods/i,
+      );
+      assert.throws(
+        () =>
+          validateBrowserConnectRequest(
+            {
+              protocol: BROWSER_CONNECT_PROTOCOL,
+              id: 'cmp-unscoped-roots',
+              method: 'wallet_fulfillIntent',
+              caip2: LOTUS_REGTEST_CAIP2,
+              intent: {
+                kind: 'payment',
+                recipient: ctx.recipientAddress,
+                amountAtoms: 50_000n,
+              },
+              sessionAllowance: {
+                maxPerTxAtoms: 15_000n,
+                maxTotalAtoms: 250_000n,
+                allowedKinds: ['contractCall'],
+                allowedMethods: ['move'],
+              },
+            },
+            clock,
+          ),
+        /allowedBranchRoots/i,
+      );
+
+      // 2. canAttemptSilentFulfill MUST return false whenever request.sessionAllowance is present
+      const validCompoundReq = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cmp-silent-check',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'payment',
+          recipient: ctx.recipientAddress,
+          amountAtoms: 10_000n,
+        },
+        sessionAllowance: {
+          caip2: LOTUS_REGTEST_CAIP2,
+          maxPerTxAtoms: 15_000n,
+          maxTotalAtoms: 250_000n,
+          allowedKinds: ['contractCall'],
+          allowedBranchRoots: [BRANCH_ROOT],
+          allowedMethods: ['move', 'castle'],
+          expiresAt: clock + 3_600_000,
+          label: 'Lotus Chess Match',
+        },
+      };
+      const sessionDataWithActiveAllowance = {
+        [VAULT_SESSION_STORAGE_KEY]: {
+          version: 1,
+          seedHex: '22'.repeat(32),
+          checkpoint: 'cc'.repeat(32),
+          walletId: 'wallet-1',
+          expiresAt: clock + 600_000,
+        },
+        [SESSION_ALLOWANCE_STORAGE_KEY]: {
+          [CHESS_ORIGIN]: {
+            origin: CHESS_ORIGIN,
+            caip2: LOTUS_REGTEST_CAIP2,
+            maxPerTxAtoms: '100000',
+            maxTotalAtoms: '1000000',
+            spentTotalAtoms: '0',
+            txCount: 0,
+            allowedKinds: ['payment'],
+            grantedAt: clock - 1000,
+            expiresAt: clock + 3_600_000,
+          },
+        },
+      };
+      // Without sessionAllowance, silent fulfill is eligible:
+      const { sessionAllowance: _omit, ...plainReq } = validCompoundReq;
+      assert.equal(
+        canAttemptSilentFulfill(plainReq, CHESS_ORIGIN, sessionDataWithActiveAllowance, clock),
+        true,
+      );
+      // With sessionAllowance, silent fulfill MUST be blocked:
+      assert.equal(
+        canAttemptSilentFulfill(validCompoundReq, CHESS_ORIGIN, sessionDataWithActiveAllowance, clock),
+        false,
+        'canAttemptSilentFulfill must return false when request.sessionAllowance is present',
+      );
+
+      // 3. Valid compound wallet_fulfillIntent grants allowance ONLY AFTER tx broadcast succeeds
+      const store1 = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+      let allowancePresentDuringSend = false;
+      let capturedApprovalPayload = null;
+      const wrappedWallet = {
+        ...ctx.wallet,
+        planSend: (...args) => ctx.wallet.planSend(...args),
+        sendNative: async (...args) => {
+          allowancePresentDuringSend = Boolean(store1.getAllowanceForOrigin(CHESS_ORIGIN, clock));
+          return ctx.wallet.sendNative(...args);
+        },
+      };
+      const respGrant = await handleFulfillIntentRequest(
+        validCompoundReq,
+        { verifiedOrigin: CHESS_ORIGIN },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => wrappedWallet,
+          allowanceStore: store1,
+          approve: async (payload) => {
+            capturedApprovalPayload = payload;
+            return { approved: true, grantSessionAllowance: true };
+          },
+          now: () => clock,
+        },
+      );
+      assert.ok(respGrant.result?.txid, `Expected txid, got ${JSON.stringify(respGrant.error)}`);
+      assert.equal(
+        allowancePresentDuringSend,
+        false,
+        'Allowance must NOT be granted before transaction execution succeeds',
+      );
+      assert.equal(respGrant.result.sessionAllowance?.active, true);
+      assert.equal(respGrant.result.sessionAllowance?.origin, CHESS_ORIGIN);
+      assert.equal(respGrant.result.sessionAllowance?.grant?.maxPerTxAtoms, 15_000n);
+      assert.equal(respGrant.result.sessionAllowance?.grant?.maxTotalAtoms, 250_000n);
+      assert.deepEqual(respGrant.result.sessionAllowance?.grant?.allowedMethods, ['move', 'castle']);
+      assert.deepEqual(respGrant.result.sessionAllowance?.grant?.allowedBranchRoots, [BRANCH_ROOT]);
+      assert.ok(capturedApprovalPayload?.sessionAllowancePreview);
+      assert.equal(store1.getAllowanceForOrigin(CHESS_ORIGIN, clock)?.active, true);
+
+      // 4. User unchecks opt-in checkbox (grantSessionAllowance: false) -> tx succeeds, NO allowance granted, omitted from result
+      const store2 = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+      const respUnchecked = await handleFulfillIntentRequest(
+        { ...validCompoundReq, id: 'cmp-unchecked' },
+        { verifiedOrigin: CHESS_ORIGIN },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          allowanceStore: store2,
+          approve: async () => ({ approved: true, grantSessionAllowance: false }),
+          now: () => clock,
+        },
+      );
+      assert.ok(respUnchecked.result?.txid);
+      assert.equal(respUnchecked.result.sessionAllowance, undefined);
+      assert.equal(store2.getAllowanceForOrigin(CHESS_ORIGIN, clock), null);
+
+      // 5. User lowers maxPerTxAtoms / maxTotalAtoms -> granted allowance uses lowered caps
+      const store3 = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+      const respLowered = await handleFulfillIntentRequest(
+        { ...validCompoundReq, id: 'cmp-lowered' },
+        { verifiedOrigin: CHESS_ORIGIN },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          allowanceStore: store3,
+          approve: async () => ({
+            approved: true,
+            grantSessionAllowance: true,
+            editedSessionAllowance: {
+              maxPerTxAtoms: 5_000n,
+              maxTotalAtoms: 50_000n,
+            },
+          }),
+          now: () => clock,
+        },
+      );
+      assert.ok(respLowered.result?.txid);
+      assert.equal(respLowered.result.sessionAllowance?.grant?.maxPerTxAtoms, 5_000n);
+      assert.equal(respLowered.result.sessionAllowance?.grant?.maxTotalAtoms, 50_000n);
+      assert.equal(respLowered.result.sessionAllowance?.remainingAtoms, 50_000n);
+      assert.equal(store3.getAllowanceForOrigin(CHESS_ORIGIN, clock)?.grant?.maxTotalAtoms, 50_000n);
+
+      // 6. Tx broadcast fails -> NO allowance granted (atomic fail-closed)
+      const store4 = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+      const failingWallet = {
+        ...ctx.wallet,
+        planSend: (...args) => ctx.wallet.planSend(...args),
+        sendNative: async () => {
+          throw new Error('Simulated broadcast failure');
+        },
+      };
+      const respFailedTx = await handleFulfillIntentRequest(
+        { ...validCompoundReq, id: 'cmp-tx-fail' },
+        { verifiedOrigin: CHESS_ORIGIN },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => failingWallet,
+          allowanceStore: store4,
+          approve: async () => ({ approved: true, grantSessionAllowance: true }),
+          now: () => clock,
+        },
+      );
+      assert.ok(respFailedTx.error, 'Expected error response on broadcast failure');
+      assert.equal(
+        store4.getAllowanceForOrigin(CHESS_ORIGIN, clock),
+        null,
+        'Allowance must NOT be granted when transaction broadcast fails',
+      );
+
+      // 7. CheckoutApproval.vue renders compound opt-in checkbox, methods, contract root, and editable caps
+      const html = await renderToString(
+        createSSRApp(CheckoutApproval, {
+          kind: 'payment',
+          origin: CHESS_ORIGIN,
+          recipient: ctx.recipientAddress,
+          amountAtoms: 10_000n,
+          feeAtoms: 500n,
+          sessionAllowance: capturedApprovalPayload.sessionAllowancePreview,
+        }),
+      );
+      assert.match(html, /data-testid="compound-session-allowance"/);
+      assert.match(html, /<input[^>]*checked[^>]*data-testid="compound-allowance-checkbox"/);
+      assert.match(html, /Also enable zero-popup calls · Lotus Chess Match/);
+      assert.match(html, /move, castle/);
+      assert.match(html, /data-testid="compound-per-tx-cap-input"/);
+      assert.match(html, /data-testid="compound-total-cap-input"/);
     } finally {
       await server.close();
     }

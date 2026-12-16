@@ -721,4 +721,143 @@ describe('protocol invariants (C1, C7)', () => {
       WalletConnectError,
     )
   })
+
+  it('validates compound sessionAllowance on wallet_fulfillIntent and rejects unscoped contractCall or invalid caps', () => {
+    const now = 1_700_000_000_000
+    const rootHex = 'AB'.repeat(32)
+    const validated = validateFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'compound-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'payment',
+          recipient: 'lotus_16PSJNf1EDEfGvaYzaXJCJzeG1319999999999999',
+          amountAtoms: '500000',
+        },
+        sessionAllowance: {
+          caip2: LOTUS_REGTEST_CAIP2,
+          maxPerTxAtoms: '15000',
+          maxTotalAtoms: 250_000n,
+          allowedKinds: ['contractCall'],
+          allowedBranchRoots: [rootHex],
+          allowedMethods: ['move', 'castle'],
+          expiresAt: now + 3_600_000,
+          label: 'Lotus Chess Match',
+        },
+      },
+      now,
+    )
+    assert.ok(validated.sessionAllowance)
+    assert.equal(validated.sessionAllowance.maxPerTxAtoms, 15_000n)
+    assert.equal(validated.sessionAllowance.maxTotalAtoms, 250_000n)
+    assert.deepEqual(validated.sessionAllowance.allowedKinds, ['contractCall'])
+    assert.deepEqual(validated.sessionAllowance.allowedBranchRoots, ['ab'.repeat(32)])
+    assert.deepEqual(validated.sessionAllowance.allowedMethods, ['move', 'castle'])
+    assert.equal(validated.sessionAllowance.label, 'Lotus Chess Match')
+
+    // Rejects unscoped contractCall missing allowedBranchRoots
+    assert.throws(
+      () =>
+        validateFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'compound-bad-roots',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            intent: {
+              kind: 'payment',
+              recipient: 'lotus_16PSJNf1EDEfGvaYzaXJCJzeG1319999999999999',
+              amountAtoms: 500_000n,
+            },
+            sessionAllowance: {
+              maxPerTxAtoms: 15_000n,
+              maxTotalAtoms: 250_000n,
+              allowedKinds: ['contractCall'],
+              allowedMethods: ['move'],
+            },
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+
+    // Rejects unscoped contractCall missing allowedMethods
+    assert.throws(
+      () =>
+        validateFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'compound-bad-methods',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            intent: {
+              kind: 'payment',
+              recipient: 'lotus_16PSJNf1EDEfGvaYzaXJCJzeG1319999999999999',
+              amountAtoms: 500_000n,
+            },
+            sessionAllowance: {
+              maxPerTxAtoms: 15_000n,
+              maxTotalAtoms: 250_000n,
+              allowedKinds: ['contractCall'],
+              allowedBranchRoots: [rootHex],
+            },
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+
+    // Rejects cross-chain sessionAllowance caip2 mismatch
+    assert.throws(
+      () =>
+        validateFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'compound-bad-chain',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            intent: {
+              kind: 'payment',
+              recipient: 'lotus_16PSJNf1EDEfGvaYzaXJCJzeG1319999999999999',
+              amountAtoms: 500_000n,
+            },
+            sessionAllowance: {
+              caip2: LOTUS_TESTNET_CAIP2,
+              maxPerTxAtoms: 15_000n,
+              maxTotalAtoms: 250_000n,
+              allowedKinds: ['payment'],
+            },
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+
+    // Rejects maxPerTxAtoms > maxTotalAtoms
+    assert.throws(
+      () =>
+        validateFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'compound-bad-caps',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            intent: {
+              kind: 'payment',
+              recipient: 'lotus_16PSJNf1EDEfGvaYzaXJCJzeG1319999999999999',
+              amountAtoms: 500_000n,
+            },
+            sessionAllowance: {
+              maxPerTxAtoms: 300_000n,
+              maxTotalAtoms: 250_000n,
+              allowedKinds: ['payment'],
+            },
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+  })
 })

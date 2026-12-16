@@ -998,6 +998,7 @@ export interface ValidatedFulfillIntentRequest {
     | ValidatedContractCallIntent
     | Record<string, unknown>
   readonly requestedCustomerInfo?: RequestedCustomerInfo
+  readonly sessionAllowance?: ValidatedSessionAllowancePayload
 }
 
 /**
@@ -1558,6 +1559,17 @@ export function validateFulfillIntentRequest(
     intent = validateContractCallIntent(rawIntent, caip2, now)
   }
   const requestedCustomerInfo = validateRequestedCustomerInfo(obj.requestedCustomerInfo)
+  let sessionAllowance: ValidatedSessionAllowancePayload | undefined
+  if (obj.sessionAllowance !== undefined) {
+    sessionAllowance = validateSessionAllowancePayload(obj.sessionAllowance, now, {
+      requireScopedContractCall: true,
+    })
+    if (sessionAllowance.caip2 !== undefined && sessionAllowance.caip2 !== caip2) {
+      throw invalid(
+        `Session allowance caip2 "${sessionAllowance.caip2}" does not match request caip2 "${caip2}".`,
+      )
+    }
+  }
   return Object.freeze({
     protocol: BROWSER_CONNECT_PROTOCOL,
     id: obj.id,
@@ -1566,6 +1578,7 @@ export function validateFulfillIntentRequest(
     broadcast: obj.broadcast !== false,
     intent,
     ...(requestedCustomerInfo !== undefined ? { requestedCustomerInfo } : {}),
+    ...(sessionAllowance !== undefined ? { sessionAllowance } : {}),
   })
 }
 
@@ -1577,6 +1590,7 @@ export function validateFulfillIntentRequest(
 export function validateSessionAllowancePayload(
   payload: unknown,
   now = Date.now(),
+  options: { requireScopedContractCall?: boolean } = {},
 ): ValidatedSessionAllowancePayload {
   const obj = assertPlainRecord(payload, 'Invalid session allowance request.')
   const caip2 = obj.caip2 !== undefined ? validateCaip2ChainId(obj.caip2) : undefined
@@ -1638,6 +1652,19 @@ export function validateSessionAllowancePayload(
       seenMethods.add(m)
     }
     allowedMethods = Object.freeze([...seenMethods])
+  }
+
+  if (options.requireScopedContractCall && seenKinds.has('contractCall')) {
+    if (!allowedBranchRoots || allowedBranchRoots.length === 0) {
+      throw invalid(
+        'Session allowance including contractCall must specify non-empty allowedBranchRoots.',
+      )
+    }
+    if (!allowedMethods || allowedMethods.length === 0) {
+      throw invalid(
+        'Session allowance including contractCall must specify non-empty allowedMethods.',
+      )
+    }
   }
 
   let expiresAt: number
