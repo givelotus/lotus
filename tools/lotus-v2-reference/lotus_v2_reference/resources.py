@@ -216,6 +216,9 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x96: OpCharge(1, 0, 1),  # SPLICE
         # POPCOUNT (0x97) keeps the default charge: 0.4 H_ref per KiB.
         0xb7: OpCharge(3, 16, 0),  # KECCAK256: 9.2-10.5 H_ref per KiB
+        # MULMOD, MODEXP and MODINV: the operands include the limb surcharge
+        # from vm_cost.modular_surcharge.
+        0x83: OpCharge(3, 3, 1), 0xf9: OpCharge(3, 3, 1), 0xfa: OpCharge(3, 4, 1),
         0xa0: OpCharge(2, 7, 7),  # MUL (operand includes limb surcharge)
         0xa1: OpCharge(2, 24, 24),  # DIV
         0xa2: OpCharge(2, 24, 24),  # MOD (result bounded by the divisor)

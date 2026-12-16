@@ -132,11 +132,13 @@ export {
   type ViewResult,
 } from './views.js';
 export {
+  ARG_ENCODING_LENGTHS,
   DEFAULT_CLIENT_FEE_PARAMETERS,
   DEFAULT_MIN_MAX_FEE_ATOMS,
   DEFAULT_SAFETY_MARGIN_BPS,
   assertValidP01Sequence,
   buildContractCallIntent,
+  checkArgEncoding,
   createContractClient,
   decodeLotusAddressToBranchRoot,
   encodeContractStateFields,
@@ -147,6 +149,7 @@ export {
   type ClientArtifactLike,
   type ClientArtifactMethod,
   type ClientCommitmentProfile,
+  type ClientMethodArg,
   type ClientStateSchema,
   type ContractAllowanceOptions,
   type ContractAllowancePayload,

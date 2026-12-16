@@ -23,6 +23,9 @@ export const BUILTINS_2026_5 = {
   tweak_merkle: 'size(tweak_merkle(b, b, b, b, 0)) == 32',
   bls_g1_msm: 'size(bls_g1_msm(b, b)) == 48',
   bls_pairing_check: 'bls_pairing_check(b, b)',
+  mul_mod: 'size(mul_mod(b, b, b)) == 32',
+  mod_exp: 'size(mod_exp(b, b, b)) == 32',
+  mod_inv: 'size(mod_inv(b, b)) == 32',
 };
 
 test('editions are ordered and 2026.5 is the newest', () => {
