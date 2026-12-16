@@ -76,3 +76,36 @@ main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn {
 main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn:hover {
   background: var(--ui-accent-hover);
 }
+/* Alerts: translucent dark surfaces with high-contrast text (account.vue ships light defaults). */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner {
+  background: var(--ui-info-bg);
+  border: 1px solid var(--ui-info-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner-status {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner-error {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner :where(p, span, strong, li) { color: inherit; }
+/*
+ * Chrome paints autofilled/pasted-from-manager fields with its own light
+ * background; without these rules the light ink on it is unreadable. Keep the
+ * dark surface (long transition + inset shadow) and force light text.
+ */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) input:is(:-webkit-autofill, :autofill) {
+  -webkit-text-fill-color: var(--ui-ink);
+  caret-color: var(--ui-ink);
+  box-shadow: 0 0 0 1000px var(--ui-surface-subtle) inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--ui-surface-subtle) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) input:not([type="checkbox"]) {
+  -webkit-text-fill-color: var(--ui-ink);
+  color-scheme: dark;
+}

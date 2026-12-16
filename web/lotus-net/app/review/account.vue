@@ -73,7 +73,20 @@ const sectionLabel = computed(() => sections.value.find(([panel]) => panel === a
 
 const accountClient = createSharedAccountClient()
 const passkeyAvailable = ref(false)
+// Values a browser or password manager placed in the server-rendered inputs
+// before hydration. v-model would otherwise reset them to '' when it mounts.
+let prehydrationAuth = null
+onBeforeMount(() => {
+  if (typeof document === 'undefined') return
+  const read = (id) => document.getElementById(id)?.value ?? ''
+  prehydrationAuth = { email: read('citizens-auth-email'), password: read('citizens-auth-password') }
+})
 onMounted(() => {
+  if (prehydrationAuth) {
+    if (prehydrationAuth.email && !email.value) email.value = prehydrationAuth.email
+    if (prehydrationAuth.password && !password.value) password.value = prehydrationAuth.password
+    prehydrationAuth = null
+  }
   passkeyAvailable.value = supportsPasskey()
   consumeVaseFragmentAuth()
 })
@@ -87,6 +100,7 @@ const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'ver
   || (mailboxEnrollment && mode.value === 'signup'))
 const email = ref('')
 const password = ref('')
+const passwordInput = ref(null)
 const confirmation = ref('')
 let enrollmentToken = ''
 const enrollmentEmail = ref('')
@@ -634,6 +648,12 @@ async function submit(event, signupCard = false) {
   if (busy.value || loading.value) return
   const form = event.currentTarget
   const submittedMode = signupCard ? 'signup' : mode.value
+  // Password managers and some paste paths set .value without a Vue-visible
+  // input event; trust the live field when it differs from the model.
+  const liveEmail = emailInput.value?.value
+  if (liveEmail && liveEmail !== email.value) email.value = liveEmail
+  const livePassword = passwordInput.value?.value
+  if (livePassword && livePassword !== password.value) password.value = livePassword
   busy.value = true
   error.value = ''
   message.value = ''
@@ -1573,6 +1593,7 @@ async function changeSponsorRecognition(show) {
           </div>
           <input
             id="citizens-auth-password"
+            ref="passwordInput"
             v-model="password"
             :type="showPassword ? 'text' : 'password'"
             name="password"

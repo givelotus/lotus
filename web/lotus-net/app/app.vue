@@ -460,13 +460,16 @@ const footerColumns = computed(() => [
 }
 
 .account-links {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: .5rem;
+  gap: .25rem;
+  white-space: nowrap;
 }
 
 .account-links--drawer {
+  display: flex;
+  white-space: normal;
   flex-direction: column;
   align-items: stretch;
 }
@@ -475,7 +478,9 @@ const footerColumns = computed(() => [
   min-block-size: 44px;
   display: inline-flex;
   align-items: center;
-  padding-inline: .75rem;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  padding-inline: .6rem;
   font-weight: 700;
   color: var(--purple, #6a2c7a);
   text-decoration: none;
