@@ -13,6 +13,7 @@ import {
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
+  editionAtLeast,
   resolveCompilerEdition,
   resolveOptimizerVersion,
   type CompilerEdition,
@@ -155,6 +156,7 @@ export {
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
+  editionAtLeast,
   resolveCompilerEdition,
   resolveOptimizerVersion,
   type CompilerEdition,
@@ -234,6 +236,15 @@ export { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js
 
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
+/**
+ * Builtins introduced after edition "2026.4", with the edition that brings
+ * them. Under an older edition the name is not a builtin: a helper of that
+ * name keeps working, and a call without one is E0145.
+ */
+const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
+  popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5',
+  wots_pk: '2026.5', tweak_merkle: '2026.5',
+};
 type Checked = ValueType | 'Error';
 const utf8Encoder = new TextEncoder();
 const SMALL_MAP_EMPTY_SENTINEL: ValueType = 'SmallMap<_, _, 0>';
@@ -345,7 +356,7 @@ class Compiler {
     if (options.languageVersion === 1) for (const contract of program.contracts.values()) for (const method of contract.methods) {
       if (method.invocation !== (contract.kind === 'token' ? 'mint' : 'spend')) this.fatal('E0130', 'LC-1 entry requires its declared invocation kind', method.span);
     }
-    if (this.resolvedEdition === '2026.2') {
+    if (!editionAtLeast(this.resolvedEdition, '2026.3')) {
       for (const contract of program.contracts.values()) {
         if (contract.invariants?.length) {
           this.fatal('E0145', 'invariant clauses require compiler edition "2026.3"', contract.invariants[0]!.span, [], {
@@ -372,7 +383,7 @@ class Compiler {
   private validateTypeRef(type: ValueType, span: Span): void {
     const sm = parseSmallMapType(type);
     if (sm) {
-      if (this.resolvedEdition !== '2026.4') {
+      if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
         this.fatal('E0145', 'SmallMap types require compiler edition "2026.4"', span, [], {
           help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
         });
@@ -390,7 +401,7 @@ class Compiler {
     }
     const mm = parseMerkleMapType(type);
     if (mm) {
-      if (this.resolvedEdition !== '2026.4') {
+      if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
         this.fatal('E0145', 'MerkleMap types require compiler edition "2026.4"', span, [], {
           help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
         });
@@ -400,7 +411,7 @@ class Compiler {
       return;
     }
     if (isStringType(type)) {
-      if (this.resolvedEdition !== '2026.4') {
+      if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
         this.fatal('E0145', 'String(N) types require compiler edition "2026.4"', span, [], {
           help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
         });
@@ -409,7 +420,7 @@ class Compiler {
     }
     if (isBuiltinTypeName(type)) return;
     if (this.program.enums?.has(type) || this.program.structs?.has(type)) {
-      if (this.resolvedEdition !== '2026.4') {
+      if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
         this.fatal('E0145', `type ${type} requires compiler edition "2026.4"`, span, [], {
           help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
         });
@@ -421,7 +432,7 @@ class Compiler {
 
   private validateEdition20264Declarations(): void {
     const editionHelp = { help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`' };
-    if (this.resolvedEdition !== '2026.4') {
+    if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
       const firstEnum = this.program.enums?.values().next().value;
       if (firstEnum) this.fatal('E0145', 'enum declarations require compiler edition "2026.4"', firstEnum.span, [], editionHelp);
       const firstStruct = this.program.structs?.values().next().value;
@@ -462,7 +473,7 @@ class Compiler {
             if (s.kind === 'let' && s.type) this.validateTypeRef(s.type, s.span);
             else if (s.kind === 'if') { checkStmts(s.then ?? []); checkStmts(s.otherwise ?? []); }
             else if (s.kind === 'for') {
-              if ((s.collection === 'map.keys' || s.collection === 'map.entries') && this.resolvedEdition !== '2026.4') {
+              if ((s.collection === 'map.keys' || s.collection === 'map.entries') && !editionAtLeast(this.resolvedEdition, '2026.4')) {
                 this.fatal('E0145', 'SmallMap iteration requires compiler edition "2026.4"', s.span, [], editionHelp);
               }
               checkStmts(s.then ?? []);
@@ -514,6 +525,17 @@ class Compiler {
     if (m > n) { this.problem('E0502', `checkmultisig has ${m} signatures for ${n} keys; it needs m <= n`, expr.span, frames); return undefined; }
     if (n > 64) { this.problem('E0502', 'checkmultisig accepts at most 64 keys', expr.span, frames); return undefined; }
     return { m, n };
+  }
+  /** False for a builtin that a later edition than the resolved one introduces: under older editions its name is free. */
+  private hasBuiltin(name: string): boolean {
+    const since = BUILTIN_EDITIONS[name];
+    return since === undefined || editionAtLeast(this.resolvedEdition, since);
+  }
+  private editionBuiltin(name: string, expr: Expr, frames: Frame[]): 'Error' {
+    const since = BUILTIN_EDITIONS[name]!;
+    return this.problem('E0145', `${name} requires compiler edition "${since}"`, expr.span, frames, {
+      help: `add \`pragma edition "${since}";\` at the top of the file or pass \`edition: "${since}"\``,
+    });
   }
   private hint(name: string, scope?: Env): DiagnosticExtra {
     const best = suggest(name, [
@@ -873,7 +895,7 @@ class Compiler {
         if (expr.kind === 'number') { const n = BigInt(expr.value!); if (n < INT_MIN || n >= INT_MAX) return this.problem('E0413', INT_RANGE, expr.span, frames); return 'Int'; }
         if (expr.kind === 'bool') return 'Bool';
         if (expr.kind === 'string') {
-          if (this.resolvedEdition !== '2026.4') {
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
             return this.problem('E0145', 'string literals require compiler edition "2026.4"', expr.span, frames, {
               help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
             });
@@ -883,7 +905,7 @@ class Compiler {
           return `String(${Math.max(1, len)})`;
         }
         if (expr.kind === 'struct_lit') {
-          if (this.resolvedEdition !== '2026.4') {
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
             return this.problem('E0145', 'struct literals require compiler edition "2026.4"', expr.span, frames, {
               help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
             });
@@ -1179,13 +1201,13 @@ class Compiler {
         // Edition 2026.4 static & dotted receiver calls:
         // SmallMap.empty(), MerkleMap.empty(), Struct.unpack(bytes), x.pack(), map.len()/has()/get()/set()/delete(), merkle.*
         if (name === 'SmallMap.empty') {
-          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
           if (args.length !== 0) return this.problem('E0502', 'SmallMap.empty() takes no arguments', expr.span, frames);
           if (expr.typeName) { this.validateTypeRef(expr.typeName, expr.span); return expr.typeName; }
           return SMALL_MAP_EMPTY_SENTINEL;
         }
         if (name === 'MerkleMap.empty') {
-          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
           if (args.length !== 0) return this.problem('E0502', 'MerkleMap.empty() takes no arguments', expr.span, frames);
           if (expr.typeName) { this.validateTypeRef(expr.typeName, expr.span); return expr.typeName; }
           return MERKLE_MAP_EMPTY_SENTINEL;
@@ -1258,7 +1280,7 @@ class Compiler {
           return 'Bool';
         }
         if (name === 'checksig') { if (args.length !== 2) return this.problem('E0502', 'checksig expects Signature, PublicKey', expr.span, frames); const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames); if (a === 'Error' || b === 'Error') return 'Error'; if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames); return 'Bool'; }
-        if (['sha256', 'hash256', 'blake3', 'keccak256'].includes(name)) {
+        if (['sha256', 'hash256', 'blake3', 'keccak256'].includes(name) && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
@@ -1420,14 +1442,14 @@ class Compiler {
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
           return 'Bytes(8192)';
         }
-        if (name === 'bit_shr') {
+        if (name === 'bit_shr' && this.hasBuiltin(name)) {
           if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
           const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shr expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
           return 'Bytes(8192)';
         }
-        if (name === 'popcount') {
+        if (name === 'popcount' && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
@@ -1455,7 +1477,7 @@ class Compiler {
           }
           return 'Bytes32';
         }
-        if (name === 'wots_pk') {
+        if (name === 'wots_pk' && this.hasBuiltin(name)) {
           if (args.length !== 5) return this.problem('E0502', 'wots_pk expects sig, msg, pk_seed, adrs_base, params', expr.span, frames);
           const sig = infer(args[0]!, scope, active, frames), msg = infer(args[1]!, scope, active, frames),
             pkSeed = infer(args[2]!, scope, active, frames), adrsBase = infer(args[3]!, scope, active, frames),
@@ -1467,7 +1489,7 @@ class Compiler {
           }
           return 'Bytes(8192)';
         }
-        if (name === 'tweak_merkle') {
+        if (name === 'tweak_merkle' && this.hasBuiltin(name)) {
           if (args.length !== 5) return this.problem('E0502', 'tweak_merkle expects leaf, auth_path, pk_seed, adrs_base, params', expr.span, frames);
           const leaf = infer(args[0]!, scope, active, frames), authPath = infer(args[1]!, scope, active, frames),
             pkSeed = infer(args[2]!, scope, active, frames), adrsBase = infer(args[3]!, scope, active, frames),
@@ -1520,6 +1542,7 @@ class Compiler {
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
+        if (!this.hasBuiltin(name) && !this.program.helpers.has(name)) return this.editionBuiltin(name, expr, frames);
         const helper = this.program.helpers.get(name); if (!helper) return this.viewCall(name, expr, frames) ?? this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (active.includes(name) || active.length >= 16) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -1592,7 +1615,7 @@ class Compiler {
        */
       const emitStructUnpacked = (expr: Expr, scope: Env, origin: Span | undefined, frames: Frame[]): string | 'Error' => {
         if (expr.kind === 'struct_lit') {
-          if (this.resolvedEdition !== '2026.4') {
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
             return this.problem('E0145', 'struct literals require compiler edition "2026.4"', expr.span, frames);
           }
           const structDecl = this.program.structs?.get(expr.value!);
@@ -1688,7 +1711,7 @@ class Compiler {
         }
         if (expr.kind === 'bool') { emitter.number(expr.value === 'true' ? 1n : 0n, expr.span, origin); return 'Bool'; }
         if (expr.kind === 'string') {
-          if (this.resolvedEdition !== '2026.4') {
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
             return this.problem('E0145', 'string literals require compiler edition "2026.4"', expr.span, frames, {
               help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
             });
@@ -2139,14 +2162,14 @@ class Compiler {
         const name = expr.value!;
         // Edition 2026.4 static & dotted receiver calls
         if (name === 'SmallMap.empty') {
-          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
           if (args.length !== 0) return this.problem('E0502', 'SmallMap.empty() takes no arguments', expr.span, frames);
           if (expr.typeName) this.validateTypeRef(expr.typeName, expr.span);
           emitter.push(Uint8Array.of(0), expr.span, origin, false);
           return expr.typeName ?? SMALL_MAP_EMPTY_SENTINEL;
         }
         if (name === 'MerkleMap.empty') {
-          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (!editionAtLeast(this.resolvedEdition, '2026.4')) return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
           if (args.length !== 0) return this.problem('E0502', 'MerkleMap.empty() takes no arguments', expr.span, frames);
           if (expr.typeName) this.validateTypeRef(expr.typeName, expr.span);
           emitter.push(EMPTY_SMT_ROOT, expr.span, origin, false);
@@ -2255,7 +2278,7 @@ class Compiler {
           emitter.op('CHECKSIG', expr.span, origin, -1); return 'Bool';
         }
         const hashes: Record<string, P03OpcodeName> = { sha256: 'SHA256', hash256: 'HASH256', blake3: 'BLAKE3', keccak256: 'KECCAK256' };
-        if (hashes[name]) {
+        if (hashes[name] && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
@@ -2458,7 +2481,7 @@ class Compiler {
           emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
           return 'Bytes(8192)';
         }
-        if (name === 'bit_shr') {
+        if (name === 'bit_shr' && this.hasBuiltin(name)) {
           // RAWLEFTBITSHIFT with a negative count is the logical right shift.
           if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
@@ -2468,7 +2491,7 @@ class Compiler {
           emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
           return 'Bytes(8192)';
         }
-        if (name === 'popcount') {
+        if (name === 'popcount' && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
@@ -2499,7 +2522,7 @@ class Compiler {
           emitter.op('MERKLEROOT_INDEXED', expr.span, origin, -3);
           return 'Bytes32';
         }
-        if (name === 'wots_pk') {
+        if (name === 'wots_pk' && this.hasBuiltin(name)) {
           if (args.length !== 5) return this.problem('E0502', 'wots_pk expects sig, msg, pk_seed, adrs_base, params', expr.span, frames);
           const sig = expression(args[0]!, scope, origin, frames), msg = expression(args[1]!, scope, origin, frames),
             pkSeed = expression(args[2]!, scope, origin, frames), adrsBase = expression(args[3]!, scope, origin, frames),
@@ -2512,7 +2535,7 @@ class Compiler {
           emitter.op('WOTS_PK', expr.span, origin, -4);
           return 'Bytes(8192)';
         }
-        if (name === 'tweak_merkle') {
+        if (name === 'tweak_merkle' && this.hasBuiltin(name)) {
           if (args.length !== 5) return this.problem('E0502', 'tweak_merkle expects leaf, auth_path, pk_seed, adrs_base, params', expr.span, frames);
           const leaf = expression(args[0]!, scope, origin, frames), authPath = expression(args[1]!, scope, origin, frames),
             pkSeed = expression(args[2]!, scope, origin, frames), adrsBase = expression(args[3]!, scope, origin, frames),
@@ -2647,6 +2670,7 @@ class Compiler {
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
+        if (!this.hasBuiltin(name) && !this.program.helpers.has(name)) return this.editionBuiltin(name, expr, frames);
         const helper = this.program.helpers.get(name); if (!helper) return this.viewCall(name, expr, frames) ?? this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (helperStack.includes(name)) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -3051,7 +3075,7 @@ class Compiler {
                 this.fatal('E0421', `wallet clause cannot reference body-local variable "${name}"`, stmt.span);
               }
               if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
-              if (this.resolvedEdition === '2026.4' && stmt.assignOp === '=') {
+              if (editionAtLeast(this.resolvedEdition, '2026.4') && stmt.assignOp === '=') {
                 if (existing && existing.kind === 'struct_local') {
                   const sName = emitStructUnpacked(stmt.expr!, targetEnv, undefined, []);
                   if (sName === 'Error') continue;
@@ -3090,7 +3114,7 @@ class Compiler {
               }
               const t = expression(stmt.expr!, targetEnv);
               if (t === 'Error') continue;
-              if (this.resolvedEdition === '2026.4' && !existing && stmt.assignOp === '=' && !isNumeric(t)) {
+              if (editionAtLeast(this.resolvedEdition, '2026.4') && !existing && stmt.assignOp === '=' && !isNumeric(t)) {
                 if (t === SMALL_MAP_EMPTY_SENTINEL || t === MERKLE_MAP_EMPTY_SENTINEL) {
                   this.fatal('E0414', `assignment to ${name} requires an explicit map type annotation (use \`let ${name}: SmallMap<...> = ...\`)`, stmt.span);
                 }

@@ -66,7 +66,7 @@ print(json.dumps([static_invocation_cu(bytes.fromhex(s), z, 0, 0) for s, z in js
 
 test('popcount, keccak256 and bit_shr compile to the new bytes and evaluate', () => {
   const src = `
-    pragma edition "2026.2";
+    pragma edition "2026.5";
     pragma optimizer "none";
     contract Bits {
       function spend(raw: Bytes(64), digest: Bytes32, count: Int, shifted: Bytes(8192)) {
@@ -102,7 +102,7 @@ test('popcount, keccak256 and bit_shr compile to the new bytes and evaluate', ()
 
 test('existing contracts compile unchanged: the new builtins are additions only', () => {
   const src = `
-    pragma edition "2026.2";
+    pragma edition "2026.5";
     contract Old {
       function spend(raw: Bytes(64), digest: Bytes32) {
         require(sha256(bit_shl(raw, 2)) == digest);

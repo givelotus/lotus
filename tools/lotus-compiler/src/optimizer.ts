@@ -287,8 +287,14 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
  * effect and the same error behavior for a valid x. No operation with a
  * potential runtime error is deleted or reordered.
  */
-export const SUPPORTED_COMPILER_EDITIONS = ['2026.2', '2026.3', '2026.4'] as const;
+export const SUPPORTED_COMPILER_EDITIONS = ['2026.2', '2026.3', '2026.4', '2026.5'] as const;
 export type CompilerEdition = (typeof SUPPORTED_COMPILER_EDITIONS)[number];
+
+/** Editions are ordered and each includes everything before it: true when `edition` is `min` or later. */
+export function editionAtLeast(edition: CompilerEdition | undefined, min: CompilerEdition): boolean {
+  if (edition === undefined) return false;
+  return SUPPORTED_COMPILER_EDITIONS.indexOf(edition) >= SUPPORTED_COMPILER_EDITIONS.indexOf(min);
+}
 export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
 
 export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1', 'v2'] as const;

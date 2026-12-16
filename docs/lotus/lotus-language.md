@@ -58,7 +58,8 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing), `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance), or `pragma edition "2026.4";` (adds `String(N)` and runtime string literals, unit `enum`, value-immutable `struct`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>`).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing), `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance), `pragma edition "2026.4";` (adds `String(N)` and runtime string literals, unit `enum`, value-immutable `struct`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>`), or `pragma edition "2026.5";` (adds the builtins on the opcodes assigned for genesis; see §3.8).
+   - Editions are ordered: each includes everything in the editions before it, so a `"2026.4"` contract compiles under `"2026.5"` to the same scripts. A contract keeps its edition's roots and artifacts byte for byte under every later compiler.
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
 2. **Optional `import` declarations** (package builds via `compilePackage` only; single-file `compileContract` rejects `import` with `E0121`):
@@ -345,6 +346,21 @@ contract Ledger<operator: PublicKey> {
 
 ---
 
+
+### 3.8 Edition `"2026.5"`
+
+Edition `"2026.5"` includes all of `"2026.4"` and adds the builtins on the opcodes assigned for genesis: `popcount`, `keccak256` and `bit_shr` (§5), and `wots_pk` and `tweak_merkle`. Under an older edition these names are not builtins: a call to one without a helper of that name is `E0145`, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.
+
+```lotus
+pragma edition "2026.5";
+
+contract EthereumSigner {
+  function spend(pk: Bytes(64)) {
+    require(size(keccak256(pk)) == 32);
+  }
+}
+```
+
 ## 4. Statements & Control Flow
 
 ### 4.1 Method statements (`contract` / `token` bodies)
@@ -445,8 +461,8 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. |
 | `bit_shl(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes. |
 | *(lowered)* | Packed `struct` / `SmallMap` | — | `SLICE` (`0x95`), `SPLICE` (`0x96`) | Emitted by Edition `"2026.4"` packed struct field extraction and canonical `SmallMap` reads/mutations ([Scripts and opcodes](scripts.md#index-and-width-checks)). |
-| `bit_shr(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `NEGATE` `RAWLEFTBITSHIFT` (`0x9a 0x94`) | Logical right bit shift on raw bytes: the left shift with the count negated. Same length, zero fill. |
-| `popcount(b)` | `(Bytes)` | `Int` | `POPCOUNT` (`0x97`) | Number of set bits in a byte string, `0` to `65536`. |
+| `bit_shr(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `NEGATE` `RAWLEFTBITSHIFT` (`0x9a 0x94`) | Logical right bit shift on raw bytes: the left shift with the count negated. Same length, zero fill. Edition `"2026.5"`. |
+| `popcount(b)` | `(Bytes)` | `Int` | `POPCOUNT` (`0x97`) | Number of set bits in a byte string, `0` to `65536`. Edition `"2026.5"`. |
 | `bytes32(x)` | `(Bytes32 \| TaggedHash)` | `Bytes32` | *(none — 0 bytes, 0 `cu`)* | Zero-cost downcast from any 32-byte tagged hash to raw `Bytes32`. |
 | `TxId(b)`, `StateRoot(b)`, `ChainId(b)`, `SigHash(b)`, `TokenId(b)`, `BranchRoot(b)` | `(Bytes32)` | Corresponding tagged hash | *(none — 0 bytes, 0 `cu`)* | Zero-cost promotion from `Bytes32` at explicit trust boundaries. |
 
@@ -459,15 +475,15 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies, `false` for any signature that does not (empty, of another size, or failing). A malformed key, an `alg` outside `0..3` or a message that is not 32 bytes is a script error. Under optimizer `v2` a required result compiles to `CHECKDATASIGVERIFY` (`0xc6`; the frozen `v1` keeps `CHECKDATASIG VERIFY`), which is checked in a batch (profiles 0 and 2) or in parallel (1 and 3) and priced accordingly. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
-| `keccak256(b)` | `(Bytes)` | `Bytes32` | `KECCAK256` (`0xb7`) | Ethereum's Keccak-256 (original Keccak padding, not SHA3-256), for Ethereum addresses, `personal_sign` and typed-data digests. |
+| `keccak256(b)` | `(Bytes)` | `Bytes32` | `KECCAK256` (`0xb7`) | Ethereum's Keccak-256 (original Keccak padding, not SHA3-256), for Ethereum addresses, `personal_sign` and typed-data digests. Edition `"2026.5"`. |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time method leaf hash of `Contract.method`; schedules dependency compilation. |
 | `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime tagged branch leaf hash over arbitrary script bytes. |
 | `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |
 | `merkle_root_sorted(leaf, proof, sel)` | `(Bytes32, Bytes, Int)` | `Bytes32` | `MERKLEROOT_SORTED` (`0xc0`) | Computes sorted Merkle root from `leaf`, concatenated 32-byte sibling `proof`, and domain `sel`. |
 | `merkle_root_indexed(leaf, key, proof, sel)` | `(Bytes32, Bytes, Bytes, Int)` | `Bytes32` | `MERKLEROOT_INDEXED` (`0xc1`) | Computes indexed/keyed Merkle root from `leaf`, `key`, `proof`, and domain `sel`. |
 | *(lowered)* | `MerkleMap<K, V>` | `Bytes32` | `SMT_ROOT` (`0xc7`) | 256-level sparse Merkle tree root (`Lotus/smt-node`, fixed `515 cu`), emitted by Edition `"2026.4"` `MerkleMap` `verify`/`is_absent`/`insert`/`update`/`delete` (§3.7). |
-| `wots_pk(sig, msg, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `WOTS_PK` (`0xb5`) | Generic Winternitz one-time signature public-key recovery (`16` B when `n_code == 0`, `32` B when `n_code == 1`), covering BIP 363 WOTS+C, WOTS-TW, and 32-byte plain WOTS ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). |
-| `tweak_merkle(leaf, auth_path, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `TWEAK_MERKLE` (`0xb6`) | Bottom-up tweaked-node-hash indexed Merkle root recovery (`16` B or `32` B) for FXMSS, XMSS, and FORS trees ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). |
+| `wots_pk(sig, msg, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `WOTS_PK` (`0xb5`) | Generic Winternitz one-time signature public-key recovery (`16` B when `n_code == 0`, `32` B when `n_code == 1`), covering BIP 363 WOTS+C, WOTS-TW, and 32-byte plain WOTS ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). Edition `"2026.5"`. |
+| `tweak_merkle(leaf, auth_path, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `TWEAK_MERKLE` (`0xb6`) | Bottom-up tweaked-node-hash indexed Merkle root recovery (`16` B or `32` B) for FXMSS, XMSS, and FORS trees ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). Edition `"2026.5"`. |
 | `contract_root(Tree)` / `merkle_root(Tree)` | Compile-time symbol | `ContractRootHash` / `TokenId` | `PUSH_32 <root>` | Compile-time MAST root of `contract` or `token` `Tree`. |
 
 #### `checkdatasig` algorithm profiles & hardware / passkey signers
