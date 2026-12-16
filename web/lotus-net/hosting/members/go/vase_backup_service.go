@@ -150,7 +150,38 @@ type backupService struct {
 	accountLimiter *backupRateLimiter
 }
 
+const backupAnyChain = "0000000000000000000000000000000000000000000000000000000000000000"
+
+// defaultBackupProfiles returns the built-in network-bound backup profiles for
+// Lotus testnet and mainnet (matching docs/lotus/network-profiles/v1.json) so
+// encrypted wallet backups work out of the box without an external env override.
+func defaultBackupProfiles() []backupProfile {
+	return []backupProfile{
+		{
+			ProfileID:  "lotus-testnet",
+			ChainID:    "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806",
+			Genesis:    backupAnyChain,
+			Checkpoint: backupAnyChain,
+		},
+		{
+			ProfileID:  "lotus-mainnet",
+			ChainID:    "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
+			Genesis:    backupAnyChain,
+			Checkpoint: backupAnyChain,
+		},
+		{
+			ProfileID:  "lotus-public-testnet-2",
+			ChainID:    "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
+			Genesis:    "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000",
+			Checkpoint: "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000",
+		},
+	}
+}
+
 func parseBackupProfiles(raw string) ([]backupProfile, error) {
+	if strings.TrimSpace(raw) == "" {
+		return defaultBackupProfiles(), nil
+	}
 	var profiles []backupProfile
 	if len(raw) > 65536 || decodeStrictBackupJSON([]byte(raw), &profiles) != nil {
 		return nil, errors.New("invalid backup profiles configuration")
@@ -224,13 +255,16 @@ func backupDatabaseConfigFromEnvironment() (*pgxpool.Config, bool, error) {
 	return cfg, false, nil
 }
 
-// backupServiceFromEnvironment initializes the encrypted Vase backup service
-// when VASE_ENABLE_BACKUPS=true. When VASE_BACKUP_DATABASE_URL is unset, it
-// shares the main Citizens PostgreSQL pool cleanly. When
-// VASE_ACCOUNT_AUTH_INTROSPECT_URL is unset and an in-process authority is
-// provided, assertions are introspected directly in-process.
+// backupServiceFromEnvironment initializes the encrypted Vase backup service.
+// When an in-process Citizens authority is provided, encrypted wallet backups
+// are always enabled by default (unless VASE_ENABLE_BACKUPS=false is set
+// explicitly). Standalone backup mode still requires VASE_ENABLE_BACKUPS=true.
+// When VASE_BACKUP_DATABASE_URL is unset, it shares the main Citizens
+// PostgreSQL pool cleanly, and when VASE_BACKUP_PROFILES_JSON is unset, it
+// uses the built-in network-bound Lotus testnet/mainnet profiles.
 func backupServiceFromEnvironment(ctx context.Context, sharedPool *pgxpool.Pool, authority *signup) (*backupService, func(), error) {
-	if os.Getenv("VASE_ENABLE_BACKUPS") != "true" {
+	enableRaw := strings.ToLower(strings.TrimSpace(os.Getenv("VASE_ENABLE_BACKUPS")))
+	if enableRaw == "false" || (authority == nil && enableRaw != "true") {
 		return nil, func() {}, nil
 	}
 
