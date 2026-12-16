@@ -14,7 +14,7 @@
 //     -Isrc -Isrc/lotus_v2 -Isrc/secp256k1/include -I$OPENSSL/include \
 //     -include src/lotus_v2/deferred_checks.h -include src/span.h \
 //     -Isrc/blst/bindings \
-//     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output,bls12_381}.cpp \
+//     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output,bls12_381,shrincs}.cpp \
 //     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/sha3.cpp src/crypto/hmac_sha256.cpp blake3*.o \
 //     blst.a LIBLOTUS_MLDSA.a LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
 //

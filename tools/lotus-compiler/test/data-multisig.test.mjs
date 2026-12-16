@@ -11,7 +11,7 @@ import { p256 } from '@noble/curves/p256';
 import { compileContract } from '../dist/generic.js';
 import { hex, unhex as unhexBytes } from '../dist/compiler.js';
 import { schnorr } from '@noble/curves/secp256k1';
-import { evaluateScript, setMlDsaVerifier, VMError, isAssignedOpcode } from '../dist/vm.js';
+import { evaluateScript, setMlDsaVerifier, VMError, isAssignedOpcode, MLDSA_PROFILES } from '../dist/vm.js';
 import { staticInvocationCu } from '../dist/vm-cost.js';
 import { ViewError, evaluateViewScript, isViewOpcode } from '../dist/view-vm.js';
 import { P03_OPCODES } from '../dist/opcodes.js';
@@ -55,11 +55,15 @@ test('every shared vector: the VM\'s outcome and the estimator\'s charge', () =>
   if (ref) setMlDsaVerifier(pythonVerifier);
   try {
     let run = 0;
+    let skipped = 0;
     for (const row of vectors.rows) {
       const script = unhex(row.script_hex), args = row.args_hex.map(unhex);
       assert.equal(staticInvocationCu(script, args.map((a) => a.length), 1, 1), BigInt(row.static_cost), row.name);
       // Without the reference's ML-DSA, a row that reaches a lattice check is skipped.
-      if (!ref && row.algorithm >= 4 && row.outcome !== 'error') continue;
+      if (!ref && row.algorithm in MLDSA_PROFILES && row.outcome !== 'error') {
+        skipped++;
+        continue;
+      }
       const e = err(() => {
         const result = evaluateScript(script, args, { inputCount: 1, outputCount: 1, maxInvocationCost: 10_000_000n });
         assert.equal(result.chargedCost, BigInt(row.static_cost), row.name);
@@ -68,7 +72,10 @@ test('every shared vector: the VM\'s outcome and the estimator\'s charge', () =>
       else assert.ok(e instanceof VMError, `${row.name}: ${e}`);
       run++;
     }
-    assert.ok(run >= vectors.rows.length - 36);
+    const latticeRows = vectors.rows.filter((row) => row.algorithm in MLDSA_PROFILES && row.outcome !== 'error').length;
+    assert.equal(skipped, ref ? 0 : latticeRows);
+    assert.equal(run + skipped, vectors.rows.length);
+    assert.ok(run > 0);
   } finally {
     setMlDsaVerifier(undefined);
   }
