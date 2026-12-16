@@ -372,4 +372,26 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   `feeRequirement`) with configurable `feeRateAtomsPerKCu` and `safetyMarginBps`, used
   automatically by `client.call(...)` and `client.allowance(...)` when `maxFeeAtoms` is
   omitted.
+- **Argument encodings (edition `2026.5`):** a method argument that flows straight into an
+  operand of `bls_g1_msm`, `bls_pairing_check`, an ML-DSA `checkdatasig` (algorithm 4 or 5)
+  or `mul_mod` / `mod_exp` / `mod_inv` carries `encoding` in the artifact
+  (`bls12-381-g1` 48 bytes, `bls12-381-g2` 96, `bls12-381-scalar` 32 below r,
+  `ml-dsa-44-public-key` 1312, `ml-dsa-65-public-key` 1952, `ml-dsa-44-signature` 2420,
+  `ml-dsa-65-signature` 3309, `lotus-number` at most 1,024 bytes). The client refuses any
+  other length, an uncompressed or non-canonical BLS point, a coordinate not below p and a
+  scalar not below r (`checkArgEncoding`); whether a point is on the curve and in the
+  subgroup is the VM's check, so the client needs no curve library. An ML-DSA signature
+  whose message is `sighash(N)` (or `bytes32(sighash(N))`) also carries
+  `signs: { sighash: N, key? }`, `key` naming the constructor parameter that holds the
+  public key. `null` for such an argument is refused unless the caller lists its encoding in
+  `walletSignatureEncodings`, and never accepted without `signs`. Fee estimates price an
+  encoded argument at its exact length (a `lotus-number` at 1,024 bytes).
+- **What a wallet needs to fill a non-BIP340 signature (not yet in Vase):** read
+  `encoding` and `signs` on each `null` argument of the intent's artifact method; hold the
+  ML-DSA key whose public key equals the constructor binding `signs.key`; compute the
+  signing message of mode `signs.sighash` for the contract input (the same 32 bytes
+  `SIGHASH` pushes); sign it with FIPS 204 ML-DSA (pure, empty context) at the level the
+  encoding names; place the signature, of exactly the encoding's length, as that argument;
+  and price the transaction with the argument at that length. Until a wallet does this, a
+  dapp passes the signature itself.
 

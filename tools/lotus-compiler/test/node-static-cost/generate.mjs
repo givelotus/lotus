@@ -28,6 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { galleryCalls } from './gallery-calls.mjs';
 
 const [commit, harness] = process.argv.slice(2);
 if (!commit || !harness) throw new Error('usage: generate.mjs LOTUSD_COMMIT HARNESS');
@@ -207,6 +208,12 @@ for (let i = 0; i < 3000; i++)
 for (let i = 0; i < 1000; i++)
   add(program(1 + rnd(10), 0, singles), Array.from({ length: rnd(12) }, () => [1, 16, 17, 32, 33, 64, 100, 1024, 1025, 2000, 8192][rnd(11)]),
     1 + rnd(3), 1 + rnd(3));
+
+// The gallery's BLS, ML-DSA and modular methods at the argument sizes
+// estimateContractCallMaxFee prices and in its default transaction shape
+// (three inputs, three outputs), so that client.test.mjs can hold its
+// estimate against the node's charge; RsaSigner also at its real width.
+for (const { scriptHex, sizes, inputs, outputs } of galleryCalls()) add(scriptHex, sizes, inputs, outputs);
 
 const input = cases.map(([s, z, i, o]) => `${s} ${z.length ? z.join(',') : '-'} ${i} ${o}`).join('\n') + '\n';
 const charges = execFileSync(harness, { input, maxBuffer: 1 << 28 }).toString().trim().split('\n');

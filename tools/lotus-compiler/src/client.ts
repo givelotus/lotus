@@ -87,11 +87,92 @@ export type ClientStateSchema = {
   readonly fields: readonly StateFieldSchema[];
 };
 
+/**
+ * A method argument as the artifact declares it. `encoding` is set when the
+ * argument flows straight into a builtin operand that reads it (see
+ * `ARG_ENCODING_LENGTHS`); `signs` when it is a signature the script checks
+ * over `sighash(signs.sighash)` of the spending input, against the
+ * constructor parameter `signs.key` when it is one.
+ */
+export type ClientMethodArg = {
+  readonly name: string;
+  readonly type: string;
+  readonly encoding?: string;
+  readonly signs?: { readonly sighash: number; readonly key?: string };
+};
+
+/**
+ * The argument encodings the compiler can declare, with their exact byte
+ * lengths (`lotus-number` is a Lotus signed number of at most 1,024 bytes).
+ */
+export const ARG_ENCODING_LENGTHS: Readonly<Record<string, number | undefined>> = Object.freeze({
+  'bls12-381-g1': 48,
+  'bls12-381-g2': 96,
+  'bls12-381-scalar': 32,
+  'ml-dsa-44-public-key': 1312,
+  'ml-dsa-65-public-key': 1952,
+  'ml-dsa-44-signature': 2420,
+  'ml-dsa-65-signature': 3309,
+  'lotus-number': undefined,
+});
+/** The widest operand the modular opcodes accept (VM_MAX_NUMERIC_BYTES). */
+const MAX_NUMERIC_BYTES = 1024;
+const BLS_P = 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaabn;
+const BLS_R = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001n;
+
+function bigFromBytes(raw: Uint8Array, littleEndian: boolean): bigint {
+  let n = 0n;
+  for (let i = 0; i < raw.length; i++) n = (n << 8n) | BigInt(raw[littleEndian ? raw.length - 1 - i : i]!);
+  return n;
+}
+
+/**
+ * Check a compressed BLS12-381 point's form: its length, the compression
+ * flag, the single encoding of the point at infinity, and each coordinate
+ * below p. Whether the point is on the curve and in the subgroup is left to
+ * the VM, which decodes it in full; this needs no curve arithmetic, so the
+ * client stays free of a curve library.
+ */
+function checkBlsPoint(raw: Uint8Array, length: 48 | 96, label: string): void {
+  const flags = raw[0]! & 0xe0;
+  if ((flags & 0x80) === 0) throw new Error(`${label} must be a compressed point (flag 0x80 unset).`);
+  if (flags & 0x40) {
+    if (flags !== 0xc0 || (raw[0]! & 0x1f) !== 0 || raw.subarray(1).some((b) => b !== 0)) {
+      throw new Error(`${label} is not the canonical encoding of the point at infinity (c0 then zeros).`);
+    }
+    return;
+  }
+  const first = Uint8Array.from(raw.subarray(0, 48));
+  first[0]! &= 0x1f;
+  const coords = length === 48 ? [first] : [first, raw.subarray(48)];
+  for (const c of coords) {
+    if (bigFromBytes(c, false) >= BLS_P) throw new Error(`${label} has a coordinate that is not below the field modulus.`);
+  }
+}
+
+/** Check an argument's bytes against the encoding its artifact declares; fails closed. */
+export function checkArgEncoding(encoding: string, raw: Uint8Array, label: string): void {
+  if (!Object.prototype.hasOwnProperty.call(ARG_ENCODING_LENGTHS, encoding)) {
+    throw new Error(`${label} declares an argument encoding "${encoding}" this client does not know.`);
+  }
+  const exact = ARG_ENCODING_LENGTHS[encoding];
+  if (exact !== undefined && raw.length !== exact) {
+    throw new Error(`${label} (${encoding}) must be exactly ${exact} bytes (received ${raw.length}).`);
+  }
+  if (encoding === 'lotus-number' && raw.length > MAX_NUMERIC_BYTES) {
+    throw new Error(`${label} (lotus-number) exceeds ${MAX_NUMERIC_BYTES} bytes (received ${raw.length}).`);
+  }
+  if (encoding === 'bls12-381-g1' || encoding === 'bls12-381-g2') checkBlsPoint(raw, exact as 48 | 96, `${label} (${encoding})`);
+  if (encoding === 'bls12-381-scalar' && bigFromBytes(raw, true) >= BLS_R) {
+    throw new Error(`${label} (bls12-381-scalar) must be below the group order r.`);
+  }
+}
+
 export type ClientArtifactMethod = {
   readonly name: string;
   readonly invocation?: 'spend' | 'mint';
   readonly mintAmountParam?: string;
-  readonly args: readonly { readonly name: string; readonly type: string }[];
+  readonly args: readonly ClientMethodArg[];
   readonly scriptHex: string;
   readonly leaf?: string;
   readonly proof: readonly string[];
@@ -285,6 +366,12 @@ export type ContractFundOptions = {
 };
 
 export type ContractCallBuildOptions = EstimateMaxFeeOptions & {
+  /**
+   * Argument encodings of signatures the wallet produces itself, so that
+   * `null` may stand for them (for example `ml-dsa-44-signature`). A
+   * `Signature` argument (BIP340) always accepts `null`.
+   */
+  readonly walletSignatureEncodings?: readonly string[];
   readonly caip2?: string;
   readonly commitmentProfile?: ClientCommitmentProfile;
   readonly stateName?: string;
@@ -1029,7 +1116,15 @@ export function estimateContractCallMaxFee(
   }
 
   const scriptBytes = parseHexBytes(methodSpec.scriptHex, `method ${method}.scriptHex`);
-  const argSizes = methodSpec.args.map((arg) => argMaxBytesForCost(arg.type, checked.types));
+  // An argument of a declared encoding is priced at its exact length (a
+  // modular operand at most the VM's numeric limit): normalizeMethodArgs
+  // refuses any other, so these remain upper bounds for every call it builds.
+  const argSizes = methodSpec.args.map((arg) => {
+    const max = argMaxBytesForCost(arg.type, checked.types);
+    if (arg.encoding === undefined) return max;
+    if (arg.encoding === 'lotus-number') return Math.min(max, MAX_NUMERIC_BYTES);
+    return ARG_ENCODING_LENGTHS[arg.encoding] ?? max;
+  });
   if (methodSpec.invocation === 'mint') {
     argSizes.push(16);
   }
@@ -1151,6 +1246,7 @@ function normalizeMethodArgs(
   artifact: ClientArtifactLike,
   methodSpec: ClientArtifactMethod,
   rawArgs: Readonly<Record<string, ContractCallArgInput>> | undefined,
+  walletSignatureEncodings: readonly string[] = [],
 ): Record<string, ContractCallWireArgValue> {
   const argsRecord = rawArgs !== undefined ? assertRecordObject(rawArgs, `args for ${methodSpec.name}`) : {};
   const declared = new Map(methodSpec.args.map((p) => [p.name, p.type]));
@@ -1176,6 +1272,33 @@ function normalizeMethodArgs(
       }
       const sigBytes = parseHexBytes(val, `arg "${param.name}" (Signature)`, 64);
       out[param.name] = sigBytes;
+      continue;
+    }
+
+    if (param.encoding !== undefined) {
+      if (val === null) {
+        // A wallet fills a non-BIP340 signature only if it says it can and the
+        // artifact says what the signature covers.
+        if (param.signs !== undefined && walletSignatureEncodings.includes(param.encoding)) {
+          out[param.name] = null;
+          continue;
+        }
+        throw new Error(
+          `Argument "${param.name}" (${param.encoding}) cannot be null: ` +
+            (param.signs === undefined
+              ? 'the artifact does not say what it signs, so no wallet can fill it.'
+              : `pass the signature, or list "${param.encoding}" in walletSignatureEncodings when the wallet produces it.`),
+        );
+      }
+      if (val === undefined) {
+        throw new Error(`Missing required argument "${param.name}" (${param.type}) for "${artifact.contract}.${methodSpec.name}".`);
+      }
+      if (bytesBound(param.type) === undefined && !FIXED_32_TYPES.has(param.type)) {
+        throw new Error(`Argument "${param.name}" declares encoding ${param.encoding} on non-byte type ${param.type}.`);
+      }
+      const raw = parseHexBytes(val, `arg "${param.name}" (${param.type})`, undefined, bytesBound(param.type) ?? 32);
+      checkArgEncoding(param.encoding, raw, `arg "${param.name}"`);
+      out[param.name] = typeof val === 'string' ? hex(raw) : raw;
       continue;
     }
 
@@ -1544,7 +1667,7 @@ export function buildContractCallIntent(
   // For funding calls (contractInputs.length === 0), args may be omitted (default {}).
   const args =
     contractInputs.length > 0 || options.args !== undefined
-      ? normalizeMethodArgs(artifact, methodSpec, options.args)
+      ? normalizeMethodArgs(artifact, methodSpec, options.args, options.walletSignatureEncodings)
       : {};
 
   let rawOutputs: readonly ContractCallOutputInput[];
