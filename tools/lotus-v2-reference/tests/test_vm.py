@@ -22,9 +22,10 @@ ZERO = bytes(16)
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
         # 0x67/0x68 are retired; SLICE/SPLICE (0x95/0x96), POPCOUNT (0x97),
-        # KECCAK256 (0xb7) and SMT_ROOT (0xc7) are assigned: 234/22.
-        self.assertEqual(len(ASSIGNED), 234)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 22)
+        # KECCAK256 (0xb7), SMT_ROOT (0xc7), BLS_G1_MSM (0xf7) and
+        # BLS_PAIRING_CHECK (0xf8) are assigned: 236/20.
+        self.assertEqual(len(ASSIGNED), 236)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 20)
         self.assertFalse(success_scan(bytes.fromhex("95"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("96"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("97"), PROFILE))

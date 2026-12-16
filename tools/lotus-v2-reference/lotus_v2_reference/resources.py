@@ -263,6 +263,38 @@ SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
 SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
+# BLS_G1_MSM (f7) and BLS_PAIRING_CHECK (f8): a fixed charge plus one per
+# term or pair, the count read from the constant pushed just before the
+# opcode, else the most the opcode takes (64 terms, 16 pairs). Measured on
+# the calibration machine (lotusd test_vm_cost_work, bls group, 2026-12-15,
+# two runs under load 10 to 20 and about 40) as 1.5 x time / reference-hash
+# time, every point decoded and subgroup-checked, the slowest of distinct,
+# repeated, negated and repeated-scalar terms: MSM at most 1,022 for one term,
+# 2,233 for two, 3,711 for four, 14,121 for 16 and 37,764 for 64; pairing
+# products at most 5,154 for one pair, 6,967 for two, 12,442 for four, 20,517
+# for eight and 39,980 for 16.
+BLS_MSM_BASE = 300
+BLS_MSM_TERM = 1_300
+BLS_MSM_MAX_TERMS = 64
+BLS_PAIRING_BASE = 3_500
+BLS_PAIRING_PAIR = 2_500
+BLS_PAIRING_MAX_PAIRS = 16
+
+
+def bls_count(op: int, selector: int | None) -> int:
+    """The term or pair count that prices a BLS opcode: the constant when
+    the opcode accepts it, otherwise the most it accepts."""
+    cap = BLS_MSM_MAX_TERMS if op == 0xf7 else BLS_PAIRING_MAX_PAIRS
+    return selector if selector is not None and 1 <= selector <= cap else cap
+
+
+def bls_charge(op: int, selector: int | None) -> int:
+    count = bls_count(op, selector)
+    if op == 0xf7:
+        return BLS_MSM_BASE + BLS_MSM_TERM * count
+    return BLS_PAIRING_BASE + BLS_PAIRING_PAIR * count
+
+
 INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns); counts toward MAX_INVOCATION_COST
 ENFORCE_PER_OUTPUT = 1  # ENFORCEOUTPUT template scan, per transaction output (~3 ns measured)
 STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)

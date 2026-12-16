@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
-from .resources import MERKLE_BASE, MERKLE_STEP, SIG_ED25519, checkdatasig_charge
+from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519, bls_charge, bls_count,
+                        checkdatasig_charge, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS)
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
                  MAX_NUMERIC_BYTES, MAX_MUL_BYTES, MAX_CHECKMULTISIG_KEYS,
@@ -212,6 +213,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
+        elif profile.approved_dynamic_pricing and op in (0xf7, 0xf8):
+            amount = bls_charge(op, selector)
         else:
             try:
                 formula = profile.opcode_costs[op]
@@ -230,6 +233,11 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                        else MAX_CHECKMULTISIG_KEYS)
             base = formula((), ()) if callable(formula) else formula
             amount += (repeats - 1) * base
+        elif op in (0xf7, 0xf8) and not profile.approved_dynamic_pricing:
+            # Under another schedule the opcode's base is paid once per term
+            # or pair, as CHECKMULTISIG's is per signature.
+            base = formula((), ()) if callable(formula) else formula
+            amount += (bls_count(op, selector) - 1) * base
         return _checked_cost(amount, U128_MAX) if enforce else amount
 
     def merkle_step(selector: int | None) -> int:
@@ -279,6 +287,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         if op in (0xc4, 0xc5):
             counts = _multisig_counts(previous, before)
             return counts[0] if counts else None
+        # The count of a BLS opcode prices it under every schedule.
+        if op in (0xf7, 0xf8):
+            return _literal(previous)
         return _literal(previous) if profile.approved_dynamic_pricing else None
 
     def worst_charge(op: int, *, enforce: bool, previous: Instruction | None = None,
@@ -287,6 +298,12 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         if op in (0xc4, 0xc5):
             # Both counts, 64 keys, 64 signatures and the bitfield.
             ops = (limit,) * (2 * MAX_CHECKMULTISIG_KEYS + 3)
+        if op == 0xf7:
+            # The count, then a point and a scalar per term.
+            ops = (limit,) * (2 * BLS_MSM_MAX_TERMS + 1)
+        if op == 0xf8:
+            # The count, then two points per pair.
+            ops = (limit,) * (2 * BLS_PAIRING_MAX_PAIRS + 1)
         if op == 0xeb:
             # Claim, template, value, 16 roots, state root and output index.
             ops = (limit,) * 21
@@ -544,6 +561,15 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 for _ in range(counts[0] + counts[1] + 3):
                     pop()
                 if op == 0xc4: push(16)
+            elif op in (0xf7, 0xf8):
+                # N(k), then 2k operands; a 48-byte point or a Boolean out.
+                k = _literal(previous)
+                cap = BLS_MSM_MAX_TERMS if op == 0xf7 else BLS_PAIRING_MAX_PAIRS
+                if k is None or not 1 <= k <= cap:
+                    return UNKNOWN, worst_charge(op, enforce=True, previous=previous)
+                for _ in range(2 * k + 1):
+                    pop()
+                push(48 if op == 0xf7 else 16)
             elif op == 0xdd:
                 pop(); pop(); push(16)
             elif op == 0xec:
@@ -581,7 +607,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
-        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6) else None
+        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8) else None
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:
