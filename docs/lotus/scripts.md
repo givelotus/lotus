@@ -1107,8 +1107,8 @@ Only this invocation succeeds automatically. Every other branch on the selected 
 
 ### Relay of unassigned opcodes
 
-- Relay/mining policy refuses a transaction if the scan finds an unassigned single-byte or two-byte (`0xff <ext_op>`) success opcode in any revealed script, including skipped arms. Push payload bytes do not count. The node refuses it with reason `reserved-opcode` wherever it applies standardness rules (mainnet and testnet; on regtest with `-acceptnonstdtxn=0`).
-- A script whose framing is malformed before any such byte is left to consensus, which rejects it. The input of a coin with an inherited script is not scanned: it is spent through the legacy bridge, which runs no script.
+- Relay/mining policy refuses a transaction if the scan finds an unassigned single-byte or two-byte (`0xff <ext_op>`) success opcode in any revealed script, including skipped arms. Push payload bytes do not count. The node refuses it with reason `reserved-opcode` wherever it applies standardness rules: by default on mainnet, and on testnet and regtest with `-acceptnonstdtxn=0`.
+- A script whose framing is malformed before any such byte is left to consensus, which rejects it. The input of a coin with an inherited script is not scanned: it is spent through the legacy bridge, which runs its inherited script in the legacy interpreter and no VM script.
 - Unknown CHECKDATASIG selectors reject in consensus rather than acting as extension points.
 - Blocks containing otherwise valid transactions that reveal an unassigned `OP_SUCCESS_N` remain consensus-valid.
 - Output roots do not reveal hidden scripts, so this policy is not a creation-time inspection guarantee.
