@@ -3,7 +3,7 @@ import { html, useEffect, useRef, useState } from '../vendor/htm-preact-standalo
 import { Amount, ErrorText, Field } from '../ui/components.js';
 import { BrowserMiner } from '../lib/browser-miner.js';
 import { BrowserPoolMiner } from '../lib/browser-pool-miner.js';
-import { DIRECT_NODE_RPC_HASH_ORDER } from '../lib/lotus-rpc-hash.js';
+import { lotusRpcHashOrder } from '../lib/lotus-rpc-hash.js';
 import { poolTerms, poolUnpaidWeight, poolWorkerId, poolWorkerPayout } from '../lib/pool-mining.js';
 
 export function MiningView({ app, state }) {
@@ -27,7 +27,7 @@ export function MiningView({ app, state }) {
   const gpu = globalThis.isSecureContext && Boolean(navigator.gpu) && config.mining?.supported;
   useEffect(() => {
     ++uiEpoch.current;
-    const directNode = { rpc: app.rpc, rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER };
+    const directNode = { rpc: app.rpc, rpcHashOrder: lotusRpcHashOrder(config) };
     const instance = new BrowserMiner({ ...directNode, onState: (patch) => { if (mode === 'solo') setMining((s) => ({ ...s, ...patch })); }, onBlock: () => app.refresh() });
     miner.current = instance;
     const pool = new BrowserPoolMiner({ ...directNode, onState: (patch) => { if (mode === 'pool') setMining((s) => ({ ...s, ...patch })); },

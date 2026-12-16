@@ -1,6 +1,6 @@
 // Opt-in proof against a newly created isolated regtest node only.
 // NODE_PWA_POOL_BINARY=/absolute/lotusd NODE_PWA_POOL_OUT=/persistent/evidence node test/smoke/pool-node-proof.mjs
-// NODE_PWA_POOL_PRIOR_RPC_HASHES=1 presents earlier pool replies in digest order.
+// NODE_PWA_POOL_PRIOR_RPC_HASHES=1 presents digest-order pool replies in reversed order.
 import { execFileSync } from 'node:child_process';
 import { ChainConfig } from '../../src/lib/chainconfig.js';
 import { chromium, expect } from '@playwright/test';
@@ -12,17 +12,19 @@ import { fileURLToPath } from 'node:url';
 import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { encode } from '../../src/lib/xpiaddr.js';
+import { encodeLotusRpcHash, lotusRpcHashOrder } from '../../src/lib/lotus-rpc-hash.js';
 import { decodePoolJob, poolTerms, validatePoolCandidate } from '../../src/lib/pool-mining.js';
 import { routePriorPoolHashes } from './pool-proof-rpc.mjs';
 const binary = process.env.NODE_PWA_POOL_BINARY, out = process.env.NODE_PWA_POOL_OUT;
 if (!binary || !out) throw new Error('Explicit integration binary and persistent evidence directory required.');
 const priorRpcHashes = process.env.NODE_PWA_POOL_PRIOR_RPC_HASHES === '1';
+const rpcHashOrder = lotusRpcHashOrder(process.env.NODE_PWA_POOL_RPC_HASH_ORDER);
 mkdirSync(out, { recursive: true });
 const operator = encode('rxpi', new Uint8Array(32).fill(1));
 const frontendRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const frontendCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: frontendRoot, encoding: 'utf8' }).trim();
 const receipt = { frontend_commit: frontendCommit, started: new Date().toISOString(), binary, binary_sha256: createHash('sha256').update(readFileSync(binary)).digest('hex'), status: 'running' };
-receipt.rpc_hash_transport = priorRpcHashes ? 'earlier-node hash strings adapted to digest order' : 'direct node digest order';
+receipt.rpc_hash_transport = priorRpcHashes ? 'earlier-node hash strings adapted to reversed order' : `direct node ${rpcHashOrder} order`;
 let node, server, browser, page;
 const calls = [], jobs = [], shares = [], projections = [];
 try {
@@ -94,16 +96,17 @@ try {
   const id = `${payout}.proof`; const stats = await node.rpc('getpoolworker', [id]); assert.ok(stats.accepted_shares > 0);
   const accepted = shares.find((s) => s.result.accepted && s.result.block_found); assert.ok(accepted);
   const job = jobs.find((j) => j.job_id === accepted.params[0]); assert.ok(job);
-  const work = decodePoolJob(job, actualConfig.mining.descriptor, id, poolTerms(receipt.pool_before_start), 'digest');
+  const work = decodePoolJob(job, actualConfig.mining.descriptor, id, poolTerms(receipt.pool_before_start), rpcHashOrder);
   const nonce = BigInt(accepted.params[2]);
   const candidate = validatePoolCandidate(work, nonce);
   const blockDigest = Buffer.from(candidate.digest).toString('hex');
+  const expectedBlockHash = encodeLotusRpcHash(candidate.digest, actualConfig.mining.descriptor.algorithm, rpcHashOrder);
   assert.equal(candidate.blockCandidate, true);
-  assert.equal(accepted.result.block_hash, blockDigest);
-  let nodeBlockHash = blockDigest;
+  assert.equal(accepted.result.block_hash, expectedBlockHash);
+  let nodeBlockHash = expectedBlockHash;
   if (priorRpcHashes) {
     const jobProjection = projections.find(({ method, digest }) => method === 'getminingjob' && digest === job.prev_block_hash);
-    const acceptedProjection = projections.find(({ method, digest }) => method === 'submitminingshare' && digest === blockDigest);
+    const acceptedProjection = projections.find(({ method, digest }) => method === 'submitminingshare' && digest === expectedBlockHash);
     assert.ok(jobProjection && acceptedProjection);
     nodeBlockHash = acceptedProjection.nodeHash;
     receipt.verified_hash_projections = [jobProjection, acceptedProjection];

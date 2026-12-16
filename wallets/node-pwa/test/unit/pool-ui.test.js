@@ -5,6 +5,7 @@ import { createDevServer } from '../../tools/devserver.mjs';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 import { encodeTyped } from '../../src/lib/xpiaddr.js';
 import { bytesToHex, setHeaderNonce } from '../../src/lib/mining-hashes.js';
+import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 
 test('pool UI gates native wallets, reviews terms, starts explicitly and cancels on wallet change', { skip: process.env.MINING_UI !== '1' }, async () => {
@@ -20,7 +21,7 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
     const address = encodeTyped('rxpi', new Uint8Array(32).fill(3), 1);
     const parent = Uint8Array.from({ length: 32 }, (_, index) => index);
     let header = new Uint8Array(134); header.set(parent); new DataView(header.buffer).setUint32(32, 0x207fffff, true); header = setHeaderNonce(header, 1n << 40n);
-    const job = { protocol: 1, worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: bytesToHex(parent), nonce_prefix: 1,
+    const job = { protocol: 1, worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: encodeLotusRpcHash(parent, discovery.mining.pow.algorithm), nonce_prefix: 1,
       share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
       worker_reward_sats: '25000000', operator_commission_sats: '1000000',
       coinbase_outputs: [{ value_sats: '26000000', script_hex: '', branch_root: '12'.repeat(32) }] };
