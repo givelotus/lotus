@@ -119,6 +119,7 @@ async fn mines_shared_fee_payment_over_chronik() {
     let recipient_output = Output::native_payment(amount, recipient_root);
     let change = Output::native_payment(previous.value - amount - fee, root);
     let mut payment = Transaction {
+        reads: Vec::new(),
         version: TX_VERSION_V7,
         lock: 0,
         inputs: vec![Input {

@@ -5,6 +5,9 @@
 //   Tx = version:u32(7) || lock:u64 || input_count:u16 || output_count:u16
 //        || Input[input_count] || Output[output_count]
 //
+// Read inputs (flags 05) are the last inputs on the wire and count in
+// input_count; they are held apart from `inputs` in `LotusTransaction.reads`.
+//
 // Encode and parse apply the framing rules the grammar fixes (flags, counts,
 // shortest CompactSize, pseudo-outpoints, coinbase shape, no trailing bytes),
 // with lotusd's default framing caps (src/lotus_v2/transaction.h
@@ -72,7 +75,20 @@ export const LOTUS_INPUT_FLAGS = Object.freeze({
   coinbase: 2,
   mint: 3,
   expired_spend: 4,
+  read: 5,
 })
+
+/** Wire size of a read input: outpoint, sequence ffffffff and flags 05. */
+export const LOTUS_READ_INPUT_BYTES = 41
+
+/**
+ * A read input: a coin the transaction reads without spending. Its 41 wire
+ * bytes are `txid || index:u32 || ffffffff || 05`; they are also its core.
+ */
+export interface LotusRead {
+  readonly txid: Uint8Array
+  readonly index: number
+}
 
 export interface LotusOutput {
   readonly value: bigint
@@ -133,6 +149,8 @@ export interface LotusLock {
 export interface LotusTransaction {
   readonly lock: LotusLock
   readonly inputs: readonly LotusInput[]
+  /** Read inputs, encoded after every input. Absent or empty: none. */
+  readonly reads?: readonly LotusRead[]
   readonly outputs: readonly LotusOutput[]
 }
 
@@ -419,12 +437,31 @@ function encodeInput(
   return w.finish()
 }
 
-function outpointKey(input: LotusInput): string {
-  const txid = input.kind === 'mint' ? input.tokenId : input.prevTxid
-  const index = input.kind === 'mint' ? 0 : input.prevIndex
+/** The 41 wire bytes of a read input (also its `InputCore`). */
+export function encodeLotusRead(read: LotusRead): Uint8Array {
+  u32(read.index, 'prev index')
+  return new ByteWriter()
+    .write(hash32(read.txid, 'prev txid'))
+    .writeUInt32LE(read.index)
+    .writeUInt32LE(LOTUS_SEQUENCE_FINAL)
+    .writeUInt8(LOTUS_INPUT_FLAGS.read)
+    .finish()
+}
+
+function readsOf(tx: LotusTransaction): readonly LotusRead[] {
+  return tx.reads ?? []
+}
+
+function keyOf(txid: Uint8Array, index: number): string {
   return `${Array.from(txid, b => b.toString(16).padStart(2, '0')).join(
     '',
   )}:${index}`
+}
+
+function outpointKey(input: LotusInput): string {
+  const txid = input.kind === 'mint' ? input.tokenId : input.prevTxid
+  const index = input.kind === 'mint' ? 0 : input.prevIndex
+  return keyOf(txid, index)
 }
 
 function validateShape(tx: LotusTransaction): void {
@@ -437,8 +474,10 @@ function validateShape(tx: LotusTransaction): void {
       (kind !== 0 || value === 0n),
     'transaction header',
   )
+  const reads = readsOf(tx)
   check(
-    tx.inputs.length >= 1 && tx.inputs.length <= LOTUS_MAX_INPUTS,
+    tx.inputs.length >= 1 &&
+      tx.inputs.length + reads.length <= LOTUS_MAX_INPUTS,
     'transaction header',
   )
   check(tx.outputs.length <= LOTUS_MAX_OUTPUTS, 'transaction header')
@@ -448,9 +487,17 @@ function validateShape(tx: LotusTransaction): void {
     check(!seen.has(key), 'repeated outpoint')
     seen.add(key)
   }
+  for (const read of reads) {
+    hash32(read.txid, 'prev txid')
+    u32(read.index, 'prev index')
+    const key = keyOf(read.txid, read.index)
+    check(!seen.has(key), 'repeated outpoint')
+    seen.add(key)
+  }
   if (tx.inputs.some(i => i.kind === 'coinbase')) {
     check(
       tx.inputs.length === 1 &&
+        reads.length === 0 &&
         kind === 0 &&
         tx.outputs.length >= 1 &&
         tx.outputs.every(o => !o.tokenId && !o.stateRoot),
@@ -472,7 +519,7 @@ function headerCore(
   return new ByteWriter()
     .writeUInt32LE(chain.transactionVersion)
     .writeUInt64LE(BigInt(tx.lock.kind) | (tx.lock.value << 8n))
-    .writeUInt16LE(tx.inputs.length)
+    .writeUInt16LE(tx.inputs.length + readsOf(tx).length)
     .writeUInt16LE(tx.outputs.length)
     .finish()
 }
@@ -487,6 +534,7 @@ export function encodeLotusTransaction(
   const parts = [
     headerCore(chain, tx),
     ...tx.inputs.map(i => encodeInput(i, false, limits)),
+    ...readsOf(tx).map(encodeLotusRead),
     ...tx.outputs.map(o => encodeOutput(o, limits)),
   ]
   check(
@@ -550,11 +598,16 @@ function readInput(
   r: ByteReader,
   limits: TransactionLimits,
   ranges?: InputRanges,
-): LotusInput {
+): LotusInput | { readonly kind: 'read'; readonly read: LotusRead } {
   const prevTxid = need(r.read(32), 'prev txid')
   const prevIndex = need(r.readUInt32LE(), 'prev index')
   const sequence = need(r.readUInt32LE(), 'sequence')
   const flags = need(r.readUInt8(), 'input flags')
+  if (flags === LOTUS_INPUT_FLAGS.read) {
+    // Nothing follows the flags byte.
+    check(sequence === LOTUS_SEQUENCE_FINAL, 'read input sequence')
+    return { kind: 'read', read: { txid: prevTxid, index: prevIndex } }
+  }
   if (flags === LOTUS_INPUT_FLAGS.spend) {
     const pathIndex = readCount(r, limits.maxOutputPaths - 1, 'path index')
     const count = readCount(r, limits.maxOutputBranches, 'witness count')
@@ -689,11 +742,19 @@ function readTransaction(
     'transaction count',
   )
   const inputs: LotusInput[] = []
+  const reads: LotusRead[] = []
   for (let i = 0; i < inputCount; i += 1) {
     const ranges: InputRanges | undefined = inputRanges
       ? { witnesses: [] }
       : undefined
-    inputs.push(readInput(r, limits, ranges))
+    const parsed = readInput(r, limits, ranges)
+    if (parsed.kind === 'read') {
+      reads.push(parsed.read)
+      continue
+    }
+    // Every read input follows every other input.
+    check(reads.length === 0, 'read input order')
+    inputs.push(parsed)
     if (ranges) inputRanges?.push(ranges)
   }
   const outputs: LotusOutput[] = []
@@ -704,6 +765,7 @@ function readTransaction(
   const tx: LotusTransaction = {
     lock: { kind: kind as 0 | 1 | 2, value: lockWord >> 8n },
     inputs,
+    ...(reads.length > 0 ? { reads } : {}),
     outputs,
   }
   // Re-encoding applies every encoder rule (shape, sequences, coinbase data
@@ -718,8 +780,11 @@ export interface LotusIdentities {
   readonly txid: Uint8Array
   /** `H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)`: the complete transaction. */
   readonly txhash: Uint8Array
+  /** Over every input's core leaf, the read leaves last. */
   readonly inputsRoot: Uint8Array
   readonly outputsRoot: Uint8Array
+  /** `IndexedTreeRoot(InputCoreLeaf(read_k))`; only when there is a read. */
+  readonly readsRoot?: Uint8Array
   /** `OutputLeaf(j) = H_output(Bytes(Output[j]))`. */
   readonly outputLeaves: readonly Uint8Array[]
 }
@@ -765,18 +830,20 @@ export function lotusTransactionIdentities(
   const limits = lotusTransactionLimits(chain)
   const chainId = chainIdBytes(chain)
   const header = headerCore(chain, tx)
-  const inputsRoot = lotusIndexedTreeRoot(
-    chain,
-    tx.inputs.map(i =>
+  const readBytes = readsOf(tx).map(encodeLotusRead)
+  const readLeaves = readBytes.map(b => lotusTaggedHash(chain, 'inputcore', b))
+  const inputsRoot = lotusIndexedTreeRoot(chain, [
+    ...tx.inputs.map(i =>
       lotusTaggedHash(chain, 'inputcore', encodeInput(i, true, limits)),
     ),
-  )
-  const fullInputsRoot = lotusIndexedTreeRoot(
-    chain,
-    tx.inputs.map(i =>
+    ...readLeaves,
+  ])
+  const fullInputsRoot = lotusIndexedTreeRoot(chain, [
+    ...tx.inputs.map(i =>
       lotusTaggedHash(chain, 'inputfull', encodeInput(i, false, limits)),
     ),
-  )
+    ...readBytes.map(b => lotusTaggedHash(chain, 'inputfull', b)),
+  ])
   const outputLeaves = tx.outputs.map(o => lotusOutputLeaf(chain, o))
   const outputsRoot = lotusIndexedTreeRoot(chain, outputLeaves)
   return {
@@ -792,6 +859,24 @@ export function lotusTransactionIdentities(
     ),
     inputsRoot,
     outputsRoot,
+    ...(readLeaves.length > 0
+      ? { readsRoot: lotusIndexedTreeRoot(chain, readLeaves) }
+      : {}),
     outputLeaves,
   }
+}
+
+/** `ReadsRoot`, or `undefined` for a transaction without reads. */
+export function lotusReadsRoot(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+): Uint8Array | undefined {
+  const reads = readsOf(tx)
+  if (reads.length === 0) return undefined
+  return lotusIndexedTreeRoot(
+    chain,
+    reads.map(read =>
+      lotusTaggedHash(chain, 'inputcore', encodeLotusRead(read)),
+    ),
+  )
 }
