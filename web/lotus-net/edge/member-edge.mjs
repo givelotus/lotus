@@ -96,6 +96,13 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   // Physical glossy card pack orders (tier-sponsored with cooldown)
   'GET /api/member/card-orders',
   'POST /api/member/card-orders',
+
+  // Genesis launch collaborative search
+  'GET /api/v1/citizens/genesis/job',
+  'POST /api/v1/citizens/genesis/assignments',
+  'POST /api/v1/citizens/genesis/shares',
+  'POST /api/v1/citizens/genesis/progress',
+  'GET /api/v1/citizens/genesis/leaderboard',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([

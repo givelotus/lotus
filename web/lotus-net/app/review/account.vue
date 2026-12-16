@@ -1224,6 +1224,7 @@ async function changeSponsorRecognition(show) {
           <p>{{ t('memberMining.accountHint') }}</p>
           <div class="citizens-hero-actions">
             <NuxtLink :to="miningHash" class="citizens-btn-primary" @click="focusAccountLink($event, miningHash)">Open Mining Pool</NuxtLink>
+            <NuxtLink to="/citizens/start-lotus/" class="citizens-btn-secondary">{{ t('genesisPage.entryLink') }}</NuxtLink>
             <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizens-btn-secondary"
               @click="focusAccountLink($event, walletAddressHash)">Save Vase address</NuxtLink>
             <a class="citizens-btn-secondary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>

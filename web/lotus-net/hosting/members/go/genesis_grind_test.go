@@ -1,0 +1,1038 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const sampleMainnetGenesisWorkOutput = `mainnet genesis header, 134 bytes, nonce 0:
+  00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000000000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+  the nonce is bytes 42..49, 8 bytes, little-endian
+  (bytes 0..31 parent id, 32..35 bits, 36..41 time, 50..53 version, 54..61 size,
+   62..69 height, 70..101 transaction root, 102..133 state root)
+body hash, 32 bytes, the same for every nonce:
+  a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+work input, 50 bytes = header bytes 32..49 || body hash; the nonce is its bytes 10..17
+work hash = BLAKE3("Lotus/header/work" || 0x00 || work input), 32 bytes
+block id  = BLAKE3("Lotus/blockid" || 0x00 || header bytes 0..31 || work hash), 32 bytes
+test vectors:
+  nonce 0
+    work hash  34bfedd6f40398e9b4bf3683273bf6759b79fc7a46e8f0c4aef4eec63abfaa12
+    block id   e7d72443da3d81484a053d461ba23896e4b8a6a61fc64f438f1e2c5db5bdce76
+  nonce 1
+    work hash  1410bda51db9db5e1ea99bd256ec3e4a61fd356c90e5ae8b3440bc93afd91fc7
+    block id   693a70adc510a92932cbd2725d0432ad6f0779adeb103a22f1d1aed9ee352232
+  nonce 81985529216486895
+    work hash  b535243bdba3f01b5d7053c99f5e2c5fe243231b063db1ece4d03c3debc1a3e7
+    block id   cb8bf4163dae6d7832cd5238a379cb5990f2e46f704665e1b57c0c3d95ad4227
+  nonce 18446744073709551615
+    work hash  f3308fc9f5844447a28eaf34e2f44471777770819a3db67ba32a0afaf5da9120
+    block id   51da5b21f00883115f8fa6b4700e26c435203ac6cd717061500d6201ac38acff
+`
+
+func mustParseGenesisWork(t *testing.T) *parsedGenesisWork {
+	t.Helper()
+	parsed, err := parseMainnetGenesisWork(sampleMainnetGenesisWorkOutput)
+	if err != nil {
+		t.Fatalf("parseMainnetGenesisWork: %v", err)
+	}
+	return parsed
+}
+
+func TestGenesisGrindVectorsAndParser(t *testing.T) {
+	parsed, err := parseMainnetGenesisWork(sampleMainnetGenesisWorkOutput)
+	if err != nil {
+		t.Fatalf("parseMainnetGenesisWork failed: %v", err)
+	}
+	if len(parsed.HeaderBytes) != 134 {
+		t.Fatalf("header len = %d, want 134", len(parsed.HeaderBytes))
+	}
+	if parsed.NonceOffset != 42 || parsed.NonceWidth != 8 {
+		t.Fatalf("nonce offset/width = %d/%d, want 42/8", parsed.NonceOffset, parsed.NonceWidth)
+	}
+	if len(parsed.Vectors) != 4 {
+		t.Fatalf("vector count = %d, want 4", len(parsed.Vectors))
+	}
+
+	const wantBodyHex = "a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28"
+	if got := hex.EncodeToString(parsed.BodyHash[:]); got != wantBodyHex {
+		t.Fatalf("parsed body_hash = %s, want %s", got, wantBodyHex)
+	}
+
+	if err := verifyMainnetGenesisWork(parsed); err != nil {
+		t.Fatalf("verifyMainnetGenesisWork failed: %v", err)
+	}
+
+	// Explicit check against all 4 vectors.
+	expected := []struct {
+		nonce    uint64
+		workHash string
+		blockID  string
+	}{
+		{0, "34bfedd6f40398e9b4bf3683273bf6759b79fc7a46e8f0c4aef4eec63abfaa12", "e7d72443da3d81484a053d461ba23896e4b8a6a61fc64f438f1e2c5db5bdce76"},
+		{1, "1410bda51db9db5e1ea99bd256ec3e4a61fd356c90e5ae8b3440bc93afd91fc7", "693a70adc510a92932cbd2725d0432ad6f0779adeb103a22f1d1aed9ee352232"},
+		{81985529216486895, "b535243bdba3f01b5d7053c99f5e2c5fe243231b063db1ece4d03c3debc1a3e7", "cb8bf4163dae6d7832cd5238a379cb5990f2e46f704665e1b57c0c3d95ad4227"},
+		{18446744073709551615, "f3308fc9f5844447a28eaf34e2f44471777770819a3db67ba32a0afaf5da9120", "51da5b21f00883115f8fa6b4700e26c435203ac6cd717061500d6201ac38acff"},
+	}
+	for _, tc := range expected {
+		wh, bid, err := computeGenesisWorkAndID(parsed.HeaderBytes, parsed.BodyHash, 42, tc.nonce)
+		if err != nil {
+			t.Fatalf("nonce %d error: %v", tc.nonce, err)
+		}
+		if got := hex.EncodeToString(wh[:]); got != tc.workHash {
+			t.Errorf("nonce %d work_hash = %s, want %s", tc.nonce, got, tc.workHash)
+		}
+		if got := hex.EncodeToString(bid[:]); got != tc.blockID {
+			t.Errorf("nonce %d block_id = %s, want %s", tc.nonce, got, tc.blockID)
+		}
+	}
+}
+
+func TestGenesisGrindAssignmentsDisjointAndReissue(t *testing.T) {
+	store := newMemGenesisGrindStore()
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	work := mustParseGenesisWork(t)
+
+	job, err := store.CreateJob(context.Background(), genesisCreateJobParams{
+		Network:      "mainnet",
+		HeaderBytes:  work.HeaderBytes,
+		BodyHash:     work.BodyHash,
+		NonceOffset:  42,
+		NonceWidth:   8,
+		IDFunction:   genesisIDFunctionName,
+		ShareTarget:  defaultGenesisShareTarget(),
+		LotusdCommit: "33cc97a225ee50509a671db54300cb98f66b6aa0",
+		LotusdTree:   "staging/testnet-reset",
+		OpenedAt:     now,
+		ClosesAt:     now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+
+	const chunk = uint64(1000)
+	const lease = 10 * time.Minute
+
+	a1, err := store.AcquireAssignment(context.Background(), job.ID, "11111111-1111-1111-1111-111111111111", "gpu-1", chunk, lease, now)
+	if err != nil {
+		t.Fatalf("AcquireAssignment 1: %v", err)
+	}
+	a2, err := store.AcquireAssignment(context.Background(), job.ID, "22222222-2222-2222-2222-222222222222", "gpu-2", chunk, lease, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("AcquireAssignment 2: %v", err)
+	}
+	if a1.NonceStart != 0 || a1.NonceEnd != 999 {
+		t.Fatalf("a1 range = [%d,%d], want [0,999]", a1.NonceStart, a1.NonceEnd)
+	}
+	if a2.NonceStart != 1000 || a2.NonceEnd != 1999 {
+		t.Fatalf("a2 range = [%d,%d], want [1000,1999]", a2.NonceStart, a2.NonceEnd)
+	}
+
+	// While live (at t+5m), a third request gets a fresh disjoint range, never reissuing a1 or a2.
+	a3, err := store.AcquireAssignment(context.Background(), job.ID, "33333333-3333-3333-3333-333333333333", "gpu-3", chunk, lease, now.Add(5*time.Minute))
+	if err != nil {
+		t.Fatalf("AcquireAssignment 3: %v", err)
+	}
+	if a3.NonceStart != 2000 || a3.NonceEnd != 2999 {
+		t.Fatalf("a3 range = [%d,%d], want [2000,2999]", a3.NonceStart, a3.NonceEnd)
+	}
+
+	// Refresh a2 via RecordProgress at t+8m so a2 stays live until t+18m, while a1 expires at t+10m.
+	if _, _, err := store.RecordProgress(context.Background(), a2.ID, a2.AccountID, 500, lease, now.Add(8*time.Minute)); err != nil {
+		t.Fatalf("RecordProgress a2: %v", err)
+	}
+
+	// At t+11m, a1 is expired and should be reissued; a2 is still live.
+	a4, err := store.AcquireAssignment(context.Background(), job.ID, "44444444-4444-4444-4444-444444444444", "gpu-4", chunk, lease, now.Add(11*time.Minute))
+	if err != nil {
+		t.Fatalf("AcquireAssignment 4: %v", err)
+	}
+	if a4.NonceStart != a1.NonceStart || a4.NonceEnd != a1.NonceEnd {
+		t.Fatalf("a4 range = [%d,%d], want reissued a1 [%d,%d]", a4.NonceStart, a4.NonceEnd, a1.NonceStart, a1.NonceEnd)
+	}
+	if a4.ID == a1.ID {
+		t.Fatalf("reissued assignment should have a new ID")
+	}
+
+	// Next request at t+11m must NOT reissue a1 again (already reissued) nor a2 (still live); gets [3000,3999].
+	a5, err := store.AcquireAssignment(context.Background(), job.ID, "55555555-5555-5555-5555-555555555555", "gpu-5", chunk, lease, now.Add(11*time.Minute))
+	if err != nil {
+		t.Fatalf("AcquireAssignment 5: %v", err)
+	}
+	if a5.NonceStart != 3000 || a5.NonceEnd != 3999 {
+		t.Fatalf("a5 range = [%d,%d], want [3000,3999]", a5.NonceStart, a5.NonceEnd)
+	}
+}
+
+func makeEasyShareTarget(msb uint8) [32]byte {
+	var t [32]byte
+	for i := 0; i < 31; i++ {
+		t[i] = 0xff
+	}
+	t[31] = msb
+	return t
+}
+
+func newTestGenesisHarness(t *testing.T, shareTarget [32]byte, rateLimiter *genesisRateLimiter) (*memGenesisGrindStore, *genesisGrindService, *http.ServeMux, *time.Time, *genesisJob) {
+	t.Helper()
+	store := newMemGenesisGrindStore()
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	work := mustParseGenesisWork(t)
+
+	job, err := store.CreateJob(context.Background(), genesisCreateJobParams{
+		Network:      "mainnet",
+		HeaderBytes:  work.HeaderBytes,
+		BodyHash:     work.BodyHash,
+		NonceOffset:  42,
+		NonceWidth:   8,
+		IDFunction:   genesisIDFunctionName,
+		ShareTarget:  shareTarget,
+		LotusdCommit: "33cc97a225ee50509a671db54300cb98f66b6aa0",
+		LotusdTree:   "staging/testnet-reset",
+		OpenedAt:     now,
+		ClosesAt:     now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+
+	svc := newGenesisGrindService(genesisGrindConfig{
+		Store: store,
+		AuthAccount: func(r *http.Request) (string, bool, error) {
+			acct := r.Header.Get("X-Test-Account")
+			if acct == "" {
+				return "", false, nil
+			}
+			return acct, true, nil
+		},
+		TrustClientIPHeader: true,
+		OperatorToken:       "op-secret-token-123",
+		ChunkSize:           500,
+		LeaseTTL:            10 * time.Minute,
+		Now:                 func() time.Time { return now },
+		RateLimiter:         rateLimiter,
+	})
+	mux := http.NewServeMux()
+	svc.registerRaw(mux)
+	return store, svc, mux, &now, job
+}
+
+func doGenesisReq(t *testing.T, mux *http.ServeMux, method, path, accountID, clientIP, authHeader string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatalf("encode body: %v", err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	if accountID != "" {
+		req.Header.Set("X-Test-Account", accountID)
+	}
+	if clientIP != "" {
+		req.Header.Set(hostedVisitorHeader, clientIP)
+	}
+	if authHeader != "" {
+		req.Header.Set("Authorization", authHeader)
+	}
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+	return rr
+}
+
+func TestGenesisGrindShareVerificationRejectionAndBestSelection(t *testing.T) {
+	// Target MSB 0x40 accepts ~25% of hashes so we easily find both qualifying
+	// and non-qualifying nonces in [0..499].
+	target := makeEasyShareTarget(0x40)
+	store, _, mux, _, job := newTestGenesisHarness(t, target, newGenesisRateLimiter(1000, 1000, 1000, 1000))
+
+	acctAlice := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	acctBob := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	store.SetDisplayName(acctAlice, "Alice Miner")
+	// Leave Bob without a profile display_name to verify fallback (and never email).
+
+	// Find two qualifying nonces and one non-qualifying nonce in [0..499],
+	// plus one qualifying nonce in [500..999] with an even lower block_id.
+	var aliceGood []uint64
+	var aliceBad uint64
+	var foundAliceBad bool
+	var aliceLowestID [32]byte
+	var aliceLowestNonce uint64
+	for n := uint64(0); n < 500; n++ {
+		_, bid, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, n)
+		if compareUint256LE(bid, target) <= 0 {
+			if len(aliceGood) == 0 || compareUint256LE(bid, aliceLowestID) < 0 {
+				aliceLowestID = bid
+				aliceLowestNonce = n
+			}
+			if len(aliceGood) < 5 {
+				aliceGood = append(aliceGood, n)
+			}
+		} else if !foundAliceBad {
+			aliceBad = n
+			foundAliceBad = true
+		}
+	}
+	if len(aliceGood) < 2 || !foundAliceBad {
+		t.Fatalf("failed to find test nonces in [0..499]")
+	}
+
+	// Ensure aliceGood includes aliceLowestNonce.
+	hasLowest := false
+	for _, n := range aliceGood {
+		if n == aliceLowestNonce {
+			hasLowest = true
+		}
+	}
+	if !hasLowest {
+		aliceGood[0] = aliceLowestNonce
+	}
+
+	// Find a nonce for Bob in [500..999] whose block_id is strictly lower than Alice's best.
+	var bobWinnerNonce uint64
+	var bobWinnerID [32]byte
+	foundBobWinner := false
+	for n := uint64(500); n < 1000; n++ {
+		_, bid, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, n)
+		if compareUint256LE(bid, aliceLowestID) < 0 {
+			bobWinnerNonce = n
+			bobWinnerID = bid
+			foundBobWinner = true
+			break
+		}
+	}
+	// If none in [500..999] beat Alice's overall min in [0..499], just pick Alice's first two
+	// non-min nonces so Bob's lowest in [500..999] is guaranteed lower, or vice versa.
+	var bobGoodNonce uint64
+	var bobGoodID [32]byte
+	for n := uint64(500); n < 1000; n++ {
+		_, bid, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, n)
+		if compareUint256LE(bid, target) <= 0 {
+			if !foundBobWinner || compareUint256LE(bid, bobWinnerID) < 0 {
+				bobGoodNonce = n
+				bobGoodID = bid
+				if !foundBobWinner {
+					bobWinnerNonce = n
+					bobWinnerID = bid
+					foundBobWinner = true
+				}
+			}
+		}
+	}
+	_ = bobGoodNonce
+	_ = bobGoodID
+
+	// 1. Alice takes assignment [0..499].
+	rr := doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, acctAlice, "198.51.100.1", "", map[string]any{"worker_label": "alice-gpu"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("alice assignment status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var a1 struct {
+		AssignmentID int64  `json:"assignment_id"`
+		NonceStart   string `json:"nonce_start"`
+		NonceEnd     string `json:"nonce_end"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &a1)
+
+	// 2. Bob takes assignment [500..999].
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, acctBob, "198.51.100.2", "", map[string]any{"worker_label": "bob-gpu"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("bob assignment status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var a2 struct {
+		AssignmentID int64 `json:"assignment_id"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &a2)
+
+	// 3. Alice submits a batch containing:
+	//    - two valid nonces (with a spoofed block_id field that must be ignored),
+	//    - one above-target nonce (aliceBad),
+	//    - one out-of-range nonce (600, which belongs to Bob's range).
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctAlice, "198.51.100.1", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 500,
+		"shares": []map[string]any{
+			{"nonce": strconv.FormatUint(aliceGood[0], 10), "block_id": strings.Repeat("00", 32)},
+			{"nonce": strconv.FormatUint(aliceGood[1], 10)},
+			{"nonce": strconv.FormatUint(aliceBad, 10)},
+			{"nonce": "600"},
+		},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("alice submit shares status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var submitResp struct {
+		Accepted      int     `json:"accepted"`
+		Rejected      int     `json:"rejected"`
+		BestID        *string `json:"best_id"`
+		BestNonce     *string `json:"best_nonce"`
+		AccountShares int64   `json:"account_shares"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &submitResp)
+	if submitResp.Accepted != 2 || submitResp.Rejected != 2 {
+		t.Fatalf("alice accepted/rejected = %d/%d, want 2/2", submitResp.Accepted, submitResp.Rejected)
+	}
+	if submitResp.BestID == nil || *submitResp.BestID == strings.Repeat("00", 32) {
+		t.Fatalf("server must never trust client-claimed block_id, got %v", submitResp.BestID)
+	}
+
+	// 4. Bob tries to submit using Alice's assignment -> 403 Forbidden.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctBob, "198.51.100.2", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 100,
+		"shares":          []map[string]any{{"nonce": strconv.FormatUint(aliceGood[0], 10)}},
+	})
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("wrong account assignment status = %d, want 403", rr.Code)
+	}
+
+	// 5. Bob submits his valid nonce on his own assignment.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctBob, "198.51.100.2", "", map[string]any{
+		"assignment_id":   a2.AssignmentID,
+		"hashes_reported": 500,
+		"shares":          []map[string]any{{"nonce": strconv.FormatUint(bobWinnerNonce, 10)}},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("bob submit shares status = %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Determine expected overall winner between aliceGood[0], aliceGood[1], and bobWinnerNonce.
+	_, idA0, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, aliceGood[0])
+	_, idA1, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, aliceGood[1])
+	wantBestID := idA0
+	wantBestNonce := aliceGood[0]
+	if compareUint256LE(idA1, wantBestID) < 0 {
+		wantBestID = idA1
+		wantBestNonce = aliceGood[1]
+	}
+	if compareUint256LE(bobWinnerID, wantBestID) < 0 {
+		wantBestID = bobWinnerID
+		wantBestNonce = bobWinnerNonce
+	}
+
+	// 6. Public leaderboard: verify best, display names only (no emails), fallback name for Bob.
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", "198.51.100.9", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("leaderboard status = %d: %s", rr.Code, rr.Body.String())
+	}
+	rawLB := rr.Body.String()
+	if strings.Contains(rawLB, "@") {
+		t.Fatalf("leaderboard must never contain email addresses: %s", rawLB)
+	}
+	var lb struct {
+		Job struct {
+			TotalShares      int64 `json:"total_shares"`
+			ContributorCount int64 `json:"contributor_count"`
+		} `json:"job"`
+		Best *genesisBestJSON          `json:"best"`
+		Entries []genesisLeaderboardEntry `json:"entries"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &lb)
+	if lb.Job.TotalShares != 3 || lb.Job.ContributorCount != 2 {
+		t.Fatalf("leaderboard totals = %+v, want 3 shares / 2 contributors", lb.Job)
+	}
+	if lb.Best == nil || lb.Best.BlockID != hex.EncodeToString(wantBestID[:]) || lb.Best.Nonce != strconv.FormatUint(wantBestNonce, 10) {
+		t.Fatalf("leaderboard best = %+v, want nonce=%d id=%x", lb.Best, wantBestNonce, wantBestID)
+	}
+	if len(lb.Entries) != 2 || lb.Entries[0].DisplayName != "Alice Miner" || lb.Entries[1].DisplayName != "Citizen #bbbbbbbb" {
+		t.Fatalf("unexpected leaderboard entries: %+v", lb.Entries)
+	}
+
+	// 7. Operator close: unauthorized rejected (401), authorized succeeds and exports winner.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisClosePath, "", "198.51.100.10", "Bearer wrong-token", nil)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized close status = %d, want 401", rr.Code)
+	}
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisClosePath, "", "198.51.100.10", "Bearer op-secret-token-123", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("authorized close status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var closeResp struct {
+		Status       string  `json:"status"`
+		ChosenNonce  *string `json:"chosen_nonce"`
+		ChosenID     *string `json:"chosen_id"`
+		HeaderDigest string  `json:"header_digest"`
+		LotusdCommit string  `json:"lotusd_commit"`
+		LotusdTree   string  `json:"lotusd_tree"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &closeResp)
+	if closeResp.Status != "chosen" {
+		t.Fatalf("close status = %q, want chosen", closeResp.Status)
+	}
+	if closeResp.ChosenNonce == nil || *closeResp.ChosenNonce != strconv.FormatUint(wantBestNonce, 10) {
+		t.Fatalf("chosen_nonce = %v, want %d", closeResp.ChosenNonce, wantBestNonce)
+	}
+	if closeResp.ChosenID == nil || *closeResp.ChosenID != hex.EncodeToString(wantBestID[:]) {
+		t.Fatalf("chosen_id = %v, want %x", closeResp.ChosenID, wantBestID)
+	}
+	if closeResp.LotusdCommit != "33cc97a225ee50509a671db54300cb98f66b6aa0" || closeResp.LotusdTree != "staging/testnet-reset" {
+		t.Fatalf("lotusd metadata mismatch: %+v", closeResp)
+	}
+
+	// 8. Submitting shares after close is rejected (410 Gone, code=job_closed).
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctAlice, "198.51.100.1", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 500,
+		"shares":          []map[string]any{{"nonce": strconv.FormatUint(aliceGood[0], 10)}},
+	})
+	if rr.Code != http.StatusGone {
+		t.Fatalf("submit after close status = %d, want 410", rr.Code)
+	}
+	var closedErr struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &closedErr)
+	if closedErr.Code != "job_closed" {
+		t.Fatalf("submit after close code = %q, want job_closed", closedErr.Code)
+	}
+}
+
+func TestGenesisGrindJobKeyedByHeaderBytes(t *testing.T) {
+	target := makeEasyShareTarget(0xff) // every nonce qualifies
+	store, _, mux, now, job1 := newTestGenesisHarness(t, target, newGenesisRateLimiter(1000, 1000, 1000, 1000))
+	acct := "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+	// Duplicate header must fail with errGenesisJobExists.
+	if _, err := store.CreateJob(context.Background(), genesisCreateJobParams{
+		Network:     "mainnet",
+		HeaderBytes: job1.HeaderBytes,
+		BodyHash:    job1.BodyHash,
+		NonceOffset: 42,
+		NonceWidth:  8,
+		IDFunction:  genesisIDFunctionName,
+		ShareTarget: target,
+		OpenedAt:    *now,
+		ClosesAt:    now.Add(24 * time.Hour),
+	}); err != errGenesisJobExists {
+		t.Fatalf("duplicate header CreateJob err = %v, want errGenesisJobExists", err)
+	}
+
+	// Acquire assignment on job1 and submit a share.
+	rr := doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, acct, "198.51.100.3", "", nil)
+	var a1 struct {
+		AssignmentID int64 `json:"assignment_id"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &a1)
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acct, "198.51.100.3", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 10,
+		"shares":          []map[string]any{{"nonce": "0"}},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("job1 submit status = %d", rr.Code)
+	}
+
+	// Create a new job with a modified header (1 byte changed in tx root).
+	header2 := append([]byte(nil), job1.HeaderBytes...)
+	header2[80] ^= 0x01
+	job2, err := store.CreateJob(context.Background(), genesisCreateJobParams{
+		Network:     "mainnet",
+		HeaderBytes: header2,
+		BodyHash:    job1.BodyHash,
+		NonceOffset: 42,
+		NonceWidth:  8,
+		IDFunction:  genesisIDFunctionName,
+		ShareTarget: target,
+		OpenedAt:    now.Add(time.Minute),
+		ClosesAt:    now.Add(48 * time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("CreateJob header2: %v", err)
+	}
+	if job2.ID == job1.ID || job2.HeaderDigest == job1.HeaderDigest {
+		t.Fatalf("new header must start a new job with distinct digest")
+	}
+
+	// Current job is now job2, and job1's shares must NOT appear on job2's leaderboard.
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", "198.51.100.3", "", nil)
+	var lb struct {
+		Job struct {
+			ID          int64 `json:"id"`
+			TotalShares int64 `json:"total_shares"`
+		} `json:"job"`
+		Best *genesisBestJSON `json:"best"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &lb)
+	if lb.Job.ID != job2.ID || lb.Job.TotalShares != 0 || lb.Best != nil {
+		t.Fatalf("old header shares leaked into new job: %+v", lb)
+	}
+
+	// Trying to submit shares on job1's old assignment must be rejected (410 Gone, job1 closed).
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acct, "198.51.100.3", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 20,
+		"shares":          []map[string]any{{"nonce": "1"}},
+	})
+	if rr.Code != http.StatusGone {
+		t.Fatalf("submitting to old header's assignment status = %d, want 410", rr.Code)
+	}
+	var closedErr struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &closedErr)
+	if closedErr.Code != "job_closed" {
+		t.Fatalf("old header submit code = %q, want job_closed", closedErr.Code)
+	}
+}
+
+func TestGenesisGrindClosedVsExpiredAndSubmitSharesTOCTOU(t *testing.T) {
+	target := makeEasyShareTarget(0xff)
+	store, _, mux, now, job := newTestGenesisHarness(t, target, newGenesisRateLimiter(1000, 1000, 1000, 1000))
+	acctA := "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+	acctB := "ffffffff-ffff-ffff-ffff-ffffffffffff"
+
+	// Acquire an assignment for acctA (10m lease).
+	rr := doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, acctA, "198.51.100.1", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("acquire a1 status = %d", rr.Code)
+	}
+	var a1 struct {
+		AssignmentID int64 `json:"assignment_id"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &a1)
+
+	// Advance past a1's lease expiry (11m), while job is still open (closes at +24h).
+	*now = now.Add(11 * time.Minute)
+
+	// 1. Expired assignment on open job -> 409 Conflict + code="assignment_expired" on both /shares and /progress.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctA, "198.51.100.1", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 100,
+		"shares":          []map[string]any{{"nonce": "0"}},
+	})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("expired assignment /shares status = %d, want 409", rr.Code)
+	}
+	var errResp struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &errResp)
+	if errResp.Code != "assignment_expired" {
+		t.Fatalf("expired assignment /shares code = %q, want assignment_expired", errResp.Code)
+	}
+
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisProgressPath, acctA, "198.51.100.1", "", map[string]any{
+		"assignment_id":   a1.AssignmentID,
+		"hashes_reported": 100,
+	})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("expired assignment /progress status = %d, want 409", rr.Code)
+	}
+	errResp.Code = ""
+	_ = json.Unmarshal(rr.Body.Bytes(), &errResp)
+	if errResp.Code != "assignment_expired" {
+		t.Fatalf("expired assignment /progress code = %q, want assignment_expired", errResp.Code)
+	}
+
+	// 2. Direct store-level TOCTOU check: SubmitShares rejects expired/reissued assignment atomically.
+	_, bid0, _ := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, 42, 0)
+	if _, err := store.SubmitShares(context.Background(), job.ID, a1.AssignmentID, acctA, []verifiedGenesisShare{{Nonce: 0, BlockID: bid0}}, 123, 10*time.Minute, *now); err != errGenesisAssignmentExpired {
+		t.Fatalf("store.SubmitShares on expired assignment err = %v, want errGenesisAssignmentExpired", err)
+	}
+	// Reissue a1's range to acctB; a1 is now marked reissued.
+	a2, err := store.AcquireAssignment(context.Background(), job.ID, acctB, "b-gpu", 500, 10*time.Minute, *now)
+	if err != nil {
+		t.Fatalf("AcquireAssignment a2: %v", err)
+	}
+	if _, err := store.SubmitShares(context.Background(), job.ID, a1.AssignmentID, acctA, []verifiedGenesisShare{{Nonce: 0, BlockID: bid0}}, 123, 10*time.Minute, now.Add(-5*time.Minute)); err != errGenesisAssignmentExpired {
+		t.Fatalf("store.SubmitShares on reissued assignment err = %v, want errGenesisAssignmentExpired", err)
+	}
+	// Verify no shares were recorded for acctA.
+	statsA, err := store.GetAccountStats(context.Background(), job.ID, acctA)
+	if err != nil || statsA.Shares != 0 || statsA.HashesReported != 0 {
+		t.Fatalf("rejected SubmitShares mutated state: stats=%+v err=%v", statsA, err)
+	}
+
+	// 3. Close the job; direct store.SubmitShares must reject a2 with errGenesisJobClosed.
+	if _, err := store.CloseJob(context.Background(), job.ID, *now); err != nil {
+		t.Fatalf("CloseJob: %v", err)
+	}
+	if _, err := store.SubmitShares(context.Background(), job.ID, a2.ID, acctB, []verifiedGenesisShare{{Nonce: 0, BlockID: bid0}}, 200, 10*time.Minute, *now); err != errGenesisJobClosed {
+		t.Fatalf("store.SubmitShares on closed job err = %v, want errGenesisJobClosed", err)
+	}
+
+	// 4. All three HTTP endpoints return 410 Gone + code="job_closed" when job is closed.
+	for _, tc := range []struct {
+		name string
+		path string
+		body any
+	}{
+		{"assignments", genesisAssignmentsPath, nil},
+		{"shares", genesisSharesPath, map[string]any{"assignment_id": a2.ID, "hashes_reported": 50, "shares": []map[string]any{{"nonce": "0"}}}},
+		{"progress", genesisProgressPath, map[string]any{"assignment_id": a2.ID, "hashes_reported": 50}},
+	} {
+		rr = doGenesisReq(t, mux, http.MethodPost, tc.path, acctB, "198.51.100.2", "", tc.body)
+		if rr.Code != http.StatusGone {
+			t.Fatalf("closed job %s status = %d, want 410", tc.name, rr.Code)
+		}
+		errResp.Code = ""
+		_ = json.Unmarshal(rr.Body.Bytes(), &errResp)
+		if errResp.Code != "job_closed" {
+			t.Fatalf("closed job %s code = %q, want job_closed", tc.name, errResp.Code)
+		}
+	}
+}
+
+func TestGenesisGrindRateLimitsPerAccountAndPerIP(t *testing.T) {
+	// Tight limits: IP burst 3, Account burst 2.
+	rl := newGenesisRateLimiter(6, 3, 6, 2)
+	_, _, mux, _, _ := newTestGenesisHarness(t, defaultGenesisShareTarget(), rl)
+
+	// Per-account limit: same account from different IPs hits 429 on 3rd request.
+	acct := "dddddddd-dddd-dddd-dddd-dddddddddddd"
+	for i := 1; i <= 2; i++ {
+		rr := doGenesisReq(t, mux, http.MethodGet, genesisJobPath, acct, "198.51.100."+strconv.Itoa(i), "", nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("account req %d status = %d, want 200", i, rr.Code)
+		}
+	}
+	rr := doGenesisReq(t, mux, http.MethodGet, genesisJobPath, acct, "198.51.100.99", "", nil)
+	if rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("account req 3 status = %d, want 429", rr.Code)
+	}
+
+	// Per-IP limit: public leaderboard from same IP hits 429 on 4th request.
+	ip := "203.0.113.5"
+	for i := 1; i <= 3; i++ {
+		rr := doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", ip, "", nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("ip req %d status = %d, want 200", i, rr.Code)
+		}
+	}
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", ip, "", nil)
+	if rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("ip req 4 status = %d, want 429", rr.Code)
+	}
+}
+
+func TestGenesisGrindPostgresIntegration(t *testing.T) {
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set; skipping PostgreSQL integration test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("pgxpool.New: %v", err)
+	}
+	defer pool.Close()
+
+	if _, err := pool.Exec(ctx, genesisGrindMigration); err != nil {
+		t.Fatalf("apply 019_genesis_grind.sql: %v", err)
+	}
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('citizens.genesis_best') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		t.Fatalf("citizens.genesis_best view not found: exists=%v err=%v", exists, err)
+	}
+}
+
+// exactMainnetGenesisWorkOutput is the verbatim output of `mainnet_genesis_work`
+// from lotusd staging/testnet-reset commit 33cc97a225ee50509a671db54300cb98f66b6aa0.
+const exactMainnetGenesisWorkOutput = `mainnet genesis header, 134 bytes, nonce 0:
+  00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000000000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+  the nonce is bytes 42..49, 8 bytes, little-endian
+  (bytes 0..31 parent id, 32..35 bits, 36..41 time, 50..53 version, 54..61 size,
+   62..69 height, 70..101 transaction root, 102..133 state root)
+body hash, 32 bytes, the same for every nonce:
+  a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+work input, 50 bytes = header bytes 32..49 || body hash; the nonce is its bytes 10..17
+work hash = BLAKE3("Lotus/header/work" || 0x00 || work input), 32 bytes
+block id  = BLAKE3("Lotus/blockid" || 0x00 || header bytes 0..31 || work hash), 32 bytes
+test vectors:
+  nonce 0
+    header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000000000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+    work input 3008281af890296b00000000000000000000a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+    work hash  34bfedd6f40398e9b4bf3683273bf6759b79fc7a46e8f0c4aef4eec63abfaa12
+    block id   e7d72443da3d81484a053d461ba23896e4b8a6a61fc64f438f1e2c5db5bdce76
+  nonce 1
+    header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000010000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+    work input 3008281af890296b00000100000000000000a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+    work hash  1410bda51db9db5e1ea99bd256ec3e4a61fd356c90e5ae8b3440bc93afd91fc7
+    block id   693a70adc510a92932cbd2725d0432ad6f0779adeb103a22f1d1aed9ee352232
+  nonce 81985529216486895
+    header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000efcdab896745230102000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+    work input 3008281af890296b0000efcdab8967452301a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+    work hash  b535243bdba3f01b5d7053c99f5e2c5fe243231b063db1ece4d03c3debc1a3e7
+    block id   cb8bf4163dae6d7832cd5238a379cb5990f2e46f704665e1b57c0c3d95ad4227
+  nonce 18446744073709551615
+    header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000ffffffffffffffff02000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
+    work input 3008281af890296b0000ffffffffffffffffa6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
+    work hash  f3308fc9f5844447a28eaf34e2f44471777770819a3db67ba32a0afaf5da9120
+    block id   51da5b21f00883115f8fa6b4700e26c435203ac6cd717061500d6201ac38acff
+`
+
+// makeLeadingZeroBitsTarget returns a 32-byte little-endian uint256 target with
+// the given number of leading zero bits (e.g. 10 -> 0x003fffff... BE / ...ffff3f00 LE).
+func makeLeadingZeroBitsTarget(zeroBits int) [32]byte {
+	var target [32]byte
+	for i := range target {
+		target[i] = 0xff
+	}
+	fullZeroBytes := zeroBits / 8
+	remBits := zeroBits % 8
+	for i := 0; i < fullZeroBytes && i < 32; i++ {
+		target[31-i] = 0x00
+	}
+	if remBits > 0 && fullZeroBytes < 32 {
+		target[31-fullZeroBytes] = byte(0xff >> remBits)
+	}
+	return target
+}
+
+func TestGenesisEndToEndDryRun(t *testing.T) {
+	const (
+		dryRunCommit = "33cc97a225ee50509a671db54300cb98f66b6aa0"
+		dryRunTree   = "staging/testnet-reset"
+		opToken      = "dry-run-operator-token-xyz"
+		acctAlice    = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+		acctBob      = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+		chunkSize    = uint64(10000)
+	)
+
+	parsed, err := parseMainnetGenesisWork(exactMainnetGenesisWorkOutput)
+	if err != nil {
+		t.Fatalf("parseMainnetGenesisWork: %v", err)
+	}
+	if err := verifyMainnetGenesisWork(parsed); err != nil {
+		t.Fatalf("verifyMainnetGenesisWork: %v", err)
+	}
+
+	// 10 leading zero bits: 0x003fffff... BE -> ...ffff3f00 LE (~1/1024 hashes).
+	shareTarget := makeLeadingZeroBitsTarget(10)
+	if shareTarget[31] != 0x00 || shareTarget[30] != 0x3f || shareTarget[29] != 0xff {
+		t.Fatalf("unexpected 10-bit target bytes: %x", shareTarget)
+	}
+
+	store := newMemGenesisGrindStore()
+	store.SetDisplayName(acctAlice, "Alice")
+	store.SetDisplayName(acctBob, "Bob")
+
+	now := time.Date(2026, 12, 17, 18, 0, 0, 0, time.UTC)
+	job, err := store.CreateJob(context.Background(), genesisCreateJobParams{
+		Network:      "staging-dry-run",
+		HeaderBytes:  parsed.HeaderBytes,
+		BodyHash:     parsed.BodyHash,
+		NonceOffset:  parsed.NonceOffset,
+		NonceWidth:   parsed.NonceWidth,
+		IDFunction:   genesisIDFunctionName,
+		ShareTarget:  shareTarget,
+		LotusdCommit: dryRunCommit,
+		LotusdTree:   dryRunTree,
+		OpenedAt:     now,
+		ClosesAt:     now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+
+	svc := newGenesisGrindService(genesisGrindConfig{
+		Store: store,
+		AuthAccount: func(r *http.Request) (string, bool, error) {
+			acct := r.Header.Get("X-Test-Account")
+			if acct == "" {
+				return "", false, nil
+			}
+			return acct, true, nil
+		},
+		TrustClientIPHeader: true,
+		OperatorToken:       opToken,
+		ChunkSize:           chunkSize,
+		LeaseTTL:            10 * time.Minute,
+		Now:                 func() time.Time { return now },
+		RateLimiter:         newGenesisRateLimiter(1000, 1000, 1000, 1000),
+	})
+	mux := http.NewServeMux()
+	svc.registerRaw(mux)
+
+	// Helper to mine an entire assignment range and submit qualifying shares + progress.
+	mineAssignment := func(acctID, ip, workerLabel string) (uint64, uint64, int, uint64, [32]byte) {
+		rr := doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, acctID, ip, "", map[string]any{
+			"worker_label": workerLabel,
+		})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s assignment status = %d: %s", workerLabel, rr.Code, rr.Body.String())
+		}
+		var aResp struct {
+			AssignmentID int64  `json:"assignment_id"`
+			NonceStart   string `json:"nonce_start"`
+			NonceEnd     string `json:"nonce_end"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &aResp); err != nil {
+			t.Fatalf("unmarshal assignment: %v", err)
+		}
+		start, err := strconv.ParseUint(aResp.NonceStart, 10, 64)
+		if err != nil {
+			t.Fatalf("parse nonce_start: %v", err)
+		}
+		end, err := strconv.ParseUint(aResp.NonceEnd, 10, 64)
+		if err != nil {
+			t.Fatalf("parse nonce_end: %v", err)
+		}
+
+		var qualifying []map[string]any
+		var bestNonce uint64
+		var bestID [32]byte
+		hasBest := false
+		for n := start; n <= end; n++ {
+			_, bid, err := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, job.NonceOffset, n)
+			if err != nil {
+				t.Fatalf("computeGenesisWorkAndID(%d): %v", n, err)
+			}
+			if compareUint256LE(bid, shareTarget) <= 0 {
+				qualifying = append(qualifying, map[string]any{"nonce": strconv.FormatUint(n, 10)})
+				if !hasBest || compareUint256LE(bid, bestID) < 0 {
+					bestID = bid
+					bestNonce = n
+					hasBest = true
+				}
+			}
+		}
+		if len(qualifying) == 0 {
+			t.Fatalf("%s found 0 qualifying shares in [%d..%d]", workerLabel, start, end)
+		}
+
+		totalAccepted := 0
+		for i := 0; i < len(qualifying); i += genesisMaxSharesPerReq {
+			hi := i + genesisMaxSharesPerReq
+			if hi > len(qualifying) {
+				hi = len(qualifying)
+			}
+			rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctID, ip, "", map[string]any{
+				"assignment_id":   aResp.AssignmentID,
+				"hashes_reported": int64(end - start + 1),
+				"shares":          qualifying[i:hi],
+			})
+			if rr.Code != http.StatusOK {
+				t.Fatalf("%s submit shares status = %d: %s", workerLabel, rr.Code, rr.Body.String())
+			}
+			var sResp struct {
+				Accepted int `json:"accepted"`
+				Rejected int `json:"rejected"`
+			}
+			if err := json.Unmarshal(rr.Body.Bytes(), &sResp); err != nil {
+				t.Fatalf("unmarshal shares resp: %v", err)
+			}
+			if sResp.Rejected != 0 {
+				t.Fatalf("%s had %d rejected shares", workerLabel, sResp.Rejected)
+			}
+			totalAccepted += sResp.Accepted
+		}
+
+		rr = doGenesisReq(t, mux, http.MethodPost, genesisProgressPath, acctID, ip, "", map[string]any{
+			"assignment_id":   aResp.AssignmentID,
+			"hashes_reported": int64(end - start + 1),
+		})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s progress status = %d: %s", workerLabel, rr.Code, rr.Body.String())
+		}
+		return start, end, totalAccepted, bestNonce, bestID
+	}
+
+	aStart, aEnd, aliceShares, aliceBestNonce, aliceBestID := mineAssignment(acctAlice, "198.51.100.11", "alice-browser")
+	bStart, bEnd, bobShares, bobBestNonce, bobBestID := mineAssignment(acctBob, "198.51.100.12", "bob-browser")
+
+	// Verify disjoint ranges.
+	if aStart != 0 || aEnd != chunkSize-1 || bStart != chunkSize || bEnd != 2*chunkSize-1 {
+		t.Fatalf("ranges not disjoint: alice=[%d..%d] bob=[%d..%d]", aStart, aEnd, bStart, bEnd)
+	}
+
+	// Verify public leaderboard shows display names only, never emails.
+	rr := doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", "198.51.100.20", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("leaderboard status = %d: %s", rr.Code, rr.Body.String())
+	}
+	rawLB := rr.Body.String()
+	if strings.Contains(rawLB, "alice@example.com") || strings.Contains(rawLB, "bob@example.com") || strings.Contains(rawLB, "@") {
+		t.Fatalf("leaderboard leaked email: %s", rawLB)
+	}
+	var lbResp struct {
+		Entries []genesisLeaderboardEntry `json:"entries"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &lbResp); err != nil {
+		t.Fatalf("unmarshal leaderboard: %v", err)
+	}
+	names := map[string]int64{}
+	for _, e := range lbResp.Entries {
+		names[e.DisplayName] = e.Shares
+	}
+	if names["Alice"] != int64(aliceShares) || names["Bob"] != int64(bobShares) {
+		t.Fatalf("leaderboard shares mismatch: got %v, want Alice=%d Bob=%d", names, aliceShares, bobShares)
+	}
+
+	// Operator closes the job and exports the winner.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisClosePath, "", "198.51.100.99", "Bearer "+opToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("operator close status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var closeResp struct {
+		Status            string  `json:"status"`
+		HeaderHex         string  `json:"header_hex"`
+		HeaderDigest      string  `json:"header_digest"`
+		LotusdCommit      string  `json:"lotusd_commit"`
+		LotusdTree        string  `json:"lotusd_tree"`
+		ChosenNonce       *string `json:"chosen_nonce"`
+		ChosenID          *string `json:"chosen_id"`
+		FinderDisplayName string  `json:"finder_display_name"`
+		TotalShares       int64   `json:"total_shares"`
+		ContributorCount  int64   `json:"contributor_count"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &closeResp); err != nil {
+		t.Fatalf("unmarshal close resp: %v", err)
+	}
+
+	wantWinnerNonce := aliceBestNonce
+	wantWinnerID := aliceBestID
+	wantWinnerName := "Alice"
+	if compareUint256LE(bobBestID, wantWinnerID) < 0 {
+		wantWinnerNonce = bobBestNonce
+		wantWinnerID = bobBestID
+		wantWinnerName = "Bob"
+	}
+
+	if closeResp.Status != "chosen" {
+		t.Fatalf("close status = %q, want chosen", closeResp.Status)
+	}
+	if closeResp.ChosenNonce == nil || *closeResp.ChosenNonce != strconv.FormatUint(wantWinnerNonce, 10) {
+		t.Fatalf("chosen_nonce = %v, want %d", closeResp.ChosenNonce, wantWinnerNonce)
+	}
+	if closeResp.ChosenID == nil || *closeResp.ChosenID != hex.EncodeToString(wantWinnerID[:]) {
+		t.Fatalf("chosen_id = %v, want %x", closeResp.ChosenID, wantWinnerID)
+	}
+	if closeResp.FinderDisplayName != wantWinnerName {
+		t.Fatalf("finder_display_name = %q, want %q", closeResp.FinderDisplayName, wantWinnerName)
+	}
+	if closeResp.LotusdCommit != dryRunCommit || closeResp.LotusdTree != dryRunTree {
+		t.Fatalf("lotusd metadata mismatch: commit=%q tree=%q", closeResp.LotusdCommit, closeResp.LotusdTree)
+	}
+	wantDigest := sha256.Sum256(parsed.HeaderBytes)
+	if closeResp.HeaderDigest != hex.EncodeToString(wantDigest[:]) {
+		t.Fatalf("header_digest = %q, want %x", closeResp.HeaderDigest, wantDigest)
+	}
+
+	// Independent recomputation byte-for-byte against mainnet_genesis_work's function.
+	recompWork, recompID, err := computeGenesisWorkAndID(parsed.HeaderBytes, parsed.BodyHash, 42, wantWinnerNonce)
+	if err != nil {
+		t.Fatalf("recompute winner: %v", err)
+	}
+	if hex.EncodeToString(recompID[:]) != *closeResp.ChosenID {
+		t.Fatalf("recomputed chosen_id = %x, want %s", recompID, *closeResp.ChosenID)
+	}
+
+	t.Logf("DRY-RUN SUMMARY: commit=%s header_digest=%s chosen_nonce=%s chosen_id=%s work_hash=%x finder=%s alice_shares=%d bob_shares=%d total_shares=%d contributors=%d",
+		closeResp.LotusdCommit, closeResp.HeaderDigest, *closeResp.ChosenNonce, *closeResp.ChosenID, recompWork,
+		closeResp.FinderDisplayName, aliceShares, bobShares, closeResp.TotalShares, closeResp.ContributorCount)
+}

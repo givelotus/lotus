@@ -3982,5 +3982,101 @@
     "more": "Thêm",
     "moreTitle": "Thêm mục",
     "sponsorPlaceholder": "Số tiền hàng tháng"
+  },
+  "genesisPage": {
+    "entryLink": "Chung tay khởi động Lotus",
+    "metaTitle": "Chung tay khởi động Lotus · Citizens",
+    "metaDescription": "Tham gia Citizens và để máy tính của bạn góp sức tìm khối đầu tiên của Lotus trước ngày ra mắt.",
+    "backAria": "Quay lại Citizens",
+    "backToCitizens": "Quay lại Citizens",
+    "eyebrow": "Lotusia Citizens · Sự kiện ra mắt",
+    "title": "Chung tay khởi động Lotus",
+    "subtitle": "Máy tính của bạn góp sức tìm khối đầu tiên của Lotus trước ngày ra mắt. Mọi đóng góp đã xác minh đều được ghi nhận theo tên hiển thị Citizens của bạn, và kết quả tốt nhất trước thời hạn sẽ khởi động mạng lưới.",
+    "loading": "Đang tải phiên tìm kiếm ra mắt…",
+    "summaryAria": "Tóm tắt phiên tìm kiếm ra mắt",
+    "status": {
+      "ready": "Sẵn sàng",
+      "starting": "Đang bắt đầu…",
+      "running": "Đang chạy",
+      "pausedTab": "Tạm dừng ở nền",
+      "reconnecting": "Đang kết nối lại…",
+      "closed": "Đã đóng",
+      "waiting": "Sắp mở",
+      "error": "Đã dừng"
+    },
+    "mode": {
+      "gpu": "Chế độ nhanh (GPU)",
+      "cpu": "Chế độ tiêu chuẩn (CPU)",
+      "idle": "Chưa chạy"
+    },
+    "countdown": {
+      "label": "Thời gian còn lại",
+      "notScheduled": "Sắp mở",
+      "ended": "Đã kết thúc",
+      "daysFormat": "{days} ngày {hours}:{minutes}:{seconds}",
+      "closesAt": "Đóng lúc {time}"
+    },
+    "best": {
+      "overallLabel": "Kết quả tốt nhất hiện tại",
+      "foundBy": "Tìm thấy bởi {name}",
+      "waitingForFirst": "Đang chờ kết quả đầu tiên"
+    },
+    "community": {
+      "contributorsLabel": "Thành viên Citizens tham gia",
+      "totalContributions": "{count} đóng góp được chấp nhận"
+    },
+    "waiting": {
+      "title": "Đang chờ mở phiên tìm kiếm ra mắt",
+      "body": "Phiên tìm kiếm cộng đồng cho khối đầu tiên của Lotus chưa mở. Hãy đánh dấu trang này hoặc tạo tài khoản Citizens ngay để sẵn sàng khi bắt đầu."
+    },
+    "closed": {
+      "title": "Phiên tìm kiếm ra mắt đã hoàn tất",
+      "body": "Đã hết thời hạn và hoạt động trên trình duyệt đã dừng. Cảm ơn mọi thành viên Citizens đã góp sức khởi động Lotus.",
+      "winningResult": "Mã khối đầu tiên chiến thắng",
+      "foundBy": "Tìm thấy bởi {name}"
+    },
+    "auth": {
+      "title": "Đăng nhập để đóng góp",
+      "body": "Đăng nhập hoặc tạo tài khoản Citizens miễn phí để máy tính của bạn góp sức tìm khối đầu tiên của Lotus. Chỉ tên hiển thị công khai của bạn xuất hiện trên bảng xếp hạng.",
+      "signIn": "Đăng nhập",
+      "createAccount": "Tạo tài khoản Citizens"
+    },
+    "controls": {
+      "title": "Đóng góp từ trình duyệt của bạn",
+      "signedInAs": "Đã đăng nhập với tên {name}",
+      "start": "Bắt đầu góp sức",
+      "stop": "Dừng lại",
+      "pausedNotice": "Đang tạm dừng khi tab này bị ẩn. Công việc sẽ tự động tiếp tục khi bạn quay lại.",
+      "pauseHiddenLabel": "Tạm dừng khi ẩn tab này",
+      "pauseHiddenDesc": "Ngừng sử dụng máy tính khi bạn chuyển sang tab hoặc cửa sổ khác."
+    },
+    "metrics": {
+      "deviceSpeed": "Tốc độ thiết bị này",
+      "speedValue": "{rate} lượt kiểm tra/giây",
+      "stopped": "Đã dừng",
+      "yourWork": "Tổng công việc của bạn",
+      "workValue": "{count} lượt kiểm tra",
+      "yourContributions": "Đóng góp được chấp nhận",
+      "yourBest": "Kết quả tốt nhất của bạn",
+      "noneYet": "Chưa có"
+    },
+    "howItWorks": {
+      "title": "Cách hoạt động",
+      "body": "Khi bạn nhấn Bắt đầu, trang này sẽ kiểm tra các khối ứng viên riêng được giao cho trình duyệt của bạn. Mỗi khi máy tính tìm thấy kết quả tốt, kết quả đó sẽ được xác minh và ghi nhận vào tài khoản của bạn. Bạn có thể dừng bất cứ lúc nào và trang sẽ tự dừng khi hết giờ."
+    },
+    "leaderboard": {
+      "title": "Bảng xếp hạng cộng đồng",
+      "totalWork": "Tổng {count} lượt kiểm tra",
+      "empty": "Chưa có đóng góp nào được chấp nhận. Hãy là người đầu tiên chung tay khởi động Lotus.",
+      "colRank": "Hạng",
+      "colCitizen": "Thành viên",
+      "colContributions": "Đóng góp",
+      "colWork": "Tổng công việc",
+      "colBest": "Kết quả tốt nhất"
+    },
+    "errors": {
+      "startFailed": "Không thể bắt đầu ngay lúc này. Vui lòng thử lại sau giây lát.",
+      "workerFailed": "Hoạt động trên trình duyệt đã dừng đột ngột. Nhấn Bắt đầu để thử lại."
+    }
   }
 }

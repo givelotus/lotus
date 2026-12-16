@@ -3982,5 +3982,101 @@
     "more": "More",
     "moreTitle": "More sections",
     "sponsorPlaceholder": "Monthly amount"
+  },
+  "genesisPage": {
+    "entryLink": "Help start Lotus",
+    "metaTitle": "Help start Lotus · Citizens",
+    "metaDescription": "Join Citizens and let your computer help find the first Lotus block before launch.",
+    "backAria": "Back to Citizens",
+    "backToCitizens": "Back to Citizens",
+    "eyebrow": "Lotusia Citizens · Launch Event",
+    "title": "Help start Lotus",
+    "subtitle": "Your computer helps find the first Lotus block before launch. Every verified contribution is recorded under your Citizens display name, and the best result found before the deadline starts the network.",
+    "loading": "Loading launch search…",
+    "summaryAria": "Launch search summary",
+    "status": {
+      "ready": "Ready",
+      "starting": "Starting…",
+      "running": "Running",
+      "pausedTab": "Paused in background",
+      "reconnecting": "Reconnecting…",
+      "closed": "Closed",
+      "waiting": "Coming soon",
+      "error": "Stopped"
+    },
+    "mode": {
+      "gpu": "Fast mode (GPU)",
+      "cpu": "Standard mode (CPU)",
+      "idle": "Not running"
+    },
+    "countdown": {
+      "label": "Time left",
+      "notScheduled": "Opening soon",
+      "ended": "Ended",
+      "daysFormat": "{days}d {hours}:{minutes}:{seconds}",
+      "closesAt": "Closes {time}"
+    },
+    "best": {
+      "overallLabel": "Best result so far",
+      "foundBy": "Found by {name}",
+      "waitingForFirst": "Waiting for the first result"
+    },
+    "community": {
+      "contributorsLabel": "Citizens participating",
+      "totalContributions": "{count} accepted contributions"
+    },
+    "waiting": {
+      "title": "Waiting for launch search to open",
+      "body": "The community search for the first Lotus block has not opened yet. Leave this page bookmarked or create your Citizens account now so you are ready as soon as it starts."
+    },
+    "closed": {
+      "title": "Launch search complete",
+      "body": "The deadline has passed and browser work has stopped. Thank you to every Citizen who helped start Lotus.",
+      "winningResult": "Winning first block ID",
+      "foundBy": "Found by {name}"
+    },
+    "auth": {
+      "title": "Sign in to contribute",
+      "body": "Sign in or create a free Citizens account to let your computer help find the first Lotus block. Only your public display name appears on the leaderboard.",
+      "signIn": "Sign in",
+      "createAccount": "Create Citizens account"
+    },
+    "controls": {
+      "title": "Your browser contribution",
+      "signedInAs": "Signed in as {name}",
+      "start": "Start helping",
+      "stop": "Stop",
+      "pausedNotice": "Paused while this tab is hidden. Work resumes automatically when you return.",
+      "pauseHiddenLabel": "Pause when this tab is hidden",
+      "pauseHiddenDesc": "Stops using your computer when you switch to another tab or window."
+    },
+    "metrics": {
+      "deviceSpeed": "This device’s speed",
+      "speedValue": "{rate} checks/sec",
+      "stopped": "Stopped",
+      "yourWork": "Your total work",
+      "workValue": "{count} checks",
+      "yourContributions": "Accepted contributions",
+      "yourBest": "Your best result",
+      "noneYet": "None yet"
+    },
+    "howItWorks": {
+      "title": "How it works",
+      "body": "When you press Start, this page checks unique candidate blocks assigned to your browser. Whenever your computer finds a strong result, it is verified and credited to your account. You can stop at any time, and this page stops automatically when the countdown ends."
+    },
+    "leaderboard": {
+      "title": "Community leaderboard",
+      "totalWork": "{count} total checks",
+      "empty": "No accepted contributions yet. Be the first to help start Lotus.",
+      "colRank": "Rank",
+      "colCitizen": "Citizen",
+      "colContributions": "Contributions",
+      "colWork": "Total work",
+      "colBest": "Best result"
+    },
+    "errors": {
+      "startFailed": "Could not start work right now. Please try again in a moment.",
+      "workerFailed": "Browser work stopped unexpectedly. Press Start to try again."
+    }
   }
 }
