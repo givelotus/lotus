@@ -2,7 +2,7 @@
 
 **Methodology:** IMPCD v3.0.0 (`iterative-multi-perspective-debugging-v3.0.0-runtime.md`)
 **Design Rendering:** `docs/lotus/research/pq-hash-signatures-design.md`
-**Current State:** Iteration 1 Consensus Applied (Ready for Iteration 2 Verification)
+**Current State:** Converged (`Converged` Stop Rule Triggered at Iteration 2)
 
 ---
 
@@ -60,21 +60,21 @@ Domain perspectives:
 ### Group A: Pinned BIP 363 Revision & Scope
 
 - **C1** (`open`): The normative BIP 363 specification pinned by this design is `bitcoin/bips` PR #2407 commit `0e04c857ad30c1fd26f7875e1981f64cf35f0c91` (BIP 363 Version `0.2.0`, 2026-12-15; matching `SHRINCS/shrincs-bip` commit `c0cccc61c02ab0973f7e33aa88db2a12091b5439`; companion `SHRINCS/libshrincs` `e33b4a62a686` covers formally verified WOTS+C only), with 48-byte public keys (`pk_seed(16) || sl_root(16) || sf_root(16)`), 548–4,615-byte stateful FXMSS/WOTS+C signatures, and 5,777-byte stateless SLH-DSA (`d=5, h'=9, a=13, k=10, n=16, lg_w=4`) signatures.
-- **C2** (`open`): Standalone NIST SLH-DSA (FIPS-205) parameter sets are excluded from Lotus consensus, VM opcodes, and vendored libraries; only BIP 363's custom-parameter stateless fallback is verified (in script under Part A, and natively in the unmerged Part B PR).
-- **C3** (`open`): Because BIP 363 v0.2.0 is a Draft with incomplete test vectors, a WIP security proof, and no finalized Bitcoin consensus `ctx`, Lotus MUST NOT freeze BIP 363 into genesis consensus; Part A merges generic primitives pre-genesis and Part B remains an unmerged soft-fork PR.
+- **C2** (`locked`): Standalone NIST SLH-DSA (FIPS-205) parameter sets are excluded from Lotus consensus, VM opcodes, and vendored libraries; only BIP 363's custom-parameter stateless fallback is verified (in script under Part A, and natively in the unmerged Part B PR).
+- **C3** (`locked`): Because BIP 363 v0.2.0 is a Draft with incomplete test vectors, a WIP security proof, and no finalized Bitcoin consensus `ctx`, Lotus MUST NOT freeze BIP 363 into genesis consensus; Part A merges generic primitives pre-genesis and Part B remains an unmerged soft-fork PR.
 
 ### Group B: Opcode Allocation & Part A Primitives
 
 - **C4** (`open`): Part A assigns exactly two previously unassigned single-byte opcodes at genesis: `0xb5` (`WOTS_PK`) and `0xb6` (`TWEAK_MERKLE`), conflict-free against `opcodes.json`, PR #774 (`0x95`, `0x96`, `0xc7`), `origin/feat/crypto-opcodes` (`0x97`, `0xb7`), `origin/feat/bls-opcodes` (`0xf7`, `0xf8`), and `origin/feat/pq-selectors` (`0xbd`/`0xc6` profiles 4–5), leaving 18 unassigned single-byte `OP_SUCCESS_N` slots after Part A.
 - **C5** (`open`): Part B reserves two unassigned single-byte `OP_SUCCESS_N` slots—`0xfb` (`CHECKSHRINCS`, `OP_SUCCESS_251`) and `0xfc` (`CHECKSHRINCSVERIFY`, `OP_SUCCESS_252`); Part A MUST keep `0xfb` and `0xfc` OUT of `opcodes.json["opcodes"]` and `GenesisAssigned`, recording them only in a separate top-level `"reserved"` array in `opcodes.json` and in `docs/lotus/scripts.md` §Unassigned bytes so `check_opcode_coverage.py` passes.
-- **C6** (`open`): Existing Merkle opcodes (`MERKLEROOT_SORTED` `0xc0`, `MERKLEROOT_INDEXED` `0xc1`, `SMT_ROOT` `0xc7`) cannot verify BIP 363 Merkle paths because they require 32-byte nodes and lack `pk_seed` midstate and advancing 22-byte `ADRS` tweaks; without `TWEAK_MERKLE`, variable-depth FXMSS in script pays a 256-iteration `ENUMERATE` worst-case (~16,640 cu) even for a 1-step UXMSS signature.
+- **C6** (`locked`): Existing Merkle opcodes (`MERKLEROOT_SORTED` `0xc0`, `MERKLEROOT_INDEXED` `0xc1`, `SMT_ROOT` `0xc7`) cannot verify BIP 363 Merkle paths because they require 32-byte nodes and lack `pk_seed` midstate and advancing 22-byte `ADRS` tweaks; without `TWEAK_MERKLE`, variable-depth FXMSS in script pays a 256-iteration `ENUMERATE` worst-case (~16,640 cu) even for a 1-step UXMSS signature.
 - **C7** (`open`): No dedicated `FORS_PK` opcode is needed in Part A because `TWEAK_MERKLE` (`hash_leaf = 1`) together with PR #774's `SLICE` (`0x95`) / `SPLICE` (`0x96`) verifies BIP 363's 10×13 FORS forest in a single depth-1 `10 ENUMERATE` loop for ~1,400–1,600 cu total (including inline 4-byte endian reversal for `be32(tree_index)`), while remaining agnostic to future FTS schemes (FORS+C, PORS+FP).
 - **C8** (`open`): `WOTS_PK` (`0xb5`) has stack `sig msg pk_seed adrs_base N(params) → pk_out` with `N(params)` on top so `SizePass` reads it via `LiteralValue(previous)` (emitting `PUSH_16` whenever `params > 16`).
 - **C9** (`open`): `WOTS_PK` `N(params)` encodes `hash_alg` (0=SHA-256, 1=BLAKE3), `n_code` (0=16 B, 1=32 B), `w_code` (0=`b=2`, 1=`b=4`, 2=`b=8`, 3=error — so `b | 8` always holds), `mode` (0=WOTS-TW, 1=WOTS+C, 2=Plain untweaked WOTS requiring `n_code == 1` to eliminate the $2^{64}$ untweaked 16 B collision break), `adrs_mode` (0=untweaked iff `mode == 2`, 1=BIP 363 tweaked with `pk_type = hash_type + 1`, `grind_type = hash_type + 6`, preserving `adrs_base[10..13]` in `F`/`T` and omitting it in `H_grind`), and `target_sum` (16-bit constant sum in `[1, L*(w-1)-1]` for WOTS+C, 0 otherwise); any reserved bit, out-of-range field, or malformed input length is a consensus script error.
-- **C10** (`open`): In `WOTS_PK` WOTS+C mode (`mode == 1`), if `sum(indexes) != target_sum`, the opcode fails with a consensus script error (no empty sentinel push).
-- **C11** (`open`): Every valid `WOTS_PK` parameter combination has `len(sig) <= 4,256` bytes ($\le$ `MAX_ELEMENT_BYTES = 8,192`), output width `16` or `32` bytes, and bounded chain work ($\le 8,670$ steps, no unbounded loops).
+- **C10** (`locked`): In `WOTS_PK` WOTS+C mode (`mode == 1`), if `sum(indexes) != target_sum`, the opcode fails with a consensus script error (no empty sentinel push).
+- **C11** (`locked`): Every valid `WOTS_PK` parameter combination has `len(sig) <= 4,256` bytes ($\le$ `MAX_ELEMENT_BYTES = 8,192`), output width `16` or `32` bytes, and bounded chain work ($\le 8,670$ steps, no unbounded loops).
 - **C12** (`open`): `TWEAK_MERKLE` (`0xb6`) has stack `leaf auth_path pk_seed adrs_base N(params) → root` with `N(params)` on top encoding `hash_alg` (0=SHA-256, 1=BLAKE3), `n_code` (0=16 B, 1=32 B), `adrs_mode` (0=FXMSS prefix-update `u8(adrs_base[0])`/`be64(adrs_base[1..8])`, 1=XMSS/FORS payload-update `be32(adrs_base[14..17])`/`be32(adrs_base[18..21])`), and `hash_leaf` (0=already hashed, 1=apply `F` to leaf preimage first); `k == 0` returns `leaf` (`hash_leaf == 0`) or `F(pk_seed, adrs_base, leaf)` (`hash_leaf == 1`); any reserved bit, non-multiple `auth_path`, `k > 255`, or height overflow is a script error.
-- **C13** (`open`): `WOTS_PK` and `TWEAK_MERKLE` match BIP 363 v0.2.0 (`wots_c_pubkey_from_sig`, `wots_tw_pubkey_from_sig`, `fxmss_pubkey_from_sig`, `xmss_pubkey_from_sig`, `fors_pubkey_from_sig`) byte-for-byte on all valid inputs.
+- **C13** (`locked`): `WOTS_PK` and `TWEAK_MERKLE` match BIP 363 v0.2.0 (`wots_c_pubkey_from_sig`, `wots_tw_pubkey_from_sig`, `fxmss_pubkey_from_sig`, `xmss_pubkey_from_sig`, `fors_pubkey_from_sig`) byte-for-byte on all valid inputs.
 
 ### Group C: Part A Static Cost & Size-Pass Soundness
 
@@ -94,7 +94,7 @@ Domain perspectives:
 - **C21** (`open`): On-chain counter covenants (Script (a)) MUST enforce a monotone floor `ord >= on_chain_ord` (using C17's UXMSS/BXMSS ordinal `ord`) and write `next_on_chain_ord = ord + 1` on continuation (with terminal drain either keeping a dust state-anchor or permanently retiring the key), and MUST follow single-active-UTXO lineage discipline (never sharing one Script (a) key across independent UTXOs without a shared durable local counter).
 - **C22** (`open`): Because Lotus has no RBF and no fee bumping, the sole single-device protocol-level reuse hazard is an unconfirmed tx that never confirms; wallets MUST persist `next_ctr → next_ctr + 1` before signing (store-then-sign; noting VM/disk snapshot rollback remains a hazard), and re-broadcasting MUST re-send the persisted raw signed transaction bytes—never rebuild/re-sign (e.g., changing anti-fee-sniping `tx.lock` alters `SIGHASH` and leaks the leaf).
 - **C23** (`open`): Reusing a WOTS+C leaf (`w=16, L=32, S=240`) on two distinct messages drops $\mathbb{E}[\sum \min(d_1, d_2)]$ to ~155.5 and yields an exact 2-signature `H_grind` forgery cost of **median $2^{38.6}$ SHA-256 hashes (p5 $2^{31.7}$, 1-in-500 $2^{26.9}$)**—**0.15 to 18.5 seconds on one RTX 4090 GPU**, far faster than Lotus's 2-minute PoW block interval; the leak occurs on the wire regardless of which conflicting tx wins a Snowstorm vote, so any leaf reuse on an unspent UTXO is immediately exploitable until confirmed.
-- **C24** (`open`): Concurrent stateful signing by two devices on one seed guarantees leaf reuse unless leaf/key spaces are disjointly partitioned or secondary devices are restricted to the stateless path.
+- **C24** (`locked`): Concurrent stateful signing by two devices on one seed guarantees leaf reuse unless leaf/key spaces are disjointly partitioned or secondary devices are restricted to the stateless path.
 - **C25** (`open`): A malicious or lagging remote Chronik indexer can omit recent spends and report a stale counter; because `STATEVERIFY` rejects stale counters at node validation *after* a tricked wallet has already broadcast a reused-leaf signature, Script (a) wallets reading `on_chain_ord` remotely MUST verify UTXO inclusion against PoW header `utxo_root` (`StateRoot`), and Script (b) wallets MUST use `next_ctr = max(local_next_ctr, indexer_max_used_ctr + 1)` rather than trusting an unauthenticated remote indexer alone.
 - **C26** (`open`): On seed restore when an unconfirmed or unbroadcast spend may exist, the recommended default is to spend via the stateless fallback path and sweep to fresh keys; if stateful continuation on a restored covenant key is required, apply skip-ahead margin `M >= 16` (`+M` for BXMSS; `+2*M` on UXMSS `ord`, noting UXMSS permanently adds `16*M` B to future signatures).
 
@@ -107,7 +107,7 @@ Domain perspectives:
 
 ### Group G: Non-Regression, Parity & Integration Requirements
 
-- **C31** (`open`): Part A and Part B introduce zero changes to existing opcode bytes, existing opcode semantics, existing static cost formulas, existing contract branch roots, or live testnet validity.
+- **C31** (`locked`): Part A and Part B introduce zero changes to existing opcode bytes, existing opcode semantics, existing static cost formulas, existing contract branch roots, or live testnet validity.
 - **C32** (`open`): `WOTS_PK` and `TWEAK_MERKLE` MUST be reflected identically across `lotusd` (`src/lotus_v2/vm.cpp`, `vm.h` `VM_OPCODE_REGISTRY_SHA256`, `vm_cost.inc`, `vm_test/opcode_coverage.json`), `docs/lotus/tools/opcodes.json` (with `0xfb`/`0xfc` only in `"reserved"`), `docs/lotus/scripts.md`, `docs/lotus/costs-and-fees.md`, the Python reference model & shared JSON vectors, `tools/lotus-compiler` (`src/{opcodes.ts,vm.ts,view-vm.ts,vm-cost.ts,optimizer.ts}`, `python/lotus_v2_vm_cost.py`, `test/fixtures/node-static-cost.json`), and `sdk/dart/lib/src/v2/vm_cost.dart`.
 - **C33** (`open`): For Lotus transaction spends, SHRINCS wallet scripts (Part A Scripts (a)–(c) and Part B `CHECKSHRINCS`/`CHECKSHRINCSVERIFY`) sign `msg = SIGHASH(sighash_mode)` (32 B) with default `ctx = b""` (while Part B's explicit `ctx` operand also verifies arbitrary Bitcoin BIP 363 `ctx` strings and data signatures); shared JSON test vectors generated directly by pinned `shrincs.py` (`0e04c857ad30`) MUST verify byte-for-byte across `shrincs.py`, the Python reference model, `lotusd`, and `lotus-compiler` on both stateful (UXMSS & BXMSS, 1–4 B `leaf_index`) and stateless paths.
 - **C34** (`open`): `WOTS_PK` and `TWEAK_MERKLE` specify MSB-first `base_2b`, canonical `16..1,024` B `Numeric(params)` decoding, explicit `start_height`/`start_index` extraction and `k == 0` semantics, and BLAKE3 Block 0 pre-compression (avoiding `blake3.c:135` per-step re-compression of `seed_pad`).
@@ -143,4 +143,14 @@ Domain perspectives:
 - **Disputed Items:** None.
 - **Minority Report (open Sev $\ge 8$):** None (all 4 Sev $\ge 8$ items from Iteration 1 resolved by consensus).
 - **Ledger Distance:** 21 claims modified, 3 added (`C33`–`C35`), 0 removed (35 claims total, +9.4%).
-- **Next step:** Iteration 2 verification pass by `@impcd-reviser-1` and `@impcd-reviser-2` to confirm zero remaining Sev $\ge 5$ defects and evaluate the IMPCD v3 stop rule.
+
+### Iteration 2 (Verification & Convergence)
+- **Reviser 1:** `impcd-reviser-1` (Gemini 4 Carbon High, board `#11`) — all 35 claims `PASS`, zero open findings of Sev $\ge 3$.
+- **Reviser 2:** `impcd-reviser-2` (Gemini 4 Hydrogen High, board `#10`) — all 35 claims `PASS`, zero open findings of Sev $\ge 3$.
+- **Prose nit fixed:** Corrected Design §3.2 parenthetical `2 * c_T = 138` cu to `134` cu (`c_T = ceil((22+4256+9)/64) = 67`).
+- **Ledger Distance (`d(c_1, c_2)`):** **0 substantive claim changes** (`T(c_1) = c_1`).
+- **Growth Guard:** 32 → 35 claims (+9.4% $\le$ 20% cap).
+- **Claim Locking (§3.5):** Claims unchanged across both accepted iterations (`C2`, `C3`, `C6`, `C10`, `C11`, `C13`, `C24`, `C31`) marked `locked`; all remaining claims (`C1`, `C4`, `C5`, `C7`–`C9`, `C12`, `C14`–`C23`, `C25`–`C30`, `C32`–`C35`) passed Iteration 2 unchanged at the fixed point.
+- **Minority Report (open Sev $\ge 8$):** Empty (0 items).
+- **Completion Criteria (1)–(5):** All 5 answered.
+- **Stop Rule Triggered (§5):** **`Converged`** — fixed point reached; design locked for implementation.

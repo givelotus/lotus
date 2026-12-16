@@ -1,6 +1,6 @@
 # Hash-Based Post-Quantum Signatures in Lotus Script: Design Specification
 
-**Status:** IMPCD v3 Iteration 1 Consensus Revision (Pending Iteration 2 Verification)
+**Status:** IMPCD v3 Converged (`Converged` Stop Rule — Iteration 2 Verified)
 **Date:** 2026-12-16
 **Scope:**
 - **Part A (pre-genesis, merge before 2026-12-21):** Two generic hash-based signature primitives (`WOTS_PK` at `0xb5`, `TWEAK_MERKLE` at `0xb6`) that make hash-based signatures—including both stateful and stateless BIP 363 (SHRINCS) paths and plain WOTS—affordable in Lotus Script without freezing an unstandardised scheme.
@@ -181,7 +181,7 @@ sig  msg  pk_seed  adrs_base  N(params)  →  pk_out
   - If `LiteralValue(previous)` is **absent or invalid** (e.g., an invalid literal inside an unexecuted `IF` arm): push `32` and charge the global fallback `17,380` cu (preventing unsigned underflow on bad `target_sum`).
   - `SizeState` stays `Known` whenever entry state is `Known`.
 - **Static cu formula (approved pricing):**
-  - `c_T = ceil((22 + L * n + 9) / 64)` (SHA-256 midstate compression count; for BLAKE3's largest `T` at `4,342` B, `2 * c_T = 138` cu soundly upper-bounds BLAKE3's `11 cu/KiB` rate of `49` cu).
+  - `c_T = ceil((22 + L * n + 9) / 64)` (SHA-256 midstate compression count; for BLAKE3's largest `T` at `4,342` B, `2 * c_T = 134` cu soundly upper-bounds BLAKE3's `11 cu/KiB` rate of `49` cu).
   - `S_max = L * (w - 1) - target_sum` if `mode == 1`, else `L * (w - 1)`.
   - **Charge:** `4 + 2 * (S_max + c_T + (mode == 1 ? 1 : 0))` cu (both `n = 16` and `n = 32` fit in 1 compression per `F` step after the 64 B `seed_pad` midstate: `22 + 32 = 54 <= 55` B).
   - **Fallback (absent/invalid `params`):** `4 + 2 * (34 * 255 + 18) = 17,380` cu (strict upper bound over all valid parameter combinations; max `len(sig) = 4,256` B $\le$ `MAX_ELEMENT_BYTES`).
