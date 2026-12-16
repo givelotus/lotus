@@ -51,14 +51,14 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 | Identifiers | `[A-Za-z_][A-Za-z_0-9]*`. Must be valid in both TypeScript and Python namespaces; reserved keywords are rejected (`E0115`). Method names within a contract/token must be unique case-insensitively (`E0203`). |
 | Integer literals | Unsigned decimal digits `[0-9]+` (with optional unary `-` for negative constants) in signed 128-bit range `[-2^127, 2^127 - 1]` (`E0413`). Hex literals and `_` digit separators are **not** part of `.lotus` source; fixed-width byte/hash constants are passed via typed constructor bindings. |
 | Boolean literals | `true`, `false` (encoded as canonical 16-byte `N(1)` / `N(0)`). |
-| String literals | `"..."` without escapes or newlines (`E0004`). Used **only** in `pragma` directives and quoted `import` module selectors, never as runtime values. |
+| String literals | `"..."` without escapes or newlines (`E0004`). In Editions `"2026.2"` and `"2026.3"`, used only in `pragma` directives and quoted `import` module selectors. In Edition `"2026.4"`, runtime string literals are enabled as `String(N)` expressions, lowered to UTF-8 byte pushes via `PUSH_n` / `PUSHDATA` (§3.3). |
 
 ### 2.2 Top-level module structure
 
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing) or `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing), `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance), or `pragma edition "2026.4";` (adds `String(N)` and runtime string literals, unit `enum`, value-immutable `struct`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>`).
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
 2. **Optional `import` declarations** (package builds via `compilePackage` only; single-file `compileContract` rejects `import` with `E0121`):
@@ -66,6 +66,8 @@ A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if 
    - `import ALIAS::path::to::module as m;` (referenced via `m::name(...)`, `m::Contract`, or `m::Contract.method`)
    - `ALIAS` is a dependency alias from `lotus.toml`, the keyword `package` (same package), or a quoted module selector (`"host/owner/repo@vX.Y.Z"`).
 3. **Declarations** with optional visibility modifier (`private` by default; `package` for same-package access; `export` for cross-package access; explicit `private` keyword requires `languageVersion: 1`):
+   - **Unit enum (Edition `"2026.4"`):** `enum Name { A, B, C }` (`1..256` unit variants; §3.4).
+   - **Value-immutable struct (Edition `"2026.4"`):** `struct Name { field1: T1, ... }` (`struct` is contextual / Edition `"2026.4"`-scoped so `"2026.2"` / `"2026.3"` identifiers named `struct` remain valid; §3.5).
    - **State schema:** `state [separate | inline] Name { field1: T1, ... }` (1..64 fields; defaults to `separate`).
    - **Interface declaration:** `interface Name { function method(p1: T1, ...); ... }` (compile-time ABI contract; zero consensus bytecode; see §6.8).
    - **Pure helper:** `function name(p1: T1, ...): ReturnType { ... }` (inlined at call sites; never emitted as a VM call).
@@ -82,7 +84,9 @@ A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if 
 | Statements per block | 256 | `E0107` |
 | Expression nesting depth | 64 (1,024 Pratt steps) | `E0105` |
 | Control nesting depth (`if` / `for`) | 16 | `E0106` |
-| `for` loop nesting depth | 2 | `E0108` |
+| `for` loop nesting depth | 2 (includes `SmallMap` `ENUMERATE` loops) | `E0108` |
+| Unit `enum` variants (Edition `"2026.4"`) | 1..256 | `E0107` |
+| `SmallMap<K, V, MAX_N>` entry cap (Edition `"2026.4"`) | 1..64 entries, worst-case packed size `<= 8,192` bytes | `E0107` / `E0707` |
 | Helper expansion count / call depth | 256 expansions / depth 16 | `E0703` / `E0503` / `E0706` |
 | Compiled method script size | 8,192 bytes | `E0701` |
 | Compiled method opcode count | 4,096 opcodes | `E0702` |
@@ -117,6 +121,11 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Scalar | `Bool` | Canonical 16-byte `N(0)` or `N(1)` | JSON `true` / `false` in constructor bindings. |
 | Bytes | `Bytes32` | Exact 32-byte string | 64-char lowercase hex. Raw 32-byte values (`sha256`, `hash256`, `blake3`, hashlocks, salts). |
 | Bytes | `Bytes(N)` | Byte string of length `0 .. N` (`1 <= N <= 8192`) | Even-length lowercase hex up to `N` bytes. |
+| Text (`"2026.4"`) | `String(N)` | Nominal UTF-8-tagged `Bytes(N)` (`1 <= N <= 8192`) | UTF-8 string up to `N` bytes; on-chain enforces `len <= N` (§3.3). |
+| Enum (`"2026.4"`) | `enum Name` | Stack `Int` (`0..K-1`); packed 1-byte `u8` | `1..256` unit variants (`Name.Variant`); unpack rejects `>= K` (§3.4). |
+| Struct (`"2026.4"`) | `struct Name` | Unpacked multi-slot on stack; packed `[fixed] \|\| [var]` on wire | Value-immutable record with functional update (§3.5). |
+| Map (`"2026.4"`) | `SmallMap<K, V, MAX_N>` | Canonical `Bytes` blob (`u8` count + sorted entries) | `1 <= MAX_N <= 64`, worst-case packed size `<= 8,192` B (§3.6). |
+| Map (`"2026.4"`) | `MerkleMap<K, V>` | 32-byte SMT root (`SMT_ROOT` `0xc7`) | Witness-verified sparse Merkle map in `state` (§3.7). |
 | Crypto | `PublicKey` | 32-byte x-only BIP-340 secp256k1 point | Validated on curve via `lift_x` at bind time; 64-char lowercase hex. |
 | Crypto | `Signature` | 64-byte (`FULL`) or 65-byte (partial mode) BIP-340 signature, or empty (`ABSTAIN`) | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN` (an empty slot, which `checksig` reads as `false`). |
 | Handle | `InputIndex` | Stack `Int` index into `tx.inputs` | Produced by `for inp in tx.inputs` or `tx.inputs[k]`. Cannot be a parameter type. |
@@ -176,6 +185,164 @@ contract OutpointVoucher<
 }
 ```
 
+### 3.3 `String(N)` & runtime string literals (Edition `"2026.4"`)
+
+Opting into `pragma edition "2026.4";` introduces `String(N)` (`1 <= N <= 8192`) as a **nominal UTF-8-tagged counterpart to `Bytes(N)`**:
+
+- **On-chain semantics:** Consensus bytecode treats `String(N)` identically to `Bytes(N)` and enforces only the byte-length bound `len <= N`. The VM performs **no consensus UTF-8 byte validation**, avoiding costly multi-byte state machines in script.
+- **Runtime string literals:** String literals `"..."` are enabled as runtime expressions in Edition `"2026.4"`. The compiler encodes the literal's UTF-8 bytes directly via `PUSH_n` / `PUSHDATA` (typed as `String(byte_len)`).
+- **Nominal separation:** `String(N)` does not implicitly coerce to `Bytes(N)` or `Bytes32`, preventing accidental mixing of human-readable labels with raw hashes or opaque byte payloads.
+- **Non-fatal SDK decoding:** SDKs encode valid UTF-8 strings when constructing witnesses or bindings, and decode `String(N)` **non-fatally** (falling back losslessly rather than throwing on invalid UTF-8 byte sequences). An adversarial transaction that supplies malformed UTF-8 witness bytes therefore cannot DoS `recoverOutputState` or wallet state recovery.
+
+### 3.4 Unit `enum` declarations (Edition `"2026.4"`)
+
+Edition `"2026.4"` supports unit enums with `1..256` variants (`enum` is a reserved keyword):
+
+```lotus-fragment
+pragma edition "2026.4";
+
+enum Role {
+    Member,
+    Moderator,
+    Admin,
+}
+```
+
+- **Variant syntax:** Variants are referenced with dot syntax: `Role.Admin` (and `m::Role.Admin` when module-qualified via `import ... as m;`), matching `State.hash(...)`, `SmallMap.empty()`, `MerkleMap.empty()`, `Struct.unpack(...)`, and `Contract.method`.
+- **Stack representation:** On the VM stack, an enum value is represented as a canonical `Int` in `0 .. K - 1` corresponding to its 0-based declaration index (`Role.Member == 0`, `Role.Moderator == 1`, `Role.Admin == 2`).
+- **Packed wire representation:** Inside packed structs, `SmallMap`, `MerkleMap`, or `Bytes` storage, an enum occupies exactly **1 byte (`u8`)** (`0x00 .. 0xFF`). Unpacking validates `tag < K` and aborts the script if any byte `>= K` is encountered.
+
+### 3.5 Value-immutable `struct` types (Edition `"2026.4"`)
+
+Edition `"2026.4"` introduces value-immutable `struct` records. The `struct` keyword is **contextual / Edition `"2026.4"`-scoped**, so existing `"2026.2"` and `"2026.3"` contracts using `struct` as an identifier remain unaffected.
+
+```lotus-fragment
+pragma edition "2026.4";
+
+struct MemberRecord {
+    role: Role,
+    active: Bool,
+    deposit: Amount,
+    handle: String(32),
+}
+
+function promote(r: MemberRecord): MemberRecord {
+    return MemberRecord { ..r, role: Role.Admin };
+}
+```
+
+- **Construction, access & functional update:** Structs are constructed by named fields (`MemberRecord { role: Role.Member, active: true, deposit: 1000, handle: "alice" }`), read via `r.field`, and updated immutably via functional update syntax (`MemberRecord { ..r, role: Role.Admin }`).
+- **Unpacked representation (default in-memory & pure helpers):** In local variables, helper arguments, and helper return values, structs live as **zero-cost multi-slot stack variables** and multi-value helper returns—emitting no packing, unpacking, or byte-copying opcodes.
+- **Packed representation (wire / `state` / `SmallMap` / `MerkleMap` / `Bytes` storage / `.pack()` / `Struct.unpack(bytes)`):** Whenever a struct crosses a byte-serialization boundary, the compiler deterministically partitions its fields into two contiguous sections while preserving declaration order within each section:
+
+```text
+packed_struct = [ fixed_fields (declaration order) ] || [ var_fields (declaration order) ]
+```
+
+| Field Type | Section | Packed Width | Unpack Validation |
+| --- | --- | --- | --- |
+| `Bool` | Fixed | `1` byte (`0x00` or `0x01`) | Rejects any byte `>= 2`. |
+| Unit `enum` (`K` variants) | Fixed | `1` byte `u8` (`0 .. K - 1`) | Rejects any byte `>= K`. |
+| `Int` / `Amount` | Fixed | `16` bytes signed LE | Direct `SLICE` (`0x95`) to VM `N(x)`. |
+| `Bytes32` / `PublicKey` / tagged 32-byte hashes | Fixed | `32` bytes | Direct `SLICE` (`0x95`). |
+| `String(N)` / `Bytes(N)` | Variable tail | `2`-byte `u16` LE length `\|\| raw bytes` | `2 SPLIT SWAP PUSH_1(0x00) CAT BIN2NUM SPLIT`; validates `len <= N` for each field and `SIZE == 0` at the end of the tail to reject trailing bytes. |
+
+- Nested structs inline their packed representation recursively; worst-case packed byte size is statically checked against `MAX_ELEMENT_BYTES` (`8,192` bytes, `E0707`).
+
+### 3.6 `SmallMap<K, V, MAX_N>` (Edition `"2026.4"`)
+
+`SmallMap<K, V, MAX_N>` (`1 <= MAX_N <= 64`) is a value-immutable bounded key-value map stored as a single canonical `Bytes` blob in `state`:
+
+- **Key types `K`:** `Bytes32`, `PublicKey`, `TokenId`, `Amount`, `String(N)`, or `Bytes(N)`.
+- **Canonical wire format:**
+  - Byte `0`: `count: u8` (`0 .. MAX_N`). Reading `map.len()` slices byte `0` via `SLICE` (`0x95`) in **$O(1)$ with 0 loops**.
+  - Bytes `1..`: `count` packed `(key, value)` entries **strictly sorted ascending** by canonical unsigned little-endian `LESSSWAP` (`0x93`) key order. Duplicate or out-of-order keys are impossible in any map produced by `SmallMap` operations and are rejected on canonical validation.
+
+| Operation | Signature | Semantics & Lowering |
+| --- | --- | --- |
+| `SmallMap.empty()` | `() -> SmallMap<K, V, MAX_N>` | Canonical empty blob (`0x00`). |
+| `map.len()` | `() -> Int` | $O(1)$ via `SLICE` on byte `0` (`0` loops). |
+| `map.has(k)` | `(K) -> Bool` | Bounded membership scan (`ENUMERATE(MAX_N)`). |
+| `map.get(k)` | `(K) -> V` | Returns value for `k`; aborts if `k` is absent. |
+| `map.try_get(k)` | `(K) -> (Bool, V)` | Multi-return `let (found, val) = map.try_get(k);`; never aborts on absence. |
+| `map.set(k, v)` | `(K, V) -> SmallMap<K, V, MAX_N>` | Returns a new canonical map inserting or replacing `k` via `SLICE` / `SPLICE` (`0x95` / `0x96`), aborting if inserting would exceed `MAX_N`. |
+| `map.delete(k)` | `(K) -> SmallMap<K, V, MAX_N>` | Returns a new canonical map with `k` removed via `SPLICE` (no-op if absent). |
+| `for k in map.keys() { ... }` | Loop over keys | Lowers to literal-bounded `ENUMERATE(MAX_N)`. |
+| `for (k, v) in map { ... }` | Loop over entries | Lowers to literal-bounded `ENUMERATE(MAX_N)` unpacking `(k, v)` each iteration. |
+
+- **Compile-time safety checks:**
+  - **Loop-depth accounting:** Every `SmallMap` `ENUMERATE(MAX_N)` loop—whether explicit (`for k in map.keys()`, `for (k, v) in map`) or lowered inside `has`/`get`/`try_get`/`set`/`delete`—counts toward the VM's depth-2 loop nesting cap (`E0108`).
+  - **Worst-case byte size check:** The compiler statically verifies `1 + MAX_N * (max_encoded_key_bytes + max_encoded_value_bytes) <= 8,192` (`MAX_ELEMENT_BYTES`, `E0707`) so no map operation can exceed the VM element size limit at runtime.
+
+```lotus-fragment
+pragma edition "2026.4";
+
+state inline AllowlistState {
+    members: SmallMap<PublicKey, Role, 32>,
+}
+
+contract Guild<admin: PublicKey> {
+    function grant(
+        sig: Signature,
+        members: SmallMap<PublicKey, Role, 32>,
+        target: PublicKey,
+        role: Role
+    ) {
+        require(checksig(sig, admin));
+        require(AllowlistState.verify(members));
+        let updated = members.set(target, role);
+        require(updated.len() <= 32);
+        require(AllowlistState.matches(tx.outputs[0], updated));
+    }
+}
+```
+
+### 3.7 `MerkleMap<K, V>` (Edition `"2026.4"`)
+
+`MerkleMap<K, V>` is an unbounded, value-immutable key-value map represented on-chain as a **32-byte Sparse Merkle Tree (SMT) root** in `state`, lowered to the `SMT_ROOT` (`0xc7`) opcode ([Scripts and opcodes](scripts.md#merkle-root-opcodes)):
+
+- **Domain-separated key and leaf hashing:** Uses the standard Lotus tagged BLAKE3 framing `TaggedHash(tag, payload) = BLAKE3(ASCII(tag) || 0x00 || payload)`:
+  - **SMT key (32 bytes):** `TaggedHash("Lotus/smt-key", encode(k))`
+  - **Present leaf (32 bytes):** `TaggedHash("Lotus/smt-leaf", encode(v))`
+  - **Absent leaf (32 bytes):** `0x00..00` (32 zero bytes)
+  - **Empty map root:** `MerkleMap.empty()` (`EMPTY_SMT_ROOT`, the precomputed 256-level empty-subtree root).
+- **Honest witness-verified API:** On-chain scripts cannot traverse external storage, so every lookup or mutation takes explicit witness proof parameters `(mask: Bytes32, siblings: Bytes(8192))`. The compiler records `MerkleMap<K, V>` in `artifact.types` ([Script and wallet ABI](script-abi.md#types-layout-table-in-lotuscontract-artifact2)) so SDKs can automatically reconstruct map state from Chronik (`reconstructMerkleMap`) and supply proofs (`buildSmtProof`).
+
+| Operation | Signature | Semantics & Lowering |
+| --- | --- | --- |
+| `MerkleMap.empty()` | `() -> MerkleMap<K, V>` | Pushes constant 32-byte `EMPTY_SMT_ROOT`. |
+| `map.verify(k, v, mask, siblings)` | `(K, V, Bytes32, Bytes(8192)) -> Bool` | Single `SMT_ROOT`: computes root for `(smt_leaf(v), smt_key(k), mask, siblings)` and compares against `map`. |
+| `map.is_absent(k, mask, siblings)` | `(K, Bytes32, Bytes(8192)) -> Bool` | Single `SMT_ROOT`: computes root for `(0x00..00, smt_key(k), mask, siblings)` and compares against `map`. |
+| `map.insert(k, v, mask, siblings)` | `(K, V, Bytes32, Bytes(8192)) -> MerkleMap<K, V>` | Paired `SMT_ROOT`: verifies `k` is absent (`0x00..00` leaf matches `map`), then returns new root with `smt_leaf(v)`. |
+| `map.update(k, old_v, new_v, mask, siblings)` | `(K, V, V, Bytes32, Bytes(8192)) -> MerkleMap<K, V>` | Paired `SMT_ROOT`: verifies `(k, old_v)` matches `map`, then returns new root with `smt_leaf(new_v)`. |
+| `map.delete(k, old_v, mask, siblings)` | `(K, V, Bytes32, Bytes(8192)) -> MerkleMap<K, V>` | Paired `SMT_ROOT`: verifies `(k, old_v)` matches `map`, then returns new root with `0x00..00` leaf. |
+
+```lotus-fragment
+pragma edition "2026.4";
+
+state inline RegistryState {
+    balances: MerkleMap<PublicKey, Amount>,
+}
+
+contract Ledger<operator: PublicKey> {
+    function credit(
+        sig: Signature,
+        balances: MerkleMap<PublicKey, Amount>,
+        account: PublicKey,
+        old_bal: Amount,
+        delta: Amount,
+        mask: Bytes32,
+        siblings: Bytes(8192)
+    ) {
+        require(checksig(sig, operator));
+        require(delta > 0);
+        require(RegistryState.verify(balances));
+        let next = balances.update(account, old_bal, old_bal + delta, mask, siblings);
+        require(RegistryState.matches(tx.outputs[0], next));
+    }
+}
+```
+
 ---
 
 ## 4. Statements & Control Flow
@@ -186,9 +353,9 @@ contract OutpointVoucher<
 | --- | --- | --- |
 | Requirement | `require(expr);` | Evaluates `expr: Bool` and aborts if false (`VERIFY`). Top-level `require(a && b)` is split into sequential requirements so `CHECKSIG`/`EQUAL`/`NUMEQUAL` fuse cleanly into `*VERIFY` opcodes. |
 | Conditional | `if expr { ... } [else { ... }]` | `expr` must be `Bool` (`E0404`). Lowers to `IF ... ELSE ... ENDIF`. Parentheses around `expr` are optional. |
-| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` | Lowers to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. Maximum **2 nested loops** (`E0108`), bounded by the transaction limits (`<= 256` inputs/outputs). Loop variable has type `InputIndex` or `OutputIndex` and cannot shadow an existing binding (`E0206`). |
+| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` / `for k in map.keys() { ... }` / `for (k, v) in map { ... }` | Input/output loops lower to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. In Edition `"2026.4"`, `SmallMap` loops lower to literal-bounded `ENUMERATE(MAX_N)` (§3.6). Maximum **2 nested loops** (`E0108`), including `SmallMap` `ENUMERATE` loops. Loop variables cannot shadow an existing binding (`E0206`). |
 | Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`) as the final statement of its block. Drops block-local stack items and emits `N(1) BREAK` (depth 1; `BREAK` pops the depth only). |
-| Multi-return binding | `let (a, b) = builtin(...);` | Binds the two stack outputs of `mul128_wide`, `add_carry`, `sub_carry`, `split`, `less_swap`, or `tx_token_balance` (`E0125`). Cannot shadow an existing binding (`E0208`). |
+| Multi-return binding | `let (a, b) = builtin(...);` | Binds the two stack outputs of `mul128_wide`, `add_carry`, `sub_carry`, `split`, `less_swap`, `tx_token_balance`, or (in Edition `"2026.4"`) `map.try_get(k)` (`E0125`). Cannot shadow an existing binding (`E0208`). |
 | Numeric local init/update | `x = expr;`, `x += expr;`, `x -= expr;` | `x` must be `Int` or `Amount` (`E0408`). A new local **must be initialized at method top level** with `=` (`E0410`) so its stack slot exists across branches and loops; updates inside `if`/`for` mutate that slot via `PICK`/`ADD`/`SUB`/`ROLL`. |
 
 ### 4.2 Helper statements (`function name(...): T`)
@@ -277,6 +444,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `bit_not(b)` | `(Bytes)` | `Bytes(8192)` | `INVERT` (`0x8d`) | Bitwise NOT over every byte. |
 | `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. |
 | `bit_shl(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes. |
+| *(lowered)* | Packed `struct` / `SmallMap` | — | `SLICE` (`0x95`), `SPLICE` (`0x96`) | Emitted by Edition `"2026.4"` packed struct field extraction and canonical `SmallMap` reads/mutations ([Scripts and opcodes](scripts.md#index-and-width-checks)). |
 | `bytes32(x)` | `(Bytes32 \| TaggedHash)` | `Bytes32` | *(none — 0 bytes, 0 `cu`)* | Zero-cost downcast from any 32-byte tagged hash to raw `Bytes32`. |
 | `TxId(b)`, `StateRoot(b)`, `ChainId(b)`, `SigHash(b)`, `TokenId(b)`, `BranchRoot(b)` | `(Bytes32)` | Corresponding tagged hash | *(none — 0 bytes, 0 `cu`)* | Zero-cost promotion from `Bytes32` at explicit trust boundaries. |
 
@@ -294,6 +462,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |
 | `merkle_root_sorted(leaf, proof, sel)` | `(Bytes32, Bytes, Int)` | `Bytes32` | `MERKLEROOT_SORTED` (`0xc0`) | Computes sorted Merkle root from `leaf`, concatenated 32-byte sibling `proof`, and domain `sel`. |
 | `merkle_root_indexed(leaf, key, proof, sel)` | `(Bytes32, Bytes, Bytes, Int)` | `Bytes32` | `MERKLEROOT_INDEXED` (`0xc1`) | Computes indexed/keyed Merkle root from `leaf`, `key`, `proof`, and domain `sel`. |
+| *(lowered)* | `MerkleMap<K, V>` | `Bytes32` | `SMT_ROOT` (`0xc7`) | 256-level sparse Merkle tree root (`Lotus/smt-node`, fixed `515 cu`), emitted by Edition `"2026.4"` `MerkleMap` `verify`/`is_absent`/`insert`/`update`/`delete` (§3.7). |
 | `contract_root(Tree)` / `merkle_root(Tree)` | Compile-time symbol | `ContractRootHash` / `TokenId` | `PUSH_32 <root>` | Compile-time MAST root of `contract` or `token` `Tree`. |
 
 #### `checkdatasig` algorithm profiles & hardware / passkey signers
@@ -390,6 +559,7 @@ Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/l
 | `compiler` | `{ name, version, edition, optimizerVersion }`. |
 | `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (`verifyArtifactSource`) before planning a call. |
 | `semantics` | Optional `lotus/contract-semantics/1` provenance, assumption, invariant, and method `in`/`out` IR metadata emitted in Edition `"2026.3"`. Verified deterministically by `verifyArtifactSource`. |
+| `types` | Optional `Record<string, ArtifactTypeDescriptor>` layout table emitted in Edition `"2026.4"` for declared `struct`, `enum`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>` types (omitted when unused so `"2026.2"` / `"2026.3"` artifacts stay byte-identical). Verified deterministically by `verifyArtifactSource`; see [Script and wallet ABI](script-abi.md#types-layout-table-in-lotuscontract-artifact2). |
 | `implements` | Optional array of verified interface conformance entries (`{ id, name, digest, methods, stateBindings? }`) emitted when a `contract` or `token` declares `implements`. Zero consensus impact; see §6.8 and [Script and wallet ABI](script-abi.md#interface-metadata-and-wallet-execution-rules). |
 | `links`, `build` | Optional CABI-08 linked library contracts and CABI-07 `lotus/build-graph/1` metadata. |
 
@@ -418,6 +588,7 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 | `@givelotus/compiler/packages` | `compilePackage`, `generateLock`, `updateLock`, `resolveWorkspace`, `createSpendBundle`, `verifySpendBundleReproducibility` |
 | `@givelotus/compiler/transaction-runtime` | `prepareTransactionCall`, `finalizeTransactionCall`, `estimateTransactionCuAndFee`, `simulateFeeAndAdjustChange`, `contractSpendIntent`, `contractMintIntent`, `planInvokes`, `encodeAssetOutput` |
 | `@givelotus/compiler/target-compiler` | `compileTargetContract` (explicit target selection beyond default `"lotus-v2"`) |
+| `@givelotus/compiler/vm` | `recoverOutputState`, `reconstructMerkleMap`, `encodePackedStruct`, `decodePackedStruct`, `encodeSmallMap`, `decodeSmallMap`, `buildSmtProof`, `smtKeyHash`, `smtLeafHash`, `EMPTY_SMT_ROOT` (also re-exported from `@givelotus/compiler`) |
 
 ### 6.5 Transaction runtime, signing modes & fees
 
