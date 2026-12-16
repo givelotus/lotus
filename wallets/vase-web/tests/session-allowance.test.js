@@ -920,3 +920,396 @@ contract ChessAllowanceStub<owner: PublicKey, stake: Amount> {
     assert.equal(joinResp.error?.code, 'user_rejected');
   });
 });
+
+test('User-editable session allowance caps enforce lowered limits in storage and dApp response', async () => {
+  await withViteModules(async ({ walletMod, networkMod, intentMod, allowanceMod }) => {
+    const { handleFulfillIntentRequest, handleSessionAllowanceRequest } = intentMod;
+    const {
+      createSessionAllowanceStore,
+      formatAtomsToXpiInput,
+      parseXpiInputToAtoms,
+      resolveSessionAllowanceCaps,
+    } = allowanceMod;
+
+    // Formatting and strict XPI input parsing helpers
+    assert.equal(formatAtomsToXpiInput(10_000_000n), '10');
+    assert.equal(formatAtomsToXpiInput(250_000n), '0.25');
+    assert.equal(formatAtomsToXpiInput(1n), '0.000001');
+    assert.deepEqual(parseXpiInputToAtoms('10'), { ok: true, atoms: 10_000_000n });
+    assert.deepEqual(parseXpiInputToAtoms('0.25'), { ok: true, atoms: 250_000n });
+    assert.deepEqual(parseXpiInputToAtoms('.5'), { ok: true, atoms: 500_000n });
+    assert.deepEqual(parseXpiInputToAtoms(' 1.000001 '), { ok: true, atoms: 1_000_001n });
+    for (const bad of ['', '   ', '0', '0.000000', '-1', '-0.5', '1.1234567', '1e5', 'abc', '1,000']) {
+      assert.equal(parseXpiInputToAtoms(bad).ok, false, `Expected parseXpiInputToAtoms(${JSON.stringify(bad)}) to fail`);
+    }
+
+    let clock = 1_700_000_000_000;
+    const storage = makeMemoryStorage();
+    let extSessionBucket = {};
+    const extensionSessionStorage = {
+      async get(key) { return { [key]: extSessionBucket[key] }; },
+      async set(obj) { extSessionBucket = { ...extSessionBucket, ...obj }; },
+    };
+    const allowanceStore = createSessionAllowanceStore({
+      storage,
+      extensionSessionStorage,
+      now: () => clock,
+    });
+
+    const ctx = await createFundedTestWallet(
+      { walletMod, networkMod },
+      { nativeCoins: [50_000_000n, 50_000_000n, 50_000_000n] },
+    );
+
+    // Site requests 5 XPI per tx / 20 XPI total, user lowers to 0.2 XPI per tx / 0.3 XPI total
+    const grantResp = await handleSessionAllowanceRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'allow-lowered-1',
+        method: 'wallet_requestSessionAllowance',
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 5_000_000n,
+        maxTotalAtoms: 20_000_000n,
+        allowedKinds: ['payment'],
+        expiresAt: clock + 3_600_000,
+        label: 'Arcade Session',
+      },
+      { verifiedOrigin: GAME_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        allowanceStore,
+        approveAllowance: async () => ({
+          approved: true,
+          sessionAllowance: {
+            maxPerTxAtoms: 200_000n,
+            maxTotalAtoms: 300_000n,
+          },
+        }),
+        now: () => clock,
+      },
+    );
+
+    // 1. Returned dApp response reflects the user's lowered caps
+    assert.equal(grantResp.error, undefined);
+    assert.equal(grantResp.result.active, true);
+    assert.equal(grantResp.result.grant.maxPerTxAtoms, 200_000n);
+    assert.equal(grantResp.result.grant.maxTotalAtoms, 300_000n);
+    assert.equal(grantResp.result.remainingAtoms, 300_000n);
+
+    // 2. Stored allowance in extension storage.session AND sessionStorage reflects the lowered caps
+    const persistedExt = extSessionBucket['vase.sessionAllowances.v1']?.[GAME_ORIGIN];
+    assert.equal(persistedExt?.maxPerTxAtoms, '200000');
+    assert.equal(persistedExt?.maxTotalAtoms, '300000');
+    const reloaded = createSessionAllowanceStore({ storage, now: () => clock });
+    const reloadedStatus = reloaded.getAllowanceForOrigin(GAME_ORIGIN);
+    assert.equal(reloadedStatus?.grant.maxPerTxAtoms, 200_000n);
+    assert.equal(reloadedStatus?.grant.maxTotalAtoms, 300_000n);
+
+    // 3. Spend above user's lowered per-tx cap (0.25 XPI) MUST prompt even though site requested 5 XPI
+    let promptedForPerTx = false;
+    const blockedPerTx = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'pay-over-user-pertx',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'payment',
+          recipient: ctx.recipientAddress,
+          amountAtoms: 250_000n,
+        },
+      },
+      { verifiedOrigin: GAME_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          promptedForPerTx = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(promptedForPerTx, true, 'Spend above user-lowered per-tx cap must require interactive approval');
+    assert.equal(blockedPerTx.error?.code, 'user_rejected');
+
+    // 4. Spend within user's lowered caps (0.15 XPI) auto-approves silently
+    let interactiveCalls = 0;
+    const silentFirst = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'pay-within-user-cap-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'payment',
+          recipient: ctx.recipientAddress,
+          amountAtoms: 150_000n,
+        },
+      },
+      { verifiedOrigin: GAME_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          interactiveCalls++;
+          return { approved: true };
+        },
+        now: () => clock,
+      },
+    );
+    assert.ok(silentFirst.result?.txid);
+    assert.equal(interactiveCalls, 0);
+
+    // 5. Second spend of 0.16 XPI is under per-tx cap (0.2 XPI) but exceeds user's 0.3 XPI total cap -> MUST prompt
+    let promptedForTotal = false;
+    const blockedTotal = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'pay-over-user-total',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'payment',
+          recipient: ctx.recipientAddress,
+          amountAtoms: 160_000n,
+        },
+      },
+      { verifiedOrigin: GAME_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          promptedForTotal = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(promptedForTotal, true, 'Spend exceeding user-lowered total cap must require interactive approval');
+    assert.equal(blockedTotal.error?.code, 'user_rejected');
+
+    // 6. Fail-closed rejection of invalid cap overrides
+    const requested = { maxPerTxAtoms: 500_000n, maxTotalAtoms: 2_000_000n };
+    const invalidCases = [
+      { name: 'zero per-tx', override: { maxPerTxAtoms: 0n, maxTotalAtoms: 1_000_000n } },
+      { name: 'negative per-tx', override: { maxPerTxAtoms: -1n, maxTotalAtoms: 1_000_000n } },
+      { name: 'zero total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: 0n } },
+      { name: 'negative total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: -10n } },
+      { name: 'per-tx > total', override: { maxPerTxAtoms: 400_000n, maxTotalAtoms: 300_000n } },
+      { name: 'per-tx > requested', override: { maxPerTxAtoms: 500_001n, maxTotalAtoms: 2_000_000n } },
+      { name: 'total > requested', override: { maxPerTxAtoms: 500_000n, maxTotalAtoms: 2_000_001n } },
+      { name: 'non-bigint per-tx', override: { maxPerTxAtoms: 100_000, maxTotalAtoms: 1_000_000n } },
+      { name: 'non-bigint total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: '1000000' } },
+      { name: 'only lowered total below requested per-tx', override: { maxTotalAtoms: 250_000n } },
+    ];
+
+    for (const tc of invalidCases) {
+      const check = resolveSessionAllowanceCaps(requested, tc.override);
+      assert.equal(check.valid, false, `resolveSessionAllowanceCaps should reject ${tc.name}`);
+
+      const freshStore = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+      const resp = await handleSessionAllowanceRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: `invalid-${tc.name.replace(/[^a-z0-9]/gi, '-')}`,
+          method: 'wallet_requestSessionAllowance',
+          caip2: LOTUS_REGTEST_CAIP2,
+          maxPerTxAtoms: requested.maxPerTxAtoms,
+          maxTotalAtoms: requested.maxTotalAtoms,
+          allowedKinds: ['payment'],
+          expiresAt: clock + 3_600_000,
+        },
+        { verifiedOrigin: OTHER_ORIGIN },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          allowanceStore: freshStore,
+          approveAllowance: async () => ({
+            approved: true,
+            sessionAllowance: tc.override,
+          }),
+          now: () => clock,
+        },
+      );
+      assert.equal(resp.error?.code, 'invalid_request', `handleSessionAllowanceRequest must reject ${tc.name}`);
+      assert.equal(freshStore.getAllowanceForOrigin(OTHER_ORIGIN), null, `No allowance should be stored for ${tc.name}`);
+    }
+  });
+});
+
+test('startExtensionApprovalSession silentOnly mode executes matching allowance headlessly and signals requiresInteractive on cap/method/lock failure', async () => {
+  await withViteModules(async ({ walletMod, networkMod, allowanceMod }) => {
+    const server = await createServer({
+      configFile: 'vite.live.config.js',
+      server: { middlewareMode: true, watch: null, hmr: false },
+      appType: 'custom',
+    });
+    try {
+      const { startExtensionApprovalSession } = await server.ssrLoadModule('/src/connect-session.js');
+      const { serializeRuntimePayload, deserializeRuntimePayload } = await server.ssrLoadModule('/extension/runtime-adapter.js');
+      const { createSessionAllowanceStore } = allowanceMod;
+
+      let clock = 1_700_000_000_000;
+      const allowanceStore = createSessionAllowanceStore({
+        storage: makeMemoryStorage(),
+        now: () => clock,
+      });
+      allowanceStore.grantAllowance(
+        GAME_ORIGIN,
+        {
+          caip2: LOTUS_REGTEST_CAIP2,
+          maxPerTxAtoms: 200_000n,
+          maxTotalAtoms: 300_000n,
+          allowedKinds: ['payment'],
+          expiresAt: clock + 3_600_000,
+        },
+        clock,
+      );
+
+      const ctx = await createFundedTestWallet(
+        { walletMod, networkMod },
+        { nativeCoins: [50_000_000n, 50_000_000n] },
+      );
+
+      let unlocked = true;
+      const msgListeners = [];
+      const posted = [];
+      let connectedPortName = '';
+      const mockApi = {
+        runtime: {
+          connect({ name }) {
+            connectedPortName = name;
+            return {
+              onMessage: { addListener: (fn) => msgListeners.push(fn) },
+              onDisconnect: { addListener: () => {} },
+              postMessage: (m) => posted.push(deserializeRuntimePayload(m)),
+              disconnect: () => {},
+            };
+          },
+        },
+      };
+
+      const session = startExtensionApprovalSession({
+        api: mockApi,
+        portName: 'vase-silent',
+        silentOnly: true,
+        getOptions: () => ({
+          keys: { isUnlocked: async () => unlocked },
+          assertLive: () => {},
+          fulfillIntent: {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            getWallet: async () => ctx.wallet,
+            allowanceStore,
+            approve: async () => {
+              throw new Error('interactive approve must never be called in silentOnly mode');
+            },
+            now: () => clock,
+          },
+        }),
+      });
+
+      assert.equal(connectedPortName, 'vase-silent');
+
+      // 1. In-budget payment executes headlessly and posts approved: true
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'silent-ok-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'silent-ok-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 120_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(posted[0]?.id, 'silent-ok-1');
+      assert.equal(posted[0]?.approved, true);
+      assert.ok(posted[0]?.result?.txid);
+
+      // 2. Over-cap payment signals requiresInteractive: true (fail-closed fallback)
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'silent-overcap-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'silent-overcap-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 250_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(posted[1]?.id, 'silent-overcap-1');
+      assert.equal(posted[1]?.approved, false);
+      assert.equal(posted[1]?.requiresInteractive, true);
+
+      // 3. Locked vault signals requiresInteractive: true immediately
+      unlocked = false;
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'silent-locked-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'silent-locked-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 50_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(posted[2]?.id, 'silent-locked-1');
+      assert.equal(posted[2]?.approved, false);
+      assert.equal(posted[2]?.requiresInteractive, true);
+
+      session.close();
+    } finally {
+      await server.close();
+    }
+  });
+});

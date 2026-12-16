@@ -7,6 +7,11 @@ import {
   validateCustomerInfo,
 } from './customer-profile.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
+import {
+  formatAtomsToXpiInput,
+  parseXpiInputToAtoms,
+  resolveSessionAllowanceCaps,
+} from './session-allowance.js';
 
 const props = defineProps({
   kind: { type: String, default: 'payment' },
@@ -166,6 +171,55 @@ const draft = reactive({
 
 const editing = ref(false);
 const validationError = ref('');
+const allowanceMaxPerTxInput = ref('');
+const allowanceMaxTotalInput = ref('');
+
+watch(
+  () => props.sessionAllowance,
+  (allowance) => {
+    if (!allowance) {
+      allowanceMaxPerTxInput.value = '';
+      allowanceMaxTotalInput.value = '';
+      return;
+    }
+    allowanceMaxPerTxInput.value = formatAtomsToXpiInput(allowance.maxPerTxAtoms);
+    allowanceMaxTotalInput.value = formatAtomsToXpiInput(allowance.maxTotalAtoms);
+  },
+  { immediate: true },
+);
+
+const allowanceCapValidation = computed(() => {
+  if (!isSessionAllowance.value) {
+    return { valid: true, error: '', maxPerTxAtoms: undefined, maxTotalAtoms: undefined };
+  }
+  const parsedPerTx = parseXpiInputToAtoms(allowanceMaxPerTxInput.value);
+  if (!parsedPerTx.ok) {
+    return { valid: false, error: `Per-transaction cap: ${parsedPerTx.error}` };
+  }
+  const parsedTotal = parseXpiInputToAtoms(allowanceMaxTotalInput.value);
+  if (!parsedTotal.ok) {
+    return { valid: false, error: `Total session cap: ${parsedTotal.error}` };
+  }
+  const resolved = resolveSessionAllowanceCaps(
+    {
+      maxPerTxAtoms: props.sessionAllowance.maxPerTxAtoms,
+      maxTotalAtoms: props.sessionAllowance.maxTotalAtoms,
+    },
+    {
+      maxPerTxAtoms: parsedPerTx.atoms,
+      maxTotalAtoms: parsedTotal.atoms,
+    },
+  );
+  if (!resolved.valid) {
+    return { valid: false, error: resolved.error };
+  }
+  return {
+    valid: true,
+    error: '',
+    maxPerTxAtoms: resolved.maxPerTxAtoms,
+    maxTotalAtoms: resolved.maxTotalAtoms,
+  };
+});
 
 function syncFromProfile(profile) {
   const normalized = normalizeCustomerInfo(profile);
@@ -208,8 +262,22 @@ const fieldLabels = {
 
 function submitApproval() {
   validationError.value = '';
+  let sessionAllowanceOverride;
+  if (isSessionAllowance.value) {
+    if (!allowanceCapValidation.value.valid) {
+      validationError.value = allowanceCapValidation.value.error;
+      return;
+    }
+    sessionAllowanceOverride = {
+      maxPerTxAtoms: allowanceCapValidation.value.maxPerTxAtoms,
+      maxTotalAtoms: allowanceCapValidation.value.maxTotalAtoms,
+    };
+  }
   if (!hasRequestedInfo.value) {
-    emit('approve', { customerInfo: undefined });
+    emit('approve', {
+      customerInfo: undefined,
+      ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
+    });
     return;
   }
   const picked = pickRequestedCustomerInfo(draft, requestedFields.value);
@@ -221,6 +289,7 @@ function submitApproval() {
   }
   emit('approve', {
     customerInfo: pickRequestedCustomerInfo(check.normalized, requestedFields.value),
+    ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
   });
 }
 </script>
@@ -242,14 +311,53 @@ function submitApproval() {
         <span class="muted">Allowed actions</span>
         <strong class="mono">{{ allowanceAllowedKindsText }}</strong>
       </div>
-      <div class="checkout-row">
-        <span class="muted">Per-transaction cap</span>
-        <strong>{{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }}</strong>
+      <div class="checkout-row checkout-row--editable">
+        <label for="session-per-tx-cap" class="muted">Per-transaction cap</label>
+        <div class="checkout-cap-input-wrap">
+          <input
+            id="session-per-tx-cap"
+            v-model="allowanceMaxPerTxInput"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            spellcheck="false"
+            class="checkout-cap-input mono"
+            data-testid="session-per-tx-cap-input"
+            :aria-invalid="!allowanceCapValidation.valid"
+            :disabled="busy"
+          >
+          <span class="checkout-cap-unit">XPI</span>
+        </div>
       </div>
-      <div class="checkout-row checkout-row--total">
-        <span>Total session cap</span>
-        <strong>{{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }}</strong>
+      <div class="checkout-row checkout-row--editable checkout-row--total">
+        <label for="session-total-cap">Total session cap</label>
+        <div class="checkout-cap-input-wrap">
+          <input
+            id="session-total-cap"
+            v-model="allowanceMaxTotalInput"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            spellcheck="false"
+            class="checkout-cap-input mono"
+            data-testid="session-total-cap-input"
+            :aria-invalid="!allowanceCapValidation.valid"
+            :disabled="busy"
+          >
+          <span class="checkout-cap-unit">XPI</span>
+        </div>
       </div>
+      <p class="small muted checkout-cap-hint">
+        Requested max: {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. You can lower either cap.
+      </p>
+      <p
+        v-if="!allowanceCapValidation.valid"
+        role="alert"
+        class="error checkout-cap-error"
+        data-testid="session-cap-error"
+      >
+        {{ allowanceCapValidation.error }}
+      </p>
       <div class="checkout-row">
         <span class="muted">Expires</span>
         <span>{{ allowanceExpiryText }}</span>
@@ -460,7 +568,11 @@ function submitApproval() {
       </p>
 
       <div class="actions checkout-actions">
-        <button type="button" :disabled="busy" @click="submitApproval">
+        <button
+          type="button"
+          :disabled="busy || (isSessionAllowance && !allowanceCapValidation.valid)"
+          @click="submitApproval"
+        >
           {{ primaryButtonLabel }}
         </button>
         <button type="button" class="secondary" :disabled="busy" @click="emit('cancel')">
@@ -528,6 +640,47 @@ function submitApproval() {
 .checkout-row--total {
   padding-top: 0.35rem;
   border-top: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
+}
+.checkout-row--editable {
+  align-items: center;
+}
+.checkout-row--editable label {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+.checkout-row--total label {
+  font-weight: 600;
+}
+.checkout-cap-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
+  width: 7.25rem;
+  min-height: 0;
+  padding: 0.24rem 0.45rem;
+  font-size: 0.86rem;
+  line-height: 1.25;
+  text-align: right;
+  border-radius: 0.45rem;
+}
+.checkout-cap-unit {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+}
+.checkout-cap-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.checkout-cap-error {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.3;
 }
 .checkout-recipient {
   overflow-wrap: anywhere;

@@ -518,3 +518,37 @@ test('claim link on existing locked wallet skips pre-init modal flash and prompt
   assert.match(gift, /hasExistingWallet:\s*\{\s*type:\s*Boolean,\s*default:\s*false\s*\}/);
   assert.match(gift, /hasExistingWallet \? 'Unlock Wallet & Claim' : 'Create Wallet & Claim'/);
 });
+
+test('session allowance approval renders editable XPI cap inputs and forwards overrides', async () => {
+  const access = read('../src/WalletAccess.vue');
+  assert.match(access, /extra\?\.sessionAllowance \? \{ sessionAllowance: extra\.sessionAllowance \} : \{\}/);
+
+  const checkout = read('../src/CheckoutApproval.vue');
+  assert.match(checkout, /:disabled="busy \|\| \(isSessionAllowance && !allowanceCapValidation\.valid\)"/);
+  assert.match(checkout, /input\.checkout-cap-input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
+
+  await withVite(async (server) => {
+    const { default: CheckoutApproval } = await server.ssrLoadModule('/src/CheckoutApproval.vue');
+    const html = await renderToString(createSSRApp(CheckoutApproval, {
+      kind: 'sessionAllowance',
+      origin: 'https://flappy.lotus.net',
+      amountAtoms: 20_000_000n,
+      feeAtoms: 0n,
+      broadcast: false,
+      sessionAllowance: {
+        origin: 'https://flappy.lotus.net',
+        maxPerTxAtoms: 5_000_000n,
+        maxTotalAtoms: 20_000_000n,
+        allowedKinds: ['payment', 'contractCall'],
+        expiresAt: 1_700_003_600_000,
+        label: 'Flappy Session',
+      },
+    }));
+    assert.match(html, /data-testid="session-per-tx-cap-input"/);
+    assert.match(html, /data-testid="session-total-cap-input"/);
+    assert.match(html, /id="session-per-tx-cap"[^>]*value="5"/);
+    assert.match(html, /id="session-total-cap"[^>]*value="20"/);
+    assert.match(html, /Approve Session Budget/);
+    assert.doesNotMatch(html, /data-testid="session-cap-error"/);
+  });
+});

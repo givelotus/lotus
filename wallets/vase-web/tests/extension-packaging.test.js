@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2 } from '@givelotus/browser-connect';
+import { compileContract } from '@givelotus/compiler/generic';
 import {
   buildExtensionManifest,
   DEFAULT_EXTENSION_VERSION,
@@ -18,13 +19,17 @@ import {
 } from '../extension/manifests.mjs';
 import {
   AUTH_TAG,
+  canAttemptSilentFulfill,
   createBackgroundController,
   GRANT_KEY_PREFIX,
   isAllowedOrigin,
   PROTOCOL,
   resolveSenderOrigin,
+  SESSION_ALLOWANCE_STORAGE_KEY,
   SESSION_STORAGE_KEY,
+  SILENT_OFFSCREEN_PATH,
   validateBrowserConnectRequest,
+  VAULT_SESSION_STORAGE_KEY,
 } from '../extension/background.js';
 import {
   EXTENSION_RELOADED_MESSAGE,
@@ -64,7 +69,7 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(chrome.manifest_version, 3);
   assert.equal(chrome.version, pkg.version);
   assert.equal(chrome.side_panel.default_path, 'index.html?extMode=sidepanel');
-  assert.deepEqual(chrome.permissions, ['storage', 'sidePanel', 'alarms']);
+  assert.deepEqual(chrome.permissions, ['storage', 'sidePanel', 'alarms', 'offscreen']);
   assert.equal(chrome.background.service_worker, 'background.js');
   assert.equal(chrome.content_security_policy.extension_pages, EXTENSION_CSP);
   assert.match(chrome.content_security_policy.extension_pages, /connect-src 'self' https: wss:/);
@@ -97,12 +102,15 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(safari.content_scripts[0].js[0], 'content.js');
   assert.equal(safari.content_security_policy.extension_pages, EXTENSION_CSP);
 
-  // Unused 'scripting', 'activeTab', and 'offscreen' permissions must never be requested on any target.
+  // Unused 'scripting' and 'activeTab' permissions must never be requested on any target.
+  // 'offscreen' is Chromium-only (used for zero-popup silent session allowances) and must never be requested on Firefox or Safari.
   for (const manifest of [chrome, firefox, safari]) {
     assert.equal(manifest.permissions.includes('scripting'), false);
     assert.equal(manifest.permissions.includes('activeTab'), false);
-    assert.equal(manifest.permissions.includes('offscreen'), false);
   }
+  assert.equal(chrome.permissions.includes('offscreen'), true);
+  assert.equal(firefox.permissions.includes('offscreen'), false);
+  assert.equal(safari.permissions.includes('offscreen'), false);
 });
 
 test('storeRelease and storeBuild manifests strip localhost/127.0.0.1 and validate numeric X.Y.Z semver', () => {
@@ -669,4 +677,393 @@ if sys.argv[2] == 'safari':
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
+});
+
+test('zero-popup silent allowance routing uses Chromium offscreen without windows.create and fails closed to interactive popup', async () => {
+  const GAME_ORIGIN = 'https://chess.lotus.net';
+  const chessArtifact = compileContract(
+    `pragma edition "2026.3";
+contract Chess {
+  function move() { require(tx.outputs[0].value >= 1000); }
+  function resign() { require(tx.outputs[0].value >= 2000); }
+  function cancel() { require(tx.outputs[0].value >= 3000); }
+}`,
+    { contract: 'Chess', bindings: {} },
+  );
+  const BRANCH_ROOT = chessArtifact.policy.root;
+  const VALID_SEED_HEX = '11'.repeat(32);
+  let clock = 1_700_000_000_000;
+
+  function makePort(name, sender) {
+    const msgListeners = [];
+    const discListeners = [];
+    const sent = [];
+    const port = {
+      name,
+      sender,
+      sent,
+      disconnected: false,
+      onMessage: { addListener: (fn) => msgListeners.push(fn) },
+      onDisconnect: { addListener: (fn) => discListeners.push(fn) },
+      postMessage: (m) => sent.push(m),
+      disconnect: () => {
+        if (!port.disconnected) {
+          port.disconnected = true;
+          for (const fn of discListeners) fn();
+        }
+      },
+      emitMessage: (m) => {
+        for (const fn of msgListeners) fn(m);
+      },
+    };
+    return port;
+  }
+
+  function makeContractCallRequest(id, { method = 'move', maxFeeAtoms = '5000', root = BRANCH_ROOT } = {}) {
+    const artifact =
+      root === BRANCH_ROOT
+        ? chessArtifact
+        : { ...chessArtifact, policy: { ...chessArtifact.policy, root } };
+    return {
+      protocol: PROTOCOL,
+      id,
+      method: 'wallet_fulfillIntent',
+      caip2: LOTUS_TESTNET_CAIP2,
+      broadcast: false,
+      intent: {
+        kind: 'contractCall',
+        artifact,
+        method,
+        args: {},
+        contractInputs: [
+          {
+            prevTxid: '22'.repeat(32),
+            prevIndex: 0,
+            coin: { value: '100000', branches: [root], paths: [[0]] },
+          },
+        ],
+        outputs: [{ value: '95000', branches: [root] }],
+        maxFeeAtoms,
+      },
+    };
+  }
+
+  function makeHarness({ hasOffscreen = true } = {}) {
+    const sessionState = {
+      [VAULT_SESSION_STORAGE_KEY]: {
+        version: 1,
+        seedHex: VALID_SEED_HEX,
+        checkpoint: 'cc'.repeat(32),
+        walletId: 'wallet-1',
+        expiresAt: clock + 600_000,
+      },
+      [SESSION_ALLOWANCE_STORAGE_KEY]: {
+        [GAME_ORIGIN]: {
+          origin: GAME_ORIGIN,
+          caip2: LOTUS_TESTNET_CAIP2,
+          maxPerTxAtoms: '20000',
+          maxTotalAtoms: '100000',
+          spentTotalAtoms: '0',
+          txCount: 0,
+          allowedKinds: ['contractCall'],
+          allowedBranchRoots: [BRANCH_ROOT],
+          allowedMethods: ['move'],
+          grantedAt: clock - 1000,
+          expiresAt: clock + 3_600_000,
+        },
+      },
+    };
+    const connectListeners = [];
+    let windowsCreated = 0;
+    let offscreenCreated = 0;
+    let offscreenClosed = 0;
+    let lastOffscreenOpts = null;
+
+    const api = {
+      runtime: {
+        id: 'vase-silent-test',
+        getURL: (p) => `chrome-extension://vase-silent-test/${p}`,
+        onConnect: { addListener: (fn) => connectListeners.push(fn) },
+      },
+      storage: {
+        session: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              for (const k of keys) out[k] = sessionState[k];
+              return out;
+            }
+            return { [keys]: sessionState[keys] };
+          },
+          set: async (obj) => Object.assign(sessionState, obj),
+          remove: async (k) => { delete sessionState[k]; },
+        },
+        local: {
+          get: async () => ({}),
+          set: async () => {},
+          remove: async () => {},
+        },
+      },
+      alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
+      windows: {
+        create: async () => {
+          windowsCreated += 1;
+          return { id: 500 + windowsCreated };
+        },
+        update: async () => {},
+        remove: async () => {},
+        onRemoved: { addListener: () => {} },
+      },
+      tabs: {
+        onRemoved: { addListener: () => {} },
+        onUpdated: { addListener: () => {} },
+        onReplaced: { addListener: () => {} },
+      },
+      ...(hasOffscreen
+        ? {
+            offscreen: {
+              hasDocument: async () => false,
+              createDocument: async (opts) => {
+                offscreenCreated += 1;
+                lastOffscreenOpts = opts;
+              },
+              closeDocument: async () => {
+                offscreenClosed += 1;
+              },
+            },
+          }
+        : {}),
+    };
+
+    const controller = createBackgroundController(api, { now: () => clock, lifetimeMs: 1_000 });
+    return {
+      api,
+      controller,
+      sessionState,
+      connect: (port) => connectListeners[0](port),
+      stats: () => ({ windowsCreated, offscreenCreated, offscreenClosed, lastOffscreenOpts }),
+    };
+  }
+
+  // 1. Matching silent contractCall (`move`) uses offscreen and NEVER calls windows.create
+  {
+    const h = makeHarness({ hasOffscreen: true });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 10 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest('silent-move-1', { method: 'move', maxFeeAtoms: '5000' }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().offscreenCreated, 1, 'Matching silent contractCall should create offscreen document');
+    assert.equal(h.stats().lastOffscreenOpts?.url, SILENT_OFFSCREEN_PATH);
+    assert.equal(h.stats().windowsCreated, 0, 'Matching silent contractCall must NEVER call windows.create');
+
+    // Offscreen connects on 'vase-silent' and completes the transaction
+    const silentPort = makePort('vase-silent', {
+      id: 'vase-silent-test',
+      url: `chrome-extension://vase-silent-test/${SILENT_OFFSCREEN_PATH}`,
+    });
+    h.connect(silentPort);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(silentPort.sent[0]?.type, 'pending-requests');
+    assert.equal(silentPort.sent[0]?.requests?.[0]?.id, 'silent-move-1');
+
+    silentPort.emitMessage({
+      id: 'silent-move-1',
+      approved: true,
+      result: { txid: 'ff'.repeat(32) },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.stats().windowsCreated, 0, 'Silent completion must never open a window');
+    assert.equal(h.stats().offscreenClosed, 1, 'Offscreen document closes once pending queue is empty');
+    const pageResp = pagePort.sent.find((m) => m.id === 'silent-move-1');
+    assert.equal(pageResp?.result?.txid, 'ff'.repeat(32));
+  }
+
+  // 2. Disallowed method (`resign` / `cancel`) skips offscreen and opens interactive popup
+  for (const disallowedMethod of ['resign', 'cancel']) {
+    const h = makeHarness({ hasOffscreen: true });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 11 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest(`interactive-${disallowedMethod}`, { method: disallowedMethod }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().offscreenCreated, 0, `${disallowedMethod} must not use offscreen`);
+    assert.equal(h.stats().windowsCreated, 1, `${disallowedMethod} must open interactive approval window`);
+  }
+
+  // 3. Out-of-budget request (fee > perTx cap) skips offscreen and opens interactive popup
+  {
+    const h = makeHarness({ hasOffscreen: true });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 12 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest('over-budget-1', { method: 'move', maxFeeAtoms: '25000' }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().offscreenCreated, 0);
+    assert.equal(h.stats().windowsCreated, 1);
+  }
+
+  // 4. Locked vault session skips offscreen and opens interactive popup
+  {
+    const h = makeHarness({ hasOffscreen: true });
+    delete h.sessionState[VAULT_SESSION_STORAGE_KEY];
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 13 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest('locked-vault-1', { method: 'move' }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().offscreenCreated, 0);
+    assert.equal(h.stats().windowsCreated, 1);
+  }
+
+  // 5. Fail-closed fallback: when offscreen reports requiresInteractive: true, close offscreen & open interactive popup
+  {
+    const h = makeHarness({ hasOffscreen: true });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 14 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest('fallback-1', { method: 'move', maxFeeAtoms: '5000' }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(h.stats().offscreenCreated, 1);
+    assert.equal(h.stats().windowsCreated, 0);
+
+    const silentPort = makePort('vase-silent', {
+      id: 'vase-silent-test',
+      url: `chrome-extension://vase-silent-test/${SILENT_OFFSCREEN_PATH}`,
+    });
+    h.connect(silentPort);
+    await new Promise((r) => setTimeout(r, 10));
+    silentPort.emitMessage({
+      id: 'fallback-1',
+      approved: false,
+      requiresInteractive: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().offscreenClosed, 1, 'Offscreen document must close on interactive fallback');
+    assert.equal(h.stats().windowsCreated, 1, 'Interactive popup must open immediately on fallback');
+  }
+
+  // 6. Firefox/Safari (no chrome.offscreen) falls back cleanly to interactive popup
+  {
+    const h = makeHarness({ hasOffscreen: false });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 15 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: GAME_ORIGIN,
+      isTopFrame: true,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({
+      type: 'request',
+      request: makeContractCallRequest('firefox-fallback-1', { method: 'move' }),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(h.stats().windowsCreated, 1);
+  }
+
+  // 7. Pure helper canAttemptSilentFulfill rejects expired vault/allowance and mismatched branch root
+  assert.equal(
+    canAttemptSilentFulfill(
+      makeContractCallRequest('bad-root', { method: 'move', root: 'bb'.repeat(32) }),
+      GAME_ORIGIN,
+      makeHarness().sessionState,
+      clock,
+    ),
+    false,
+  );
 });

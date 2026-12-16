@@ -121,7 +121,7 @@ export function buildExtensionManifest(target, options = {}) {
   if (normalized === 'chrome') {
     return {
       ...baseManifest,
-      permissions: ['storage', 'sidePanel', 'alarms'],
+      permissions: ['storage', 'sidePanel', 'alarms', 'offscreen'],
       background: {
         service_worker: 'background.js',
         type: 'module',

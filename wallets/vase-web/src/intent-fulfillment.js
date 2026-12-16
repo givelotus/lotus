@@ -11,7 +11,10 @@ import {
   validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
-import { defaultSessionAllowanceStore } from './session-allowance.js';
+import {
+  defaultSessionAllowanceStore,
+  resolveSessionAllowanceCaps,
+} from './session-allowance.js';
 
 function extractRequestId(request) {
   return typeof request?.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(request.id)
@@ -386,8 +389,37 @@ export async function handleSessionAllowanceRequest(
       return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
     }
 
+    const capOverride =
+      decision.sessionAllowance !== undefined
+        ? decision.sessionAllowance
+        : decision.maxPerTxAtoms !== undefined || decision.maxTotalAtoms !== undefined
+          ? {
+              maxPerTxAtoms: decision.maxPerTxAtoms,
+              maxTotalAtoms: decision.maxTotalAtoms,
+            }
+          : null;
+    const resolvedCaps = resolveSessionAllowanceCaps(
+      {
+        maxPerTxAtoms: validated.maxPerTxAtoms,
+        maxTotalAtoms: validated.maxTotalAtoms,
+      },
+      capOverride,
+    );
+    if (!resolvedCaps.valid) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError('invalid_request', resolvedCaps.error),
+        walletName,
+      );
+    }
+
     await assertLive?.();
-    const status = allowanceStore.grantAllowance(origin, validated, now());
+    const grantedRequest = {
+      ...validated,
+      maxPerTxAtoms: resolvedCaps.maxPerTxAtoms,
+      maxTotalAtoms: resolvedCaps.maxTotalAtoms,
+    };
+    const status = allowanceStore.grantAllowance(origin, grantedRequest, now());
     await allowanceStore.flush?.();
     return successResponse(validated.id, status);
   } catch (error) {
