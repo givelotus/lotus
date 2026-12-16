@@ -540,6 +540,7 @@ class Compiler {
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
+      'bls_g1_msm', 'bls_pairing_check',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -1414,6 +1415,16 @@ class Compiler {
           if (t === 'Error') return 'Error';
           if (t !== 'Int') return this.problem('E0405', 'sighash expects Int mode', expr.span, frames);
           return sigHashType;
+        }
+        if ((name === 'bls_g1_msm' || name === 'bls_pairing_check') && this.hasBuiltin(name)) {
+          const msm = name === 'bls_g1_msm', cap = msm ? 64 : 16;
+          if (args.length < 2 || args.length % 2 || args.length > 2 * cap) return this.problem('E0502', msm ? 'bls_g1_msm expects 1 to 64 (point, scalar) pairs' : 'bls_pairing_check expects 1 to 16 (G1 point, G2 point) pairs', expr.span, frames);
+          for (const arg of args) {
+            const t = infer(arg, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `${name} operands must be bytes, got ${t}`, arg.span, frames, taggedHashHelp(t, 'bytes'));
+          }
+          return msm ? 'Bytes(48)' : 'Bool';
         }
         if (name === 'state_hash') {
           if (args.length > 64) return this.problem('E0502', 'state_hash accepts at most 64 items', expr.span, frames);
@@ -2476,6 +2487,20 @@ class Compiler {
           if (t !== 'Int') return this.problem('E0405', 'sighash expects Int mode', expr.span, frames);
           emitter.op('SIGHASH', expr.span, origin);
           return sigHashType;
+        }
+        if ((name === 'bls_g1_msm' || name === 'bls_pairing_check') && this.hasBuiltin(name)) {
+          // The operands in order, then their pair count as a constant, which
+          // prices the opcode for exactly that many terms or pairs.
+          const msm = name === 'bls_g1_msm', cap = msm ? 64 : 16;
+          if (args.length < 2 || args.length % 2 || args.length > 2 * cap) return this.problem('E0502', msm ? 'bls_g1_msm expects 1 to 64 (point, scalar) pairs' : 'bls_pairing_check expects 1 to 16 (G1 point, G2 point) pairs', expr.span, frames);
+          for (const arg of args) {
+            const t = expression(arg, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `${name} operands must be bytes, got ${t}`, arg.span, frames, taggedHashHelp(t, 'bytes'));
+          }
+          emitter.number(BigInt(args.length / 2), expr.span, origin);
+          emitter.op(msm ? 'BLS_G1_MSM' : 'BLS_PAIRING_CHECK', expr.span, origin, -args.length);
+          return msm ? 'Bytes(48)' : 'Bool';
         }
         if (name === 'state_hash') {
           if (args.length > 64) return this.problem('E0502', 'state_hash accepts at most 64 items', expr.span, frames);

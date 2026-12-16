@@ -30,6 +30,12 @@ const MERKLE_STEP_PRICES = [2, 2, 2, 4];
 const SIGNATURE_PRICE = 210;
 const VERIFY_SIGNATURE_PRICE = 210;
 const MAX_CHECKMULTISIG_KEYS = 64;
+// BLS_G1_MSM and BLS_PAIRING_CHECK: base + per term or pair, the count read
+// from the constant just before the opcode, else the most it takes.
+const BLS_PRICES: Record<number, readonly [base: number, each: number, cap: number]> = {
+  0xf7: [300, 1_300, 64],
+  0xf8: [3_500, 2_500, 16],
+};
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
 /** The reference's recommended_opcodes(), DEFAULT_OP and signature charges. */
@@ -231,6 +237,11 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
         BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
     }
+    const bls = BLS_PRICES[op];
+    if (bls) {
+      const k = literal(previous);
+      return BigInt(bls[0] + bls[1] * (k !== undefined && k >= 1 && k <= bls[2] ? k : bls[2]));
+    }
     if (op === 0xc0 || op === 0xc1) {
       const cap = op === 0xc0 ? 64 : 256;
       const steps = Math.min(cap, Math.floor((proofBound ?? LIMIT) / 32));
@@ -368,6 +379,13 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (op === 0xc4) push(16);
       }
       else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
+      else if (op === 0xf7 || op === 0xf8) {
+        // p_1 s_1 .. p_k s_k N(k) -> G1 point (f7); g1_1 g2_1 .. N(k) -> Boolean (f8)
+        const k = literal(previous);
+        if (k === undefined || k < 1 || k > BLS_PRICES[op]![2]) return [UNKNOWN, worst(op, previous)];
+        for (let i = 0; i < 2 * k + 1; i++) pop();
+        push(op === 0xf7 ? 48 : 16);
+      }
       else if (op === 0xdd) { pop(); pop(); push(16); }
       else if (op === 0xec) { pop(); push(16); push(16); }
       // STATEVERIFY: Hash32 -> empty; the root is charged at its bound.

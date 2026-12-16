@@ -23,9 +23,10 @@ class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
         # 0x67/0x68 are retired; TXREADCOUNT/READCOIN (0x85/0x86), SLICE/SPLICE
         # (0x95/0x96), POPCOUNT (0x97), WOTS_PK/TWEAK_MERKLE (0xb5/0xb6),
-        # KECCAK256 (0xb7) and SMT_ROOT (0xc7) are assigned: 238/18.
-        self.assertEqual(len(ASSIGNED), 238)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 18)
+        # KECCAK256 (0xb7), SMT_ROOT (0xc7), BLS_G1_MSM (0xf7) and
+        # BLS_PAIRING_CHECK (0xf8) are assigned: 240/16.
+        self.assertEqual(len(ASSIGNED), 240)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 16)
         self.assertFalse(success_scan(bytes.fromhex("85"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("86"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("84"), PROFILE))

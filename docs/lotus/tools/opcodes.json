@@ -1187,6 +1187,16 @@
       "group": "invocation_and_locks"
     },
     {
+      "name": "BLS_G1_MSM",
+      "byte": "f7",
+      "group": "cryptography"
+    },
+    {
+      "name": "BLS_PAIRING_CHECK",
+      "byte": "f8",
+      "group": "cryptography"
+    },
+    {
       "name": "EXT2",
       "byte": "ff",
       "group": "invocation_and_locks"

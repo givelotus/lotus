@@ -349,7 +349,7 @@ contract Ledger<operator: PublicKey> {
 
 ### 3.8 Edition `"2026.5"`
 
-Edition `"2026.5"` includes all of `"2026.4"` and adds the builtins on the opcodes assigned for genesis: `popcount`, `keccak256` and `bit_shr` (§5), and `wots_pk` and `tweak_merkle`. Under an older edition these names are not builtins: a call to one without a helper of that name is `E0145`, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.
+Edition `"2026.5"` includes all of `"2026.4"` and adds the builtins on the opcodes assigned for genesis: `popcount`, `keccak256` and `bit_shr` (§5), `wots_pk` and `tweak_merkle`, and `bls_g1_msm` and `bls_pairing_check`. Under an older edition these names are not builtins: a call to one without a helper of that name is `E0145`, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.
 
 ```lotus
 pragma edition "2026.5";
@@ -480,6 +480,8 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
 | `keccak256(b)` | `(Bytes)` | `Bytes32` | `KECCAK256` (`0xb7`) | Ethereum's Keccak-256 (original Keccak padding, not SHA3-256), for Ethereum addresses, `personal_sign` and typed-data digests. Edition `"2026.5"`. |
+| `bls_g1_msm(p_1, s_1, ..., p_k, s_k)` | `(Bytes, Bytes, ...)`, 1 to 64 pairs | `Bytes(48)` | `N(k) BLS_G1_MSM` (`0xf7`) | BLS12-381 multi-scalar multiplication: the compressed G1 point s_1·p_1 + ... + s_k·p_k, each p_i a 48-byte compressed G1 point and each s_i 32 little-endian bytes below r. The count is emitted as a constant, so the charge is for exactly k terms. A malformed point or scalar is a script error ([BLS12-381](scripts.md#bls12-381)). Negate a point with `bit_xor(p, num2bin(32, 1))`. Edition `"2026.5"`. |
+| `bls_pairing_check(a_1, b_1, ..., a_k, b_k)` | `(Bytes, Bytes, ...)`, 1 to 16 pairs | `Bool` | `N(k) BLS_PAIRING_CHECK` (`0xf8`) | Whether the product of the pairings e(a_i, b_i) is one, each a_i a 48-byte G1 point and each b_i a 96-byte G2 point. A malformed point is a script error. Not available to views. Edition `"2026.5"`. |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time method leaf hash of `Contract.method`; schedules dependency compilation. |
 | `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime tagged branch leaf hash over arbitrary script bytes. |
 | `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |

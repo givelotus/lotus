@@ -13,9 +13,12 @@
 //   c++ -std=c++20 -w -DPACKAGE_BUGREPORT='""' -DPACKAGE_NAME='""' \
 //     -Isrc -Isrc/lotus_v2 -Isrc/secp256k1/include -I$OPENSSL/include \
 //     -include src/lotus_v2/deferred_checks.h -include src/span.h \
-//     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output}.cpp \
+//     -Isrc/blst/bindings \
+//     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output,bls12_381}.cpp \
 //     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/sha3.cpp src/crypto/hmac_sha256.cpp blake3*.o \
-//     LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//     blst.o LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//
+// where blst.o is `cc -c -D__BLST_NO_ASM__ -w src/blst/src/server.c -o blst.o`.
 //
 // Scripts the node does not size (AUTO or ERR) are left out.
 import { execFileSync } from 'node:child_process';
@@ -148,6 +151,17 @@ for (const op of ['97', 'b7'])
       add(op + after, sizes);
 add('4f6979b76ab7', [8192]);
 add('4f697997796a97', [8192]);
+
+// BLS_G1_MSM (0xf7) and BLS_PAIRING_CHECK (0xf8): a constant count prices
+// the opcode and fixes how many operands it takes; without one it pays for
+// 64 terms or 16 pairs and the sizes after it are unknown.
+for (const op of ['f7', 'f8'])
+  for (const k of [1, 2, 3, 4, 16, 17, 64, 65]) {
+    const count = k <= 16 ? hx(0x4d + k) : '01' + hx(k);
+    const sizes = Array.from({ length: 2 * Math.min(k, 64) }, (_, i) => (i % 2 ? (op === 'f7' ? 32 : 96) : 48));
+    for (const after of ['', 'b8', '7a88b8', '79'])
+      for (const gap of ['', '60']) add(count + gap + op + after, sizes);
+  }
 
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.

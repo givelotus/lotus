@@ -305,6 +305,7 @@ export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
 export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
   popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5',
   wots_pk: '2026.5', tweak_merkle: '2026.5',
+  bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
 };
 
 /** False for a builtin that an edition later than `edition` introduces. */

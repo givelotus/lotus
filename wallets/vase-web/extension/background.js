@@ -44,6 +44,7 @@ export const ACCOUNT_HANDOFF_CHANNEL = 'vase-extension-account-handoff/1';
 export const ACCOUNT_SESSION_STORAGE_KEY = 'vase.ext.accountSession';
 export const ACCOUNT_NONCE_STORAGE_KEY = 'vase.ext.pendingLoginNonce';
 export const ACCOUNT_NONCE_TTL_MS = 5 * 60 * 1000;
+export const VAULT_SESSION_STORAGE_KEY = 'vase.ext.unlockedVaultSession.v1';
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
@@ -187,6 +188,41 @@ export function createBackgroundController(api, options = {}) {
   let approvalPort = null;
   let pendingLoginNonce = null;
 
+  function enforceTrustedSessionStorageAccess() {
+    try {
+      const result = api?.storage?.session?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
+    } catch {
+      // Ignore browsers where storage.session.setAccessLevel is unsupported.
+    }
+  }
+
+  enforceTrustedSessionStorageAccess();
+
+  async function sweepExpiredVaultSession() {
+    if (!api?.storage?.session?.get || !api?.storage?.session?.remove) return false;
+    try {
+      const stored = await api.storage.session.get(VAULT_SESSION_STORAGE_KEY);
+      const entry = stored?.[VAULT_SESSION_STORAGE_KEY];
+      if (entry === undefined || entry === null) return false;
+      const expired =
+        typeof entry !== 'object' ||
+        Array.isArray(entry) ||
+        typeof entry.expiresAt !== 'number' ||
+        !Number.isFinite(entry.expiresAt) ||
+        now() >= entry.expiresAt;
+      if (expired) {
+        await api.storage.session.remove(VAULT_SESSION_STORAGE_KEY);
+        return true;
+      }
+    } catch {
+      // Ignore transient storage errors during background sweep.
+    }
+    return false;
+  }
+
   async function persistPending() {
     if (!api?.storage?.session?.set) return;
     const summary = [...pendingById.values()].map((item) => ({
@@ -215,6 +251,7 @@ export function createBackgroundController(api, options = {}) {
     } catch {
       // Ignore restore errors on fresh install.
     }
+    await sweepExpiredVaultSession();
   })();
 
   function finishSession(session, error, result, { keepWindowOpen = false } = {}) {
@@ -287,6 +324,7 @@ export function createBackgroundController(api, options = {}) {
         finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
       }
     }
+    void sweepExpiredVaultSession();
   }
 
   function notifyApprovalPort() {
@@ -739,9 +777,11 @@ export function createBackgroundController(api, options = {}) {
   });
 
   api?.runtime?.onInstalled?.addListener?.(() => {
+    enforceTrustedSessionStorageAccess();
     void prefetchNodeProfile();
   });
   api?.runtime?.onStartup?.addListener?.(() => {
+    enforceTrustedSessionStorageAccess();
     void prefetchNodeProfile();
   });
 
@@ -757,6 +797,7 @@ export function createBackgroundController(api, options = {}) {
     restored,
     grants,
     sweepExpired,
+    sweepExpiredVaultSession,
     prefetchNodeProfile,
     getPendingRequests: () => [...pendingById.values()].map(({ id, origin, request, createdAt }) => ({
       id,

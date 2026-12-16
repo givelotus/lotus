@@ -13,6 +13,14 @@ const int _maxMul = 2048;
 const int _signaturePrice = 210;
 const int _verifySignaturePrice = 210;
 const int _maxMultisigKeys = 64;
+
+// BLS_G1_MSM (f7) and BLS_PAIRING_CHECK (f8): base, per term or pair, and the
+// most terms or pairs; the count is the constant just before the opcode,
+// else the most.
+const Map<int, List<int>> _blsPrices = {
+  0xf7: [300, 1300, 64],
+  0xf8: [3500, 2500, 16],
+};
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
@@ -597,6 +605,12 @@ BigInt staticInvocationCu(
       final price = op == 0xc4 ? _signaturePrice : _verifySignaturePrice;
       return BigInt.from(price * (signatures ?? _maxMultisigKeys));
     }
+    final bls = _blsPrices[op];
+    if (bls != null) {
+      final k = _literal(previous);
+      final count = k != null && k >= 1 && k <= bls[2] ? k : bls[2];
+      return BigInt.from(bls[0] + bls[1] * count);
+    }
     if (op == 0xc0 || op == 0xc1) {
       final cap = op == 0xc0 ? 64 : 256;
       final steps = math.min(cap, (proofBound ?? _limit) ~/ 32);
@@ -934,6 +948,16 @@ BigInt staticInvocationCu(
         pop();
         pop();
         if (op == 0xbd) push(16);
+      } else if (op == 0xf7 || op == 0xf8) {
+        // p_1 s_1 .. p_k s_k N(k) -> G1 point (f7); g1_1 g2_1 .. N(k) -> Boolean (f8)
+        final k = _literal(previous);
+        if (k == null || k < 1 || k > _blsPrices[op]![2]) {
+          return (_unknown, worst(op, previous));
+        }
+        for (var i = 0; i < 2 * k + 1; i++) {
+          pop();
+        }
+        push(op == 0xf7 ? 48 : 16);
       } else if (op == 0xdd) {
         pop();
         pop();
