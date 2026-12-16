@@ -24,6 +24,7 @@ export function decodeViewResult(type: string, raw: Uint8Array): ViewResult {
   if (type === 'Int' || type === 'Amount') return viewNumeric(raw);
   if (type === 'Bool') return viewBoolean(raw);
   if (type === 'Signature' && raw.length !== 64) throw new ViewError(`Signature result is ${raw.length} bytes`);
+  if (type === 'Bytes8' && raw.length !== 8) throw new ViewError(`Bytes8 result is ${raw.length} bytes`);
   if (FIXED_32.includes(type) && raw.length !== 32) throw new ViewError(`${type} result is ${raw.length} bytes`);
   const bounded = /^Bytes\(([0-9]+)\)$/.exec(type)?.[1];
   if (bounded !== undefined && raw.length > Number(bounded)) throw new ViewError(`${type} result is ${raw.length} bytes`);

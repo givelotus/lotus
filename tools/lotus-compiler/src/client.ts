@@ -968,6 +968,9 @@ function encodeTypedValueBytes(
     }
     return encodeInt128LE(value ? 1n : 0n);
   }
+  if (type === 'Bytes8') {
+    return parseHexBytes(value, `${label} (Bytes8)`, 8);
+  }
   if (FIXED_32_TYPES.has(type)) {
     return parseHexBytes(value, `${label} (${type})`, 32);
   }
@@ -1121,6 +1124,7 @@ export function hashContractState(
 
 function argMaxBytesForCost(type: string, types?: Readonly<Record<string, ArtifactTypeDescriptor>>): number {
   if (type === 'Signature') return 64;
+  if (type === 'Bytes8') return 8;
   if (FIXED_32_TYPES.has(type) || isMerkleMapType(type)) return 32;
   if (type === 'Int' || type === 'Amount' || type === 'Bool') return 16;
   const bb = bytesBound(type);
@@ -1412,6 +1416,11 @@ function normalizeMethodArgs(
         throw new Error(`Argument "${param.name}" (Bool) must be a boolean.`);
       }
       out[param.name] = val;
+      continue;
+    }
+    if (param.type === 'Bytes8') {
+      const raw = parseHexBytes(val, `arg "${param.name}" (Bytes8)`, 8);
+      out[param.name] = typeof val === 'string' ? hex(raw) : raw;
       continue;
     }
     if (FIXED_32_TYPES.has(param.type)) {

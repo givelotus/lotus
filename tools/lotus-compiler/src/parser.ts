@@ -65,7 +65,7 @@ function cover(start: Span, end: Span): Span {
 export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
   const encoded = new TextEncoder().encode(source);
   if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%]/gy;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%&|^~@]/gy;
   const out: Token[] = [];
   let pos = 0;
   while (pos < source.length) {
@@ -257,7 +257,7 @@ export class Parser {
       this.take('>');
       return `MerkleMap<${k}, ${v}>`;
     }
-    if (['PublicKey', 'Signature', 'Bytes32', 'Int', 'Amount', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
+    if (['PublicKey', 'Signature', 'Bytes8', 'Bytes32', 'Int', 'Amount', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
       return t.text as ValueType;
     }
     if (this.declaredEnums.has(t.text) || this.declaredStructs.has(t.text)) {
@@ -284,7 +284,7 @@ export class Parser {
   /** Pratt `nud` (null denotation): prefix operators, grouping, literals, and primary names/calls. */
   private nud(depth: number, allowStructLit = true): Expr {
     const start = this.peek();
-    if (start.text === '!' || start.text === '-') {
+    if (start.text === '!' || start.text === '-' || start.text === '~') {
       this.take();
       const inner = this.expression(70, depth + 1, allowStructLit);
       return { kind: 'unary', value: start.text, right: inner, span: cover(start.span, inner.span) };
@@ -397,6 +397,9 @@ export class Parser {
       case '&&': return 20;
       case '==': case '!=': return 30;
       case '<': case '>': case '<=': case '>=': return 40;
+      case '|': return 44;
+      case '^': return 46;
+      case '&': return 48;
       case '+': case '-': return 50;
       case '*': case '/': case '%': return 60;
       case '[': case '.': return 80;
@@ -443,7 +446,7 @@ export class Parser {
     }
     return left;
   }
-  private statements(depth = 0, loops = 0): Stmt[] {
+  private statements(depth = 0, vmLoops = 0, allLoops = 0): Stmt[] {
     if (depth > 16) this.fatal('E0106', 'control nesting depth exceeded', this.peek().span);
     this.take('{'); const out: Stmt[] = [];
     while (this.peek().text !== '}') {
@@ -452,12 +455,20 @@ export class Parser {
         this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
         out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
       } else if (start.text === 'if') {
-        const expr = this.expression(0, 0, false); const then = this.statements(depth + 1, loops);
-        const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1, loops)) : [];
+        const expr = this.expression(0, 0, false); const then = this.statements(depth + 1, vmLoops, allLoops);
+        const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1, vmLoops, allLoops)) : [];
         out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
-      } else if (start.text === 'for') {
-        if (loops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
+      } else if (start.text === 'for' || start.text === '@') {
+        let unroll = false;
+        if (start.text === '@') {
+          const attr = this.ident();
+          if (attr.text !== 'unroll') this.fatal('E0111', `unsupported attribute @${attr.text}`, cover(start.span, attr.span));
+          unroll = true;
+          this.take('for');
+        }
+        if (!unroll && vmLoops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
         if (this.peek().text === '(') {
+          if (unroll) this.fatal('E0109', '@unroll is only supported on constant integer range for loops', start.span);
           this.take('(');
           const kVar = this.ident(); bindName(kVar.text, kVar.span, this.bag);
           this.take(',');
@@ -466,7 +477,7 @@ export class Parser {
           this.take(')');
           this.take('in');
           const mapExpr = this.expression(0, 0, false);
-          const then = this.statements(depth + 1, loops + 1);
+          const then = this.statements(depth + 1, vmLoops + 1, allLoops + 1);
           out.push({
             kind: 'for',
             variables: [{ name: kVar.text, span: kVar.span }, { name: vVar.text, span: vVar.span }],
@@ -479,17 +490,41 @@ export class Parser {
           const variable = this.ident();
           this.take('in');
           const colExpr = this.expression(0, 0, false);
-          if (colExpr.kind === 'name' && (colExpr.value === 'tx.inputs' || colExpr.value === 'tx.outputs')) {
-            const then = this.statements(depth + 1, loops + 1);
+          if (this.peek().text === '..') {
+            this.take('..');
+            const rangeEnd = this.expression(0, 0, false);
+            let rangeMax: Expr | undefined;
+            if (this.peek().text === 'max') {
+              this.take('max');
+              rangeMax = this.expression(0, 0, false);
+            }
+            bindName(variable.text, variable.span, this.bag);
+            const then = this.statements(depth + 1, unroll ? vmLoops : vmLoops + 1, allLoops + 1);
+            out.push({
+              kind: 'for',
+              variable: variable.text,
+              nameSpan: variable.span,
+              collection: 'range',
+              rangeStart: colExpr,
+              rangeEnd,
+              ...(rangeMax ? { rangeMax } : {}),
+              ...(unroll ? { unroll: true } : {}),
+              then,
+              span: cover(start.span, this.lastSpan),
+            });
+          } else if (colExpr.kind === 'name' && (colExpr.value === 'tx.inputs' || colExpr.value === 'tx.outputs')) {
+            if (unroll) this.fatal('E0109', '@unroll is only supported on constant integer range for loops', start.span);
+            const then = this.statements(depth + 1, vmLoops + 1, allLoops + 1);
             out.push({ kind: 'for', variable: variable.text, collection: colExpr.value, then, span: cover(start.span, this.lastSpan) });
           } else if (
             colExpr.kind === 'call' &&
             colExpr.value?.endsWith('.keys') &&
             (colExpr.args?.length ?? 0) === 0
           ) {
+            if (unroll) this.fatal('E0109', '@unroll is only supported on constant integer range for loops', start.span);
             const recvName = colExpr.value.slice(0, -5);
             const mapExpr: Expr = { kind: 'name', value: recvName, span: colExpr.span };
-            const then = this.statements(depth + 1, loops + 1);
+            const then = this.statements(depth + 1, vmLoops + 1, allLoops + 1);
             out.push({ kind: 'for', variable: variable.text, collection: 'map.keys', mapExpr, then, span: cover(start.span, this.lastSpan) });
           } else if (
             colExpr.kind === 'member_call' &&
@@ -497,16 +532,21 @@ export class Parser {
             colExpr.left &&
             (colExpr.args?.length ?? 0) === 0
           ) {
-            const then = this.statements(depth + 1, loops + 1);
+            if (unroll) this.fatal('E0109', '@unroll is only supported on constant integer range for loops', start.span);
+            const then = this.statements(depth + 1, vmLoops + 1, allLoops + 1);
             out.push({ kind: 'for', variable: variable.text, collection: 'map.keys', mapExpr: colExpr.left, then, span: cover(start.span, this.lastSpan) });
           } else {
             this.fatal('E0109', `unsupported collection`, start.span);
           }
         }
       } else if (start.text === 'break') {
-        if (loops === 0) this.fatal('E0124', 'break is only allowed inside a for loop', start.span);
+        if (allLoops === 0) this.fatal('E0124', 'break is only allowed inside a for loop', start.span);
         const end = this.take(';');
         out.push({ kind: 'break', span: cover(start.span, end.span) });
+      } else if (start.text === 'continue') {
+        if (allLoops === 0) this.fatal('E0124', 'continue is only allowed inside a for loop', start.span);
+        const end = this.take(';');
+        out.push({ kind: 'continue', span: cover(start.span, end.span) });
       } else if (start.text === 'let') {
         if (this.peek().text === '(') {
           this.take('(');
@@ -575,7 +615,8 @@ export class Parser {
         this.take(); const expr = this.expression(0, 0, false); const then = this.helperBody(depth + 1, true);
         const otherwise = this.peek().text === 'else' ? (this.take('else'), this.helperBody(depth + 1, true)) : [];
         out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
-      } else if (start.text === 'for') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
+      } else if (start.text === 'for' || start.text === '@') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
+      else if (start.text === 'break' || start.text === 'continue') this.fatal('E0124', `${start.text} is only allowed inside a for loop`, start.span);
       else if (start.text === 'return') {
         if (nested) this.fatal('E0123', 'return must be the final statement of the helper', start.span);
         this.take(); const expr = this.expression(); const end = this.take(';');

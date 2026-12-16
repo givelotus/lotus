@@ -49,7 +49,7 @@ function equal(a: unknown, b: unknown): boolean { return JSON.stringify(a) === J
 function validName(value: string): boolean { return typeof value === 'string' && /^[A-Za-z_][A-Za-z_0-9]*$/.test(value); }
 const utf8Encoder = new TextEncoder();
 function validType(type: string, types?: Readonly<Record<string, ArtifactTypeDescriptor>>): boolean {
-  if (['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type)) return true;
+  if (['PublicKey', 'Signature', 'Bytes8', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type)) return true;
   if (/^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192) return true;
   const sb = stringBound(type);
   if (sb !== undefined && sb >= 1 && sb <= 8192) return true;
@@ -244,7 +244,7 @@ export function encodeCallValue(
     }
     throw new Error(`${type} value must be packed Uint8Array or struct object`);
   }
-  const fixed = ['PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'MethodLeafHash', 'ContractRootHash'].includes(type) ? 32 : undefined;
+  const fixed = type === 'Bytes8' ? 8 : ['PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'MethodLeafHash', 'ContractRootHash'].includes(type) ? 32 : undefined;
   const bounded = /^Bytes\(([0-9]+)\)$/.exec(type)?.[1];
   if (!(value instanceof Uint8Array)) throw new Error('byte value required');
   if (fixed !== undefined && value.length !== Number(fixed)) throw new Error(`${type} length`);

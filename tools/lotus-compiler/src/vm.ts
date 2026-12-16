@@ -3381,8 +3381,8 @@ function encodePackedFieldValue(
     const isFixed = desc.fields.every(f => f.section === 'fixed');
     return { fixed: isFixed, bytes: b };
   }
-  // 32B / 64B fixed byte types
-  const exactLen = type === 'Signature' ? 64 : 32;
+  // 8B / 32B / 64B fixed byte types
+  const exactLen = type === 'Signature' ? 64 : type === 'Bytes8' ? 8 : 32;
   const b = typeof val === 'string' ? unhex(val, exactLen) : val instanceof Uint8Array ? val : undefined;
   if (!b || b.length !== exactLen) throw new VMError(`expected ${exactLen}-byte value for ${type}`);
   return { fixed: true, bytes: Uint8Array.from(b) };
@@ -3724,6 +3724,10 @@ export function decodeStateFieldValue(
 ): DecodedStateValue {
   if (type === 'Int' || type === 'Amount') return vmNumeric(raw);
   if (type === 'Bool') return vmBoolean(raw);
+  if (type === 'Bytes8') {
+    if (raw.length !== 8) throw new VMError(`Bytes8 state field must be 8 bytes, got ${raw.length}`);
+    return Uint8Array.from(raw);
+  }
   if (isStringType(type)) return decodeUtf8NonFatal(raw);
   if (isMerkleMapType(type)) {
     if (raw.length !== 32) throw new VMError(`MerkleMap state field must be 32 bytes, got ${raw.length}`);

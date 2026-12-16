@@ -39,7 +39,7 @@
     "sourceBindings": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "boolean"] } } },
     "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
     "h32": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "valueType": { "type": "string", "pattern": "^(PublicKey|Signature|Bytes32|Bytes\\([1-9][0-9]*\\)|String\\([1-9][0-9]*\\)|Int|Amount|TokenId|TxId|StateRoot|ChainId|SigHash|BranchRoot|Bool|MethodLeafHash|ContractRootHash|SmallMap<.+>|MerkleMap<.+>|[A-Za-z_][A-Za-z_0-9]*)$" },
+    "valueType": { "type": "string", "pattern": "^(PublicKey|Signature|Bytes8|Bytes32|Bytes\\([1-9][0-9]*\\)|String\\([1-9][0-9]*\\)|Int|Amount|TokenId|TxId|StateRoot|ChainId|SigHash|BranchRoot|Bool|MethodLeafHash|ContractRootHash|SmallMap<.+>|MerkleMap<.+>|[A-Za-z_][A-Za-z_0-9]*)$" },
     "typeDescriptor": { "oneOf": [
       { "type": "object", "required": ["kind", "variants"], "additionalProperties": false, "properties": { "kind": { "const": "enum" }, "variants": { "type": "array", "minItems": 1, "maxItems": 256, "items": { "$ref": "#/$defs/name" } } } },
       { "type": "object", "required": ["kind", "fixedSize", "maxSize", "fields"], "additionalProperties": false, "properties": { "kind": { "const": "struct" }, "fixedSize": { "type": "integer", "minimum": 0 }, "maxSize": { "type": "integer", "minimum": 0, "maximum": 8192 }, "fields": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "oneOf": [
