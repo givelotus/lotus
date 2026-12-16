@@ -79,6 +79,7 @@ final Map<int, _CostFormula> _costs = () {
     0xb2: _LinearFormula(2, 8, 8),
     0xb3: _LinearFormula(3, 175, 1),
     0xb4: _LinearFormula(4, 34, 1),
+    0xb7: _LinearFormula(3, 16, 0),
     0xb8: _LinearFormula(3, 5, 0),
     0xb9: _LinearFormula(4, 5, 0),
     0xba: _LinearFormula(2, 11, 0),
@@ -388,7 +389,7 @@ final Set<int> _numericOps = {
 };
 
 final Set<int> _hashOps = {
-  for (var op = 0xb8; op < 0xbb; op++) op,
+  for (var op = 0xb7; op < 0xbb; op++) op,
   0xbe,
   0xbf,
   0xc0,
@@ -730,6 +731,9 @@ BigInt staticInvocationCu(
       } else if (op == 0x94) {
         pop();
         push(pop());
+      } else if (op == 0x97) {
+        pop();
+        push(_minNumeric);
       } else if (op == 0x95) {
         pop();
         pop();

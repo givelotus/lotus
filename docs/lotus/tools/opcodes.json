@@ -697,6 +697,11 @@
       "group": "bytes"
     },
     {
+      "name": "POPCOUNT",
+      "byte": "97",
+      "group": "bytes"
+    },
+    {
       "name": "1ADD",
       "byte": "98",
       "group": "arithmetic"
@@ -840,6 +845,11 @@
       "name": "SQRT",
       "byte": "b4",
       "group": "arithmetic"
+    },
+    {
+      "name": "KECCAK256",
+      "byte": "b7",
+      "group": "cryptography"
     },
     {
       "name": "SHA256",

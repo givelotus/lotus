@@ -132,6 +132,7 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | `LOG` | 3 | 175 | 1 |
 | `SQRT` | 4 | 34 | 1 |
 | `SHA256` | 3 | 5 | 0 |
+| `KECCAK256` | 3 | 16 | 0 |
 | `HASH256` | 4 | 5 | 0 |
 | `BLAKE3`, `STATEHASH` | 2 | 11 | 0 |
 | `LEAFHASH` | 2 | 14 | 0 |
@@ -160,6 +161,8 @@ The maximum number of steps is the proof byte bound divided by 32 and rounded do
 - On a quiet chain at $I = 1$ the relay fee prices a `cu` at 14.8 atoms ([relay policy](#relay-and-wallet-fee-policy)), half of which is burned.
 
 ### How the weights were measured
+
+`POPCOUNT` takes the first row: counting bits costs 0.4 reference hashes per KiB. `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB on the Apple M5 Max of 2026-12-15 (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
 
 The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 

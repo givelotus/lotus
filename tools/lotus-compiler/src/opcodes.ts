@@ -92,6 +92,7 @@ export const P03_OPCODES = {
   RAWLEFTBITSHIFT: op(0x94, 'bytes', 2, 1),
   SLICE: op(0x95, 'bytes', 3, 1),
   SPLICE: op(0x96, 'bytes', 4, 1),
+  POPCOUNT: op(0x97, 'bytes', 1, 1),
 
   // Arithmetic
   '1ADD': op(0x98, 'arithmetic', 1, 1),
@@ -125,6 +126,7 @@ export const P03_OPCODES = {
   SQRT: op(0xb4, 'arithmetic', 1, 1),
 
   // Cryptography & state hashing
+  KECCAK256: op(0xb7, 'cryptography', 1, 1),
   SHA256: op(0xb8, 'cryptography', 1, 1),
   HASH256: op(0xb9, 'cryptography', 1, 1),
   BLAKE3: op(0xba, 'cryptography', 1, 1),

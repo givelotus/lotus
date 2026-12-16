@@ -13,6 +13,7 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
 import { sha512 } from '@noble/hashes/sha512';
 import { blake3 } from '@noble/hashes/blake3';
+import { keccak_256 } from '@noble/hashes/sha3';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
@@ -53,9 +54,9 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x60, 0x66],
   [0x69, 0x6d],
   [0x70, 0x81],
-  [0x88, 0x96],
+  [0x88, 0x97],
   [0x98, 0xb4],
-  [0xb8, 0xc7],
+  [0xb7, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
   [0xf0, 0xf6],
@@ -288,6 +289,15 @@ function fromBigEndian(data: Uint8Array): bigint {
 function fromUnsigned(data: Uint8Array): bigint {
   if (data.length > MAX_NUMERIC_BYTES) throw new VMError('operand is not U');
   return littleEndian(data);
+}
+
+/** Number of set bits in a byte string (POPCOUNT, 0x97). */
+export function popcount(data: Uint8Array): number {
+  let count = 0;
+  for (let byte of data) {
+    while (byte) { count += byte & 1; byte >>= 1; }
+  }
+  return count;
 }
 
 export function vmNumber(value: bigint, width = MIN_NUMERIC_BYTES): Uint8Array {
@@ -2093,6 +2103,8 @@ export function evaluateScript(
           else if (shift >= 0n) value = (value << shift) & ((1n << width) - 1n);
           else value >>= -shift;
           push(unsignedBytes(value, data.length));
+        } else if (op === 0x97) {
+          push(vmNumber(BigInt(popcount(pop()))));
         } else if (op === 0x95) {
           const len = vmNumeric(pop());
           const off = vmNumeric(pop());
@@ -2246,6 +2258,8 @@ export function evaluateScript(
           const value = vmNumeric(raw);
           if (value < 0n) fail('SQRT requires x>=0');
           push(vmNumber(isqrt(value), raw.length));
+        } else if (op === 0xb7) {
+          push(keccak_256(pop()));
         } else if (op === 0xb8) {
           push(sha256(pop()));
         } else if (op === 0xb9) {
