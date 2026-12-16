@@ -75,7 +75,9 @@ class Schedule(unittest.TestCase):
     def test_checkdatasig_selector(self):
         self.assertEqual(r.checkdatasig_charge(0), r.SIG_BIP340)
         self.assertEqual(r.checkdatasig_charge(1), r.SIG_P256)
-        self.assertEqual(r.checkdatasig_charge(None), r.SIG_ED25519_TARGET)
+        # A nonconstant selector pays the dearest profile: with Ed25519 at its
+        # 1,700 target that is ML-DSA-87 (2,000); as built, Ed25519.
+        self.assertEqual(r.checkdatasig_charge(None), r.SIG_MLDSA87)
         self.assertEqual(r.checkdatasig_charge(None, r.SIG_ED25519_AS_BUILT), r.SIG_ED25519_AS_BUILT)
 
 

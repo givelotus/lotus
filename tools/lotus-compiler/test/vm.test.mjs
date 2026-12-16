@@ -209,7 +209,7 @@ test('CHECKDATASIG across BIP-340, P-256 ECDSA, strict Ed25519, and error handli
 
   // Invalid algorithm / message width / key encoding throw VMError
   assert.throws(
-    () => evaluateScript(Uint8Array.of(0xbd), [sig, msg, pk, vmNumber(6n)]),
+    () => evaluateScript(Uint8Array.of(0xbd), [sig, msg, pk, vmNumber(7n)]),
     /CHECKDATASIG algorithm/,
   );
   assert.throws(

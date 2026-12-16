@@ -21,7 +21,7 @@
 // where blst.a is liblotus_v2_blst.a of a node build of that commit (blst with
 // its assembly; the portable C does not build on arm64), and LIBLOTUS_MLDSA.a
 // is liblotus_mldsa.a of the same build
-// (src/lotus_v2/mldsa.cmake), which vm.cpp needs for profiles 4 and 5.
+// (src/lotus_v2/mldsa.cmake), which vm.cpp needs for profiles 4 to 6.
 //
 // Scripts the node does not size (AUTO or ERR) are left out.
 import { execFileSync } from 'node:child_process';
@@ -103,7 +103,7 @@ for (const op of ['c4', 'c5'])
 
 // CHECKDATASIG and CHECKDATASIGVERIFY after every selector, a computed one and none.
 for (const op of ['bd', 'c6'])
-  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '4e4e9e', ''])
+  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '54', '4e4e9e', ''])
     for (const after of ['', '51', '7a'])
       add(sel + op + after, [64, 32, 33, 1, 33]);
 
@@ -113,14 +113,14 @@ for (const op of ['bd', 'c6'])
 // at the dearest profile (or at the algorithm's price when it is constant).
 for (const op of ['fd', 'fe']) {
   for (let m = 0; m <= 3; m++) for (let n = 0; n <= 3; n++)
-    for (const alg of ['00', '4e', '4f', '50', '51', '52', '53', '4e4e9e', ''])
+    for (const alg of ['00', '4e', '4f', '50', '51', '52', '53', '54', '4e4e9e', ''])
       for (const after of ['', '51', '7a'])
         add(literal(m) + literal(n) + alg + op + after, Array(2 * n + 8).fill(33));
   const wide = (x) => (x <= 16 ? literal(x) : '10' + hx(x) + '00'.repeat(15));
   for (const [m, n] of [[16, 16], [17, 20], [64, 64], [65, 65], [2, 65]])
-    for (const alg of ['00', '51', '53'])
+    for (const alg of ['00', '51', '53', '57'])
       for (const after of ['', '7a']) add(wide(m) + wide(n) + alg + op + after, Array(m + n + 4).fill(64));
-  for (const [alg, key, sig] of [['51', 1312, 2420], ['52', 1952, 3309]])
+  for (const [alg, key, sig] of [['51', 1312, 2420], ['52', 1952, 3309], ['53', 2592, 4627]])
     for (const after of ['', 'b8']) add('4f50' + alg + op + after, [1, sig, sig, 32, key, key, key]);
   add('4f50604e' + op, Array(8).fill(33));
   add('0061' + '4f504e' + op + '64', Array(8).fill(33));

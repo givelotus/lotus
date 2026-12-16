@@ -265,7 +265,7 @@ SIG_BIP340_VERIFY = SIG_BIP340
 SIG_P256_VERIFY = SIG_P256
 SIG_ED25519_VERIFY = 41_000
 SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
-# Profiles 4 and 5, ML-DSA-44 and ML-DSA-65 (FIPS 204), have no batch: both
+# Profiles 4, 5 and 6, ML-DSA-44, -65 and -87 (FIPS 204), have no batch: both
 # forms check inline and cost the same. lotusd test_vm_cost_work mldsa,
 # valid and failing signatures of the right size, one and eight per script,
 # three runs, as 1.5 x time / reference-hash time: ML-DSA-44 475 to 630,
@@ -274,6 +274,11 @@ SIG_MLDSA44 = 650
 SIG_MLDSA65 = 1_150
 SIG_MLDSA44_VERIFY = SIG_MLDSA44
 SIG_MLDSA65_VERIFY = SIG_MLDSA65
+# Profile 6, ML-DSA-87, the same way: rows of 924 to 1,563 outside load
+# spikes over ten runs and 1,171 to 1,558 over eight more, 1.5 to 1.76
+# times ML-DSA-65's time in the same runs; 2,000 is above every row.
+SIG_MLDSA87 = 2_000
+SIG_MLDSA87_VERIFY = SIG_MLDSA87
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
 SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
@@ -349,10 +354,11 @@ def checkdatasig_charge(selector: int | None, ed25519: int = SIG_ED25519_TARGET,
     nonconstant selector pays the maximum)."""
     if verify:
         table = {0: SIG_BIP340_VERIFY, 1: SIG_P256_VERIFY, 2: SIG_ED25519_VERIFY,
-                 3: SIG_ECDSA_K1_VERIFY, 4: SIG_MLDSA44_VERIFY, 5: SIG_MLDSA65_VERIFY}
+                 3: SIG_ECDSA_K1_VERIFY, 4: SIG_MLDSA44_VERIFY, 5: SIG_MLDSA65_VERIFY,
+                 6: SIG_MLDSA87_VERIFY}
     else:
         table = {0: SIG_BIP340, 1: SIG_P256, 2: ed25519, 3: SIG_ECDSA_K1,
-                 4: SIG_MLDSA44, 5: SIG_MLDSA65}
+                 4: SIG_MLDSA44, 5: SIG_MLDSA65, 6: SIG_MLDSA87}
     return table[selector] if selector in table else max(table.values())
 
 

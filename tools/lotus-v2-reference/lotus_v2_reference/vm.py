@@ -593,10 +593,11 @@ def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
         return False
 
 
-# CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes.
+# CHECKDATASIG profiles 4, 5 and 6: parameter set, key and signature bytes.
 MLDSA_PROFILES = {
     4: ("ML-DSA-44", 1312, 2420),
     5: ("ML-DSA-65", 1952, 3309),
+    6: ("ML-DSA-87", 2592, 4627),
 }
 
 
@@ -607,18 +608,18 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
     The algorithm, the message width and the key are checked first: any
     of them malformed is a script error whatever the signature. The result
     is then whether the signature verifies: one that is not the profile's
-    size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65), the empty
-    one included, is false with no cryptographic check, and so is a
+    size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65, 4,627 for
+    ML-DSA-87), the empty one included, is false with no cryptographic check, and so is a
     signature of that size that fails. CHECKDATASIG pushes the result;
     CHECKDATASIGVERIFY fails the script when it is false.
     """
-    if algorithm not in (0, 1, 2, 3, 4, 5):
+    if algorithm not in (0, 1, 2, 3, 4, 5, 6):
         raise VMError("CHECKDATASIG algorithm")
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
     if algorithm in MLDSA_PROFILES:
-        # Profiles 4 and 5: ML-DSA-44 and ML-DSA-65 (FIPS 204), pure, with
-        # the empty context. Every key of the set's size decodes, so the key
+        # Profiles 4, 5 and 6: ML-DSA-44, ML-DSA-65 and ML-DSA-87 (FIPS 204),
+        # pure, with the empty context. Every key of the set's size decodes, so the key
         # check is its size.
         name, key_bytes, signature_bytes = MLDSA_PROFILES[algorithm]
         if len(public_key) != key_bytes:
@@ -645,7 +646,7 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
 
 # A profile's public key size, which is all CHECKDATAMULTISIG checks of a key
 # its bitfield does not select.
-DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952}
+DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:

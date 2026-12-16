@@ -743,6 +743,26 @@ test('BLS arguments fail closed on length, flags, coordinates and scalars', () =
   assert.equal(ARG_ENCODING_LENGTHS['ml-dsa-65-signature'], 3309);
 });
 
+test('ML-DSA-87 (algorithm 6) keys and signatures have their FIPS 204 lengths', () => {
+  assert.equal(ARG_ENCODING_LENGTHS['ml-dsa-87-public-key'], 2592);
+  assert.equal(ARG_ENCODING_LENGTHS['ml-dsa-87-signature'], 4627);
+  checkArgEncoding('ml-dsa-87-public-key', new Uint8Array(2592), 'k');
+  checkArgEncoding('ml-dsa-87-signature', new Uint8Array(4627), 's');
+  assert.throws(() => checkArgEncoding('ml-dsa-87-public-key', new Uint8Array(2591), 'k'), /exactly 2592 bytes/);
+  assert.throws(() => checkArgEncoding('ml-dsa-87-signature', new Uint8Array(4628), 's'), /exactly 4627 bytes/);
+  // A constant algorithm 6 marks the signature and the key argument.
+  const artifact = compileContract(`pragma edition "2026.5";
+contract C { function spend(k: Bytes(2592), s: Bytes(4627)) { require(checkdatasig(s, bytes32(sighash(0)), k, 6)); } }`,
+  { contract: 'C', bindings: { C: {} } });
+  assert.deepEqual(artifact.methods[0].args.map((a) => a.encoding), ['ml-dsa-87-public-key', 'ml-dsa-87-signature']);
+  assert.deepEqual(artifact.methods[0].args[1].signs, { sighash: 0 });
+  const client = createContractClient(artifact);
+  const call = (k, s) => client.call('spend', { input: coinInput, args: { k, s }, outputs: [{ payToRoot: ROOT_A, value: 1n }] });
+  assert.throws(() => call('11'.repeat(2592), '11'.repeat(4626)), /exactly 4627 bytes/);
+  assert.throws(() => call('11'.repeat(2591), '11'.repeat(4627)), /exactly 2592 bytes/);
+  assert.equal(call('11'.repeat(2592), '11'.repeat(4627)).args.s, '11'.repeat(4627));
+});
+
 test('an ML-DSA signature argument has its exact length and is not wallet-filled by default', () => {
   const client = createContractClient(gallery.mldsa);
   const call = (signature, extra = {}) => client.call('spend', { input: coinInput, args: { signature }, outputs: [{ payToRoot: ROOT_A, value: 1n }], ...extra });

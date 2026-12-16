@@ -253,8 +253,8 @@ export type TemplateSlot = {
  */
 export type ArgEncodingName =
   | 'bls12-381-g1' | 'bls12-381-g2' | 'bls12-381-scalar'
-  | 'ml-dsa-44-public-key' | 'ml-dsa-65-public-key'
-  | 'ml-dsa-44-signature' | 'ml-dsa-65-signature'
+  | 'ml-dsa-44-public-key' | 'ml-dsa-65-public-key' | 'ml-dsa-87-public-key'
+  | 'ml-dsa-44-signature' | 'ml-dsa-65-signature' | 'ml-dsa-87-signature'
   | 'bip340-public-key' | 'bip340-signature'
   | 'p256-public-key' | 'p256-signature'
   | 'ed25519-public-key' | 'ed25519-signature'
