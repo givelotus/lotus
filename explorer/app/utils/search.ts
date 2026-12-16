@@ -1,4 +1,5 @@
 import { searchRoute, hash, type SearchKind } from '~~/src/client';
+import { DEFAULT_NODE_HASH_ORDER, type NodeHashOrder } from '~~/src/address-codec';
 import { decodeAddressForView } from '~~/src/address-view';
 import type { AddressWatches } from '~~/src/address-watches';
 import { legacyToPath } from './routes';
@@ -47,6 +48,7 @@ export type SearchOutcome =
 export interface SearchContext {
   addressWatches?: AddressWatches;
   resetBranch?: boolean;
+  hashOrder?: NodeHashOrder;
 }
 
 /**
@@ -77,7 +79,9 @@ export function resolveSearch(selection: SearchSelection, raw: string, ctx: Sear
   }
   try {
     if (kind === 'address') {
-      const { address } = decodeAddressForView(normalized, ctx.addressWatches, ctx.resetBranch ?? false);
+      const { address } = decodeAddressForView(
+        normalized, ctx.addressWatches, ctx.resetBranch ?? false, ctx.hashOrder ?? DEFAULT_NODE_HASH_ORDER,
+      );
       return { ok: true, path: '/address/' + address };
     }
     if (kind === 'branch') {

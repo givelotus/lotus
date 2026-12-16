@@ -227,8 +227,8 @@ GRANT INSERT,UPDATE ON lotus_stats.source_poll_events TO lotus_reference_writer;
 GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.source_observations TO lotus_stats_reader;`); err != nil {
 		t.Fatal(err)
 	}
-	writer := store{pg.open(t, "lotus_reference_writer"), upstream.id}
-	reader := store{pg.open(t, fixtureReader), upstream.id}
+	writer := store{db: pg.open(t, "lotus_reference_writer"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	reader := store{db: pg.open(t, fixtureReader), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	var denied *pgconn.PgError
 	if _, err := reader.db.Exec(ctx, `UPDATE lotus_stats.source_health SET status=status`); !errors.As(err, &denied) || denied.Code != "42501" {
 		t.Fatalf("expected read-only denial: %v", err)
@@ -403,7 +403,7 @@ GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.s
 	}
 
 	pg.control(t, "restart")
-	restarted := store{pg.open(t, fixtureReader), upstream.id}
+	restarted := store{db: pg.open(t, fixtureReader), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	got, err := restarted.sourceHistory(ctx, sourceElectricity, from, to, "revised", time.Time{})
 	if err != nil || got.Revision != "3" || last(got).Value != "0.0953" || got.Health.Status != "upstream_failed" {
 		t.Fatalf("source restart lost revision/health: %+v %v", got, err)

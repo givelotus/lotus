@@ -8,11 +8,12 @@ const nuxtShell = '<!DOCTYPE html><html><head><script type="module" src="/_nuxt/
   '<script type="application/json" id="__NUXT_DATA__">[{}]</script></body></html>';
 
 /** The rewrite applied by stats/web.go serveIndexHTML (and server.mjs) in pinned mode. */
-function pinnedRewrite(html: string) {
+function pinnedRewrite(html: string, hashOrder: 'native' | 'reverse-native' = 'reverse-native') {
   return html.replace('LOTUS EXPLORER', 'TESTNET · LOTUS · TEST FUNDS ONLY')
     .replace('aria-label="Network" hidden', 'aria-label="Network"')
     .replace('data-watch-hrp=""', 'data-watch-hrp="txpi"')
     .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="reset"')
+    .replace('data-hash-order=""', `data-hash-order="${hashOrder}"`)
     .replace('data-daily-stats=""', 'data-daily-stats="true"')
     .replace('data-watch-scope=""', 'data-watch-scope="a:b:c"')
     .replace('<form id="connect">', '<form id="connect" hidden>');
@@ -49,17 +50,19 @@ describe('runtime configuration from server-injected markers', () => {
     const config = load(html);
     expect(config).toEqual({
       pinned: false, networkLabel: 'LOTUS EXPLORER', testnetReference: false,
-      watchScope: '', watchHrp: '', resetBranch: false, dailyStats: false,
+      watchScope: '', watchHrp: '', resetBranch: false, hashOrder: 'reverse-native', dailyStats: false,
     });
     expect(resolveApiBase(config, 'http://127.0.0.1:9000/?api=http://127.0.0.1:9001')).toBe('http://127.0.0.1:9001');
   });
 
-  it('reads the pinned rewrite from the Go and Node servers', () => {
-    const config = load(pinnedRewrite(html));
-    expect(config).toEqual({
-      pinned: true, networkLabel: 'TESTNET · LOTUS · TEST FUNDS ONLY', testnetReference: true,
-      watchScope: 'a:b:c', watchHrp: 'txpi', resetBranch: true, dailyStats: true,
-    });
-    expect(resolveApiBase(config, 'https://explorer.lotus.net/block/1?api=http://evil')).toBe('https://explorer.lotus.net');
+  it('reads the pinned rewrite from the Go and Node servers in both hash orders', () => {
+    for (const hashOrder of ['reverse-native', 'native'] as const) {
+      const config = load(pinnedRewrite(html, hashOrder));
+      expect(config).toEqual({
+        pinned: true, networkLabel: 'TESTNET · LOTUS · TEST FUNDS ONLY', testnetReference: true,
+        watchScope: 'a:b:c', watchHrp: 'txpi', resetBranch: true, hashOrder, dailyStats: true,
+      });
+      expect(resolveApiBase(config, 'https://explorer.lotus.net/block/1?api=http://evil')).toBe('https://explorer.lotus.net');
+    }
   });
 });

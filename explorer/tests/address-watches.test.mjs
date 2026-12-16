@@ -29,10 +29,15 @@ function output(overrides = {}) {
 test('address lookup derives the node-verified branch for each shared key-hash address', () => {
   const path = new URL('../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json', import.meta.url);
   const {vectors, branch_roots, reset_branch_roots} = JSON.parse(readFileSync(path, 'utf8'));
+  const reverseHex = hex => Buffer.from(hex, 'hex').reverse().toString('hex');
   assert.equal(vectors.length, 9);
   for (const {address, hrp, payload} of vectors) {
-    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp), {address, root: branch_roots[payload]});
-    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, true), {address, root: reset_branch_roots[payload]});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp), {address, root: reverseHex(branch_roots[payload])});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, true), {address, root: reverseHex(reset_branch_roots[payload])});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, false, 'reverse-native'), {address, root: reverseHex(branch_roots[payload])});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, true, 'reverse-native'), {address, root: reverseHex(reset_branch_roots[payload])});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, false, 'native'), {address, root: branch_roots[payload]});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, true, 'native'), {address, root: reset_branch_roots[payload]});
   }
   const keyhash = 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
   const vector = vectors.find(({hrp, payload}) => hrp === 'rxpi' && payload === keyhash);

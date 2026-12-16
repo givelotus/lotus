@@ -13,7 +13,7 @@ const root = new URL('../', import.meta.url);
 const source = new URL('.output/public/', root);
 const target = new URL(process.env.EXPLORER_WEBUI_DIR ? process.env.EXPLORER_WEBUI_DIR.replace(/\/?$/, '/') : 'webui/', root);
 
-export const BODY_MARKERS = 'data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-daily-stats=""';
+export const BODY_MARKERS = 'data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats=""';
 export const BOOT_MARKERS = '<div id="explorer-boot" hidden><p class="network-label">LOTUS EXPLORER</p>' +
   '<div aria-label="Network" hidden></div><form id="connect"></form></div>';
 

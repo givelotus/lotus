@@ -309,16 +309,16 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	}))
 	defer upstreamHTTP.Close()
 	base, _ := url.Parse(upstreamHTTP.URL)
-	upstream := source{base, sourceClient(), id}
+	upstream := source{base: base, http: sourceClient(), id: id, hashOrder: "native"}
 	admin := pg.open(t, fixtureAdmin)
 	owner := initStatsRoles(t, ctx, pg, admin, id)
-	chain := store{pg.open(t, fixtureIngest), id}
+	chain := store{db: pg.open(t, fixtureIngest), id: id, hashOrder: "native"}
 	if err := reconcile(ctx, chain, upstream); err != nil {
 		t.Fatal(err)
 	}
 	// Actual Go handler backed by the separate read-only login and PostgreSQL;
 	// no mock durable/source JSON bypasses validation.
-	reader := store{pg.open(t, fixtureReader), id}
+	reader := store{db: pg.open(t, fixtureReader), id: id, hashOrder: "native"}
 	statsHTTP := httptest.NewServer(reader.handler())
 	defer statsHTTP.Close()
 	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet", "")
@@ -418,7 +418,7 @@ GRANT UPDATE(last_verified_at) ON lotus_stats.source_observations TO lotus_stats
 GRANT INSERT,UPDATE ON lotus_stats.source_poll_events TO lotus_stats_e2e_sources`); err != nil {
 		t.Fatal(err)
 	}
-	writer := store{pg.open(t, "lotus_stats_e2e_sources"), id}
+	writer := store{db: pg.open(t, "lotus_stats_e2e_sources"), id: id, hashOrder: "native"}
 	now := time.Now().UTC()
 	workbook, metadata := syntheticFreshEIA(t, now)
 	if err := pollSourcesOnce(ctx, writer, sourceMockClient(t, workbook, metadata), func() time.Time { return now }); err != nil {

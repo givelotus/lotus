@@ -2,6 +2,7 @@
 // qualifies a bounded, snapshot-pinned window before exposing any metrics.
 import {compactBitsToTarget} from './dist/oracle.js';
 import {validateNativeBlockHeader} from './chronik-proto.mjs';
+import {DEFAULT_NODE_HASH_ORDER} from './node-hash.mjs';
 
 const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
@@ -126,7 +127,7 @@ function sameSummary(a, b) {
   requireFact(sameFields(a, b, SUMMARY_FIELDS), 'Native block facts disagree');
 }
 
-function readHeader(detail, summary, tipHeight) {
+function readHeader(detail, summary, tipHeight, hashOrder) {
   sameSummary(readSummary(detail, summary.height, tipHeight), summary);
   requireFact(detail.body_availability === 'complete', 'Native block body unavailable');
   const header = record(detail.header);
@@ -135,7 +136,7 @@ function readHeader(detail, summary, tipHeight) {
   const bits = uint(header.bits, U32_MAX);
   requireFact(compactBitsToTarget(bits) > 0n, 'Invalid native compact target');
   requireFact(header.version === '2', 'Unexpected native block header version');
-  validateNativeBlockHeader(detail, header, Buffer.from(detail.header_wire, 'hex'));
+  validateNativeBlockHeader(detail, header, Buffer.from(detail.header_wire, 'hex'), hashOrder);
   return bits;
 }
 
@@ -260,7 +261,7 @@ function waitWithSignal(promise, signal) {
  * Each collect opens a fresh observation. Concurrent callers may join the
  * same pinned work while each retains its independent cancellation.
  */
-export function createOracleSource({read, binding, blockOne, maxCacheEntries = 2048,
+export function createOracleSource({read, binding, blockOne, hashOrder = DEFAULT_NODE_HASH_ORDER, maxCacheEntries = 2048,
   concurrency = 1, timeoutMs = 45000} = {}) {
   requireFact(typeof read === 'function', 'Missing native read callback');
   const expectedBinding = readBinding(binding);
@@ -386,7 +387,7 @@ export function createOracleSource({read, binding, blockOne, maxCacheEntries = 2
           continue;
         }
         const blockPath = '/blocks/' + summary.blockId;
-        const bits = readHeader(await get(blockPath), summary, tipHeight);
+        const bits = readHeader(await get(blockPath), summary, tipHeight, hashOrder);
         const firstTx = exactPage(await get(blockPath + '/transactions', {page_size: '1'}), 1, summary.txCount === 1n)[0];
         const tx = coinbaseSummary(firstTx, summary, tipHeight);
         const txPath = '/transactions/by-id/' + tx.txid;

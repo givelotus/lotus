@@ -82,9 +82,21 @@ type block struct {
 }
 
 type source struct {
-	base *url.URL
-	http *http.Client
-	id   identity
+	base      *url.URL
+	http      *http.Client
+	id        identity
+	hashOrder string
+}
+
+func (s source) nodeHashOrder() string {
+	if s.hashOrder != "" {
+		return s.hashOrder
+	}
+	return defaultNodeHashOrder
+}
+
+func (s source) urlHash(digestHex string) string {
+	return convertNodeHash(digestHex, s.nodeHashOrder())
 }
 
 type observation struct {

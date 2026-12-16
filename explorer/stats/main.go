@@ -40,6 +40,10 @@ func run(ctx context.Context, args []string) error {
 	if !id.valid() {
 		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE")
 	}
+	hashOrder, err := resolveStatsHashOrder(id.Profile, os.Getenv, embeddedWebUI())
+	if err != nil {
+		return err
+	}
 	dsn := os.Getenv("STATS_DATABASE_URL")
 	if dsn == "" {
 		return errors.New("set STATS_DATABASE_URL")
@@ -77,7 +81,7 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("managed statistics database identity verification failed")
 		}
 	}
-	db := store{pool, id}
+	db := store{db: pool, id: id, hashOrder: hashOrder}
 	switch args[0] {
 	case "init":
 		// Emptying a database after a chain reset can outlast a plain migration.
@@ -88,7 +92,7 @@ func run(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			_, err = source{base, sourceClient(), id}.open(ctx)
+			_, err = source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}.open(ctx)
 			return err
 		})
 	case "sources-poll", "sources-poll-once":
@@ -102,7 +106,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		upstream := source{base, sourceClient(), id}
+		upstream := source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}
 		poll := time.NewTicker(10 * time.Second)
 		defer poll.Stop()
 		for {

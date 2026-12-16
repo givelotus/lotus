@@ -1,9 +1,11 @@
 import {
   addressHistory,
+  DEFAULT_NODE_HASH_ORDER,
   nativeAddress,
   type AddressEvent,
   type AddressHistoryResult,
   type AddressWatches,
+  type NodeHashOrder,
 } from './address-watches.js';
 import type { PinnedView } from './client.js';
 import { copyableWrap, link, node } from './records.js';
@@ -261,6 +263,7 @@ export function decodeAddressForView(
   raw: string,
   watches?: AddressWatches,
   resetBranch = false,
+  hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
 ): { address: string; root: string; hrp: 'xpi' | 'txpi' | 'rxpi' } {
   const trimmed = raw.trim();
   const lower = trimmed.toLowerCase();
@@ -278,7 +281,7 @@ export function decodeAddressForView(
     const decoded = watches.decode(trimmed);
     return { ...decoded, hrp };
   }
-  const decoded = nativeAddress(trimmed, hrp, resetBranch);
+  const decoded = nativeAddress(trimmed, hrp, resetBranch, hashOrder);
   return { ...decoded, hrp };
 }
 
@@ -475,8 +478,9 @@ export async function loadAddressView(
   rawAddress: string,
   watches?: AddressWatches,
   resetBranch = false,
+  hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
 ): Promise<HTMLElement[]> {
-  const { address, root, hrp } = decodeAddressForView(rawAddress, watches, resetBranch);
+  const { address, root, hrp } = decodeAddressForView(rawAddress, watches, resetBranch, hashOrder);
   const history = await addressHistory(pinned, root);
   return renderAddressView(address, root, hrp, history, watches);
 }

@@ -1,9 +1,9 @@
-import { nativeAddress } from './address-codec.js';
+import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from './address-codec.js';
 import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
 import { copyableWrap, link, node } from './records.js';
 import type { WatchEvents, WatchStatus } from './watch-events.js';
 
-export { nativeAddress };
+export { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder };
 
 export type AddressEvent = {
   direction: 'in' | 'out';
@@ -219,7 +219,13 @@ export async function observeAddress(client: Client, scope: string, root: string
 
 export class AddressWatches {
   private readonly key: string;
-  constructor(readonly scope: string, readonly hrp: string, private storage: Storage, private readonly resetBranch = false) {
+  constructor(
+    readonly scope: string,
+    readonly hrp: string,
+    private storage: Storage,
+    private readonly resetBranch = false,
+    readonly hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
+  ) {
     if (!/^(?:[0-9a-f]{64}:){2}[0-9a-f]{64}$/.test(scope) || !['txpi', 'rxpi'].includes(hrp)) {
       throw new Error('A pinned test network is required.');
     }
@@ -250,7 +256,7 @@ export class AddressWatches {
     this.storage.setItem(this.key, JSON.stringify(this.list().filter(value => value !== address)));
   }
   decode(address: string) {
-    return nativeAddress(address, this.hrp, this.resetBranch);
+    return nativeAddress(address, this.hrp, this.resetBranch, this.hashOrder);
   }
 }
 

@@ -26,6 +26,7 @@ function submit() {
   const outcome = resolveSearch(kind.value, query.value, {
     addressWatches: explorer.addressWatches,
     resetBranch: explorer.state.config.resetBranch,
+    hashOrder: explorer.state.config.hashOrder,
   });
   if (!outcome.ok) {
     error.value = outcome.message;

@@ -1,7 +1,18 @@
 import { blake3 } from '@noble/hashes/blake3';
 import { decodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 
-export function nativeAddress(value: string, hrp: string, resetBranch = false): { address: string; root: string } {
+export type NodeHashOrder = 'native' | 'reverse-native';
+export const DEFAULT_NODE_HASH_ORDER: NodeHashOrder = 'reverse-native';
+
+export function nativeAddress(
+  value: string,
+  hrp: string,
+  resetBranch = false,
+  hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
+): { address: string; root: string } {
+  if (hashOrder !== 'native' && hashOrder !== 'reverse-native') {
+    throw new Error('Unsupported node hash order: ' + String(hashOrder));
+  }
   try {
     const address = value.trim();
     if (/[^\x00-\x7f]/.test(address)) throw new Error('Non-ASCII address');
@@ -16,7 +27,9 @@ export function nativeAddress(value: string, hrp: string, resetBranch = false): 
     preimage.set(domain);
     preimage[domain.length] = program.length;
     preimage.set(program, domain.length + 1);
-    const root = Array.from(blake3(preimage), byte => byte.toString(16).padStart(2, '0')).join('');
+    const digest = blake3(preimage);
+    const bytes = hashOrder === 'reverse-native' ? Uint8Array.from(digest).reverse() : digest;
+    const root = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
     return { address: address.toLowerCase(), root };
   } catch {
     throw new Error('Enter a native wallet receiving address for this network.');

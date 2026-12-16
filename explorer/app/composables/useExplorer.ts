@@ -2,7 +2,7 @@ import { reactive, shallowRef } from 'vue';
 import { ApiError, Client, PinnedView } from '~~/src/client';
 import { TransactionWatches } from '~~/src/watches';
 import { AddressWatches } from '~~/src/address-watches';
-import { readBootConfig, resolveApiBase, DEFAULT_NETWORK_LABEL, type ExplorerBootConfig } from '~/utils/boot-config';
+import { readBootConfig, resolveApiBase, DEFAULT_NETWORK_LABEL, DEFAULT_NODE_HASH_ORDER, type ExplorerBootConfig } from '~/utils/boot-config';
 import { describeLoadError } from '~/utils/legacy-render';
 
 export interface ExplorerNotice {
@@ -23,7 +23,7 @@ interface ExplorerState {
 const state = reactive<ExplorerState>({
   config: {
     pinned: false, networkLabel: DEFAULT_NETWORK_LABEL, testnetReference: false,
-    watchScope: '', watchHrp: '', resetBranch: false, dailyStats: false,
+    watchScope: '', watchHrp: '', resetBranch: false, hashOrder: DEFAULT_NODE_HASH_ORDER, dailyStats: false,
   },
   apiBase: '',
   notice: null,
@@ -52,7 +52,8 @@ export function initExplorer(doc: Document = document, href: string = location.h
     if (scope) {
       transactionWatches = new TransactionWatches(scope, window.localStorage);
       if (state.config.watchHrp) {
-        addressWatches = new AddressWatches(scope, state.config.watchHrp, window.localStorage, state.config.resetBranch);
+        addressWatches = new AddressWatches(scope, state.config.watchHrp, window.localStorage,
+          state.config.resetBranch, state.config.hashOrder);
       }
     }
   } catch { /* Local storage can be unavailable in private browsing. */ }

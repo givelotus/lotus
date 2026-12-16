@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -24,7 +23,7 @@ type watchEvent struct {
 	Status string `json:"status,omitempty"`
 }
 
-func chronikWatchEvent(message *chronikpb.WsMsg) watchEvent {
+func chronikWatchEvent(message *chronikpb.WsMsg, order string) watchEvent {
 	if block := message.GetBlock(); block != nil {
 		switch block.GetMsgType() {
 		case chronikpb.BlockMsgType_BLK_DISCONNECTED, chronikpb.BlockMsgType_BLK_INVALIDATED:
@@ -35,7 +34,7 @@ func chronikWatchEvent(message *chronikpb.WsMsg) watchEvent {
 	if tx == nil || len(tx.GetTxid()) != 32 {
 		return watchEvent{}
 	}
-	id := hex.EncodeToString(tx.GetTxid())
+	id := formatHashBytes(tx.GetTxid(), order)
 	switch tx.GetMsgType() {
 	case chronikpb.TxMsgType_TX_STATUS_CHANGED:
 		switch tx.GetTxStatus() {
@@ -52,11 +51,11 @@ func chronikWatchEvent(message *chronikpb.WsMsg) watchEvent {
 	return watchEvent{}
 }
 
-func watchDigests(values []string) (map[string][]byte, bool) {
+func watchDigests(values []string, order string) (map[string][]byte, bool) {
 	digests := make(map[string][]byte)
 	for _, value := range values {
-		digest, err := hex.DecodeString(value)
-		if err != nil || len(digest) != 32 || hex.EncodeToString(digest) != value {
+		digest, err := parseHashBytes(value, order)
+		if err != nil {
 			return nil, false
 		}
 		digests[value] = digest
@@ -89,8 +88,9 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	txids, idsOK := watchDigests(query["txid"])
-	branches, branchesOK := watchDigests(query["branch"])
+	order := p.hashOrder()
+	txids, idsOK := watchDigests(query["txid"], order)
+	branches, branchesOK := watchDigests(query["branch"], order)
 	if !idsOK || !branchesOK || len(txids)+len(branches) == 0 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -140,7 +140,7 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 	subs := []*chronikpb.WsSub{{SubType: &chronikpb.WsSub_Blocks{Blocks: &chronikpb.WsSubBlocks{}}}}
 	for id := range txids {
 		subs = append(subs, &chronikpb.WsSub{
-			SubType: &chronikpb.WsSub_Txid{Txid: &chronikpb.WsSubTxId{Txid: convertNodeHash(id, p.nodeHashOrder)}},
+			SubType: &chronikpb.WsSub_Txid{Txid: &chronikpb.WsSubTxId{Txid: id}},
 		})
 	}
 	scriptType := "v2-branch"
@@ -174,7 +174,7 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 			if proto.Unmarshal(data, &message) != nil {
 				return
 			}
-			event := chronikWatchEvent(&message)
+			event := chronikWatchEvent(&message, order)
 			if _, exact := txids[event.TxID]; event.Kind != "" && (event.TxID == "" || exact || len(branches) != 0) {
 				select {
 				case events <- event:

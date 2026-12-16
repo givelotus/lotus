@@ -5,7 +5,7 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
-import {convertNodeHash} from './node-hash.mjs';
+import {convertNodeHash, DEFAULT_NODE_HASH_ORDER} from './node-hash.mjs';
 import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
@@ -48,8 +48,8 @@ let statsBinding;
 let binding;
 let networkLabel;
 let watchHrp;
-let checkpointWire;
-let nodeHashOrder;
+let checkpointDisplay;
+let nodeHashOrder = DEFAULT_NODE_HASH_ORDER;
 let watchResetBranch = false;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
@@ -129,14 +129,15 @@ if (pinned) {
     : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
-  binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
-    profile_id: profile.chronik_index_profile_id};
-  checkpointWire = convertNodeHash(checkpoint, profile.rpc_genesis_byte_order);
   nodeHashOrder = profile.rpc_genesis_byte_order;
+  const genesisDisplay = convertNodeHash(profile.genesis_chronik_hex, nodeHashOrder);
+  binding = {chain_id: profile.signing_chain_id_hex, genesis: genesisDisplay,
+    profile_id: profile.chronik_index_profile_id};
+  checkpointDisplay = checkpoint;
   watchResetBranch = Boolean(captured || (profile.signing_network_name &&
     [registry.signing_profiles?.regtest, registry.signing_profiles?.testnet].includes(id)));
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
-    index_profile_id: binding.profile_id, block_one: checkpointWire};
+    index_profile_id: binding.profile_id, block_one: checkpointDisplay};
 }
 
 const apiPrefix = '/api/v1/explorer';
@@ -200,14 +201,16 @@ const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) =>
   const content = await readFile(file, type.startsWith('text/') ? 'utf8' : undefined);
   return [path, {
     type,
-    content: pinned && path === '/index.html' ? content
+    content: path === '/index.html' ? (pinned ? content
       .replace('LOTUS EXPLORER', networkLabel)
       .replace('aria-label="Network" hidden', testnetReference ? 'aria-label="Network"' : 'aria-label="Network" hidden')
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
       .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="' + (watchResetBranch ? 'reset' : 'commissioned') + '"')
+      .replace('data-hash-order=""', 'data-hash-order="' + nodeHashOrder + '"')
       .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
-      .replace('<form id="connect">', '<form id="connect" hidden>') : content,
+      .replace('<form id="connect">', '<form id="connect" hidden>')
+      : content.replace('data-hash-order=""', 'data-hash-order="' + nodeHashOrder + '"')) : content,
   }];
 })));
 if (!files.has('/index.html')) throw new Error('Explorer web UI is incomplete (webui/index.html missing).');
@@ -254,8 +257,8 @@ async function readChronik(routePath, search, options) {
   const headers = {...options.headers, Accept: 'application/x-protobuf'};
   const remote = await readUpstream(mapUpstreamPath(routePath) + search, {...options, headers});
   const decoded = remote.status === 200
-    ? decodeRouteResponse(routePath, remote.bytes)
-    : decodeLotusError(remote.bytes);
+    ? decodeRouteResponse(routePath, remote.bytes, nodeHashOrder)
+    : decodeLotusError(remote.bytes, nodeHashOrder);
   return {status: remote.status, decoded, bytes: Buffer.from(JSON.stringify(decoded))};
 }
 
@@ -268,7 +271,7 @@ async function addBlockTotals(data, signal) {
       headers: {Accept: 'application/x-protobuf'}, signal: totalsSignal,
     });
     if (response.status !== 200) return;
-    const {blockId, height, totals} = decodeBlockTotals(response.bytes);
+    const {blockId, height, totals} = decodeBlockTotals(response.bytes, nodeHashOrder);
     if (blockId !== data.block_id || height !== blockHeight) return;
     for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
     data.totals = totals;
@@ -287,7 +290,7 @@ async function ready(requestSignal) {
   const state = status.decoded;
   const anchor = block.decoded;
   const valid = state.api_version === '1' && state.ready === true && anchor.api_version === '1' &&
-    anchor.data?.height === '1' && anchor.data.block_id === checkpointWire &&
+    anchor.data?.height === '1' && anchor.data.block_id === checkpointDisplay &&
     Object.entries(binding).every(([key, value]) =>
       state.binding?.[key] === value && anchor.snapshot?.[key] === value) &&
     typeof state.service_epoch === 'string' && state.service_epoch === anchor.snapshot.service_epoch &&
@@ -301,7 +304,7 @@ async function ready(requestSignal) {
 }
 
 const oracleSource = pinned ? createOracleSource({
-  binding, blockOne: checkpointWire,
+  binding, blockOne: checkpointDisplay, hashOrder: nodeHashOrder,
   read: async (route, signal) => {
     const parsed = new URL(route, 'http://local');
     const response = await readChronik(parsed.pathname, parsed.search, {signal});
@@ -448,7 +451,7 @@ const server = http.createServer(async (req, res) => {
           postBody = rawBody;
         } else {
           try {
-            postBody = encodeBranchQueryRequest(JSON.parse(rawBody.toString('utf8')));
+            postBody = encodeBranchQueryRequest(JSON.parse(rawBody.toString('utf8')), nodeHashOrder);
           } catch {
             res.writeHead(400, {'Content-Type': 'application/json'}).end(JSON.stringify({
               api_version: '1',
@@ -475,7 +478,7 @@ const server = http.createServer(async (req, res) => {
           unavailable(res, 'Pending transaction lookup unavailable');
           return;
         }
-        const result = upstream.status === 200 ? decodeCorePendingTx(upstream.bytes, pending[1]) : null;
+        const result = upstream.status === 200 ? decodeCorePendingTx(upstream.bytes, pending[1], nodeHashOrder) : null;
         const fresh = (await ready(signal))?.state;
         if (!fresh || fresh.service_epoch !== verified.service_epoch || fresh.generation !== verified.generation ||
             fresh.indexed_anchor?.block_id !== verified.indexed_anchor?.block_id ||

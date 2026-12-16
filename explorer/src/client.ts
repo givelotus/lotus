@@ -18,7 +18,7 @@ export const decimal = (value:unknown, max:bigint=340282366920938463463374607431
   if(typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value) || value.length>max.toString().length || BigInt(value)>max) throw new Error('Invalid canonical unsigned integer');
   return value;
 };
-export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid native-order identity'); return value; };
+export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid 64-character hex identity'); return value; };
 export const object = (value:unknown):ObjectValue => { if(!value || typeof value!=='object'||Array.isArray(value)) throw new Error('Invalid object'); return value as ObjectValue; };
 const u64=(v:unknown)=>decimal(v,18446744073709551615n);
 const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu']);

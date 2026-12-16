@@ -348,10 +348,10 @@ func TestStaticAssetsSecurityHeadersAndSPAFallback(t *testing.T) {
 
 func testBindingAndHeader(t *testing.T) (identity, string, string) {
 	t.Helper()
-	genesis := strings.Repeat("11", 32)
-	blockOne := strings.Repeat("22", 32)
-	chainID := strings.Repeat("33", 32)
-	profileID := strings.Repeat("44", 32)
+	genesis := "11" + strings.Repeat("10", 30) + "1a"
+	blockOne := "22" + strings.Repeat("20", 30) + "2b"
+	chainID := "33" + strings.Repeat("30", 30) + "3c"
+	profileID := "44" + strings.Repeat("40", 30) + "4d"
 	id := identity{
 		Profile:  "lotus-testnet",
 		BlockOne: blockOne,
@@ -372,14 +372,19 @@ func testBindingAndHeader(t *testing.T) (identity, string, string) {
 	binary.LittleEndian.PutUint64(wire[54:62], 250)
 	binary.LittleEndian.PutUint64(wire[62:70], 1)
 
-	return id, hex.EncodeToString(wire), strings.Repeat("55", 32)
+	return id, hex.EncodeToString(wire), "55" + strings.Repeat("50", 30) + "5e"
 }
 
 // makeSyntheticChronik serves the node's confirmed-index API the way the
 // daemon does: binary protobuf, with status and branch queries at the root
 // and block and transaction reads under /explorer. Old JSON paths get 404.
-func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) *httptest.Server {
+func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID, order string) *httptest.Server {
 	t.Helper()
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	blockOneURL := convertNodeHash(id.BlockOne, order)
+	cbTxIDURL := convertNodeHash(cbTxID, order)
 	snap := toPBSnapshot(snapshot{id.Binding, id.BlockOne, "1", "epoch-1", "7"})
 	cov := toPBCoverage(coverage{"0", "1", true, "canonical_confirmed"})
 	tip := toPBAnchor(anchor{id.BlockOne, "1"})
@@ -418,7 +423,7 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 				Binding: toPBBinding(id.Binding), IndexedAnchor: tip, AuthoritativeAnchor: tip, Coverage: cov,
 				Capabilities: &chronikpb.LotusCapabilities{Blocks: true, Transactions: true, Outputs: true},
 			})
-		case "/explorer/blocks/by-height/1", "/explorer/blocks/" + id.BlockOne:
+		case "/explorer/blocks/by-height/1", "/explorer/blocks/" + blockOneURL:
 			writeProto(w, blockOne)
 		case "/block/1":
 			writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
@@ -431,7 +436,7 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov,
 				Items: []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1)},
 			})
-		case "/explorer/blocks/" + id.BlockOne + "/transactions":
+		case "/explorer/blocks/" + blockOneURL + "/transactions":
 			writeProto(w, &chronikpb.LotusBlockTxsResponse{
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
 				Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
@@ -442,12 +447,12 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 					"location":     map[string]string{"block_id": id.BlockOne, "height": "1", "tx_index": "0"},
 				})},
 			})
-		case "/explorer/transactions/by-id/" + cbTxID + "/inputs":
+		case "/explorer/transactions/by-id/" + cbTxIDURL + "/inputs":
 			writeProto(w, &chronikpb.LotusTxInputsResponse{
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
 				Items: []*chronikpb.LotusTxInputRecord{{Kind: "coinbase", Flags: 2}},
 			})
-		case "/explorer/transactions/by-id/" + cbTxID + "/outputs":
+		case "/explorer/transactions/by-id/" + cbTxIDURL + "/outputs":
 			writeProto(w, &chronikpb.LotusTxOutputsResponse{
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
 				Items: []*chronikpb.LotusOutputRecord{{Txid: mustHex(cbTxID), Value: 260000000}},
@@ -535,8 +540,17 @@ func TestOracleCoinbasePayoutAmountRange(t *testing.T) {
 }
 
 func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
+	for _, order := range []string{"reverse-native", "native"} {
+		t.Run(order, func(t *testing.T) {
+			testPinnedProxyInProcessStatsAndOracleOrder(t, order)
+		})
+	}
+}
+
+func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	id, headerWire, cbTxID := testBindingAndHeader(t)
-	chronik := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	dispID := displayIdentity(id, order)
+	chronik := makeSyntheticChronik(t, id, headerWire, cbTxID, order)
 	defer chronik.Close()
 	chronikURL, _ := url.Parse(chronik.URL)
 
@@ -549,13 +563,13 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		case "/api/v1/stats/daily":
 			q := r.URL.Query()
 			_ = json.NewEncoder(w).Encode(dailySeries{
-				Profile:      id.Profile,
-				Genesis:      id.Binding.Genesis,
-				SigningChain: id.Binding.ChainID,
-				IndexProfile: id.Binding.IndexProfile,
-				BlockOne:     id.BlockOne,
-				AsOf:         anchor{Hash: id.BlockOne, Height: "1"},
-				SourceTip:    anchor{Hash: id.BlockOne, Height: "1"},
+				Profile:      dispID.Profile,
+				Genesis:      dispID.Binding.Genesis,
+				SigningChain: dispID.Binding.ChainID,
+				IndexProfile: dispID.Binding.IndexProfile,
+				BlockOne:     dispID.BlockOne,
+				AsOf:         anchor{Hash: dispID.BlockOne, Height: "1"},
+				SourceTip:    anchor{Hash: dispID.BlockOne, Height: "1"},
 				Revision:     "1",
 				Availability: "current",
 				Fresh:        true,
@@ -568,13 +582,13 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 			q := r.URL.Query()
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(economicSeries{
-				Profile:          id.Profile,
-				Genesis:          id.Binding.Genesis,
-				SigningChain:     id.Binding.ChainID,
-				IndexProfile:     id.Binding.IndexProfile,
-				BlockOne:         id.BlockOne,
-				AsOf:             anchor{Hash: id.BlockOne, Height: "1"},
-				SourceTip:        anchor{Hash: id.BlockOne, Height: "1"},
+				Profile:          dispID.Profile,
+				Genesis:          dispID.Binding.Genesis,
+				SigningChain:     dispID.Binding.ChainID,
+				IndexProfile:     dispID.Binding.IndexProfile,
+				BlockOne:         dispID.BlockOne,
+				AsOf:             anchor{Hash: dispID.BlockOne, Height: "1"},
+				SourceTip:        anchor{Hash: dispID.BlockOne, Height: "1"},
 				Revision:         "1",
 				DifficultyScale:  "1000000000000000000",
 				EconomicVersion:  "1",
@@ -627,12 +641,13 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		binding:          id.Binding,
 		statsIdentity:    id,
 		checkpointWire:   id.BlockOne,
+		nodeHashOrder:    order,
 		networkLabel:     "TESTNET · LOTUS · TEST FUNDS ONLY",
 		watchHrp:         "txpi",
 		testnetReference: true,
 	}
 	memFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<body data-watch-scope="" data-watch-hrp="" data-daily-stats=""><div aria-label="Network" hidden></div><p>LOTUS EXPLORER</p><form id="connect"></form></body>`)},
+		"index.html": {Data: []byte(`<body data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats=""><div aria-label="Network" hidden></div><p>LOTUS EXPLORER</p><form id="connect"></form></body>`)},
 	}
 	handler := newExplorerHandler(cfg, memFS, inProcessStats)
 
@@ -656,9 +671,12 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 
 	// 2. Pinned HTML rewriting.
 	rec = doCanon(http.MethodGet, "/", nil)
+	wantScope := dispID.Binding.ChainID + ":" + dispID.Binding.Genesis + ":" + dispID.Binding.IndexProfile
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS · TEST FUNDS ONLY") ||
 		!strings.Contains(rec.Body.String(), `data-daily-stats="true"`) ||
 		!strings.Contains(rec.Body.String(), `data-watch-hrp="txpi"`) ||
+		!strings.Contains(rec.Body.String(), `data-hash-order="`+order+`"`) ||
+		!strings.Contains(rec.Body.String(), `data-watch-scope="`+wantScope+`"`) ||
 		!strings.Contains(rec.Body.String(), `<form id="connect" hidden>`) {
 		t.Fatalf("unexpected rewritten index.html: %s", rec.Body.String())
 	}
@@ -686,7 +704,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		t.Fatalf("/economic-readyz failed: %d %s", w.Code, w.Body.String())
 	}
 
-	// 4. Status capability injection.
+	// 4. Status capability injection and hash order formatting.
 	rec = doCanon(http.MethodGet, "/api/v1/explorer/status", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/api/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
@@ -696,6 +714,12 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	caps, _ := stResp["capabilities"].(map[string]any)
 	if caps["stats"] != true || caps["price_oracle"] != true {
 		t.Fatalf("expected stats & price_oracle capabilities true, got %#v", caps)
+	}
+	stBinding, _ := stResp["binding"].(map[string]any)
+	stAnchor, _ := stResp["indexed_anchor"].(map[string]any)
+	if stBinding["genesis"] != dispID.Binding.Genesis || stBinding["chain_id"] != dispID.Binding.ChainID ||
+		stBinding["profile_id"] != dispID.Binding.IndexProfile || stAnchor["block_id"] != dispID.BlockOne {
+		t.Fatalf("unexpected status hashes for %s: %#v", order, stResp)
 	}
 
 	// 5. Branch POST allowed, non-branch POST rejected with 405, unknown canonical route rejected with 404.
@@ -743,7 +767,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 
 func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
 	id, headerWire, cbTxID := testBindingAndHeader(t)
-	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID, defaultNodeHashOrder)
 	defer inner.Close()
 
 	var adminHit atomic.Int32
@@ -794,6 +818,33 @@ func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
 	}
 	if smuggledQuery.Load() != 0 {
 		t.Fatalf("percent-encoded query smuggled to upstream (%d times)", smuggledQuery.Load())
+	}
+}
+
+func TestResolveStatsHashOrder(t *testing.T) {
+	env := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+	if order, err := resolveStatsHashOrder("lotus-testnet", env(nil), nil); err != nil || order != "native" {
+		t.Fatalf("lotus-testnet order = %q, %v (want native)", order, err)
+	}
+	if order, err := resolveStatsHashOrder("lotus-regtest-40c4d549", env(nil), nil); err != nil || order != "reverse-native" {
+		t.Fatalf("lotus-regtest-40c4d549 order = %q, %v (want reverse-native)", order, err)
+	}
+	if order, err := resolveStatsHashOrder("lotus-mainnet", env(nil), nil); err != nil || order != "reverse-native" {
+		t.Fatalf("lotus-mainnet order = %q, %v (want reverse-native)", order, err)
+	}
+	if order, err := resolveStatsHashOrder("unknown-profile", env(nil), nil); err != nil || order != "reverse-native" {
+		t.Fatalf("unknown profile default order = %q, %v (want reverse-native)", order, err)
+	}
+	if order, err := resolveStatsHashOrder("lotus-testnet", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "reverse-native"}), nil); err != nil || order != "reverse-native" {
+		t.Fatalf("env override reverse-native = %q, %v", order, err)
+	}
+	if order, err := resolveStatsHashOrder("lotus-regtest-40c4d549", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "native"}), nil); err != nil || order != "native" {
+		t.Fatalf("env override native = %q, %v", order, err)
+	}
+	if _, err := resolveStatsHashOrder("lotus-testnet", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "bogus"}), nil); err == nil {
+		t.Fatal("accepted invalid STATS_RPC_GENESIS_BYTE_ORDER")
 	}
 }
 

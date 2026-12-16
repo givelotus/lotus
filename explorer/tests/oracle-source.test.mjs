@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {createOracleSource} from '../oracle-source.mjs';
+import {parseHashBytes} from '../node-hash.mjs';
 
 const ZERO = '0'.repeat(64);
 const nativeHash = label => createHash('sha256').update(label).digest('hex');
 const BITS = 0x207fffffn;
 const BASE_TIME = 1796100000;
 
-function fixture(tipHeight = 5) {
+function fixture(tipHeight = 5, hashOrder = 'reverse-native') {
   const binding = {chain_id: nativeHash('chain'), profile_id: nativeHash('index'), genesis: nativeHash('initial:0')};
   let generation = 1;
   let epoch = 'native-process-1';
@@ -29,15 +30,15 @@ function fixture(tipHeight = 5) {
     const size = 230 + height;
     const count = height % 3 + 1;
     const wire = Buffer.alloc(134);
-    Buffer.from(prevId, 'hex').copy(wire, 0);
+    parseHashBytes(prevId, hashOrder).copy(wire, 0);
     wire.writeUInt32LE(Number(BITS), 32);
     wire.writeUIntLE(time, 36, 6);
     wire.writeBigUInt64LE(0n, 42);
     wire.writeUInt32LE(2, 50);
     wire.writeBigUInt64LE(BigInt(size), 54);
     wire.writeBigUInt64LE(BigInt(height), 62);
-    Buffer.from(txRoot, 'hex').copy(wire, 70);
-    Buffer.from(stateRoot, 'hex').copy(wire, 102);
+    parseHashBytes(txRoot, hashOrder).copy(wire, 70);
+    parseHashBytes(stateRoot, hashOrder).copy(wire, 102);
     blocks.push({height, id, prevId, txid, txhash, txRoot, stateRoot, wire: wire.toString('hex'), time, size, count});
   }
 
@@ -150,7 +151,7 @@ function fixture(tipHeight = 5) {
   }
 
   const source = options => createOracleSource({
-    read, binding, blockOne: blocks[1].id, ...options,
+    read, binding, blockOne: blocks[1].id, hashOrder, ...options,
   });
   return {
     read, source, calls, binding, overrides, reorg,
@@ -475,5 +476,16 @@ test('rejects a gross coinbase sum above the native payout limit', async () => {
     const f = fixture(3);
     f.overrides.set(3, {count: outputs.length, outputs});
     await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds/);
+  }
+});
+
+test('qualifies block headers against raw header_wire in both reverse-native and native orders and rejects mismatched order', async () => {
+  for (const order of ['reverse-native', 'native']) {
+    const f = fixture(3, order);
+    const result = await f.source().collect({windowBlocks: 2});
+    assert.equal(result.blocksAsc.length, 2);
+    assert.equal(result.snapshot.tip, f.block(3).id);
+    const opposite = order === 'reverse-native' ? 'native' : 'reverse-native';
+    await assert.rejects(f.source({hashOrder: opposite}).collect({windowBlocks: 2}), /disagree with wire bytes/);
   }
 });

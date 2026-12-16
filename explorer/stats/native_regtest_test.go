@@ -423,7 +423,7 @@ func TestNativeRegtestFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := identity{profileID, binding{profile.SigningChainIDHex, profile.GenesisChronikHex, profile.ChronikIndexProfileID}, checkpoint}
-	upstream := source{base, sourceClient(), id}
+	upstream := source{base: base, http: sourceClient(), id: id, hashOrder: profile.RPCGenesisByteOrder}
 	admin := pg.open(t, fixtureAdmin)
 	owner := initStatsRoles(t, ctx, pg, admin, id)
 
@@ -561,10 +561,11 @@ func TestNativeRegtestFork(t *testing.T) {
 	}
 	assertSeries := func(series dailySeries, blocks []block, revision string, dates []string) {
 		t.Helper()
-		tip := anchor{blocks[3].hash, "3"}
+		dispID := displayIdentity(id, profile.RPCGenesisByteOrder)
+		tip := anchor{convertNodeHash(blocks[3].hash, profile.RPCGenesisByteOrder), "3"}
 		if series.Revision != revision || series.AsOf != tip || series.SourceTip != tip ||
-			series.Profile != id.Profile || series.Genesis != id.Binding.Genesis || series.SigningChain != id.Binding.ChainID ||
-			series.IndexProfile != id.Binding.IndexProfile || series.BlockOne != checkpoint ||
+			series.Profile != dispID.Profile || series.Genesis != dispID.Binding.Genesis || series.SigningChain != dispID.Binding.ChainID ||
+			series.IndexProfile != dispID.Binding.IndexProfile || series.BlockOne != dispID.BlockOne ||
 			!series.Coverage.covers("3") || !series.Fresh || series.Availability != "current" {
 			t.Fatalf("statistics revision does not match pinned native tip: %+v", series)
 		}

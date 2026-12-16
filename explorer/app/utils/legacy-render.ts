@@ -4,7 +4,7 @@
 // All text goes through `textContent` (via `node`); nothing here parses HTML.
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
 import { formatFieldLabel, link, node, outputCard, renderInlineTxAccordion } from '~~/src/records';
-import { nativeAddress } from '~~/src/address-codec';
+import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from '~~/src/address-codec';
 import type { AddressWatches } from '~~/src/address-watches';
 
 export class ValidationError extends Error {}
@@ -139,14 +139,19 @@ export function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) 
   }
 }
 
-export function resolveBranchToken(raw: string, addressWatches?: AddressWatches, resetBranch = false): string {
+export function resolveBranchToken(
+  raw: string,
+  addressWatches?: AddressWatches,
+  resetBranch = false,
+  hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
+): string {
   const trimmed = raw.trim();
   if (/^(?:t|r)?xpi1/i.test(trimmed)) {
     const lower = trimmed.toLowerCase();
     const hrp = lower.startsWith('txpi1') ? 'txpi' : lower.startsWith('rxpi1') ? 'rxpi' : 'xpi';
     try {
       if (addressWatches && addressWatches.hrp === hrp) return addressWatches.decode(trimmed).root;
-      return nativeAddress(trimmed, hrp, resetBranch).root;
+      return nativeAddress(trimmed, hrp, resetBranch, hashOrder).root;
     } catch (err) {
       throw new ValidationError(err instanceof Error ? err.message : 'Enter a valid Lotus receiving address or 64-character hex branch root.');
     }
@@ -166,8 +171,13 @@ export interface BranchFormInput {
 }
 
 /** Validates the branch inspector form into the branch-index API route and payload. */
-export function parseBranchForm(input: BranchFormInput, addressWatches?: AddressWatches, resetBranch = false): { route: string; payload: ObjectValue } {
-  const any_branch = input.roots.split(/\s+/).filter(Boolean).map(r => resolveBranchToken(r, addressWatches, resetBranch));
+export function parseBranchForm(
+  input: BranchFormInput,
+  addressWatches?: AddressWatches,
+  resetBranch = false,
+  hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
+): { route: string; payload: ObjectValue } {
+  const any_branch = input.roots.split(/\s+/).filter(Boolean).map(r => resolveBranchToken(r, addressWatches, resetBranch, hashOrder));
   const rawPositions = input.positions.trim();
   let parsed: unknown = [];
   if (rawPositions) {

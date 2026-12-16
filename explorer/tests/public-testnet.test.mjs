@@ -134,19 +134,29 @@ async function checkPublicReads(t, deployed, order) {
     /checkpoint differs from the canonical public testnet/);
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
-  const tip = {block_id: 'aa'.repeat(32), height: '5'};
+  const tip = {block_id: 'aa' + '01'.repeat(30) + 'bb', height: '5'};
   const {records} = JSON.parse(await readFile(new URL('../stats/testdata/public-testnet-reset-blocks-0-1.pb.json', import.meta.url)));
   const block = Object.entries(records).filter(([path]) => /^blocks\/[a-f0-9]{64}$/.test(path))
-    .map(([path, raw]) => decodeRouteResponse('/' + path, Buffer.from(raw, 'base64')).data)
+    .map(([path, raw]) => decodeRouteResponse('/' + path, Buffer.from(raw, 'base64'), 'native').data)
     .find(item => item.height === '0');
+  const displayBlockId = toRpc(block.block_id);
+  const displayHeader = header => header ? {
+    ...header,
+    prev_id: toRpc(header.prev_id),
+    tx_root: toRpc(header.tx_root),
+    state_root: toRpc(header.state_root),
+  } : null;
   const blockByHeight = '/blocks/by-height/' + block.height;
-  const blockByDigest = '/blocks/' + block.block_id;
+  const blockByDigest = '/blocks/' + displayBlockId;
   let returnedBlock = block;
-  const txid = '12' + 'ab'.repeat(31);
-  const transactionPath = '/transactions/by-id/' + txid;
+  const txidWire = '12' + 'ab'.repeat(31);
+  const txidDisplay = toRpc(txidWire);
+  const txhashWire = '34' + 'cd'.repeat(31);
+  const txhashDisplay = toRpc(txhashWire);
+  const transactionPath = '/transactions/by-id/' + txidDisplay;
   const txSummary = Buffer.concat([
-    Buffer.from([0x0a, 32]), Buffer.from(txid, 'hex'),
-    Buffer.from([0x12, 32]), Buffer.from('34' + 'cd'.repeat(31), 'hex'),
+    Buffer.from([0x0a, 32]), Buffer.from(txidWire, 'hex'),
+    Buffer.from([0x12, 32]), Buffer.from(txhashWire, 'hex'),
   ]);
   const txDetail = Buffer.concat([Buffer.from([0x0a, txSummary.length]), txSummary]);
   let authoritative = tip;
@@ -230,6 +240,8 @@ async function checkPublicReads(t, deployed, order) {
   assert.match(indexHtml, /<title>Lotus · Explorer<\/title>/);
   assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
   assert.match(indexHtml, /aria-label="Network">/);
+  assert.match(indexHtml, new RegExp(`data-hash-order="${order}"`));
+  assert.match(indexHtml, new RegExp(`data-watch-scope="${binding.chain_id}:${toRpc(binding.genesis)}:${binding.profile_id}"`));
   assert.match(indexHtml, /<form id="connect" hidden>/);
   assert.match(indexHtml, /data-ui-theme="lotus-dark"/);
   assert.doesNotMatch(indexHtml, /lotus v2/i);
@@ -270,11 +282,16 @@ async function checkPublicReads(t, deployed, order) {
       code === 200 ? ['/block/' + block.height] : [], route);
     const body = JSON.parse(response.body);
     if (code === 200) {
-      assert.equal(body.data.block_id, block.block_id);
+      assert.equal(body.data.block_id, displayBlockId);
+      assert.equal(body.data.prev_id, toRpc(block.prev_id));
       assert.equal(body.data.height, block.height);
       assert.equal(body.data.tx_count, reply.tx_count);
       assert.equal(body.data.header_wire, reply.header_wire);
-      assert.deepEqual(body.data.header, reply.header);
+      assert.deepEqual(body.data.header, displayHeader(reply.header));
+      assert.equal(body.snapshot.genesis, toRpc(binding.genesis));
+      assert.equal(body.snapshot.tip, toRpc(tip.block_id));
+      assert.equal(body.snapshot.chain_id, binding.chain_id);
+      assert.equal(body.snapshot.profile_id, binding.profile_id);
       assert.equal(body.snapshot_token, 'same-snapshot');
     } else {
       assert.equal(body.error.code, code === 404 ? 'not_in_covered_chain' : 'index_unavailable');
@@ -289,7 +306,11 @@ async function checkPublicReads(t, deployed, order) {
     else assert.equal(body.error.code, 'index_unavailable');
   }
   const transaction = api + transactionPath;
-  assert.equal(await status(port, transaction), 200);
+  const txResp = await staticAsset(port, transaction);
+  assert.equal(txResp.status, 200);
+  const txJson = JSON.parse(txResp.body);
+  assert.equal(txJson.data.txid, txidDisplay);
+  assert.equal(txJson.data.txhash, txhashDisplay);
   changeReadPublication = true;
   assert.equal(await status(port, transaction), 503);
   changeReadPublication = false;
@@ -305,7 +326,12 @@ async function checkPublicReads(t, deployed, order) {
   assert.equal(await status(port, api + '/status'), 503);
   changeStatusPublication = false;
   assert.equal(await status(port, api + '/status'), 200);
-  const capabilities = JSON.parse((await staticAsset(port, api + '/status')).body).capabilities;
+  const statusBody = JSON.parse((await staticAsset(port, api + '/status')).body);
+  assert.equal(statusBody.binding.genesis, toRpc(binding.genesis));
+  assert.equal(statusBody.binding.chain_id, binding.chain_id);
+  assert.equal(statusBody.binding.profile_id, binding.profile_id);
+  assert.equal(statusBody.indexed_anchor.block_id, toRpc(tip.block_id));
+  const capabilities = statusBody.capabilities;
   assert.equal(capabilities.stats, true);
   assert.equal(capabilities.price_oracle, true);
   metricsAvailable = false;
