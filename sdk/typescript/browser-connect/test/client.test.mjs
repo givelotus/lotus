@@ -403,6 +403,9 @@ describe('browser-connect/1 client', () => {
             coin: { value: 500_000_000n, branches: ['AA'.repeat(32)], paths: [[0]] },
           },
         ],
+        reads: [
+          { prevTxid: '22'.repeat(32).toUpperCase(), prevIndex: 3 },
+        ],
         outputs: [{ value: 499_999_000n, recipient: 'xpi1qexample' }],
         maxFeeAtoms: 2_000n,
         memo: 'Mint 100 USDL',
@@ -413,15 +416,27 @@ describe('browser-connect/1 client', () => {
       assert.equal(receivedRequests[0].intent.method, 'mintUsdl');
       assert.equal(receivedRequests[0].intent.args.collateralAtoms, 500_000_000n);
       assert.equal(receivedRequests[0].intent.contractInputs[0].coin.branches[0], 'aa'.repeat(32));
+      assert.deepEqual(receivedRequests[0].intent.reads, [{ prevTxid: '22'.repeat(32), prevIndex: 3 }]);
       assert.equal(receivedRequests[0].intent.maxFeeAtoms, 2_000n);
 
-      // Rejects invalid artifact schema before sending over port
+      // Rejects invalid artifact schema and duplicate read outpoints before sending over port
       assert.throws(
         () =>
           session.callContract({
             caip2: CAIP2_CHAINS.LOTUS_REGTEST,
             artifact: { schema: 'lotus/payment-artifact/1', contract: 'Bad', methods: [{}], policy: { root: 'aa'.repeat(32) } },
             method: 'spend',
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+      assert.throws(
+        () =>
+          session.callContract({
+            caip2: CAIP2_CHAINS.LOTUS_REGTEST,
+            artifact: mockArtifact,
+            method: 'mintUsdl',
+            contractInputs: [{ prevTxid: '11'.repeat(32), prevIndex: 0 }],
+            reads: [{ prevTxid: '11'.repeat(32), prevIndex: 0 }],
           }),
         (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
       );

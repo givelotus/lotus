@@ -871,6 +871,7 @@ const MAX_INTENT_ORDER_ID_LENGTH = 128
 const CONTRACT_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/
 const HEX_32_RE = /^[0-9a-fA-F]{64}$/
 const MAX_CONTRACT_INPUTS = 16
+const MAX_TOTAL_INPUTS = 256
 const MAX_CONTRACT_OUTPUTS = 64
 const MAX_U32 = 0xffffffff
 const MAX_U64 = (1n << 64n) - 1n
@@ -965,12 +966,18 @@ export interface ValidatedContractCallInput {
   readonly coin?: ValidatedContractCallOutput
 }
 
+export interface ValidatedContractCallRead {
+  readonly prevTxid: string
+  readonly prevIndex: number
+}
+
 export interface ValidatedContractCallIntent {
   readonly kind: 'contractCall'
   readonly artifact: Record<string, unknown>
   readonly method: string
   readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
   readonly contractInputs?: readonly ValidatedContractCallInput[]
+  readonly reads?: readonly ValidatedContractCallRead[]
   readonly outputs?: readonly ValidatedContractCallOutput[]
   readonly lock?: bigint
   readonly maxFeeAtoms?: bigint
@@ -1340,6 +1347,19 @@ function validateContractCallInput(
   })
 }
 
+function validateContractCallRead(raw: unknown, index: number): ValidatedContractCallRead {
+  const label = `reads[${index}]`
+  let obj: Record<string, unknown>
+  try {
+    obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : `Invalid ${label}.`)
+  }
+  const prevTxid = validateHex32(obj.prevTxid, `${label}.prevTxid`)
+  const prevIndex = validateU32(obj.prevIndex, `${label}.prevIndex`)
+  return Object.freeze({ prevTxid, prevIndex })
+}
+
 /**
  * Validate a `kind: 'contractCall'` intent payload for invoking a compiled
  * `lotus/contract-artifact/2` smart contract method.
@@ -1422,6 +1442,43 @@ export function validateContractCallIntent(
     )
   }
 
+  let reads: readonly ValidatedContractCallRead[] | undefined
+  if (obj.reads !== undefined) {
+    if (!Array.isArray(obj.reads)) {
+      throw invalid('reads must be an array.')
+    }
+    if ((contractInputs?.length ?? 0) + obj.reads.length > MAX_TOTAL_INPUTS) {
+      throw invalid(
+        `contractInputs plus reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
+      )
+    }
+    if (obj.reads.length > 0) {
+      reads = Object.freeze(
+        obj.reads.map((entry, idx) => validateContractCallRead(entry, idx)),
+      )
+    }
+  }
+
+  const seenOutpoints = new Set<string>()
+  for (let idx = 0; idx < (contractInputs?.length ?? 0); idx++) {
+    const input = contractInputs![idx]!
+    const key = `${input.prevTxid}:${input.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(`Duplicate outpoint ${key} in contractInputs[${idx}].`)
+    }
+    seenOutpoints.add(key)
+  }
+  for (let idx = 0; idx < (reads?.length ?? 0); idx++) {
+    const read = reads![idx]!
+    const key = `${read.prevTxid}:${read.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(
+        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs and reads).`,
+      )
+    }
+    seenOutpoints.add(key)
+  }
+
   let outputs: readonly ValidatedContractCallOutput[] | undefined
   if (obj.outputs !== undefined) {
     if (!Array.isArray(obj.outputs) || obj.outputs.length > MAX_CONTRACT_OUTPUTS) {
@@ -1454,6 +1511,7 @@ export function validateContractCallIntent(
     method: obj.method,
     args,
     ...(contractInputs !== undefined ? { contractInputs } : {}),
+    ...(reads !== undefined ? { reads } : {}),
     ...(outputs !== undefined ? { outputs } : {}),
     ...(lock !== undefined ? { lock } : {}),
     ...(maxFeeAtoms !== undefined ? { maxFeeAtoms } : {}),

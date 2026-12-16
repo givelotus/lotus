@@ -6,7 +6,16 @@ import { verifyArtifactSource, type ArtifactTypeDescriptor, type ContractArtifac
 import type { ContractSemantics } from './contract-semantics.js';
 import { isMerkleMapType, isStringType, parseSmallMapType, stringBound } from './types-2026-4.js';
 import { encodePackedStruct, encodeSmallMap } from './vm.js';
+import {
+  READ_INPUT_WIRE_BYTES,
+  feeRequirement,
+  staticInvocationCu,
+  type FeePolicy,
+  type FeeRequirement,
+  type FieldSizes,
+} from './fees.js';
 export { instantiateContractArtifact } from './template.js';
+export { READ_INPUT_WIRE_BYTES };
 
 export type WalletCheck = { id: string; kind: 'invariant' | 'in' | 'out'; scriptHex: string };
 
@@ -21,7 +30,8 @@ export type ContractArtifact = {
   semantics?: ContractSemantics;
   types?: Record<string, ArtifactTypeDescriptor>;
 };
-export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14'; commitmentProfile?: CommitmentProfile };
+export type CallReadInput = { readonly prevTxid: string; readonly prevIndex: number };
+export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; reads?: readonly CallReadInput[]; outputs: PaymentOutput[]; lock?: bigint; fee?: FeePolicy; profile: 'P01-P02-P03-candidate-2026-10-14'; commitmentProfile?: CommitmentProfile };
 export type CallValue =
   | Uint8Array
   | bigint
@@ -31,7 +41,7 @@ export type CallValue =
   | readonly { key: unknown; value: unknown }[]
   | null;
 export type SignatureRequest = { argument: string; mode: 0; digest: string; chainId: string; txid: string; inputIndex: 0; branchIndex: 0; leaf: string; feeAtoms: bigint };
-export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; requests: SignatureRequest[]; walletChecks?: WalletCheck[] };
+export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; readsRoot?: string; requests: SignatureRequest[]; feeRequirement?: FeeRequirement; walletChecks?: WalletCheck[] };
 export type CallFinal = { wire: Uint8Array; txid: string; txhash: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'unavailable'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
 
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
@@ -254,62 +264,190 @@ function indexedRoot(leaves: Uint8Array[], hash: typeof tagged): Uint8Array {
   }
   return nodes[0]!;
 }
+/** Encode one 41-byte read-only input (input kind 05, sequence 0xffffffff). */
+export function encodeCallReadInput(read: CallReadInput): Uint8Array {
+  return concat(unhex(read.prevTxid, 32), u32(read.prevIndex), u32(0xffffffff), Uint8Array.of(5));
+}
 function core(c: CallContext, m: ContractArtifact['methods'][number]): Uint8Array {
   return concat(unhex(c.prevTxid, 32), u32(c.prevIndex), u32(c.sequence), Uint8Array.of(1), cs(0), cs(1), bytes(unhex(m.scriptHex)), cs(m.proof.length), ...m.proof.map(x => unhex(x, 32)));
 }
-function header(c: CallContext): Uint8Array { return concat(u32(7), uint(c.lock ?? 0n, 8), uint(1n, 2), uint(BigInt(c.outputs.length), 2)); }
+function header(c: CallContext, readCount: number): Uint8Array {
+  return concat(u32(7), uint(c.lock ?? 0n, 8), uint(BigInt(1 + readCount), 2), uint(BigInt(c.outputs.length), 2));
+}
 function full(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): Uint8Array { return concat(core(c, m), cs(values.length), ...values.map(bytes)); }
-function hashes(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): { txid: string; txhash: string; message: string; wire: Uint8Array } {
+function hashes(
+  c: CallContext,
+  m: ContractArtifact['methods'][number],
+  values: Uint8Array[],
+): {
+  txid: string;
+  txhash: string;
+  readsRoot?: string;
+  message: string;
+  sighash: (mode: 0 | 1 | 2) => string;
+  outputBytes: Uint8Array[];
+  wire: Uint8Array;
+} {
   const profile = resolveCommitmentProfile(c.commitmentProfile);
   const hash = commitmentHasher(profile);
-  const h = header(c);
+  const readBytes = (c.reads ?? []).map(encodeCallReadInput);
+  const h = header(c, readBytes.length);
+  const inputCore = core(c, m);
   const inputFull = full(c, m, values);
+  const coreEntries = [inputCore, ...readBytes];
+  const fullEntries = [inputFull, ...readBytes];
   const outputBytes = c.outputs.map(o => encodeOutputForProfile(o, profile));
-  const wireParts = [h, inputFull, ...outputBytes];
+  const wireParts = [h, ...fullEntries, ...outputBytes];
   checkTransactionWireSize(wireParts);
   const outRoot = indexedRoot(outputBytes.map(x => hash('output', bytes(x))), hash);
-  const id = hash('txid', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputcore', core(c, m))], hash), outRoot));
-  const th = hash('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputfull', inputFull)], hash), outRoot));
-  const coinRoot = indexedRoot([hash('coinentry', bytes(encodeOutputForProfile(c.coin, profile)))], hash);
+  const chain = unhex(c.chainId, 32);
+  const id = hash('txid', concat(chain, h, indexedRoot(coreEntries.map(x => hash('inputcore', x)), hash), outRoot));
+  const th = hash('txhash', concat(chain, h, indexedRoot(fullEntries.map(x => hash('inputfull', x)), hash), outRoot));
+  const coinBytes = bytes(encodeOutputForProfile(c.coin, profile));
+  const coinRoot = indexedRoot([hash('coinentry', coinBytes)], hash);
+  const readsRootBytes = readBytes.length ? indexedRoot(readBytes.map(x => hash('inputcore', x)), hash) : new Uint8Array(0);
   const selector = concat(Uint8Array.of(1), u32(0), u32(0), unhex(m.leaf, 32));
-  const message = hash('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
-  return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(...wireParts) };
+  const own = hash('owninput', concat(inputCore, coinBytes));
+  const sighash = (mode: 0 | 1 | 2): string => {
+    if (mode === 0) {
+      return hex(hash('sighash', concat(chain, Uint8Array.of(0), id, coinRoot, selector)));
+    }
+    if (mode !== 1 && mode !== 2) throw new Error(`unsupported sighash mode ${String(mode)}`);
+    if (mode === 2 && outputBytes.length === 0) {
+      throw new Error('input 0 signs mode 02 but the transaction has no output 0');
+    }
+    const outputs = mode === 1 ? outRoot : hash('output', bytes(outputBytes[0]!));
+    // With read inputs, ReadsRoot follows the output commitment in modes 01 and 02.
+    return hex(
+      hash(
+        'sighash',
+        concat(chain, Uint8Array.of(mode), u32(7), uint(c.lock ?? 0n, 8), own, outputs, readsRootBytes, selector),
+      ),
+    );
+  };
+  return {
+    txid: hex(id),
+    txhash: hex(th),
+    ...(readBytes.length ? { readsRoot: hex(readsRootBytes) } : {}),
+    message: sighash(0),
+    sighash,
+    outputBytes,
+    wire: concat(...wireParts),
+  };
 }
 function encodedArgs(
   m: ContractArtifact['methods'][number],
   args: Record<string, CallValue>,
   signatures?: Record<string, Uint8Array>,
   types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+  projected = false,
 ): Uint8Array[] {
   if (Object.keys(args).sort().join(',') !== m.args.map(x => x.name).sort().join(',')) throw new Error('argument names mismatch');
   return m.args.map(x => {
     if (x.type === 'Signature') {
       if (args[x.name] !== null) throw new Error('Signature argument must be an empty signing slot');
+      if (projected) return new Uint8Array(64);
       return signatures ? encodeCallValue('Signature', signatures[x.name] ?? null, types) : new Uint8Array();
     }
     return encodeCallValue(x.type, args[x.name] ?? null, types);
   });
 }
-export function prepareContractCall(a: ContractArtifact, methodName: string, c: CallContext, args: Record<string, CallValue>): CallPlan {
+function validateCallContext(a: ContractArtifact, methodName: string, c: CallContext): ContractArtifact['methods'][number] {
   if (resolveCommitmentProfile(a.commitmentProfile) !== resolveCommitmentProfile(c.commitmentProfile)) {
     throw new Error('artifact commitment profile does not match call context');
   }
   const m = methodOf(a, methodName);
   if (c.profile !== a.target) throw new Error('unsupported profile');
-  unhex(c.chainId, 32); unhex(c.prevTxid, 32); u32(c.prevIndex); u32(c.sequence);
+  unhex(c.chainId, 32);
+  const prevTxidHex = hex(unhex(c.prevTxid, 32));
+  u32(c.prevIndex); u32(c.sequence);
   const lock = c.lock ?? 0n; uint(lock, 8);
   if ((lock & 255n) > 2n || ((lock & 255n) === 0n && lock !== 0n)) throw new Error('invalid P01 lock encoding');
   if (c.sequence !== 0xffffffff && (c.sequence & ~0x40ffff) !== 0) throw new Error('invalid P01 sequence bits');
   if (!equal(c.coin.paths, [[0]]) || !equal(c.coin.branches, [a.policy.root])) throw new Error('resolved coin policy mismatch');
+  if (c.reads !== undefined && !Array.isArray(c.reads)) throw new Error('reads must be an array');
+  const reads = c.reads ?? [];
+  if (1 + reads.length > 256) throw new Error('too many inputs: C06 caps inputs at 256');
   if (c.outputs.length > 256) throw new Error('too many outputs: C06 caps outputs at 256');
+  const seen = new Set<string>([`${prevTxidHex}:${c.prevIndex}`]);
+  for (const read of reads) {
+    if (!read || typeof read !== 'object') throw new Error('invalid read input');
+    const readTxidHex = hex(unhex(read.prevTxid, 32));
+    u32(read.prevIndex);
+    const key = `${readTxidHex}:${read.prevIndex}`;
+    if (seen.has(key)) throw new Error('duplicate input outpoint');
+    seen.add(key);
+  }
   assertMoneyRange(c.coin.value, 'coin value');
   c.outputs.forEach((o, j) => assertMoneyRange(o.value, `output ${j} value`));
+  return m;
+}
+function computeCallFeeRequirement(
+  m: ContractArtifact['methods'][number],
+  c: CallContext,
+  args: Record<string, CallValue>,
+  types: Readonly<Record<string, ArtifactTypeDescriptor>> | undefined,
+  policy: FeePolicy,
+): FeeRequirement {
+  const projectedValues = encodedArgs(m, args, undefined, types, true);
+  const projected = hashes(c, m, projectedValues);
+  const widths: number[] = [];
+  for (const o of c.outputs) {
+    o.paths.forEach((path, slot) => { widths[slot] = Math.max(widths[slot] ?? 0, 1 + path.length); });
+  }
+  const fields: FieldSizes = {
+    0xe6: widths,
+    0xe7: projected.outputBytes.map(o => o.length),
+  };
+  const scriptCu = policy.invocationCu?.['0:0']
+    ?? staticInvocationCu(unhex(m.scriptHex), projectedValues.map(v => v.length), 1, c.outputs.length, fields);
+  return feeRequirement(
+    {
+      wireBytes: projected.wire.length,
+      inputs: [{ kind: 'spend', scriptCosts: [scriptCu] }],
+      outputs: c.outputs.map(() => ({ burn: false })),
+    },
+    0,
+    policy,
+  );
+}
+/** Compute the P01 signing digest for mode 00 (FULL), 01 (OWN_INPUT_ALL_OUTPUTS), or 02 (OWN_INPUT_ONE_OUTPUT). */
+export function callSigningMessage(a: ContractArtifact, methodName: string, c: CallContext, mode: 0 | 1 | 2 = 0): string {
+  const m = validateCallContext(a, methodName, c);
+  return hashes(c, m, []).sighash(mode);
+}
+/** Estimate CU and fee requirement for a single-input contract call, including any read-only inputs' wire bytes. */
+export function estimateCallFee(
+  a: ContractArtifact,
+  methodName: string,
+  c: CallContext,
+  args: Record<string, CallValue>,
+  fee: FeePolicy,
+): FeeRequirement {
+  const m = validateCallContext(a, methodName, c);
+  return computeCallFeeRequirement(m, c, args, a.types, fee);
+}
+export function prepareContractCall(a: ContractArtifact, methodName: string, c: CallContext, args: Record<string, CallValue>): CallPlan {
+  const m = validateCallContext(a, methodName, c);
   const encoded = encodedArgs(m, args, undefined, a.types);
   const amount = c.outputs.reduce((n, o) => n + o.value, 0n);
   if (amount > c.coin.value) throw new Error('negative fee');
+  const feeAtoms = c.coin.value - amount;
   const result = hashes(c, m, encoded);
+  let feeReq: FeeRequirement | undefined;
+  if (c.fee !== undefined) {
+    feeReq = computeCallFeeRequirement(m, c, args, a.types, c.fee);
+    if (feeAtoms < feeReq.requiredFeeAtoms) {
+      throw new Error(
+        `native fee ${feeAtoms} is below the required ${feeReq.requiredFeeAtoms} atoms (${feeReq.transactionCostCu} cost units)`,
+      );
+    }
+    if (feeAtoms > feeReq.maxFeeAtoms) {
+      throw new Error(`native fee ${feeAtoms} exceeds the ceiling of ${feeReq.maxFeeAtoms} atoms`);
+    }
+  }
   const requests = m.args.filter(x => x.type === 'Signature').map(x => ({ argument: x.name, mode: 0 as const, digest: result.message, chainId: c.chainId,
-    txid: result.txid, inputIndex: 0 as const, branchIndex: 0 as const, leaf: m.leaf, feeAtoms: c.coin.value - amount }));
+    txid: result.txid, inputIndex: 0 as const, branchIndex: 0 as const, leaf: m.leaf, feeAtoms }));
   const walletChecks: WalletCheck[] = [];
   if (a.semantics) {
     for (const inv of a.semantics.invariants) {
@@ -338,13 +476,15 @@ export function prepareContractCall(a: ContractArtifact, methodName: string, c: 
     arguments: args,
     unsignedWire: result.wire,
     txid: result.txid,
+    ...(result.readsRoot !== undefined ? { readsRoot: result.readsRoot } : {}),
     requests,
+    ...(feeReq !== undefined ? { feeRequirement: feeReq } : {}),
     ...(walletChecks.length > 0 ? { walletChecks } : {}),
   };
 }
 export function finalizeContractCall(plan: CallPlan, signatures: Record<string, Uint8Array>): CallFinal {
   const fresh = prepareContractCall(plan.artifact, plan.methodName, plan.context, plan.arguments);
-  if (fresh.txid !== plan.txid || hex(fresh.unsignedWire) !== hex(plan.unsignedWire) || fresh.requests.length !== plan.requests.length ||
+  if (fresh.txid !== plan.txid || fresh.readsRoot !== plan.readsRoot || hex(fresh.unsignedWire) !== hex(plan.unsignedWire) || fresh.requests.length !== plan.requests.length ||
       fresh.requests.some((r, i) => r.argument !== plan.requests[i]?.argument || r.digest !== plan.requests[i]?.digest || r.feeAtoms !== plan.requests[i]?.feeAtoms)) throw new Error('stale signing plan');
   if (Object.keys(signatures).sort().join(',') !== fresh.requests.map(x => x.argument).sort().join(',')) throw new Error('signature slots mismatch');
   const result = hashes(plan.context, methodOf(plan.artifact, plan.methodName), encodedArgs(methodOf(plan.artifact, plan.methodName), plan.arguments, signatures, plan.artifact.types));

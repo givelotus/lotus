@@ -99,6 +99,31 @@ contract C<k: Int> {
   assert.equal(code(() => keyed('view v(s: Bytes(64), m: Bytes32): Bool { return checkdatasig(s, m, pk, 0); }')), 'E0427');
   assert.equal(code(() => keyed('view v(h: Int): Bool { return check_lock(1, h); }')), 'E0427');
   assert.equal(code(() => keyed('view v(m: Int): SigHash { return sighash(m); }')), 'E0427');
+  // Read-input opcodes under edition 2026.5 are also rejected in views with E0427.
+  const ed20265 = (body) => compileContract(`pragma edition "2026.5";
+contract C<k: Int> {
+    function spend(x: Int) { require(x > 0); }
+    ${body}
+}`, { contract: 'C', bindings: { C: { k: 5n } } });
+  assert.equal(code(() => ed20265('view v(): Int { return tx.read_count; }')), 'E0427');
+  assert.equal(code(() => ed20265('view v(): Amount { return tx.reads[0].value; }')), 'E0427');
+  assert.throws(
+    () => ed20265('view v(): Int { return tx.read_count; }'),
+    /view v cannot use TXREADCOUNT/,
+  );
+  assert.throws(
+    () => ed20265('view v(): Amount { return tx.reads[0].value; }'),
+    /view v cannot use READCOIN/,
+  );
+  // Raw read opcodes 0x85 / 0x86 are rejected by evaluateViewScript with named ViewErrors.
+  assert.throws(
+    () => evaluateViewScript(Uint8Array.of(0x85), []),
+    (err) => err instanceof ViewError && /TXREADCOUNT \(0x85\) is not available to a view/.test(err.message),
+  );
+  assert.throws(
+    () => evaluateViewScript(Uint8Array.of(0x00, 0x4e, 0x86), []),
+    (err) => err instanceof ViewError && /READCOIN \(0x86\) is not available to a view/.test(err.message),
+  );
   // Bounded like a helper: no loop exists in a view body.
   assert.equal(code(() => compile(base('view v(x: Int): Int { for i in tx.inputs { } return x; }'))), 'E0122');
   // Declarations.
