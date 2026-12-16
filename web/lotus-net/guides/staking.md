@@ -1,4 +1,4 @@
-Snowstorm gives Lotus sub-second finality on top of Proof-of-Work without forcing you to lock coins inside a special staking contract. Your stake stays in ordinary, spendable UTXOs that you control with your own keys.
+Avalanche voting gives Lotus finality on top of Proof-of-Work, once enough stake takes part, without forcing you to lock coins inside a special staking contract. Your stake stays in ordinary, spendable UTXOs that you control with your own keys.
 
 This guide walks through stake proofs, offline master-key delegation, the required daemon flags, and the 25% coinbase staking reward.
 

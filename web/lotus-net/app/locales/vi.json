@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí và phụ phí tắc nghẽn",
       "lotusFee": "Dưới một xu (phí tối thiểu cho mỗi {cu}, tăng khi khối đầy dần)",
-      "lotusFinality": "Khối PoW 2 phút; tính chung cuộc Avalanche khi có đủ lượng cọc tham gia"
+      "lotusFinality": "Khối PoW 2 phút; tính chung cuộc Avalanche khi có đủ lượng cọc tham gia",
+      "lotusWalletSafety": "MAST đa nhánh + máy ảo {cu} tĩnh; ví hiển thị số tiền, người nhận và việc hợp đồng sẽ làm trước khi bạn ký; một lần chi tiêu sẽ thất bại thì không bao giờ được đào và không mất phí"
     },
     "issuance": {
       "heading": "Coin mới đến từ đâu?",
@@ -543,7 +544,17 @@
         "quote": "Dù khối chứa bao nhiêu giao dịch, bản thông báo của nó cũng không phình ra.",
         "p4": "Nói bằng con số: một khối có phần thưởng chia cho vài người nhận được thông báo trong vài trăm byte. Không bản thông báo nào vượt quá khoảng mười kilobyte. Với một đồng coin đào ra, chúng tôi nghĩ đó là một bước tiến thật sự.",
         "p5": "Snowstorm là sự đồng thuận, không phải tính chung cuộc. Các khối vẫn được xét theo quy tắc khối thông thường của mạng, bất kể các lô nói gì. Snowstorm cũng chỉ chạy trên node mà chính nó đã chủ động kết nối ra ít nhất 37 node ngang hàng trên mạng chính, hoặc 15 trên mạng thử nghiệm. Với ít node hơn thế, cuộc bỏ phiếu sẽ không mở. Việc chốt hẳn đến từ cuộc bỏ phiếu Avalanche, và chỉ khi có đủ người đặt cọc coin để bỏ phiếu tham gia.",
-        "link": "Đặc tả Snowstorm"
+        "link": "Đặc tả Snowstorm",
+        "table": {
+          "caption": "Những gì một SnapBlock gửi đi, theo các ví dụ trong chính bản đặc tả",
+          "colPayouts": "Phần thưởng khối trả cho",
+          "colHeader": "Tiêu đề",
+          "colReward": "Giao dịch phần thưởng",
+          "colTotal": "Toàn bộ thông báo",
+          "rowOne": "Một khoản trả",
+          "rowFour": "Bốn khoản trả",
+          "bytes": "{n} byte"
+        }
       },
       "net": {
         "heading": "Xây cho một internet bị kiểm duyệt",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "Những đồng coin hết hạn",
         "body": "Mỗi đồng coin có một thời hạn khi được tạo ra. Ngắn nhất là khoảng một năm và dài nhất khoảng tám mươi năm, và trả phí lớn hơn sẽ mua được thời hạn dài hơn. Chủ sở hữu có thể chi đồng coin bất cứ lúc nào, trước hay sau khi hết hạn. Sau khi hết hạn, ai cũng có thể chi đồng coin và giữ lấy giá trị của nó, dù không có gì tự động gỡ nó đi. Chi hoặc chuyển một đồng coin sẽ cho đồng coin mới một thời hạn mới, nên đồng coin bạn quan tâm cần được chuyển trước ngày hết hạn.",
-        "link": "Đặc tả thời hạn coin"
+        "link": "Đặc tả thời hạn coin",
+        "why": "Tại sao lại làm như vậy? Nếu không có thời hạn, tập hợp các đồng coin chưa chi mà mỗi nút phải lưu giữ sẽ chỉ ngày một lớn, và đó là vấn đề của nhiều chuỗi khối. Thời hạn cho phép dọn dẹp những đồng coin không ai dùng, vì ai cũng có thể chi chúng sau khi quá hạn. Ví có thể theo dõi những đồng coin bạn thực sự dùng và chuyển chúng kịp lúc. Nó cũng giúp giải quyết một vấn đề về sau. Vì mọi đồng coin đang dùng đều được chuyển trong thời gian tồn tại của nó, mạng có cách để loại bỏ các kiểu chữ ký cũ nếu một ngày máy tính lượng tử khiến chúng không còn an toàn."
       },
       "rest": {
         "heading": "Và phần còn lại",
@@ -663,7 +675,7 @@
     "metaDescription": "Mở Vase Web trên trình duyệt của bạn, đào XPI trên chính máy tính của bạn và gửi giao dịch Lotus đầu tiên.",
     "status": "Mã nguồn mở · tự lưu ký · không cần bỏ vốn",
     "heading": "Bắt đầu với Lotus",
-    "lead": "Bạn không cần tiền tiết kiệm, tài khoản ngân hàng hay sự cho phép. Mở Vase trên trình duyệt, nhận món quà đầu tiên hoặc đào bằng năng lực tính toán dư và thử thanh toán trong vài giây.",
+    "lead": "Bạn không cần tiền tiết kiệm, tài khoản ngân hàng hay sự cho phép để bắt đầu. Mở Vase trên bất kỳ trình duyệt nào, nhận món quà đầu tiên hoặc đào bằng năng lực tính toán dư, rồi thử thanh toán đầu tiên chỉ trong vài phút.",
     "step1": {
       "title": "Mở Vase Web trên trình duyệt của bạn",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "Những điều mọi người thực sự hay hỏi về cách dùng Lotus, đào trên phần cứng nhàn rỗi, khả năng kháng lượng tử và cách giao thức vận hành.",
       "whatIsLotus": {
         "question": "Lotus (XPI) là gì?",
-        "body": "Lotus (XPI) là tiền mặt Proof-of-Work cho chi tiêu hằng ngày, token gốc và hợp đồng thông minh an toàn. Snowstorm hoàn tất giao dịch trong chưa đầy một giây, độ khó đào quyết định mức phát hành thay cho ủy ban, và ví của bạn kiểm tra mọi quy tắc chi tiêu trước khi bạn ký."
+        "body": "Lotus (XPI) là tiền mặt Proof-of-Work cho chi tiêu hằng ngày, token gốc và hợp đồng thông minh an toàn. Nhờ Snowstorm, các nút đồng thuận với nhau về những khoản thanh toán đang chờ giữa các khối cách nhau hai phút, độ khó đào quyết định mức phát hành thay cho ủy ban, và ví của bạn kiểm tra mọi quy tắc chi tiêu trước khi bạn ký."
       },
       "vsBitcoin": {
         "question": "Lotus khác gì so với Bitcoin?",
-        "body": "Lotus giữ nền tảng UTXO Proof-of-Work của Bitcoin đồng thời giải quyết giới hạn thanh toán và ngân sách bảo mật: hoàn tất Snowstorm dưới 1 giây, quỹ khởi tạo giảm dần cộng đuôi √công tham chiếu trượt thay vì cú sốc halving, token UTXO gốc và hợp đồng MAST."
+        "body": "Lotus giữ nền tảng UTXO Proof-of-Work của Bitcoin đồng thời giải quyết các giới hạn về thanh toán, ngân sách bảo mật và khả năng lập trình: khối hai phút cùng sự đồng thuận Snowstorm giữa các khối thay vì chờ 10 phút, quỹ khởi tạo giảm dần cộng đuôi √công tham chiếu trượt thay vì những vách đá halving đột ngột, token UTXO gốc, và hợp đồng thông minh MAST có thể kết hợp với phí đơn vị tính toán mang tính xác định."
       },
       "howToGetXpi": {
         "question": "Làm sao để nhận hoặc khai thác XPI?",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "Thử giao dịch đầu tiên của bạn",
-      "body": "Mở Vase Web trên bất kỳ trình duyệt nào — không cần cài đặt, không cần biểu mẫu đăng ký. Khóa của bạn ở lại trên thiết bị, và giao dịch hoàn tất dưới một giây.",
+      "body": "Mở Vase Web trên bất kỳ trình duyệt nào, không cần cài đặt, không cần biểu mẫu đăng ký. Khóa của bạn ở lại trên thiết bị, và cứ khoảng hai phút một khối mới lại xác nhận các khoản thanh toán.",
       "vaseCta": "Dùng thử Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "Trải nghiệm testnet công khai",
-      "body": "Mở Vase Web trên trình duyệt để thử thanh toán dưới một giây, hoặc ghé Lotusia để theo dõi các bản phát hành sắp tới và cho chúng tôi biết bạn muốn xây dựng gì tiếp theo.",
+      "body": "Mở Vase Web trên trình duyệt để thử một khoản thanh toán, hoặc ghé Lotusia để theo dõi các bản phát hành sắp tới và cho chúng tôi biết bạn muốn xây dựng gì tiếp theo.",
       "getStarted": "Bắt đầu",
       "joinLotusia": "Tham gia Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "Tiểu thương độc lập bị ép phí hoặc bị cắt dịch vụ ngân hàng",
-          "body": "Các cửa hàng nhỏ và người bán trực tuyến chán ngấy phí thẻ 2 đến 3%, khoản giữ lại quay vòng và hoàn tiền gian lận có thể tự chạy hệ thống thanh toán Snowstorm với độ hoàn tất dưới một giây và mức phí chưa tới một xu."
+          "body": "Các cửa hàng nhỏ và người bán trực tuyến chán ngấy phí thẻ 2 đến 3%, khoản giữ lại quay vòng và hoàn tiền gian lận có thể tự chạy nút của riêng mình, với khối hai phút, sự đồng thuận Snowstorm giữa các khối và mức phí chưa tới một xu."
         }
       },
       "honestLimitsBody": "Sức mua của XPI biến động, XPI thử nghiệm không có giá trị tiền mặt, và quỹ học tập thay đổi theo nguồn tài trợ nghiên cứu hoặc nhà tài trợ thực tế chứ không cam kết mức lương cố định. Các ứng dụng liệt kê ở trên là ứng dụng độc lập trong hệ sinh thái (có cái mã nguồn mở, có cái đóng). Lotus.net không bao giờ giữ khóa của bạn và không đưa ra dự báo giá."
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Trình khám phá Lotus",
-    "metaDescription": "Kiểm tra trực tiếp giao dịch Lotus, nhánh MAST đã thực thi, số dư token gốc, chi phí cu tĩnh và tính hoàn tất Snowstorm thông qua Chronik.",
+    "metaDescription": "Kiểm tra trực tiếp giao dịch Lotus, nhánh MAST đã thực thi, số dư token gốc, chi phí cu tĩnh và sự đồng thuận Snowstorm thông qua Chronik.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Trình khám phá Lotus",
     "leadBefore": "Hầu hết trình khám phá khối chỉ đổ ra chuỗi hex thô và để bạn tự đoán xem tập lệnh nào đã chạy và tốn bao nhiêu. Lotus không giấu điều đó. Mỗi đầu vào ghi rõ nhánh MAST đã thực thi, trong khi đầu ra tách biệt token gốc khỏi XPI. Chi phí thực thi được giới hạn sẵn bằng",
@@ -2476,7 +2488,7 @@
       "rule2Body": "Việc phát hành phải tuân theo quy tắc mở, kiểm toán được và gắn với sự khan hiếm ngoài đời thực, thay vì những ủy ban họp kín phản ứng chậm cả năm trước các chỉ số giá đã bị chỉnh sửa.",
       "rule3Title": "3. Sức mua Bền vững cho Tầm nhìn Dài hạn",
       "rule3Body": "Một y tá hay thợ máy phải có thể cất tiền tiết kiệm bằng tiền mặt suốt năm năm mà không bị giá thực phẩm tăng gấp đôi hay bị ép lao vào chứng khoán đòn bẩy chỉ để giữ nguyên giá trị.",
-      "lotusNote": "Chúng tôi thiết kế Lotus (XPI) bám sát ba quy tắc đó: phát hành Proof-of-Work không gắn nợ điều tiết theo độ khó đào, tính chung cuộc Snowstorm dưới một giây, và không có ủy ban trung ương nào có thể pha loãng người tiết kiệm.",
+      "lotusNote": "Chúng tôi thiết kế Lotus (XPI) bám sát ba quy tắc đó: phát hành Proof-of-Work không gắn nợ điều tiết theo độ khó đào, khối hai phút với sự đồng thuận Snowstorm giữa các khối, và không có ủy ban trung ương nào có thể pha loãng người tiết kiệm.",
       "limitsHeading": "Giới hạn Trung thực của Mô hình Này",
       "limitsBody": "Không mô phỏng trình duyệt nào bao trọn được cả nền kinh tế toàn cầu, và chúng tôi không giả vờ mô hình này làm được điều đó. Nó bỏ qua thương mại quốc tế, dự trữ ngoại hối, tỷ lệ vốn ngân hàng và quy định thuế. Nó cũng mô hình hóa Lotus như một mạng tiền tệ đã có thanh khoản thay vì tài sản giai đoạn đầu còn chịu biến động chấp nhận. Chúng tôi dựng phòng thí nghiệm này để tách riêng cơ chế tiền nợ lãi kép và độ trễ chính sách bằng toán học rõ ràng để bạn tự kiểm chứng các giả định.",
       "ctaHeading": "Tiếp tục Khám phá",
@@ -2897,7 +2909,7 @@
       "davidNote": "Bám trụ USD qua mức lạm phát {inflation}%/năm và ma sát ngân hàng, kiểm soát vốn {controls}%.",
       "alexMonthZero": "Bắt đầu tại Tháng 0 chỉ nắm giữ và chi tiêu bằng BTC.",
       "alexNote": "Bảo vệ tiền tiết kiệm khỏi lạm phát bằng BTC, nhưng phải chịu biến động giá {volatility}% và ma sát phí L1 trong chi tiêu hằng ngày.",
-      "usabilityHighXpi": "Cao. {pct}% cửa tiệm lân cận nhận trực tiếp XPI với tính chung cuộc dưới một giây.",
+      "usabilityHighXpi": "Cao. {pct}% cửa tiệm lân cận nhận trực tiếp XPI, với một khối mới khoảng hai phút một lần.",
       "usabilityGrowingXpi": "Đang tăng. {pct}% cửa tiệm lân cận nhận XPI, thuận tiện trong các cụm khởi phát và còn thưa ở bên ngoài.",
       "usabilityThinXpi": "Mỏng. Chỉ {pct}% cửa tiệm nhận XPI, nên chi tiêu ngoài một vòng tròn nhỏ còn bất tiện.",
       "usabilityUsdRestricted": "Bị bó hẹp. Được nhận ở khắp nơi, nhưng lệnh phong tỏa chuyển khoản và phí ngân hàng bào mòn giao thương hằng ngày.",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "Bitcoin (BTC): tiết kiệm mang tính đầu cơ",
       "pillarBtcBody": "Người tiết kiệm có niềm tin lớn coi BTC là vàng số chống phá giá. Tiếc là biến động giá mạnh và phí L1 giữ BTC nằm yên trong ví lạnh thay vì đi qua quầy thu ngân.",
       "pillarXpiTitle": "Lotus (XPI): giao thương ngang hàng hằng ngày",
-      "pillarXpiBody": "Phí siêu nhỏ, tính chung cuộc Snowstorm dưới một giây và cách tiếp cận cộng đồng không cần vốn giúp XPI cạnh tranh tại các cửa tiệm khu phố và thanh toán hằng ngày ngay khi đủ người xung quanh cùng kiếm và cùng tiêu.",
+      "pillarXpiBody": "Phí siêu nhỏ, khối hai phút với sự đồng thuận Snowstorm giữa các khối và cách tiếp cận cộng đồng không cần vốn giúp XPI cạnh tranh tại các cửa tiệm khu phố và thanh toán hằng ngày ngay khi đủ người xung quanh cùng kiếm và cùng tiêu.",
       "limitsHeading": "Giới hạn trung thực của mô hình",
       "limitsBody": "Hãy xem phòng thí nghiệm này như mô hình giáo dục để kiểm thử động lực tiền tệ chứ không phải dự báo giá. Chuyển dịch tiền tệ ngoài đời còn phụ thuộc vào luật thuế, thanh khoản xuyên biên giới và cú sốc chính trị vốn được nén vào mười thanh trượt.",
       "ctaHeading": "Tiếp tục khám phá Kinh tế học Lotus",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "Kết quả thực tế",
       "heading": "Điều gì thực sự thay đổi nếu Lotus thành công",
-      "intro": "Lotus (XPI) mở ra con đường thứ ba. Đó là tiền mặt ngang hàng với phát hành Proof-of-Work, độ hoàn tất dưới một giây của Snowstorm, không có ủy ban trung ương hay bàn cứu trợ. Chẳng ai hứa hẹn thiên đường ở đây, chỉ có sự hạch toán trung thực:",
+      "intro": "Lotus (XPI) mở ra con đường thứ ba. Đó là tiền mặt ngang hàng với phát hành Proof-of-Work, sự đồng thuận Snowstorm giữa các khối hai phút, không có ủy ban trung ương hay bàn cứu trợ. Chẳng ai hứa hẹn thiên đường ở đây, chỉ có sự hạch toán trung thực:",
       "cards": {
         "plainCash": {
           "title": "Tiền mặt bình thường lại phát huy tác dụng",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · Kiến trúc",
       "title": "Cách Lotus Khắc Phục Tiền Mặt Số Hằng Ngày",
-      "lead": "Lotus kết hợp quy tắc nguồn cung mở, neo theo công sức với độ hoàn tất dưới một giây của Snowstorm. Thanh toán hằng ngày luôn nhanh chóng và dễ đoán mà không phải giao quyền kiểm soát cho một ủy ban ngân hàng trung ương.",
+      "lead": "Lotus kết hợp quy tắc nguồn cung mở, neo theo công sức với khối hai phút và sự đồng thuận Snowstorm giữa các khối. Thanh toán hằng ngày luôn dễ đoán mà không phải giao quyền kiểm soát cho một ủy ban ngân hàng trung ương.",
       "prompt": "Nhấn để so sánh ba quy tắc tiền tệ",
       "tabFiat": "Đoán mò của Ngân hàng Trung ương",
       "tabBtc": "Trần Cố Định 21M",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "Khởi Tạo Suy Giảm + Đuôi √Công Sức Tham Chiếu Động − Đốt 50% Phí",
-          "body": "Lượng phát hành tự thích nghi mượt mà theo nhu cầu đào thực tế mà không có sự tùy tiện của con người. Điều đó làm dịu đi các cú sốc nguồn cung bùng nổ rồi đổ vỡ của trần cứng, trong khi độ hoàn tất Snowstorm xác nhận giao dịch L1 trong chưa đầy một giây.",
+          "body": "Lượng phát hành tự thích nghi mượt mà theo nhu cầu đào thực tế mà không có sự tùy tiện của con người. Điều đó làm dịu đi các cú sốc nguồn cung bùng nổ rồi đổ vỡ của trần cứng, trong khi Snowstorm giúp các nút đồng thuận về những khoản thanh toán đang chờ giữa các khối hai phút.",
           "verdict": "Tiền mặt dễ dự đoán, phí thấp mà người bình thường vừa có thể tiết kiệm vừa có thể chi tiêu."
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "Vị trí của Lotus trong bức tranh này",
       "p1": "Bitcoin đã chứng minh tiền số không thể sao chép hoạt động được và làm thay đổi lịch sử. Nhưng theo thời gian, giới hạn khối quá nhỏ đã đẩy người dùng phổ thông khỏi lớp nền và dồn thanh toán ngược về các ứng dụng lưu ký, trong khi chu kỳ tăng nóng rồi sập mạnh của nguồn cung cố định biến nó thành thứ người ta tích trữ thay vì chi tiêu. Đội ngũ xây dựng Lotus là những cựu binh Bitcoin kỳ cựu đã đi qua những vấp ngã đó và dành cả thập kỷ nghiên cứu toàn ngành để giữ trọn tầm nhìn tiền mặt ngang hàng của Satoshi. Để hiểu vì sao chúng tôi vẫn yêu Bitcoin nhưng vẫn thấy buộc phải ra mắt Lotus, hãy đọc {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Vì sao không phải Bitcoin?",
-      "p2": "Lotus là hậu duệ trực tiếp của Bitcoin, xây dựng trên nền mã nguồn Bitcoin và chắt lọc cả thập kỷ kỹ thuật đã qua thử lửa từ khắp hệ sinh thái crypto. Nó kết hợp tính chung cuộc dưới một giây, mở rộng quy mô ngay trên chuỗi, phí chỉ bằng một phần nhỏ của một xu, nguồn cung điều tiết theo công sức đào, token gốc và tiền thông minh lập trình được để lấp các khoảng trống kịch bản đời đầu của Satoshi. Thanh toán hằng ngày ở lại ngay trên chuỗi thay vì bị đẩy ngược về bên lưu ký. Chúng tôi đang xây dựng Bitcoin++, thứ chúng tôi hy vọng là đồng tiền mã hóa cuối cùng mà bất kỳ ai cần.",
+      "p2": "Lotus là hậu duệ trực tiếp của Bitcoin, xây dựng trên nền mã nguồn Bitcoin và chắt lọc cả thập kỷ kỹ thuật đã qua thử lửa từ khắp hệ sinh thái crypto. Nó kết hợp khối hai phút, sự đồng thuận Snowstorm giữa các khối, mở rộng quy mô ngay trên chuỗi, phí chỉ bằng một phần nhỏ của một xu, nguồn cung điều tiết theo công sức đào, token gốc và tiền thông minh lập trình được để lấp các khoảng trống kịch bản đời đầu của Satoshi. Thanh toán hằng ngày ở lại ngay trên chuỗi thay vì bị đẩy ngược về bên lưu ký. Chúng tôi đang xây dựng Bitcoin++, thứ chúng tôi hy vọng sẽ là đồng tiền mã hóa cuối cùng mà bất kỳ ai cần.",
       "p3": "Tự lưu ký chỉ thành công khi người bình thường dùng được mà không lo sợ. Vì vậy các ví Lotus như Vase giữ bề mặt cực kỳ đơn giản nhưng siết chặt bảo mật ở bên dưới. Khóa của bạn nằm cô lập ngay trên thiết bị, từng dòng mã đều là mã nguồn mở, và màn hình xác nhận giao dịch rõ ràng giúp bạn nhận diện lừa đảo, đi kèm lớp bảo vệ passkey và chia mảnh Recovery Shares.",
       "p4": "Lotus ra mắt công bằng thông qua Proof-of-Work mà không đào trước hay phân bổ nội bộ. Mở Vase trên bất kỳ trình duyệt nào, đào trên chính máy tính của bạn và kiểm toán từng quy tắc trong mã nguồn mở.",
       "historyCta": "Đọc Lịch sử Tiền tệ",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "Tóm tắt một câu",
-          "body": "Lotus (XPI) là tiền tệ Proof-of-Work ngang hàng với tính hoàn tất dưới một giây của Snowstorm, token gốc và covenant MAST đa nhánh."
+          "body": "Lotus (XPI) là tiền tệ Proof-of-Work ngang hàng với khối hai phút, sự đồng thuận Snowstorm giữa các khối, token gốc và covenant MAST đa nhánh."
         },
         "shortParagraph": {
           "title": "Đoạn văn ngắn",
-          "body": "Lotus (XPI) là tiền mặt kỹ thuật số ngang hàng được xây dựng cho thanh toán hằng ngày và các thỏa thuận lập trình được. Thay vì lịch phát hành cố định hay ủy ban trung ương, lượng phát hành phản ứng trực tiếp theo độ khó đào. Snowstorm bổ sung tính hoàn tất dưới một giây trên nền Proof-of-Work, cùng token gốc, địa chỉ Bech32m (xpi1...) và ví mã nguồn mở Vase."
+          "body": "Lotus (XPI) là tiền mặt kỹ thuật số ngang hàng được xây dựng cho thanh toán hằng ngày và các thỏa thuận lập trình được. Thay vì lịch phát hành cố định hay ủy ban trung ương, lượng phát hành phản ứng trực tiếp theo độ khó đào. Nhờ Snowstorm, các nút đồng thuận về những giao dịch đang chờ giữa các khối Proof-of-Work cách nhau hai phút, cùng với token gốc, địa chỉ Bech32m (xpi1...) và ví mã nguồn mở Vase."
         },
         "technicalSummary": {
           "title": "Tóm tắt kỹ thuật",
-          "body": "Lotus (XPI) kết hợp tiêu đề khối 134 byte và cam kết cây UTXO nén tiền tố (utxo_root) với tính hoàn tất Snowstorm dưới một giây, token gốc và máy ảo covenant MAST đa nhánh có đơn vị tính toán tĩnh (cu). Nhà phát triển biên dịch và xác minh hợp đồng bằng {'@'}givelotus/compiler, truy vấn trạng thái chuỗi qua trình lập chỉ mục tích hợp Rust/C++ Chronik cùng giao diện NNG pub/sub, và xây dựng ứng dụng web hay di động với SDK Nakamoto TypeScript và Dart."
+          "body": "Lotus (XPI) kết hợp tiêu đề khối 134 byte và cam kết cây UTXO nén tiền tố (utxo_root) với sự đồng thuận Snowstorm giữa các khối, token gốc và máy ảo covenant MAST đa nhánh có đơn vị tính toán tĩnh (cu). Nhà phát triển biên dịch và xác minh hợp đồng bằng {'@'}givelotus/compiler, truy vấn trạng thái chuỗi qua trình lập chỉ mục tích hợp Rust/C++ Chronik cùng giao diện NNG pub/sub, và xây dựng ứng dụng web hay di động với SDK Nakamoto TypeScript và Dart."
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",
     "heightFallback": "Chuỗi PoW",
-    "finalityLabel": "Hoàn tất Snowstorm",
-    "finalityValue": "<1s",
+    "finalityLabel": "Thời gian khối",
+    "finalityValue": "120 s",
     "headerLabel": "Tiêu đề khối",
     "headerValue": "{bytes} B",
     "explorerLink": "Mở Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "Hướng dẫn tương tác · Không cần đăng ký",
-    "heading": "Trải nghiệm thanh toán Lotus trong 1 giây",
-    "lead": "Thử trải nghiệm một giao dịch thanh toán Lotus thật từng bước ngay tại đây. Bạn không cần ví, tài khoản hay tiền thử nghiệm để thấy cách nó hoạt động.",
-    "simulateCta": "Chạy bộ đếm hoàn tất 1s",
-    "simulatingCta": "Đang hoàn tất…",
-    "replayCta": "Chạy lại bộ đếm 1s",
-    "timerLabel": "Bộ đếm hoàn tất",
+    "heading": "Đi qua một khoản thanh toán Lotus",
+    "lead": "Đi qua một khoản thanh toán Lotus từng bước ngay tại đây. Đây là phần minh họa chạy ở tốc độ minh họa, nên bạn không cần ví, tài khoản hay tiền thử nghiệm để thấy nó hoạt động ra sao.",
+    "simulateCta": "Chạy phần minh họa",
+    "simulatingCta": "Đang chạy…",
+    "replayCta": "Xem lại phần minh họa",
+    "timerLabel": "Bộ đếm minh họa",
     "timerIdle": "Sẵn sàng ({ms} ms)",
     "timerRunning": "{ms} ms · Đang thăm dò Snowstorm",
-    "timerFinalized": "{ms} ms · Đã hoàn tất (<1s)",
+    "timerFinalized": "{ms} ms · Xong (tốc độ minh họa; một khối thật mất khoảng hai phút)",
     "progressAria": "Tiến trình mô phỏng thanh toán",
     "tabsAria": "Các bước vòng đời thanh toán Lotus",
     "explorerCta": "Xem khối trực tiếp trên Explorer ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "cu giới hạn · xác minh trước khi phát tán"
       },
       "snowstorm": {
-        "short": "3. Hoàn tất Snowstorm <1s",
-        "title": "Khóa tính hoàn tất dưới một giây qua Snowstorm",
-        "badge": "Quyết toán dưới 1 giây",
-        "summary": "Các nút xác thực thăm dò ngang hàng qua những vòng Snowstorm song song đặt ngay trên lớp Proof-of-Work, chốt thanh toán không xung đột dưới một giây thay vì bắt bạn chờ mười phút.",
+        "short": "3. Đồng thuận Snowstorm",
+        "title": "Các nút đồng thuận về khoản thanh toán bằng Snowstorm",
+        "badge": "Đồng thuận giữa các khối",
+        "summary": "Giữa hai khối, các nút so sánh những giao dịch mình đang giữ với một nhóm mẫu các nút ngang hàng, bỏ phiếu, rồi chốt tập giao dịch mà họ đồng thuận thành một lô. Đó là đồng thuận, chưa phải tính chung cuộc. Khối tiếp theo đến sau khoảng hai phút.",
         "field1Label": "Lớp đồng thuận",
-        "field1Value": "Thăm dò hoàn tất Snowstorm trên PoW",
-        "field2Label": "Thời gian ghi nhận",
-        "field2Value": "{ms} ms (mục tiêu <1s)",
-        "field3Label": "Chống chi tiêu lặp",
-        "field3Value": "Không thể đảo ngược khi đủ túc số ngang hàng"
+        "field1Value": "Thăm dò Snowstorm trên PoW",
+        "field2Label": "Thời gian bước minh họa",
+        "field2Value": "{ms} ms (tốc độ minh họa)",
+        "field3Label": "Tính chung cuộc",
+        "field3Value": "Đến từ bỏ phiếu Avalanche, khi có đủ lượng stake tham gia"
       },
       "confirmed": {
         "short": "4. Xác nhận trên Explorer",
         "title": "Ghi vào tiêu đề 134 byte & lập chỉ mục trên Explorer",
-        "badge": "Đã hoàn tất",
-        "summary": "Giao dịch đã chốt nằm gọn trong tiêu đề khối Proof-of-Work 134 byte kèm trạng thái UTXO nén theo tiền tố, sẵn sàng xác minh ngay lập tức trên Lotus Explorer.",
+        "badge": "Đã vào khối",
+        "summary": "Cứ khoảng hai phút, một thợ đào đưa các giao dịch đang chờ vào một khối. Tiêu đề Proof-of-Work 134 byte của khối cam kết trạng thái UTXO nén theo tiền tố, và bạn có thể xác minh khoản thanh toán ngay trên Lotus Explorer.",
         "field1Label": "Mã giao dịch",
         "field1Value": "1dbb9f9d…d1e151fc (TxId dạng Merkle)",
         "field2Label": "Cam kết tiêu đề",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm & Quản trị",
         "title": "Staking & Bỏ phiếu ngân quỹ",
-        "description": "Tham gia tính hoàn tất dưới một giây của Snowstorm bằng các UTXO thông thường đã xác nhận, ủy quyền khóa chính ngoại tuyến và cấu hình chính sách ngân quỹ."
+        "description": "Đặt cược các UTXO thông thường đã xác nhận để bỏ phiếu trong cơ chế chung cuộc Avalanche, ủy quyền khóa chính ngoại tuyến và cấu hình chính sách ngân quỹ."
       },
       "mining": {
         "eyebrow": "Bằng chứng công việc",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "Nút mạng & Trình biên dịch",
       "heading": "Nút mạng Lotus (lotusd) & Trình biên dịch",
-      "body": "Tự kiểm chứng quy tắc đồng thuận bằng cách chạy lotusd với tính chung cuộc Snowstorm và bộ lập chỉ mục Chronik, hoặc viết và biên dịch covenant MAST đa nhánh bằng trình biên dịch hợp đồng thông minh Lotus.",
+      "body": "Tự kiểm chứng quy tắc đồng thuận bằng cách chạy lotusd với Snowstorm và bộ lập chỉ mục Chronik, hoặc viết và biên dịch covenant MAST đa nhánh bằng trình biên dịch hợp đồng thông minh Lotus.",
       "ctaDownloads": "Tải lotusd",
       "ctaDevelopers": "Tài liệu nhà phát triển"
     }

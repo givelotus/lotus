@@ -762,3 +762,63 @@ No concern of severity 8 or above is unresolved. Lower concerns left standing:
 - All critique perspectives were written by the run's lead model, one voice wearing eight hats. They are not independent of each other or of the lead.
 - The lead judged whether two revisions were "substantively the same". Where it applied a common part, the table above says so.
 - No real miner, censorship practitioner, or reader took part. No claim here was tested outside the node source and its documents. The transport claims in particular have had no adversarial test.
+
+## Follow-up, 2026-12-15: author-supplied purpose and site-wide corrections
+
+### Author-supplied purpose for coin expiry (A1)
+
+The author stated the purpose of coin expiry in his own words:
+
+> Because otherwise the UTXO set grows indefinitely which is a problem many chains have. This allows cleanup for people who are simply inactive, or wallets can track and move coins as necessary. Also helps w/ quantum problems later.
+
+This enters the ledger as author intent, not as a claim that needs node evidence beyond the mechanism already recorded for the expiry section.
+
+| ID | Statement on the page | Kind | Basis |
+|---|---|---|---|
+| A1a | Without expiry, the set of unspent coins every node must keep only grows, a problem many chains have. | Author purpose | Author statement |
+| A1b | Expiry lets coins nobody is using be cleaned up, since anyone may spend them once their date has passed. | Author purpose, bounded by mechanism | Author statement; the existing expiry claims (anyone may spend after expiry; nothing removes a coin automatically) |
+| A1c | A wallet can keep track of the coins you use and move them in time. | Author purpose | Author statement; spending gives the new coin a fresh expiry |
+| A1d | Because every coin in use moves within its lifetime, the network has a way to retire old kinds of signature if quantum computers ever make them unsafe. | Author purpose, stated as a possibility | Author statement. Worded as what expiry makes possible. No such retirement exists in the node today and the page does not say one does. |
+
+Published text (`whyLotus.builtHere.expiry.why`):
+
+> Why do it this way? Without expiry, the set of unspent coins every node must keep only grows, and that is a problem many chains have. Expiry lets coins nobody is using be cleaned up, since anyone may spend them once their date has passed. A wallet can keep track of the coins you do use and move them in time. It also helps with a later problem. Because every coin in use moves within its lifetime, the network has a way to retire old kinds of signature if quantum computers ever make them unsafe.
+
+No new IMPCD iteration was run for this paragraph. It is one author-supplied addition, checked by the lead against the locked expiry claims only.
+
+### The finality correction applied to the rest of the site
+
+The correction made on Why Lotus (Snowstorm gives agreement between blocks; finality comes from Avalanche voting once enough stake takes part; blocks about every two minutes) was applied wherever the site still said payments are final in under a second:
+
+- Locale strings, all 14 locales: get started (lead and two answers), learn step 4, updates call to action, game plan merchants card, explorer description, credit money note, currency comparison (two strings), vision outcomes, tour section 4 (two strings), crypto guide, three press descriptions, guides staking description, software node description, the home page network pulse label, and the payment walkthrough (heading, lead, buttons, timer and the Snowstorm and confirmed steps). The walkthrough now says it runs at demo speed and that a real block takes about two minutes.
+- Network pulse value changed from "<1s" to the block time, "120 s" (component default, edge worker constant and its tests).
+- `public/llms.txt`, `public/llms-full.txt`, the wallets page structured data, `guides/staking.md`, `guides/treasury-voting.md`, the flyer SVG, and fortune 24 in both mirrored fortune lists.
+- The agent notes at the repository root.
+
+Not changed: the PDF flyers generated from the SVG (binary, not regenerated here), unpublished drafts under `writing/drafts/`, and history pages about Chaum's blind signatures, which are a different and real technology.
+
+### "Blind signing" removed
+
+The term appeared in the Why Lotus comparison table and twice in `public/llms-full.txt`. It is replaced by what is meant: the wallet shows the amount, the recipient and what the contract will do before you sign. Checked against the wallet's approval screen (`wallets/vase-web/src/CheckoutApproval.vue`, `BalanceDiffCard.vue`): it shows recipient, your XPI change and token changes, network fee and maximum fee, the contract's branch root, allowed contracts and methods with caps, and the wallet checks and contract intent.
+
+### SnapBlock byte table
+
+Added under the pull-quote, from `docs/lotus/serialization.md` and `docs/lotus/costs-and-fees.md`: header 134 bytes; reward transaction 107 bytes with one payout (241 in all) and 238 bytes with four payouts (372 in all).
+
+### SnapBlock measurements (not on the page)
+
+One non-mining testnet node (outgoing connections only, one added peer), read at 2026-12-16 00:23 UTC after about 81 minutes of running:
+
+| Measure | Value |
+|---|---|
+| Blocks received as SnapBlocks and rebuilt | 148 |
+| Fell back to a full block fetch | 0 |
+| Rebuilt as empty blocks | 144 |
+| Rebuilt from waiting transactions | 4 |
+| Rebuilt from a frozen Snowstorm batch | 0 |
+| Announcement size | all 148 between 257 and 512 bytes; mean 332 bytes |
+| Full size of the 4 non-empty blocks | 42,115 bytes in all, about 10.5 kB each, each announced in about 332 bytes |
+| Rebuild time, empty (n=144) | mean 4.3 ms; 104 within 2.5 ms, 131 within 10 ms, all within 100 ms |
+| Rebuild time, non-empty (n=4) | mean 5.9 ms; all within 25 ms |
+
+No number was put on the page. The sample passes thirty blocks, but 144 of the 148 were empty, where a SnapBlock saves nothing, and none exercised the frozen-batch path. Four blocks with transactions are not enough. The cluster monitoring could not be reached from this run, so the pool node and the hosted peers are not in this table.

@@ -1,6 +1,6 @@
 # Lotus (XPI)
 
-> Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network with sub-second Snowstorm finality, difficulty-governed monetary policy, native UTXO tokens, and composable MAST smart contracts. Official website: https://lotus.net/
+> Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network with two-minute blocks, Snowstorm agreement between them, difficulty-governed monetary policy, native UTXO tokens, and composable MAST smart contracts. Official website: https://lotus.net/
 
 ## Core Pages
 

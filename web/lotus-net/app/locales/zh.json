@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "√工作量尾部奖励（对照两年移动平均）+ 销毁 50% 手续费及拥堵费",
       "lotusFee": "不足一美分（每个 {cu} 有最低手续费，区块变满时上升）",
-      "lotusFinality": "2 分钟 PoW 区块；足够多质押参与后，由 Avalanche 最终确定"
+      "lotusFinality": "2 分钟 PoW 区块；足够多质押参与后，由 Avalanche 最终确定",
+      "lotusWalletSafety": "多分支 MAST + 静态 {cu} VM；签名前，钱包会显示金额、收款方以及合约将执行的操作；注定失败的花费不会被挖出，也不收手续费"
     },
     "issuance": {
       "heading": "新币从哪里来？",
@@ -543,7 +544,17 @@
         "quote": "不论区块里有多少笔交易，它的公告都不会变大。",
         "p4": "用数字来说：奖励只分给几个收款人的区块，公告只有几百字节。任何公告都不会超过 10 千字节左右。对于一种挖矿产出的币来说，我们认为这是实实在在的进步。",
         "p5": "Snowstorm 给的是一致，不是最终确定。不管批次怎么说，区块仍然按网络的普通区块规则来判定。此外，只有当一个节点自己主动连出的对等节点在主网上至少有 37 个、测试网上至少有 15 个时，Snowstorm 才会运行。对等节点比这还少，投票就不会开始。最终的结算来自 Avalanche 投票，而且只有足够多质押币参与投票的人加入之后才成立。",
-        "link": "Snowstorm 规范"
+        "link": "Snowstorm 规范",
+        "table": {
+          "caption": "SnapBlock 发送的内容，取自规范自带的示例",
+          "colPayouts": "区块奖励支付给",
+          "colHeader": "区块头",
+          "colReward": "奖励交易",
+          "colTotal": "完整公告",
+          "rowOne": "一笔支付",
+          "rowFour": "四笔支付",
+          "bytes": "{n} 字节"
+        }
       },
       "net": {
         "heading": "为受审查的互联网而造",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "会过期的币",
         "body": "每枚币在创建时都会得到一个到期时间。最短约一年，最长约八十年，支付更高的手续费可以换来更长的期限。币的主人在到期之前或之后，随时都可以花掉它。到期之后，任何人都可以花掉这枚币并保留其价值，不过不会有任何机制自动把它清除。花掉或转移一枚币，新币会得到新的到期时间，所以你在意的币应当在到期日之前挪一下。",
-        "link": "币过期规范"
+        "link": "币过期规范",
+        "why": "为什么要这样做？如果没有到期机制，每个节点必须保存的未花掉的币只会越来越多，这是许多区块链都有的问题。有了到期机制，没人使用的币就可以被清理掉，因为过了到期日，任何人都可以花掉它们。钱包可以记住你正在使用的币，并及时把它们转移。它还能帮助解决日后的一个问题。因为每一枚在用的币都会在其有效期内被转移，所以万一量子计算机让旧类型的签名变得不安全，网络有办法淘汰它们。"
       },
       "rest": {
         "heading": "其余部分",
@@ -663,7 +675,7 @@
     "metaDescription": "在浏览器中打开 Vase Web，用自己的电脑挖取 XPI，并发出你的第一笔 Lotus 支付。",
     "status": "开源 · 自托管 · 零门槛入场",
     "heading": "开始使用 Lotus",
-    "lead": "无需存款、银行账户或任何许可。在任意浏览器打开 Vase，接收朋友的第一份赠予或用闲置算力挖矿，几秒钟就能体验一笔支付。",
+    "lead": "无需存款、银行账户或任何许可。在任意浏览器打开 Vase，接收第一份赠予或用闲置算力挖矿，几分钟内就能试一笔支付。",
     "step1": {
       "title": "在浏览器中打开 Vase Web",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "大家真正关心的问题：如何使用 Lotus、如何用闲置硬件挖矿、抗量子现状，以及协议如何整体运转。",
       "whatIsLotus": {
         "question": "什么是 Lotus (XPI)？",
-        "body": "Lotus (XPI) 是面向日常消费、原生代币与安全智能合约的 Proof-of-Work 现金。Snowstorm 在不到一秒内完成结算，由挖矿难度而非委员会决定货币发行，钱包还会在你签名前逐项核验每条花费规则。"
+        "body": "Lotus (XPI) 是面向日常消费、原生代币与安全智能合约的 Proof-of-Work 现金。在两分钟一个的区块之间，Snowstorm 让节点就等待中的支付达成一致；货币发行由挖矿难度而非委员会决定；钱包还会在你签名前逐项核验每条花费规则。"
       },
       "vsBitcoin": {
         "question": "Lotus 与 Bitcoin 有什么不同？",
-        "body": "Lotus 保留比特币的 Proof-of-Work UTXO 基础，同时解决支付、安全预算与可编程性瓶颈：亚秒级 Snowstorm 最终性、衰减启动储备加移动参考 √算力尾发行（无骤降减半断崖）、原生 UTXO 代币及可组合 MAST 合约。"
+        "body": "Lotus 保留比特币的 Proof-of-Work UTXO 基础，同时解决它在支付、安全预算与可编程性上的局限：区块间隔两分钟，区块之间有 Snowstorm 达成共识，不必苦等 10 分钟；用衰减的启动储备加移动参考的 √算力尾部发行，取代骤降的减半断崖；原生 UTXO 代币；以及可组合的 MAST 智能合约，计算单元费用可确定。"
       },
       "howToGetXpi": {
         "question": "如何获取或挖矿 XPI？",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "体验你的第一笔支付",
-      "body": "在任意浏览器打开 Vase Web，免安装、免注册。私钥留在你自己的设备上，支付一秒内即可落袋为安。",
+      "body": "在任意浏览器打开 Vase Web，免安装、免注册表单。私钥留在你自己的设备上，大约每两分钟就有一个新区块来确认支付。",
       "vaseCta": "体验 Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "体验公开测试网",
-      "body": "在浏览器打开 Vase Web 体验亚秒级支付，或加入 Lotusia 追踪后续版本，告诉我们你最想看到什么功能。",
+      "body": "在浏览器打开 Vase Web 试一笔支付，或加入 Lotusia 追踪后续版本，告诉我们你最想让我们接下来做什么。",
       "getStarted": "快速开始",
       "joinLotusia": "加入 Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "饱受手续费挤压与被银行拒之门外的独立商户",
-          "body": "受够了 2% 到 3% 刷卡费、滚动保证金和恶意拒付的小店与网店卖家，可以自托管 Snowstorm 结算，享受亚秒级最终确认和不足一美分的手续费。"
+          "body": "受够了 2% 到 3% 刷卡费、滚动保证金和恶意拒付的小店与网店卖家，可以自己运行节点：区块间隔两分钟，区块之间有 Snowstorm 达成共识，手续费不到一美分。"
         }
       },
       "honestLimitsBody": "XPI 的购买力会波动，测试 XPI 没有现金价值，学习奖励池随实际研究或赞助资金浮动，而非承诺固定工资。上面列出的应用均为独立生态应用（部分开源，部分闭源）。Lotus.net 从不托管你的私钥，也不做任何价格预测。"
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Lotus explorer",
-    "metaDescription": "通过 Chronik 实时检视 Lotus 交易、执行的 MAST 分支、原生代币余额、静态 cu 成本与 Snowstorm 最终性。",
+    "metaDescription": "通过 Chronik 实时查看 Lotus 交易、已执行的 MAST 分支、原生代币余额、静态 cu 成本，以及 Snowstorm 的共识情况。",
     "backToDevelopers": "开发者",
     "heading": "Lotus explorer",
     "leadBefore": "大多数区块浏览器只丢出一堆原始十六进制数据，让你自己猜跑了哪段脚本、花了多少成本。Lotus 不藏着掖着：每笔输入都标明执行的 MAST 分支，输出将原生代币与 XPI 分开呈现，执行成本提前以",
@@ -2476,7 +2488,7 @@
       "rule2Body": "货币发行应当服从公开、可审计、挂钩现实世界稀缺性的规则，而不是由闭门会议里的委员会对着修饰过的物价指数滞后一年再做反应。",
       "rule3Title": "3. 支撑长远规划的持久购买力",
       "rule3Body": "一名护士或机修工理应能把积蓄以现金形式存上五年，既不用担心菜价翻倍，也不必为了勉强保值而被迫冲进高杠杆股市。",
-      "lotusNote": "我们正是围绕这三条原则直接设计了 Lotus (XPI)：由挖矿难度调节的无债务工作量证明发行、亚秒级 Snowstorm 终局性，以及不存在任何能够稀释储户的中央委员会。",
+      "lotusNote": "我们正是围绕这三条原则设计了 Lotus (XPI)：由挖矿难度调节的无债务 Proof-of-Work 发行，两分钟一个区块、区块之间由 Snowstorm 达成共识，以及不存在任何能够稀释储户的中央委员会。",
       "limitsHeading": "本模型的诚实局限性",
       "limitsBody": "没有任何浏览器模拟能囊括整个全球经济，我们也不会假装它做得到。本模型省略了国际贸易、外汇储备、银行资本充足率和税制，并将 Lotus 建模为已具流动性的成熟货币网络，而非仍处采用波动期的早期资产。我们打造这个实验室，是为了用干净的数学把复利债务货币与政策滞后剥离出来，让你亲自拷问每一项假设。",
       "ctaHeading": "继续探索",
@@ -2897,7 +2909,7 @@
       "davidNote": "顶着每年 {inflation}% 的通胀和 {controls}% 的银行与管制摩擦，始终死守 USD。",
       "alexMonthZero": "第 0 个月起步时，只持有并花费 BTC。",
       "alexNote": "用 BTC 护住了储蓄免受通胀侵蚀，却在日常消费中硬扛了 {volatility}% 的价格波动和 L1 手续费摩擦。",
-      "usabilityHighXpi": "高。附近 {pct}% 的商铺直接接受 XPI，并享有亚秒级终局性。",
+      "usabilityHighXpi": "高。附近 {pct}% 的商铺直接接受 XPI，大约每两分钟产生一个新区块。",
       "usabilityGrowingXpi": "上升中。附近 {pct}% 的商铺接受 XPI，在种子圈内很顺畅，圈外尚显零散。",
       "usabilityThinXpi": "偏低。仅 {pct}% 的商铺接受 XPI，出了小圈子花起来就很别扭。",
       "usabilityUsdRestricted": "受限。虽然随处可用，但汇款冻结和银行收费不断蚕食日常交易。",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "比特币 (BTC)：投机性储蓄",
       "pillarBtcBody": "高信念储户把 BTC 视作对抗货币贬值的数字黄金。遗憾的是，剧烈的价格波动和 L1 手续费让 BTC 长期躺在冷钱包里，很难走上收银台。",
       "pillarXpiTitle": "Lotus (XPI)：日常点对点贸易",
-      "pillarXpiBody": "极低手续费、Snowstorm 亚秒级终局性，加上零资金门槛的草根冷启动，只要附近有足够多的人既能赚又能花，XPI 就能角逐社区商铺与日常结账。",
+      "pillarXpiBody": "极低的手续费、两分钟一个区块且区块之间有 Snowstorm 达成共识，加上零资金门槛的草根冷启动，只要附近有足够多的人既能赚又能花，XPI 就能角逐社区商铺与日常结账。",
       "limitsHeading": "坦诚的模型局限性",
       "limitsBody": "请将本实验室视为检验货币激励机制的科普模型，而非价格预测。现实中的货币更替还取决于税法、跨境流动性与政治冲击，在这里我们将其浓缩进了十个滑块之中。",
       "ctaHeading": "继续探索 Lotus 经济学",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "务实的成果",
       "heading": "如果 Lotus 行得通，现实中会改变什么",
-      "intro": "Lotus (XPI) 提供第三条路。它是采用 Proof-of-Work 发行、具备亚秒级 Snowstorm 最终性、没有中央委员会也没有纾困窗口的点对点现金。这里没人许诺乌托邦，只有诚实记账：",
+      "intro": "Lotus (XPI) 提供第三条路。它是点对点现金，采用 Proof-of-Work 发行，在两分钟一个的区块之间由 Snowstorm 达成共识，没有中央委员会，也没有纾困窗口。这里没人许诺乌托邦，只有诚实记账：",
       "cards": {
         "plainCash": {
           "title": "普通现金重新管用",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · 架构",
       "title": "Lotus 如何修好日常数字现金",
-      "lead": "Lotus 将开放、锚定算力的供应规则与亚秒级 Snowstorm 最终性相结合。日常支付既迅捷又可预期，同时无需把控制权交给任何央行委员会。",
+      "lead": "Lotus 将开放、锚定算力的供应规则，与两分钟一个的区块及区块之间的 Snowstorm 共识结合起来。日常支付保持可预期，同时无需把控制权交给任何央行委员会。",
       "prompt": "点击对比三种货币规则",
       "tabFiat": "央行拍脑袋调控",
       "tabBtc": "固定 2100 万上限",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "衰减引导期 + 动态基准 √工作量尾部增发 − 50% 手续费销毁",
-          "body": "发行量根据真实世界的挖矿需求平滑调节，零人为干预。它缓和了固定上限带来的暴涨暴跌式供给冲击，而 Snowstorm 最终性让 L1 支付在不到一秒内即可确认。",
+          "body": "发行量根据真实世界的挖矿需求平滑调节，零人为干预。它缓和了固定上限带来的暴涨暴跌式供给冲击，同时 Snowstorm 让节点在两分钟一个的区块之间，就等待中的支付达成一致。",
           "verdict": "可预期、低手续费的现金，让普通人既能储蓄也能消费。"
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "Lotus 的定位所在",
       "p1": "比特币证明了不可复制的数字货币可行，也改写了历史。但随着时间推移，狭小的区块上限把普通人挤出了基础层，把支付重新推回托管 App，而固定供应带来的暴涨暴跌周期又让它成了人们囤积而非消费的资产。Lotus 背后的建设者都是亲历过这些挫折的比特币老兵，他们花十年研究整个行业，只为让中本聪的点对点现金愿景延续下去。想了解我们为何依然热爱比特币、却不得不推出 Lotus，请阅读 {whyNotBitcoinLink}。",
       "whyNotBitcoinLink": "为什么不是 Bitcoin？",
-      "p2": "Lotus 是比特币的直系后裔，构建于比特币代码库之上，汇聚了加密领域十年历经实战检验的工程积累。它融合了亚秒级终局性、链上扩容、不到一美分的极低手续费、由挖矿工作量调节的供应机制、原生代币，以及补齐中本聪早期脚本短板的可编程智能货币。日常支付留在链上，不再被迫退回托管机构。我们正在打造 Bitcoin++——我们希望它是人们最后需要的加密货币。",
+      "p2": "Lotus 是比特币的直系后裔，构建于比特币代码库之上，汇聚了加密领域十年历经实战检验的工程积累。它把两分钟区块、区块之间的 Snowstorm 共识、链上扩容、不到一美分的手续费、由挖矿工作量调节的供应、原生代币，以及补齐中本聪早期脚本短板的可编程智能货币融为一体。日常支付留在链上，不再被迫退回托管机构。我们正在打造 Bitcoin++——我们希望它是人们最后需要的加密货币。",
       "p3": "只有普通人能毫无顾虑地使用，自托管才算真正成功。正因如此，Vase 等 Lotus 钱包在界面上力求极简，底层却执行严苛的安全标准：私钥隔离保存在你自己的设备上，每一行代码完全开源，清晰的交易提示帮你识破骗局，并辅以通行密钥保护和拆分恢复分片。",
       "p4": "Lotus 通过 Proof-of-Work 公平启动，无预挖也无内部份额分配。在任意浏览器打开 Vase，用自己的电脑挖矿，并在开源代码中亲自审查每一条规则。",
       "historyCta": "阅读货币简史",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "一句话简介",
-          "body": "Lotus (XPI) 是点对点工作量证明货币，具备 Snowstorm 亚秒级最终性、原生代币与多分支 MAST 契约。"
+          "body": "Lotus (XPI) 是点对点的 Proof-of-Work 货币，两分钟一个区块，区块之间有 Snowstorm 共识，并具备原生代币和多分支 MAST 契约。"
         },
         "shortParagraph": {
           "title": "简短介绍",
-          "body": "Lotus (XPI) 是面向日常支付与可编程协议的点对点数字现金。发行量不依赖固定减半表或中心委员会，而是直接响应挖矿难度。Snowstorm 在工作量证明之上提供亚秒级最终性，并配套原生代币、Bech32m 地址 (xpi1...) 以及开源 Vase 钱包。"
+          "body": "Lotus (XPI) 是面向日常支付与可编程协议的点对点数字现金。发行量不依赖固定时间表或中央委员会，而是直接响应挖矿难度。Snowstorm 让节点在两分钟一个的 Proof-of-Work 区块之间，就等待中的交易达成一致，并配套原生代币、Bech32m 地址 (xpi1...) 以及开源的 Vase 钱包。"
         },
         "technicalSummary": {
           "title": "技术摘要",
-          "body": "Lotus (XPI) 将 134 字节区块头和前缀压缩 UTXO 树承诺 (utxo_root) 与 Snowstorm 亚秒级最终性、原生代币以及具备静态计算单元 (cu) 预算的多分支 MAST 契约虚拟机结合在一起。开发者可使用 {'@'}givelotus/compiler 编译和验证合约，通过内置 Rust/C++ Chronik 索引器及 NNG 发布/订阅接口查询链状态，并使用 Nakamoto TypeScript 和 Dart SDK 构建网页或移动应用。"
+          "body": "Lotus (XPI) 将 134 字节区块头和前缀压缩的 UTXO 树承诺 (utxo_root)，与区块之间的 Snowstorm 共识、原生代币，以及采用静态计算单元 (cu) 的多分支 MAST 契约 VM 结合在一起。开发者可使用 {'@'}givelotus/compiler 编译和验证合约，通过进程内的 Rust/C++ Chronik 索引器及 NNG 发布/订阅接口查询链状态，并使用 Nakamoto TypeScript 和 Dart SDK 构建网页或移动应用。"
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "区块高度",
     "heightValue": "#{height}",
     "heightFallback": "PoW 链",
-    "finalityLabel": "Snowstorm 最终性",
-    "finalityValue": "<1s",
+    "finalityLabel": "出块时间",
+    "finalityValue": "120 s",
     "headerLabel": "区块头大小",
     "headerValue": "{bytes} B",
     "explorerLink": "打开 Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "交互演示 · 无需注册",
-    "heading": "体验 1 秒完成的 Lotus 支付",
-    "lead": "就在这里一步步体验一笔真实的 Lotus 支付。无需钱包、无需账号、也无需测试币，马上看清全过程。",
-    "simulateCta": "运行 1 秒最终性计时器",
-    "simulatingCta": "正在确认最终性…",
-    "replayCta": "重播 1 秒计时器",
-    "timerLabel": "最终性计时器",
+    "heading": "一步步看一笔 Lotus 支付",
+    "lead": "就在这里一步步体验一笔 Lotus 支付。这是以演示速度运行的演示，所以无需钱包、账号或测试币，就能看清它是怎么运作的。",
+    "simulateCta": "运行演示",
+    "simulatingCta": "运行中…",
+    "replayCta": "重播演示",
+    "timerLabel": "演示计时器",
     "timerIdle": "就绪 ({ms} ms)",
     "timerRunning": "{ms} ms · 正在进行 Snowstorm 轮询",
-    "timerFinalized": "{ms} ms · 已最终确认 (<1s)",
+    "timerFinalized": "{ms} ms · 完成 (演示速度；真实区块大约需要两分钟)",
     "progressAria": "支付模拟进度",
     "tabsAria": "Lotus 支付生命周期步骤",
     "explorerCta": "在 Explorer 查看实时区块 ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "有界 cu · 广播前已验证"
       },
       "snowstorm": {
-        "short": "3. Snowstorm <1 秒最终性",
-        "title": "通过 Snowstorm 锁定亚秒级最终性",
-        "badge": "亚秒级结算",
-        "summary": "验证者在叠加于工作量证明之上的并行 Snowstorm 轮次中轮询对等节点，一秒内即可锁定无冲突结算，而不必苦等十分钟。",
+        "short": "3. Snowstorm 共识",
+        "title": "节点用 Snowstorm 就这笔支付达成一致",
+        "badge": "区块之间的共识",
+        "summary": "在两个区块之间，节点把手中等待的交易与一批随机抽取的对等节点比对、投票，并把大家一致认可的那一批交易固定下来。这是达成共识，而不是最终性。下一个区块大约每两分钟出现一次。",
         "field1Label": "共识层",
-        "field1Value": "PoW 之上的 Snowstorm 最终性抽样",
-        "field2Label": "实测结算耗时",
-        "field2Value": "{ms} ms (目标 <1s)",
-        "field3Label": "抗双花保证",
-        "field3Value": "达到节点法定人数确认即不可逆转"
+        "field1Value": "PoW 之上的 Snowstorm 轮询",
+        "field2Label": "演示步骤耗时",
+        "field2Value": "{ms} ms (演示速度)",
+        "field3Label": "最终性",
+        "field3Value": "来自 Avalanche 投票，需有足够多的权益参与"
       },
       "confirmed": {
         "short": "4. Explorer 确认上链",
         "title": "写入 134 字节区块头并由 Explorer 索引",
-        "badge": "已最终确认",
-        "summary": "已结算的交易随即进入带有前缀压缩 UTXO 状态的 134 字节工作量证明区块头，在 Lotus Explorer 上即可实时验证。",
+        "badge": "已进入区块",
+        "summary": "大约每两分钟，矿工会把等待中的交易打包进一个区块。区块的 134 字节 Proof-of-Work 区块头承诺了前缀压缩的 UTXO 状态，你可以立刻在 Lotus Explorer 上验证这笔支付。",
         "field1Label": "交易 ID",
         "field1Value": "1dbb9f9d…d1e151fc (默克尔化 TxId)",
         "field2Label": "区块头承诺",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm 与治理",
         "title": "质押与国库投票",
-        "description": "使用普通已确认 UTXO 参与 Snowstorm 亚秒级最终确认，通过离线主密钥委托保障安全，并配置国库策略。"
+        "description": "使用普通的已确认 UTXO 参与 Avalanche 最终性投票，委托离线主密钥，并配置国库策略。"
       },
       "mining": {
         "eyebrow": "工作量证明",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "节点与编译器",
       "heading": "Lotus 节点 (lotusd) 与编译器",
-      "body": "运行带有 Snowstorm 最终性与 Chronik 索引器的 lotusd，亲自验证共识规则；或使用 Lotus 智能合约编译器编写并编译多分支 MAST 合约。",
+      "body": "运行带有 Snowstorm 与 Chronik 索引器的 lotusd，亲自验证共识规则；或使用 Lotus 智能合约编译器编写并编译多分支 MAST 契约。",
       "ctaDownloads": "下载 lotusd",
       "ctaDevelopers": "开发者文档"
     }

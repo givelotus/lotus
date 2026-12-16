@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin at singil sa congestion",
       "lotusFee": "Mas mababa sa isang sentimo (minimum na fee kada {cu}, tumataas habang napupuno ang block)",
-      "lotusFinality": "Mga PoW block na 2 min; Avalanche finality kapag may sapat na stake na lumahok"
+      "lotusFinality": "Mga PoW block na 2 min; Avalanche finality kapag may sapat na stake na lumahok",
+      "lotusWalletSafety": "Multi-branch MAST + static na {cu} VM; ipinapakita ng wallet ang halaga, ang tatanggap, at kung ano ang gagawin ng kontrata bago ka pumirma; ang paggastos na papalya ay hindi kailanman minimina at walang bayad"
     },
     "issuance": {
       "heading": "Saan nanggagaling ang mga bagong coin?",
@@ -543,7 +544,17 @@
         "quote": "Gaano man karaming transaksyon ang laman ng isang block, hindi lumalaki ang anunsyo nito.",
         "p4": "Para magbigay ng mga numero, ang block na may ilang bayad lang sa reward nito ay ina-anunsyo sa ilang daang byte. Walang anunsyong lalampas sa mga sampung kilobyte. Para sa isang minahang coin, sa palagay namin ay tunay itong pag-unlad.",
         "p5": "Ang Snowstorm ay kasunduan, hindi finality. Hinuhusgahan pa rin ang mga block ayon sa karaniwang tuntunin ng network sa block, anuman ang sabihin ng mga batch. Tumatakbo lang din ang Snowstorm sa node na mismong nakakonekta palabas sa hindi bababa sa 37 peer sa pangunahing network, o 15 sa test network. Kapag mas kaunti ang peer kaysa riyan, hindi nagbubukas ang botohan. Ang pinal na settlement ay nagmumula sa Avalanche voting, at kapag may sapat lang na taong nag-i-stake ng coins para bumoto at lumahok.",
-        "link": "Espesipikasyon ng Snowstorm"
+        "link": "Espesipikasyon ng Snowstorm",
+        "table": {
+          "caption": "Ang ipinapadala ng isang SnapBlock, mula sa mga halimbawa sa mismong espesipikasyon",
+          "colPayouts": "Binabayaran ng block reward",
+          "colHeader": "Header",
+          "colReward": "Transaksyon ng reward",
+          "colTotal": "Buong anunsyo",
+          "rowOne": "Isang payout",
+          "rowFour": "Apat na payout",
+          "bytes": "{n} bytes"
+        }
       },
       "net": {
         "heading": "Itinayo para sa internet na may sensura",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "Mga coin na nag-e-expire",
         "body": "Bawat coin ay nagkakaroon ng expiry pagkalikha nito. Ang pinakamaikli ay mga isang taon at ang pinakamahaba ay mga walumpu, at mas mahabang expiry ang mabibili sa mas malaking fee. Maaaring gastusin ng may-ari ang coin anumang oras, bago man o pagkatapos ng expiry. Pagkatapos ng expiry, maaaring gastusin ng sinuman ang coin at itago ang halaga nito, bagaman walang awtomatikong nag-aalis nito. Ang paggastos o paglilipat ng coin ay nagbibigay sa bagong coin ng panibagong expiry, kaya ang coin na mahalaga sa iyo ay dapat ilipat bago ang petsa nito.",
-        "link": "Espesipikasyon ng pag-expire ng coin"
+        "link": "Espesipikasyon ng pag-expire ng coin",
+        "why": "Bakit ganito ang paraan? Kung walang expiry, ang hanay ng mga hindi pa nagagastos na coin na dapat itago ng bawat node ay lumalaki lang nang lumalaki, at problema ito ng maraming chain. Dahil sa expiry, malilinis ang mga coin na walang gumagamit, dahil maaaring gastusin ng sinuman ang mga ito kapag lumipas na ang petsa nila. Maaaring subaybayan ng wallet ang mga coin na talagang ginagamit mo at ilipat ang mga ito sa tamang oras. Nakakatulong din ito sa isang problemang darating pa. Dahil ang bawat coin na ginagamit ay nailipat sa loob ng buhay nito, may paraan ang network para ihinto ang mga lumang uri ng lagda kung sakaling gawin silang hindi ligtas ng mga quantum computer."
       },
       "rest": {
         "heading": "At ang iba pa",
@@ -663,7 +675,7 @@
     "metaDescription": "Buksan ang Vase Web sa iyong browser, magmina ng XPI sa sarili mong computer, at ipadala ang iyong unang bayad sa Lotus.",
     "status": "Open-source · sariling kustodiya · walang puhunan",
     "heading": "Magsimula sa Lotus",
-    "lead": "Hindi mo kailangan ng ipon, bank account, o pahintulot. Buksan ang Vase sa browser, tumanggap ng unang regalo o mag-mine gamit ang bakanteng compute, at subukan ang bayad sa loob ng ilang segundo.",
+    "lead": "Hindi mo kailangan ng ipon, bank account, o pahintulot para magsimula. Buksan ang Vase sa anumang browser, tumanggap ng unang regalo o mag-mine gamit ang bakanteng compute, at subukan ang unang bayad sa loob ng ilang minuto.",
     "step1": {
       "title": "Buksan ang Vase Web sa iyong browser",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "Ang talagang itinatanong ng mga tao tungkol sa paggamit ng Lotus, pagmimina sa bakanteng hardware, quantum resistance, at kung paano gumagana ang buong protocol.",
       "whatIsLotus": {
         "question": "Ano ang Lotus (XPI)?",
-        "body": "Ang Lotus (XPI) ay Proof-of-Work cash para sa araw-araw na paggastos, native tokens, at ligtas na smart contracts. Tinatapos ng Snowstorm ang bayaran sa wala pang isang segundo, ang mining difficulty ang nagtatakda ng issuance sa halip na isang komite, at sinusuri ng iyong wallet ang bawat panuntunan sa paggastos bago ka pumirma."
+        "body": "Ang Lotus (XPI) ay Proof-of-Work cash para sa araw-araw na paggastos, native tokens, at ligtas na smart contracts. Hinahayaan ng Snowstorm ang mga node na magkasundo sa mga bayad na naghihintay sa pagitan ng dalawang-minutong block, ang mining difficulty ang nagtatakda ng issuance sa halip na isang komite, at sinusuri ng iyong wallet ang bawat panuntunan sa paggastos bago ka pumirma."
       },
       "vsBitcoin": {
         "question": "Paano naiiba ang Lotus sa Bitcoin?",
-        "body": "Pinapanatili ng Lotus ang Proof-of-Work UTXO ng Bitcoin habang nilulutas ang limitasyon sa bayaran at seguridad: wala pang isang segundong Snowstorm finality, pababang bootstrap reserve plus moving-reference √work tail sa halip na halving cliffs, native UTXO tokens, at MAST contracts."
+        "body": "Pinapanatili ng Lotus ang Proof-of-Work UTXO na pundasyon ng Bitcoin habang nilulutas ang mga limitasyon nito sa bayaran, badyet sa seguridad, at programmability: dalawang-minutong block na may kasunduan ng Snowstorm sa pagitan ng mga ito sa halip na 10-minutong paghihintay, pababang bootstrap reserve plus moving-reference √work tail sa halip na biglaang halving cliffs, native UTXO tokens, at composable na MAST smart contracts na may deterministikong bayad sa compute-unit."
       },
       "howToGetXpi": {
         "question": "Paano ako makakakuha o makakapag-mine ng XPI?",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "Subukan ang iyong unang bayad",
-      "body": "Buksan ang Vase Web sa anumang browser — walang kailangang i-install at walang signup form. Nananatili sa iyong device ang mga key mo, at tapos ang bayad sa wala pang isang segundo.",
+      "body": "Buksan ang Vase Web sa anumang browser nang walang kailangang i-install at walang signup form. Nananatili sa iyong device ang mga key mo, at kinukumpirma ng bagong block ang mga bayad mga bawat dalawang minuto.",
       "vaseCta": "Subukan ang Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "Subukan ang pampublikong testnet",
-      "body": "Buksan ang Vase Web sa iyong browser para sumubok ng bayad na mas mabilis pa sa isang segundo, o dumaan sa Lotusia para sundan ang mga paparating na release at sabihin sa amin kung ano ang gusto mong buuin susunod.",
+      "body": "Buksan ang Vase Web sa iyong browser para sumubok ng bayad, o dumaan sa Lotusia para sundan ang mga paparating na release at sabihin sa amin kung ano ang gusto mong buuin susunod.",
       "getStarted": "Magsimula",
       "joinLotusia": "Sumali sa Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "Mga independiyenteng tindahang gipit sa singil o na-debank",
-          "body": "Ang maliliit na tindahan at online seller na sawa na sa 2 hanggang 3% na bayarin sa card, rolling reserve, at pekeng chargeback ay puwedeng magpatakbo ng self-hosted na Snowstorm settlement na may sub-second finality at mas mababa sa isang sentimong bayarin."
+          "body": "Ang maliliit na tindahan at online seller na sawa na sa 2 hanggang 3% na bayarin sa card, rolling reserve, at pekeng chargeback ay puwedeng magpatakbo ng sarili nilang node, na may dalawang-minutong block, kasunduan ng Snowstorm sa pagitan ng mga ito, at bayaring mas mababa sa isang sentimo."
         }
       },
       "honestLimitsBody": "Nagbabago ang kakayahang bumili ng XPI, walang halagang salapi ang test XPI, at sumasabay ang mga learning pool sa aktwal na pondo mula sa pananaliksik o sponsor sa halip na mangako ng nakapirming sahod. Ang mga app sa itaas ay mga independiyenteng ecosystem app (may mga open source, may mga proprietary). Hindi kailanman hinahawakan ng Lotus.net ang iyong mga key at hindi ito nagbibigay ng hula sa presyo."
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Lotus explorer",
-    "metaDescription": "Suriin ang mga live na transaksyon sa Lotus, mga pinatakbong MAST branch, native na balanse ng token, static na gastos sa cu, at finality ng Snowstorm sa pamamagitan ng Chronik.",
+    "metaDescription": "Suriin ang mga live na transaksyon sa Lotus, mga pinatakbong MAST branch, native na balanse ng token, static na gastos sa cu, at kasunduan ng Snowstorm sa pamamagitan ng Chronik.",
     "backToDevelopers": "Mga Developer",
     "heading": "Lotus explorer",
     "leadBefore": "Karamihan sa mga block explorer ay nagtatambak lang ng hilaw na hex at hinahayaan kang manghula kung aling script ang tumakbo o magkano ang gastos nito. Hindi itinatago ng Lotus ang gawaing iyon. Tinutukoy ng bawat input ang MAST branch na pinatakbo nito, habang inihihiwalay ng mga output ang mga native token mula sa XPI. Nililimitahan agad ang gastos sa pagpapatakbo sa",
@@ -2476,7 +2488,7 @@
       "rule2Body": "Dapat sumunod ang pag-isyu sa bukas at masusuring patakaran na nakatali sa tunay na kakapusan, sa halip na mga lihim na komiteng huli nang isang taon sa pagtugon sa mga inayos na indeks ng presyo.",
       "rule3Title": "3. Matibay na Kakayahang Bumili para sa Mahabang Panahon",
       "rule3Body": "Dapat makapagtabi ng ipong cash ang isang nurse o mekaniko sa loob ng limang taon nang hindi dumodoble ang groseri o mapilitang sumugal sa leveraged stocks para lang makasabay.",
-      "lotusNote": "Idinisenyo namin ang Lotus (XPI) nang direkta sa tatlong patakarang iyon: walang-utang na Proof-of-Work issuance na pinapatakbo ng kahirapan sa pagmimina, wala pang isang segundong Snowstorm finality, at walang sentral na komiteng makakapagpalabnaw sa mga nag-iipon.",
+      "lotusNote": "Idinisenyo namin ang Lotus (XPI) nang direkta sa tatlong patakarang iyon: walang-utang na Proof-of-Work issuance na pinapatakbo ng kahirapan sa pagmimina, dalawang-minutong block na may kasunduan ng Snowstorm sa pagitan ng mga ito, at walang sentral na komiteng makakapagpalabnaw sa mga nag-iipon.",
       "limitsHeading": "Mga Tapat na Limitasyon ng Modelong Ito",
       "limitsBody": "Walang simulasyon sa browser ang makakakuha ng buong pandaigdigang ekonomiya, at hindi kami magpapanggap na nagagawa ito ng modelong ito. Hindi kasama rito ang pandaigdigang kalakalan at FX reserves, pati na ang bank capital ratios at batas sa buwis. Iminomodelo rin nito ang Lotus bilang isang maluwag nang monetary network sa halip na maagang asset na dumadaan pa sa paggalaw ng paggamit. Binuo namin ang lab na ito upang ihiwalay ang compounding debt-money at policy lag sa malinaw na matematika para ikaw mismo ang sumubok sa mga palagay.",
       "ctaHeading": "Magpatuloy sa Pagtuklas",
@@ -2897,7 +2909,7 @@
       "davidNote": "Nanatili sa USD sa kabila ng {inflation}%/taon na implasyon at {controls}% na abala sa bangko at kontrol.",
       "alexMonthZero": "Nagsisimula sa Buwan 0 na puro BTC lang ang hawak at ginagastos.",
       "alexNote": "Naprotektahan ang ipon laban sa implasyon sa BTC, ngunit sinalo ang {volatility}% na paggalaw ng presyo at abala ng bayarin sa L1 sa araw-araw na pamimili.",
-      "usabilityHighXpi": "Mataas. Direkta nang tumatanggap ng XPI ang {pct}% ng mga kalapit na tindahan na may wala pang isang segundong finality.",
+      "usabilityHighXpi": "Mataas. Direkta nang tumatanggap ng XPI ang {pct}% ng mga kalapit na tindahan, na may bagong block mga bawat dalawang minuto.",
       "usabilityGrowingXpi": "Lumalago. Tumatanggap ng XPI ang {pct}% ng mga kalapit na tindahan, madali sa loob ng mga seed cluster at putol-putol sa labas.",
       "usabilityThinXpi": "Manipis. {pct}% lang ng mga tindahan ang tumatanggap ng XPI, kaya alanganin pang gastusin sa labas ng maliit na grupo.",
       "usabilityUsdRestricted": "Limitado. Tinatanggap kahit saan, ngunit kinakain ng mga na-freeze na padala at singil ng bangko ang araw-araw na kalakalan.",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "Bitcoin (BTC): spekulatibong ipon",
       "pillarBtcBody": "Tinuturing ng mga matibay ang paniniwalang nag-iipon ang BTC bilang digital na ginto laban sa pagbababa ng halaga. Sa kasamaang palad, pinapanatili ng matinding galaw ng presyo at bayarin sa L1 ang BTC sa cold storage sa halip na dumaan sa kahera.",
       "pillarXpiTitle": "Lotus (XPI): araw-araw na peer-to-peer na kalakalan",
-      "pillarXpiBody": "Pinapayagan ng maliliit na bayarin, wala pang isang segundong Snowstorm finality, at walang-puhunang pagpapalaganap sa komunidad ang XPI na makipagsabayan sa mga tindahan sa kapitbahayan at araw-araw na kahera kapag sapat na ang mga tao sa paligid na parehong kumikita at gumagastos nito.",
+      "pillarXpiBody": "Pinapayagan ng maliliit na bayarin, dalawang-minutong block na may kasunduan ng Snowstorm sa pagitan ng mga ito, at walang-puhunang pagpapalaganap sa komunidad ang XPI na makipagsabayan sa mga tindahan sa kapitbahayan at araw-araw na kahera kapag sapat na ang mga tao sa paligid na parehong kumikita at gumagastos nito.",
       "limitsHeading": "Mga Matapat na Limitasyon ng Modelo",
       "limitsBody": "Ituring ang lab na ito bilang pang-edukasyong modelo para subukan ang mga insentibong pang-salapi at hindi bilang hula sa presyo. Nakasalalay din ang totoong paglipat ng salapi sa batas sa buwis, cross-border liquidity, at mga pulitikal na shock na isiniksik namin sa sampung slider.",
       "ctaHeading": "Magpatuloy sa Pagtuklas ng Ekonomiya ng Lotus",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "Makatotohanang bunga",
       "heading": "Ano talaga ang magbabago kung gagana ang Lotus",
-      "intro": "Nag-aalok ang Lotus (XPI) ng ikatlong daan. Isa itong peer-to-peer cash na may Proof-of-Work issuance, wala pang isang segundong Snowstorm finality, at walang sentral na komite o bailout desk. Walang nangangako ng utopia rito, tapat na pagtutuos lang:",
+      "intro": "Nag-aalok ang Lotus (XPI) ng ikatlong daan. Isa itong peer-to-peer cash na may Proof-of-Work issuance, kasunduan ng Snowstorm sa pagitan ng mga dalawang-minutong block, at walang sentral na komite o bailout desk. Walang nangangako ng utopia rito, tapat na pagtutuos lang:",
       "cards": {
         "plainCash": {
           "title": "Gumagana ulit ang simpleng cash",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · Ang Arkitektura",
       "title": "Paano Inaayos ng Lotus ang Pang-araw-araw na Digital Cash",
-      "lead": "Pinagsasama ng Lotus ang bukas at work-anchored na tuntunin ng suplay at ang wala pang isang segundong Snowstorm finality. Mabilis at mahuhulaan ang araw-araw na bayaran nang hindi ipinapasa ang kontrol sa komite ng sentral na bangko.",
+      "lead": "Pinagsasama ng Lotus ang bukas at work-anchored na tuntunin ng suplay at ang mga dalawang-minutong block na may kasunduan ng Snowstorm sa pagitan ng mga ito. Mahuhulaan ang araw-araw na bayaran nang hindi ipinapasa ang kontrol sa komite ng sentral na bangko.",
       "prompt": "I-tap para ihambing ang tatlong tuntunin ng salapi",
       "tabFiat": "Hula ng Bangko Sentral",
       "tabBtc": "Nakapirming 21M Cap",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "Humuhupang Bootstrap + Gumagalaw na √Work Tail − 50% Sunog sa Bayarin",
-          "body": "Maayos na umaangkop ang issuance sa totoong demand ng pagmimina nang walang pakikialam ng tao. Pinapakalma nito ang boom-bust supply shocks ng mga hard cap habang kinukumpirma ng Snowstorm finality ang mga L1 payment sa wala pang isang segundo.",
+          "body": "Maayos na umaangkop ang issuance sa totoong demand ng pagmimina nang walang pakikialam ng tao. Pinapakalma nito ang boom-bust supply shocks ng mga hard cap habang hinahayaan ng Snowstorm ang mga node na magkasundo sa mga bayad na naghihintay sa pagitan ng dalawang-minutong block.",
           "verdict": "Mahuhulaan, mababang-bayaring cash na puwedeng ipunin at gastusin ng karaniwang tao."
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "Saan pumapasok ang Lotus",
       "p1": "Pinatunayan ng Bitcoin na gumagana ang digital na perang hindi makokopya at binago nito ang kasaysayan. Ngunit sa paglipas ng panahon, itinaboy ng maliit na limitasyon sa block ang karaniwang tao palabas ng base layer at ibinalik ang bayaran sa mga custodial app, habang ginawa itong iniipon sa halip na ginagastos dahil sa boom-and-bust na siklo ng nakapirming supply. Ang mga nagtatayo ng Lotus ay mga beteranong matagal na sa Bitcoin na dumaan sa mga pagkabigong iyon at gumugol ng isang dekada sa pag-aaral ng buong larangan para panatilihing buhay ang pananaw ni Satoshi ng peer-to-peer cash. Para malaman kung bakit mahal pa rin namin ang Bitcoin pero kinailangang ilunsad ang Lotus, basahin ang {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Bakit hindi Bitcoin?",
-      "p2": "Direktang supling ng Bitcoin ang Lotus, itinayo sa codebase ng Bitcoin at pinagsama-sama ang isang dekada ng subok na engineering mula sa buong crypto. Pinagsasama nito ang wala pang isang segundong finality, on-chain scaling, bayaring mas maliit pa sa isang sentimo, supply na pinapatakbo ng trabaho sa pagmimina, native tokens, at programmable smart money na nag-aayos sa mga unang puwang sa scripting ni Satoshi. Nananatiling on-chain ang pang-araw-araw na bayaran sa halip na itulak pabalik sa mga custodian. Binubuo namin ang Bitcoin++, ang inaasahan naming huling cryptocurrency na kakailanganin ng sinuman.",
+      "p2": "Direktang supling ng Bitcoin ang Lotus, itinayo sa codebase ng Bitcoin at pinagsama-sama ang isang dekada ng subok na engineering mula sa buong crypto. Pinagsasama nito ang dalawang-minutong block, kasunduan ng Snowstorm sa pagitan ng mga ito, on-chain scaling, bayaring mas maliit pa sa isang sentimo, supply na pinapatakbo ng trabaho sa pagmimina, native tokens, at programmable smart money na nag-aayos sa mga unang puwang sa scripting ni Satoshi. Nananatiling on-chain ang pang-araw-araw na bayaran sa halip na itulak pabalik sa mga custodian. Binubuo namin ang Bitcoin++, ang inaasahan naming huling cryptocurrency na kakailanganin ng sinuman.",
       "p3": "Nagtatagumpay lang ang self-custody kapag nagagamit ito ng ordinaryong tao nang walang takot. Kaya nananatiling napakasimple sa ibabaw ang mga Lotus wallet tulad ng Vase habang mahigpit ang seguridad sa ilalim. Nananatiling nakahiwalay ang mga susi mo sa sarili mong device, open source ang bawat linya ng code, at tinutulungan ka ng malinaw na prompt ng transaksyon na makakita ng scam, suportado ng proteksyong passkey at hinati-hating Recovery Shares.",
       "p4": "Patas na inilunsad ang Lotus sa pamamagitan ng Proof-of-Work nang walang pre-mine o alokasyon sa loob. Buksan ang Vase sa anumang browser, magmina sa sarili mong computer, at suriin ang bawat patakaran sa open-source code.",
       "historyCta": "Basahin ang Kasaysayan ng Pera",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "Isang-pangungusap na buod",
-          "body": "Ang Lotus (XPI) ay peer-to-peer na Proof-of-Work na pera na may sub-second na Snowstorm finality, mga native token, at multi-branch na MAST covenant."
+          "body": "Ang Lotus (XPI) ay peer-to-peer na Proof-of-Work na pera na may dalawang-minutong block, kasunduan ng Snowstorm sa pagitan ng mga ito, mga native token, at multi-branch na MAST covenant."
         },
         "shortParagraph": {
           "title": "Maikling talata",
-          "body": "Ang Lotus (XPI) ay peer-to-peer na digital cash na binuo para sa pang-araw-araw na pagbabayad at mga programmable na kasunduan. Sa halip na nakatakdang iskedyul o sentral na komite, direktang tumutugon ang paglalabas ng pera sa hirap ng pag-mine. Nagdaragdag ang Snowstorm ng sub-second finality sa ibabaw ng Proof-of-Work, kasama ang mga native token, mga Bech32m address (xpi1...), at ang open-source na Vase wallet."
+          "body": "Ang Lotus (XPI) ay peer-to-peer na digital cash na binuo para sa pang-araw-araw na pagbabayad at mga programmable na kasunduan. Sa halip na nakatakdang iskedyul o sentral na komite, direktang tumutugon ang paglalabas ng pera sa hirap ng pag-mine. Hinahayaan ng Snowstorm ang mga node na magkasundo sa mga transaksyong naghihintay sa pagitan ng dalawang-minutong Proof-of-Work block, kasama ang mga native token, mga Bech32m address (xpi1...), at ang open-source na Vase wallet."
         },
         "technicalSummary": {
           "title": "Teknikal na buod",
-          "body": "Pinagsasama ng Lotus (XPI) ang 134-byte na block header at prefix-compressed na UTXO tree commitment (utxo_root) sa sub-second na Snowstorm finality, mga katutubong token, at static compute-unit (cu) multi-branch MAST covenant VM. Nagko-compile at nagbe-verify ng mga kontrata ang mga developer gamit ang {'@'}givelotus/compiler, sinusuri ang chain sa pamamagitan ng naka-embed na Rust/C++ Chronik indexer at NNG pub/sub interface, at gumagawa ng mga app gamit ang Nakamoto TypeScript at Dart SDK."
+          "body": "Pinagsasama ng Lotus (XPI) ang 134-byte na block header at prefix-compressed na UTXO tree commitment (utxo_root) sa kasunduan ng Snowstorm sa pagitan ng mga block, mga native token, at static compute-unit (cu) multi-branch MAST covenant VM. Nagko-compile at nagbe-verify ng mga kontrata ang mga developer gamit ang {'@'}givelotus/compiler, sinusuri ang estado ng chain sa pamamagitan ng in-process na Rust/C++ Chronik indexer at NNG pub/sub interface, at gumagawa ng web o mobile app gamit ang Nakamoto TypeScript at Dart SDK."
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "Taas ng block",
     "heightValue": "#{height}",
     "heightFallback": "PoW chain",
-    "finalityLabel": "Snowstorm finality",
-    "finalityValue": "<1s",
+    "finalityLabel": "Oras ng block",
+    "finalityValue": "120 s",
     "headerLabel": "Mga block header",
     "headerValue": "{bytes} B",
     "explorerLink": "Buksan ang Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "Interaktibong gabay · Walang pag-sign up",
-    "heading": "Subukan ang 1-segundong bayad sa Lotus",
-    "lead": "Subukan ang totoong bayad sa Lotus nang hakbang-hakbang dito mismo. Hindi mo kailangan ng wallet, account, o test coins para makita kung paano ito gumagana.",
-    "simulateCta": "Patakbuhin ang 1s finality timer",
-    "simulatingCta": "Pinapinal…",
-    "replayCta": "Ulitin ang 1s timer",
-    "timerLabel": "Timer ng finality",
+    "heading": "Sundan ang isang bayad sa Lotus",
+    "lead": "Sundan nang hakbang-hakbang ang isang bayad sa Lotus dito mismo. Isa itong demonstrasyon na tumatakbo sa bilis ng demo, kaya hindi mo kailangan ng wallet, account, o test coins para makita kung paano ito gumagana.",
+    "simulateCta": "Patakbuhin ang walkthrough",
+    "simulatingCta": "Tumatakbo…",
+    "replayCta": "Ulitin ang walkthrough",
+    "timerLabel": "Timer ng demo",
     "timerIdle": "Handa ({ms} ms)",
     "timerRunning": "{ms} ms · Sumusuri sa Snowstorm",
-    "timerFinalized": "{ms} ms · Pinal na (<1s)",
+    "timerFinalized": "{ms} ms · Tapos na (bilis ng demo; ang totoong block ay inaabot ng mga dalawang minuto)",
     "progressAria": "Progreso ng simulasyon ng bayad",
     "tabsAria": "Mga hakbang ng bayad sa Lotus",
     "explorerCta": "Suriin ang mga live block sa Explorer ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "May hangganang cu · naberipika bago i-broadcast"
       },
       "snowstorm": {
-        "short": "3. Snowstorm <1s finality",
-        "title": "I-lock ang sub-second finality sa Snowstorm",
-        "badge": "Sub-second na pagtatapos",
-        "summary": "Sabay-sabay na nagtatanong ang mga validator sa mga peer sa magkakasabay na round ng Snowstorm sa ibabaw mismo ng Proof-of-Work, kaya nasasara ang malinis na bayaran nang wala pang isang segundo sa halip na maghintay ng sampung minuto.",
+        "short": "3. Kasunduan ng Snowstorm",
+        "title": "Nagkakasundo ang mga node sa bayad gamit ang Snowstorm",
+        "badge": "Kasunduan sa pagitan ng mga block",
+        "summary": "Sa pagitan ng mga block, inihahambing ng mga node ang mga transaksyong hawak nila sa sample ng kanilang mga peer, bumoboto, at ibinibigkis bilang isang batch ang set na napagkasunduan nila. Kasunduan iyon, hindi finality. Dumarating ang susunod na block mga bawat dalawang minuto.",
         "field1Label": "Layer ng konsensus",
-        "field1Value": "Snowstorm finality polling sa ibabaw ng PoW",
-        "field2Label": "Naobserbahang pagtatapos",
-        "field2Value": "{ms} ms (target <1s)",
-        "field3Label": "Proteksyon sa double-spend",
-        "field3Value": "Hindi na mababawi kapag pinal na sa peer quorum"
+        "field1Value": "Snowstorm polling sa ibabaw ng PoW",
+        "field2Label": "Oras ng hakbang sa demo",
+        "field2Value": "{ms} ms (bilis ng demo)",
+        "field3Label": "Finality",
+        "field3Value": "Mula sa pagboto ng Avalanche, kapag sapat na ang stake na lumalahok"
       },
       "confirmed": {
         "short": "4. Kumpirmado sa Explorer",
         "title": "Nakatala sa 134-byte header at naka-index sa Explorer",
-        "badge": "Pinal na",
-        "summary": "Pumapasok ang naisarang transaksyon sa loob ng 134-byte na Proof-of-Work header na may prefix-compressed UTXO state, handa nang patunayan agad sa Lotus Explorer.",
+        "badge": "Nasa block na",
+        "summary": "Mga bawat dalawang minuto, inilalagay ng isang miner ang mga naghihintay na transaksyon sa isang block. Ang 134-byte na Proof-of-Work header nito ay nagko-commit sa prefix-compressed na UTXO state, at maaari mong patunayan agad ang bayad sa Lotus Explorer.",
         "field1Label": "ID ng Transaksyon",
         "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
         "field2Label": "Pangako ng header",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm at Pamamahala",
         "title": "Staking at Pagboto sa Treasury",
-        "description": "Makilahok sa mabilis na finality ng Snowstorm gamit ang karaniwang kumpirmadong UTXO, mag-delegate ng offline master key, at i-configure ang patakaran sa treasury."
+        "description": "I-stake ang karaniwang kumpirmadong UTXO para bumoto sa finality ng Avalanche, mag-delegate ng offline master key, at i-configure ang patakaran sa treasury."
       },
       "mining": {
         "eyebrow": "Proof of Work",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "Node at Compiler",
       "heading": "Lotus Node (lotusd) at Compiler",
-      "body": "Ikaw mismo ang magberipika ng mga patakaran ng consensus sa pamamagitan ng pagpapatakbo ng lotusd na may Snowstorm finality at Chronik indexer, o magsulat at mag-compile ng multi-branch MAST covenant gamit ang Lotus smart-contract compiler.",
+      "body": "Ikaw mismo ang magberipika ng mga patakaran ng consensus sa pamamagitan ng pagpapatakbo ng lotusd na may Snowstorm at Chronik indexer, o magsulat at mag-compile ng multi-branch MAST covenant gamit ang Lotus smart-contract compiler.",
       "ctaDownloads": "I-download ang lotusd",
       "ctaDevelopers": "Docs para sa developer"
     }

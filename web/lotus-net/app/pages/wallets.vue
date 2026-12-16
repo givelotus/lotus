@@ -15,7 +15,7 @@ const walletStructuredData = {
   applicationCategory: 'FinanceApplication',
   operatingSystem: 'Web, iOS, Android',
   url: 'https://wallet.lotus.net/',
-  description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with sub-second Snowstorm finality and human-readable transaction verification.',
+  description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with two-minute blocks and human-readable transaction verification.',
   offers: {
     '@type': 'Offer',
     price: '0',

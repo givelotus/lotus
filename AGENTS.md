@@ -62,7 +62,7 @@ how `-s ours` bridges work.
 
 Lotus (`XPI`) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monetary protocol whose issuance is governed by mining difficulty as an adversarially-revealed signal. The current protocol features:
 - **134-byte block headers** and a **prefix-compressed UTXO tree** (`utxo_root` commitment)
-- **Snowstorm** sub-second finality layered over Proof-of-Work
+- **Snowstorm** agreement on waiting transactions between two-minute Proof-of-Work blocks (agreement, not finality; finality comes from Avalanche voting once enough stake takes part)
 - **Native tokens** and **multi-branch MAST covenants** with a static compute-unit (`cu`) VM
 - **Bech32m addresses** (`xpi1...`) and the Lotus smart-contract compiler (`tools/lotus-compiler/`)
 - **In-process Rust/C++ Chronik indexer** (`-chronik=1`) and an **NNG pub/sub interface** (`src/nng_interface/`)

@@ -280,6 +280,33 @@ useHead({
       <blockquote class="built-here-quote">
         <p>{{ t('whyLotus.builtHere.snap.quote') }}</p>
       </blockquote>
+      <div class="compare-wrap">
+        <table class="compare-table built-here-table">
+          <caption>{{ t('whyLotus.builtHere.snap.table.caption') }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ t('whyLotus.builtHere.snap.table.colPayouts') }}</th>
+              <th scope="col">{{ t('whyLotus.builtHere.snap.table.colHeader') }}</th>
+              <th scope="col">{{ t('whyLotus.builtHere.snap.table.colReward') }}</th>
+              <th scope="col">{{ t('whyLotus.builtHere.snap.table.colTotal') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{{ t('whyLotus.builtHere.snap.table.rowOne') }}</th>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colHeader')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 134 }) }}</td>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colReward')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 107 }) }}</td>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colTotal')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 241 }) }}</td>
+            </tr>
+            <tr>
+              <th scope="row">{{ t('whyLotus.builtHere.snap.table.rowFour') }}</th>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colHeader')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 134 }) }}</td>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colReward')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 238 }) }}</td>
+              <td :data-label="t('whyLotus.builtHere.snap.table.colTotal')">{{ t('whyLotus.builtHere.snap.table.bytes', { n: 372 }) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p>{{ t('whyLotus.builtHere.snap.p4') }}</p>
       <p>{{ t('whyLotus.builtHere.snap.p5') }}</p>
       <p class="built-here-link">
@@ -302,6 +329,7 @@ useHead({
 
       <h3 id="coin-expiry">{{ t('whyLotus.builtHere.expiry.heading') }}</h3>
       <p>{{ t('whyLotus.builtHere.expiry.body') }}</p>
+      <p>{{ t('whyLotus.builtHere.expiry.why') }}</p>
       <p class="built-here-link">
         <a href="/developers/specs/monetary/#coin-expiry">{{ t('whyLotus.builtHere.expiry.link') }}</a>
       </p>
@@ -527,7 +555,7 @@ useHead({
               <td :data-label="t('whyLotus.chainMatrix.columns.fee')"><i18n-t keypath="whyLotus.chainMatrix.lotusFee" tag="span" scope="global"><template #cu><code>cu</code></template></i18n-t></td>
               <td :data-label="t('whyLotus.chainMatrix.columns.finality')">{{ t('whyLotus.chainMatrix.lotusFinality') }}</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (BLAKE3) + Snowstorm polling</td>
-              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Multi-branch MAST + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')"><i18n-t keypath="whyLotus.chainMatrix.lotusWalletSafety" tag="span" scope="global"><template #cu><code>cu</code></template></i18n-t></td>
               <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">{{ t('whyLotus.chainMatrix.lotusMonetaryPolicy') }}</td>
             </tr>
             <tr>
@@ -857,6 +885,13 @@ useHead({
 }
 .built-here-quote p {
   margin: 0;
+}
+.built-here-table caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding-bottom: 0.5rem;
 }
 .built-here-link {
   font-size: 0.95rem;

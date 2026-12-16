@@ -284,3 +284,24 @@ A coin can carry up to four separate sets of spending rules and up to six ways t
 A mining pool is built into the node as well, and it is on by default when the node's server is on. The pool hands out work and counts shares. It pays miners in the block-reward transaction of each block it finds, so it never holds their money. The operator's cut is 5% unless changed, and by default it goes to the treasury's address.
 
 The exact rules are in the specifications. Should this page and the node ever disagree, the node is right, and we would like to know about it.
+
+## Follow-up, 2026-12-15: post-processing pass
+
+The "Coins that expire" section gained one paragraph giving the author's stated purpose (see the IMPCD record). The post-processing skill was then run once on the English page copy with the hosted rewriting pass.
+
+Command: `postprocess_imprd.sh <page copy> --rephrasy --rephrasy-model ft_clean-v3 --nli`. Only the page copy was sent. The model was chosen for meaning retention, as the skill advises for text dense with figures. The skill also warns against using this pass on protocol writing at all; the result bears that out.
+
+| | Ensemble | Desklib | RADAR | Curvature z | PPL | Burst CV | vale errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Before (draft 5 plus the new paragraph) | 29.9% | 1.1% | 1.1% | 4.89 | 36.73 | 0.432 | 0 |
+| After rewriting and selective restore | 34.8% | 13.9% | 9.9% | 4.048 | 29.43 | 0.447 | 13 |
+
+What happened:
+
+- The rewritten text failed the fact gate: two inverted claims, ten dropped numbers, one dropped name. The trademark marks were also flattened into the words.
+- The skill's selective restore reverted 6 blocks, kept 11 rewritten blocks and left 6 unchanged. The tool's gate then passed.
+- The sentence-by-sentence review of the 11 kept blocks did not pass. Examples: the compact block, described on the page as the usual way other networks announce a block, became what "is currently done"; the coin's optional record of its own state became "arbitrary data"; the new expiry paragraph lost the sentence about a wallet tracking and moving your coins and gained a claim that there will be "little to no expired coins"; the closing sentence became "the latter shall prevail".
+- Voice declined. vale went from 0 errors to 13 (seven formal transitions such as "Therefore" and "Furthermore", three padding phrases, three flattery markers).
+- The ensemble score rose from 29.9% to 34.8%, so the pass moved away from the gate, not toward it.
+
+Outcome: not published. The pre-processing text was restored and is what the site carries, with the new expiry paragraph. The ensemble gate (under 20%) is still not met at 29.9%; curvature dominates, as before. Nothing further was tried, and no other service was substituted. The page text is model-assisted and is not described anywhere as human-written.

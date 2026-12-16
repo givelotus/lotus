@@ -57,7 +57,7 @@
 
   <g transform="translate(72, 520)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17.2" fill="#2A2130">
     <text x="0" y="0" font-size="11.5" font-weight="800" letter-spacing="2.4" fill="#6B1D7E">FINISH SATOSHI’S WORK</text>
-    <text x="0" y="28"><tspan font-weight="700" fill="#1C1420">Lotus (XPI)</tspan> is Proof-of-Work digital cash with sub-second finality, payment</text>
+    <text x="0" y="28"><tspan font-weight="700" fill="#1C1420">Lotus (XPI)</tspan> is Proof-of-Work digital cash with two-minute blocks, payment</text>
     <text x="0" y="53">codes for privacy, and open-source code. <tspan font-weight="700" fill="#1C1420">Zero pre-mine. Zero VCs. Zero</tspan></text>
     <text x="0" y="78"><tspan font-weight="700" fill="#1C1420">buy-in.</tspan> Mine your own coins on your own computer, use them with people</text>
     <text x="0" y="103">you trust, and build something that can’t be printed, frozen, or stopped.</text>
