@@ -201,9 +201,9 @@ function byteRef(v:unknown){const o=object(v);u64(o.offset);u64(o.length);if(Big
 function input(o:ObjectValue){
  fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});
  const kind=o.kind;
- if(typeof kind!=='string'||!['spend','expired_spend','legacy_spend','coinbase','legacy_coinbase','mint'].includes(kind))throw new Error('Unknown input kind');
+ if(typeof kind!=='string'||!['spend','expired_spend','legacy_spend','coinbase','legacy_coinbase','mint','read'].includes(kind))throw new Error('Unknown input kind');
  if(kind==='spend')decimal(o.path_index,U8);else literal(o.path_index,null);
- if(kind==='expired_spend'){literal(o.sequence,'4294967295');literal(o.witness_count,'0');}
+ if(kind==='expired_spend'||kind==='read'){literal(o.sequence,'4294967295');literal(o.witness_count,'0');}
  const resolved=object(o.resolved_coin);
  if(kind==='spend'||kind==='legacy_spend'||kind==='expired_spend'){
   literal(resolved.availability,'complete');

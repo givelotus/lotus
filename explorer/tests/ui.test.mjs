@@ -129,3 +129,58 @@ test('flow cards render Coinbase, Token, Burn, Contract badges and inline copy f
   copyBtn.click();
   assert.equal(copyBtn.dataset.copied, 'true');
 });
+
+test('read-only inputs render Read badge and referenced output in inputCard and inline accordion', async t => {
+  const win = new Window({url: 'http://127.0.0.1:9000/'});
+  t.after(() => win.happyDOM.abort());
+  globalThis.window = win;
+  globalThis.document = win.document;
+  const {inputCard, renderInlineTxAccordion, node} = await import('../dist/records.js');
+
+  const readInput = {
+    input_index: '1',
+    flags: '7',
+    kind: 'read',
+    prev_txid: h,
+    prev_index: '2',
+    sequence: '4294967295',
+    path_index: null,
+    witness_count: '0',
+    coinbase_data: {present: false, wire_ref: null},
+    resolved_coin: {availability: 'not_applicable'},
+  };
+  const witnessBtn = node('button', 'Witnesses: input 1');
+  const card = inputCard(readInput, node('div'), witnessBtn, '42');
+  assert.match(card.querySelector('h4')?.textContent ?? '', /Input 1 · Reads a coin \(not spent\)/);
+  assert.equal(card.querySelector('.tx-badge-read')?.textContent, 'Read');
+  assert.equal(card.querySelector('.tx-badge-coinbase'), null);
+  assert.doesNotMatch(card.textContent, /Coinbase|Block reward|Public witnesses/);
+  assert.equal(card.querySelector('.flow-card-amount'), null);
+  assert.equal(card.contains(witnessBtn), false);
+  const outpointLink = card.querySelector('a[href="#/outputs/' + h + '/2"]');
+  assert.ok(outpointLink);
+  assert.equal(outpointLink.textContent, h + ':2');
+  assert.match(card.textContent, /Referenced output/);
+
+  const spendInput = {
+    input_index: '0',
+    flags: '1',
+    kind: 'spend',
+    prev_txid: x,
+    prev_index: '0',
+    sequence: '0',
+    path_index: '0',
+    witness_count: '1',
+    coinbase_data: {present: false, wire_ref: null},
+    resolved_coin: {availability: 'complete', output: {...output, txid: x, out_idx: '0', has_token: false, value: '1000000'}},
+  };
+  const [grid] = renderInlineTxAccordion(tx, [spendInput, readInput], [output]);
+  const items = [...grid.querySelectorAll('.tx-accordion-col:first-child .tx-accordion-list li')];
+  assert.equal(items.length, 2);
+  assert.equal(items[0].querySelector('.tx-badge-read'), null);
+  assert.ok(items[0].querySelector('a[href="#/outputs/' + x + '/0"]'));
+  assert.equal(items[1].querySelector('.tx-badge-read')?.textContent, 'Read');
+  assert.equal(items[1].querySelector('.tx-badge-coinbase'), null);
+  assert.doesNotMatch(items[1].textContent, /Coinbase|Block reward/);
+  assert.ok(items[1].querySelector('a[href="#/outputs/' + h + '/2"]'));
+});

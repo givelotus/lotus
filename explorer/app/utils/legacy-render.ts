@@ -45,8 +45,10 @@ export function renderJson(value: Json, key = '', parent?: ObjectValue): HTMLEle
 }
 
 export function jsonLinkPrefix(key: string, parent?: ObjectValue): string | null {
+  const prevTxidIsTx = parent?.kind === 'spend' || parent?.kind === 'expired_spend'
+    || parent?.kind === 'legacy_spend' || parent?.kind === 'read';
   return key === 'prev_txid' && parent?.kind === 'mint' ? '/assets/'
-    : key === 'txid' || (key === 'prev_txid' && parent?.kind === 'spend') ? '/transactions/by-id/'
+    : key === 'txid' || (key === 'prev_txid' && prevTxidIsTx) ? '/transactions/by-id/'
       : key === 'txhash' ? '/transactions/by-hash/'
         : key === 'block_id' || key === 'prev_id' ? '/blocks/'
           : key === 'token_id' && parent?.has_token !== false ? '/assets/' : null;
