@@ -16,6 +16,7 @@ import {
   type ClauseDecl,
   type Contract,
   type DocMetadata,
+  type EnumDecl,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -31,6 +32,8 @@ import {
   type StateDecl,
   type StateMode,
   type Stmt,
+  type StructDecl,
+  type StructFieldInit,
   type Token,
   type ValueType,
   type Visibility,
@@ -61,7 +64,7 @@ function cover(start: Span, end: Span): Span {
 export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
   const encoded = new TextEncoder().encode(source);
   if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|"[^"\\\n]*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%]/gy;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%]/gy;
   const out: Token[] = [];
   let pos = 0;
   while (pos < source.length) {
@@ -88,11 +91,28 @@ export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
 export class Parser {
   private i = 0;
   private lastSpan: Span = { start: 0, end: 0 };
+  private parsedEdition?: CompilerEdition;
+  private readonly declaredEnums = new Set<string>();
+  private readonly declaredStructs = new Set<string>();
   constructor(
     private readonly tokens: Token[],
     private readonly bag: DiagnosticBag,
     private readonly languageVersion: LanguageVersion = 0,
   ) {}
+
+  private decodeString(raw: string): string {
+    const inner = raw.slice(1, -1);
+    return inner.replace(/\\(["\\nrt])/g, (_m, ch: string) => {
+      switch (ch) {
+        case '"': return '"';
+        case '\\': return '\\';
+        case 'n': return '\n';
+        case 'r': return '\r';
+        case 't': return '\t';
+        default: return ch;
+      }
+    });
+  }
 
   private collectDoc(): Token[] {
     const docs: Token[] = [];
@@ -210,8 +230,40 @@ export class Parser {
       if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 8192) this.fatal('E0104', 'Bytes bound 1..8192', n.span);
       return `Bytes(${Number(n.text)})`;
     }
+    if (t.text === 'String') {
+      this.take('('); const n = this.take(); this.take(')');
+      if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 8192) this.fatal('E0104', 'String bound 1..8192', n.span);
+      return `String(${Number(n.text)})`;
+    }
+    if (t.text === 'SmallMap') {
+      this.take('<');
+      const k = this.type();
+      this.take(',');
+      const v = this.type();
+      this.take(',');
+      const n = this.take();
+      if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 64) {
+        this.fatal('E0104', 'SmallMap MAX_N bound must be 1..64', n.span);
+      }
+      this.take('>');
+      return `SmallMap<${k}, ${v}, ${Number(n.text)}>`;
+    }
+    if (t.text === 'MerkleMap') {
+      this.take('<');
+      const k = this.type();
+      this.take(',');
+      const v = this.type();
+      this.take('>');
+      return `MerkleMap<${k}, ${v}>`;
+    }
     if (['PublicKey', 'Signature', 'Bytes32', 'Int', 'Amount', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
       return t.text as ValueType;
+    }
+    if (this.declaredEnums.has(t.text) || this.declaredStructs.has(t.text)) {
+      return t.text;
+    }
+    if (this.parsedEdition === '2026.4') {
+      return t.text;
     }
     this.fatal('E0103', `unsupported type ${t.text}`, t.span);
   }
@@ -229,16 +281,16 @@ export class Parser {
     return out;
   }
   /** Pratt `nud` (null denotation): prefix operators, grouping, literals, and primary names/calls. */
-  private nud(depth: number): Expr {
+  private nud(depth: number, allowStructLit = true): Expr {
     const start = this.peek();
     if (start.text === '!' || start.text === '-') {
       this.take();
-      const inner = this.expression(70, depth + 1);
+      const inner = this.expression(70, depth + 1, allowStructLit);
       return { kind: 'unary', value: start.text, right: inner, span: cover(start.span, inner.span) };
     }
     if (start.text === '(') {
       this.take();
-      const inner = this.expression(0, depth + 1);
+      const inner = this.expression(0, depth + 1, true);
       const end = this.take(')');
       return { ...inner, span: cover(start.span, end.span) };
     }
@@ -250,10 +302,45 @@ export class Parser {
       this.take();
       return { kind: 'bool', value: start.text, span: start.span };
     }
+    if (start.text.startsWith('"') && start.text.length >= 2 && start.text.endsWith('"')) {
+      this.take();
+      return { kind: 'string', value: this.decodeString(start.text), span: start.span };
+    }
     const name = this.ident();
     let value = name.text;
+    // Explicit generic static call: `SmallMap<K, V, MAX_N>.empty()` or `MerkleMap<K, V>.empty()`.
+    if ((value === 'SmallMap' || value === 'MerkleMap') && this.peek().text === '<') {
+      this.take('<');
+      const k = this.type();
+      this.take(',');
+      const v = this.type();
+      let typeName: ValueType;
+      if (value === 'SmallMap') {
+        this.take(',');
+        const n = this.take();
+        if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 64) {
+          this.fatal('E0104', 'SmallMap MAX_N bound must be 1..64', n.span);
+        }
+        this.take('>');
+        typeName = `SmallMap<${k}, ${v}, ${Number(n.text)}>`;
+      } else {
+        this.take('>');
+        typeName = `MerkleMap<${k}, ${v}>`;
+      }
+      this.take('.');
+      const method = this.ident();
+      this.take('(');
+      const args: Expr[] = [];
+      if (this.peek().text !== ')') while (true) {
+        args.push(this.expression(0, depth + 1, true));
+        if (this.peek().text !== ',') break;
+        this.take(',');
+      }
+      const end = this.take(')');
+      return { kind: 'call', value: `${value}.${method.text}`, typeName, args, span: cover(name.span, end.span) };
+    }
     if (this.peek().text === '::') {
-      // `alias::helper(...)` or a contract reference `alias::Contract` / `alias::Contract.method`.
+      // `alias::helper(...)`, `alias::Enum.Variant`, or a contract reference `alias::Contract` / `alias::Contract.method`.
       this.take('::');
       value += '::' + this.ident().text;
     }
@@ -261,11 +348,38 @@ export class Parser {
       this.take('.');
       value += '.' + this.ident().text;
     }
+    if (
+      allowStructLit &&
+      !value.includes('.') &&
+      this.peek().text === '{' &&
+      (this.peek(1).text === '..' ||
+        this.peek(2).text === ':' ||
+        (this.declaredStructs.has(value) && this.peek(1).text === '}'))
+    ) {
+      this.take('{');
+      let base: Expr | undefined;
+      const fields: StructFieldInit[] = [];
+      if (this.peek().text === '..') {
+        this.take('..');
+        base = this.expression(0, depth + 1, true);
+        if (this.peek().text === ',') this.take(',');
+      }
+      while (this.peek().text !== '}') {
+        const fname = this.ident();
+        this.take(':');
+        const fexpr = this.expression(0, depth + 1, true);
+        fields.push({ name: fname.text, expr: fexpr, span: cover(fname.span, fexpr.span) });
+        if (this.peek().text !== ',') break;
+        this.take(',');
+      }
+      const end = this.take('}');
+      return { kind: 'struct_lit', value, ...(base ? { base } : {}), fields, span: cover(name.span, end.span) };
+    }
     if (this.peek().text === '(') {
       this.take('(');
       const args: Expr[] = [];
       if (this.peek().text !== ')') while (true) {
-        args.push(this.expression(0, depth + 1));
+        args.push(this.expression(0, depth + 1, true));
         if (this.peek().text !== ',') break;
         this.take(',');
       }
@@ -290,10 +404,10 @@ export class Parser {
   }
 
   /** Pratt `led` (left denotation): postfix indexing/member access and infix binary operators. */
-  private led(left: Expr, bp: number, depth: number): Expr {
+  private led(left: Expr, bp: number, depth: number, allowStructLit = true): Expr {
     const op = this.take();
     if (op.text === '[') {
-      const index = this.expression(0, depth + 1);
+      const index = this.expression(0, depth + 1, true);
       const end = this.take(']');
       return { kind: 'index', left, right: index, span: cover(left.span, end.span) };
     }
@@ -303,7 +417,7 @@ export class Parser {
         this.take('(');
         const args: Expr[] = [];
         if (this.peek().text !== ')') while (true) {
-          args.push(this.expression(0, depth + 1));
+          args.push(this.expression(0, depth + 1, true));
           if (this.peek().text !== ',') break;
           this.take(',');
         }
@@ -312,19 +426,19 @@ export class Parser {
       }
       return { kind: 'member', left, value: field.text, span: cover(left.span, field.span) };
     }
-    const right = this.expression(bp + 1, depth + 1);
+    const right = this.expression(bp + 1, depth + 1, allowStructLit);
     return { kind: 'binary', value: op.text, left, right, span: cover(left.span, right.span) };
   }
 
-  private expression(minBp = 0, depth = 0): Expr {
+  private expression(minBp = 0, depth = 0, allowStructLit = true): Expr {
     if (depth > 64) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
-    let left = this.nud(depth);
+    let left = this.nud(depth, allowStructLit);
     let steps = 0;
     while (true) {
       const bp = this.ledBindingPower(this.peek().text);
       if (bp === 0 || bp < minBp) break;
       if (++steps > 1024) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
-      left = this.led(left, bp, depth);
+      left = this.led(left, bp, depth, allowStructLit);
     }
     return left;
   }
@@ -337,30 +451,85 @@ export class Parser {
         this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
         out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
       } else if (start.text === 'if') {
-        const expr = this.expression(); const then = this.statements(depth + 1, loops);
+        const expr = this.expression(0, 0, false); const then = this.statements(depth + 1, loops);
         const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1, loops)) : [];
         out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
       } else if (start.text === 'for') {
         if (loops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
-        const variable = this.ident(); this.take('in'); const collection = this.ident().text + '.' + (this.take('.'), this.ident().text);
-        if (collection !== 'tx.inputs' && collection !== 'tx.outputs') this.fatal('E0109', `unsupported collection ${collection}`, start.span);
-        const then = this.statements(depth + 1, loops + 1);
-        out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.lastSpan) });
+        if (this.peek().text === '(') {
+          this.take('(');
+          const kVar = this.ident(); bindName(kVar.text, kVar.span, this.bag);
+          this.take(',');
+          const vVar = this.ident(); bindName(vVar.text, vVar.span, this.bag);
+          if (kVar.text === vVar.text) this.fatal('E0201', `duplicate loop variable ${vVar.text}`, vVar.span);
+          this.take(')');
+          this.take('in');
+          const mapExpr = this.expression(0, 0, false);
+          const then = this.statements(depth + 1, loops + 1);
+          out.push({
+            kind: 'for',
+            variables: [{ name: kVar.text, span: kVar.span }, { name: vVar.text, span: vVar.span }],
+            collection: 'map.entries',
+            mapExpr,
+            then,
+            span: cover(start.span, this.lastSpan),
+          });
+        } else {
+          const variable = this.ident();
+          this.take('in');
+          const colExpr = this.expression(0, 0, false);
+          if (colExpr.kind === 'name' && (colExpr.value === 'tx.inputs' || colExpr.value === 'tx.outputs')) {
+            const then = this.statements(depth + 1, loops + 1);
+            out.push({ kind: 'for', variable: variable.text, collection: colExpr.value, then, span: cover(start.span, this.lastSpan) });
+          } else if (
+            colExpr.kind === 'call' &&
+            colExpr.value?.endsWith('.keys') &&
+            (colExpr.args?.length ?? 0) === 0
+          ) {
+            const recvName = colExpr.value.slice(0, -5);
+            const mapExpr: Expr = { kind: 'name', value: recvName, span: colExpr.span };
+            const then = this.statements(depth + 1, loops + 1);
+            out.push({ kind: 'for', variable: variable.text, collection: 'map.keys', mapExpr, then, span: cover(start.span, this.lastSpan) });
+          } else if (
+            colExpr.kind === 'member_call' &&
+            colExpr.value === 'keys' &&
+            colExpr.left &&
+            (colExpr.args?.length ?? 0) === 0
+          ) {
+            const then = this.statements(depth + 1, loops + 1);
+            out.push({ kind: 'for', variable: variable.text, collection: 'map.keys', mapExpr: colExpr.left, then, span: cover(start.span, this.lastSpan) });
+          } else {
+            this.fatal('E0109', `unsupported collection`, start.span);
+          }
+        }
       } else if (start.text === 'break') {
         if (loops === 0) this.fatal('E0124', 'break is only allowed inside a for loop', start.span);
         const end = this.take(';');
         out.push({ kind: 'break', span: cover(start.span, end.span) });
       } else if (start.text === 'let') {
-        this.take('(');
-        const a = this.ident(); bindName(a.text, a.span, this.bag);
-        this.take(',');
-        const b = this.ident(); bindName(b.text, b.span, this.bag);
-        if (a.text === b.text) this.fatal('E0201', `duplicate tuple binding ${b.text}`, b.span);
-        this.take(')');
-        this.take('=');
-        const expr = this.expression();
-        const end = this.take(';');
-        out.push({ kind: 'let_tuple', variables: [{ name: a.text, span: a.span }, { name: b.text, span: b.span }], expr, span: cover(start.span, end.span) });
+        if (this.peek().text === '(') {
+          this.take('(');
+          const a = this.ident(); bindName(a.text, a.span, this.bag);
+          this.take(',');
+          const b = this.ident(); bindName(b.text, b.span, this.bag);
+          if (a.text === b.text) this.fatal('E0201', `duplicate tuple binding ${b.text}`, b.span);
+          this.take(')');
+          this.take('=');
+          const expr = this.expression();
+          const end = this.take(';');
+          out.push({ kind: 'let_tuple', variables: [{ name: a.text, span: a.span }, { name: b.text, span: b.span }], expr, span: cover(start.span, end.span) });
+        } else {
+          const name = this.ident(); bindName(name.text, name.span, this.bag);
+          let type: ValueType | undefined;
+          if (this.peek().text === ':') {
+            this.take(':');
+            type = this.type();
+          }
+          this.take('=');
+          const expr = this.expression();
+          const end = this.take(';');
+          out.push({ kind: 'let', variable: name.text, nameSpan: name.span, ...(type ? { type } : {}), expr, span: cover(start.span, end.span) });
+        }
       } else if (/^[A-Za-z_][A-Za-z_0-9]*$/.test(start.text)) {
         const op = this.take(); if (!['=', '+=', '-='].includes(op.text)) this.fatal('E0110', `unsupported assignment ${op.text}`, op.span);
         const expr = this.expression(); const end = this.take(';');
@@ -402,7 +571,7 @@ export class Parser {
         this.take(); this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
         out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
       } else if (start.text === 'if') {
-        this.take(); const expr = this.expression(); const then = this.helperBody(depth + 1, true);
+        this.take(); const expr = this.expression(0, 0, false); const then = this.helperBody(depth + 1, true);
         const otherwise = this.peek().text === 'else' ? (this.take('else'), this.helperBody(depth + 1, true)) : [];
         out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
       } else if (start.text === 'for') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
@@ -458,6 +627,8 @@ export class Parser {
     };
   }
   parse(requireContract = true): Program {
+    const enums = new Map<string, EnumDecl>();
+    const structs = new Map<string, StructDecl>();
     const states = new Map<string, StateDecl>();
     const interfaces = new Map<string, InterfaceDecl>();
     const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>(); const imports: ImportDecl[] = [];
@@ -468,7 +639,7 @@ export class Parser {
       if (this.peek().text === '<eof>') break;
       let start = this.take();
       if (start.text === 'pragma') {
-        if (imports.length || states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
+        if (imports.length || enums.size || structs.size || states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
         const key = this.ident();
         const raw = this.take();
         if (!raw.text.startsWith('"') || raw.text.length < 2 || !raw.text.endsWith('"')) {
@@ -482,6 +653,7 @@ export class Parser {
             this.fatal('E0133', `unsupported compiler edition "${value}"; expected one of: ${SUPPORTED_COMPILER_EDITIONS.join(', ')}`, raw.span);
           }
           edition = value;
+          this.parsedEdition = value;
         } else if (key.text === 'optimizer') {
           if (optimizerVersion !== undefined) this.fatal('E0136', 'duplicate pragma optimizer', key.span);
           if (!isSupportedOptimizerVersion(value)) {
@@ -494,16 +666,56 @@ export class Parser {
         continue;
       }
       if (start.text === 'import') {
-        if (states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
+        if (enums.size || structs.size || states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
         imports.push(this.importDecl(start)); continue;
       }
       let visibility: Visibility = 'private';
       if (start.text === 'export' || start.text === 'package' || (this.languageVersion === 1 && start.text === 'private')) {
         visibility = start.text;
-        if (!['state', 'interface', 'function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a state, interface, function, contract or token`, start.span);
+        if (!['enum', 'struct', 'state', 'interface', 'function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to an enum, struct, state, interface, function, contract or token`, start.span);
         const modifier = start; start = this.take(); start = { text: start.text, span: cover(modifier.span, start.span) };
       }
-      if (start.text === 'state') {
+      if (start.text === 'enum') {
+        const name = this.ident();
+        bindName(name.text, name.span, this.bag);
+        if (enums.has(name.text) || structs.has(name.text)) this.fatal('E0212', `duplicate enum ${name.text}`, name.span);
+        this.take('{');
+        const variants: { name: string; span: Span }[] = [];
+        while (this.peek().text !== '}') {
+          const v = this.ident();
+          bindName(v.text, v.span, this.bag);
+          if (variants.some(x => x.name === v.text)) this.fatal('E0201', `duplicate enum variant ${v.text}`, v.span);
+          variants.push({ name: v.text, span: v.span });
+          if (this.peek().text === ',') this.take(',');
+          else break;
+        }
+        const end = this.take('}');
+        if (!variants.length || variants.length > 256) this.fatal('E0107', 'enum declaration must have 1..256 variants', name.span);
+        const doc = this.parseDoc(topDocs);
+        enums.set(name.text, { name: name.text, variants, ...(doc ? { doc } : {}), span: cover(start.span, end.span), visibility });
+        this.declaredEnums.add(name.text);
+      } else if (start.text === 'struct') {
+        const name = this.ident();
+        bindName(name.text, name.span, this.bag);
+        if (structs.has(name.text) || enums.has(name.text)) this.fatal('E0213', `duplicate struct ${name.text}`, name.span);
+        this.take('{');
+        const fields: Param[] = [];
+        while (this.peek().text !== '}') {
+          const fname = this.ident();
+          bindName(fname.text, fname.span, this.bag);
+          this.take(':');
+          const ftype = this.type();
+          if (fields.some(f => f.name === fname.text)) this.fatal('E0201', `duplicate struct field ${fname.text}`, fname.span);
+          fields.push({ name: fname.text, type: ftype, span: fname.span });
+          if (this.peek().text === ',') this.take(',');
+          else break;
+        }
+        const end = this.take('}');
+        if (!fields.length || fields.length > 64) this.fatal('E0107', 'struct declaration must have 1..64 fields', name.span);
+        const doc = this.parseDoc(topDocs);
+        structs.set(name.text, { name: name.text, fields, ...(doc ? { doc } : {}), span: cover(start.span, end.span), visibility });
+        this.declaredStructs.add(name.text);
+      } else if (start.text === 'state') {
         let mode: StateMode = 'separate';
         if ((this.peek().text === 'separate' || this.peek().text === 'inline') && this.peek(1).text !== '{') {
           mode = this.take().text as StateMode;
@@ -723,6 +935,8 @@ export class Parser {
       ...(this.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
       ...(edition !== undefined ? { edition } : {}),
       ...(optimizerVersion !== undefined ? { optimizerVersion } : {}),
+      ...(enums.size > 0 ? { enums } : {}),
+      ...(structs.size > 0 ? { structs } : {}),
       ...(states.size > 0 ? { states } : {}),
       ...(interfaces.size > 0 ? { interfaces } : {}),
       helpers,

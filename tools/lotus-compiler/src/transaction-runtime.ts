@@ -294,8 +294,9 @@ function selected(w: SelectedWitness, root: string, kind: "spend" | "mint", prof
         throw Error(`signature slot ${arg.name} must be null, "FULL", "OWN_INPUT_ALL_OUTPUTS", "OWN_INPUT_ONE_OUTPUT" or "ABSTAIN"`);
       if (kind === "mint" && (value === "OWN_INPUT_ALL_OUTPUTS" || value === "OWN_INPUT_ONE_OUTPUT"))
         throw Error(`signature slot ${arg.name}: modes 01 and 02 are defined only for spend invocations`);
-    } else if (typeof value === "string") throw Error(`argument ${arg.name} is a ${arg.type}, not a signing mode`);
-    else encodeCallValue(arg.type, value ?? null);
+    } else if (typeof value === "string" && !/^String\([1-9][0-9]*\)$/.test(arg.type) && w.artifact.types?.[arg.type]?.kind !== "enum") {
+      throw Error(`argument ${arg.name} is a ${arg.type}, not a signing mode`);
+    } else encodeCallValue(arg.type, (value ?? null) as CallValue, w.artifact.types);
   }
   return m;
 }
@@ -320,7 +321,7 @@ function valuesFor(
   return witnesses(input).map((w, j) => {
     const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
     return m.args.map((arg) => {
-      if (arg.type !== "Signature") return encodeCallValue(arg.type, (w.args[arg.name] ?? null) as CallValue);
+      if (arg.type !== "Signature") return encodeCallValue(arg.type, (w.args[arg.name] ?? null) as CallValue, w.artifact.types);
       const mode = signingMode(w, arg.name);
       if (mode === "ABSTAIN") return new Uint8Array();
       const suffix = mode === "FULL" ? new Uint8Array() : Uint8Array.of(MODE_BYTE[mode]);

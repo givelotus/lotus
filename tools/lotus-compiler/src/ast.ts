@@ -5,11 +5,12 @@ import type { CompilerEdition, OptimizerVersion } from './optimizer.js';
 import type { TargetId } from './targets.js';
 import type { ContractSemantics } from './contract-semantics.js';
 
-export type ValueType =
+export type BuiltinValueType =
   | 'PublicKey'
   | 'Signature'
   | 'Bytes32'
   | `Bytes(${number})`
+  | `String(${number})`
   | 'Int'
   | 'Amount'
   | 'TokenId'
@@ -24,6 +25,8 @@ export type ValueType =
   | 'InputIndex'
   | 'OutputIndex'
   | 'ReadIndex';
+
+export type ValueType = BuiltinValueType | (string & {});
 
 export const TAGGED_HASH_TYPES = [
   'TxId',
@@ -77,23 +80,34 @@ export type ClauseDecl = {
   span: Span;
 };
 export type Param = { name: string; type: ValueType; span: Span };
+export type StructFieldInit = { name: string; expr: Expr; span: Span };
 export type Expr = {
-  kind: 'name' | 'number' | 'bool' | 'call' | 'binary' | 'unary' | 'index' | 'member' | 'member_call';
+  kind: 'name' | 'number' | 'bool' | 'string' | 'call' | 'binary' | 'unary' | 'index' | 'member' | 'member_call' | 'struct_lit';
   span: Span;
   value?: string;
   args?: Expr[];
   left?: Expr;
   right?: Expr;
+  /** For `struct_lit`: optional `..base` functional update expression. */
+  base?: Expr;
+  /** For `struct_lit`: explicit field initializers. */
+  fields?: StructFieldInit[];
+  /** Optional explicit type annotation (e.g. `SmallMap<K, V, MAX_N>.empty()`). */
+  typeName?: ValueType;
 };
 export type Stmt = {
-  kind: 'require' | 'if' | 'for' | 'assign' | 'let_tuple' | 'break';
+  kind: 'require' | 'if' | 'for' | 'assign' | 'let' | 'let_tuple' | 'break';
   span: Span;
   expr?: Expr;
   then?: Stmt[];
   otherwise?: Stmt[];
   variable?: string;
+  nameSpan?: Span;
+  type?: ValueType;
   variables?: { name: string; span: Span }[];
-  collection?: 'tx.inputs' | 'tx.outputs';
+  collection?: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries';
+  /** For `for k in map.keys()` / `for (k, v) in map`: the SmallMap expression. */
+  mapExpr?: Expr;
   assignOp?: '=' | '+=' | '-=';
 };
 
@@ -178,10 +192,35 @@ export type ImportDecl = {
   moduleAlias?: { name: string; span: Span };
 };
 
+export type EnumDecl = {
+  name: string;
+  variants: { name: string; span: Span }[];
+  doc?: DocMetadata;
+  span: Span;
+  visibility: Visibility;
+};
+export type StructDecl = {
+  name: string;
+  fields: Param[];
+  doc?: DocMetadata;
+  span: Span;
+  visibility: Visibility;
+};
+export type ArtifactStructFieldLayout =
+  | { name: string; type: ValueType; section: 'fixed'; offset: number; size: number }
+  | { name: string; type: ValueType; section: 'var'; maxSize: number };
+export type ArtifactTypeDescriptor =
+  | { kind: 'enum'; variants: string[] }
+  | { kind: 'struct'; fixedSize: number; maxSize: number; fields: ArtifactStructFieldLayout[] }
+  | { kind: 'small_map'; keyType: ValueType; valueType: ValueType; maxEntries: number; maxSize: number }
+  | { kind: 'merkle_map'; keyType: ValueType; valueType: ValueType };
+
 export type Program = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
+  enums?: Map<string, EnumDecl>;
+  structs?: Map<string, StructDecl>;
   states?: Map<string, StateDecl>;
   interfaces?: Map<string, InterfaceDecl>;
   helpers: Map<string, Helper>;
@@ -262,6 +301,8 @@ export type LinkedProgramSource = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
+  enums?: EnumDecl[];
+  structs?: StructDecl[];
   states?: StateDecl[];
   interfaces?: InterfaceDecl[];
   helpers: Helper[];
@@ -298,6 +339,8 @@ export type ContractArtifact = {
   implements?: ImplementsEntry[];
   /** Wallet-only view functions (zero consensus impact); omitted when none are declared. */
   views?: ViewArtifact[];
+  /** Edition 2026.4 type layout table (structs, enums, SmallMap, MerkleMap); omitted when empty. */
+  types?: Record<string, ArtifactTypeDescriptor>;
   /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
   compiler: ArtifactCompiler;
   /** Single-file builds: the exact source and options, so a reader can recompile and compare. */
@@ -333,6 +376,8 @@ export function linkedProgramSource(program: Program): LinkedProgramSource {
     ...(program.languageVersion === 1 ? { languageVersion: 1 } : {}),
     ...(program.edition !== undefined ? { edition: program.edition } : {}),
     ...(program.optimizerVersion !== undefined ? { optimizerVersion: program.optimizerVersion } : {}),
+    ...(program.enums && program.enums.size > 0 ? { enums: [...program.enums.values()] } : {}),
+    ...(program.structs && program.structs.size > 0 ? { structs: [...program.structs.values()] } : {}),
     ...(program.states && program.states.size > 0 ? { states: [...program.states.values()] } : {}),
     ...(program.interfaces && program.interfaces.size > 0 ? { interfaces: [...program.interfaces.values()] } : {}),
     helpers: [...program.helpers.values()],
@@ -366,7 +411,11 @@ export function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'r
  */
 export function comparable(a: ValueType, b: ValueType, _edition?: CompilerEdition): boolean {
   if (a === b) return true;
-  return isBranchRootType(a) && isBranchRootType(b);
+  if (isBranchRootType(a) && isBranchRootType(b)) return true;
+  if (/^String\([1-9][0-9]*\)$/.test(a) && /^String\([1-9][0-9]*\)$/.test(b)) return true;
+  if ((a === 'SmallMap<_, _, 0>' && b.startsWith('SmallMap<')) || (b === 'SmallMap<_, _, 0>' && a.startsWith('SmallMap<'))) return true;
+  if ((a === 'MerkleMap<_, _>' && b.startsWith('MerkleMap<')) || (b === 'MerkleMap<_, _>' && a.startsWith('MerkleMap<'))) return true;
+  return false;
 }
 
 export function decodedInt(data: Uint8Array): bigint {
@@ -391,10 +440,17 @@ export function literal(value: BoundValue, type: ValueType): { bytes: Uint8Array
     if (typeof value !== 'boolean') throw new Error('Bool binding requires boolean');
     return { bytes: encodedInt(value ? 1n : 0n), binding: { type, value } };
   }
+  if (/^String\([1-9][0-9]*\)$/.test(type)) {
+    if (typeof value !== 'string') throw new Error(`${type} binding requires string`);
+    const maxLen = Number(type.slice(7, -1));
+    const encoded = new TextEncoder().encode(value);
+    if (encoded.length > maxLen) throw new Error(`${type} binding exceeds ${maxLen} UTF-8 bytes`);
+    return { bytes: encoded, binding: { type, value } };
+  }
   if (typeof value !== 'string') throw new Error(`${type} binding requires lowercase hex`);
   const x = unhex(value);
-  const exact32 = type === 'PublicKey' || type === 'Bytes32' || isTaggedHashType(type);
-  const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : 0;
+  const exact32 = type === 'PublicKey' || type === 'Bytes32' || isTaggedHashType(type) || type.startsWith('MerkleMap<');
+  const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : type.startsWith('SmallMap<') ? 8192 : 0;
   if (!limit || (exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
   if (type === 'PublicKey') {
     try { schnorr.utils.lift_x(BigInt(`0x${value}`)); } catch { throw new Error('PublicKey is not a BIP340 x-only curve point'); }

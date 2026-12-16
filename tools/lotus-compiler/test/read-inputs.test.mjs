@@ -204,7 +204,7 @@ test('READCOIN fails for a missing read, branch or field', () => {
 });
 
 test('a compiled contract reads tx.reads through READCOIN with literal fields', () => {
-  const source = `pragma edition "2026.2";
+  const source = `pragma edition "2026.5";
 pragma optimizer "v2";
 contract Reader<feed: TokenId, root: Bytes32> {
   function check(price: Amount) {
@@ -229,16 +229,23 @@ contract Reader<feed: TokenId, root: Bytes32> {
   assert.equal(evaluateScript(script, [vmNumber(7n)], { invocation }).success, true);
   assert.throws(() => evaluateScript(script, [vmNumber(8n)], { invocation }), /VERIFY/);
   // Misuse is a compile error.
-  const bad = (body, pattern) => assert.throws(() => compileContract(`pragma edition "2026.2";
+  const bad = (body, pattern) => assert.throws(() => compileContract(`pragma edition "2026.5";
 contract R { function m(k: Int) { ${body} } }`, { contract: 'R', bindings: {} }), pattern);
   bad('require(tx.reads[0].path(0) == tx.reads[0].path(0));', /unknown method \.path\(\.\.\.\) on a read coin/);
   bad('require(tx.reads[0].is_spend);', /unknown field \.is_spend on a read coin/);
   bad('require(tx.reads[0].branch(4) == tx.reads[0].branch(0));', /branch index 4 is outside 0\.\.3/);
   bad('require(tx.reads[0].branch(k) == tx.reads[0].branch(0));', /compile-time constant 0\.\.3/);
   bad('require(tx.reads[0] == 0);', /./);
+  // Reads are an edition 2026.5 feature; earlier editions refuse them.
+  for (const edition of ['2026.2', '2026.3', '2026.4']) {
+    for (const expr of ['tx.read_count == 1', 'tx.reads[0].value == 1']) {
+      assert.throws(() => compileContract(`pragma edition "${edition}";
+contract E { function m() { require(${expr}); } }`, { contract: 'E', bindings: {} }), /requires compiler edition "2026\.5"/);
+    }
+  }
   // A view reads only its arguments and constructor values, never the transaction.
   for (const [expr, op] of [['tx.read_count', 'TXREADCOUNT'], ['tx.reads[0].flags', 'READCOIN']]) {
-    assert.throws(() => compileContract(`pragma edition "2026.2";
+    assert.throws(() => compileContract(`pragma edition "2026.5";
 contract V { function m() { require(true); } view v(): Int { return ${expr}; } }`, { contract: 'V', bindings: {} }), new RegExp(`view v cannot use ${op}`));
   }
 });
