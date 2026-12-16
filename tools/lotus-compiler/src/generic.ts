@@ -523,7 +523,7 @@ class Compiler {
       'num_bytes', 'check_lock', 'check_sequence',
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
       'cat', 'size', 'num2bin', 'bin2num',
-      'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl',
+      'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -1258,7 +1258,7 @@ class Compiler {
           return 'Bool';
         }
         if (name === 'checksig') { if (args.length !== 2) return this.problem('E0502', 'checksig expects Signature, PublicKey', expr.span, frames); const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames); if (a === 'Error' || b === 'Error') return 'Error'; if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames); return 'Bool'; }
-        if (['sha256', 'hash256', 'blake3'].includes(name)) {
+        if (['sha256', 'hash256', 'blake3', 'keccak256'].includes(name)) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
@@ -1419,6 +1419,20 @@ class Compiler {
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
           return 'Bytes(8192)';
+        }
+        if (name === 'bit_shr') {
+          if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shr expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
+          return 'Bytes(8192)';
+        }
+        if (name === 'popcount') {
+          if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!acceptsBytes(t)) return this.problem('E0405', `popcount expects bytes, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'bytes'));
+          return 'Int';
         }
         if (name === 'merkle_root_sorted') {
           if (args.length !== 3) return this.problem('E0502', 'merkle_root_sorted expects leaf, proof, selector', expr.span, frames);
@@ -2240,7 +2254,7 @@ class Compiler {
           if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames);
           emitter.op('CHECKSIG', expr.span, origin, -1); return 'Bool';
         }
-        const hashes: Record<string, P03OpcodeName> = { sha256: 'SHA256', hash256: 'HASH256', blake3: 'BLAKE3' };
+        const hashes: Record<string, P03OpcodeName> = { sha256: 'SHA256', hash256: 'HASH256', blake3: 'BLAKE3', keccak256: 'KECCAK256' };
         if (hashes[name]) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
@@ -2443,6 +2457,24 @@ class Compiler {
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
           emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
           return 'Bytes(8192)';
+        }
+        if (name === 'bit_shr') {
+          // RAWLEFTBITSHIFT with a negative count is the logical right shift.
+          if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shr expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
+          emitter.op('NEGATE', expr.span, origin);
+          emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
+          return 'Bytes(8192)';
+        }
+        if (name === 'popcount') {
+          if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!acceptsBytes(t)) return this.problem('E0405', `popcount expects bytes, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'bytes'));
+          emitter.op('POPCOUNT', expr.span, origin);
+          return 'Int';
         }
         if (name === 'merkle_root_sorted') {
           if (args.length !== 3) return this.problem('E0502', 'merkle_root_sorted expects leaf, proof, selector', expr.span, frames);

@@ -106,7 +106,7 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | `20` | Logical AND | `&&` | Left | `Bool`, `Bool` → `Bool` (short-circuit `IF/ELSE/ENDIF`; split at top level of `require(...)`) |
 | `10` | Logical OR | `\|\|` | Left | `Bool`, `Bool` → `Bool` (short-circuit `NOT IF/ELSE/ENDIF`) |
 
-> **Note on bitwise operations:** Lotus does **not** have infix bitwise operators (`~`, `&`, `|`, `^`, `<<`). Byte-level bitwise operations are explicit builtin calls: `bit_not(x)`, `bit_and(a, b)`, `bit_or(a, b)`, `bit_xor(a, b)`, and `bit_shl(x, shift)`.
+> **Note on bitwise operations:** Lotus does **not** have infix bitwise operators (`~`, `&`, `|`, `^`, `<<`). Byte-level bitwise operations are explicit builtin calls: `bit_not(x)`, `bit_and(a, b)`, `bit_or(a, b)`, `bit_xor(a, b)`, `bit_shl(x, shift)`, `bit_shr(x, shift)` and `popcount(x)`.
 
 ---
 
@@ -445,6 +445,8 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. |
 | `bit_shl(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes. |
 | *(lowered)* | Packed `struct` / `SmallMap` | — | `SLICE` (`0x95`), `SPLICE` (`0x96`) | Emitted by Edition `"2026.4"` packed struct field extraction and canonical `SmallMap` reads/mutations ([Scripts and opcodes](scripts.md#index-and-width-checks)). |
+| `bit_shr(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `NEGATE` `RAWLEFTBITSHIFT` (`0x9a 0x94`) | Logical right bit shift on raw bytes: the left shift with the count negated. Same length, zero fill. |
+| `popcount(b)` | `(Bytes)` | `Int` | `POPCOUNT` (`0x97`) | Number of set bits in a byte string, `0` to `65536`. |
 | `bytes32(x)` | `(Bytes32 \| TaggedHash)` | `Bytes32` | *(none — 0 bytes, 0 `cu`)* | Zero-cost downcast from any 32-byte tagged hash to raw `Bytes32`. |
 | `TxId(b)`, `StateRoot(b)`, `ChainId(b)`, `SigHash(b)`, `TokenId(b)`, `BranchRoot(b)` | `(Bytes32)` | Corresponding tagged hash | *(none — 0 bytes, 0 `cu`)* | Zero-cost promotion from `Bytes32` at explicit trust boundaries. |
 
@@ -457,6 +459,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies, `false` for any signature that does not (empty, of another size, or failing). A malformed key, an `alg` outside `0..3` or a message that is not 32 bytes is a script error. Under optimizer `v2` a required result compiles to `CHECKDATASIGVERIFY` (`0xc6`; the frozen `v1` keeps `CHECKDATASIG VERIFY`), which is checked in a batch (profiles 0 and 2) or in parallel (1 and 3) and priced accordingly. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
+| `keccak256(b)` | `(Bytes)` | `Bytes32` | `KECCAK256` (`0xb7`) | Ethereum's Keccak-256 (original Keccak padding, not SHA3-256), for Ethereum addresses, `personal_sign` and typed-data digests. |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time method leaf hash of `Contract.method`; schedules dependency compilation. |
 | `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime tagged branch leaf hash over arbitrary script bytes. |
 | `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |

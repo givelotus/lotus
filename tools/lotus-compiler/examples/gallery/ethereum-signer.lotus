@@ -1,0 +1,38 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// A coin an Ethereum key controls. The spender reveals the key's 64-byte
+// uncompressed public key (x || y, big-endian, without the 0x04 prefix) and
+// signs the spend in the Ethereum wallet with personal_sign:
+//
+//   address = keccak256(x || y)[12:32]
+//   digest  = keccak256("\x19Ethereum Signed Message:\n32" || sighash(0))
+//
+// The signature is (r, s) as 64 bytes with low s, which every Ethereum
+// signer produces; the recovery byte v is not needed because the key is
+// revealed. CHECKDATASIG algorithm 3 checks secp256k1 ECDSA over the digest.
+
+function eth_address(pubkey: Bytes(64)): Bytes(8192) {
+    let (head, address) = split(keccak256(pubkey), 12);
+    return address;
+}
+
+// SEC1 compressed key: 0x02 or 0x03 by the parity of y, then x.
+function compressed(pubkey: Bytes(64)): Bytes(8192) {
+    let (x, y) = split(pubkey, 32);
+    let (rest, last) = split(y, 31);
+    return cat(bit_or(bit_and(last, num2bin(1, 1)), num2bin(2, 1)), x);
+}
+
+// "\x19Ethereum Signed Message:\n32", 28 bytes, as two 14-byte halves.
+function personal_sign_digest(message: Bytes32): Bytes32 {
+    return keccak256(cat(cat(num2bin(2239258153560662124501888213992729, 14),
+                             num2bin(1018164281917472805006361860531301, 14)), message));
+}
+
+contract EthereumSigner<address: Bytes(8192)> {
+    function spend(pubkey: Bytes(64), signature: Bytes(64)) {
+        require(eth_address(pubkey) == address);
+        require(checkdatasig(signature, personal_sign_digest(bytes32(sighash(0))), compressed(pubkey), 3));
+    }
+}

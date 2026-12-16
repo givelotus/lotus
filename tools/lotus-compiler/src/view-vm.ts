@@ -16,6 +16,7 @@
  */
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
+import { keccak_256 } from '@noble/hashes/sha3';
 import { concat, cs, tagged } from './compiler.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 
@@ -31,14 +32,14 @@ const PURE: Record<number, string> = {
   0x70: 'TOALTSTACK', 0x71: 'FROMALTSTACK', 0x72: '2DROP', 0x73: '2DUP', 0x74: '3DUP', 0x75: '2OVER', 0x76: '2ROT', 0x77: '2SWAP',
   0x78: 'DEPTH', 0x79: 'DROP', 0x7a: 'DUP', 0x7b: 'NIP', 0x7c: 'OVER', 0x7d: 'PICK', 0x7e: 'ROLL', 0x7f: 'ROT', 0x80: 'SWAP', 0x81: 'TUCK',
   0x88: 'CAT', 0x89: 'SPLIT', 0x8a: 'NUM2BIN', 0x8b: 'BIN2NUM', 0x8c: 'SIZE', 0x8d: 'INVERT', 0x8e: 'AND', 0x8f: 'OR', 0x90: 'XOR',
-  0x91: 'EQUAL', 0x92: 'EQUALVERIFY', 0x93: 'LESSSWAP', 0x94: 'RAWLEFTBITSHIFT', 0x95: 'SLICE', 0x96: 'SPLICE',
+  0x91: 'EQUAL', 0x92: 'EQUALVERIFY', 0x93: 'LESSSWAP', 0x94: 'RAWLEFTBITSHIFT', 0x95: 'SLICE', 0x96: 'SPLICE', 0x97: 'POPCOUNT',
   0x98: '1ADD', 0x99: '1SUB', 0x9a: 'NEGATE', 0x9b: 'ABS', 0x9c: 'NOT', 0x9d: '0NOTEQUAL',
   0x9e: 'ADD', 0x9f: 'SUB', 0xa0: 'MUL', 0xa1: 'DIV', 0xa2: 'MOD', 0xa3: 'MULPOW2', 0xa4: 'BOOLAND', 0xa5: 'BOOLOR',
   0xa6: 'NUMEQUAL', 0xa7: 'NUMEQUALVERIFY', 0xa8: 'NUMNOTEQUAL', 0xa9: 'LESSTHAN', 0xaa: 'GREATERTHAN',
   0xab: 'LESSTHANOREQUAL', 0xac: 'GREATERTHANOREQUAL', 0xad: 'MIN', 0xae: 'MAX', 0xaf: 'WITHIN',
   0xb0: 'ADDCARRY', 0xb1: 'SUBCARRY', 0xb2: 'MUL128_WIDE', 0xb3: 'LOG', 0xb4: 'SQRT',
   0xb5: 'WOTS_PK', 0xb6: 'TWEAK_MERKLE',
-  0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
+  0xb7: 'KECCAK256', 0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
 };
 
 /** True if a view script may contain this opcode byte (pushes included). */
@@ -142,6 +143,14 @@ function fromUnsigned(data: Uint8Array): bigint {
   return littleEndian(data);
 }
 /** N(value) at `width` bytes (at least 16). */
+function popcount(data: Uint8Array): number {
+  let count = 0;
+  for (let byte of data) {
+    while (byte) { count += byte & 1; byte >>= 1; }
+  }
+  return count;
+}
+
 export function viewNumber(value: bigint, width = MIN_NUMERIC): Uint8Array {
   if (width < MIN_NUMERIC) throw new ViewError('int128 overflow');
   return signedBytes(value, width, 'int128 overflow');
@@ -308,6 +317,7 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         else value >>= -shift;
         push(unsignedBytes(value, data.length));
       }
+      else if (op === 0x97) push(viewNumber(BigInt(popcount(pop()))));
       else if (op === 0x95) {
         const len = viewNumeric(pop()), off = viewNumeric(pop()), data = pop();
         if (off < 0n || len < 0n || off + len > BigInt(data.length)) throw new ViewError('SLICE range out of bounds');
@@ -402,6 +412,7 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         const params = viewNumeric(pop()), adrsBase = pop(), pkSeed = pop(), authPath = pop(), leaf = pop();
         push(evalTweakMerkle(leaf, authPath, pkSeed, adrsBase, params, reason => { throw new ViewError(reason); }));
       }
+      else if (op === 0xb7) push(keccak_256(pop()));
       else if (op === 0xb8) push(sha256(pop()));
       else if (op === 0xb9) push(sha256(sha256(pop())));
       else if (op === 0xba) push(blake3(pop()));

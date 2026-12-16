@@ -15,6 +15,7 @@ from hashlib import sha256, sha512
 from types import MappingProxyType
 from typing import Callable, Mapping
 
+from .keccak import keccak256
 from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
 from .vm_context import InvocationContext, requires_branch
 
@@ -31,8 +32,8 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x96),
-    (0x98, 0xb6), (0xb8, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x97),
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1064,6 +1065,9 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     value >>= -shift
                 push(value.to_bytes(len(data), "little"))
+            elif op == 0x97:  # POPCOUNT
+                data = pop()
+                push(number(sum(bin(byte).count("1") for byte in data)))
             elif op == 0x95:
                 require(3)
                 length = _numeric(pop())
@@ -1309,6 +1313,8 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKDATASIGVERIFY false")
                 else:
                     push(number(int(verified)))
+            elif op == 0xb7:  # KECCAK256
+                push(keccak256(pop()))
             elif op in (0xb8, 0xb9):
                 data = pop()
                 digest = sha256(data).digest()
