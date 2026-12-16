@@ -143,7 +143,10 @@
     "guides": "Panduan",
     "software": "Perangkat Lunak",
     "vase": "Vase Wallet",
-    "privacy": "Kebijakan Privasi"
+    "privacy": "Kebijakan Privasi",
+    "toursGroup": "Tur",
+    "economicTour": "Tur Ekonomi",
+    "featuresTour": "Tur Fitur"
   },
   "language": {
     "label": "Bahasa",
@@ -164,7 +167,7 @@
       "ctaWallet": "Dompet Vase",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
-      "ctaTour": "Ikuti Tur 2 Menit →",
+      "ctaTour": "Ikuti Tur Ekonomi →",
       "launchBanner": "Mainnet meluncur 21 Des 2026 (20:50 UTC · Titik Balik Musim Dingin) · Coba testnet publik hari ini",
       "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "Jangan Percaya; Verifikasi",
       "intro": "Jalankan node Anda sendiri. Tambang koin Anda sendiri. Baca kode sumbernya. Coba simulasi kami. Inilah yang kami bangun.",
-      "more": "Baca penjelasan lengkapnya →",
+      "more": "Ikuti Tur Fitur →",
       "card1": {
         "title": "Gratis ditambang, adil sejak blok pertama",
         "body": "Tidak ada seorang pun di sini yang meminta Anda membeli token atau menyerahkan tabungan Anda. Tambang XPI pertama Anda di komputer sendiri. Nilainya lahir langsung dari orang-orang yang menerima dan membelanjakannya."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Tur Interaktif · Lotus",
+      "title": "Tur Ekonomi · Lotus",
       "description": "Panduan interaktif 6 langkah yang menunjukkan bagaimana uang berbasis utang mencekik rumah tangga pekerja, mengapa Bitcoin mandek di kasir, dan bagaimana Lotus (XPI) memperbaiki uang tunai digital sehari-hari."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Protokol",
       "building": "Membangun di Lotus",
       "conformance": "Kesesuaian"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Tur Fitur · Lotus",
+      "description": "Tur interaktif 6 langkah tentang Lotus (XPI): verifikasi dompet di awal, kecepatan Snowstorm, SnapBlock™, batas biaya statis, dan perbandingan langsung antar jaringan."
+    },
+    "chrome": {
+      "progressAria": "Langkah tur fitur"
+    },
+    "s1": {
+      "eyebrow": "Tur Fitur"
+    },
+    "s2": {
+      "eyebrow": "Keamanan Dompet",
+      "title": "Jika Anda mengira kripto itu penipuan, pertanyaan Anda tepat",
+      "lead": "Sebagian besar keraguan terhadap kripto sangat beralasan. Orang melihat koin pra-tambang dibuang orang dalam, tabungan hilang karena persetujuan kontrak yang tidak terverifikasi, dan biaya tetap ditarik saat transaksi gagal. Kami merancang Lotus agar dompet Anda memeriksa input, output, dan biaya maksimal sebelum Anda menandatangani.",
+      "colQuestion": "Pertanyaan sehari-hari",
+      "colBanks": "Bank & Fiat",
+      "colCrypto": "Kripto Generasi Pertama",
+      "colLotus": "Lotus (XPI)",
+      "q1": "Siapa yang mengontrol pasokan?",
+      "q1Banks": "Bank sentral & kredit komersial",
+      "q1Crypto": "Jadwal tetap (Bitcoin) atau komite/staker",
+      "q1Lotus": "Aturan terbuka berbasis kerja penambangan + pembakaran biaya",
+      "q2": "Bisakah satu klik salah menguras dompet saya?",
+      "q2Banks": "Penipuan bisa dibatalkan, tapi rekening bisa dibekukan",
+      "q2Crypto": "Ya. Persetujuan tanpa verifikasi dan state kontrak yang berubah bisa merugikan Anda",
+      "q2Lotus": "Tidak. Dompet Anda memverifikasi koin, output, dan biaya maksimal di awal",
+      "q3": "Apa yang terjadi saat transaksi gagal?",
+      "q3Banks": "Ditolak dengan bersih",
+      "q3Crypto": "Anda tetap kehilangan biaya gas di banyak jaringan",
+      "q3Lotus": "Batas biaya statis memastikan Anda tidak pernah membayar transaksi yang gagal",
+      "q4": "Bisakah dipakai untuk pembayaran sehari-hari?",
+      "q4Banks": "Ya, lewat perantara yang memotong 2 sampai 3%",
+      "q4Crypto": "Blok lambat atau lonjakan biaya akibat state bersama"
+    },
+    "s3": {
+      "eyebrow": "Kecepatan & Ketahanan",
+      "title": "Cepat di antara blok, berjalan lancar di koneksi biasa",
+      "lead": "Saat dua pembayaran memakai koin berbeda, node memeriksanya secara paralel di inti CPU. Di antara blok dua menit, Snowstorm menyepakati transaksi yang menunggu, dan perangkat lunaknya berjalan baik di internet rumah biasa.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Internet Tersensor",
+      "tabExpiry": "Kedaluwarsa Koin"
+    },
+    "s4": {
+      "eyebrow": "Konsensus & VM",
+      "title": "Konsensus, kontrak, dan kompromi yang jujur",
+      "lead": "Kami memilih kompromi tertentu saat merancang Lotus, dan kami lebih suka menyatakannya secara terbuka sejak awal.",
+      "card1Link": "Makalah Konsensus & Energi (PDF)",
+      "card2Title": "Pohon state di header & sinkronisasi cepat",
+      "card2Body": "Setiap header 134 byte mengikat pohon UTXO terkompresi prefiks (UtxoRoot) dan riwayat header lengkap (history_root). Node baru langsung memverifikasi koin aktif dan memeriksa riwayat ke belakang.",
+      "card2Link": "Spesifikasi State & Komitmen",
+      "card3Title": "Kovenan MAST & VM cu statis",
+      "card3Body": "Koin mendukung kovenan multi-cabang, matematika 8.192-bit, dan inspeksi lokal deterministik dengan Cost Units (cu) statis. Kompromi: aplikasi menyebut koin state-nya secara eksplisit.",
+      "card3Link": "Referensi Bahasa Lotus",
+      "card4Title": "Token asli & pool bawaan",
+      "card4Body": "Saldo token asli ditegakkan langsung di konsensus bersama XPI. Setiap node juga menyertakan pool penambangan tanpa kustodian yang membayar langsung di transaksi hadiah blok.",
+      "card4Link": "Spesifikasi Penambangan & Pool"
+    },
+    "s5": {
+      "eyebrow": "Perbandingan Jaringan",
+      "title": "Mengapa bukan Bitcoin, dan perbandingan Lotus",
+      "lead": "Bitcoin membuktikan uang peer-to-peer bisa berjalan tanpa bank sentral, tetapi batas blok yang kecil dan halving empat tahunan menyulitkan transaksi harian. Pilih jaringan di bawah untuk membandingkannya langsung dengan Lotus.",
+      "comparePrompt": "Bandingkan Lotus (XPI) dengan:",
+      "btcChangesHeading": "8 perubahan protokol dari Bitcoin (detail teknis & referensi)"
+    },
+    "s6": {
+      "eyebrow": "Langkah Berikutnya",
+      "econTourTitle": "Ikuti Tur Ekonomi",
+      "econTourSub": "Lihat bagaimana uang berbasis utang menggerus upah, dan mengapa mata uang Proof-of-Work terbuka mengubah hitungannya.",
+      "vaseSub": "Jalankan dompet langsung di browser atau tambang beberapa XPI di laptop Anda. Tanpa akun atau bursa.",
+      "getStartedSub": "Panduan pengaturan dompet, penambangan di rumah, dan menjalankan node Lotus sendiri.",
+      "specsSub": "Spesifikasi protokol lengkap, referensi bahasa kontrak, dan makalah riset kami.",
+      "downloadPdf": "Unduh Mengapa Lotus? (PDF)",
+      "lead": "Jangan hanya percaya kata-kata di situs web. Buka Vase di browser Anda untuk menambang XPI pertama di komputer sendiri, atau ikuti Tur Ekonomi terlebih dahulu jika ingin melihat alasan makronya."
     }
   }
 }

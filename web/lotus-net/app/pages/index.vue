@@ -607,6 +607,24 @@ useSeoMeta({
 }
 
 @media (max-width: 640px) {
+  .lens-bar {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    border-radius: 1.15rem;
+    gap: 0.45rem;
+  }
+
+  .lens-bar-list {
+    justify-content: center;
+  }
+
+  .lens-pill {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
+  }
+
   .hero .actions .button {
     font-size: 0.93rem;
     padding: 0.65em 1.05em;

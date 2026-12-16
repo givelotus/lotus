@@ -143,7 +143,10 @@
     "guides": "Guides",
     "software": "Logiciels",
     "vase": "Vase Wallet",
-    "privacy": "Politique de confidentialité"
+    "privacy": "Politique de confidentialité",
+    "toursGroup": "Visites",
+    "economicTour": "Visite économique",
+    "featuresTour": "Visite des fonctionnalités"
   },
   "language": {
     "label": "Langue",
@@ -164,7 +167,7 @@
       "ctaWallet": "Portefeuille Vase",
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs",
-      "ctaTour": "Faire le tour en 2 minutes →",
+      "ctaTour": "Faire la visite économique →",
       "launchBanner": "Lancement du mainnet le 21 déc. 2026 (20:50 UTC · Solstice d'hiver) · Essayez le testnet public aujourd'hui",
       "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "Ne faites pas confiance ; vérifiez",
       "intro": "Exécutez votre propre nœud. Minez vos propres pièces. Lisez le code source. Essayez nos simulations. Voici ce que nous avons construit.",
-      "more": "Lire l’argumentaire complet →",
+      "more": "Faire la visite des fonctionnalités →",
       "card1": {
         "title": "Gratuit à miner, juste dès le premier bloc",
         "body": "Personne ici ne vous demande d’acheter un jeton ni de confier vos économies. Minez vos premiers XPI sur votre propre ordinateur. Leur valeur vient directement des gens qui les acceptent et les dépensent."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Visite interactive · Lotus",
+      "title": "Visite économique · Lotus",
       "description": "Un parcours interactif en 6 étapes montrant comment la monnaie-dette étrangle les ménages actifs, pourquoi Bitcoin a calé en caisse et comment Lotus (XPI) répare la monnaie numérique du quotidien."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Protocole",
       "building": "Construire sur Lotus",
       "conformance": "Conformité"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Visite des fonctionnalités · Lotus",
+      "description": "Une visite interactive en 6 étapes de Lotus (XPI) : vérification préalable du portefeuille, vitesse Snowstorm, SnapBlock™, coûts statiques et comparatifs directs."
+    },
+    "chrome": {
+      "progressAria": "Étapes de la visite des fonctionnalités"
+    },
+    "s1": {
+      "eyebrow": "Visite des fonctionnalités"
+    },
+    "s2": {
+      "eyebrow": "Sécurité du portefeuille",
+      "title": "Si vous pensez que la crypto est une arnaque, vous posez les bonnes questions",
+      "lead": "La méfiance envers la crypto est largement méritée : ventes d'initiés pré-minées, épargne perdue via des autorisations de contrat non vérifiées et frais perdus sur des transactions échouées. Nous avons conçu Lotus pour que votre portefeuille vérifie les entrées, sorties et frais maximum avant de signer.",
+      "colQuestion": "Question du quotidien",
+      "colBanks": "Banques et monnaie fiat",
+      "colCrypto": "Crypto de 1re génération",
+      "colLotus": "Lotus (XPI)",
+      "q1": "Qui contrôle la masse monétaire ?",
+      "q1Banks": "Banques centrales et crédit commercial",
+      "q1Crypto": "Calendrier fixe (Bitcoin) ou comités/stakers",
+      "q1Lotus": "Règle ouverte ancrée au minage vérifiable + destruction de frais",
+      "q2": "Un mauvais clic peut-il vider mon portefeuille ?",
+      "q2Banks": "La fraude peut être annulée, mais les comptes peuvent être gelés",
+      "q2Crypto": "Oui. Des autorisations non vérifiées et un état mutable peuvent vous surprendre",
+      "q2Lotus": "Non. Votre portefeuille vérifie les pièces, sorties et frais max à l'avance",
+      "q3": "Que se passe-t-il si une transaction échoue ?",
+      "q3Banks": "Refusée proprement",
+      "q3Crypto": "Vous perdez quand même le gaz sur de nombreuses chaînes",
+      "q3Lotus": "Des bornes de coût statiques garantissent de ne jamais payer pour un échec",
+      "q4": "Est-ce adapté aux paiements quotidiens ?",
+      "q4Banks": "Oui, via des intermédiaires prenant 2 à 3 %",
+      "q4Crypto": "Blocs lents ou flambée des frais sur état partagé"
+    },
+    "s3": {
+      "eyebrow": "Vitesse et résilience",
+      "title": "Rapide entre les blocs, conçu pour des connexions ordinaires",
+      "lead": "Lorsque deux paiements dépensent des pièces différentes, un nœud les vérifie en parallèle sur ses cœurs CPU. Entre des blocs de deux minutes, Snowstorm met les nœuds d'accord sur les transactions en attente, sur une simple connexion domestique.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Internet censuré",
+      "tabExpiry": "Expiration des pièces"
+    },
+    "s4": {
+      "eyebrow": "Consensus & VM",
+      "title": "Consensus, contrats et compromis honnêtes",
+      "lead": "Nous avons fait des choix précis en concevant Lotus, et nous préférons les exposer clairement d'emblée.",
+      "card1Link": "Article Consensus & Énergie (PDF)",
+      "card2Title": "Arbre d'état dans l'en-tête et synchro rapide",
+      "card2Body": "Chaque en-tête de 134 octets engage l'arbre UTXO compressé par préfixe (UtxoRoot) et l'historique complet (history_root). Un nouveau nœud vérifie les pièces actuelles, valide aussitôt et contrôle l'historique à rebours.",
+      "card2Link": "Spécification État & Engagements",
+      "card3Title": "Covenants MAST et VM statique en cu",
+      "card3Body": "Les pièces gèrent des covenants multi-branches, l'arithmétique 8 192 bits et l'inspection locale déterministe en unités de coût statiques (cu). Compromis : les apps nomment explicitement leurs pièces d'état.",
+      "card3Link": "Référence du langage Lotus",
+      "card4Title": "Jetons natifs et pool intégré",
+      "card4Body": "Les soldes de jetons natifs sont appliqués directement dans le consensus avec XPI. Chaque nœud intègre aussi un pool de minage sans garde qui paie directement dans la récompense de bloc.",
+      "card4Link": "Spécification Minage & Pool"
+    },
+    "s5": {
+      "eyebrow": "Comparaison des réseaux",
+      "title": "Pourquoi pas Bitcoin, et comment Lotus se compare",
+      "lead": "Bitcoin a prouvé que la monnaie pair-à-pair fonctionne sans banque centrale, mais sa petite limite de bloc et ses halvings tous les quatre ans ont freiné les paiements du quotidien. Choisissez un réseau ci-dessous pour le comparer à Lotus.",
+      "comparePrompt": "Comparer Lotus (XPI) avec :",
+      "btcChangesHeading": "8 évolutions de protocole par rapport à Bitcoin (détails techniques et références)"
+    },
+    "s6": {
+      "eyebrow": "Prochaines étapes",
+      "econTourTitle": "Faire la visite économique",
+      "econTourSub": "Voyez comment la monnaie-dette érode les salaires et pourquoi une monnaie Proof-of-Work ouverte change la donne.",
+      "vaseSub": "Utilisez un portefeuille dans votre navigateur ou minez quelques XPI sur votre ordinateur. Sans compte ni plateforme d'échange.",
+      "getStartedSub": "Guides pour configurer un portefeuille, miner chez soi et faire tourner son propre nœud Lotus.",
+      "specsSub": "Spécifications complètes du protocole, référence du langage de contrats et articles de recherche.",
+      "downloadPdf": "Télécharger Pourquoi Lotus ? (PDF)",
+      "lead": "Ne vous fiez pas seulement à un site web. Ouvrez Vase dans votre navigateur pour miner vos premiers XPI sur votre ordinateur, ou commencez par la Visite économique pour comprendre les enjeux macroéconomiques."
     }
   }
 }

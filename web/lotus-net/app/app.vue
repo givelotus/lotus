@@ -246,14 +246,15 @@ const explorerMenuItems = computed(() => {
 const isSection = (prefix) => basePath.value === prefix || basePath.value.startsWith(prefix)
 const navGroups = computed(() => [
   {
-    label: t('navigation.tour'),
-    href: toLocale('/tour/'),
-    active: isSection('/tour/'),
+    label: t('navigation.toursGroup'),
+    items: [
+      { label: t('navigation.economicTour'), href: toLocale('/tour/'), active: isSection('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/'), active: isSection('/why-lotus/') },
+    ],
   },
   {
     label: t('navigation.learn'),
     items: [
-      { label: t('navigation.whyLotus'), href: toLocale('/why-lotus/'), active: isSection('/why-lotus/') },
       { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: isSection('/economic-rapture/') },
       { label: t('navigation.vision'), href: toLocale('/vision/'), active: isSection('/vision/') },
       { label: t('navigation.learnQuick'), href: toLocale('/learn/'), active: isSection('/learn/') },
@@ -302,8 +303,8 @@ const footerColumns = computed(() => [
   {
     title: t('navigation.learn'),
     links: [
-      { label: t('navigation.tour'), href: toLocale('/tour/') },
-      { label: t('navigation.whyLotus'), href: toLocale('/why-lotus/') },
+      { label: t('navigation.economicTour'), href: toLocale('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/') },
       { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/') },
       { label: t('navigation.vision'), href: toLocale('/vision/') },
       { label: t('navigation.learnQuick'), href: toLocale('/learn/') },

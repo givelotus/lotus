@@ -143,7 +143,10 @@
     "guides": "Mga Gabay",
     "software": "Software",
     "vase": "Vase Wallet",
-    "privacy": "Patakaran sa Privacy"
+    "privacy": "Patakaran sa Privacy",
+    "toursGroup": "Mga Tour",
+    "economicTour": "Economic Tour",
+    "featuresTour": "Features Tour"
   },
   "language": {
     "label": "Wika",
@@ -164,7 +167,7 @@
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer",
-      "ctaTour": "Simulan ang 2-Minutong Tour →",
+      "ctaTour": "Kunin ang Economic Tour →",
       "launchBanner": "Ilulunsad ang Mainnet sa Dis 21, 2026 (20:50 UTC · Winter Solstice) · Subukan ang pampublikong testnet ngayon",
       "ctaMineVase": "Mag-mine nang libre sa Vase (~5 min) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "Huwag Basta Magtiwala; Magberipika",
       "intro": "Magpatakbo ng sariling node. Minahin ang sariling barya. Basahin ang source code. Subukan ang mga simulation namin. Ito ang itinayo namin.",
-      "more": "Basahin ang buong paliwanag →",
+      "more": "Kunin ang Features Tour →",
       "card1": {
         "title": "Libreng minahin, patas mula unang block",
         "body": "Walang nag-uutos sa iyong bumili ng token o isuko ang ipon mo. Minahin ang unang XPI mo sa sarili mong computer. Direkta itong humuhugot ng halaga mula sa mga taong tumatanggap at gumagastos nito."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Interaktibong Tour · Lotus",
+      "title": "Economic Tour · Lotus",
       "description": "Isang 6-hakbang na interactive walkthrough na nagpapakita kung paano iniipit ng perang nakabatay sa utang ang mga nagtatrabahong pamilya, bakit naipit ang Bitcoin sa checkout, at paano inaayos ng Lotus (XPI) ang araw-araw na digital cash."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Protocol",
       "building": "Pagbuo sa Lotus",
       "conformance": "Pagsunod"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Features Tour · Lotus",
+      "description": "Isang 6-step interactive tour ng Lotus (XPI): verification bago pumirma, bilis ng Snowstorm, SnapBlock™, static na gastos, at head-to-head na paghahambing."
+    },
+    "chrome": {
+      "progressAria": "Mga hakbang ng Features Tour"
+    },
+    "s1": {
+      "eyebrow": "Features Tour"
+    },
+    "s2": {
+      "eyebrow": "Kaligtasan ng Wallet",
+      "title": "Kung iniisip mong scam ang crypto, tama ang mga tanong mo",
+      "lead": "May mabigat na dahilan ang pagdududa sa crypto. Nakita ng mga tao ang mga pre-mined coin na ibinabagsak, ipon na nawala dahil sa hindi nasusuring pag-apruba ng kontrata, at bayad na nasayang sa nabigong transaksyon. Idinisenyo namin ang Lotus para suriin muna ng wallet mo ang eksaktong input, output, at max fee bago ka pumirma.",
+      "colQuestion": "Araw-araw na tanong",
+      "colBanks": "Mga Bangko at Fiat",
+      "colCrypto": "Unang Henerasyong Crypto",
+      "colLotus": "Lotus (XPI)",
+      "q1": "Sino ang kumokontrol sa supply?",
+      "q1Banks": "Mga sentral na bangko at komersyal na utang",
+      "q1Crypto": "Nakatakdang iskedyul (Bitcoin) o mga komite/staker",
+      "q1Lotus": "Bukas na panuntunang nakatali sa totoong pagmimina + fee burn",
+      "q2": "Puwede bang maubos ang wallet ko sa isang maling pindot?",
+      "q2Banks": "Maaaring bawiin ang pandaraya, pero puwedeng i-freeze ang account",
+      "q2Crypto": "Oo. Maaari kang mabigla sa hindi nasusuring pag-apruba at nagbabagong estado ng kontrata",
+      "q2Lotus": "Hindi. Sinusuri muna ng wallet mo ang eksaktong barya, output, at max fee",
+      "q3": "Ano ang nangyayari kapag nabigo ang transaksyon?",
+      "q3Banks": "Malinis na tinatanggihan",
+      "q3Crypto": "Nawawala pa rin ang gas fee sa maraming chain",
+      "q3Lotus": "Dahil sa static cost bounds, hindi ka kailanman magbabayad sa nabigong transaksyon",
+      "q4": "Kaya ba nito ang araw-araw na pagbabayad?",
+      "q4Banks": "Oo, sa pamamagitan ng mga tagapamagitan na may 2 hanggang 3% singil",
+      "q4Crypto": "Mabagal na block o biglaang pagtaas ng bayad"
+    },
+    "s3": {
+      "eyebrow": "Bilis at Katatagan",
+      "title": "Mabilis sa pagitan ng mga block, handa sa karaniwang internet",
+      "lead": "Kapag magkaibang barya ang ginagastos ng dalawang bayad, sabay itong sinisiyasat ng node sa mga CPU core. Sa pagitan ng dalawang minutong block, nagkakasundo ang Snowstorm sa mga naghihintay na transaksyon, at maayos itong gumagana sa karaniwang internet sa bahay.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Censored na Internet",
+      "tabExpiry": "Pag-expire ng Barya"
+    },
+    "s4": {
+      "eyebrow": "Consensus at VM",
+      "title": "Consensus, kontrata, at mga tapat na tradeoff",
+      "lead": "May mga partikular na tradeoff kaming pinili nang idisenyo ang Lotus, at mas gusto naming sabihin ito nang direkta sa simula.",
+      "card1Link": "Papel sa Consensus at Enerhiya (PDF)",
+      "card2Title": "Header state tree at mabilis na sync",
+      "card2Body": "Bawat 134-byte header ay nakakabit sa prefix-compressed UTXO tree (UtxoRoot) at buong kasaysayan ng header (history_root). Mabilis na nasusuri ng mga bagong node ang kasalukuyang barya at nauuna nang mag-validate.",
+      "card2Link": "Spec ng Estado at Commitments",
+      "card3Title": "MAST covenants at static cu VM",
+      "card3Body": "Sinusuportahan ng barya ang multi-branch covenants, 8,192-bit math, at deterministic inspection gamit ang static Cost Units (cu). Tradeoff: direktang tinutukoy ng mga app ang kanilang state coins.",
+      "card3Link": "Lotus Language Reference",
+      "card4Title": "Native tokens at built-in na pool",
+      "card4Body": "Direktang ipinapatupad sa consensus ang mga balanse ng native token kasama ng XPI. May built-in ding zero-custody mining pool ang bawat node na direktang nagbabayad sa bawat block.",
+      "card4Link": "Spec ng Pagmimina at Pool"
+    },
+    "s5": {
+      "eyebrow": "Paghahambing ng Network",
+      "title": "Bakit hindi Bitcoin, at paano maihahambing ang Lotus",
+      "lead": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer na pera nang walang sentral na bangko, ngunit pinahirap ng maliit na block cap at halving ang araw-araw na paggamit. Pumili ng network sa ibaba para ihambing sa Lotus.",
+      "comparePrompt": "Ihambing ang Lotus (XPI) sa:",
+      "btcChangesHeading": "8 pagbabago sa protocol mula sa Bitcoin (teknikal na detalye at sanggunian)"
+    },
+    "s6": {
+      "eyebrow": "Susunod na Hakbang",
+      "econTourTitle": "Kunin ang Economic Tour",
+      "econTourSub": "Alamin kung paano inuubos ng perang nakabatay sa utang ang sahod, at bakit binabago ito ng bukas na Proof-of-Work na pera.",
+      "vaseSub": "Gumamit ng wallet sa browser o magmina ng XPI sa laptop mo. Walang kailangang account o exchange.",
+      "getStartedSub": "Mga gabay sa pag-setup ng wallet, pagmimina sa bahay, at pagpapatakbo ng sariling Lotus node.",
+      "specsSub": "Kumpletong protocol specifications, contract language reference, at mga research paper.",
+      "downloadPdf": "I-download ang Bakit Lotus? (PDF)",
+      "lead": "Huwag umasa lang sa sinasabi ng isang website. Buksan ang Vase sa browser mo para magmina ng unang XPI sa sarili mong computer, o tingnan muna ang Economic Tour para sa kabuuang paliwanag."
     }
   }
 }
