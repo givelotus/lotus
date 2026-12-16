@@ -192,7 +192,10 @@ void main() {
         final chronik = (await open())!;
         addTearDown(chronik.close);
         expect(requests, ['/status', '/block/0', '/block/1']);
-        expect(chronik.checkpoint, _blockOne);
+        expect(
+          chronik.checkpoint,
+          order == 'native' ? _blockOne : _reversed(_blockOne),
+        );
         final pins = chronik.regtestProfile!;
         expect(pins.wallet.network, V2Network.regtest);
         expect(pins.wallet.commitments, LotusCommitmentDomain.reset);
