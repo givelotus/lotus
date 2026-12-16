@@ -161,9 +161,10 @@ export const LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER: LotusRpcGenesisByteOrder = '{
 package main
 
 const (
-	activeTestnetProfileID  = "{active_testnet_id}"
-	historicalPayoutChainID = "{historical_payout_id}"
-	resetPayoutChainID      = "{testnet['chainId']}"
+	activeTestnetProfileID    = "{active_testnet_id}"
+	activeTestnetRpcHashOrder = "{testnet['rpcGenesisByteOrder']}"
+	historicalPayoutChainID   = "{historical_payout_id}"
+	resetPayoutChainID        = "{testnet['chainId']}"
 )
 """
     mainnet_caip2 = json.dumps(signing['mainnet'].get('caip2', ''))

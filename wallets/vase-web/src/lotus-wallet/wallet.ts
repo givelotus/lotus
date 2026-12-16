@@ -39,6 +39,7 @@ import {
   LOTUS_MAX_INPUTS,
   LOTUS_MAX_MONEY,
   LOTUS_RESET_COMMITMENTS,
+  LOTUS_SIGNING_PROFILES,
   lotusKeyhash,
   lotusKeyhashProgram,
   lotusMoneyRange,
@@ -873,7 +874,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }
   ): Promise<LotusWallet> {
     const { genesis, indexProfile, blockOne } = params;
-    const rpcOrder = params.rpcOrder ?? "native";
+    const rpcOrder = params.rpcOrder ?? LOTUS_SIGNING_PROFILES.testnet.rpcGenesisByteOrder;
     if (
       ![genesis, indexProfile, blockOne].every(
         (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h) && h !== "0".repeat(64)
