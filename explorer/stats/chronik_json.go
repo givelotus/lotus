@@ -67,13 +67,13 @@ func jsonList[T any](items []T, convert func(T) any) []any {
 	return out
 }
 
-func snapshotJSON(s *chronikpb.LotusSnapshot) any {
+func snapshotJSON(s *chronikpb.LotusSnapshot, order string) any {
 	if s == nil {
 		return nil
 	}
 	return jsonObject{
-		"chain_id": hex32(s.GetChainId()), "genesis": hex32(s.GetGenesis()), "profile_id": hex32(s.GetProfileId()),
-		"tip": hex32(s.GetTip()), "height": dec64(s.GetHeight()),
+		"chain_id": hex32(s.GetChainId()), "genesis": formatHashBytes32(s.GetGenesis(), order), "profile_id": hex32(s.GetProfileId()),
+		"tip": formatHashBytes32(s.GetTip(), order), "height": dec64(s.GetHeight()),
 		"service_epoch": hex.EncodeToString(s.GetServiceEpoch()), "generation": dec64(s.GetGeneration()),
 	}
 }
@@ -88,17 +88,17 @@ func coverageJSON(c *chronikpb.LotusCoverage) any {
 	}
 }
 
-func anchorJSON(a *chronikpb.LotusAnchor) any {
+func anchorJSON(a *chronikpb.LotusAnchor, order string) any {
 	if a == nil {
 		return nil
 	}
-	return jsonObject{"block_id": hex32(a.GetBlockId()), "height": dec64(a.GetHeight())}
+	return jsonObject{"block_id": formatHashBytes32(a.GetBlockId(), order), "height": dec64(a.GetHeight())}
 }
 
-func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
+func statusJSON(s *chronikpb.LotusStatusResponse, order string) jsonObject {
 	out := jsonObject{
 		"api_version": "1", "ready": s.GetReady(), "reason": s.GetReason(),
-		"indexed_anchor": anchorJSON(s.GetIndexedAnchor()), "authoritative_anchor": anchorJSON(s.GetAuthoritativeAnchor()),
+		"indexed_anchor": anchorJSON(s.GetIndexedAnchor(), order), "authoritative_anchor": anchorJSON(s.GetAuthoritativeAnchor(), order),
 		"service_epoch": hex.EncodeToString(s.GetServiceEpoch()),
 		"generation":    nil, "binding": nil, "coverage": coverageJSON(s.GetCoverage()),
 		"capabilities": nil, "limits": nil,
@@ -108,7 +108,7 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 	}
 	if b := s.GetBinding(); b != nil {
 		out["binding"] = jsonObject{
-			"chain_id": hex32(b.GetChainId()), "genesis": hex32(b.GetGenesis()), "profile_id": hex32(b.GetProfileId()),
+			"chain_id": hex32(b.GetChainId()), "genesis": formatHashBytes32(b.GetGenesis(), order), "profile_id": hex32(b.GetProfileId()),
 		}
 	}
 	if c := s.GetCapabilities(); c != nil {
@@ -134,7 +134,7 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 			"floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()),
 		}
 		if blockID := f.GetBlockId(); len(blockID) != 0 {
-			fee["block_id"] = hex.EncodeToString(blockID)
+			fee["block_id"] = formatHashBytes(blockID, order)
 		}
 		out["fee_rate"] = fee
 	}
@@ -154,13 +154,13 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 	return out
 }
 
-func txLocationJSON(l *chronikpb.LotusTxLocation) any {
+func txLocationJSON(l *chronikpb.LotusTxLocation, order string) any {
 	if l == nil {
 		return nil
 	}
 	return jsonObject{
-		"block_id": hex32(l.GetBlockId()), "height": dec64(l.GetHeight()), "tx_index": dec32(l.GetTxIndex()),
-		"txid": hex32(l.GetTxid()), "txhash": hex32(l.GetTxhash()),
+		"block_id": formatHashBytes32(l.GetBlockId(), order), "height": dec64(l.GetHeight()), "tx_index": dec32(l.GetTxIndex()),
+		"txid": formatHashBytes32(l.GetTxid(), order), "txhash": formatHashBytes32(l.GetTxhash(), order),
 	}
 }
 
@@ -183,16 +183,16 @@ func txStatus(value chronikpb.TxStatus, hasLocation bool) string {
 }
 
 // An input's resolved coin shows its creation without later spends.
-func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
+func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool, order string) jsonObject {
 	out := jsonObject{
-		"txid": hex32(o.GetTxid()), "out_idx": dec32(o.GetOutIdx()), "flags": dec32(o.GetFlags()),
-		"value": dec64(o.GetValue()), "has_token": o.GetHasToken(), "token_id": hex32(o.GetTokenId()),
-		"is_burn": o.GetIsBurn(), "has_state": o.GetHasState(), "state_root": hex32(o.GetStateRoot()),
-		"branches": jsonList(o.GetBranches(), func(b []byte) any { return hex32(b) }),
+		"txid": formatHashBytes32(o.GetTxid(), order), "out_idx": dec32(o.GetOutIdx()), "flags": dec32(o.GetFlags()),
+		"value": dec64(o.GetValue()), "has_token": o.GetHasToken(), "token_id": formatHashBytes32(o.GetTokenId(), order),
+		"is_burn": o.GetIsBurn(), "has_state": o.GetHasState(), "state_root": formatHashBytes32(o.GetStateRoot(), order),
+		"branches": jsonList(o.GetBranches(), func(b []byte) any { return formatHashBytes32(b, order) }),
 		"paths": jsonList(o.GetPaths(), func(p *chronikpb.LotusBranchPath) any {
 			return jsonList(p.GetIndices(), func(i uint32) any { return dec32(i) })
 		}),
-		"creation":  txLocationJSON(o.GetCreation()),
+		"creation":  txLocationJSON(o.GetCreation(), order),
 		"tx_status": txStatus(o.GetTxStatus(), o.GetCreation() != nil),
 	}
 	if o.GetIsLegacy() {
@@ -205,7 +205,7 @@ func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
 	if !omitSpend {
 		out["spend"] = nil
 		if s := o.GetSpend(); s != nil {
-			spend := jsonObject{"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex())}
+			spend := jsonObject{"transaction": txLocationJSON(s.GetTransaction(), order), "input_index": dec32(s.GetInputIndex())}
 			if s.GetExpired() {
 				spend["expired"] = true
 			}
@@ -213,7 +213,7 @@ func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
 		}
 		if spend := o.GetUnconfirmedSpend(); spend != nil {
 			out["unconfirmed_spend"] = jsonObject{
-				"txid": hex.EncodeToString(spend.GetTxid()), "input_index": dec32(spend.GetInputIndex()),
+				"txid": formatHashBytes(spend.GetTxid(), order), "input_index": dec32(spend.GetInputIndex()),
 				"tx_status": txStatus(spend.GetTxStatus(), false),
 			}
 		}
@@ -221,15 +221,17 @@ func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
 	return out
 }
 
-func liveOutputJSON(o *chronikpb.LotusOutputRecord) any { return outputJSON(o, false) }
+func liveOutputJSON(order string) func(*chronikpb.LotusOutputRecord) any {
+	return func(o *chronikpb.LotusOutputRecord) any { return outputJSON(o, false, order) }
+}
 
 func wireRangeJSON(r *chronikpb.LotusWireRange) jsonObject {
 	return jsonObject{"offset": dec64(r.GetOffset()), "length": dec64(r.GetLength())}
 }
 
-func blockSummaryInto(out jsonObject, s *chronikpb.LotusBlockSummary) jsonObject {
-	out["block_id"] = hex32(s.GetBlockId())
-	out["prev_id"] = hex32(s.GetPrevId())
+func blockSummaryInto(out jsonObject, s *chronikpb.LotusBlockSummary, order string) jsonObject {
+	out["block_id"] = formatHashBytes32(s.GetBlockId(), order)
+	out["prev_id"] = formatHashBytes32(s.GetPrevId(), order)
 	out["height"] = dec64(s.GetHeight())
 	out["time"] = dec64(s.GetTime())
 	out["size"] = dec64(s.GetSize())
@@ -239,7 +241,9 @@ func blockSummaryInto(out jsonObject, s *chronikpb.LotusBlockSummary) jsonObject
 	return out
 }
 
-func blockSummaryJSON(s *chronikpb.LotusBlockSummary) any { return blockSummaryInto(jsonObject{}, s) }
+func blockSummaryJSON(order string) func(*chronikpb.LotusBlockSummary) any {
+	return func(s *chronikpb.LotusBlockSummary) any { return blockSummaryInto(jsonObject{}, s, order) }
+}
 
 func validateBlockDetailHeader(d *chronikpb.LotusBlockDetail) error {
 	s := d.GetSummary()
@@ -271,10 +275,10 @@ func validateBlockDetailHeader(d *chronikpb.LotusBlockDetail) error {
 	return nil
 }
 
-func blockDetailJSON(d *chronikpb.LotusBlockDetail) any {
+func blockDetailJSON(d *chronikpb.LotusBlockDetail, order string) any {
 	out := jsonObject{}
 	if s := d.GetSummary(); s != nil {
-		blockSummaryInto(out, s)
+		blockSummaryInto(out, s, order)
 	}
 	out["header_wire"] = hex.EncodeToString(d.GetHeaderWire())
 	out["body_availability"] = d.GetBodyAvailability()
@@ -282,21 +286,21 @@ func blockDetailJSON(d *chronikpb.LotusBlockDetail) any {
 	out["header"] = nil
 	if h := d.GetHeader(); h != nil {
 		out["header"] = jsonObject{
-			"prev_id": hex32(h.GetPrevId()), "bits": dec32(h.GetBits()), "time": dec64(h.GetTime()),
+			"prev_id": formatHashBytes32(h.GetPrevId(), order), "bits": dec32(h.GetBits()), "time": dec64(h.GetTime()),
 			"nonce": dec64(h.GetNonce()), "version": dec32(h.GetVersion()), "size": dec64(h.GetSize()),
-			"height": dec64(h.GetHeight()), "tx_root": hex32(h.GetTxRoot()), "state_root": hex32(h.GetStateRoot()),
+			"height": dec64(h.GetHeight()), "tx_root": formatHashBytes32(h.GetTxRoot(), order), "state_root": formatHashBytes32(h.GetStateRoot(), order),
 		}
 	}
 	return out
 }
 
-func txSummaryInto(out jsonObject, s *chronikpb.LotusTxSummary) jsonObject {
-	out["txid"] = hex32(s.GetTxid())
-	out["txhash"] = hex32(s.GetTxhash())
+func txSummaryInto(out jsonObject, s *chronikpb.LotusTxSummary, order string) jsonObject {
+	out["txid"] = formatHashBytes32(s.GetTxid(), order)
+	out["txhash"] = formatHashBytes32(s.GetTxhash(), order)
 	out["location"] = nil
 	if l := s.GetLocation(); l != nil {
 		out["location"] = jsonObject{
-			"block_id": hex32(l.GetBlockId()), "height": dec64(l.GetHeight()), "tx_index": dec32(l.GetTxIndex()),
+			"block_id": formatHashBytes32(l.GetBlockId(), order), "height": dec64(l.GetHeight()), "tx_index": dec32(l.GetTxIndex()),
 		}
 	}
 	out["status"] = s.GetStatus()
@@ -307,7 +311,9 @@ func txSummaryInto(out jsonObject, s *chronikpb.LotusTxSummary) jsonObject {
 	return out
 }
 
-func txSummaryJSON(s *chronikpb.LotusTxSummary) any { return txSummaryInto(jsonObject{}, s) }
+func txSummaryJSON(order string) func(*chronikpb.LotusTxSummary) any {
+	return func(s *chronikpb.LotusTxSummary) any { return txSummaryInto(jsonObject{}, s, order) }
+}
 
 func orDefault(value, fallback string) string {
 	if value == "" {
@@ -316,10 +322,10 @@ func orDefault(value, fallback string) string {
 	return value
 }
 
-func txDetailJSON(d *chronikpb.LotusTxDetail) any {
+func txDetailJSON(d *chronikpb.LotusTxDetail, order string) any {
 	out := jsonObject{}
 	if s := d.GetSummary(); s != nil {
-		txSummaryInto(out, s)
+		txSummaryInto(out, s, order)
 	}
 	out["lock"] = dec64(d.GetLock())
 	out["core_available"] = d.GetCoreAvailable()
@@ -330,30 +336,32 @@ func txDetailJSON(d *chronikpb.LotusTxDetail) any {
 	return out
 }
 
-func txInputJSON(in *chronikpb.LotusTxInputRecord) any {
-	out := jsonObject{
-		"input_index": dec32(in.GetInputIndex()), "flags": dec32(in.GetFlags()), "kind": in.GetKind(),
-		"prev_txid": hex32(in.GetPrevTxid()), "prev_index": dec32(in.GetPrevIndex()),
-		"sequence": dec32(in.GetSequence()), "path_index": nil,
-		"witness_count": dec32(in.GetWitnessCount()),
-	}
-	if in.PathIndex != nil {
-		out["path_index"] = dec32(in.GetPathIndex())
-	}
-	coinbase := jsonObject{"present": in.GetCoinbaseData().GetPresent(), "wire_ref": nil}
-	if ref := in.GetCoinbaseData().GetWireRef(); ref != nil {
-		coinbase["wire_ref"] = wireRangeJSON(ref)
-	}
-	out["coinbase_data"] = coinbase
-	resolved := jsonObject{"availability": "not_applicable"}
-	if coin := in.GetResolvedCoin(); coin != nil {
-		resolved["availability"] = coin.GetAvailability()
-		if coin.GetOutput() != nil {
-			resolved["output"] = outputJSON(coin.GetOutput(), true)
+func txInputJSON(order string) func(*chronikpb.LotusTxInputRecord) any {
+	return func(in *chronikpb.LotusTxInputRecord) any {
+		out := jsonObject{
+			"input_index": dec32(in.GetInputIndex()), "flags": dec32(in.GetFlags()), "kind": in.GetKind(),
+			"prev_txid": formatHashBytes32(in.GetPrevTxid(), order), "prev_index": dec32(in.GetPrevIndex()),
+			"sequence": dec32(in.GetSequence()), "path_index": nil,
+			"witness_count": dec32(in.GetWitnessCount()),
 		}
+		if in.PathIndex != nil {
+			out["path_index"] = dec32(in.GetPathIndex())
+		}
+		coinbase := jsonObject{"present": in.GetCoinbaseData().GetPresent(), "wire_ref": nil}
+		if ref := in.GetCoinbaseData().GetWireRef(); ref != nil {
+			coinbase["wire_ref"] = wireRangeJSON(ref)
+		}
+		out["coinbase_data"] = coinbase
+		resolved := jsonObject{"availability": "not_applicable"}
+		if coin := in.GetResolvedCoin(); coin != nil {
+			resolved["availability"] = coin.GetAvailability()
+			if coin.GetOutput() != nil {
+				resolved["output"] = outputJSON(coin.GetOutput(), true, order)
+			}
+		}
+		out["resolved_coin"] = resolved
+		return out
 	}
-	out["resolved_coin"] = resolved
-	return out
 }
 
 func witnessTableJSON(t *chronikpb.LotusWitnessTableRef) jsonObject {
@@ -374,49 +382,55 @@ func optionalString(s *string) any {
 	return *s
 }
 
-func assetJSON(a *chronikpb.LotusAssetSummary) any {
-	meta := a.GetMetadata()
-	metadata := jsonObject{
-		"availability": orDefault(meta.GetAvailability(), "unknown"),
-		"name":         nil, "symbol": nil, "decimals": nil, "issuer": nil, "mint_cap": nil,
-	}
-	if meta != nil {
-		metadata["name"] = optionalString(meta.Name)
-		metadata["symbol"] = optionalString(meta.Symbol)
-		metadata["issuer"] = optionalString(meta.Issuer)
-		metadata["mint_cap"] = optionalString(meta.MintCap)
-		if meta.Decimals != nil {
-			metadata["decimals"] = dec32(meta.GetDecimals())
+func assetJSON(order string) func(*chronikpb.LotusAssetSummary) any {
+	return func(a *chronikpb.LotusAssetSummary) any {
+		meta := a.GetMetadata()
+		metadata := jsonObject{
+			"availability": orDefault(meta.GetAvailability(), "unknown"),
+			"name":         nil, "symbol": nil, "decimals": nil, "issuer": nil, "mint_cap": nil,
+		}
+		if meta != nil {
+			metadata["name"] = optionalString(meta.Name)
+			metadata["symbol"] = optionalString(meta.Symbol)
+			metadata["issuer"] = optionalString(meta.Issuer)
+			metadata["mint_cap"] = optionalString(meta.MintCap)
+			if meta.Decimals != nil {
+				metadata["decimals"] = dec32(meta.GetDecimals())
+			}
+		}
+		return jsonObject{
+			"token_id": formatHashBytes32(a.GetTokenId(), order), "first_seen": txLocationJSON(a.GetFirstSeen(), order),
+			"event_count": dec64(a.GetEventCount()), "output_count": dec64(a.GetOutputCount()),
+			"metadata": metadata,
+			"supply":   jsonObject{"availability": orDefault(a.GetSupply().GetAvailability(), "unknown")},
 		}
 	}
-	return jsonObject{
-		"token_id": hex32(a.GetTokenId()), "first_seen": txLocationJSON(a.GetFirstSeen()),
-		"event_count": dec64(a.GetEventCount()), "output_count": dec64(a.GetOutputCount()),
-		"metadata": metadata,
-		"supply":   jsonObject{"availability": orDefault(a.GetSupply().GetAvailability(), "unknown")},
+}
+
+func assetEventJSON(order string) func(*chronikpb.LotusAssetEvent) any {
+	return func(e *chronikpb.LotusAssetEvent) any {
+		return jsonObject{
+			"token_id": formatHashBytes32(e.GetTokenId(), order), "location": txLocationJSON(e.GetLocation(), order),
+			"spent_units": orDefault(e.GetSpentUnits(), "0"), "output_units": orDefault(e.GetOutputUnits(), "0"),
+			"explicit_burn_units": orDefault(e.GetExplicitBurnUnits(), "0"),
+			"minted_units":        orDefault(e.GetMintedUnits(), "0"),
+			"implicit_burn_units": orDefault(e.GetImplicitBurnUnits(), "0"),
+			"has_mint_input":      e.GetHasMintInput(),
+		}
 	}
 }
 
-func assetEventJSON(e *chronikpb.LotusAssetEvent) any {
-	return jsonObject{
-		"token_id": hex32(e.GetTokenId()), "location": txLocationJSON(e.GetLocation()),
-		"spent_units": orDefault(e.GetSpentUnits(), "0"), "output_units": orDefault(e.GetOutputUnits(), "0"),
-		"explicit_burn_units": orDefault(e.GetExplicitBurnUnits(), "0"),
-		"minted_units":        orDefault(e.GetMintedUnits(), "0"),
-		"implicit_burn_units": orDefault(e.GetImplicitBurnUnits(), "0"),
-		"has_mint_input":      e.GetHasMintInput(),
+func branchMatchJSON(order string) func(*chronikpb.BranchMatch) any {
+	return func(m *chronikpb.BranchMatch) any {
+		out := jsonObject{
+			"record":             nil,
+			"matching_positions": jsonList(m.GetMatchingPositions(), func(i uint32) any { return dec32(i) }),
+		}
+		if m.GetRecord() != nil {
+			out["record"] = outputJSON(m.GetRecord(), false, order)
+		}
+		return out
 	}
-}
-
-func branchMatchJSON(m *chronikpb.BranchMatch) any {
-	out := jsonObject{
-		"record":             nil,
-		"matching_positions": jsonList(m.GetMatchingPositions(), func(i uint32) any { return dec32(i) }),
-	}
-	if m.GetRecord() != nil {
-		out["record"] = outputJSON(m.GetRecord(), false)
-	}
-	return out
 }
 
 type pinnedEnvelope interface {
@@ -432,25 +446,25 @@ type pagedEnvelope interface {
 	GetExhausted() bool
 }
 
-func envelopeReply(m pinnedEnvelope, data any) chronikReply {
+func envelopeReply(m pinnedEnvelope, data any, order string) chronikReply {
 	return chronikReply{snapshot: m.GetSnapshot(), body: jsonObject{
 		"api_version": "1", "snapshot_token": m.GetSnapshotToken(),
-		"snapshot": snapshotJSON(m.GetSnapshot()), "coverage": coverageJSON(m.GetCoverage()), "data": data,
+		"snapshot": snapshotJSON(m.GetSnapshot(), order), "coverage": coverageJSON(m.GetCoverage()), "data": data,
 	}}
 }
 
-func decodeSingle[M pinnedEnvelope, D comparable](raw []byte, m M, data func(M) D, convert func(D) any) (chronikReply, error) {
+func decodeSingle[M pinnedEnvelope, D comparable](raw []byte, m M, data func(M) D, convert func(D) any, order string) (chronikReply, error) {
 	if err := proto.Unmarshal(raw, m); err != nil {
 		return chronikReply{}, err
 	}
 	var absent D
 	if d := data(m); d != absent {
-		return envelopeReply(m, convert(d)), nil
+		return envelopeReply(m, convert(d), order), nil
 	}
-	return envelopeReply(m, nil), nil
+	return envelopeReply(m, nil, order), nil
 }
 
-func decodePaged[M pagedEnvelope, I any](raw []byte, m M, items func(M) []I, convert func(I) any) (chronikReply, error) {
+func decodePaged[M pagedEnvelope, I any](raw []byte, m M, items func(M) []I, convert func(I) any, order string) (chronikReply, error) {
 	if err := proto.Unmarshal(raw, m); err != nil {
 		return chronikReply{}, err
 	}
@@ -458,12 +472,16 @@ func decodePaged[M pagedEnvelope, I any](raw []byte, m M, items func(M) []I, con
 	if next := m.GetNextCursor(); next != "" {
 		data["next_cursor"] = next
 	}
-	return envelopeReply(m, data), nil
+	return envelopeReply(m, data, order), nil
 }
 
 // decodeRouteResponse converts a 200 reply for a browser route (the path
 // after the Explorer API prefix) into the browser's JSON.
-func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
+func decodeRouteResponse(routePath string, raw []byte, order string) (chronikReply, error) {
+	resolved, err := normalizeNodeHashOrder(order)
+	if err != nil {
+		return chronikReply{}, err
+	}
 	switch {
 	case routePath == "/status":
 		status := &chronikpb.LotusStatusResponse{}
@@ -473,15 +491,16 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		if blockID := status.GetFeeRate().GetBlockId(); len(blockID) != 0 && len(blockID) != 32 {
 			return chronikReply{}, errors.New("invalid fee quote block identity")
 		}
-		return chronikReply{body: statusJSON(status), status: status}, nil
+		return chronikReply{body: statusJSON(status, resolved), status: status}, nil
 	case branchQueryRoutes[routePath]:
 		m := &chronikpb.BranchQueryResponse{}
-		reply, err := decodePaged(raw, m, (*chronikpb.BranchQueryResponse).GetItems, branchMatchJSON)
+		convert := branchMatchJSON(resolved)
+		reply, err := decodePaged(raw, m, (*chronikpb.BranchQueryResponse).GetItems, convert, resolved)
 		if err == nil {
 			data := reply.body["data"].(jsonObject)
 			data["posting_reads"] = dec64(m.GetPostingReads())
 			data["work"] = dec64(m.GetWork())
-			data["unconfirmed_items"] = jsonList(m.GetUnconfirmedItems(), branchMatchJSON)
+			data["unconfirmed_items"] = jsonList(m.GetUnconfirmedItems(), convert)
 		}
 		return reply, err
 	case routeOutput.MatchString(routePath):
@@ -491,13 +510,13 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		outpoint := routeOutput.FindStringSubmatch(routePath)
 		output := response.GetOutput()
-		if hex.EncodeToString(output.GetTxid()) != outpoint[1] || dec32(output.GetOutIdx()) != outpoint[2] {
+		if formatHashBytes(output.GetTxid(), resolved) != outpoint[1] || dec32(output.GetOutIdx()) != outpoint[2] {
 			return chronikReply{}, errors.New("output does not match the requested outpoint")
 		}
-		return envelopeReply(&response, liveOutputJSON(output)), nil
+		return envelopeReply(&response, outputJSON(output, false, resolved), resolved), nil
 	case routePath == "/blocks":
 		response := &chronikpb.LotusBlocksResponse{}
-		reply, err := decodePaged(raw, response, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
+		reply, err := decodePaged(raw, response, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON(resolved), resolved)
 		if err != nil {
 			return reply, err
 		}
@@ -508,7 +527,7 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		return reply, nil
 	case routeBlockTxs.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusBlockTxsResponse{}, (*chronikpb.LotusBlockTxsResponse).GetItems, txSummaryJSON)
+		return decodePaged(raw, &chronikpb.LotusBlockTxsResponse{}, (*chronikpb.LotusBlockTxsResponse).GetItems, txSummaryJSON(resolved), resolved)
 	case routeBlock.MatchString(routePath):
 		var response chronikpb.LotusBlockResponse
 		if err := proto.Unmarshal(raw, &response); err != nil {
@@ -518,7 +537,7 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		block := response.GetBlock()
 		summary := block.GetSummary()
 		id := summary.GetBlockId()
-		actual := hex.EncodeToString(id)
+		actual := formatHashBytes(id, resolved)
 		if selector[1] != "" {
 			actual = dec64(summary.GetHeight())
 		}
@@ -531,7 +550,7 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		if err := validateBlockDetailHeader(block); err != nil {
 			return chronikReply{}, err
 		}
-		return envelopeReply(&response, blockDetailJSON(block)), nil
+		return envelopeReply(&response, blockDetailJSON(block, resolved), resolved), nil
 	case routeTx.MatchString(routePath):
 		var response chronikpb.LotusTxResponse
 		if err := proto.Unmarshal(raw, &response); err != nil {
@@ -545,44 +564,48 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		if selector[1] == "hash" {
 			digest = txHash
 		}
-		if len(txID) != 32 || len(txHash) != 32 || hex.EncodeToString(digest) != selector[2] {
+		if len(txID) != 32 || len(txHash) != 32 || formatHashBytes(digest, resolved) != selector[2] {
 			return chronikReply{}, errors.New("transaction does not match the requested selector")
 		}
-		return envelopeReply(&response, txDetailJSON(tx)), nil
+		return envelopeReply(&response, txDetailJSON(tx, resolved), resolved), nil
 	case routeTxInputs.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusTxInputsResponse{}, (*chronikpb.LotusTxInputsResponse).GetItems, txInputJSON)
+		return decodePaged(raw, &chronikpb.LotusTxInputsResponse{}, (*chronikpb.LotusTxInputsResponse).GetItems, txInputJSON(resolved), resolved)
 	case routeTxOutputs.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusTxOutputsResponse{}, (*chronikpb.LotusTxOutputsResponse).GetItems, liveOutputJSON)
+		return decodePaged(raw, &chronikpb.LotusTxOutputsResponse{}, (*chronikpb.LotusTxOutputsResponse).GetItems, liveOutputJSON(resolved), resolved)
 	case routeTxWitnesses.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusTxWitnessesResponse{}, (*chronikpb.LotusTxWitnessesResponse).GetItems, witnessJSON)
+		return decodePaged(raw, &chronikpb.LotusTxWitnessesResponse{}, (*chronikpb.LotusTxWitnessesResponse).GetItems, witnessJSON, resolved)
 	case routeTxWire.MatchString(routePath):
 		m := &chronikpb.LotusTxWireResponse{}
 		if err := proto.Unmarshal(raw, m); err != nil {
 			return chronikReply{}, err
 		}
 		data := jsonObject{
-			"txid": hex32(m.GetTxid()), "txhash": hex32(m.GetTxhash()),
+			"txid": formatHashBytes32(m.GetTxid(), resolved), "txhash": formatHashBytes32(m.GetTxhash(), resolved),
 			"total_bytes": dec64(m.GetTotalBytes()), "offset": dec64(m.GetOffset()),
 			"bytes_hex": hex.EncodeToString(m.GetWireBytes()), "next_offset": nil,
 		}
 		if m.NextOffset != nil {
 			data["next_offset"] = dec64(m.GetNextOffset())
 		}
-		return envelopeReply(m, data), nil
+		return envelopeReply(m, data, resolved), nil
 	case routePath == "/assets":
-		return decodePaged(raw, &chronikpb.LotusAssetsResponse{}, (*chronikpb.LotusAssetsResponse).GetItems, assetJSON)
+		return decodePaged(raw, &chronikpb.LotusAssetsResponse{}, (*chronikpb.LotusAssetsResponse).GetItems, assetJSON(resolved), resolved)
 	case routeAsset.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusAssetResponse{}, (*chronikpb.LotusAssetResponse).GetAsset, assetJSON)
+		return decodeSingle(raw, &chronikpb.LotusAssetResponse{}, (*chronikpb.LotusAssetResponse).GetAsset, assetJSON(resolved), resolved)
 	case routeAssetEvents.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusAssetEventsResponse{}, (*chronikpb.LotusAssetEventsResponse).GetItems, assetEventJSON)
+		return decodePaged(raw, &chronikpb.LotusAssetEventsResponse{}, (*chronikpb.LotusAssetEventsResponse).GetItems, assetEventJSON(resolved), resolved)
 	case routeAssetOutputs.MatchString(routePath):
-		return decodePaged(raw, &chronikpb.LotusAssetOutputsResponse{}, (*chronikpb.LotusAssetOutputsResponse).GetItems, liveOutputJSON)
+		return decodePaged(raw, &chronikpb.LotusAssetOutputsResponse{}, (*chronikpb.LotusAssetOutputsResponse).GetItems, liveOutputJSON(resolved), resolved)
 	}
 	return chronikReply{}, errUnknownRoute
 }
 
 // decodeLotusError converts any non-200 reply into the browser's error JSON.
-func decodeLotusError(raw []byte) (chronikReply, error) {
+func decodeLotusError(raw []byte, order string) (chronikReply, error) {
+	resolved, err := normalizeNodeHashOrder(order)
+	if err != nil {
+		return chronikReply{}, err
+	}
 	e := &chronikpb.LotusError{}
 	if err := proto.Unmarshal(raw, e); err != nil {
 		return chronikReply{}, err
@@ -590,26 +613,26 @@ func decodeLotusError(raw []byte) (chronikReply, error) {
 	return chronikReply{snapshot: e.GetSnapshot(), body: jsonObject{
 		"api_version": "1",
 		"error":       jsonObject{"code": e.GetCode(), "meaning": e.GetMessage()},
-		"snapshot":    snapshotJSON(e.GetSnapshot()), "coverage": coverageJSON(e.GetCoverage()),
+		"snapshot":    snapshotJSON(e.GetSnapshot(), resolved), "coverage": coverageJSON(e.GetCoverage()),
 	}}, nil
 }
 
-func branchRoot(v any) ([]byte, error) {
+func branchRoot(v any, order string) ([]byte, error) {
 	s, ok := v.(string)
-	if !ok || len(s) != 64 || !lowerHexPattern.MatchString(s) {
+	if !ok {
 		return nil, errBranchQueryJSON
 	}
-	return hex.DecodeString(s)
+	return parseHashBytes(s, order)
 }
 
-func branchRoots(v any) ([][]byte, error) {
+func branchRoots(v any, order string) ([][]byte, error) {
 	list, ok := v.([]any)
 	if !ok {
 		return nil, errBranchQueryJSON
 	}
 	roots := make([][]byte, 0, len(list))
 	for _, item := range list {
-		root, err := branchRoot(item)
+		root, err := branchRoot(item, order)
 		if err != nil {
 			return nil, err
 		}
@@ -637,7 +660,11 @@ func branchUint32(v any) (uint32, error) {
 
 // encodeBranchQueryRequest converts the browser's JSON branch query into the
 // protobuf body of POST /branches/outputs and /branches/utxos.
-func encodeBranchQueryRequest(raw []byte) ([]byte, error) {
+func encodeBranchQueryRequest(raw []byte, order string) ([]byte, error) {
+	resolved, err := normalizeNodeHashOrder(order)
+	if err != nil {
+		return nil, err
+	}
 	var parsed any
 	if json.Unmarshal(raw, &parsed) != nil {
 		return nil, errBranchQueryJSON
@@ -647,9 +674,8 @@ func encodeBranchQueryRequest(raw []byte) ([]byte, error) {
 		return nil, errBranchQueryJSON
 	}
 	req := &chronikpb.BranchQueryRequest{}
-	var err error
 	if v, present := query["any_branch"]; present {
-		if req.AnyBranch, err = branchRoots(v); err != nil {
+		if req.AnyBranch, err = branchRoots(v, resolved); err != nil {
 			return nil, err
 		}
 	}
@@ -667,7 +693,7 @@ func encodeBranchQueryRequest(raw []byte) ([]byte, error) {
 			if out.Position, err = branchUint32(clause["position"]); err != nil {
 				return nil, err
 			}
-			if out.Roots, err = branchRoots(clause["roots"]); err != nil {
+			if out.Roots, err = branchRoots(clause["roots"], resolved); err != nil {
 				return nil, err
 			}
 			req.Positions = append(req.Positions, out)

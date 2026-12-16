@@ -163,7 +163,7 @@ func testSource(t *testing.T) (source, *fakeChronik) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return source{base, sourceClient(), id}, fake
+	return source{base: base, http: sourceClient(), id: id, hashOrder: defaultNodeHashOrder}, fake
 }
 
 func TestNativeSourceValidation(t *testing.T) {
@@ -194,7 +194,7 @@ func TestPostgresReconciliation(t *testing.T) {
 	postgres := newTestPostgres(t)
 	pool := postgres.open(t, fixtureAdmin)
 	source, fixture := testSource(t)
-	db := store{pool, source.id}
+	db := store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := db.init(ctx); err != nil {
@@ -221,10 +221,12 @@ func TestPostgresReconciliation(t *testing.T) {
 		for i := range wantBuckets {
 			wantBuckets[i].Provisional = wantBuckets[i].Day == time.Now().UTC().Format(dayLayout)
 		}
-		if result.Revision != wantRevision || result.AsOf.Hash != wantTip || result.Availability != wantFreshness ||
-			result.Fresh != (wantFreshness == "current") || result.Profile != source.id.Profile ||
-			result.Genesis != source.id.Binding.Genesis || result.SigningChain != source.id.Binding.ChainID ||
-			result.IndexProfile != source.id.Binding.IndexProfile || result.BlockOne != source.id.BlockOne ||
+		dispID := displayIdentity(source.id, db.nodeHashOrder())
+		wantTipDisplay := convertNodeHash(wantTip, db.nodeHashOrder())
+		if result.Revision != wantRevision || result.AsOf.Hash != wantTipDisplay || result.Availability != wantFreshness ||
+			result.Fresh != (wantFreshness == "current") || result.Profile != dispID.Profile ||
+			result.Genesis != dispID.Binding.Genesis || result.SigningChain != dispID.Binding.ChainID ||
+			result.IndexProfile != dispID.Binding.IndexProfile || result.BlockOne != dispID.BlockOne ||
 			!result.Coverage.covers(result.AsOf.Height) || result.ObservedAt.IsZero() || result.ValidatedAt.Before(result.ObservedAt) ||
 			!reflect.DeepEqual(result.Buckets, wantBuckets) {
 			t.Fatalf("unexpected API snapshot: %+v", result)
@@ -319,7 +321,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	}
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	read("1", digest(4), "storage_error", oldDays)
 	if _, err := pool.Exec(ctx, "DROP TRIGGER fail_publish ON lotus_stats.state"); err != nil {
 		t.Fatal(err)
@@ -355,7 +357,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	fixture.set(long, "")
 	poll()
 	staged := read("4", long[blockBudget+2].hash, "catching_up", newDays[:2])
-	if staged.SourceTip.Hash != long[len(long)-1].hash {
+	if staged.SourceTip.Hash != convertNodeHash(long[len(long)-1].hash, db.nodeHashOrder()) {
 		t.Fatalf("catchup reports the wrong source target: %+v", staged)
 	}
 	poll()
@@ -373,7 +375,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	poll() // Stage a bounded prefix from genesis.
 	rebuilding := read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
 	deepTip := deep[len(deep)-1]
-	if rebuilding.SourceTip != (anchor{deepTip.hash, strconv.FormatInt(deepTip.height, 10)}) {
+	if rebuilding.SourceTip != (anchor{convertNodeHash(deepTip.hash, db.nodeHashOrder()), strconv.FormatInt(deepTip.height, 10)}) {
 		t.Fatalf("partial rebuild reports the wrong source tip: %+v", rebuilding)
 	}
 	if rebuilding.AsOf != beforeDeep.AsOf || rebuilding.ObservedAt != beforeDeep.ObservedAt ||
@@ -383,7 +385,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	assertInactiveRows(ctx, t, pool, blockBudget)
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	fixture.set(deep, "expired")
 	if err := reconcile(ctx, db, source); !errors.Is(err, errStalePin) {
 		t.Fatalf("expected interrupted rebuild to reject the expired pin, got %v", err)
@@ -433,7 +435,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fail_pub
 	assertInactiveRows(ctx, t, pool, len(deep)-blockBudget)
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	poll()
 	afterCleanup := read("7", long[len(long)-1].hash, "current", newDays[:2])
 	assertInactiveRows(ctx, t, pool, 0)

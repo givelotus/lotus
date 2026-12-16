@@ -6,6 +6,7 @@ import http from 'node:http';
 import {connect} from 'node:net';
 import {test} from 'node:test';
 import {Window} from 'happy-dom';
+import {convertNodeHash} from '../node-hash.mjs';
 
 const registry = JSON.parse(await readFile('../docs/lotus/network-profiles/v1.json', 'utf8'));
 const name = registry.active_profiles.regtest;
@@ -13,10 +14,10 @@ const profile = registry.profiles[name];
 const checkpoint = '12' + 'ab'.repeat(31);
 const identity = {
   profile: name,
-  genesis: profile.genesis_chronik_hex,
+  genesis: convertNodeHash(profile.genesis_chronik_hex, profile.rpc_genesis_byte_order),
   signing_chain_id: profile.signing_chain_id_hex,
   index_profile_id: profile.chronik_index_profile_id,
-  block_one: Buffer.from(checkpoint, 'hex').reverse().toString('hex'),
+  block_one: checkpoint,
 };
 const from = '2026-11-28';
 const to = '2026-11-30';

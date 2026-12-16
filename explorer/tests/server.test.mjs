@@ -4,7 +4,7 @@ import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {promisify} from 'node:util';
-import {convertNodeHash} from '../node-hash.mjs';
+import {convertNodeHash, formatHashBytes, parseHashBytes} from '../node-hash.mjs';
 import {
   decodeCorePendingTx,
   decodeRouteResponse,
@@ -40,27 +40,44 @@ test('branch protobuf keeps pending outputs and spend information separate from 
     fixtureField(14, Buffer.alloc(0)), fixtureField(18, spend)]));
   const pending = fixtureField(1, Buffer.concat([pendingIDWire, fixtureField(17, 1)]));
   const wire = Buffer.concat([fixtureField(4, confirmed), fixtureField(6, 1), fixtureField(9, pending)]);
-  for (const route of ['/branches/outputs', '/branches/utxos']) {
-    const {data} = decodeRouteResponse(route, wire);
-    assert.equal(data.items.length, 1);
-    assert.equal(data.items[0].record.tx_status, 'confirmed');
-    assert.deepEqual(data.items[0].record.unconfirmed_spend, {txid: pendingID, input_index: '3', tx_status: 'frozen'});
-    assert.equal(data.unconfirmed_items.length, 1);
-    assert.equal(data.unconfirmed_items[0].record.creation, null);
-    assert.equal(data.unconfirmed_items[0].record.tx_status, 'frozen');
+  for (const order of ['reverse-native', 'native']) {
+    const expectedPending = convertNodeHash(pendingID, order);
+    for (const route of ['/branches/outputs', '/branches/utxos']) {
+      const {data} = decodeRouteResponse(route, wire, order);
+      assert.equal(data.items.length, 1);
+      assert.equal(data.items[0].record.tx_status, 'confirmed');
+      assert.deepEqual(data.items[0].record.unconfirmed_spend, {txid: expectedPending, input_index: '3', tx_status: 'frozen'});
+      assert.equal(data.unconfirmed_items.length, 1);
+      assert.equal(data.unconfirmed_items[0].record.creation, null);
+      assert.equal(data.unconfirmed_items[0].record.tx_status, 'frozen');
+      assert.equal(data.unconfirmed_items[0].record.txid, expectedPending);
+    }
+    assert.deepEqual(decodeCorePendingTx(pendingIDWire, expectedPending, order),
+      {api_version: '1', txid: expectedPending, tx_status: 'unconfirmed'});
+    assert.equal(decodeCorePendingTx(Buffer.concat([pendingIDWire, fixtureField(8, Buffer.alloc(0))]), expectedPending, order), null);
+    assert.throws(() => decodeCorePendingTx(pendingIDWire, confirmedID.toString('hex'), order), /requested ID/);
   }
-  assert.deepEqual(decodeCorePendingTx(pendingIDWire, pendingID), {api_version: '1', txid: pendingID, tx_status: 'unconfirmed'});
-  assert.equal(decodeCorePendingTx(Buffer.concat([pendingIDWire, fixtureField(8, Buffer.alloc(0))]), pendingID), null);
-  assert.throws(() => decodeCorePendingTx(pendingIDWire, confirmedID.toString('hex')), /requested ID/);
+  // Default order is reverse-native.
+  const reversedPending = convertNodeHash(pendingID, 'reverse-native');
+  assert.deepEqual(decodeCorePendingTx(pendingIDWire, reversedPending),
+    {api_version: '1', txid: reversedPending, tx_status: 'unconfirmed'});
 });
 
 test('converts asymmetric hashes in either node byte order', () => {
   const digest = '12' + 'ab'.repeat(30) + '00';
   const reversed = '00' + 'ab'.repeat(30) + '12';
+  const digestBytes = Buffer.from(digest, 'hex');
+  assert.equal(convertNodeHash(digest), reversed);
   assert.equal(convertNodeHash(digest, 'native'), digest);
   assert.equal(convertNodeHash(digest, 'reverse-native'), reversed);
   assert.equal(convertNodeHash(reversed, 'reverse-native'), digest);
   assert.equal(convertNodeHash(digest.slice(2), 'native'), undefined);
+  assert.equal(formatHashBytes(digestBytes), reversed);
+  assert.equal(formatHashBytes(digestBytes, 'native'), digest);
+  assert.equal(formatHashBytes(digestBytes, 'reverse-native'), reversed);
+  assert.deepEqual(parseHashBytes(reversed), digestBytes);
+  assert.deepEqual(parseHashBytes(digest, 'native'), digestBytes);
+  assert.deepEqual(parseHashBytes(reversed, 'reverse-native'), digestBytes);
 });
 
 test('private static server binds explicit loopback ephemeral port and denies unknown files', async () => {
@@ -187,7 +204,8 @@ test('private proxy forwards GET and protobuf-encoded branch POST to bare-root C
     const statusJson = await get.json();
     assert.equal(statusJson.api_version, '1');
     assert.equal(statusJson.ready, true);
-    const payload = {any_branch: [], positions: [], page_size: '25', include_burn: true};
+    const branchRootDisplay = '01' + 'cd'.repeat(30) + '02';
+    const payload = {any_branch: [branchRootDisplay], positions: [], page_size: '25', include_burn: true};
     const post = await fetch(url + '/api/v1/explorer/branches/outputs?snapshot_token=opaque', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -205,9 +223,11 @@ test('private proxy forwards GET and protobuf-encoded branch POST to bare-root C
         url: '/branches/outputs?snapshot_token=opaque',
         accept: 'application/x-protobuf',
         contentType: 'application/x-protobuf',
-        bodyHex: encodeBranchQueryRequest(payload).toString('hex'),
+        bodyHex: encodeBranchQueryRequest(payload, 'reverse-native').toString('hex'),
       },
     ]);
+    assert.ok(calls[1].bodyHex.includes(convertNodeHash(branchRootDisplay, 'reverse-native')),
+      'default unpinned proxy encodes reversed JSON branch roots as raw digest bytes');
   } finally {
     child.kill();
     await once(child, 'exit');
@@ -248,10 +268,12 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
   }
   const name = registry.active_profiles.regtest;
   const profile = registry.profiles[name];
+  const order = profile.rpc_genesis_byte_order;
   const binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
   const checkpoint = '12' + 'ab'.repeat(31);
-  const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
+  const wire = convertNodeHash(checkpoint, order);
+  const pendingDisplay = convertNodeHash(pendingID, order);
   const epochHex = 'aa'.repeat(16);
   let reported = wire;
   let reportedBinding = binding;
@@ -262,7 +284,7 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
   let readyEpoch = epochHex;
   const upstream = createServer((request, response) => {
     const snapshot = {...reportedBinding, generation: '1', service_epoch: readyEpoch};
-    if (request.url === '/tx/' + pendingID) {
+    if (request.url === '/tx/' + pendingDisplay) {
       coreReads++;
       if (changeEpochAfterCoreRead) readyEpoch = 'dd'.repeat(16);
       response.writeHead(coreReply ? 200 : 404).end(coreReply);
@@ -301,13 +323,18 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     assert.match(html, /<form id="connect" hidden>/);
     assert.match(html, /PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY/);
     assert.match(html, /data-watch-branch-domain="commissioned"/);
+    assert.match(html, new RegExp(`data-hash-order="${order}"`));
     assert.doesNotMatch(html, /lotus v2/i);
     assert.equal(await status('/readyz'), 200);
     assert.equal(await status('/api/v1/explorer/blocks'), 200);
-    const pendingRoute = '/api/v1/explorer/transactions/by-id/' + pendingID + '/pending';
+    const statusJson = await (await fetch(url + '/api/v1/explorer/status')).json();
+    assert.equal(statusJson.binding.genesis, convertNodeHash(profile.genesis_chronik_hex, order));
+    assert.equal(statusJson.binding.chain_id, profile.signing_chain_id_hex);
+    assert.equal(statusJson.binding.profile_id, profile.chronik_index_profile_id);
+    const pendingRoute = '/api/v1/explorer/transactions/by-id/' + pendingDisplay + '/pending';
     const pendingResponse = await fetch(url + pendingRoute);
     assert.equal(pendingResponse.status, 200);
-    assert.deepEqual(await pendingResponse.json(), {api_version: '1', txid: pendingID, tx_status: 'frozen'});
+    assert.deepEqual(await pendingResponse.json(), {api_version: '1', txid: pendingDisplay, tx_status: 'frozen'});
     assert.equal(await status(pendingRoute + '?snapshot_token=confirmed'), 400);
     coreReply = Buffer.concat([pendingIDWire, fixtureField(8, Buffer.alloc(0))]);
     assert.equal(await status(pendingRoute), 404);
@@ -410,7 +437,9 @@ test('private pinned Explorer uses the captured digest-order block one and bindi
     assert.equal(await status('/api/v1/explorer/blocks'), expected);
   };
   await expectPinnedStatus(200);
-  assert.match(await (await fetch(url)).text(), /data-watch-branch-domain="reset"/);
+  const captureHtml = await (await fetch(url)).text();
+  assert.match(captureHtml, /data-watch-branch-domain="reset"/);
+  assert.match(captureHtml, /data-hash-order="native"/);
   for (const key of Object.keys(expectedBinding)) {
     binding = {...expectedBinding, [key]: '99'.repeat(32)};
     await expectPinnedStatus(503);
@@ -471,11 +500,13 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
   }
   const name = registry.active_profiles.regtest;
   const profile = registry.profiles[name];
+  const order = profile.rpc_genesis_byte_order;
   const binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
   const checkpoint = '12' + 'ab'.repeat(31);
-  const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
-  const blockId = '34' + 'cd'.repeat(31);
+  const wire = convertNodeHash(checkpoint, order);
+  const blockIdWire = '34' + 'cd'.repeat(31);
+  const blockIdDisplay = convertNodeHash(blockIdWire, order);
   const blockHeight = 27;
   const epochHex = 'cc'.repeat(16);
   const upstreamCalls = [];
@@ -492,14 +523,16 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     return Buffer.concat([Buffer.from([0x0a, info.length]), info]);
   };
   const amountStrings = Object.values(totals);
-  let totalsReply = blockTotalsWire(blockId, blockHeight, amountStrings);
-  const txid = '01' + 'ab'.repeat(30) + '02';
-  const txhash = '03' + 'cd'.repeat(30) + '04';
-  const outputPath = '/outputs/' + txid + '/7';
+  let totalsReply = blockTotalsWire(blockIdWire, blockHeight, amountStrings);
+  const txidWire = '01' + 'ab'.repeat(30) + '02';
+  const txhashWire = '03' + 'cd'.repeat(30) + '04';
+  const txidDisplay = convertNodeHash(txidWire, order);
+  const txhashDisplay = convertNodeHash(txhashWire, order);
+  const outputPath = '/outputs/' + txidDisplay + '/7';
   const zeroTxid = '00'.repeat(32);
   const zeroOutputPath = '/outputs/' + zeroTxid + '/0';
-  const byIDPath = '/transactions/by-id/' + txid;
-  const byHashPath = '/transactions/by-hash/' + txhash;
+  const byIDPath = '/transactions/by-id/' + txidDisplay;
+  const byHashPath = '/transactions/by-hash/' + txhashDisplay;
   const bytesField = (field, bytes) => Buffer.concat([Buffer.from([field * 8 + 2, bytes.length]), bytes]);
   const idField = (field, id) => bytesField(field, Buffer.from(id, 'hex'));
   const outputRecord = (id, index) => Buffer.concat([idField(1, id), Buffer.from([0x10, index])]);
@@ -530,8 +563,8 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
       response.end(encodeLotusStatusResponse({ready: true, binding, generation: '1', service_epoch: epochHex}));
     } else if (route === '/explorer/blocks/by-height/1') {
       response.end(encodeLotusBlockResponse({data: {height: '1', block_id: wire}, snapshot}));
-    } else if (route === '/explorer/blocks/by-height/' + blockHeight || route === '/explorer/blocks/' + blockId) {
-      response.end(encodeLotusBlockResponse({data: {height: String(blockHeight), block_id: blockId}, snapshot}));
+    } else if (route === '/explorer/blocks/by-height/' + blockHeight || route === '/explorer/blocks/' + blockIdDisplay) {
+      response.end(encodeLotusBlockResponse({data: {height: String(blockHeight), block_id: blockIdWire}, snapshot}));
     } else {
       response.end(encodeEmptyPagedResponse({snapshot}));
     }
@@ -559,22 +592,22 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
       const resp = await fetch(url + '/api/v1/explorer/blocks/' + selector);
       assert.equal(resp.status, 200);
       const {data} = await resp.json();
-      assert.equal(data.block_id, blockId);
+      assert.equal(data.block_id, blockIdDisplay);
       assert.equal(data.height, String(blockHeight));
       return data;
     };
     assert.deepEqual((await readDetail()).totals, totals);
-    assert.deepEqual((await readDetail(blockId)).totals, totals);
+    assert.deepEqual((await readDetail(blockIdDisplay)).totals, totals);
     for (const [name, path, responseWire, expectedStatus, field, value] of [
-      ['matching output', outputPath, outputRecord(txid, 7), 200, 'out_idx', '7'],
-      ['wrong output txid', outputPath, outputRecord(txhash, 7), 503],
-      ['wrong output index', outputPath, outputRecord(txid, 8), 503],
+      ['matching output', outputPath, outputRecord(txidWire, 7), 200, 'out_idx', '7'],
+      ['wrong output txid', outputPath, outputRecord(txhashWire, 7), 503],
+      ['wrong output index', outputPath, outputRecord(txidWire, 8), 503],
       ['zero output index', zeroOutputPath, idField(1, zeroTxid), 200, 'out_idx', '0'],
       ['missing output txid', zeroOutputPath, Buffer.alloc(0), 503],
-      ['matching txid', byIDPath, transaction(txid, txhash), 200, 'txid', txid],
-      ['wrong txid', byIDPath, transaction(txhash, txid), 503],
-      ['matching txhash', byHashPath, transaction(txid, txhash), 200, 'txhash', txhash],
-      ['wrong txhash', byHashPath, transaction(txhash, txid), 503],
+      ['matching txid', byIDPath, transaction(txidWire, txhashWire), 200, 'txid', txidDisplay],
+      ['wrong txid', byIDPath, transaction(txhashWire, txidWire), 503],
+      ['matching txhash', byHashPath, transaction(txidWire, txhashWire), 200, 'txhash', txhashDisplay],
+      ['wrong txhash', byHashPath, transaction(txhashWire, txidWire), 503],
       ['stale cursor', byHashPath, null, 409],
     ]) {
       await t.test(name, async () => {
@@ -593,9 +626,9 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     record = undefined;
     for (const reply of [
       blockTotalsWire('ff'.repeat(32), blockHeight, amountStrings),
-      blockTotalsWire(blockId, blockHeight + 1, amountStrings),
-      blockTotalsWire(blockId, blockHeight, amountStrings.slice(0, -1)),
-      ...invalid.map(amount => blockTotalsWire(blockId, blockHeight, [amount, ...amountStrings.slice(1)])),
+      blockTotalsWire(blockIdWire, blockHeight + 1, amountStrings),
+      blockTotalsWire(blockIdWire, blockHeight, amountStrings.slice(0, -1)),
+      ...invalid.map(amount => blockTotalsWire(blockIdWire, blockHeight, [amount, ...amountStrings.slice(1)])),
       Buffer.from([0x0a, 99]),
       null,
     ]) {

@@ -7,11 +7,15 @@ import { describeLoadError, parseBranchForm, renderJson, ValidationError } from 
 const root = '78'.repeat(32);
 
 describe('branch inspector form', () => {
-  it('decodes Lotus addresses to branch roots and keeps hex roots', () => {
+  it('decodes Lotus addresses to branch roots in both hash orders and keeps hex roots', () => {
     const address = encodeTyped('txpi', new Uint8Array(32).fill(0x2a), 1);
-    const expected = nativeAddress(address, 'txpi', false).root;
+    const reversed = nativeAddress(address, 'txpi', false, 'reverse-native').root;
+    const native = nativeAddress(address, 'txpi', false, 'native').root;
+    expect(reversed).not.toBe(native);
     expect(parseBranchForm({ roots: address + '\n' + root.toUpperCase(), positions: '[]', unspent: false, includeBurn: true }))
-      .toEqual({ route: '/branches/outputs', payload: { any_branch: [expected, root], positions: [], page_size: '25', include_burn: true } });
+      .toEqual({ route: '/branches/outputs', payload: { any_branch: [reversed, root], positions: [], page_size: '25', include_burn: true } });
+    expect(parseBranchForm({ roots: address + '\n' + root.toUpperCase(), positions: '[]', unspent: false, includeBurn: true }, undefined, false, 'native'))
+      .toEqual({ route: '/branches/outputs', payload: { any_branch: [native, root], positions: [], page_size: '25', include_burn: true } });
   });
   it('validates position predicates', () => {
     expect(parseBranchForm({ roots: '', positions: '[{"position":1,"roots":["' + root + '"]}]', unspent: true, includeBurn: true }))

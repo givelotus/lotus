@@ -3,6 +3,7 @@
 // canonical JSON schema (hex hashes, decimal string integers, explicit nulls)
 // and encodes `BranchQueryRequest` payloads for `POST /branches/{outputs,utxos}`.
 
+import {DEFAULT_NODE_HASH_ORDER, formatHashBytes, normalizeNodeHashOrder, parseHashBytes} from './node-hash.mjs';
 import {watchWire} from './watch-wire.generated.mjs';
 
 const ZERO_HASH = '0'.repeat(64);
@@ -111,6 +112,13 @@ class Writer {
 
 const toHex = b => Buffer.from(b).toString('hex');
 const toHex32 = b => (b && b.length > 0 ? toHex(b) : ZERO_HASH);
+const requireOrder = order => {
+  const resolved = normalizeNodeHashOrder(order);
+  if (!resolved) throw new Error('Invalid node hash byte order: ' + String(order));
+  return resolved;
+};
+const toHashHex = (b, order = DEFAULT_NODE_HASH_ORDER) => formatHashBytes(b, order);
+const toHashHex32 = (b, order = DEFAULT_NODE_HASH_ORDER) => (b && b.length > 0 ? formatHashBytes(b, order) : ZERO_HASH);
 const fromHex = (s, expectedBytes) => {
   if (typeof s !== 'string' || !/^(?:[0-9a-f]{2})*$/.test(s)) throw new Error('Invalid hex string');
   if (expectedBytes !== undefined && s.length !== expectedBytes * 2) throw new Error('Invalid hex byte length');
@@ -125,7 +133,8 @@ const parseU32 = v => {
   throw new Error('Invalid uint32 value');
 };
 
-export function encodeWatchSubscriptions(txids, branches, scriptType = 'branch') {
+export function encodeWatchSubscriptions(txids, branches, scriptType = 'branch', order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const message = (field, data) => {
     const writer = new Writer();
     writer.message(field, data);
@@ -140,14 +149,15 @@ export function encodeWatchSubscriptions(txids, branches, scriptType = 'branch')
     ...branches.map(root => {
       const writer = new Writer();
       writer.string(watchWire.WsSubScript.script_type, scriptType);
-      writer.bytes(watchWire.WsSubScript.payload, fromHex(root, 32));
+      writer.bytes(watchWire.WsSubScript.payload, parseHashBytes(root, resolved));
       return message(watchWire.WsSub.script, writer.finish());
     }),
     message(watchWire.WsSub.blocks, Buffer.alloc(0)),
   ];
 }
 
-export function decodeWatchEvent(data) {
+export function decodeWatchEvent(data, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const frame = new Reader(data);
   let payload, tx;
   while (!frame.eof) {
@@ -173,7 +183,7 @@ export function decodeWatchEvent(data) {
     return;
   }
   if (txid?.length !== 32) return;
-  const id = toHex(txid);
+  const id = toHashHex(txid, resolved);
   switch (kind) {
     case watchWire.TxMsgType.TX_STATUS_CHANGED:
       if (status === watchWire.TxStatus.TX_STATUS_UNCONFIRMED) return {kind: 'status', txid: id, status: 'unconfirmed'};
@@ -190,7 +200,7 @@ export function decodeWatchEvent(data) {
 
 // --- Message Decoders (lotus_index.proto -> Explorer JSON) ---
 
-function decodeAnchor(buf) {
+function decodeAnchor(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), height = 0n;
   while (!r.eof) {
@@ -199,10 +209,10 @@ function decodeAnchor(buf) {
     else if (field === 2 && wire === 0) height = r.u64();
     else r.skip(wire);
   }
-  return {block_id: toHex32(blockId), height: height.toString()};
+  return {block_id: toHashHex32(blockId, order), height: height.toString()};
 }
 
-function decodeBinding(buf) {
+function decodeBinding(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let chainId = new Uint8Array(0), genesis = new Uint8Array(0), profileId = new Uint8Array(0);
   while (!r.eof) {
@@ -212,10 +222,10 @@ function decodeBinding(buf) {
     else if (field === 3 && wire === 2) profileId = r.bytes();
     else r.skip(wire);
   }
-  return {chain_id: toHex32(chainId), genesis: toHex32(genesis), profile_id: toHex32(profileId)};
+  return {chain_id: toHex32(chainId), genesis: toHashHex32(genesis, order), profile_id: toHex32(profileId)};
 }
 
-function decodeSnapshot(buf) {
+function decodeSnapshot(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let chainId = new Uint8Array(0), genesis = new Uint8Array(0), profileId = new Uint8Array(0);
   let tip = new Uint8Array(0), height = 0n, serviceEpoch = new Uint8Array(0), generation = 0n;
@@ -231,8 +241,8 @@ function decodeSnapshot(buf) {
     else r.skip(wire);
   }
   return {
-    chain_id: toHex32(chainId), genesis: toHex32(genesis), profile_id: toHex32(profileId),
-    tip: toHex32(tip), height: height.toString(), service_epoch: toHex(serviceEpoch),
+    chain_id: toHex32(chainId), genesis: toHashHex32(genesis, order), profile_id: toHex32(profileId),
+    tip: toHashHex32(tip, order), height: height.toString(), service_epoch: toHex(serviceEpoch),
     generation: generation.toString(),
   };
 }
@@ -289,21 +299,22 @@ function decodeLimits(buf) {
   return out;
 }
 
-export function decodeLotusError(buf) {
+export function decodeLotusError(buf, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const r = new Reader(buf);
   let code = '', message = '', snapshot = null, coverage = null;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) code = r.string();
     else if (field === 2 && wire === 2) message = r.string();
-    else if (field === 3 && wire === 2) snapshot = decodeSnapshot(r.bytes());
+    else if (field === 3 && wire === 2) snapshot = decodeSnapshot(r.bytes(), resolved);
     else if (field === 4 && wire === 2) coverage = decodeCoverage(r.bytes());
     else r.skip(wire);
   }
   return {api_version: '1', error: {code, meaning: message}, snapshot, coverage};
 }
 
-function decodeFeeRate(buf) {
+function decodeFeeRate(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let atomsPerKcu = 0n, height = 0n, floorAtomsPerKcu = 0n, blockId;
   while (!r.eof) {
@@ -319,7 +330,7 @@ function decodeFeeRate(buf) {
     atoms_per_kcu: atomsPerKcu.toString(),
     height: height.toString(),
     floor_atoms_per_kcu: floorAtomsPerKcu.toString(),
-    ...(blockId?.length ? {block_id: toHex(blockId)} : {}),
+    ...(blockId?.length ? {block_id: toHashHex(blockId, order)} : {}),
   };
 }
 
@@ -335,7 +346,8 @@ function decodeStatusNumbers(buf, names) {
   return fields;
 }
 
-export function decodeLotusStatusResponse(buf) {
+export function decodeLotusStatusResponse(buf, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const r = new Reader(buf);
   let ready = false, reason = '', indexedAnchor = null, authoritativeAnchor = null;
   let serviceEpoch = new Uint8Array(0), generation = null;
@@ -345,15 +357,15 @@ export function decodeLotusStatusResponse(buf) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 0) ready = r.bool();
     else if (field === 2 && wire === 2) reason = r.string();
-    else if (field === 3 && wire === 2) indexedAnchor = decodeAnchor(r.bytes());
-    else if (field === 4 && wire === 2) authoritativeAnchor = decodeAnchor(r.bytes());
+    else if (field === 3 && wire === 2) indexedAnchor = decodeAnchor(r.bytes(), resolved);
+    else if (field === 4 && wire === 2) authoritativeAnchor = decodeAnchor(r.bytes(), resolved);
     else if (field === 5 && wire === 2) serviceEpoch = r.bytes();
     else if (field === 6 && wire === 0) generation = r.u64().toString();
-    else if (field === 7 && wire === 2) binding = decodeBinding(r.bytes());
+    else if (field === 7 && wire === 2) binding = decodeBinding(r.bytes(), resolved);
     else if (field === 8 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 9 && wire === 2) capabilities = decodeCapabilities(r.bytes());
     else if (field === 10 && wire === 2) limits = decodeLimits(r.bytes());
-    else if (field === 11 && wire === 2) feeRate = decodeFeeRate(r.bytes());
+    else if (field === 11 && wire === 2) feeRate = decodeFeeRate(r.bytes(), resolved);
     else if (field === 12 && wire === 2) params.coin_lifespan = decodeStatusNumbers(r.bytes(), ['height', 'target_block_interval_seconds', 'min_blocks', 'max_blocks']);
     else if (field === 13 && wire === 2) params.block_size_limit = decodeStatusNumbers(r.bytes(), ['limit', 'median', 'window', 'height']);
     else if (field === 14 && wire === 0) params.dust_limit_atoms = r.u64().toString();
@@ -369,7 +381,7 @@ export function decodeLotusStatusResponse(buf) {
   return out;
 }
 
-function decodeTxLocation(buf) {
+function decodeTxLocation(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), height = 0n, txIndex = 0;
   let txid = new Uint8Array(0), txhash = new Uint8Array(0);
@@ -383,17 +395,17 @@ function decodeTxLocation(buf) {
     else r.skip(wire);
   }
   return {
-    block_id: toHex32(blockId), height: height.toString(), tx_index: String(txIndex),
-    txid: toHex32(txid), txhash: toHex32(txhash),
+    block_id: toHashHex32(blockId, order), height: height.toString(), tx_index: String(txIndex),
+    txid: toHashHex32(txid, order), txhash: toHashHex32(txhash, order),
   };
 }
 
-function decodeSpendInfo(buf) {
+function decodeSpendInfo(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let transaction = null, inputIndex = 0, expired = false;
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) transaction = decodeTxLocation(r.bytes());
+    if (field === 1 && wire === 2) transaction = decodeTxLocation(r.bytes(), order);
     else if (field === 2 && wire === 0) inputIndex = r.u32();
     else if (field === 3 && wire === 0) expired = r.bool();
     else r.skip(wire);
@@ -421,13 +433,14 @@ function txStatus(value, hasLocation = false) {
 }
 
 // The core transaction reply has no confirmed-index snapshot. Only project a
-// pending observation for the exact requested digest.
-export function decodeCorePendingTx(buf, expectedTxid) {
+// pending observation for the exact requested transaction identity.
+export function decodeCorePendingTx(buf, expectedTxid, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const r = new Reader(buf);
   let txid = '', hasBlock = false, status = 0;
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) txid = toHex(r.bytes());
+    if (field === 1 && wire === 2) txid = toHashHex(r.bytes(), resolved);
     else if (field === 8 && wire === 2) { r.bytes(); hasBlock = true; }
     else if (field === 17 && wire === 0) status = r.u32();
     else r.skip(wire);
@@ -440,7 +453,7 @@ export function decodeCorePendingTx(buf, expectedTxid) {
   return hasBlock ? null : {api_version: '1', txid, tx_status: state};
 }
 
-function decodeUnconfirmedSpend(buf) {
+function decodeUnconfirmedSpend(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let txid = new Uint8Array(), inputIndex = 0, status = 0;
   while (!r.eof) {
@@ -450,10 +463,10 @@ function decodeUnconfirmedSpend(buf) {
     else if (field === 3 && wire === 0) status = r.u32();
     else r.skip(wire);
   }
-  return {txid: toHex(txid), input_index: String(inputIndex), tx_status: txStatus(status)};
+  return {txid: toHashHex(txid, order), input_index: String(inputIndex), tx_status: txStatus(status)};
 }
 
-function decodeOutputRecord(buf, omitSpend = false, outpoint) {
+function decodeOutputRecord(buf, omitSpend = false, outpoint, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), outIdx = 0, flags = 0, value = 0n;
   let hasToken = false, tokenId = new Uint8Array(0), isBurn = false;
@@ -472,24 +485,24 @@ function decodeOutputRecord(buf, omitSpend = false, outpoint) {
     else if (field === 7 && wire === 0) isBurn = r.bool();
     else if (field === 8 && wire === 0) hasState = r.bool();
     else if (field === 9 && wire === 2) stateRoot = r.bytes();
-    else if (field === 10 && wire === 2) branches.push(toHex32(r.bytes()));
+    else if (field === 10 && wire === 2) branches.push(toHashHex32(r.bytes(), order));
     else if (field === 11 && wire === 2) paths.push(decodeBranchPath(r.bytes()));
     else if (field === 12 && wire === 0) isLegacy = r.bool();
     else if (field === 13 && wire === 2) legacyScript = r.bytes();
-    else if (field === 14 && wire === 2) creation = decodeTxLocation(r.bytes());
-    else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes());
+    else if (field === 14 && wire === 2) creation = decodeTxLocation(r.bytes(), order);
+    else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes(), order);
     else if (field === 16 && wire === 0) expiryHeight = r.u64().toString();
     else if (field === 17 && wire === 0) status = r.u32();
-    else if (field === 18 && wire === 2) unconfirmedSpend = decodeUnconfirmedSpend(r.bytes());
+    else if (field === 18 && wire === 2) unconfirmedSpend = decodeUnconfirmedSpend(r.bytes(), order);
     else r.skip(wire);
   }
-  if (outpoint && (toHex(txid) !== outpoint[1] || String(outIdx) !== outpoint[2])) {
+  if (outpoint && (toHashHex(txid, order) !== outpoint[1] || String(outIdx) !== outpoint[2])) {
     throw new Error('Output does not match the requested outpoint');
   }
   const out = {
-    txid: toHex32(txid), out_idx: String(outIdx), flags: String(flags), value: value.toString(),
-    has_token: hasToken, token_id: toHex32(tokenId), is_burn: isBurn,
-    has_state: hasState, state_root: toHex32(stateRoot), branches, paths, creation,
+    txid: toHashHex32(txid, order), out_idx: String(outIdx), flags: String(flags), value: value.toString(),
+    has_token: hasToken, token_id: toHashHex32(tokenId, order), is_burn: isBurn,
+    has_state: hasState, state_root: toHashHex32(stateRoot, order), branches, paths, creation,
     tx_status: txStatus(status, creation !== null),
   };
   if (isLegacy) {
@@ -516,7 +529,7 @@ function decodeWireRange(buf) {
   return {offset: offset.toString(), length: length.toString()};
 }
 
-function decodeBlockHeader(buf) {
+function decodeBlockHeader(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let prevId = new Uint8Array(0), bits = 0, time = 0n, nonce = 0n;
   let version = 0, size = 0n, height = 0n;
@@ -535,13 +548,13 @@ function decodeBlockHeader(buf) {
     else r.skip(wire);
   }
   return {
-    prev_id: toHex32(prevId), bits: String(bits), time: time.toString(),
+    prev_id: toHashHex32(prevId, order), bits: String(bits), time: time.toString(),
     nonce: nonce.toString(), version: String(version), size: size.toString(),
-    height: height.toString(), tx_root: toHex32(txRoot), state_root: toHex32(stateRoot),
+    height: height.toString(), tx_root: toHashHex32(txRoot, order), state_root: toHashHex32(stateRoot, order),
   };
 }
 
-function decodeBlockSummary(buf, selector) {
+function decodeBlockSummary(buf, selector, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), prevId = new Uint8Array(0), height = 0n;
   let time = 0n, size = 0n, txCount = 0n, status = '', confirmations = 0n;
@@ -557,33 +570,34 @@ function decodeBlockSummary(buf, selector) {
     else if (field === 8 && wire === 0) confirmations = r.u64();
     else r.skip(wire);
   }
-  const id = toHex32(blockId);
+  const id = toHashHex32(blockId, order);
   const heightText = height.toString();
   if (selector && (blockId.length !== 32 || (selector[1] ? heightText : id) !== selector[2])) {
     throw new Error('Block does not match the requested selector');
   }
   if (txCount > MAX_BLOCK_TRANSACTIONS) throw new Error('Block transaction count exceeds the limit');
   return {
-    block_id: id, prev_id: toHex32(prevId), height: heightText,
+    block_id: id, prev_id: toHashHex32(prevId, order), height: heightText,
     time: time.toString(), size: size.toString(), tx_count: String(txCount),
     status, confirmations: confirmations.toString(),
   };
 }
 
-function decodeNativeBlockHeader(wire) {
+function decodeNativeBlockHeader(wire, order = DEFAULT_NODE_HASH_ORDER) {
   if (wire.length !== 134) throw new Error('Missing exact native header');
   const view = new DataView(wire.buffer, wire.byteOffset, wire.byteLength);
   const time = view.getUint32(36, true) + view.getUint16(40, true) * 2 ** 32;
   return {
-    prev_id: toHex(wire.subarray(0, 32)), bits: String(view.getUint32(32, true)), time: String(time),
+    prev_id: toHashHex(wire.subarray(0, 32), order), bits: String(view.getUint32(32, true)), time: String(time),
     nonce: view.getBigUint64(42, true).toString(), version: String(view.getUint32(50, true)),
     size: view.getBigUint64(54, true).toString(), height: view.getBigUint64(62, true).toString(),
-    tx_root: toHex(wire.subarray(70, 102)), state_root: toHex(wire.subarray(102, 134)),
+    tx_root: toHashHex(wire.subarray(70, 102), order), state_root: toHashHex(wire.subarray(102, 134), order),
   };
 }
 
-export function validateNativeBlockHeader(summary, header, wireBytes) {
-  const wire = wireBytes.length ? decodeNativeBlockHeader(wireBytes) : null;
+export function validateNativeBlockHeader(summary, header, wireBytes, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
+  const wire = wireBytes.length ? decodeNativeBlockHeader(wireBytes, resolved) : null;
   const summaryFields = ['prev_id', 'time', 'size', 'height'];
   if ([header, wire].some(record => record && summaryFields.some(key => record[key] !== summary[key])) ||
       (header && wire && Object.keys(wire).some(key => header[key] !== wire[key]))) {
@@ -591,20 +605,20 @@ export function validateNativeBlockHeader(summary, header, wireBytes) {
   }
 }
 
-function decodeBlockDetail(buf, selector) {
+function decodeBlockDetail(buf, selector, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let summary, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes(), selector);
+    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes(), selector, order);
     else if (field === 2 && wire === 2) headerWire = r.bytes();
     else if (field === 3 && wire === 2) bodyAvailability = r.string();
     else if (field === 4 && wire === 2) finality = r.string();
-    else if (field === 5 && wire === 2) header = decodeBlockHeader(r.bytes());
+    else if (field === 5 && wire === 2) header = decodeBlockHeader(r.bytes(), order);
     else r.skip(wire);
   }
   if (!summary) throw new Error('Block detail is missing its summary');
-  validateNativeBlockHeader(summary, header, headerWire);
+  validateNativeBlockHeader(summary, header, headerWire, order);
   return {
     ...summary, header_wire: toHex(headerWire), body_availability: bodyAvailability,
     finality, header,
@@ -612,7 +626,8 @@ function decodeBlockDetail(buf, selector) {
 }
 
 // The root /block route wraps BlockInfo from chronik.proto in Block.
-export function decodeBlockTotals(buf) {
+export function decodeBlockTotals(buf, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   const block = new Reader(buf);
   let blockId, height = '0';
   const totals = {};
@@ -625,7 +640,7 @@ export function decodeBlockTotals(buf) {
     const info = new Reader(block.bytes());
     while (!info.eof) {
       const {field, wire} = info.tag();
-      if (field === 1 && wire === 2) blockId = toHex(info.bytes());
+      if (field === 1 && wire === 2) blockId = toHashHex(info.bytes(), resolved);
       else if (field === 3 && wire === 0) height = BigInt.asIntN(32, info.u64()).toString();
       else if (field === 15 && wire === 2) totals.spent_atoms = info.string();
       else if (field === 16 && wire === 2) totals.reward_atoms = info.string();
@@ -649,7 +664,7 @@ export function decodeCoreRawTransaction(buf) {
   return transaction;
 }
 
-function decodeBlockTxLocation(buf) {
+function decodeBlockTxLocation(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), height = 0n, txIndex = 0;
   while (!r.eof) {
@@ -659,10 +674,10 @@ function decodeBlockTxLocation(buf) {
     else if (field === 3 && wire === 0) txIndex = r.u32();
     else r.skip(wire);
   }
-  return {block_id: toHex32(blockId), height: height.toString(), tx_index: String(txIndex)};
+  return {block_id: toHashHex32(blockId, order), height: height.toString(), tx_index: String(txIndex)};
 }
 
-function decodeTxSummary(buf, selector) {
+function decodeTxSummary(buf, selector, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), txhash = new Uint8Array(0), location = null;
   let status = '', confirmations = 0n, inputCount = 0, outputCount = 0, wireSize = 0n;
@@ -670,7 +685,7 @@ function decodeTxSummary(buf, selector) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) txid = r.bytes();
     else if (field === 2 && wire === 2) txhash = r.bytes();
-    else if (field === 3 && wire === 2) location = decodeBlockTxLocation(r.bytes());
+    else if (field === 3 && wire === 2) location = decodeBlockTxLocation(r.bytes(), order);
     else if (field === 4 && wire === 2) status = r.string();
     else if (field === 5 && wire === 0) confirmations = r.u64();
     else if (field === 6 && wire === 0) inputCount = r.u32();
@@ -680,24 +695,24 @@ function decodeTxSummary(buf, selector) {
   }
   if (selector) {
     const digest = selector[1] === 'id' ? txid : txhash;
-    if (txid.length !== 32 || txhash.length !== 32 || toHex(digest) !== selector[2]) {
+    if (txid.length !== 32 || txhash.length !== 32 || toHashHex(digest, order) !== selector[2]) {
       throw new Error('Transaction does not match the requested selector');
     }
   }
   return {
-    txid: toHex32(txid), txhash: toHex32(txhash), location, status,
+    txid: toHashHex32(txid, order), txhash: toHashHex32(txhash, order), location, status,
     confirmations: confirmations.toString(), input_count: String(inputCount),
     output_count: String(outputCount), wire_size: wireSize.toString(),
   };
 }
 
-function decodeTxDetail(buf, selector) {
+function decodeTxDetail(buf, selector, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let summary, lock = 0n, coreAvailable = false, witnessAvailable = false;
   let wireAvailable = false, finality = '', accountingAvailability = 'unknown';
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes(), selector);
+    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes(), selector, order);
     else if (field === 2 && wire === 0) lock = r.u64();
     else if (field === 3 && wire === 0) coreAvailable = r.bool();
     else if (field === 4 && wire === 0) witnessAvailable = r.bool();
@@ -726,19 +741,19 @@ function decodeCoinbaseData(buf) {
   return {present, wire_ref: wireRef};
 }
 
-function decodeResolvedCoin(buf) {
+function decodeResolvedCoin(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let availability = '', output = undefined;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) availability = r.string();
-    else if (field === 2 && wire === 2) output = decodeOutputRecord(r.bytes(), true);
+    else if (field === 2 && wire === 2) output = decodeOutputRecord(r.bytes(), true, undefined, order);
     else r.skip(wire);
   }
   return output !== undefined ? {availability, output} : {availability};
 }
 
-function decodeTxInputRecord(buf) {
+function decodeTxInputRecord(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let inputIndex = 0, flags = 0, kind = '', prevTxid = new Uint8Array(0);
   let prevIndex = 0, sequence = 0, pathIndex = null, witnessCount = 0;
@@ -755,12 +770,12 @@ function decodeTxInputRecord(buf) {
     else if (field === 7 && wire === 0) pathIndex = String(r.u32());
     else if (field === 8 && wire === 0) witnessCount = r.u32();
     else if (field === 9 && wire === 2) coinbaseData = decodeCoinbaseData(r.bytes());
-    else if (field === 10 && wire === 2) resolvedCoin = decodeResolvedCoin(r.bytes());
+    else if (field === 10 && wire === 2) resolvedCoin = decodeResolvedCoin(r.bytes(), order);
     else r.skip(wire);
   }
   return {
     input_index: String(inputIndex), flags: String(flags), kind,
-    prev_txid: toHex32(prevTxid), prev_index: String(prevIndex),
+    prev_txid: toHashHex32(prevTxid, order), prev_index: String(prevIndex),
     sequence: String(sequence), path_index: pathIndex,
     witness_count: String(witnessCount), coinbase_data: coinbaseData,
     resolved_coin: resolvedCoin,
@@ -822,7 +837,7 @@ function decodeAssetSupply(buf) {
   return {availability};
 }
 
-function decodeAssetSummary(buf) {
+function decodeAssetSummary(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let tokenId = new Uint8Array(0), firstSeen = null, eventCount = 0n, outputCount = 0n;
   let metadata = {availability: 'unknown', name: null, symbol: null, decimals: null, issuer: null, mint_cap: null};
@@ -830,7 +845,7 @@ function decodeAssetSummary(buf) {
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) tokenId = r.bytes();
-    else if (field === 2 && wire === 2) firstSeen = decodeTxLocation(r.bytes());
+    else if (field === 2 && wire === 2) firstSeen = decodeTxLocation(r.bytes(), order);
     else if (field === 3 && wire === 0) eventCount = r.u64();
     else if (field === 4 && wire === 0) outputCount = r.u64();
     else if (field === 5 && wire === 2) metadata = decodeAssetMetadata(r.bytes());
@@ -838,13 +853,13 @@ function decodeAssetSummary(buf) {
     else r.skip(wire);
   }
   return {
-    token_id: toHex32(tokenId), first_seen: firstSeen,
+    token_id: toHashHex32(tokenId, order), first_seen: firstSeen,
     event_count: eventCount.toString(), output_count: outputCount.toString(),
     metadata, supply,
   };
 }
 
-function decodeAssetEvent(buf) {
+function decodeAssetEvent(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let tokenId = new Uint8Array(0), location = null;
   let spentUnits = '0', outputUnits = '0', explicitBurnUnits = '0';
@@ -852,7 +867,7 @@ function decodeAssetEvent(buf) {
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) tokenId = r.bytes();
-    else if (field === 2 && wire === 2) location = decodeTxLocation(r.bytes());
+    else if (field === 2 && wire === 2) location = decodeTxLocation(r.bytes(), order);
     else if (field === 3 && wire === 2) spentUnits = r.string();
     else if (field === 4 && wire === 2) outputUnits = r.string();
     else if (field === 5 && wire === 2) explicitBurnUnits = r.string();
@@ -862,20 +877,20 @@ function decodeAssetEvent(buf) {
     else r.skip(wire);
   }
   return {
-    token_id: toHex32(tokenId), location, spent_units: spentUnits,
+    token_id: toHashHex32(tokenId, order), location, spent_units: spentUnits,
     output_units: outputUnits, explicit_burn_units: explicitBurnUnits,
     minted_units: mintedUnits, implicit_burn_units: implicitBurnUnits,
     has_mint_input: hasMintInput,
   };
 }
 
-function decodeBranchMatch(buf) {
+function decodeBranchMatch(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let record = null;
   const matchingPositions = [];
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) record = decodeOutputRecord(r.bytes(), false);
+    if (field === 1 && wire === 2) record = decodeOutputRecord(r.bytes(), false, undefined, order);
     else if (field === 2 && wire === 0) matchingPositions.push(r.u32());
     else if (field === 2 && wire === 2) r.packedU32(matchingPositions);
     else r.skip(wire);
@@ -883,7 +898,7 @@ function decodeBranchMatch(buf) {
   return {record, matching_positions: matchingPositions.map(String)};
 }
 
-function decodePagedEnvelope(buf, itemDecoder, branchQuery = false) {
+function decodePagedEnvelope(buf, itemDecoder, branchQuery = false, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null;
   const items = [];
@@ -893,7 +908,7 @@ function decodePagedEnvelope(buf, itemDecoder, branchQuery = false) {
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) snapshotToken = r.string();
-    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes());
+    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes(), order);
     else if (field === 3 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 4 && wire === 2) items.push(itemDecoder(r.bytes()));
     else if (field === 5 && wire === 2) nextCursor = r.string();
@@ -911,13 +926,13 @@ function decodePagedEnvelope(buf, itemDecoder, branchQuery = false) {
   };
 }
 
-function decodeSingleEnvelope(buf, dataDecoder) {
+function decodeSingleEnvelope(buf, dataDecoder, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null, data = null;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) snapshotToken = r.string();
-    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes());
+    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes(), order);
     else if (field === 3 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 4 && wire === 2) data = dataDecoder(r.bytes());
     else r.skip(wire);
@@ -925,13 +940,13 @@ function decodeSingleEnvelope(buf, dataDecoder) {
   return {api_version: '1', snapshot_token: snapshotToken, snapshot, coverage, data};
 }
 
-function decodeRequiredSingleEnvelope(buf, dataDecoder) {
-  const reply = decodeSingleEnvelope(buf, dataDecoder);
+function decodeRequiredSingleEnvelope(buf, dataDecoder, order = DEFAULT_NODE_HASH_ORDER) {
+  const reply = decodeSingleEnvelope(buf, dataDecoder, order);
   if (!reply.data) throw new Error('Successful selector response is missing its record');
   return reply;
 }
 
-function decodeTxWireResponse(buf) {
+function decodeTxWireResponse(buf, order = DEFAULT_NODE_HASH_ORDER) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null;
   let txid = new Uint8Array(0), txhash = new Uint8Array(0);
@@ -939,7 +954,7 @@ function decodeTxWireResponse(buf) {
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) snapshotToken = r.string();
-    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes());
+    else if (field === 2 && wire === 2) snapshot = decodeSnapshot(r.bytes(), order);
     else if (field === 3 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 4 && wire === 2) txid = r.bytes();
     else if (field === 5 && wire === 2) txhash = r.bytes();
@@ -952,65 +967,67 @@ function decodeTxWireResponse(buf) {
   return {
     api_version: '1', snapshot_token: snapshotToken, snapshot, coverage,
     data: {
-      txid: toHex32(txid), txhash: toHex32(txhash),
+      txid: toHashHex32(txid, order), txhash: toHashHex32(txhash, order),
       total_bytes: totalBytes.toString(), offset: offset.toString(),
       bytes_hex: toHex(wireBytes), next_offset: nextOffset,
     },
   };
 }
 
-export function decodeRouteResponse(routePath, buf) {
-  if (routePath === '/status') return decodeLotusStatusResponse(buf);
+export function decodeRouteResponse(routePath, buf, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
+  if (routePath === '/status') return decodeLotusStatusResponse(buf, resolved);
   if (routePath === '/branches/outputs' || routePath === '/branches/utxos') {
-    return decodePagedEnvelope(buf, decodeBranchMatch, true);
+    return decodePagedEnvelope(buf, b => decodeBranchMatch(b, resolved), true, resolved);
   }
   const outpoint = /^\/outputs\/([0-9a-f]{64})\/([0-9]+)$/.exec(routePath);
   if (outpoint) {
-    return decodeRequiredSingleEnvelope(buf, b => decodeOutputRecord(b, false, outpoint));
+    return decodeRequiredSingleEnvelope(buf, b => decodeOutputRecord(b, false, outpoint, resolved), resolved);
   }
-  if (routePath === '/blocks') return decodePagedEnvelope(buf, decodeBlockSummary);
+  if (routePath === '/blocks') return decodePagedEnvelope(buf, b => decodeBlockSummary(b, undefined, resolved), false, resolved);
   if (/^\/blocks\/[^/]+\/transactions$/.test(routePath)) {
-    return decodePagedEnvelope(buf, decodeTxSummary);
+    return decodePagedEnvelope(buf, b => decodeTxSummary(b, undefined, resolved), false, resolved);
   }
   const blockSelector = /^\/blocks\/(by-height\/)?([^/]+)$/.exec(routePath);
   if (blockSelector) {
-    return decodeRequiredSingleEnvelope(buf, b => decodeBlockDetail(b, blockSelector));
+    return decodeRequiredSingleEnvelope(buf, b => decodeBlockDetail(b, blockSelector, resolved), resolved);
   }
   const selector = /^\/transactions\/by-(id|hash)\/([0-9a-f]{64})$/.exec(routePath);
   if (selector) {
-    return decodeRequiredSingleEnvelope(buf, b => decodeTxDetail(b, selector));
+    return decodeRequiredSingleEnvelope(buf, b => decodeTxDetail(b, selector, resolved), resolved);
   }
   if (/^\/transactions\/by-id\/[^/]+\/inputs$/.test(routePath)) {
-    return decodePagedEnvelope(buf, decodeTxInputRecord);
+    return decodePagedEnvelope(buf, b => decodeTxInputRecord(b, resolved), false, resolved);
   }
   if (/^\/transactions\/by-id\/[^/]+\/outputs$/.test(routePath)) {
-    return decodePagedEnvelope(buf, b => decodeOutputRecord(b, false));
+    return decodePagedEnvelope(buf, b => decodeOutputRecord(b, false, undefined, resolved), false, resolved);
   }
   if (/^\/transactions\/by-id\/[^/]+\/witnesses$/.test(routePath)) {
-    return decodePagedEnvelope(buf, decodeWitnessRecord);
+    return decodePagedEnvelope(buf, decodeWitnessRecord, false, resolved);
   }
   if (/^\/transactions\/by-id\/[^/]+\/wire$/.test(routePath)) {
-    return decodeTxWireResponse(buf);
+    return decodeTxWireResponse(buf, resolved);
   }
-  if (routePath === '/assets') return decodePagedEnvelope(buf, decodeAssetSummary);
-  if (/^\/assets\/[^/]+$/.test(routePath)) return decodeSingleEnvelope(buf, decodeAssetSummary);
-  if (/^\/assets\/[^/]+\/events$/.test(routePath)) return decodePagedEnvelope(buf, decodeAssetEvent);
+  if (routePath === '/assets') return decodePagedEnvelope(buf, b => decodeAssetSummary(b, resolved), false, resolved);
+  if (/^\/assets\/[^/]+$/.test(routePath)) return decodeSingleEnvelope(buf, b => decodeAssetSummary(b, resolved), resolved);
+  if (/^\/assets\/[^/]+\/events$/.test(routePath)) return decodePagedEnvelope(buf, b => decodeAssetEvent(b, resolved), false, resolved);
   if (/^\/assets\/[^/]+\/outputs$/.test(routePath)) {
-    return decodePagedEnvelope(buf, b => decodeOutputRecord(b, false));
+    return decodePagedEnvelope(buf, b => decodeOutputRecord(b, false, undefined, resolved), false, resolved);
   }
   throw new Error('Unknown confirmed-index route: ' + routePath);
 }
 
 // --- Request Encoder (Explorer JSON -> BranchQueryRequest protobuf) ---
 
-export function encodeBranchQueryRequest(json) {
+export function encodeBranchQueryRequest(json, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
   if (!json || typeof json !== 'object' || Array.isArray(json)) {
     throw new Error('BranchQueryRequest must be a JSON object');
   }
   const w = new Writer();
   if (json.any_branch !== undefined) {
     if (!Array.isArray(json.any_branch)) throw new Error('any_branch must be an array');
-    for (const root of json.any_branch) w.bytes(1, fromHex(root, 32));
+    for (const root of json.any_branch) w.bytes(1, parseHashBytes(root, resolved));
   }
   if (json.positions !== undefined) {
     if (!Array.isArray(json.positions)) throw new Error('positions must be an array');
@@ -1019,7 +1036,7 @@ export function encodeBranchQueryRequest(json) {
       const cw = new Writer();
       cw.u32(1, parseU32(clause.position));
       if (!Array.isArray(clause.roots)) throw new Error('clause.roots must be an array');
-      for (const root of clause.roots) cw.bytes(2, fromHex(root, 32));
+      for (const root of clause.roots) cw.bytes(2, parseHashBytes(root, resolved));
       w.message(2, cw.finish());
     }
   }

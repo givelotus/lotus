@@ -26,7 +26,7 @@ const watched = ref(false);
 usePageLoad(() => raw.value, async ({ pinned, signal }) => {
   let view;
   try {
-    view = decodeAddressForView(raw.value, explorer.addressWatches, explorer.state.config.resetBranch);
+    view = decodeAddressForView(raw.value, explorer.addressWatches, explorer.state.config.resetBranch, explorer.state.config.hashOrder);
   } catch (error) {
     throw new ValidationError(error instanceof Error ? error.message : 'Enter a valid Lotus receiving address.');
   }

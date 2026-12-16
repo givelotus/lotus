@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -234,6 +233,13 @@ type chronikProxy struct {
 	oracle *oracleService
 }
 
+func (p *chronikProxy) hashOrder() string {
+	if p.nodeHashOrder != "" {
+		return p.nodeHashOrder
+	}
+	return defaultNodeHashOrder
+}
+
 func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
@@ -243,6 +249,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 			return errors.New("redirects are disabled")
 		},
 	}
+	order := cfg.hashOrder()
 	p := &chronikProxy{
 		origin:           cfg.chronikOrigin,
 		client:           client,
@@ -252,13 +259,14 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		testnetReference: cfg.testnetReference,
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
-		nodeHashOrder:    cfg.nodeHashOrder,
+		nodeHashOrder:    order,
 		watchResetBranch: cfg.watchResetBranch,
 		mountPrefix:      cfg.chronikAPIPrefix,
 	}
 	if cfg.pinned && cfg.chronikOrigin != nil {
 		p.oracle = newOracleService(
-			cfg.statsIdentity,
+			displayIdentity(cfg.statsIdentity, order),
+			order,
 			cfg.testnetReference,
 			func(ctx context.Context, route string) ([]byte, error) {
 				routePath, rawQuery, _ := strings.Cut(route, "?")
@@ -277,7 +285,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 				return ok &&
 					fresh.state.Epoch == snap.Epoch &&
 					fresh.state.Generation == snap.Generation &&
-					fresh.state.Indexed.Hash == snap.Tip &&
+					convertNodeHash(fresh.state.Indexed.Hash, order) == snap.Tip &&
 					fresh.state.Indexed.Height == snap.Height
 			},
 		)
@@ -368,10 +376,11 @@ func (p *chronikProxy) readChronik(ctx context.Context, routePath, rawQuery, met
 		return 0, chronikReply{}, err
 	}
 	var reply chronikReply
+	order := p.hashOrder()
 	if remote.status == http.StatusOK {
-		reply, err = decodeRouteResponse(routePath, remote.bytes)
+		reply, err = decodeRouteResponse(routePath, remote.bytes, order)
 	} else {
-		reply, err = decodeLotusError(remote.bytes)
+		reply, err = decodeLotusError(remote.bytes, order)
 	}
 	return remote.status, reply, err
 }
@@ -456,7 +465,7 @@ func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, ctx context.Contex
 	state := ""
 	if upstream.status == http.StatusOK {
 		var tx chronikpb.Tx
-		if err := proto.Unmarshal(upstream.bytes, &tx); err != nil || hex.EncodeToString(tx.GetTxid()) != txid {
+		if err := proto.Unmarshal(upstream.bytes, &tx); err != nil || formatHashBytes(tx.GetTxid(), p.hashOrder()) != txid {
 			writeUnavailableJSON(w, "Chronik returned a different pending transaction", "index_unavailable")
 			return
 		}
@@ -539,7 +548,7 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	// Browsers post branch queries as JSON; the node reads protobuf.
 	if r.Method == http.MethodPost &&
 		!strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/x-protobuf") {
-		encoded, err := encodeBranchQueryRequest(reqBody)
+		encoded, err := encodeBranchQueryRequest(reqBody, p.hashOrder())
 		if err != nil {
 			writeErrorJSON(w, http.StatusBadRequest, "invalid_request", "Malformed branch query request")
 			return
@@ -555,7 +564,7 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	}
 
 	if p.oracle != nil && isOracleRoute(routePath) {
-		resp := p.oracle.read(upstreamCtx, routePath, r.URL.Query(), readyState.state)
+		resp := p.oracle.read(upstreamCtx, routePath, r.URL.Query(), displayStatus(readyState.state, p.hashOrder()))
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.status)
 		_, _ = w.Write(resp.bytes)
@@ -611,7 +620,7 @@ func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
 		return
 	}
 	info := block.GetBlockInfo()
-	if hex.EncodeToString(info.GetHash()) != idHex || info.GetHeight() != int32(height) {
+	if formatHashBytes(info.GetHash(), p.hashOrder()) != idHex || info.GetHeight() != int32(height) {
 		return
 	}
 	totals := map[string]string{

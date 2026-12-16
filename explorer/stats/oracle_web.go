@@ -183,6 +183,7 @@ type oracleCacheEntry struct {
 
 type oracleService struct {
 	id               identity
+	hashOrder        string
 	testnetReference bool
 	readNative       nativeReadFunc
 	readStats        statsReadFunc
@@ -194,9 +195,13 @@ type oracleService struct {
 	cacheOrder []string
 }
 
-func newOracleService(id identity, testnetReference bool, readNative nativeReadFunc, readStats statsReadFunc, recheck recheckFunc) *oracleService {
+func newOracleService(id identity, hashOrder string, testnetReference bool, readNative nativeReadFunc, readStats statsReadFunc, recheck recheckFunc) *oracleService {
+	if hashOrder == "" {
+		hashOrder = defaultNodeHashOrder
+	}
 	return &oracleService{
 		id:               id,
+		hashOrder:        hashOrder,
 		testnetReference: testnetReference,
 		readNative:       readNative,
 		readStats:        readStats,
@@ -377,7 +382,7 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 		if err != nil {
 			return oracleObservation{}, err
 		}
-		bits, err := verifyOracleBlockHeader(rawDetail, s.prevID, s.height, s.time, s.size)
+		bits, err := verifyOracleBlockHeader(rawDetail, s.prevID, s.height, s.time, s.size, o.hashOrder)
 		if err != nil {
 			return oracleObservation{}, err
 		}
@@ -413,7 +418,10 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 	}, nil
 }
 
-func verifyOracleBlockHeader(raw json.RawMessage, prevID string, height uint64, blockTime int64, size uint64) (uint32, error) {
+func verifyOracleBlockHeader(raw json.RawMessage, prevID string, height uint64, blockTime int64, size uint64, order string) (uint32, error) {
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
 	var detail struct {
 		BodyAvailability string `json:"body_availability"`
 		HeaderWire       string `json:"header_wire"`
@@ -443,12 +451,15 @@ func verifyOracleBlockHeader(raw json.RawMessage, prevID string, height uint64, 
 	if _, err := compactTarget(wire.bits); err != nil {
 		return 0, err
 	}
+	wirePrevID := convertNodeHash(wire.prevID, order)
+	wireTxRoot := convertNodeHash(wire.txRoot, order)
+	wireStateRoot := convertNodeHash(wire.stateRoot, order)
 	h := detail.Header
-	if wire.prevID != prevID || h.PrevID != wire.prevID ||
+	if wirePrevID != prevID || h.PrevID != wirePrevID ||
 		h.Bits != dec32(wire.bits) || wire.version != nativeBlockHeaderVersion || h.Version != dec32(wire.version) ||
 		blockTime < 0 || wire.time != uint64(blockTime) || h.Time != dec64(wire.time) || h.Nonce != dec64(wire.nonce) ||
 		wire.size != size || h.Size != dec64(wire.size) || wire.height != height || h.Height != dec64(wire.height) ||
-		h.TxRoot != wire.txRoot || h.StateRoot != wire.stateRoot {
+		h.TxRoot != wireTxRoot || h.StateRoot != wireStateRoot {
 		return 0, errors.New("native header fields disagree with wire bytes")
 	}
 	return wire.bits, nil

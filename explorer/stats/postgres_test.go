@@ -126,7 +126,7 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 `); err != nil {
 		t.Fatal(err)
 	}
-	owner := store{pg.open(t, fixtureOwner), id}
+	owner := store{db: pg.open(t, fixtureOwner), id: id}
 	if err := owner.init(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -184,19 +184,20 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fence_pu
 `); err != nil {
 		t.Fatal(err)
 	}
-	ingest := store{pg.open(t, fixtureIngest), source.id}
+	ingest := store{db: pg.open(t, fixtureIngest), id: source.id, hashOrder: source.nodeHashOrder()}
 	if err := reconcile(ctx, ingest, source); err != nil {
 		t.Fatal(err)
 	}
 
-	reader := store{pg.open(t, fixtureReader), source.id}
+	reader := store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}
 	var permissionErr *pgconn.PgError
 	if _, err := reader.db.Exec(ctx, "UPDATE lotus_stats.state SET revision = revision"); !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
 		t.Fatalf("expected reader write permission denial: %v", err)
 	}
 	oldDays := []dailyBucket{{"2026-11-28", "3", "7", false}, {"2026-11-29", "1", "8", false}}
 	newDays := []dailyBucket{{"2026-11-28", "2", "3", false}, {"2026-11-29", "1", "7", false}, {"2026-11-30", "1", "9", false}}
-	oldTip, newTip := anchor{digest(4), "3"}, anchor{digest(6), "3"}
+	oldTip := anchor{convertNodeHash(digest(4), source.nodeHashOrder()), "3"}
+	newTip := anchor{convertNodeHash(digest(6), source.nodeHashOrder()), "3"}
 	seriesURL := "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 	read := func(handler http.Handler) dailySeries {
 		t.Helper()
@@ -265,7 +266,7 @@ SELECT EXISTS (
 	writer := startStatsWriter(t, ctx, binary, pg.dsn(fixtureIngest), source)
 	awaitCommit(admin)
 	readOld(firstReader)
-	readOld(store{pg.open(t, fixtureReader), source.id}.handler())
+	readOld(store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}.handler())
 	if err := writer.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +291,7 @@ SELECT EXISTS (
 	if err := admin.QueryRow(ctx, startedAt).Scan(&restarted); err != nil || !restarted.After(started) {
 		t.Fatalf("expected a new PostgreSQL postmaster: previous %v, current %v: %v", started, restarted, err)
 	}
-	newReader := store{pg.open(t, fixtureReader), source.id}.handler()
+	newReader := store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}.handler()
 	after := readOld(newReader)
 	if !after.ObservedAt.Equal(before.ObservedAt) || !after.ValidatedAt.Equal(before.ValidatedAt) {
 		t.Fatalf("database restart changed the prior observation: %+v", after)
@@ -345,6 +346,7 @@ func statsCommand(ctx context.Context, binary, mode, dsn string, source source) 
 		"STATS_GENESIS="+source.id.Binding.Genesis,
 		"STATS_INDEX_PROFILE="+source.id.Binding.IndexProfile,
 		"STATS_BLOCK_ONE="+source.id.BlockOne,
+		"STATS_RPC_GENESIS_BYTE_ORDER="+source.nodeHashOrder(),
 		"STATS_CHRONIK_ORIGIN="+source.base.String(),
 		"STATS_DATABASE_URL="+dsn,
 		"STATS_MANAGED_ROLE_SUFFIX=",
@@ -394,7 +396,7 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_owner LOGIN; REVOKE ALL ON DATABASE lotus_stats_test FROM PUBLIC; GRANT CONNECT,CREATE ON DATABASE lotus_stats_test TO lotus_stats_owner; CREATE ROLE lotus_stats_stage_chain LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_stage_chain;`); err != nil {
 		t.Fatal(err)
 	}
-	owner := store{pg.open(t, fixtureOwner), upstream.id}
+	owner := store{db: pg.open(t, fixtureOwner), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	if err := owner.initManaged(ctx, "stage"); err == nil {
 		t.Fatal("missing managed roles should abort init")
 	}
@@ -411,9 +413,9 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if err := owner.initManaged(ctx, "stage"); err != nil {
 		t.Fatal(err)
 	}
-	chain := store{pg.open(t, "lotus_stats_stage_chain"), upstream.id}
-	sources := store{pg.open(t, "lotus_stats_stage_sources"), upstream.id}
-	reader := store{pg.open(t, "lotus_stats_stage_reader"), upstream.id}
+	chain := store{db: pg.open(t, "lotus_stats_stage_chain"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	sources := store{db: pg.open(t, "lotus_stats_stage_sources"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	reader := store{db: pg.open(t, "lotus_stats_stage_reader"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	outsider := pg.open(t, "outsider")
 	if err := reconcile(ctx, chain, upstream); err != nil {
 		t.Fatal(err)
@@ -467,7 +469,7 @@ func TestPostgresRebindAfterChainReset(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	old, _ := economicTestSource(t)
-	oldDB := store{admin, old.id}
+	oldDB := store{db: admin, id: old.id, hashOrder: old.nodeHashOrder()}
 	if err := oldDB.init(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -520,7 +522,7 @@ SELECT (SELECT to_jsonb(s)::text FROM lotus_stats.state s),
 	}
 
 	reset := identity{"fixture-reset", binding{digest(199), digest(201), digest(200)}, digest(202)}
-	resetDB := store{admin, reset}
+	resetDB := store{db: admin, id: reset}
 	resetNode := &fakeChronik{binding: reset.Binding}
 	resetChain := []block{
 		{0, firstDay + 864000, 1, digest(201), zeroHash},
@@ -642,7 +644,7 @@ SELECT s.revision, s.attempt, to_jsonb(s) - 'revision' - 'attempt' = to_jsonb(f)
 		t.Fatal(err)
 	}
 	unchanged("a repeated init")
-	if err := reconcile(ctx, resetDB, source{mustParseURL(t, resetServer.URL), sourceClient(), reset}); err != nil {
+	if err := reconcile(ctx, resetDB, source{base: mustParseURL(t, resetServer.URL), http: sourceClient(), id: reset}); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := load(resetDB); err != nil || v.tipHeight != 2 || v.tipHash != digest(203) || v.revision != revision+1 || v.freshness != "current" {

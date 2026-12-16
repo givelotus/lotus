@@ -23,8 +23,16 @@ var (
 )
 
 type store struct {
-	db *pgxpool.Pool
-	id identity
+	db        *pgxpool.Pool
+	id        identity
+	hashOrder string
+}
+
+func (s store) nodeHashOrder() string {
+	if s.hashOrder != "" {
+		return s.hashOrder
+	}
+	return defaultNodeHashOrder
 }
 
 type state struct {

@@ -65,7 +65,10 @@ test('decodeAddressForView decodes xpi1, txpi1, and rxpi1 addresses and rejects 
     const decoded = decodeAddressForView(addr.toUpperCase());
     assert.equal(decoded.address, addr);
     assert.equal(decoded.hrp, hrp);
-    assert.equal(decoded.root, nativeAddress(addr, hrp).root);
+    assert.equal(decoded.root, nativeAddress(addr, hrp, false, 'reverse-native').root);
+    const nativeDecoded = decodeAddressForView(addr.toUpperCase(), undefined, false, 'native');
+    assert.equal(nativeDecoded.root, nativeAddress(addr, hrp, false, 'native').root);
+    assert.notEqual(decoded.root, nativeDecoded.root);
   }
   assert.throws(() => decodeAddressForView('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'));
   assert.throws(() => decodeAddressForView(txpiAddr.slice(0, -1)));

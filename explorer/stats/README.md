@@ -19,6 +19,10 @@ three modes using independently recorded network identity values.
 - `STATS_BLOCK_ONE` is the independently recorded block-one checkpoint in
   native Chronik hex. Convert an RPC display hash only when the configured
   profile says the RPC byte order is reversed.
+- `STATS_RPC_GENESIS_BYTE_ORDER` optionally overrides the hash text byte order
+  (`reverse-native` or `native`) used for Chronik URL paths and JSON API hash
+  fields. When unset, it is resolved from `STATS_PROFILE` in the network profile
+  registry and defaults to `reverse-native`.
 - `STATS_DATABASE_URL` is a pgx connection string for the dedicated database.
 
 Run `/tmp/lotus-stats init` with the schema owner DSN to initialize the

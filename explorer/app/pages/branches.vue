@@ -49,7 +49,7 @@ const load = usePageLoad(queryKey, async ({ pinned }) => {
 function submit() {
   try {
     submitted.value = parseBranchForm({ roots: roots.value, positions: positions.value, unspent: unspent.value, includeBurn: includeBurn.value },
-      explorer.addressWatches, explorer.state.config.resetBranch);
+      explorer.addressWatches, explorer.state.config.resetBranch, explorer.state.config.hashOrder);
     submission.value++;
   } catch (error) {
     explorer.setNotice({ message: error instanceof Error ? error.message : String(error), error: true });
@@ -104,7 +104,7 @@ async function trySample() {
         />
         <details class="branch-advanced">
           <summary>Advanced: position predicates (AND)</summary>
-          <p class="explorer-muted">Roots use native wire order. Each path is an ordered list of zero-based branch positions.</p>
+          <p class="explorer-muted">Roots use the active network's hex order. Each path is an ordered list of zero-based branch positions.</p>
           <UiInput
             v-model="positions"
             type="textarea"

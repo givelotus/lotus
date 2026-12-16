@@ -77,7 +77,16 @@ func fixtureOutput(b block, index int, mutation string) map[string]any {
 type economicFixture struct {
 	fake          *fakeChronik
 	enabled       bool
+	hashOrder     string
 	coinbaseAtOne []uint64
+}
+
+func (f *economicFixture) urlHash(digestHex string) string {
+	order := f.hashOrder
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	return convertNodeHash(digestHex, order)
 }
 
 func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
@@ -126,7 +135,8 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pbSnap := toPBSnapshot(snap)
 	pbCov := toPBCoverage(c)
 	for _, b := range f.fake.blocks {
-		if path == "blocks/"+b.hash {
+		blockURL := f.urlHash(b.hash)
+		if path == "blocks/"+blockURL {
 			d := jsonBlockDetailToPB(nativeDetail(b, tip.height))
 			if f.fake.mutation == "economic_wire" {
 				d.HeaderWire = []byte{0}
@@ -136,7 +146,7 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		if path == "blocks/"+b.hash+"/transactions" {
+		if path == "blocks/"+blockURL+"/transactions" {
 			n, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
 			n = min(n, int(b.txs))
 			items := make([]*chronikpb.LotusTxSummary, 0, n)
@@ -159,7 +169,7 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for idx := 0; idx < int(b.txs); idx++ {
-			prefix := "transactions/by-id/" + fixtureTxID(b, idx)
+			prefix := "transactions/by-id/" + f.urlHash(fixtureTxID(b, idx))
 			if path == prefix+"/inputs" {
 				rec := &chronikpb.LotusTxInputRecord{
 					InputIndex:   0,
@@ -215,9 +225,13 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func economicTestSource(t *testing.T) (source, *economicFixture) {
+	return economicTestSourceWithOrder(t, defaultNodeHashOrder)
+}
+
+func economicTestSourceWithOrder(t *testing.T, order string) (source, *economicFixture) {
 	t.Helper()
 	id := identity{"fixture-testnet", binding{digest(99), digest(1), digest(100)}, digest(2)}
-	fixture := &economicFixture{fake: &fakeChronik{binding: id.Binding}}
+	fixture := &economicFixture{fake: &fakeChronik{binding: id.Binding}, hashOrder: order}
 	fixture.set(testChain(), "", true)
 	server := httptest.NewServer(fixture)
 	t.Cleanup(server.Close)
@@ -225,7 +239,7 @@ func economicTestSource(t *testing.T) (source, *economicFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return source{base, sourceClient(), id}, fixture
+	return source{base: base, http: sourceClient(), id: id, hashOrder: order}, fixture
 }
 
 func TestEconomicNativeFacts(t *testing.T) {
@@ -276,6 +290,28 @@ func TestEconomicNativeFacts(t *testing.T) {
 	}
 	assertDecimal(t, p.economic[3].payout, "5003")
 	assertDecimal(t, p.economic[3].explicitBurn, "")
+
+	// Economic ingestion must match the active node's URL hash byte order in both modes.
+	for _, order := range []string{"reverse-native", "native"} {
+		t.Run("hash_order="+order, func(t *testing.T) {
+			ordered, _ := economicTestSourceWithOrder(t, order)
+			plan, err := ordered.prepare(ctx, state{tipHeight: -1}, nil)
+			if err != nil {
+				t.Fatalf("prepare (%s): %v", order, err)
+			}
+			assertDecimal(t, plan.economic[2].payout, "5002")
+			assertDecimal(t, plan.economic[2].explicitBurn, "7")
+			mismatched := ordered
+			if order == "reverse-native" {
+				mismatched.hashOrder = "native"
+			} else {
+				mismatched.hashOrder = "reverse-native"
+			}
+			if _, err := mismatched.prepare(ctx, state{tipHeight: -1}, nil); err == nil {
+				t.Fatalf("mismatched order (%s against %s) unexpectedly succeeded", mismatched.hashOrder, order)
+			}
+		})
+	}
 }
 
 func TestEconomicCoinbasePayoutAmountRange(t *testing.T) {
@@ -397,7 +433,7 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	s := source{base, sourceClient(), id}
+	s := source{base: base, http: sourceClient(), id: id, hashOrder: "native"}
 	for _, record := range fixture.Seed.Data.Items {
 		height, _ := strconv.ParseInt(record.Height, 10, 64)
 		timestamp, _ := strconv.ParseInt(record.Time, 10, 64)
@@ -409,13 +445,29 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		detail := capturedRecordToProto(path, fixture.Records[path]).(*chronikpb.LotusBlockResponse).GetBlock()
-		wireBits, err := verifyOracleBlockHeader(envelope.Data, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize())
+		wireBits, err := verifyOracleBlockHeader(envelope.Data, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize(), "native")
 		if err != nil {
 			t.Fatal(err)
 		}
 		nativeBits, err := readNativeHeader(b, obs, detail)
 		if err != nil || wireBits != nativeBits {
 			t.Fatalf("header readers disagree at %d: oracle bits %x, native bits %x, error %v", b.height, wireBits, nativeBits, err)
+		}
+		// Verify reverse-native oracle header check against the same raw header_wire.
+		var revData map[string]any
+		if err := json.Unmarshal(envelope.Data, &revData); err != nil {
+			t.Fatal(err)
+		}
+		revHeader := revData["header"].(map[string]any)
+		revHeader["prev_id"] = convertNodeHash(revHeader["prev_id"].(string), "reverse-native")
+		revHeader["tx_root"] = convertNodeHash(revHeader["tx_root"].(string), "reverse-native")
+		revHeader["state_root"] = convertNodeHash(revHeader["state_root"].(string), "reverse-native")
+		revRaw, _ := json.Marshal(revData)
+		if revBits, err := verifyOracleBlockHeader(revRaw, convertNodeHash(b.parent, "reverse-native"), uint64(b.height), b.timestamp, detail.GetSummary().GetSize(), "reverse-native"); err != nil || revBits != nativeBits {
+			t.Fatalf("reverse-native header check failed at %d: bits %x err %v", b.height, revBits, err)
+		}
+		if _, err := verifyOracleBlockHeader(revRaw, convertNodeHash(b.parent, "reverse-native"), uint64(b.height), b.timestamp, detail.GetSummary().GetSize(), "native"); err == nil {
+			t.Fatalf("native oracle header check accepted reversed header fields at height %d", b.height)
 		}
 		for field, replacement := range map[string]string{
 			"time": "1", "nonce": "1", "size": "999", "height": "99",
@@ -430,7 +482,7 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := verifyOracleBlockHeader(raw, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize()); err == nil {
+			if _, err := verifyOracleBlockHeader(raw, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize(), "native"); err == nil {
 				t.Errorf("oracle accepted an altered %s at height %d", field, b.height)
 			}
 			if _, err := readNativeHeader(b, obs, jsonBlockDetailToPB(altered)); err == nil {
@@ -484,28 +536,6 @@ func TestPinnedResetTestnetGenesisProtobuf(t *testing.T) {
 		"transactions/by-id/7b22ce0f313449b13728e279b18512c2dd8d68db91386640170c1082614b2aa3/inputs": {zeroHash, 0},
 		"transactions/by-id/5969c1021e6298aa3062ad07511f0d2273214a36d02d184eb140220da0b610a3/inputs": {id.Binding.Genesis, 1},
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
-		body, ok := fixture.Records[path]
-		if !ok || r.URL.Query().Get("snapshot_token") != obs.token {
-			http.NotFound(w, r)
-			return
-		}
-		if sel, ok := coinbaseSelectors[path]; ok {
-			var resp chronikpb.LotusTxInputsResponse
-			if err := proto.Unmarshal(body, &resp); err == nil && len(resp.Items) == 1 {
-				resp.Items[0].PrevTxid = mustHex(sel.parent)
-				resp.Items[0].PrevIndex = sel.height
-				writeProto(w, &resp)
-				return
-			}
-		}
-		_, _ = w.Write(body)
-	}))
-	defer server.Close()
-	base, _ := url.Parse(server.URL)
-	s := source{base, sourceClient(), id}
-
 	var legacyPage chronikpb.LotusTxOutputsResponse
 	const legacyTx = "aab0549a364feb0ed0cf49eaea8fc7b2d1dcaad866e76f4e1a18b11e2bfd46dd"
 	if err := proto.Unmarshal(fixture.Records["transactions/by-id/"+legacyTx+"/outputs"], &legacyPage); err != nil || len(legacyPage.GetItems()) != 1 {
@@ -516,29 +546,75 @@ func TestPinnedResetTestnetGenesisProtobuf(t *testing.T) {
 		t.Fatal("fixture no longer holds the genesis legacy output as the index served it")
 	}
 
-	for _, item := range seed.GetItems() {
-		hash, _ := pbHash(item.GetBlockId())
-		parent, _ := pbHash(item.GetPrevId())
-		b := block{int64(item.GetHeight()), int64(item.GetTime()), int64(item.GetTxCount()), hash, parent}
-		fact, err := s.blockEconomic(t.Context(), obs, b)
-		if err != nil {
-			t.Fatalf("height %d: %v", b.height, err)
-		}
-		if b.height == 0 {
-			if b.hash != id.Binding.Genesis || b.txs != 2 {
-				t.Fatalf("fixture genesis is %s with %d transactions", b.hash, b.txs)
+	for _, order := range []string{"native", "reverse-native"} {
+		t.Run(order, func(t *testing.T) {
+			orderedRecords := make(map[string][]byte, len(fixture.Records))
+			orderedCoinbase := make(map[string]struct {
+				parent string
+				height uint32
+			}, len(coinbaseSelectors))
+			rewriteKey := func(path string) string {
+				parts := strings.Split(path, "/")
+				for i, part := range parts {
+					if hashPattern.MatchString(part) {
+						parts[i] = convertNodeHash(part, order)
+					}
+				}
+				return strings.Join(parts, "/")
 			}
-			assertDecimal(t, fact.work, "")
-			assertDecimal(t, fact.payout, "")
-		} else {
-			if b.hash != blockOne {
-				t.Fatalf("fixture block one is %s", b.hash)
+			for k, v := range fixture.Records {
+				orderedRecords[rewriteKey(k)] = v
 			}
-			assertDecimal(t, fact.payout, "12413580322265")
-			assertDecimal(t, fact.work, "131072")
-		}
-		// Every output was qualified; the legacy output is not a native burn.
-		assertDecimal(t, fact.explicitBurn, "0")
+			for k, v := range coinbaseSelectors {
+				orderedCoinbase[rewriteKey(k)] = v
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				path := strings.TrimPrefix(r.URL.Path, "/explorer/")
+				body, ok := orderedRecords[path]
+				if !ok || r.URL.Query().Get("snapshot_token") != obs.token {
+					http.NotFound(w, r)
+					return
+				}
+				if sel, ok := orderedCoinbase[path]; ok {
+					var resp chronikpb.LotusTxInputsResponse
+					if err := proto.Unmarshal(body, &resp); err == nil && len(resp.Items) == 1 {
+						resp.Items[0].PrevTxid = mustHex(sel.parent)
+						resp.Items[0].PrevIndex = sel.height
+						writeProto(w, &resp)
+						return
+					}
+				}
+				_, _ = w.Write(body)
+			}))
+			defer server.Close()
+			base, _ := url.Parse(server.URL)
+			s := source{base: base, http: sourceClient(), id: id, hashOrder: order}
+
+			for _, item := range seed.GetItems() {
+				hash, _ := pbHash(item.GetBlockId())
+				parent, _ := pbHash(item.GetPrevId())
+				b := block{int64(item.GetHeight()), int64(item.GetTime()), int64(item.GetTxCount()), hash, parent}
+				fact, err := s.blockEconomic(t.Context(), obs, b)
+				if err != nil {
+					t.Fatalf("height %d: %v", b.height, err)
+				}
+				if b.height == 0 {
+					if b.hash != id.Binding.Genesis || b.txs != 2 {
+						t.Fatalf("fixture genesis is %s with %d transactions", b.hash, b.txs)
+					}
+					assertDecimal(t, fact.work, "")
+					assertDecimal(t, fact.payout, "")
+				} else {
+					if b.hash != blockOne {
+						t.Fatalf("fixture block one is %s", b.hash)
+					}
+					assertDecimal(t, fact.payout, "12413580322265")
+					assertDecimal(t, fact.work, "131072")
+				}
+				// Every output was qualified; the legacy output is not a native burn.
+				assertDecimal(t, fact.explicitBurn, "0")
+			}
+		})
 	}
 }
 
@@ -625,7 +701,7 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	pg := newTestPostgres(t)
 	dbPool := pg.open(t, fixtureAdmin)
 	s, fixture := economicTestSource(t)
-	db := store{dbPool, s.id}
+	db := store{db: dbPool, id: s.id, hashOrder: s.nodeHashOrder()}
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
 	// Start with actual pre-economic schema and a daily-only publication.
@@ -667,7 +743,7 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Revision != "2" || !first.Fresh || first.AsOf.Hash != digest(4) || len(first.Items) != 2 || first.Totals.BlockCount != "4" || first.Items[0].PricedBlockCount != "2" {
+	if first.Revision != "2" || !first.Fresh || first.AsOf.Hash != convertNodeHash(digest(4), db.nodeHashOrder()) || len(first.Items) != 2 || first.Totals.BlockCount != "4" || first.Items[0].PricedBlockCount != "2" {
 		t.Fatalf("bad migrated series: %+v", first)
 	}
 	assertDecimal(t, first.Items[0].ExpectedWork, "8590065666")
@@ -727,10 +803,10 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	}
 	dbPool.Close()
 	dbPool = pg.open(t, fixtureAdmin)
-	db = store{dbPool, s.id}
+	db = store{db: dbPool, id: s.id, hashOrder: s.nodeHashOrder()}
 	poll()
 	newSeries, err := db.economicHistory(ctx, q)
-	if err != nil || newSeries.Revision != "3" || len(newSeries.Items) != 3 || !newSeries.Fresh || newSeries.AsOf.Hash != digest(6) {
+	if err != nil || newSeries.Revision != "3" || len(newSeries.Items) != 3 || !newSeries.Fresh || newSeries.AsOf.Hash != convertNodeHash(digest(6), db.nodeHashOrder()) {
 		t.Fatalf("bad fork revision: %+v %v", newSeries, err)
 	}
 	assertDecimal(t, newSeries.Items[0].GrossCoinbasePayoutAtoms, "5001")
@@ -776,7 +852,7 @@ func TestPostgresEconomicFullBucket(t *testing.T) {
 	pg := newTestPostgres(t)
 	pool := pg.open(t, fixtureAdmin)
 	s, _ := economicTestSource(t)
-	db := store{pool, s.id}
+	db := store{db: pool, id: s.id, hashOrder: s.nodeHashOrder()}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := db.init(ctx); err != nil {
@@ -857,7 +933,7 @@ func TestNativeBusyRetryBound(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	s := source{base, sourceClient(), identity{}}
+	s := source{base: base, http: sourceClient()}
 	var result chronikpb.LotusStatusResponse
 	if err := s.get(t.Context(), "/status", nil, &result); err != nil || requests.Load() != 4 || !result.GetReady() {
 		t.Fatalf("retry failed requests=%d ready=%v err=%v", requests.Load(), result.GetReady(), err)

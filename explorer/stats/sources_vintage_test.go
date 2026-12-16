@@ -13,7 +13,7 @@ import (
 func TestSourcePostgresRejectRegressedVerifiedVintage(t *testing.T) {
 	pg := newTestPostgres(t)
 	upstream, _ := testSource(t)
-	db := store{pg.open(t, fixtureAdmin), upstream.id}
+	db := store{db: pg.open(t, fixtureAdmin), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	ctx := t.Context()
 	if err := db.init(ctx); err != nil {
 		t.Fatal(err)

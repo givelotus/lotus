@@ -264,7 +264,7 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 			query.Set("cursor", cursor)
 		}
 		var page chronikpb.LotusTxOutputsResponse
-		if err = s.get(ctx, "/explorer/transactions/by-id/"+tx.id+"/outputs", query, &page); err != nil {
+		if err = s.get(ctx, "/explorer/transactions/by-id/"+s.urlHash(tx.id)+"/outputs", query, &page); err != nil {
 			return
 		}
 		if err = s.checkPinnedEnvelope(obs, page.GetSnapshotToken(), page.GetSnapshot(), page.GetCoverage()); err != nil {
@@ -309,7 +309,7 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 func (s source) blockEconomic(ctx context.Context, obs observation, b block) (economicFact, error) {
 	var fact economicFact
 	var blockResp chronikpb.LotusBlockResponse
-	if err := s.get(ctx, "/explorer/blocks/"+b.hash, url.Values{"snapshot_token": {obs.token}}, &blockResp); err != nil {
+	if err := s.get(ctx, "/explorer/blocks/"+s.urlHash(b.hash), url.Values{"snapshot_token": {obs.token}}, &blockResp); err != nil {
 		return fact, err
 	}
 	if err := s.checkPinnedEnvelope(obs, blockResp.GetSnapshotToken(), blockResp.GetSnapshot(), blockResp.GetCoverage()); err != nil {
@@ -336,7 +336,7 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 		count = int(b.txs)
 	}
 	var txsResp chronikpb.LotusBlockTxsResponse
-	if err := s.get(ctx, "/explorer/blocks/"+b.hash+"/transactions", url.Values{
+	if err := s.get(ctx, "/explorer/blocks/"+s.urlHash(b.hash)+"/transactions", url.Values{
 		"page_size":      {strconv.Itoa(count)},
 		"snapshot_token": {obs.token},
 	}, &txsResp); err != nil {
@@ -365,7 +365,7 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 	}
 	coinbase := txs[0]
 	var inputsResp chronikpb.LotusTxInputsResponse
-	if err := s.get(ctx, "/explorer/transactions/by-id/"+coinbase.id+"/inputs", url.Values{
+	if err := s.get(ctx, "/explorer/transactions/by-id/"+s.urlHash(coinbase.id)+"/inputs", url.Values{
 		"page_size":      {"1"},
 		"snapshot_token": {obs.token},
 	}, &inputsResp); err != nil {

@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	dailyHistoryPath = "/api/v1/stats/daily"
-	maxRequestURLLen = 32768
+	dailyHistoryPath     = "/api/v1/stats/daily"
+	maxRequestURLLen     = 32768
+	defaultNodeHashOrder = "reverse-native"
 )
 
 var (
@@ -225,9 +226,144 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 		if err := loadPinnedProfile(&cfg, getenv, staticFS); err != nil {
 			return cfg, err
 		}
+	} else {
+		cfg.nodeHashOrder = defaultNodeHashOrder
 	}
 
 	return cfg, nil
+}
+
+func normalizeNodeHashOrder(order string) (string, error) {
+	if order == "" {
+		return defaultNodeHashOrder, nil
+	}
+	if order == "native" || order == "reverse-native" {
+		return order, nil
+	}
+	return "", fmt.Errorf("unsupported node hash order: %s", order)
+}
+
+func (cfg webConfig) hashOrder() string {
+	if cfg.nodeHashOrder != "" {
+		return cfg.nodeHashOrder
+	}
+	return defaultNodeHashOrder
+}
+
+func formatHashBytes(b []byte, order string) string {
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	if order == "reverse-native" && len(b) > 0 {
+		out := slices.Clone(b)
+		slices.Reverse(out)
+		return hex.EncodeToString(out)
+	}
+	return hex.EncodeToString(b)
+}
+
+func formatHashBytes32(b []byte, order string) string {
+	if len(b) == 0 {
+		return zeroHash
+	}
+	return formatHashBytes(b, order)
+}
+
+func parseHashBytes(s, order string) ([]byte, error) {
+	resolved, err := normalizeNodeHashOrder(order)
+	if err != nil {
+		return nil, err
+	}
+	if len(s) != 64 || !lowerHexPattern.MatchString(s) {
+		return nil, errBranchQueryJSON
+	}
+	raw, err := hex.DecodeString(s)
+	if err != nil {
+		return nil, err
+	}
+	if resolved == "reverse-native" {
+		slices.Reverse(raw)
+	}
+	return raw, nil
+}
+
+func displayBinding(b binding, order string) binding {
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	return binding{
+		ChainID:      b.ChainID,
+		Genesis:      convertNodeHash(b.Genesis, order),
+		IndexProfile: b.IndexProfile,
+	}
+}
+
+func displayIdentity(id identity, order string) identity {
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	return identity{
+		Profile:  id.Profile,
+		Binding:  displayBinding(id.Binding, order),
+		BlockOne: convertNodeHash(id.BlockOne, order),
+	}
+}
+
+func displayStatus(st sourceStatus, order string) sourceStatus {
+	if order == "" {
+		order = defaultNodeHashOrder
+	}
+	out := st
+	out.Binding = displayBinding(st.Binding, order)
+	if out.Indexed.Hash != "" {
+		out.Indexed.Hash = convertNodeHash(out.Indexed.Hash, order)
+	}
+	if out.Authority.Hash != "" {
+		out.Authority.Hash = convertNodeHash(out.Authority.Hash, order)
+	}
+	return out
+}
+
+func resolveStatsHashOrder(profileID string, getenv func(string) string, staticFS fs.FS) (string, error) {
+	if envOrder := getenv("STATS_RPC_GENESIS_BYTE_ORDER"); envOrder != "" {
+		if envOrder == "native" || envOrder == "reverse-native" {
+			return envOrder, nil
+		}
+		return "", errors.New("STATS_RPC_GENESIS_BYTE_ORDER must be native or reverse-native")
+	}
+	if profileID != "" {
+		readRegistryOrder := func(data []byte) (string, bool) {
+			var reg networkProfileRegistry
+			if json.Unmarshal(data, &reg) != nil {
+				return "", false
+			}
+			profile, ok := reg.Profiles[profileID]
+			if !ok || (profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") {
+				return "", false
+			}
+			return profile.RPCGenesisByteOrder, true
+		}
+		if regPath := getenv("LOTUS_PROFILE_REGISTRY"); regPath != "" {
+			if data, err := os.ReadFile(regPath); err == nil {
+				if order, ok := readRegistryOrder(data); ok {
+					return order, nil
+				}
+			}
+		}
+		if staticFS != nil {
+			if data, err := fs.ReadFile(staticFS, "dist/network-profiles.json"); err == nil {
+				if order, ok := readRegistryOrder(data); ok {
+					return order, nil
+				}
+			}
+		}
+		if data, err := os.ReadFile(filepath.Join("..", "..", "docs", "lotus", "network-profiles", "v1.json")); err == nil {
+			if order, ok := readRegistryOrder(data); ok {
+				return order, nil
+			}
+		}
+	}
+	return defaultNodeHashOrder, nil
 }
 
 // convertNodeHash maps between digest hex and a node hash field in either direction.
@@ -568,15 +704,17 @@ func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Req
 		return
 	}
 	var series economicSeries
+	order := s.cfg.hashOrder()
+	expectedID := displayIdentity(s.cfg.statsIdentity, order)
 	snap := snapshot{
-		binding:    s.cfg.binding,
-		Tip:        live.state.Indexed.Hash,
+		binding:    expectedID.Binding,
+		Tip:        convertNodeHash(live.state.Indexed.Hash, order),
 		Height:     live.state.Indexed.Height,
 		Epoch:      live.state.Epoch,
 		Generation: live.state.Generation,
 	}
 	if json.Unmarshal(raw, &series) != nil ||
-		!validateDurableSeries(series, s.cfg.statsIdentity, snap, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
+		!validateDurableSeries(series, expectedID, snap, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
 		len(series.Sources.Electricity.Observations) == 0 ||
 		len(series.Sources.Efficiency.Observations) == 0 ||
 		series.Sources.Electricity.Health.Status != "current" ||
@@ -629,11 +767,12 @@ func (s *explorerServer) handleDailyStats(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var series dailySeries
+	expectedID := displayIdentity(s.cfg.statsIdentity, s.cfg.hashOrder())
 	if json.Unmarshal(raw, &series) != nil ||
-		series.Genesis != s.cfg.statsIdentity.Binding.Genesis ||
-		series.SigningChain != s.cfg.statsIdentity.Binding.ChainID ||
-		series.IndexProfile != s.cfg.statsIdentity.Binding.IndexProfile ||
-		series.BlockOne != s.cfg.statsIdentity.BlockOne ||
+		series.Genesis != expectedID.Binding.Genesis ||
+		series.SigningChain != expectedID.Binding.ChainID ||
+		series.IndexProfile != expectedID.Binding.IndexProfile ||
+		series.BlockOne != expectedID.BlockOne ||
 		series.From != fromStr || series.To != toStr {
 		writeUnavailableJSON(w, "Daily statistics network, checkpoint or range differs", "stats_identity_mismatch")
 		return
@@ -722,8 +861,10 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+	order := s.cfg.hashOrder()
+	html := string(data)
+	html = strings.Replace(html, `data-hash-order=""`, `data-hash-order="`+order+`"`, 1)
 	if s.cfg.pinned {
-		html := string(data)
 		html = strings.Replace(html, "LOTUS EXPLORER", s.cfg.networkLabel, 1)
 		if s.cfg.testnetReference {
 			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
@@ -739,11 +880,12 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 			dailyFlag = "true"
 		}
 		html = strings.Replace(html, `data-daily-stats=""`, `data-daily-stats="`+dailyFlag+`"`, 1)
-		scope := s.cfg.binding.ChainID + ":" + s.cfg.binding.Genesis + ":" + s.cfg.binding.IndexProfile
+		dispBinding := displayBinding(s.cfg.binding, order)
+		scope := dispBinding.ChainID + ":" + dispBinding.Genesis + ":" + dispBinding.IndexProfile
 		html = strings.Replace(html, `data-watch-scope=""`, `data-watch-scope="`+scope+`"`, 1)
 		html = strings.Replace(html, `<form id="connect">`, `<form id="connect" hidden>`, 1)
-		data = []byte(html)
 	}
+	data = []byte(html)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
@@ -837,7 +979,14 @@ func runWeb(ctx context.Context, args []string) error {
 				return errors.New("managed statistics database identity verification failed")
 			}
 		}
-		db := store{db: pool, id: dbID}
+		storeOrder := cfg.hashOrder()
+		if !cfg.pinned {
+			storeOrder, err = resolveStatsHashOrder(dbID.Profile, os.Getenv, staticFS)
+			if err != nil {
+				return err
+			}
+		}
+		db := store{db: pool, id: dbID, hashOrder: storeOrder}
 		inProcessStats = db.handler()
 	}
 

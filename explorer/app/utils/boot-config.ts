@@ -1,10 +1,13 @@
 // Reads the runtime configuration that the Go `explorer/stats` server (and the
 // Node `server.mjs` dev server) inject by rewriting markers in index.html.
 // The marker contract is unchanged from the vanilla UI:
-//   body[data-watch-scope|data-watch-hrp|data-watch-branch-domain|data-daily-stats]
+//   body[data-watch-scope|data-watch-hrp|data-watch-branch-domain|data-hash-order|data-daily-stats]
 //   <p class="network-label">LOTUS EXPLORER</p>     (replaced by the network label)
 //   <div aria-label="Network" hidden>               (unhidden for testnet reference)
 //   <form id="connect">                              (gains `hidden` when pinned)
+import { DEFAULT_NODE_HASH_ORDER, type NodeHashOrder } from '~~/src/address-codec';
+
+export { DEFAULT_NODE_HASH_ORDER, type NodeHashOrder };
 
 export interface ExplorerBootConfig {
   /** Same-origin pinned deployment (no custom Chronik origin form). */
@@ -14,6 +17,7 @@ export interface ExplorerBootConfig {
   watchScope: string;
   watchHrp: string;
   resetBranch: boolean;
+  hashOrder: NodeHashOrder;
   dailyStats: boolean;
 }
 
@@ -24,6 +28,10 @@ export function readBootConfig(doc: Document): ExplorerBootConfig {
   const label = doc.querySelector('#explorer-boot .network-label')?.textContent?.trim();
   const network = doc.querySelector('#explorer-boot [aria-label="Network"]');
   const connect = doc.querySelector('#explorer-boot #connect');
+  const rawHashOrder = body?.dataset.hashOrder;
+  const hashOrder: NodeHashOrder = rawHashOrder === 'native' || rawHashOrder === 'reverse-native'
+    ? rawHashOrder
+    : DEFAULT_NODE_HASH_ORDER;
   return {
     pinned: connect ? connect.hasAttribute('hidden') : false,
     networkLabel: label || DEFAULT_NETWORK_LABEL,
@@ -31,6 +39,7 @@ export function readBootConfig(doc: Document): ExplorerBootConfig {
     watchScope: body?.dataset.watchScope ?? '',
     watchHrp: body?.dataset.watchHrp ?? '',
     resetBranch: body?.dataset.watchBranchDomain === 'reset',
+    hashOrder,
     dailyStats: body?.dataset.dailyStats === 'true',
   };
 }
