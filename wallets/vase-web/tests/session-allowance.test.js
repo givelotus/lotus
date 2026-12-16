@@ -1313,3 +1313,252 @@ test('startExtensionApprovalSession silentOnly mode executes matching allowance 
     }
   });
 });
+
+test('MV3 offscreen handoff: silentOnly works when chrome.storage is undefined, returns sessionSync, and zeros seed buffer', async () => {
+  await withViteModules(async ({ walletMod, networkMod, allowanceMod }) => {
+    const server = await createServer({
+      configFile: 'vite.live.config.js',
+      server: { middlewareMode: true, watch: null, hmr: false },
+      appType: 'custom',
+    });
+    try {
+      const { startExtensionApprovalSession } = await server.ssrLoadModule('/src/connect-session.js');
+      const { hydrateExtensionVaultSessionPayload } = await server.ssrLoadModule('/src/extension-vault-session.js');
+      const { serializeRuntimePayload, deserializeRuntimePayload } = await server.ssrLoadModule('/extension/runtime-adapter.js');
+      const { createSessionAllowanceStore } = allowanceMod;
+
+      let clock = 1_700_000_000_000;
+      const CHECKPOINT = 'aa'.repeat(32);
+      const SEED_HEX = '42'.repeat(32);
+
+      // Simulate MV3 offscreen document: NO chrome.storage and NO sessionStorage!
+      const allowanceStore = createSessionAllowanceStore({
+        storage: null,
+        extensionSessionStorage: null,
+        now: () => clock,
+      });
+      assert.equal(allowanceStore.getAllowanceForOrigin(GAME_ORIGIN), null);
+
+      const ctx = await createFundedTestWallet(
+        { walletMod, networkMod },
+        { nativeCoins: [50_000_000n, 50_000_000n] },
+      );
+
+      let activeSilentSeed = null;
+      const allocatedSeeds = [];
+      const msgListeners = [];
+      const posted = [];
+      const mockOffscreenApi = {
+        storage: undefined, // Explicitly undefined, matching Chrome MV3 offscreen docs
+        runtime: {
+          connect({ name }) {
+            assert.equal(name, 'vase-silent');
+            return {
+              onMessage: { addListener: (fn) => msgListeners.push(fn) },
+              onDisconnect: { addListener: () => {} },
+              postMessage: (m) => posted.push(deserializeRuntimePayload(m)),
+              disconnect: () => {},
+            };
+          },
+        },
+      };
+
+      const session = startExtensionApprovalSession({
+        api: mockOffscreenApi,
+        portName: 'vase-silent',
+        silentOnly: true,
+        onSilentSession(silentSession) {
+          const hydrated = hydrateExtensionVaultSessionPayload(silentSession?.vaultSession, {
+            checkpoint: CHECKPOINT,
+            walletId: 'wallet-1',
+            ttlMs: 15 * 60 * 1000,
+            now: () => clock,
+          });
+          if (!hydrated) return null;
+          activeSilentSeed = hydrated.seed;
+          allocatedSeeds.push(hydrated.seed);
+          return { expiresAt: hydrated.expiresAt };
+        },
+        onSilentRequestComplete() {
+          if (activeSilentSeed) {
+            activeSilentSeed.fill(0);
+            activeSilentSeed = null;
+          }
+        },
+        getOptions: () => ({
+          keys: { isUnlocked: async () => Boolean(activeSilentSeed) },
+          assertLive: () => {
+            if (!activeSilentSeed) throw new Error('wallet_locked');
+          },
+          fulfillIntent: {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            getWallet: async () => (activeSilentSeed ? ctx.wallet : null),
+            allowanceStore,
+            approve: async () => {
+              throw new Error('interactive approve must never be called in silentOnly mode');
+            },
+            now: () => clock,
+          },
+        }),
+      });
+
+      // 1. Valid silentSession payload from background.js succeeds with chrome.storage === undefined
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'offscreen-ok-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'offscreen-ok-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 100_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+          silentSession: {
+            vaultSession: {
+              version: 1,
+              seedHex: SEED_HEX,
+              checkpoint: CHECKPOINT,
+              walletId: 'wallet-1',
+              unlockedAt: clock - 10_000,
+              expiresAt: clock + 600_000,
+            },
+            sessionAllowances: {
+              [GAME_ORIGIN]: {
+                origin: GAME_ORIGIN,
+                caip2: LOTUS_REGTEST_CAIP2,
+                maxPerTxAtoms: '200000',
+                maxTotalAtoms: '500000',
+                spentTotalAtoms: '0',
+                txCount: 0,
+                allowedKinds: ['payment'],
+                grantedAt: clock - 5_000,
+                expiresAt: clock + 3_600_000,
+              },
+            },
+          },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 40));
+
+      assert.equal(posted[0]?.id, 'offscreen-ok-1');
+      assert.equal(posted[0]?.approved, true);
+      assert.ok(posted[0]?.result?.txid);
+      assert.equal(posted[0]?.sessionSync?.vaultSessionExpiresAt, clock + 15 * 60 * 1000);
+      const syncedAllowance = posted[0]?.sessionSync?.sessionAllowances?.[GAME_ORIGIN];
+      assert.ok(syncedAllowance, 'sessionSync must include updated sessionAllowances');
+      assert.equal(syncedAllowance.txCount, 1);
+      assert.ok(BigInt(syncedAllowance.spentTotalAtoms) > 100_000n, 'spentTotalAtoms must include amount + fee');
+      assert.equal(activeSilentSeed, null, 'activeSilentSeed must be cleared after request');
+      assert.equal(allocatedSeeds.length, 1);
+      assert.equal(
+        allocatedSeeds[0].every((b) => b === 0),
+        true,
+        'hydrated seed buffer must be zeroed on completion',
+      );
+
+      // 2. Expired vaultSession fails closed with requiresInteractive: true
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'offscreen-expired-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'offscreen-expired-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 50_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+          silentSession: {
+            vaultSession: {
+              version: 1,
+              seedHex: SEED_HEX,
+              checkpoint: CHECKPOINT,
+              walletId: 'wallet-1',
+              unlockedAt: clock - 20_000,
+              expiresAt: clock - 1,
+            },
+            sessionAllowances: {
+              [GAME_ORIGIN]: syncedAllowance,
+            },
+          },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(posted[1]?.id, 'offscreen-expired-1');
+      assert.equal(posted[1]?.approved, false);
+      assert.equal(posted[1]?.requiresInteractive, true);
+      assert.equal(activeSilentSeed, null);
+
+      // 3. Mismatched checkpoint fails closed with requiresInteractive: true
+      await msgListeners[0](
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests: [
+            {
+              id: 'offscreen-bad-checkpoint-1',
+              origin: GAME_ORIGIN,
+              request: {
+                protocol: BROWSER_CONNECT_PROTOCOL,
+                id: 'offscreen-bad-checkpoint-1',
+                method: 'wallet_fulfillIntent',
+                caip2: LOTUS_REGTEST_CAIP2,
+                broadcast: false,
+                intent: {
+                  kind: 'payment',
+                  recipient: ctx.recipientAddress,
+                  amountAtoms: 50_000n,
+                },
+              },
+              createdAt: clock,
+            },
+          ],
+          silentSession: {
+            vaultSession: {
+              version: 1,
+              seedHex: SEED_HEX,
+              checkpoint: 'ff'.repeat(32),
+              walletId: 'wallet-1',
+              unlockedAt: clock - 10_000,
+              expiresAt: clock + 600_000,
+            },
+            sessionAllowances: {
+              [GAME_ORIGIN]: syncedAllowance,
+            },
+          },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(posted[2]?.id, 'offscreen-bad-checkpoint-1');
+      assert.equal(posted[2]?.approved, false);
+      assert.equal(posted[2]?.requiresInteractive, true);
+      assert.equal(activeSilentSeed, null);
+
+      session.close();
+    } finally {
+      await server.close();
+    }
+  });
+});

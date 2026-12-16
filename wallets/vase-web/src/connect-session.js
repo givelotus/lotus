@@ -19,6 +19,7 @@ import {
   handleFulfillIntentRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
+import { defaultSessionAllowanceStore } from './session-allowance.js';
 
 const SESSION_ALLOWANCE_METHODS = new Set([
   'wallet_requestSessionAllowance',
@@ -217,6 +218,8 @@ export function startExtensionApprovalSession({
   onState,
   onAccountUnsupported,
   onClose,
+  onSilentSession,
+  onSilentRequestComplete,
 }) {
   if (!api?.runtime?.connect) {
     return {
@@ -230,10 +233,23 @@ export function startExtensionApprovalSession({
   let closed = false;
   let pendingItem = null;
   let processing = false;
+  let activeSilentVaultExpiresAt = null;
+
+  function cleanupSilentRequest() {
+    activeSilentVaultExpiresAt = null;
+    if (silentOnly) {
+      try {
+        onSilentRequestComplete?.();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+  }
 
   function close(info = { keepWindowOpen: false, reason: 'closed' }) {
     if (closed) return;
     closed = true;
+    cleanupSilentRequest();
     controller.abort();
     try { runtimePort.disconnect(); } catch {}
     onClose?.(info);
@@ -285,11 +301,28 @@ export function startExtensionApprovalSession({
                 );
       if (!closed) {
         if ('result' in response) {
+          let sessionSync;
+          if (silentOnly) {
+            const allowanceStore = fulfillOptions?.allowanceStore ?? defaultSessionAllowanceStore;
+            const sessionAllowances =
+              typeof allowanceStore?.exportSerializedMap === 'function'
+                ? allowanceStore.exportSerializedMap()
+                : undefined;
+            if (sessionAllowances !== undefined || activeSilentVaultExpiresAt !== null) {
+              sessionSync = {
+                ...(sessionAllowances !== undefined ? { sessionAllowances } : {}),
+                ...(activeSilentVaultExpiresAt !== null
+                  ? { vaultSessionExpiresAt: activeSilentVaultExpiresAt }
+                  : {}),
+              };
+            }
+          }
           runtimePort.postMessage(
             serializeRuntimePayload({
               id: item.id,
               approved: true,
               result: response.result,
+              ...(sessionSync ? { sessionSync } : {}),
             }),
           );
         } else if (
@@ -323,6 +356,7 @@ export function startExtensionApprovalSession({
     } finally {
       pendingItem = null;
       processing = false;
+      cleanupSilentRequest();
       if (keepWindowOpen) {
         onClose?.({ keepWindowOpen: true, reason: 'account_unsupported' });
       }
@@ -355,21 +389,48 @@ export function startExtensionApprovalSession({
       return;
     }
     onOrigin?.({ origin: verifiedOrigin, domain: originDomain(verifiedOrigin) });
+    if (silentOnly && message.silentSession && typeof message.silentSession === 'object') {
+      try {
+        const hydrated = await onSilentSession?.(message.silentSession);
+        if (hydrated && typeof hydrated.expiresAt === 'number' && Number.isFinite(hydrated.expiresAt)) {
+          activeSilentVaultExpiresAt = hydrated.expiresAt;
+        }
+      } catch {
+        activeSilentVaultExpiresAt = null;
+      }
+      const silentOptions = getOptions();
+      const allowanceStore = silentOptions.fulfillIntent?.allowanceStore ?? defaultSessionAllowanceStore;
+      if (
+        message.silentSession.sessionAllowances !== undefined &&
+        typeof allowanceStore?.hydrateFromSerializedMap === 'function'
+      ) {
+        allowanceStore.hydrateFromSerializedMap(message.silentSession.sessionAllowances, {
+          replace: true,
+        });
+      }
+    }
     const options = getOptions();
     const isAllowanceControl =
       next.request?.method === 'wallet_revokeSessionAllowance' ||
       next.request?.method === 'wallet_getSessionAllowanceStatus';
+    if (silentOnly) {
+      if (next.request?.method === 'wallet_fulfillIntent' && (await options.keys.isUnlocked())) {
+        void processPending();
+      } else {
+        cleanupSilentRequest();
+        runtimePort.postMessage(
+          serializeRuntimePayload({
+            id: next.id,
+            approved: false,
+            requiresInteractive: true,
+          }),
+        );
+        pendingItem = null;
+      }
+      return;
+    }
     if (next.request?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
       void processPending();
-    } else if (silentOnly) {
-      runtimePort.postMessage(
-        serializeRuntimePayload({
-          id: next.id,
-          approved: false,
-          requiresInteractive: true,
-        }),
-      );
-      pendingItem = null;
     } else {
       onState?.('locked');
     }
@@ -378,6 +439,7 @@ export function startExtensionApprovalSession({
   runtimePort.onDisconnect.addListener(() => {
     if (!closed) {
       closed = true;
+      cleanupSilentRequest();
       controller.abort();
     }
   });

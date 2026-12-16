@@ -51,6 +51,42 @@ function resolveTtlMs(ttlMs) {
     : DEFAULT_VAULT_SESSION_TTL_MS;
 }
 
+/**
+ * Hydrate an unlocked vault session directly from a trusted in-memory payload
+ * (e.g. forwarded by the MV3 Service Worker over the trusted `vase-silent`
+ * runtime port into a Chrome offscreen document where `chrome.storage` is
+ * unavailable). Strictly validates schema, expiry, checkpoint, and walletId.
+ */
+export function hydrateExtensionVaultSessionPayload(
+  entry,
+  {
+    checkpoint,
+    walletId,
+    ttlMs = DEFAULT_VAULT_SESSION_TTL_MS,
+    now = () => Date.now(),
+  } = {},
+) {
+  if (!isValidVaultSessionEntry(entry)) return null;
+  const currentMs = now();
+  if (currentMs >= entry.expiresAt) return null;
+  if (typeof checkpoint === 'string' && checkpoint && entry.checkpoint !== checkpoint) {
+    return null;
+  }
+  if (typeof walletId === 'string' && walletId && entry.walletId && entry.walletId !== walletId) {
+    return null;
+  }
+  const effectiveTtl = resolveTtlMs(ttlMs);
+  const nextExpiresAt = currentMs + effectiveTtl;
+  return {
+    seed: hexToBytes(entry.seedHex),
+    checkpoint: entry.checkpoint,
+    walletId: entry.walletId ?? '',
+    accountWallet: Boolean(entry.accountWallet),
+    unlockedAt: typeof entry.unlockedAt === 'number' ? entry.unlockedAt : currentMs,
+    expiresAt: nextExpiresAt,
+  };
+}
+
 export async function saveExtensionVaultSession({
   seed,
   checkpoint,
