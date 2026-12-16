@@ -71,6 +71,9 @@ export class ChainConfig {
     const native = Object.hasOwn(ALGOS, nativeAlgorithm);
     if (chain.family !== 'bitcoin' || (!native && kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const chainid = native ? text(chain.chainid, 'native chain identifier', /^[0-9a-f]{64}$/) : null;
+    const rpcGenesisByteOrder = chain.rpc_genesis_byte_order === undefined
+      ? undefined
+      : text(chain.rpc_genesis_byte_order, 'RPC genesis byte order', /^(native|reverse-native)$/);
     const money = object(raw.currency, 'currency');
     const rpcDecimals = integer(money.rpcdecimals, 'RPC precision', 18);
     const displayDecimals = integer(money.displaydecimals, 'display precision', rpcDecimals);
@@ -130,7 +133,7 @@ export class ChainConfig {
     }
     Object.assign(this, {
       configVersion: 1, chainIdentifier: identifier,
-      network: { family: chain.family, kind: chain.kind, chain: chain.network, chainIdentifier: identifier, genesis, chainid, client, version },
+      network: { family: chain.family, kind: chain.kind, chain: chain.network, chainIdentifier: identifier, genesis, chainid, ...(rpcGenesisByteOrder ? { rpcGenesisByteOrder } : {}), client, version },
       currency: { ticker, atomicUnitsPerCoin: atoms, rpcDecimals, displayDecimals },
       address: { format: address.format, hrp, nativeHrp, types: [...address.types], acceptedFormats: [...address.acceptedformats], base58Prefixes: { pubkeyhash, scripthash } },
       mining: { supported: true, descriptor: pow },

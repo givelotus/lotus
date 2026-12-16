@@ -1,7 +1,7 @@
 // Opt-in, isolated accepted-block proof, never a production/user node.
 // NODE_PWA_MINING_BINARY=/path/to/lotusd NODE_PWA_MINING_OUT=/persistent/dir
 // NODE_PWA_MINING_RPC_PORT=59004 NODE_PWA_MINING_P2P_PORT=59005 node test/smoke/mining-node-proof.mjs
-// An earlier node can be replayed with NODE_PWA_MINING_RPC_HASH_ORDER=reversed.
+// A preview.7 digest-order node can be replayed with NODE_PWA_MINING_RPC_HASH_ORDER=digest.
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,14 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { ChainConfig, receivingAddressParams } from '../../src/lib/chainconfig.js';
-import { DIRECT_NODE_RPC_HASH_ORDER } from '../../src/lib/lotus-rpc-hash.js';
+import { lotusRpcHashOrder } from '../../src/lib/lotus-rpc-hash.js';
 import { v2BlockHash, sha256d, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
 const binary = process.env.NODE_PWA_MINING_BINARY;
 const out = process.env.NODE_PWA_MINING_OUT;
-const rpcHashOrder = process.env.NODE_PWA_MINING_RPC_HASH_ORDER ?? DIRECT_NODE_RPC_HASH_ORDER;
+const rpcHashOrder = lotusRpcHashOrder(process.env.NODE_PWA_MINING_RPC_HASH_ORDER);
 const allowReference = process.env.NODE_PWA_MINING_ALLOW_REFERENCE === '1';
 if (!binary || !out) throw new Error('Explicit binary and persistent evidence directory required.');
-if (rpcHashOrder !== 'digest' && rpcHashOrder !== 'reversed') throw new Error('Invalid mining RPC hash order.');
 mkdirSync(out, { recursive: true });
 const digest = createHash('sha256').update(readFileSync(binary)).digest('hex');
 let node, browser, server;

@@ -99,8 +99,8 @@ npx playwright test --config test/smoke/playwright.config.mjs ui-controls.spec.m
 using a supplied binary, a fresh isolated regtest datadir, and owned ports.
 It writes a receipt with binary hash, descriptor provenance and accepted tip.
 The normal proof uses launch rules and standard transactions, with loopback
-Chronik and peer networking disabled. Set `NODE_PWA_MINING_RPC_HASH_ORDER=reversed`
-to replay an approved earlier node that spells RPC hashes in reverse digest order.
+Chronik and peer networking disabled. Set `NODE_PWA_MINING_RPC_HASH_ORDER=digest`
+to replay a preview.7 node that spells RPC hashes in digest order.
 Its audited historical-reference path requires
 `NODE_PWA_MINING_ALLOW_REFERENCE=1` explicitly and does not enable mining
 on older nodes in the public UI.

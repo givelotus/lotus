@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compactTarget, currentMiningTarget, decodeMiningWork, validateCandidate } from '../../src/lib/mining-work.js';
-import { DIRECT_NODE_RPC_HASH_ORDER, encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
+import { encodeLotusRpcHash, lotusRpcHashOrder } from '../../src/lib/lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { BrowserMiner } from '../../src/lib/browser-miner.js';
 import { createRpc } from '../../src/lib/rpc.js';
@@ -145,13 +145,14 @@ test('the GPU uses the stricter real-time target advertised for its raw candidat
   }
 });
 
-for (const rpcHashOrder of ['reversed', 'digest']) {
-  test(`solo mining uses ${rpcHashOrder} RPC hashes for the parent and accepted block`, async () => {
-    const rpcHex = digest => bytesToHex(rpcHashOrder === 'digest' ? digest : digest.slice().reverse());
+for (const rpcHashOrder of [undefined, 'reversed', 'reverse-native', 'digest', 'native']) {
+  test(`solo mining uses ${rpcHashOrder ?? 'default (reversed)'} RPC hashes for the parent and accepted block`, async () => {
+    const resolved = lotusRpcHashOrder(rpcHashOrder);
+    const rpcHex = digest => bytesToHex(resolved === 'digest' ? digest : digest.slice().reverse());
     const raw = nativeFixture();
     const tip = rpcHex(parentDigest);
     const template = { chainid: nativeDescriptor.chainid, previousblockhash: tip, rtt: { nexttarget: '207fffff' } };
-    const f = fake({ raw, tip, template, rpcHashOrder: rpcHashOrder === 'digest' ? DIRECT_NODE_RPC_HASH_ORDER : 'reversed' });
+    const f = fake({ raw, tip, template, rpcHashOrder });
     try {
       await f.miner.start('address', nativeDescriptor);
       assert.equal(f.workers.length, 1);
