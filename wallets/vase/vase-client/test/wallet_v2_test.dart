@@ -1131,7 +1131,10 @@ void main() {
     expect(wallet.spendableCoins, hasLength(1));
     final recovered = wallet.spendableCoins.single;
     expect(recovered.key.branchRoot, target.destinationRoot);
-    expect(recovered.outpointKey, '37${'00' * 31}:1');
+    expect(
+      recovered.outpointKey,
+      '${V2Network.regtest.transactionIdHex(_txid(55))}:1',
+    );
     final payment = wallet.constructTransaction([
       V2Recipient(fixtureKey(3).address(V2Network.regtest), xpi),
     ]);

@@ -217,14 +217,11 @@ Future<ChronikV2Client?> openConfiguredChronik({
       'rpc_block_id_hex': final String rpcBlockOne,
     },
   }) {
-    if (order != 'native' && order != 'reverse-native') {
+    final LotusNodeHashOrder nodeHashOrder;
+    try {
+      nodeHashOrder = LotusNodeHashOrder.fromProfile(order);
+    } on ArgumentError {
       throw const FormatException('Unknown reset profile hash order');
-    }
-    String formatForOrder(String digestHex) {
-      final bytes = HEX.decode(digestHex);
-      return order == 'native'
-          ? HEX.encode(bytes)
-          : HEX.encode(bytes.reversed.toList());
     }
     final hashFormat = RegExp(r'^[a-f0-9]{64}$');
     if (hrp != network.hrp ||
@@ -236,23 +233,26 @@ Future<ChronikV2Client?> openConfiguredChronik({
           chainId,
           indexProfile,
         ].every((hash) => hashFormat.hasMatch(hash) && hash != '0' * 64) ||
-        rpcGenesis != formatForOrder(genesis) ||
-        rpcBlockOne != formatForOrder(blockOne) ||
+        rpcGenesis != nodeHashOrder.formatDigestHex(genesis) ||
+        rpcBlockOne != nodeHashOrder.formatDigestHex(blockOne) ||
         genesis == blockOne ||
         caip2 != 'bip122:${rpcGenesis.substring(0, 32)}') {
       throw const FormatException('Inconsistent Lotus reset profile pins');
     }
     return ChronikV2Client.openPinnedRegtest(
       url,
+      nodeHashOrder: nodeHashOrder,
       profile: ChronikRegtestProfile(
         wallet: LotusWalletProfile.explicit(
           network: network,
           chainId: HEX.decode(chainId),
           commitments: LotusCommitmentDomain.reset,
+          nodeHashOrder: nodeHashOrder,
         ),
         genesis: genesis,
         indexProfile: indexProfile,
         blockOne: blockOne,
+        nodeHashOrder: nodeHashOrder,
       ),
     );
   }

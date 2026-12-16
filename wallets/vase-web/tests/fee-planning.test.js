@@ -808,19 +808,21 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
             dustLimitAtoms: RATE.dustLimitAtoms,
           }).finish());
         }
-        if (pendingTxid && url.pathname === `/explorer/transactions/by-id/${pendingTxid}`) {
-          assert.equal(url.searchParams.get('snapshot_token'), token);
-          return proto(LotusProto.LotusError.encode({
-            code: 'not_in_covered_chain', message: 'Pending', snapshot, coverage,
-          }).finish(), 404);
-        }
-        if (pendingTxid && url.pathname.startsWith('/tx/')) {
+        if (pendingTxid) {
           const digest = fromHex(pendingTxid);
           const lookup = rpcOrder === 'native' ? pendingTxid : hex(digest.slice().reverse());
-          assert.equal(url.pathname, `/tx/${lookup}`);
-          return proto(CoreProto.Tx.encode({
-            ...CoreProto.Tx.decode(new Uint8Array()), txid: digest, txStatus: pendingStatus,
-          }).finish());
+          if (url.pathname === `/explorer/transactions/by-id/${lookup}`) {
+            assert.equal(url.searchParams.get('snapshot_token'), token);
+            return proto(LotusProto.LotusError.encode({
+              code: 'not_in_covered_chain', message: 'Pending', snapshot, coverage,
+            }).finish(), 404);
+          }
+          if (url.pathname.startsWith('/tx/')) {
+            assert.equal(url.pathname, `/tx/${lookup}`);
+            return proto(CoreProto.Tx.encode({
+              ...CoreProto.Tx.decode(new Uint8Array()), txid: digest, txStatus: pendingStatus,
+            }).finish());
+          }
         }
         assert.ok(['/branches/outputs', '/branches/utxos'].includes(url.pathname));
         const query = LotusProto.BranchQueryRequest.decode(init.body);
@@ -922,8 +924,11 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.equal(result.txid, hex(lotusTransactionIdentities(chain, tx).txid));
       pendingTxid = result.txid;
       const firstLookup = requests.length;
+      const expectedLookup = rpcOrder === 'native'
+        ? result.txid
+        : hex(fromHex(result.txid).reverse());
       assert.equal(await wallet.getNativeTransactionStatus({ txHash: result.txid }), 'pending', rpcOrder);
-      assert.equal(requests.slice(firstLookup).filter(path => path === `/explorer/transactions/by-id/${result.txid}`).length, 2);
+      assert.equal(requests.slice(firstLookup).filter(path => path === `/explorer/transactions/by-id/${expectedLookup}`).length, 2);
       assert.equal((await wallet.getNativeTransfers()).find(row => row.txid === result.txid).txStatus, 'unconfirmed');
       assert.equal(await wallet.readWatchedTransactionStatus(result.txid), 'unconfirmed');
       pendingStatus = 1;
