@@ -143,7 +143,10 @@
     "guides": "Hướng dẫn",
     "software": "Phần mềm",
     "vase": "Vase Wallet",
-    "privacy": "Chính sách quyền riêng tư"
+    "privacy": "Chính sách quyền riêng tư",
+    "toursGroup": "Tham quan",
+    "economicTour": "Tham quan Kinh tế",
+    "featuresTour": "Tham quan Tính năng"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -164,7 +167,7 @@
       "ctaWallet": "Ví Vase",
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
-      "ctaTour": "Tham quan 2 phút →",
+      "ctaTour": "Xem Tham quan Kinh tế →",
       "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
       "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "Đừng tin; hãy kiểm chứng",
       "intro": "Tự chạy node của bạn. Tự đào đồng tiền của bạn. Đọc mã nguồn. Thử các mô phỏng của chúng tôi. Đây là những gì chúng tôi đã xây dựng.",
-      "more": "Đọc phân tích đầy đủ →",
+      "more": "Xem Tham quan Tính năng →",
       "card1": {
         "title": "Đào miễn phí, công bằng ngay từ khối đầu tiên",
         "body": "Chẳng ai ở đây bảo bạn mua token hay giao nộp tiền tiết kiệm. Hãy tự đào những đồng XPI đầu tiên trên chính máy tính của bạn. Giá trị của nó đến thẳng từ những con người chấp nhận và tiêu dùng nó."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Tour Tương tác · Lotus",
+      "title": "Tham quan Kinh tế · Lotus",
       "description": "Hành trình tương tác 6 bước chỉ ra cách tiền tệ dựa trên nợ bóp nghẹt các hộ lao động, vì sao Bitcoin khựng lại ở quầy thanh toán, và cách Lotus (XPI) khắc phục tiền mặt kỹ thuật số hằng ngày."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Giao thức",
       "building": "Xây dựng trên Lotus",
       "conformance": "Tuân thủ"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Tham quan Tính năng · Lotus",
+      "description": "Hành trình tương tác 6 bước về Lotus (XPI): xác minh ví trước khi ký, tốc độ Snowstorm, SnapBlock™, chi phí tĩnh và so sánh trực tiếp."
+    },
+    "chrome": {
+      "progressAria": "Các bước tham quan tính năng"
+    },
+    "s1": {
+      "eyebrow": "Tham quan Tính năng"
+    },
+    "s2": {
+      "eyebrow": "An toàn ví",
+      "title": "Nếu bạn nghĩ tiền mã hóa là lừa đảo, bạn đang đặt đúng câu hỏi",
+      "lead": "Phần lớn sự hoài nghi với tiền mã hóa là có lý do. Mọi người đã thấy coin đào trước bị xả, ví bị rút tiền vì phê duyệt hợp đồng không thể kiểm chứng, và vẫn mất phí khi giao dịch lỗi. Chúng tôi thiết kế Lotus để ví của bạn kiểm tra chính xác đầu vào, đầu ra và phí tối đa trước khi ký.",
+      "colQuestion": "Câu hỏi thường ngày",
+      "colBanks": "Ngân hàng & tiền pháp định",
+      "colCrypto": "Crypto thế hệ đầu",
+      "colLotus": "Lotus (XPI)",
+      "q1": "Ai kiểm soát nguồn cung?",
+      "q1Banks": "Ngân hàng trung ương & tín dụng thương mại",
+      "q1Crypto": "Lịch trình cố định (Bitcoin) hoặc ủy ban/staker",
+      "q1Lotus": "Quy tắc mở gắn với công đào xác minh được + đốt phí",
+      "q2": "Một cú nhấp sai có làm sạch ví không?",
+      "q2Banks": "Gian lận có thể hoàn tác, nhưng tài khoản có thể bị đóng băng",
+      "q2Crypto": "Có. Phê duyệt không kiểm chứng và trạng thái hợp đồng thay đổi có thể gây bất ngờ",
+      "q2Lotus": "Không. Ví của bạn xác minh chính xác đồng tiền, đầu ra và phí tối đa từ trước",
+      "q3": "Điều gì xảy ra khi giao dịch thất bại?",
+      "q3Banks": "Bị từ chối gọn gàng",
+      "q3Crypto": "Bạn vẫn mất phí gas trên nhiều chuỗi",
+      "q3Lotus": "Giới hạn chi phí tĩnh giúp bạn không bao giờ trả phí cho giao dịch hoàn tác",
+      "q4": "Có mở rộng cho thanh toán hằng ngày không?",
+      "q4Banks": "Có, qua trung gian thu phí từ 2 đến 3%",
+      "q4Crypto": "Khối chậm hoặc tăng vọt phí do trạng thái dùng chung"
+    },
+    "s3": {
+      "eyebrow": "Tốc độ & Bền bỉ",
+      "title": "Nhanh giữa các khối, chạy tốt trên mạng gia đình",
+      "lead": "Khi hai giao dịch chi tiêu các đồng tiền khác nhau, nút mạng kiểm tra chúng song song trên các lõi CPU. Giữa các khối 2 phút, Snowstorm giúp các nút thống nhất giao dịch đang chờ, và phần mềm chạy ổn định trên internet gia đình thông thường.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Internet bị kiểm duyệt",
+      "tabExpiry": "Hạn sử dụng đồng tiền"
+    },
+    "s4": {
+      "eyebrow": "Đồng thuận & VM",
+      "title": "Đồng thuận, hợp đồng và các đánh đổi thẳng thắn",
+      "lead": "Chúng tôi đã chọn những đánh đổi cụ thể khi thiết kế Lotus và muốn nói rõ ngay từ đầu.",
+      "card1Link": "Bài nghiên cứu Đồng thuận & Năng lượng (PDF)",
+      "card2Title": "Cây trạng thái trong tiêu đề & đồng bộ nhanh",
+      "card2Body": "Mỗi tiêu đề 134 byte cam kết cây UTXO nén tiền tố (UtxoRoot) và toàn bộ lịch sử tiêu đề (history_root). Nút mới xác minh đồng tiền hiện tại, bắt đầu xác thực ngay và kiểm tra lịch sử ngược lại.",
+      "card2Link": "Đặc tả Trạng thái & Cam kết",
+      "card3Title": "Covenant MAST & máy ảo cu tĩnh",
+      "card3Body": "Đồng tiền hỗ trợ covenant đa nhánh, toán học 8.192-bit và kiểm tra cục bộ xác định bằng đơn vị chi phí tĩnh (cu). Đánh đổi: ứng dụng khai báo rõ đồng tiền trạng thái thay vì đọc bộ nhớ toàn cục.",
+      "card3Link": "Tài liệu Ngôn ngữ Lotus",
+      "card4Title": "Token gốc & pool tích hợp sẵn",
+      "card4Body": "Số dư token gốc được thực thi trực tiếp trong đồng thuận cùng XPI. Mỗi nút còn tích hợp pool đào không lưu ký trả thưởng trực tiếp ngay trong giao dịch phần thưởng khối.",
+      "card4Link": "Đặc tả Đào & Pool"
+    },
+    "s5": {
+      "eyebrow": "So sánh mạng lưới",
+      "title": "Vì sao không phải Bitcoin, và Lotus so sánh ra sao",
+      "lead": "Bitcoin chứng minh tiền ngang hàng hoạt động không cần ngân hàng trung ương, nhưng giới hạn khối nhỏ và chu kỳ giảm nửa 4 năm khiến thanh toán hằng ngày gặp khó. Chọn một mạng bên dưới để so sánh trực tiếp với Lotus.",
+      "comparePrompt": "So sánh Lotus (XPI) với:",
+      "btcChangesHeading": "8 thay đổi giao thức so với Bitcoin (chi tiết kỹ thuật & trích dẫn)"
+    },
+    "s6": {
+      "eyebrow": "Bước tiếp theo",
+      "econTourTitle": "Xem Tham quan Kinh tế",
+      "econTourSub": "Xem cách tiền dựa trên nợ bào mòn tiền lương và vì sao đồng tiền Proof-of-Work mở thay đổi bài toán.",
+      "vaseSub": "Dùng ví ngay trên trình duyệt hoặc đào vài XPI trên laptop. Không cần tài khoản hay sàn giao dịch.",
+      "getStartedSub": "Hướng dẫn thiết lập ví, đào tại nhà và chạy nút Lotus của riêng bạn.",
+      "specsSub": "Đặc tả giao thức đầy đủ, tài liệu ngôn ngữ hợp đồng và các bài nghiên cứu.",
+      "downloadPdf": "Tải xuống Vì sao chọn Lotus? (PDF)",
+      "lead": "Đừng chỉ tin vào một trang web. Mở Vase ngay trong trình duyệt để đào những đồng XPI đầu tiên trên máy của bạn, hoặc xem Tham quan Kinh tế trước để hiểu bối cảnh vĩ mô."
     }
   }
 }

@@ -143,7 +143,10 @@
     "guides": "Guías",
     "software": "Software",
     "vase": "Vase Wallet",
-    "privacy": "Política de privacidad"
+    "privacy": "Política de privacidad",
+    "toursGroup": "Recorridos",
+    "economicTour": "Recorrido económico",
+    "featuresTour": "Recorrido de funciones"
   },
   "language": {
     "label": "Idioma",
@@ -164,7 +167,7 @@
       "ctaWallet": "Billetera Vase",
       "ctaWhy": "¿Por qué Lotus?",
       "ctaDevelopers": "Para desarrolladores",
-      "ctaTour": "Haz el recorrido de 2 minutos →",
+      "ctaTour": "Ver el recorrido económico →",
       "launchBanner": "Lanzamiento de la red principal: 21 dic 2026 (20:50 UTC · Solsticio de invierno) · Prueba hoy la testnet pública",
       "ctaMineVase": "Mina gratis en Vase (~5 min) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "No confíes; verifica",
       "intro": "Ejecuta tu propio nodo. Mina tus propias monedas. Lee el código fuente. Prueba nuestras simulaciones. Esto es lo que hemos construido.",
-      "more": "Leer el argumento completo →",
+      "more": "Ver el recorrido de funciones →",
       "card1": {
         "title": "Gratis para minar, justo desde el primer bloque",
         "body": "Aquí nadie te pide que compres un token ni que entregues tus ahorros. Mina tus primeros XPI en tu propia computadora. Su valor proviene directamente de la gente que los acepta y los gasta."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Recorrido Interactivo · Lotus",
+      "title": "Recorrido económico · Lotus",
       "description": "Un recorrido interactivo de 6 pasos que muestra cómo el dinero basado en deuda exprime a los hogares trabajadores, por qué Bitcoin se atascó en la caja y cómo Lotus (XPI) arregla el dinero digital cotidiano."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Protocolo",
       "building": "Construir sobre Lotus",
       "conformance": "Conformidad"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Recorrido de funciones · Lotus",
+      "description": "Un recorrido interactivo en 6 pasos sobre Lotus (XPI): verificación previa en billetera, velocidad con Snowstorm, SnapBlock™, límites de costo estáticos y comparaciones directas."
+    },
+    "chrome": {
+      "progressAria": "Pasos del recorrido de funciones"
+    },
+    "s1": {
+      "eyebrow": "Recorrido de funciones"
+    },
+    "s2": {
+      "eyebrow": "Seguridad de billetera",
+      "title": "Si crees que las criptomonedas son una estafa, haces las preguntas correctas",
+      "lead": "Gran parte del escepticismo hacia las criptomonedas está bien ganado. La gente ha visto ventas internas preminadas, ahorros perdidos por aprobaciones sin verificar y comisiones cobradas por transacciones fallidas. Diseñamos Lotus para que tu billetera verifique las entradas, salidas y comisión máxima antes de firmar.",
+      "colQuestion": "Pregunta cotidiana",
+      "colBanks": "Bancos y dinero fiat",
+      "colCrypto": "Cripto de 1.ª generación",
+      "colLotus": "Lotus (XPI)",
+      "q1": "¿Quién controla la oferta?",
+      "q1Banks": "Bancos centrales y crédito comercial",
+      "q1Crypto": "Calendario fijo (Bitcoin) o comités/validadores",
+      "q1Lotus": "Regla abierta vinculada al trabajo minero verificable, con quema de comisiones",
+      "q2": "¿Un mal clic puede vaciar mi billetera?",
+      "q2Banks": "El fraude puede revertirse, pero las cuentas pueden congelarse",
+      "q2Crypto": "Sí. Las aprobaciones sin verificar y el estado mutable pueden sorprenderte",
+      "q2Lotus": "No. Tu billetera verifica las monedas, salidas y comisión máxima antes de firmar",
+      "q3": "¿Qué ocurre cuando falla una transacción?",
+      "q3Banks": "Se rechaza limpiamente",
+      "q3Crypto": "Aun así pierdes el gas en muchas cadenas",
+      "q3Lotus": "Los límites de costo estáticos evitan pagar por una reversión fallida",
+      "q4": "¿Escala para pagos cotidianos?",
+      "q4Banks": "Sí, mediante intermediarios que cobran entre 2 y 3%",
+      "q4Crypto": "Bloques lentos o picos de comisiones por estado compartido"
+    },
+    "s3": {
+      "eyebrow": "Velocidad y resiliencia",
+      "title": "Rápido entre bloques, hecho para conexiones comunes",
+      "lead": "Cuando dos pagos gastan monedas distintas, un nodo los verifica en paralelo en sus núcleos de CPU. Entre bloques de dos minutos, Snowstorm permite acordar las transacciones en espera y el software funciona en internet doméstico normal.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Internet censurado",
+      "tabExpiry": "Vencimiento de monedas"
+    },
+    "s4": {
+      "eyebrow": "Consenso y VM",
+      "title": "Consenso, contratos y compromisos honestos",
+      "lead": "Elegimos compromisos concretos al diseñar Lotus y preferimos explicarlos con claridad desde el inicio.",
+      "card1Link": "Artículo de Consenso y Energía (PDF)",
+      "card2Title": "Árbol de estado en cabecera y sincronización rápida",
+      "card2Body": "Cada cabecera de 134 bytes compromete el árbol UTXO comprimido por prefijos (UtxoRoot) y todo el historial de cabeceras (history_root). Los nodos nuevos verifican las monedas actuales, validan al instante y revisan el historial hacia atrás.",
+      "card2Link": "Especificación de estado y compromisos",
+      "card3Title": "Covenants MAST y VM estática en cu",
+      "card3Body": "Las monedas admiten covenants multirrama, aritmética de 8.192 bits e inspección local determinista con unidades de costo estáticas (cu). Compromiso: las aplicaciones nombran explícitamente sus monedas de estado.",
+      "card3Link": "Referencia del lenguaje Lotus",
+      "card4Title": "Tokens nativos y pool integrado",
+      "card4Body": "Los saldos de tokens nativos se validan directamente en el consenso junto con XPI. Cada nodo incluye además un pool de minería sin custodia que paga directamente en cada bloque.",
+      "card4Link": "Especificación de minería y pool"
+    },
+    "s5": {
+      "eyebrow": "Comparación de redes",
+      "title": "Por qué no Bitcoin y cómo se compara Lotus",
+      "lead": "Bitcoin demostró que el dinero entre pares funciona sin un banco central, aunque su límite pequeño de bloque y los halvings cada cuatro años dificultaron el uso diario. Elige una red abajo para compararla con Lotus.",
+      "comparePrompt": "Comparar Lotus (XPI) con:",
+      "btcChangesHeading": "8 cambios de protocolo respecto a Bitcoin (detalles técnicos y citas)"
+    },
+    "s6": {
+      "eyebrow": "Próximos pasos",
+      "econTourTitle": "Ver el recorrido económico",
+      "econTourSub": "Descubre cómo el dinero basado en deuda erosiona los salarios y por qué una moneda abierta de Proof-of-Work cambia las cuentas.",
+      "vaseSub": "Usa una billetera en tu navegador o mina XPI en tu portátil. Sin cuenta ni casa de cambio.",
+      "getStartedSub": "Guías de configuración para billeteras, minería en casa y tu propio nodo.",
+      "specsSub": "Especificaciones completas del protocolo, referencia del lenguaje y artículos de investigación.",
+      "downloadPdf": "Descargar ¿Por qué Lotus? (PDF)",
+      "lead": "No confíes solo en un sitio web. Abre Vase en tu navegador para minar tus primeros XPI en tu propia computadora, o haz primero el Recorrido económico si quieres ver el argumento macro."
     }
   }
 }

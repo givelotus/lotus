@@ -1385,6 +1385,10 @@ watch(currentSlide, (idx) => {
       </div>
 
       <p class="tour-takeaway">{{ t("tourPage.s6.takeaway") }}</p>
+
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/why-lotus/')">{{ t("navigation.featuresTour") }} →</NuxtLink>
+      </p>
     </section>
 
     <!-- Bottom Slide Navigation Bar -->

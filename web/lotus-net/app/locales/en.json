@@ -143,7 +143,10 @@
     "guides": "Guides",
     "software": "Software",
     "vase": "Vase Wallet",
-    "privacy": "Privacy Policy"
+    "privacy": "Privacy Policy",
+    "toursGroup": "Tours",
+    "economicTour": "Economic Tour",
+    "featuresTour": "Features Tour"
   },
   "language": {
     "label": "Language",
@@ -164,7 +167,7 @@
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers",
-      "ctaTour": "Take the 2-Minute Tour →",
+      "ctaTour": "Take the Economic Tour →",
       "launchBanner": "Mainnet launches Dec 21, 2026 (20:50 UTC · Winter Solstice) · Try the public testnet today",
       "ctaMineVase": "Mine Free in Vase (~5 min) →"
     },
@@ -255,7 +258,7 @@
     "why": {
       "heading": "Don’t Trust; Verify",
       "intro": "Run your own node. Mine your own coins. Read the source. Try our simulations. This is what we’ve built.",
-      "more": "Read the full case →",
+      "more": "Take the Features Tour →",
       "card1": {
         "title": "Free to mine, fair from block one",
         "body": "Nobody here is asking you to buy a token or hand over your savings. Mine your first XPI on your own computer. Its value comes straight from the people who accept and spend it."
@@ -3103,7 +3106,7 @@
   },
   "tourPage": {
     "meta": {
-      "title": "Interactive Tour · Lotus",
+      "title": "Economic Tour · Lotus",
       "description": "A 6-step interactive walkthrough showing how debt-based money squeezes working households, why Bitcoin stalled at checkout, and how Lotus (XPI) fixes everyday digital cash."
     },
     "chrome": {
@@ -3896,6 +3899,82 @@
       "protocol": "Protocol",
       "building": "Building on Lotus",
       "conformance": "Conformance"
+    }
+  },
+  "featuresTour": {
+    "meta": {
+      "title": "Features Tour · Lotus",
+      "description": "A 6-step interactive tour of Lotus (XPI): upfront wallet verification, Snowstorm speed, SnapBlock™, static cost bounds, and head-to-head chain comparisons."
+    },
+    "chrome": {
+      "progressAria": "Features tour steps"
+    },
+    "s1": {
+      "eyebrow": "Features Tour"
+    },
+    "s2": {
+      "eyebrow": "Wallet Safety",
+      "title": "If you think crypto is a scam, you’re asking the right questions",
+      "lead": "Most skepticism of crypto is well earned. People have watched insiders dump pre-mined coins, lost savings to unverified contract approvals, and paid fees on transactions that still failed. We designed Lotus so your wallet checks the exact inputs, outputs, and maximum fee before you ever sign.",
+      "colQuestion": "Everyday question",
+      "colBanks": "Banks & Fiat",
+      "colCrypto": "First-Gen Crypto",
+      "colLotus": "Lotus (XPI)",
+      "q1": "Who controls the supply?",
+      "q1Banks": "Central banks and commercial credit",
+      "q1Crypto": "Fixed schedule (Bitcoin) or committees and stakers",
+      "q1Lotus": "Open rule tied to verifiable mining work, with fee burning",
+      "q2": "Can one bad click drain my wallet?",
+      "q2Banks": "Fraud can be reversed, though accounts can also be frozen",
+      "q2Crypto": "Yes. Unverified approvals and mutable contract state can surprise you",
+      "q2Lotus": "No. Your wallet verifies the exact coins, outputs, and max fee upfront",
+      "q3": "What happens when a transaction fails?",
+      "q3Banks": "Declined cleanly",
+      "q3Crypto": "On many chains, you still lose your gas fee",
+      "q3Lotus": "Static cost bounds mean you never pay for a failed revert",
+      "q4": "Can it scale to everyday checkout?",
+      "q4Banks": "Yes, via intermediaries taking 2 to 3%",
+      "q4Crypto": "Slow blocks or fee spikes on shared state"
+    },
+    "s3": {
+      "eyebrow": "Speed & Resilience",
+      "title": "Fast between blocks, built for ordinary connections",
+      "lead": "When two payments spend different coins, a node checks them in parallel across its CPU cores. Between two-minute blocks, Snowstorm lets nodes agree on waiting transactions, and the software runs fine on ordinary home internet.",
+      "tabSnap": "SnapBlock™",
+      "tabNet": "Censored Internet",
+      "tabExpiry": "Coin Expiry"
+    },
+    "s4": {
+      "eyebrow": "Consensus & VM",
+      "title": "Consensus, contracts, and honest tradeoffs",
+      "lead": "We chose specific tradeoffs when designing Lotus, and we would rather state them plainly upfront.",
+      "card1Link": "Consensus & Energy paper (PDF)",
+      "card2Title": "Header state tree & fast sync",
+      "card2Body": "Every 134-byte header commits to the prefix-compressed UTXO tree (UtxoRoot) and the full header history (history_root). A new node downloads the live coin set against a header and starts validating new blocks right away, checking older history backwards.",
+      "card2Link": "State & Commitments spec",
+      "card3Title": "MAST covenants & static cu VM",
+      "card3Body": "Coins support multi-branch covenants, 8,192-bit math, and deterministic local inspection with static Cost Units (cu). The tradeoff is explicit: contracts name their state coins directly instead of reading mutable global storage.",
+      "card3Link": "Lotus Language Reference",
+      "card4Title": "Native tokens & built-in pool",
+      "card4Body": "Native token balances are enforced directly in consensus alongside XPI. Every node also includes a zero-custody mining pool that pays miners directly in each block's reward transaction.",
+      "card4Link": "Mining & Pool spec"
+    },
+    "s5": {
+      "eyebrow": "Network Comparison",
+      "title": "Why not Bitcoin, and how Lotus compares",
+      "lead": "Bitcoin showed that peer-to-peer money works without a central bank, though its small block cap and four-year halvings made everyday checkout hard. Pick any network below to compare it directly with Lotus.",
+      "comparePrompt": "Compare Lotus (XPI) with:",
+      "btcChangesHeading": "8 protocol changes from Bitcoin (technical details & citations)"
+    },
+    "s6": {
+      "eyebrow": "Next Steps",
+      "econTourTitle": "Take the Economic Tour",
+      "econTourSub": "See how debt-based money erodes wages, and why an open Proof-of-Work currency changes the math.",
+      "vaseSub": "Run a wallet straight in your browser or mine a few XPI on your laptop. No account or exchange required.",
+      "getStartedSub": "Setup guides for wallets, home mining, and running your own node.",
+      "specsSub": "Full protocol specifications, the contract language reference, and our research papers.",
+      "downloadPdf": "Download Why Lotus? (PDF)",
+      "lead": "Do not take a website's word for it. Open Vase in your browser to mine your first XPI on your own computer, or take the Economic Tour first if you want the macro case behind the project."
     }
   }
 }
