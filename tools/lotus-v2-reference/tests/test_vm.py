@@ -39,7 +39,7 @@ class VMTests(unittest.TestCase):
         self.assertFalse(success_scan(bytes.fromhex("83"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("f9"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("fa"), PROFILE))
-        self.assertTrue(success_scan(bytes.fromhex("86"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("82"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("c5"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("c6"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("c7"), PROFILE))
