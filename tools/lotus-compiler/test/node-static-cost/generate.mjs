@@ -96,7 +96,7 @@ for (const op of ['c4', 'c5'])
 
 // CHECKDATASIG and CHECKDATASIGVERIFY after every selector, a computed one and none.
 for (const op of ['bd', 'c6'])
-  for (const sel of ['00', '4e', '4f', '50', '51', '4e4e9e', ''])
+  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '4e4e9e', ''])
     for (const after of ['', '51', '7a'])
       add(sel + op + after, [64, 32, 33, 1, 33]);
 

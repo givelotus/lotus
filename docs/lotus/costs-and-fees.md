@@ -95,15 +95,17 @@ Each further keyhash input adds 618 `cu`.
 | ECDSA P-256 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **720** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
+| ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **650** |
+| ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
 
-A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms.
+A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. Measured as 1.5 times the time of a check over the reference hash timed beside it, on valid signatures and failing ones of the right size, one and eight per script, ML-DSA-44 came to 475 to 630 and ML-DSA-65 to 694 to 1,127, so they are 650 and 1,150.
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
-For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 3
+For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 5
 pushed by the immediately preceding instruction in the same sequence selects the
 corresponding cost in the table. Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
