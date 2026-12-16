@@ -488,7 +488,7 @@
         "walletSafety": "Wallet-Sicherheit & Contracts",
         "monetaryPolicy": "Geldpolitik"
       },
-      "lotusMonetaryPolicy": "√Arbeit-Dauerbelohnung gegenüber gleitendem Zweijahresdurchschnitt + 50 % Gebühren- & Stau-Burn",
+      "lotusMonetaryPolicy": "√Arbeit-Dauerbelohnung gegenüber gleitendem Zweijahresdurchschnitt + 50 % Gebühren-Burn",
       "lotusFee": "Unter einem Cent (Mindestgebühr pro {cu}, steigend, je voller der Block wird)",
       "lotusFinality": "PoW-Blöcke alle 2 Min.; Avalanche-Finalität, sobald genug Einsatz teilnimmt",
       "lotusWalletSafety": "Mehrzweigiges MAST + statische {cu}-VM; die Wallet zeigt Betrag, Empfänger und das, was der Vertrag tun wird, bevor du signierst; eine Ausgabe, die scheitern würde, wird nie gemint und kostet keine Gebühr"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Wirtschafts-Tour · Lotus",
-      "description": "Ein interaktiver 6-Schritte-Rundgang: wie schuldbasiertes Geld arbeitende Haushalte ausquetscht, warum Bitcoin an der Kasse stecken blieb und wie Lotus (XPI) digitales Alltagsgeld repariert."
+      "description": "Ein interaktiver 5-Schritte-Rundgang: wie schuldbasiertes Geld arbeitende Haushalte ausquetscht, warum Bitcoin an der Kasse stecken blieb und wie Lotus (XPI) digitales Alltagsgeld repariert."
     },
     "chrome": {
       "stepOf": "Schritt {current} von {total}",

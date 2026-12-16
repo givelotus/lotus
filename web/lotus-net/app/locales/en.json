@@ -488,7 +488,7 @@
         "walletSafety": "Wallet safety & contracts",
         "monetaryPolicy": "Monetary policy"
       },
-      "lotusMonetaryPolicy": "√work tail against a two-year moving average + 50% fee & congestion burn",
+      "lotusMonetaryPolicy": "√work tail against a two-year moving average + 50% fee burn",
       "lotusFee": "Sub-cent (minimum fee per {cu}, rising as a block fills)",
       "lotusFinality": "2 min PoW blocks; Avalanche finality once enough stake takes part",
       "lotusWalletSafety": "Multi-branch MAST + static {cu} VM; the wallet shows the amount, the recipient and what the contract will do before you sign; a spend that would fail is never mined and costs no fee"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Economic Tour · Lotus",
-      "description": "A 6-step interactive walkthrough showing how debt-based money squeezes working households, why Bitcoin stalled at checkout, and how Lotus (XPI) fixes everyday digital cash."
+      "description": "A 5-step interactive walkthrough showing how debt-based money squeezes working households, why Bitcoin stalled at checkout, and how Lotus (XPI) fixes everyday digital cash."
     },
     "chrome": {
       "stepOf": "Step {current} of {total}",

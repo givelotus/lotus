@@ -10,6 +10,8 @@ import {
   CREDIT_MONEY_PRESETS,
   runCreditMoneySim,
 } from "../sim/creditMoneyAbm";
+import { runDemandSurgeCoffeeSim } from "../sim/demandSurgeSim";
+import { USD_PER_AVU } from "../sim/avuMiningEquilibrium";
 import economicRapturePresets from "../data/economic-rapture-presets.json";
 
 const lp = useLocalizedHref();
@@ -343,11 +345,7 @@ const slide2Sim = computed(() => {
 
 // Slide 4 interactive state: 3-way monetary rule comparison + autoplaying 10-year demand-surge coffee-price chart
 const slide4Rule = ref<"fiat" | "btc" | "lotus">("lotus");
-const SLIDE4_COFFEE = {
-  fiat: [5.0, 5.2, 5.45, 5.8, 6.2, 6.6, 6.95, 7.25, 7.55, 7.85, 8.15],
-  btc: [5.0, 3.8, 1.45, 2.95, 4.4, 1.15, 2.6, 0.95, 3.4, 1.75, 2.85],
-  lotus: [5.0, 4.1, 3.35, 2.85, 2.55, 2.35, 2.22, 2.15, 2.1, 2.08, 2.05],
-} as const;
+const SLIDE4_COFFEE = runDemandSurgeCoffeeSim();
 const slide4Year = ref<number>(0);
 const slide4Playing = ref<boolean>(false);
 let slide4Raf: number | null = null;
@@ -535,7 +533,8 @@ const slide5Chart = computed(() => {
   const c = slide5Curves[slide5Scenario.value];
   const tArr = c.t;
   const usersArr = c.users.median;
-  const avuArr = c.price.map((usd: number) => Math.max(1e-5, usd / 0.1));
+  const avuArr = c.price.map((usd: number) => Math.max(1e-5, usd / USD_PER_AVU));
+  const log10AvuArr = avuArr.map((v: number) => Math.log10(v));
   const n = tArr.length - 1; // 120 (0.5 yr steps from 2027 to 2087)
 
   const xAtYr = (yr: number) => 46 + ((yr - 2027) / 60) * 474;
@@ -557,7 +556,7 @@ const slide5Chart = computed(() => {
   const pos = ((yr - 2027) / 60) * n;
   const lo = Math.floor(pos);
   const curUsers = interpSeries(usersArr, pos);
-  const curAvu = interpSeries(avuArr, pos);
+  const curAvu = Math.pow(10, interpSeries(log10AvuArr, pos));
   const xEnd = xAtYr(yr);
   const acceptYEnd = yUsers(curUsers);
   const priceYEnd = yAvu(curAvu);

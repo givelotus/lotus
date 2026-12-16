@@ -488,7 +488,7 @@
         "walletSafety": "Kaligtasan ng wallet at mga kontrata",
         "monetaryPolicy": "Patakarang pananalapi"
       },
-      "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin at singil sa congestion",
+      "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin",
       "lotusFee": "Mas mababa sa isang sentimo (minimum na fee kada {cu}, tumataas habang napupuno ang block)",
       "lotusFinality": "Mga PoW block na 2 min; Avalanche finality kapag may sapat na stake na lumahok",
       "lotusWalletSafety": "Multi-branch MAST + static na {cu} VM; ipinapakita ng wallet ang halaga, ang tatanggap, at kung ano ang gagawin ng kontrata bago ka pumirma; ang paggastos na papalya ay hindi kailanman minimina at walang bayad"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Economic Tour · Lotus",
-      "description": "Isang 6-hakbang na interactive walkthrough na nagpapakita kung paano iniipit ng perang nakabatay sa utang ang mga nagtatrabahong pamilya, bakit naipit ang Bitcoin sa checkout, at paano inaayos ng Lotus (XPI) ang araw-araw na digital cash."
+      "description": "Isang 5-hakbang na interactive walkthrough na nagpapakita kung paano iniipit ng perang nakabatay sa utang ang mga nagtatrabahong pamilya, bakit naipit ang Bitcoin sa checkout, at paano inaayos ng Lotus (XPI) ang araw-araw na digital cash."
     },
     "chrome": {
       "stepOf": "Hakbang {current} ng {total}",
