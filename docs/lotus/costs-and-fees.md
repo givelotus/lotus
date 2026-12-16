@@ -100,6 +100,8 @@ Each further keyhash input adds 618 `cu`.
 | ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
 | `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
+| SHRINCS stateless verification, either form (`CHECKSHRINCS`, `CHECKSHRINCSVERIFY`) | **8,000**, plus the message charge below |
+| SHRINCS stateful verification, either form | **800 + 2** per authentication-path level, plus the message charge below |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
@@ -116,6 +118,24 @@ Ed25519 price, when the selector cannot be established this way.
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
 For `BLS_G1_MSM` and `BLS_PAIRING_CHECK`, k is a count literal in range (1 to 64 terms, 1 to 16 pairs) pushed by the immediately preceding instruction in the same sequence; otherwise the charge is for the most terms or pairs. The operand bytes are not charged beyond their pushes.
 A proven selector still applies when the operand sizes require their fallback.
+
+For `CHECKSHRINCS` and `CHECKSHRINCSVERIFY`, with L, m and c the size pass's bounds on the signature, message and context (8,192 for a bound it does not have), and the mode a constant pushed by the immediately preceding instruction:
+
+```text
+stateless = mode ≠ 1 and L ≥ 5,777
+V         = stateless ? 8,000 : 800 + 2 · min(255, L ≥ 532 ? ⌊(L − 532) / 16⌋ : 0)
+cost      = V + ⌈5 · (m + min(c, 255)) / 1024⌉
+```
+
+A mode that is not such a constant is charged as mode 0. The stateful price follows the signature's length, which fixes the leaf's depth in the FXMSS tree: a 548-byte signature (the first leaf) is 802 `cu`, the deepest, 4,615 bytes, 1,310. Mode 1 caps a script at the stateful price whatever the bound; mode 2 and mode 0 with a signature that may be 5,777 bytes pay the stateless one. `CHECKSHRINCS` is checked inline and `CHECKSHRINCSVERIFY` is deferred to the block's signature batch, one item per check verified in parallel; the price covers a batch of one, so both forms cost the same ([CHECKSHRINCS](scripts.md#checkshrincs)). The four constants are calibrated by the lotusd test `test_vm_cost_work` (group `shrincs`).
+
+Measurement: the `shrincs` group on lotusd at load average 12, each row timed as a ratio to the reference hash timed beside it (114 to 130 ns), each form 64 times, three runs. A price must be at least 1.5 × the row's time ÷ the hash time. The worst case is about 2,800 SHA-256 compressions on the stateless path and 510 + depth on the stateful one.
+
+| Row | Measured | Priced (`cu`) |
+| --- | --- | --- |
+| Stateless | 2,292 to 3,190; 4,336 to 6,035 projected to the worst digits (5 × 510 chain steps) | 8,000 |
+| Stateful, depth 255 | 785 to 937 | 1,310 |
+| Stateful, depth 8, 8,192-byte message, 255-byte context | 623 to 636 | 858 |
 
 ### Opcode charges
 

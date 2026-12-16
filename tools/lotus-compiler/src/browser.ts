@@ -139,6 +139,7 @@ export {
   assertValidP01Sequence,
   buildContractCallIntent,
   checkArgEncoding,
+  checkShrincsFraming,
   createContractClient,
   decodeLotusAddressToBranchRoot,
   encodeContractStateFields,

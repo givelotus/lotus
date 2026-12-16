@@ -103,7 +103,9 @@ export type ClientMethodArg = {
 
 /**
  * The argument encodings the compiler can declare, with their exact byte
- * lengths (`lotus-number` is a Lotus signed number of at most 1,024 bytes).
+ * lengths (`lotus-number` is a Lotus signed number of at most 1,024 bytes; a
+ * `shrincs-signature` is 548 to 4,615 bytes on the stateful path, 5,777 on
+ * the stateless one, checked by `checkShrincsFraming`).
  */
 export const ARG_ENCODING_LENGTHS: Readonly<Record<string, number | undefined>> = Object.freeze({
   'bls12-381-g1': 48,
@@ -113,8 +115,34 @@ export const ARG_ENCODING_LENGTHS: Readonly<Record<string, number | undefined>> 
   'ml-dsa-65-public-key': 1952,
   'ml-dsa-44-signature': 2420,
   'ml-dsa-65-signature': 3309,
+  'shrincs-public-key': 48,
+  'shrincs-signature': undefined,
   'lotus-number': undefined,
 });
+/** The longest BIP 363 signature: the stateless path's. */
+const SHRINCS_MAX_SIGNATURE = 5777;
+
+/**
+ * BIP 363's framing of a SHRINCS signature, which `shrincs_verify` checks
+ * before any hashing: indicator 0xff and 5,777 bytes for the stateless path;
+ * otherwise leaf depth 255 - indicator, a big-endian leaf index of
+ * ceil(min(depth, 32) / 8) bytes at offset 17 that is below 2^depth, and
+ * 1 + 16 + that width + 2 + 512 + 16 * depth bytes in all. A signature that
+ * fails it can never verify.
+ */
+export function checkShrincsFraming(raw: Uint8Array, label: string): void {
+  if (raw.length === 0) throw new Error(`${label} (shrincs-signature) is empty.`);
+  if (raw[0] === 0xff) {
+    if (raw.length !== SHRINCS_MAX_SIGNATURE) throw new Error(`${label} (shrincs-signature) is stateless and must be exactly 5777 bytes (received ${raw.length}).`);
+    return;
+  }
+  const depth = 255 - raw[0]!, width = Math.ceil(Math.min(depth, 32) / 8);
+  const expected = 1 + 16 + width + 2 + 512 + 16 * depth;
+  if (raw.length !== expected) throw new Error(`${label} (shrincs-signature) at depth ${depth} must be exactly ${expected} bytes (received ${raw.length}).`);
+  let index = 0;
+  for (let i = 0; i < width; i++) index = index * 256 + raw[17 + i]!;
+  if (depth < 32 && index >= 2 ** depth) throw new Error(`${label} (shrincs-signature) has leaf index ${index}, not below 2^${depth}.`);
+}
 /** The widest operand the modular opcodes accept (VM_MAX_NUMERIC_BYTES). */
 const MAX_NUMERIC_BYTES = 1024;
 const BLS_P = 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaabn;
@@ -166,6 +194,7 @@ export function checkArgEncoding(encoding: string, raw: Uint8Array, label: strin
   if (encoding === 'bls12-381-scalar' && bigFromBytes(raw, true) >= BLS_R) {
     throw new Error(`${label} (bls12-381-scalar) must be below the group order r.`);
   }
+  if (encoding === 'shrincs-signature') checkShrincsFraming(raw, label);
 }
 
 export type ClientArtifactMethod = {
@@ -1123,6 +1152,7 @@ export function estimateContractCallMaxFee(
     const max = argMaxBytesForCost(arg.type, checked.types);
     if (arg.encoding === undefined) return max;
     if (arg.encoding === 'lotus-number') return Math.min(max, MAX_NUMERIC_BYTES);
+    if (arg.encoding === 'shrincs-signature') return Math.min(max, SHRINCS_MAX_SIGNATURE);
     return ARG_ENCODING_LENGTHS[arg.encoding] ?? max;
   });
   if (methodSpec.invocation === 'mint') {

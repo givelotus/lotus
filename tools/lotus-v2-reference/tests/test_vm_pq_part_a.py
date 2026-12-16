@@ -40,12 +40,9 @@ class PqPartATests(unittest.TestCase):
         cls.data = json.loads(VECTORS_FILE.read_text(encoding="utf-8"))
         cls.vm = approved_vm_profile()
 
-    def test_opcodes_assignment_and_part_b_reserved_unassigned(self) -> None:
+    def test_opcodes_assignment(self) -> None:
         self.assertIn(0xB5, ASSIGNED)
         self.assertIn(0xB6, ASSIGNED)
-        # Part B opcodes MUST remain unassigned at genesis.
-        self.assertNotIn(0xFB, ASSIGNED)
-        self.assertNotIn(0xFC, ASSIGNED)
 
     def test_pinned_shrincs_py_sha256(self) -> None:
         actual = hashlib.sha256((VECTORS_DIR / "_bip363_shrincs.py").read_bytes()).hexdigest()

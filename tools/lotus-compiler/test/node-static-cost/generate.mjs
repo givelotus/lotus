@@ -186,6 +186,18 @@ add('4f6979836a83', [64, 64, 64]);
 add('4f6979f96af9', [64, 64, 64]);
 add('4f6979fa6afa', [64, 64]);
 
+// CHECKSHRINCS (0xfb) and CHECKSHRINCSVERIFY (0xfc): priced from the
+// signature, message and context bounds and the constant mode before them.
+for (const mode of ['', '00', '4e', '4f', '50', '4d', '6c'])
+  for (const op of ['fb', 'fc4e'])
+    for (const [sig, msg, ctx] of [[0, 0, 0], [531, 32, 0], [532, 32, 0], [548, 32, 0], [789, 32, 255], [4615, 32, 0], [5776, 32, 0],
+      [5777, 32, 0], [5777, 1024, 256], [8192, 8192, 8192]]) {
+      const sizes = mode === '' ? [sig, msg, ctx, 48, 16] : [sig, msg, ctx, 48];
+      for (const after of ['', 'b8', '79']) add(mode + op + after, sizes);
+    }
+add('fb', []);
+add('7a4efb', [5777, 32, 0, 48]);
+
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
@@ -209,7 +221,7 @@ for (let i = 0; i < 1000; i++)
   add(program(1 + rnd(10), 0, singles), Array.from({ length: rnd(12) }, () => [1, 16, 17, 32, 33, 64, 100, 1024, 1025, 2000, 8192][rnd(11)]),
     1 + rnd(3), 1 + rnd(3));
 
-// The gallery's BLS, ML-DSA and modular methods at the argument sizes
+// The gallery's BLS, ML-DSA, SHRINCS and modular methods at the argument sizes
 // estimateContractCallMaxFee prices and in its default transaction shape
 // (three inputs, three outputs), so that client.test.mjs can hold its
 // estimate against the node's charge; RsaSigner also at its real width.

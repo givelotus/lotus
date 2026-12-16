@@ -386,6 +386,17 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   public key. `null` for such an argument is refused unless the caller lists its encoding in
   `walletSignatureEncodings`, and never accepted without `signs`. Fee estimates price an
   encoded argument at its exact length (a `lotus-number` at 1,024 bytes).
+- **SHRINCS (edition `2026.5`):** the signature and key of `checkshrincs` carry
+  `shrincs-signature` and `shrincs-public-key` (48 bytes). The client checks a signature's
+  framing exactly as BIP 363 does before any hashing: indicator `ff` and 5,777 bytes for the
+  stateless path, otherwise depth `255 - indicator`, a leaf index of
+  `ceil(min(depth, 32) / 8)` bytes below `2^depth`, and `1 + 16 + that width + 2 + 512 +
+  16 * depth` bytes in all (548 to 4,615). Fee estimates price the signature at 5,777 bytes,
+  the longest it can be. It carries `signs` only when the message is `sighash(N)`, the
+  context is the empty literal `""` and the mode is the constant 0, so the wallet may sign on
+  either path; a wallet fills it with a BIP 363 signature over the 32-byte signing message
+  with an empty context ([Scripts](../../docs/lotus/scripts.md#shrincs-wallets) gives the
+  rules for choosing the leaf).
 - **What a wallet needs to fill a non-BIP340 signature (not yet in Vase):** read
   `encoding` and `signs` on each `null` argument of the intent's artifact method; hold the
   ML-DSA key whose public key equals the constructor binding `signs.key`; compute the

@@ -9,7 +9,7 @@ from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
 from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519, bls_charge, bls_count,
-                        checkdatasig_charge, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS,
+                        checkdatasig_charge, shrincs_charge, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS,
                         TWEAK_MERKLE_BASE, WOTS_PK_BASE)
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
@@ -246,6 +246,10 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = TWEAK_MERKLE_BASE
         elif profile.approved_dynamic_pricing and op in (0xf7, 0xf8):
             amount = bls_charge(op, selector)
+        elif profile.approved_dynamic_pricing and op in (0xfb, 0xfc):
+            # Operands in pop order: mode, key, context, message, signature.
+            bound = lambda i: operands[i] if len(operands) > i else limit
+            amount = shrincs_charge(selector, bound(4), bound(3), bound(2))
         else:
             try:
                 formula = profile.opcode_costs[op]
@@ -657,6 +661,10 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op in (0xbd, 0xc6):
                 pop(); pop(); pop(); pop()
                 if op == 0xbd: push(16)
+            elif op in (0xfb, 0xfc):
+                # sig msg ctx key N(mode); CHECKSHRINCS pushes a Boolean.
+                pop(); pop(); pop(); pop(); pop()
+                if op == 0xfb: push(16)
             elif op in (0xc4, 0xc5):
                 counts = _multisig_counts(previous, before)
                 if counts is None:
@@ -723,7 +731,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
-        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8) else None
+        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8, 0xfb, 0xfc) else None
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:

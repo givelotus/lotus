@@ -295,6 +295,32 @@ BLS_MSM_MAX_TERMS = 64
 BLS_PAIRING_BASE = 3_500
 BLS_PAIRING_PAIR = 2_500
 BLS_PAIRING_MAX_PAIRS = 16
+# CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363 v0.2.0: one price
+# for both forms (the VERIFY form is checked alone, a batch of one). With
+# operand bounds sig L, msg m and ctx c and the constant mode just before the
+# opcode: the stateless price when the mode is not the constant 1 and
+# L >= 5,777, otherwise SHRINCS_STATEFUL + SHRINCS_LEVEL * D with
+# D = min(255, max(0, (L - 532) // 16)) authentication-path levels; plus
+# ceil(SHRINCS_MESSAGE_PER_KIB * (m + min(c, 255)) / 1024) for hashing the
+# message. Calibrated by lotusd test_vm_cost_work, shrincs group.
+SHRINCS_STATELESS = 8_000
+SHRINCS_STATEFUL = 800
+SHRINCS_LEVEL = 2
+SHRINCS_MESSAGE_PER_KIB = 5
+SHRINCS_SL_SIGNATURE = 5_777
+SHRINCS_CTX_MAX = 255
+
+
+def shrincs_charge(selector: int | None, sig: int, msg: int, ctx: int) -> int:
+    """The static charge of CHECKSHRINCS / CHECKSHRINCSVERIFY from the
+    signature, message and context bounds and the constant mode, if any."""
+    if selector != 1 and sig >= SHRINCS_SL_SIGNATURE:
+        verify = SHRINCS_STATELESS
+    else:
+        levels = min(255, (sig - 532) // 16 if sig >= 532 else 0)
+        verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * levels
+    message = -(-SHRINCS_MESSAGE_PER_KIB * (msg + min(ctx, SHRINCS_CTX_MAX)) // 1024)
+    return verify + message
 
 
 def bls_count(op: int, selector: int | None) -> int:

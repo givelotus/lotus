@@ -1212,25 +1212,19 @@
       "group": "arithmetic"
     },
     {
-      "name": "EXT2",
-      "byte": "ff",
-      "group": "invocation_and_locks"
-    }
-  ],
-  "reserved": [
-    {
       "name": "CHECKSHRINCS",
       "byte": "fb",
-      "group": "cryptography",
-      "status": "OP_SUCCESS_251",
-      "note": "Reserved unassigned OP_SUCCESS_N for future BIP 363 (SHRINCS) soft fork; not active at genesis"
+      "group": "cryptography"
     },
     {
       "name": "CHECKSHRINCSVERIFY",
       "byte": "fc",
-      "group": "cryptography",
-      "status": "OP_SUCCESS_252",
-      "note": "Reserved unassigned OP_SUCCESS_N for future BIP 363 (SHRINCS) soft fork; not active at genesis"
+      "group": "cryptography"
+    },
+    {
+      "name": "EXT2",
+      "byte": "ff",
+      "group": "invocation_and_locks"
     }
   ]
 }

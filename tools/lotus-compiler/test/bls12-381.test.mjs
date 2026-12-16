@@ -34,7 +34,7 @@ test('BLS_G1_MSM (0xf7) and BLS_PAIRING_CHECK (0xf8) are assigned; views refuse 
     assert.equal(isViewOpcode(op), false);
     assert.throws(() => evaluateViewScript(Uint8Array.of(0x4e, op), []), (e) => e instanceof ViewError && e.message.includes(name));
   }
-  assert.equal(isAssignedOpcode(0xfb), false);
+  assert.equal(isAssignedOpcode(0xfd), false);
 });
 
 test('point rules: the shared decode, MSM and pairing vectors', () => {

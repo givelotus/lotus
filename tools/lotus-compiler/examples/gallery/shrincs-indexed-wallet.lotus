@@ -1,0 +1,61 @@
+// A SHRINCS wallet that keeps its next leaf index on chain. The key is a
+// balanced FXMSS tree of `depth` 9 to 16 (at 16: 65,536 stateful signatures
+// of 789 bytes; a stateful signature is 533 + 16 * depth bytes).
+// `spend` takes a stateful signature (mode 1) whose leaf index is at least
+// the coin's `next` and requires the change output to carry `index + 1`.
+// The index on chain is a record, not the wallet's state: a signature at
+// leaf k may be in flight while a coin still shows k, so a restored wallet
+// skips ahead by a margin or uses `recover` until its last spend confirms.
+// Anyone can fund a coin of this contract with any `next`, so a wallet
+// follows only its own coin lineage; `>=` rather than `==` only keeps such
+// coins spendable. One key, one chain, one counter.
+// `recover` spends on the stateless path (mode 2), which needs no state.
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+state inline LeafIndex {
+    next: Int,
+}
+
+// The unsigned value of a single byte.
+function u8(b: Bytes(8192)): Int {
+    return bin2num(cat(b, num2bin(0, 1)));
+}
+
+// Output template: value, state root and this contract's own branch, as in
+// pq-shrincs-stateful-counter.lotus.
+function state_tpl(out_val: Int, next_state: StateRoot, self_root: BranchRoot): Bytes(8192) {
+    return cat(
+        cat(
+            cat(cat(num2bin(21, 1), num2bin(out_val, 8)), num2bin(1, 1)),
+            cat(cat(num2bin(1, 2), num2bin(0, 2)), cat(num2bin(1, 1), num2bin(1, 1)))
+        ),
+        cat(
+            bytes32(next_state),
+            cat(cat(num2bin(0, 2), bytes32(self_root)), cat(num2bin(1, 1), cat(num2bin(1, 1), num2bin(0, 1))))
+        )
+    );
+}
+
+contract ShrincsIndexedWallet<owner: Bytes(48), depth: Int> {
+    function spend(next: Int, signature: Bytes(789), change: Int) {
+        require(LeafIndex.verify(next));
+        // The indicator (255 - depth), R (16 bytes), then the leaf index: two
+        // big-endian bytes at depths 9 to 16.
+        require(depth >= 9 && depth <= 16);
+        let (indicator, rest) = split(signature, 1);
+        require(u8(indicator) == 255 - depth);
+        let (r, tail) = split(rest, 16);
+        let (hi, tail2) = split(tail, 1);
+        let (lo, body) = split(tail2, 1);
+        let index: Int = u8(hi) * 256 + u8(lo);
+        require(index >= next);
+        require(checkshrincs(signature, bytes32(sighash(0)), "", owner, 1));
+        require(change > 0);
+        require(enforce_output(state_tpl(change, LeafIndex.hash(index + 1), this.root), change));
+    }
+
+    function recover(signature: Bytes(5777)) {
+        require(checkshrincs(signature, bytes32(sighash(0)), "", owner, 2));
+    }
+}

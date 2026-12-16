@@ -29,6 +29,22 @@ MAX_CHECKMULTISIG_KEYS = 64
 # BLS_G1_MSM and BLS_PAIRING_CHECK: (base, per term or pair, most terms or
 # pairs); the count is the constant just before the opcode, else the most.
 BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_500, 2_500, 16)}
+# CHECKSHRINCS (FB) and CHECKSHRINCSVERIFY (FC), BIP 363: one price for both
+# forms; lotusd vm_cost.inc.
+SHRINCS_STATELESS = 8_000
+SHRINCS_STATEFUL = 800
+SHRINCS_LEVEL = 2
+SHRINCS_MESSAGE_PER_KIB = 5
+
+
+def shrincs_cu(mode, sig, msg, ctx):
+    """CHECKSHRINCS(VERIFY) from the signature, message and context bounds
+    and the constant mode just before the opcode (None when there is none)."""
+    if mode != 1 and sig >= 5777:
+        verify = SHRINCS_STATELESS
+    else:
+        verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * min(255, (sig - 532) // 16 if sig >= 532 else 0)
+    return verify + -(-SHRINCS_MESSAGE_PER_KIB * (msg + min(ctx, 255)) // 1024)
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
 for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
@@ -357,6 +373,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             return selector_price(CHECKDATASIG_PRICES, previous)
         if op == 0xC6:
             return selector_price(CHECKDATASIGVERIFY_PRICES, previous)
+        if op in (0xFB, 0xFC):
+            # Operands in pop order: mode, key, context, message, signature.
+            bound = lambda i: operands[i] if len(operands) > i else LIMIT
+            return shrincs_cu(_literal(previous), bound(4), bound(3), bound(2))
         if op in (0xC4, 0xC5):
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
@@ -603,6 +623,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             elif op in (0xBD, 0xC6):
                 pop(); pop(); pop(); pop()
                 if op == 0xBD:
+                    push(16)
+            elif op in (0xFB, 0xFC):
+                pop(); pop(); pop(); pop(); pop()
+                if op == 0xFB:
                     push(16)
             elif op in BLS_PRICES:
                 # p_1 s_1 .. p_k s_k N(k) -> G1 point (F7); g1_1 g2_1 .. N(k) -> Boolean (F8)
