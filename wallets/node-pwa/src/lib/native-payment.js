@@ -1,4 +1,5 @@
 import { fromRpc } from './amount.js';
+import { lotusRpcHashOrder } from './lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes } from './mining-hashes.js';
 import { encode } from './xpiaddr.js';
 
@@ -6,7 +7,12 @@ const HASH_HEX = /^[0-9a-f]{64}$/;
 const ADDRESS_POLICY = /^00(?:00){8}01([0-9a-f]{64})010100$/;
 const MAX_OUTPUT_ATOMS = 1n << 62n;
 
-function plainOutput(output) {
+function rpcHashToRawHex(hex, rpcHashOrder) {
+  if (rpcHashOrder === 'digest') return hex;
+  return bytesToHex(hexToBytes(hex).reverse());
+}
+
+function plainOutput(output, rpcHashOrder) {
   if (output?.flags !== 0 || !Array.isArray(output.branches) || output.branches.length !== 1 ||
       typeof output.branches[0] !== 'string' || !HASH_HEX.test(output.branches[0]) ||
       !Array.isArray(output.paths) || output.paths.length !== 1 ||
@@ -16,10 +22,12 @@ function plainOutput(output) {
   }
   const atoms = BigInt(output.value_atoms);
   if (atoms > MAX_OUTPUT_ATOMS) throw new Error('The wallet returned an invalid payment amount.');
-  return { atoms, root: output.branches[0] };
+  const rpcRoot = output.branches[0];
+  return { atoms, root: rpcHashToRawHex(rpcRoot, rpcHashOrder), rpcRoot };
 }
 
 export async function reviewNativePayment(rpc, profile, wallet, funded, recipients) {
+  const rpcHashOrder = lotusRpcHashOrder(profile);
   const { tx, chain_id: chainId } = await rpc.call('decodepsbt', [funded.psbt]) ?? {};
   if (chainId !== profile.network.chainid || tx?.version !== 7 ||
       typeof tx.txid !== 'string' || !HASH_HEX.test(tx.txid)) {
@@ -31,7 +39,7 @@ export async function reviewNativePayment(rpc, profile, wallet, funded, recipien
       tx.vout.length !== recipients.length + Number(change)) {
     throw new Error('The wallet returned an unexpected number of payment outputs.');
   }
-  const outputs = tx.vout.map(plainOutput);
+  const outputs = tx.vout.map((output) => plainOutput(output, rpcHashOrder));
   for (const [index, recipient] of recipients.entries()) {
     const expectedRoot = ADDRESS_POLICY.exec(recipient.nativePolicy)?.[1];
     if (outputs[index].atoms !== recipient.netUnits || outputs[index].root !== expectedRoot) {
@@ -39,10 +47,10 @@ export async function reviewNativePayment(rpc, profile, wallet, funded, recipien
     }
   }
   if (change) {
-    const { root } = outputs.at(-1);
+    const { root, rpcRoot } = outputs.at(-1);
     const address = encode(profile.address.nativeHrp, hexToBytes(root));
     const owner = await rpc.call('getaddressinfo', [address], { wallet });
-    if (owner?.native !== true || owner.root !== root || owner.known_policy !== true || owner.ismine !== true) {
+    if (owner?.native !== true || owner.root !== rpcRoot || owner.known_policy !== true || owner.ismine !== true) {
       throw new Error('The wallet could not verify that the change belongs to it.');
     }
   }
