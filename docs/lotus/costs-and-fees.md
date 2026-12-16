@@ -118,7 +118,7 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | Opcodes | Base | Operand cu/KiB | Result cu/KiB |
 | --- | --- | --- | --- |
 | Every opcode not listed below | 1 | 1 | 1 |
-| `CAT` | 1 | 0 | 1 |
+| `CAT`, `SLICE`, `SPLICE` | 1 | 0 | 1 |
 | `RAWLEFTBITSHIFT` | 1 | 11 | 1 |
 | `NUM2BIN` | 2 | 25 | 4 |
 | `BIN2NUM` | 2 | 17 | 17 |
@@ -149,6 +149,8 @@ The signature opcodes and the Merkle-root opcodes are priced by the tables above
 | 3, or an unproven selector | 3 `cu` plus 4 `cu` per proof step |
 
 The maximum number of steps is the proof byte bound divided by 32 and rounded down, capped at 64 sorted steps (`MERKLEROOT_SORTED`) or 256 indexed steps (`MERKLEROOT_INDEXED`). `MAX_ELEMENT_BYTES` is the proof byte bound when its size is unknown.
+
+`SMT_ROOT` has a fixed charge of **515 `cu`** (`3 + 2 × 256`), independent of the number of supplied siblings.
 
 ### Worked prices
 

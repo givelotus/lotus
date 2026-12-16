@@ -68,6 +68,8 @@ final Map<int, _CostFormula> _costs = () {
     0x8a: _LinearFormula(2, 25, 4),
     0x8b: _LinearFormula(2, 17, 17),
     0x94: _LinearFormula(1, 11, 1),
+    0x95: _LinearFormula(1, 0, 1),
+    0x96: _LinearFormula(1, 0, 1),
     0xa0: _LinearFormula(2, 7, 7),
     0xa1: _LinearFormula(2, 24, 24),
     0xa2: _LinearFormula(2, 24, 24),
@@ -84,6 +86,7 @@ final Map<int, _CostFormula> _costs = () {
     0xbf: _LinearFormula(3, 0, 0),
     0xc2: _LinearFormula(4, 0, 1),
     0xc3: _LinearFormula(2, 11, 0),
+    0xc7: _FixedFormula(515),
     0xbb: _FixedFormula(_signaturePrice), // CHECKSIG
     0xbc: _FixedFormula(_verifySignaturePrice), // CHECKSIGVERIFY
   });
@@ -391,6 +394,7 @@ final Set<int> _hashOps = {
   0xc0,
   0xc1,
   0xc2,
+  0xc7,
   0xce,
   0xcf,
   0xd2,
@@ -410,6 +414,7 @@ const Map<int, int> _hashArity = {
   0xc0: 3,
   0xc1: 4,
   0xc2: 1,
+  0xc7: 4,
   0xd9: 2,
   0xe4: 2,
 };
@@ -725,6 +730,23 @@ BigInt staticInvocationCu(
       } else if (op == 0x94) {
         pop();
         push(pop());
+      } else if (op == 0x95) {
+        pop();
+        pop();
+        final s = pop();
+        final n = _literal(previous);
+        push(n != null && n >= 0 && n <= _limit ? math.min(n, s) : s);
+      } else if (op == 0x96) {
+        pop();
+        pop();
+        final repl = pop();
+        final s = pop();
+        final n = _literal(previous);
+        push(
+          n != null && n >= 0 && n <= _limit
+              ? math.max(0, s - n) + repl
+              : s + repl,
+        );
       } else if ((op >= 0x98 && op < 0x9e) || op == 0xb3 || op == 0xb4) {
         final a = pop();
         if (op == 0xb3 || op == 0xb4) {

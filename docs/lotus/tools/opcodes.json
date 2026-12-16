@@ -687,6 +687,16 @@
       "group": "bytes"
     },
     {
+      "name": "SLICE",
+      "byte": "95",
+      "group": "bytes"
+    },
+    {
+      "name": "SPLICE",
+      "byte": "96",
+      "group": "bytes"
+    },
+    {
       "name": "1ADD",
       "byte": "98",
       "group": "arithmetic"
@@ -904,6 +914,11 @@
     {
       "name": "CHECKDATASIGVERIFY",
       "byte": "c6",
+      "group": "cryptography"
+    },
+    {
+      "name": "SMT_ROOT",
+      "byte": "c7",
       "group": "cryptography"
     },
     {

@@ -90,6 +90,8 @@ export const P03_OPCODES = {
   EQUALVERIFY: op(0x92, 'bytes', 2, 0),
   LESSSWAP: op(0x93, 'bytes', 2, 2),
   RAWLEFTBITSHIFT: op(0x94, 'bytes', 2, 1),
+  SLICE: op(0x95, 'bytes', 3, 1),
+  SPLICE: op(0x96, 'bytes', 4, 1),
 
   // Arithmetic
   '1ADD': op(0x98, 'arithmetic', 1, 1),
@@ -138,6 +140,7 @@ export const P03_OPCODES = {
   CHECKMULTISIG: op(0xc4, 'cryptography', null, 1),
   CHECKMULTISIGVERIFY: op(0xc5, 'cryptography', null, 0),
   CHECKDATASIGVERIFY: op(0xc6, 'cryptography', 4, 0),
+  SMT_ROOT: op(0xc7, 'cryptography', 4, 1),
 
   // Transaction introspection
   TXVERSION: op(0xc8, 'transaction', 0, 1),

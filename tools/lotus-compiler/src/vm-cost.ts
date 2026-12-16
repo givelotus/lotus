@@ -29,10 +29,10 @@ const COSTS: Record<number, Formula> = (() => {
   for (const op of [0x98, 0x99, 0x9a, 0x9b, 0x9e, 0x9f, 0xad, 0xae]) ops[op] = [2, 20, 20];
   for (const op of [0x9c, 0x9d, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xaf]) ops[op] = [2, 25, 1];
   Object.assign(ops, {
-    0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0xa0: [2, 7, 7],
+    0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0xa0: [2, 7, 7],
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
     0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
-    0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0],
+    0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0], 0xc7: 515,
     0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
     // CHECKMULTISIG(VERIFY), for each of its m signatures
     0xc4: SIGNATURE_PRICE, 0xc5: VERIFY_SIGNATURE_PRICE,
@@ -174,7 +174,7 @@ function templateStackOperands(t: Uint8Array): number | undefined {
 
 const NUMERIC = new Set([0x78, 0x8b, 0x8c, ...range(0x98, 0xb5), 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
   0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6]);
-const HASHES = new Set([...range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
+const HASHES = new Set([...range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
 const FIELD_READS = new Set([0xdb, 0xdc, 0xe6, 0xe7, 0xf0]);
 function range(a: number, b: number): number[] { return Array.from({ length: b - a }, (_, i) => a + i); }
 
@@ -279,6 +279,8 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       else if ([0x8e, 0x8f, 0x90, 0x93].includes(op)) { const b = pop(), a = pop(); push(Math.max(a, b)); if (op === 0x93) push(Math.max(a, b)); }
       else if (op === 0x91 || op === 0x92) { pop(); pop(); if (op === 0x91) push(16); }
       else if (op === 0x94) { pop(); push(pop()); }
+      else if (op === 0x95) { pop(); pop(); const s = pop(); const n = literal(previous); push(n !== undefined && n >= 0 && n <= LIMIT ? Math.min(n, s) : s); }
+      else if (op === 0x96) { pop(); pop(); const repl = pop(); const s = pop(); const n = literal(previous); push(n !== undefined && n >= 0 && n <= LIMIT ? Math.max(0, s - n) + repl : s + repl); }
       else if ((op >= 0x98 && op < 0x9e) || op === 0xb3 || op === 0xb4) {
         const a = pop();
         if (op === 0xb3 || op === 0xb4) { const l = limbs(a); if (l > 1) operands.push((l * l - 1) * 16); }
@@ -300,7 +302,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (q > 1) operands.push((q - 1) * 16);
         const w = clamp(Math.max(a, b)); push(w); push(w);
       } else if (HASHES.has(op)) {
-        const arity = ({ 0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xd9: 2, 0xe4: 2 } as Record<number, number>)[op] ?? ([0xce, 0xcf, 0xf2].includes(op) ? 0 : 1);
+        const arity = ({ 0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xc7: 4, 0xd9: 2, 0xe4: 2 } as Record<number, number>)[op] ?? ([0xce, 0xcf, 0xf2].includes(op) ? 0 : 1);
         for (let i = 0; i < arity; i++) {
           const operand = pop();
           if ((op === 0xc0 || op === 0xc1) && i === 1) proofBound = operand;
