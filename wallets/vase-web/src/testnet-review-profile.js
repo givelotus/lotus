@@ -71,13 +71,16 @@ export function selectVaseTestnetProfile(id, hosted) {
 // the network facts stay the same. The gateway takes these from its runtime
 // environment and proves them against its node; the browser takes them from
 // its gateway's /node-profile. Neither is compiled into a build.
-export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChronik, indexProfile } = {}) {
-  if (![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)
-      || rpcHashToNative(genesisRpc, profile) !== genesisChronik) {
+export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChronik, indexProfile, rpcGenesisByteOrder } = {}) {
+  const byteOrder = rpcGenesisByteOrder ?? profile?.rpc_genesis_byte_order;
+  if (!['native', 'reverse-native'].includes(byteOrder)
+      || ![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)
+      || rpcHashToNative(genesisRpc, { rpc_genesis_byte_order: byteOrder }) !== genesisChronik) {
     throw new Error('The chain identity for this testnet is missing or malformed.');
   }
   return Object.freeze({
     ...profile,
+    rpc_genesis_byte_order: byteOrder,
     genesis_rpc_hex: genesisRpc,
     genesis_chronik_hex: genesisChronik,
     chronik_index_profile_id: indexProfile,
@@ -93,6 +96,7 @@ export function publishedChainIdentity(profile) {
     genesisRpc: profile.genesis_rpc_hex,
     genesisChronik: profile.genesis_chronik_hex,
     indexProfile: profile.chronik_index_profile_id,
+    rpcGenesisByteOrder: profile.rpc_genesis_byte_order,
   };
 }
 

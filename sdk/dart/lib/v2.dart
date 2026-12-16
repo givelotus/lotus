@@ -16,6 +16,8 @@ export 'src/v2/public_testnet.dart'
         publicTestnetChainId,
         publicTestnetGenesis,
         publicTestnetProfileId,
+        publicTestnetRpcGenesisByteOrder,
+        publicTestnetRpcReversesHashes,
         publicTestnetSigningProfileId;
 export 'src/v2/units.dart';
 export 'src/v2/sighash.dart';

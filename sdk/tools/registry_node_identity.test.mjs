@@ -2,19 +2,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-// What the node reports, at givelotus/lotusd lotus-v20.0.0-preview.5 (cda82be7e1).
-// Genesis ids: src/test/lotus_v2_genesis_tests.cpp (chain_parameters_keep_their_bytes),
-// test/functional/test_framework/blocktools.py (GENESIS_BLOCK_HASH, GENESIS_BLOCK_HEADER).
-// Chain ids: lotus_v2_genesis_tests.cpp (chain_ids_are_derived_from_the_network_names).
-// The node writes every hash in digest order, so `getblockhash 0` prints these bytes as they are.
+// Raw digest-order genesis and chain IDs from givelotus/lotusd:
+// src/test/lotus_v2_genesis_tests.cpp (chain_parameters_keep_their_bytes,
+// chain_ids_are_derived_from_the_network_names) and
+// test/functional/test_framework/blocktools.py (GENESIS_BLOCK_HEADER).
+// Standalone hash text order follows each profile's rpc_genesis_byte_order:
+// mainnet starts byte-reversed, regtest follows d77e93ddce (reverse-native),
+// and live testnet remains native (preview.7) until upgraded.
 const NODE = {
+  mainnet: {
+    chainId: '36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab',
+    rpcOrder: 'reverse-native',
+  },
   testnet: {
     genesis: '5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000',
     chainId: '351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806',
+    rpcOrder: 'native',
   },
   regtest: {
     genesis: 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440',
     chainId: '244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a',
+    rpcOrder: 'reverse-native',
     header:
       '0000000000000000000000000000000000000000000000000000000000000000ffff7f20dae5494d00000100000000000000'
       + '02000000fe000000000000000000000000000000c4d11d3dea01f1f8504bd7eda30ef112c3c4ad928cc1fb0d908f559a33bc48b4'
@@ -22,25 +30,65 @@ const NODE = {
   },
 };
 
+const projectHash = (hex, order) => {
+  if (order === 'native') return hex;
+  if (order === 'reverse-native') return Buffer.from(hex, 'hex').reverse().toString('hex');
+  throw new Error(`Unsupported rpc_genesis_byte_order: ${order}`);
+};
+
 const registry = JSON.parse(
   readFileSync(new URL('../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'),
 );
+const reviewRegistry = JSON.parse(
+  readFileSync(
+    new URL('../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json', import.meta.url),
+    'utf8',
+  ),
+);
+
+test('the mainnet signing profile starts with reversed hash text order', () => {
+  const profile = registry.profiles[registry.signing_profiles.mainnet];
+  assert.equal(profile.signing_chain_id_hex, NODE.mainnet.chainId);
+  assert.equal(profile.rpc_genesis_byte_order, NODE.mainnet.rpcOrder);
+  assert.equal(profile.genesis_rpc_hex, undefined);
+  assert.equal(profile.genesis_chronik_hex, undefined);
+});
 
 for (const network of ['testnet', 'regtest']) {
-  test(`the ${network} signing profile names the node's genesis in the node's order`, () => {
+  test(`the ${network} signing profile matches the node's genesis in its declared byte order`, () => {
     const profile = registry.profiles[registry.signing_profiles[network]];
     assert.equal(profile.signing_chain_id_hex, NODE[network].chainId);
     assert.equal(profile.genesis_chronik_hex, NODE[network].genesis);
-    assert.equal(profile.rpc_genesis_byte_order, 'native');
-    assert.equal(profile.genesis_rpc_hex, NODE[network].genesis);
-    assert.equal(profile.caip2, `bip122:${NODE[network].genesis.slice(0, 32)}`);
+    assert.equal(profile.rpc_genesis_byte_order, NODE[network].rpcOrder);
+    const expectedRpc = projectHash(NODE[network].genesis, profile.rpc_genesis_byte_order);
+    assert.equal(profile.genesis_rpc_hex, expectedRpc);
+    assert.equal(profile.caip2, `bip122:${expectedRpc.slice(0, 32)}`);
   });
 }
 
-test('the regtest genesis roots are written as the node writes them', () => {
-  const { genesis } = registry.profiles[registry.signing_profiles.regtest];
+test('the regtest genesis roots follow rpc_genesis_byte_order in both registries', () => {
+  const key = registry.signing_profiles.regtest;
   const header = NODE.regtest.header;
   assert.equal(header.length, 134 * 2);
-  assert.equal(genesis.merkle_root_rpc_hex, header.slice(-128, -64));
-  assert.equal(genesis.state_root_rpc_hex, header.slice(-64));
+  const rawMerkle = header.slice(-128, -64);
+  const rawState = header.slice(-64);
+
+  for (const [label, doc] of [['canonical', registry], ['review', reviewRegistry]]) {
+    const profile = doc.profiles[key];
+    assert.equal(profile.rpc_genesis_byte_order, NODE.regtest.rpcOrder, label);
+    assert.equal(profile.genesis_chronik_hex, NODE.regtest.genesis, label);
+    const expectedRpc = projectHash(NODE.regtest.genesis, profile.rpc_genesis_byte_order);
+    assert.equal(profile.genesis_rpc_hex, expectedRpc, label);
+    assert.equal(profile.caip2, `bip122:${expectedRpc.slice(0, 32)}`, label);
+    assert.equal(
+      profile.genesis.merkle_root_rpc_hex,
+      projectHash(rawMerkle, profile.rpc_genesis_byte_order),
+      label,
+    );
+    assert.equal(
+      profile.genesis.state_root_rpc_hex,
+      projectHash(rawState, profile.rpc_genesis_byte_order),
+      label,
+    );
+  }
 });

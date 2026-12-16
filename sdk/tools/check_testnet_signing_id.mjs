@@ -56,10 +56,13 @@ function main() {
   ))
   const profile = profileDocument.profiles[profileDocument.signing_profiles?.testnet]
   const previousSigningId = profileDocument.profiles['lotus-public-testnet-2']?.signing_chain_id_hex
+  const byteOrder = profile?.rpc_genesis_byte_order
+  const reversesRpc = byteOrder === 'reverse-native'
   check(isDigest(previousSigningId) && isDigest(profile?.signing_chain_id_hex) &&
     profile.signing_chain_id_hex !== previousSigningId &&
+    (byteOrder === 'native' || reversesRpc) &&
     isDigest(profile.genesis_rpc_hex) && isDigest(profile.genesis_chronik_hex),
-  'The canonical profile must contain the reset testnet signing ID and genesis.')
+  'The canonical profile must contain the reset testnet signing ID, byte order, and genesis.')
   const { chain } = rpc('getchainconfig')
   check(chain?.network === 'test' && chain.chainid === profile.signing_chain_id_hex &&
     chain.genesis === profile.genesis_rpc_hex,
@@ -124,16 +127,22 @@ function main() {
     const previous = { ...current, chainId: previousSigningId }
     const template = lotusKeyhashTemplate(publicKey)
     const root = lotusBranchLeaf(current, template.script)
-    check(Buffer.from(root).toString('hex') === original.branches[0],
+    const formatRpcHash = bytes => (reversesRpc
+      ? Buffer.from(bytes).reverse().toString('hex')
+      : Buffer.from(bytes).toString('hex'))
+    check(formatRpcHash(root) === original.branches[0],
       'The private fixture key does not match the funding coin.')
     const coin = { value: BigInt(original.value), branches: [root], paths: [[0]] }
+    const rawPrevTxid = Buffer.from(txid, 'hex')
+    if (reversesRpc) rawPrevTxid.reverse()
     const payment = {
-      inputs: [{ prevTxid: Uint8Array.from(Buffer.from(txid, 'hex')), prevIndex: index, coin, template, signer }],
+      inputs: [{ prevTxid: Uint8Array.from(rawPrevTxid), prevIndex: index, coin, template, signer }],
       outputs: [{ ...coin, value: coin.value - fee }],
     }
     const oldPayment = signLotusTransaction({ ...payment, chain: previous })
     const newPayment = signLotusTransaction({ ...payment, chain: current })
     const intent = Buffer.from(newPayment.txid).toString('hex')
+    const rpcIntent = formatRpcHash(newPayment.txid)
     // The node identifies both transactions under its own chain domain.
     const oldNodeIdentity = lotusTransactionIdentities(current, oldPayment.transaction)
     check(Buffer.from(oldNodeIdentity.txid).toString('hex') === intent &&
@@ -149,7 +158,7 @@ function main() {
 
     const dryRun = candidate => {
       const response = rpc('testmempoolaccept', [Buffer.from(candidate.raw).toString('hex')], 0)
-      check(Array.isArray(response) && response.length === 1 && response[0]?.txid === intent,
+      check(Array.isArray(response) && response.length === 1 && response[0]?.txid === rpcIntent,
         'The node did not check the submitted payment intent.')
       return response[0]
     }

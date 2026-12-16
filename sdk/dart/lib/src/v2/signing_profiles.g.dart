@@ -2,9 +2,15 @@
 const mainnetSigningNetworkName = "Lotus mainnet";
 const mainnetSigningChainId =
     '36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab';
+const mainnetSigningRpcGenesisByteOrder = 'reverse-native';
+const mainnetSigningRpcReversesHashes = true;
 const testnetSigningNetworkName = "Lotus testnet";
 const testnetSigningChainId =
     '351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806';
+const testnetSigningRpcGenesisByteOrder = 'native';
+const testnetSigningRpcReversesHashes = false;
 const regtestSigningNetworkName = "Lotus regtest";
 const regtestSigningChainId =
     '244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a';
+const regtestSigningRpcGenesisByteOrder = 'reverse-native';
+const regtestSigningRpcReversesHashes = true;
