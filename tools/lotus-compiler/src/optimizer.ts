@@ -453,6 +453,7 @@ const symbolicOpsV2 = new Set([
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
+  'TXREADCOUNT', 'READCOIN',
 ]);
 
 function symbolicRegionV2(entries: readonly Instruction[], state: State, budget: { left: number; next: number }): Instruction[] {

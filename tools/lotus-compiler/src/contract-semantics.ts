@@ -244,7 +244,7 @@ export function collectClauseReads(stmts: readonly Stmt[]): string[] {
       return;
     }
     if (expr.kind === 'index') {
-      if (expr.left?.kind === 'name' && (expr.left.value === 'tx.inputs' || expr.left.value === 'tx.outputs')) {
+      if (expr.left?.kind === 'name' && (expr.left.value === 'tx.inputs' || expr.left.value === 'tx.outputs' || expr.left.value === 'tx.reads')) {
         reads.add(expr.left.value);
       } else {
         walkExpr(expr.left);
@@ -254,7 +254,7 @@ export function collectClauseReads(stmts: readonly Stmt[]): string[] {
     }
     if (expr.kind === 'member') {
       if (expr.left?.kind === 'index' && expr.left.left?.kind === 'name' &&
-          (expr.left.left.value === 'tx.inputs' || expr.left.left.value === 'tx.outputs')) {
+          (expr.left.left.value === 'tx.inputs' || expr.left.left.value === 'tx.outputs' || expr.left.left.value === 'tx.reads')) {
         reads.add(`${expr.left.left.value}.${expr.value}`);
         walkExpr(expr.left.right);
         return;
@@ -271,7 +271,7 @@ export function collectClauseReads(stmts: readonly Stmt[]): string[] {
     }
     if (expr.kind === 'member_call') {
       if (expr.left?.kind === 'index' && expr.left.left?.kind === 'name' &&
-          (expr.left.left.value === 'tx.inputs' || expr.left.left.value === 'tx.outputs')) {
+          (expr.left.left.value === 'tx.inputs' || expr.left.left.value === 'tx.outputs' || expr.left.left.value === 'tx.reads')) {
         reads.add(`${expr.left.left.value}.${expr.value}`);
         walkExpr(expr.left.right);
       } else {
