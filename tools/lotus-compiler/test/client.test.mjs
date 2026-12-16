@@ -432,7 +432,7 @@ test('createContractClient: fund, call (start/enter/claim), payToAddress, and al
   assert.equal(client.contract, 'FlappyPot');
   assert.equal(client.branchRoot, flappyArtifact.policy.root);
 
-  // 1. Fund Phase 1 (stateless UTXO)
+  // 1. Fund Phase 1 (stateless UTXO) — CU-metered maxFeeAtoms covers real 1-3 input Vase funding fees
   const fundIntent = client.fund({ value: 1_000_000n });
   assert.equal(fundIntent.kind, 'contractCall');
   assert.equal(fundIntent.caip2, CAIP2_TESTNET);
@@ -442,6 +442,13 @@ test('createContractClient: fund, call (start/enter/claim), payToAddress, and al
   assert.deepEqual(fundIntent.outputs[0].branches, [client.branchRoot]);
   assert.deepEqual(fundIntent.outputs[0].paths, [[0]]);
   assert.equal('stateRoot' in fundIntent.outputs[0], false);
+  assert.ok(fundIntent.maxFeeAtoms > 22_640n, `fund maxFeeAtoms (${fundIntent.maxFeeAtoms}) must cover 1-3 input Vase funding fees`);
+  assert.ok(fundIntent.maxFeeAtoms < 100_000n, `fund maxFeeAtoms (${fundIntent.maxFeeAtoms}) should stay sane`);
+
+  // Fund respects baseFeeOpts overrides
+  const highRateClient = createContractClient(flappyArtifact, { feeRateAtomsPerKCu: 20_000n });
+  const highRateFund = highRateClient.fund({ value: 1_000_000n });
+  assert.ok(highRateFund.maxFeeAtoms > fundIntent.maxFeeAtoms);
 
   // 2. Phase 1 -> Phase 2: start (stateless input -> stateful output)
   const startState = { last_payout_root: ROOT_B, last_player_pk: PK_B, entries: 2n };
@@ -661,4 +668,29 @@ test('browser-bundle cleanliness: dist/client.js and dist/browser.js have zero n
   assert.equal(typeof browserEntry.hashContractState, 'function');
   assert.equal(typeof browserEntry.estimateContractCallMaxFee, 'function');
   assert.equal(typeof browserEntry.sanitizeForMessagePort, 'function');
+});
+
+test('String(N) method args emit UTF-8 Uint8Array for Vase wire parity', () => {
+  const stringContract = compileContract(
+    `pragma edition "2026.4";
+contract MemoVault<owner: PublicKey> {
+    function note(label: String(32), sig: Signature) {
+        require(label == "hello lotus!");
+        require(checksig(sig, owner));
+    }
+}`,
+    { contract: 'MemoVault', edition: '2026.4', bindings: { MemoVault: { owner: PK_A } } },
+  );
+  const memoClient = createContractClient(stringContract, { caip2: CAIP2_TESTNET });
+  const intent = memoClient.call('note', {
+    input: { prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n },
+    args: { label: 'hello lotus!', sig: null },
+    outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+  });
+  assert.ok(intent.args.label instanceof Uint8Array, 'String(N) arg must be emitted as Uint8Array');
+  assert.deepEqual(intent.args.label, new TextEncoder().encode('hello lotus!'));
+  assert.equal(intent.args.sig, null);
+  // Ensure structuredClone succeeds
+  const cloned = structuredClone(intent);
+  assert.deepEqual(cloned.args.label, new TextEncoder().encode('hello lotus!'));
 });

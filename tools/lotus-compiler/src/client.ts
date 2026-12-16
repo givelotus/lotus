@@ -1086,6 +1086,63 @@ export function estimateContractCallMaxFee(
   };
 }
 
+function estimateFundMaxFee(
+  outputCount: number,
+  tokenOutputCount: number,
+  options: EstimateMaxFeeOptions = {},
+): bigint {
+  const relayAtomsPerKcu =
+    options.feeRateAtomsPerKCu !== undefined
+      ? parsePositiveAtoms(options.feeRateAtomsPerKCu, 'feeRateAtomsPerKCu')
+      : DEFAULT_CLIENT_FEE_PARAMETERS.relayAtomsPerKcu;
+  const floorAtomsPerKcu =
+    options.floorAtomsPerKCu !== undefined
+      ? parsePositiveAtoms(options.floorAtomsPerKCu, 'floorAtomsPerKCu')
+      : relayAtomsPerKcu;
+  const dustLimitAtoms =
+    options.dustLimitAtoms !== undefined
+      ? parsePositiveAtoms(options.dustLimitAtoms, 'dustLimitAtoms')
+      : DEFAULT_CLIENT_FEE_PARAMETERS.dustLimitAtoms;
+  const safetyMarginBps =
+    options.safetyMarginBps !== undefined
+      ? parseStrictInt(options.safetyMarginBps, 'safetyMarginBps')
+      : DEFAULT_SAFETY_MARGIN_BPS;
+  if (safetyMarginBps < 10_000n) {
+    throw new Error(`safetyMarginBps must be at least 10000 (1.0x), received ${safetyMarginBps}.`);
+  }
+  const minMaxFeeAtoms =
+    options.minMaxFeeAtoms !== undefined
+      ? parsePositiveAtoms(options.minMaxFeeAtoms, 'minMaxFeeAtoms')
+      : DEFAULT_MIN_MAX_FEE_ATOMS;
+
+  const fundingInputs = Math.max(options.extraInputs ?? 2, 2);
+  const totalOutputs = Math.max(options.outputCount ?? outputCount + 1, outputCount + 1);
+  const walletInputCu = staticInvocationCu(DUMMY_KEYHASH_PROGRAM, [64, 32], fundingInputs, totalOutputs);
+  const wireBytes = 16 + fundingInputs * 180 + totalOutputs * 96;
+
+  const req = feeRequirement(
+    {
+      wireBytes,
+      inputs: Array.from({ length: fundingInputs }, () => ({
+        kind: 'spend' as const,
+        scriptCosts: [walletInputCu],
+      })),
+      outputs: Array.from({ length: totalOutputs }, () => ({ burn: false })),
+    },
+    tokenOutputCount,
+    {
+      parameters: {
+        relayAtomsPerKcu,
+        floorAtomsPerKcu,
+        dustLimitAtoms,
+      },
+    },
+  );
+
+  const margined = ceilDiv(req.requiredFeeAtoms * safetyMarginBps, 10_000n);
+  return margined > minMaxFeeAtoms ? margined : minMaxFeeAtoms;
+}
+
 // ---------------------------------------------------------------------------
 // Method arg & output normalization
 // ---------------------------------------------------------------------------
@@ -1157,8 +1214,8 @@ function normalizeMethodArgs(
     }
     const sb = stringBound(param.type);
     if (sb !== undefined) {
-      const raw = encodeTypedValueBytes(param.type, val, `arg "${param.name}"`, artifact.types);
-      out[param.name] = typeof val === 'string' ? val : raw;
+      // Always emit UTF-8 Uint8Array so Vase's coerceCallArgs never treats String(N) as hex.
+      out[param.name] = encodeTypedValueBytes(param.type, val, `arg "${param.name}"`, artifact.types);
       continue;
     }
     if (isMerkleMapType(param.type)) {
@@ -1639,10 +1696,11 @@ export function createContractClient(
         primaryOutput,
         ...(fundOpts.outputs ?? []),
       ];
+      const tokenOutputCount = allOutputs.filter((o) => Boolean('asset' in o ? o.asset : undefined) || Boolean('tokenId' in o ? o.tokenId : undefined)).length;
       const maxFeeAtoms =
         fundOpts.maxFeeAtoms !== undefined
           ? parsePositiveAtoms(fundOpts.maxFeeAtoms, 'maxFeeAtoms')
-          : DEFAULT_MIN_MAX_FEE_ATOMS;
+          : estimateFundMaxFee(allOutputs.length, tokenOutputCount, baseFeeOpts);
       return buildContractCallIntent(artifact, methodName, {
         ...baseFeeOpts,
         caip2: fundOpts.caip2 ?? options.caip2,
