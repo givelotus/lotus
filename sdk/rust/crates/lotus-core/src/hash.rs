@@ -8,17 +8,42 @@ use std::cmp::Ordering;
 /// 32-byte digest / commitment.
 pub type Hash32 = [u8; 32];
 
-/// Byte order of the hexadecimal hashes used in node RPC and core Chronik paths.
+/// Byte order of hexadecimal standalone hashes in node RPC and Chronik text routes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeHashTextOrder {
+    /// Byte-reversed hex (`"reverse-native"`), the default on current Lotus nodes.
     Reversed,
+    /// Raw digest-order hex (`"native"`), used by `preview.7` / `"native"` network profiles.
     Digest,
 }
 
-/// Hash text convention for current Lotus nodes. Protobuf and wire hashes are digest bytes.
-pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Digest;
+/// Default standalone hash text convention for current Lotus nodes (`"reverse-native"`).
+///
+/// Use [`NodeHashTextOrder::Digest`] for `preview.7` / `"native"` network profiles.
+/// Binary Protobuf, wire, and on-disk hashes remain raw digest bytes.
+pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Reversed;
 
 impl NodeHashTextOrder {
+    /// Map a network profile's `rpc_genesis_byte_order` string to a [`NodeHashTextOrder`].
+    ///
+    /// - `"reverse-native"` -> `Some(NodeHashTextOrder::Reversed)`
+    /// - `"native"` -> `Some(NodeHashTextOrder::Digest)`
+    pub fn from_rpc_genesis_byte_order(value: &str) -> Option<Self> {
+        match value {
+            "reverse-native" => Some(Self::Reversed),
+            "native" => Some(Self::Digest),
+            _ => None,
+        }
+    }
+
+    /// Return the network profile `rpc_genesis_byte_order` string for this order.
+    pub const fn as_rpc_genesis_byte_order(self) -> &'static str {
+        match self {
+            Self::Reversed => "reverse-native",
+            Self::Digest => "native",
+        }
+    }
+
     /// Format a digest as lowercase node hash text.
     pub fn format(self, digest: &Hash32) -> String {
         hex::encode(self.convert(*digest))
@@ -263,22 +288,33 @@ mod tests {
 
     #[test]
     fn hash_text_maps_both_orders_to_the_same_digest() {
+        assert_eq!(NODE_HASH_TEXT_ORDER, NodeHashTextOrder::Reversed);
         let digest = std::array::from_fn(|index| index as u8);
-        for (order, expected) in [
+        for (order, profile_value, expected) in [
             (
                 NodeHashTextOrder::Reversed,
+                "reverse-native",
                 "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
             ),
             (
                 NodeHashTextOrder::Digest,
+                "native",
                 "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             ),
         ] {
+            assert_eq!(
+                NodeHashTextOrder::from_rpc_genesis_byte_order(profile_value),
+                Some(order)
+            );
+            assert_eq!(order.as_rpc_genesis_byte_order(), profile_value);
             assert_eq!(order.format(&digest), expected);
             assert_eq!(order.parse(expected).unwrap(), digest);
             assert_eq!(order.parse(&expected.to_ascii_uppercase()).unwrap(), digest);
             assert!(order.parse(&expected[2..]).is_err());
             assert!(order.parse(&format!("zz{}", &expected[2..])).is_err());
+        }
+        for unknown in ["", "reversed", "digest", "REVERSE-NATIVE", "Native"] {
+            assert_eq!(NodeHashTextOrder::from_rpc_genesis_byte_order(unknown), None);
         }
     }
 

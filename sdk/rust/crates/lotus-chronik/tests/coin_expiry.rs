@@ -219,7 +219,7 @@ async fn confirm(node: &LocalNode, tx: &Transaction, miner: &str, fee: u64) -> (
 
 async fn output(node: &LocalNode, txid: &Hash32, index: u32) -> LotusOutputRecord {
     node.chronik
-        .output_by_outpoint(&hex::encode(txid), index, None)
+        .output_by_outpoint_digest(txid, index, None)
         .await
         .unwrap()
         .output
@@ -397,7 +397,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     assert!(core.inputs[0].expired_spend);
     let native = node
         .chronik
-        .transaction_inputs(&hex::encode(claim_id), QueryOptions::default())
+        .transaction_inputs_by_digest(&claim_id, QueryOptions::default())
         .await
         .unwrap();
     assert_eq!(native.items[0].kind, "expired_spend");
