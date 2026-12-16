@@ -172,3 +172,21 @@ two raw scripts rebuilt on the opcode:
 | Ethereum address check | 9 B, 29 cu | 4,246 B, 55,564 cu |
 | `personal_sign` check | 90 B, 358 cu | 8,569 B, 111,431 cu |
 | `EthereumSigner.spend` (compiled) | 146 B, 489 cu | — |
+
+## BLS12-381 proofs
+
+`bls12-381/` holds two pairing checks on `BLS_G1_MSM` and `BLS_PAIRING_CHECK`,
+each with a real fixture, spent and refused on the compiler's VM by
+`test/bls12-381.test.mjs`:
+
+| Contract | Spend arguments | Script, static charge |
+| --- | --- | --- |
+| `groth16-verifier.lotus`: Groth16 with one public input, the verifying key in the script | proof A, B, C and the public input | 498 B, 16,958 cu |
+| `kzg-opening.lotus`: a KZG opening of a committed polynomial at a point | the opening proof | 410 B, 13,156 cu |
+
+Both fit one invocation (1,000,000 cu) many times over. `groth16-fixture.json`
+is a proof of `x^3 + x + 5 = 35` made by `groth16-generator/` (arkworks 0.5,
+exact pins in `Cargo.lock`, a fixed seed); `kzg-fixture.json` is a toy setup
+and a degree-7 polynomial from `kzg-generator.py` (py_ecc, the reference's
+requirements). The Groth16 contract pays whoever presents a valid proof; a
+real lock binds the proof to the spend.

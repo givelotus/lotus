@@ -1,0 +1,23 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// A KZG opening check over BLS12-381: the polynomial committed to by
+// `commitment` takes the value `y` at `z`. The spender supplies the opening
+// proof pi = [(p(tau) - y) / (tau - z)]1. With
+//
+//   L = commitment - y G1 + z pi,
+//
+// the check is e(L, G2) e(-pi, [tau]G2) == 1: one BLS_G1_MSM of three terms
+// (-G1 is a constant, so y needs no field arithmetic) and one
+// BLS_PAIRING_CHECK of two pairs.
+//
+// kzg-fixture.json holds a toy setup (tau from a fixed seed, never secret)
+// and a degree-7 polynomial, from kzg-generator.py. A real deployment uses
+// the powers of tau of a public ceremony.
+
+contract KzgOpening<commitment: Bytes(48), z: Bytes32, y: Bytes32, neg_g1: Bytes(48), g2: Bytes(96), tau_g2: Bytes(96)> {
+    function spend(proof: Bytes(48)) {
+        require(bls_pairing_check(bls_g1_msm(commitment, num2bin(1, 32), neg_g1, y, proof, z), g2,
+                                  bit_xor(proof, num2bin(32, 1)), tau_g2));
+    }
+}

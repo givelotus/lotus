@@ -333,13 +333,20 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | f6 | ACTIVEWITNESSINDEX | push N(witness_index), the position of the active witness within the selected path for a spend invocation, or N(0) in a mint invocation, whose authorization is its single branch witness |
 | ff | EXT2 | two-byte opcode prefix: consumes the following selector byte `ext_op` (`00`–`ff`) to form a 16-bit opcode `ff00`–`ffff`; unassigned `ff <ext_op>` pairs are `OP_SUCCESS_EXT_N` |
 
+### BLS12-381 (`f7`–`f8`)
+
+| Hex | Instruction | Stack effect / meaning (rightmost is top) |
+| --- | --- | --- |
+| f7 | BLS_G1_MSM | p_1 s_1 ... p_k s_k N(k) → G1 point (`1 ≤ k ≤ 64`): the 48-byte compressed sum s_1·p_1 + ... + s_k·p_k; each p_i a 48-byte compressed G1 point, each s_i a 32-byte unsigned little-endian scalar below r ([BLS12-381](#bls12-381)) |
+| f8 | BLS_PAIRING_CHECK | a_1 b_1 ... a_k b_k N(k) → Boolean (`1 ≤ k ≤ 16`): whether e(a_1, b_1) · ... · e(a_k, b_k) is one; each a_i a 48-byte G1 point, each b_i a 96-byte G2 point |
+
 ### Unassigned bytes
 
-234 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 22 single-byte success opcodes are:
+236 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 20 single-byte success opcodes are:
 
 ```text
 5e 5f 67 68 6e 6f 82 83 84 85 86 87
-b5 b6 f7 f8 f9 fa fb fc fd fe
+b5 b6 f9 fa fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
@@ -390,6 +397,28 @@ Arithmetic is checked: an operation that cannot produce its exact result at the 
 - KECCAK256 is Keccak-256 as Ethereum uses it: the Keccak-f[1600] sponge with rate 1,088 bits and capacity 512 bits, padding `0x01 … 0x80`. SHA3-256 (FIPS 202) uses the same sponge with padding `0x06 … 0x80`, so the two differ on every input. Keccak-256 of the empty string is `c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470`.
 - It is provided for Ethereum compatibility: addresses (the last 20 bytes of Keccak-256 of the 64-byte uncompressed key), `personal_sign` and typed-data digests, and Ethereum's Merkle–Patricia proofs. Lotus's own hashes remain BLAKE3 and SHA-256.
 - It is not a Merkle-root `hash_alg`: selectors 0 to 3 are closed and anything else is a script error, so a fifth selector would be a new rule, not a free slot.
+
+### BLS12-381
+
+BLS_G1_MSM and BLS_PAIRING_CHECK are the two operations a pairing-based proof check needs: Groth16 and PLONK verifiers, KZG polynomial-commitment openings (EIP-4844 blobs among them) and aggregate checks over keys and signatures already on the curve. The curve is BLS12-381 with the group order r = `0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001`.
+
+- **Points** are in the compressed Zcash/IETF encoding. G1: 48 bytes, x big-endian, with three flags in the top bits of the first byte: `0x80` compressed (must be set), `0x40` the point at infinity, `0x20` the sign of y (set when y is the larger of y and p − y). G2: 96 bytes, x = x0 + x1·u written x1 then x0, the flags in the first byte of x1; the sign of y = y0 + y1·u is that of y1, or of y0 when y1 is zero.
+- **Decoding is strict.** A point must have its exact length and the compressed flag, every coordinate must be below p, x must give a point on the curve (E for G1, its twist E' for G2), and the point must be in the subgroup of order r. The point at infinity has one encoding: `c0` then zeros; with the sign flag, or any other bit, it is malformed. No encoding is ever reduced or corrected. Anything else is a script error, not a false result.
+- **Scalars** are exactly 32 bytes, unsigned little-endian, and below r. A scalar of r or more is a script error: the opcode never reduces it, so one value has one encoding.
+- **BLS_G1_MSM** decodes every term before it adds any, so a malformed term is an error wherever it stands. A term with the point at infinity or a zero scalar contributes nothing. The result is canonical; a sum of zero is the point at infinity, `c0` then 47 zero bytes.
+- **BLS_PAIRING_CHECK** decodes every pair first. A pair with the point at infinity on either side contributes one. The result is true when the product of the pairings (Miller loops, then one final exponentiation) is one, false otherwise; a well-formed input never fails the script, as with the [plain signature checks](#signature-results). There is no VERIFY form: `BLS_PAIRING_CHECK VERIFY` does it.
+- **Counts.** N(k) on top must be in range (1..64 terms, 1..16 pairs), else a script error; then 2k items must be on the stack. The count also prices the opcode: when it is a constant pushed by the immediately preceding instruction the charge is for k, otherwise for the most ([cost schedule](costs-and-fees.md#cost-schedule)). 16 pairs covers Groth16 (4 pairs), a KZG opening (2) and batches of several.
+- **Negation** of a point is its sign flag flipped: XOR with the single byte `0x20`. XOR zero-pads the shorter operand at its end, so `point 0x20 XOR` flips the first byte's sign bit and keeps the other bytes. A point at infinity has no sign; flipping it gives a malformed encoding. A Groth16 check, `e(-A, B) e(alpha, beta) e(L, gamma) e(C, delta) == 1`, therefore needs no curve arithmetic beyond the two opcodes, and neither does a KZG opening `e(C - y·G1 + z·pi, G2) e(-pi, [tau]G2) == 1`, where `-G1` is a constant.
+- **Not included.** There is no G1 addition, G2 arithmetic, field arithmetic, hash-to-curve or BLS signature opcode. BLS signatures (as Ethereum consensus uses them) need hashing a message to G2 by the IETF hash-to-curve method, which is out of scope; a check over an already-hashed point is a pairing check. Addition is a multiplication by one-scalar terms.
+
+Decisions (owner, 2026-12-15) and their reasons:
+
+- Two opcodes, at bytes `f7` and `f8`: a multi-scalar multiplication and a pairing-product check are enough for every verifier above, and further opcodes would add consensus code without a use.
+- Compressed points only: they are what proofs and keys are published in, they halve the bytes a script carries, and one encoding per point keeps scripts and their hashes canonical.
+- Little-endian scalars, as every number in Lotus; the EIP-2537 vectors were adapted from big-endian.
+- Subgroup checks on every point, including G1, because the pairing is only defined there and a point off the subgroup can make a forged proof verify.
+- Malformed input is a script error and a well-formed failing check is false, the [signature rule](#signature-results).
+- The node uses blst (0.3.17); the reference model and the compiler's VM implement the rules independently (py_ecc, @noble/curves) and are checked against the same vectors: the EIP-2537 vectors of go-ethereum, the Ethereum consensus BLS vectors and adversarial cases (tools/lotus-v2-reference/vectors/gen_bls12_381_vectors.py).
 
 ### LOG and SQRT
 
@@ -1006,6 +1035,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | LESSSWAP | both results take the larger of the two operand bounds |
 | DUP, OVER, SWAP, ROT, TUCK, NIP, DROP, alt-stack moves and the other fixed stack shuffles | bounds move with their items |
 | PICK, ROLL | with an in-range index pushed as a constant by the immediately preceding instruction, the exact slot. Otherwise PICK yields the maximum bound on `main`, and ROLL sets every `main` slot to that maximum |
+| BLS_G1_MSM, BLS_PAIRING_CHECK | with a count in range pushed as a constant by the immediately preceding instruction, the opcode pops 2k + 1 items and its result is 48 (BLS_G1_MSM) or 16 (the Boolean); otherwise the state becomes `Unknown` and the opcode is charged for 64 terms or 16 pairs |
 | ACTIVEBYTECODE | length of the running script |
 | CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY | no result: both pop `N(kind)` and `N(bound)` and push nothing, so the state stays `Known` |
 | STATEVERIFY | no result: it pops its expected root, charged like any operand at the bound of the slot it is popped from (32 bytes when the root comes from STATEHASH or a 32-byte push), and pushes nothing, so the state stays `Known` and every later instruction keeps its bounds (owner decision 2026-12-14) |
