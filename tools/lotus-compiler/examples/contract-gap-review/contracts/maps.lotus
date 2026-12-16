@@ -1,0 +1,44 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// Name registry on a 256-level sparse Merkle tree (MERKLEROOT_INDEXED,
+// selector 0). Without proof compression every proof is all 256 siblings:
+// 8,192 bytes, exactly MAX_ELEMENT_BYTES.
+state inline Registry {
+    root: Bytes32,
+}
+
+contract NameRegistry<fee: Amount, empty: Bytes32, empty_root: Bytes32> {
+    function register(key: Bytes32, owner: BranchRoot, proof: Bytes(8192), root: Bytes32) {
+        require(Registry.verify(root));
+        require(merkle_root_indexed(empty, key, proof, 0) == root);
+        require(enforce_output(
+            self_state_tpl(this.coin.value + fee, 0,
+                Registry.hash(merkle_root_indexed(blake3(cat(key, bytes32(owner))), key, proof, 0))),
+            to_int(this.coin.value + fee)));
+    }
+    function init() {
+        require(this.coin.flags == 0);
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Registry.hash(empty_root)), to_int(this.coin.value)));
+    }
+}
+
+// Payment pool with unilateral exit: the pool commits to an indexed Merkle
+// tree of (member payout root, amount); any member leaves alone by proving
+// its leaf, and the pool continues with that leaf zeroed.
+state inline Pool {
+    root: Bytes32,
+}
+
+contract PaymentPool<empty: Bytes32> {
+    function exit(index: Bytes(1), member: BranchRoot, amount: Amount, proof: Bytes(96), root: Bytes32) {
+        require(Pool.verify(root));
+        require(merkle_root_indexed(blake3(cat(bytes32(member), num_bytes(bin2num(num2bin(amount, 16))))), index, proof, 0) == root);
+        require(tx.outputs[0].exclusive_branch(member));
+        require(tx.outputs[0].value == amount);
+        rest = this.coin.value - amount;
+        require(enforce_output(self_state_tpl(rest, 1, Pool.hash(merkle_root_indexed(empty, index, proof, 0))), to_int(rest)));
+    }
+}

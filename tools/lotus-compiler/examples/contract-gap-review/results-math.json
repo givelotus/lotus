@@ -1,0 +1,85 @@
+[
+  {
+    "name": "RSA-2048 signature verify (e=65537) in script",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "verify",
+        "scriptBytes": 378,
+        "staticCu": 5625
+      }
+    ],
+    "note": "5625 cu"
+  },
+  {
+    "name": "Modular multiply cost (BN254/BLS12-381/RSA widths)",
+    "pass": true,
+    "reject": true,
+    "measured": {
+      "bn254": {
+        "narrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 43.1796875,
+          "scriptBytes": 52
+        },
+        "unnarrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 244.203125,
+          "scriptBytes": 34
+        }
+      },
+      "bls12_381": {
+        "narrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 49.1796875,
+          "scriptBytes": 52
+        },
+        "unnarrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 275.203125,
+          "scriptBytes": 34
+        }
+      },
+      "rsa2048": {
+        "narrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 325.1796875,
+          "scriptBytes": 52
+        },
+        "unnarrowed": {
+          "ok": true,
+          "rejectsWrong": true,
+          "cuPerModmul": 722.18359375,
+          "scriptBytes": 34
+        }
+      },
+      "rsaVerify": {
+        "ok": true,
+        "rejectsWrong": true,
+        "cu": 5625,
+        "scriptBytes": 378
+      },
+      "bn254_groth16_estimate_cu": {
+        "cuPerFpMulMeasured": 43.1796875,
+        "oneInput": 1457314,
+        "fourInputs": 2137395,
+        "perInvocationCap": 1000000,
+        "note": "code size, not cu, is the wall: one Fp12 multiplication unrolled is ~1 KB of PICK/MUL/MOD; Miller loop + final exponentiation do not fit one 10,000-byte script"
+      },
+      "bls12_381_groth16_estimate_cu": {
+        "cuPerFpMulMeasured": 49.1796875,
+        "oneInput": 1908787,
+        "fourInputs": 2799554,
+        "perInvocationCap": 1000000,
+        "note": "code size, not cu, is the wall: one Fp12 multiplication unrolled is ~1 KB of PICK/MUL/MOD; Miller loop + final exponentiation do not fit one 10,000-byte script"
+      }
+    },
+    "note": "cu/modmul narrowed: 43.1796875 / 49.1796875 / 325.1796875; unnarrowed 244.203125 / 275.203125 / 722.18359375"
+  }
+]

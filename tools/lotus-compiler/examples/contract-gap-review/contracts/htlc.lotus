@@ -1,0 +1,15 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Hash time-locked contract interoperable with Bitcoin/BCH (sha256 preimage)
+// and Ethereum (sha256 is the only hash both share; keccak256 is absent).
+contract Htlc<receiver: PublicKey, sender: PublicKey, hashlock: Bytes32, refund_height: Int> {
+    function claim(preimage: Bytes(32), sig: Signature) {
+        require(sha256(preimage) == hashlock);
+        require(checksig(sig, receiver));
+    }
+    function refund(sig: Signature) {
+        require(check_lock(1, refund_height));
+        require(checksig(sig, sender));
+    }
+}

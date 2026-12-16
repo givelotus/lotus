@@ -1,0 +1,28 @@
+[
+  {
+    "name": "Ethereum address = keccak256(pubkey)[12:] in script",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "address",
+        "scriptBytes": 4246,
+        "staticCu": 55564
+      }
+    ],
+    "note": "55564 cu, 4246 B; one Keccak-f round body 4007 B"
+  },
+  {
+    "name": "Ethereum personal_sign verify (2x keccak + ECDSA p3)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "verify",
+        "scriptBytes": 8569,
+        "staticCu": 111431
+      }
+    ],
+    "note": "111431 cu, 8569 B"
+  }
+]

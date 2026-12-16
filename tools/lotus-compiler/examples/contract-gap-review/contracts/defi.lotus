@@ -1,0 +1,146 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// ---------------------------------------------------------------- capped token
+// Supply controller coin (native, stateful) gates every mint: total minted is
+// capped and released linearly with height (named by the tx lock).
+state inline Supply {
+    minted: Amount,
+    token: TokenId,
+}
+
+contract SupplyController<cap: Amount, start: Int, rate: Amount, issuer: PublicKey> {
+    function init(token: TokenId, sig: Signature) {
+        require(this.coin.flags == 0);
+        require(checksig(sig, issuer));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Supply.hash(0, token)), to_int(this.coin.value)));
+    }
+    function mint(minted: Amount, token: TokenId, amount: Amount, height: Int) {
+        require(Supply.verify(minted, token));
+        require(check_lock(1, height));
+        let (tin, tout) = tx_token_balance(token);
+        require(amount > 0);
+        require(tout - tin == amount);
+        allowed = min(cap, (height - start) * rate);
+        require(minted + amount <= allowed);
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Supply.hash(minted + amount, token)), to_int(this.coin.value)));
+    }
+}
+
+token CappedToken<controller: BranchRoot> {
+    function issue(amount: Amount) {
+        ctl = 0;
+        for inp in tx.inputs {
+            if inp.is_spend && inp.requires_branch(controller) { ctl += 1; }
+        }
+        require(ctl == 1);
+    }
+}
+
+// ---------------------------------------------------------------- AMM
+// Constant-product pool. One contract tree holds both coins: the native pool
+// coin (reserve x, state = token reserve, LP supply, LP token id) and the
+// token reserve coin, so neither needs the other's root (no circular roots).
+// One coin holds one asset, so a pool is always at least two coins.
+state inline PoolSt {
+    t_res: Amount,
+    lp_supply: Amount,
+    lp: TokenId,
+}
+
+contract Amm<token: TokenId, fee_bps: Int> {
+    function init(t_res: Amount, lp: TokenId) {
+        require(this.coin.flags == 0);
+        lp_amount = sqrt(this.coin.value * t_res);
+        require(lp_amount > 0);
+        let (lin, lout) = tx_token_balance(lp);
+        // Amount == Int does not type-check (compiler gap), though <= and >= mix them.
+        require(lout - lin >= lp_amount && lout - lin <= lp_amount);
+        require(tx.outputs[1].token_id == token);
+        require(tx.outputs[1].value == t_res);
+        require(tx.outputs[1].exclusive_branch(this.root));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, PoolSt.hash(t_res, lp_amount, lp)), to_int(this.coin.value)));
+    }
+    // Sell dx native for dy tokens. Fee is charged on dx.
+    function swap_x_for_t(t_res: Amount, lp_supply: Amount, lp: TokenId, dx: Amount, dy: Amount) {
+        require(PoolSt.verify(t_res, lp_supply, lp));
+        require(dx > 0 && dy > 0 && dy < t_res);
+        x = this.coin.value;
+        // (x*10000 + dx*(10000-fee)) * (t - dy) >= x * t * 10000; the VM widens past int128
+        require((x * 10000 + dx * (10000 - fee_bps)) * (t_res - dy) >= x * t_res * 10000);
+        reserves = 0;
+        for inp in tx.inputs {
+            if inp.is_spend && inp.requires_branch(this.root) && inp.coin.token_id == token {
+                reserves += 1;
+                require(inp.coin.value == t_res);
+            }
+        }
+        require(reserves == 1);
+        require(tx.outputs[1].token_id == token);
+        require(tx.outputs[1].value == t_res - dy);
+        require(tx.outputs[1].exclusive_branch(this.root));
+        require(enforce_output(self_state_tpl(x + dx, 0, PoolSt.hash(t_res - dy, lp_supply, lp)), to_int(x + dx)));
+    }
+    // The token reserve coin follows the pool coin, whose method checks everything.
+    function follow() {
+        pools = 0;
+        for inp in tx.inputs {
+            if inp.is_spend && inp.requires_branch(this.root) && inp.coin.flags == 4 { pools += 1; }
+        }
+        require(pools == 1);
+    }
+}
+
+token LpToken<pool: BranchRoot> {
+    function issue(amount: Amount) {
+        found = 0;
+        for inp in tx.inputs {
+            if inp.is_spend && inp.requires_branch(pool) { found += 1; }
+        }
+        require(found >= 1);
+    }
+}
+
+// ---------------------------------------------------------------- DAO vote
+// Lock-to-vote: a voter moves tokens into a VoteLock coin (released after
+// `end + grace`) and the tally adds the moved amount. A balance snapshot at a
+// past height cannot be proven: no opcode gives a coin's creation height and
+// no proof against the coin set is available in script.
+state inline Tally {
+    yes: Amount,
+    no: Amount,
+    open: Bool,
+}
+
+contract VoteLock<owner: PublicKey, release: Int> {
+    function release_tokens(sig: Signature) {
+        require(check_lock(1, release));
+        require(checksig(sig, owner));
+    }
+}
+
+contract DaoTally<vote_token: TokenId, end: Int> {
+    function open() {
+        require(this.coin.flags == 0);
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Tally.hash(0, 0, true)), to_int(this.coin.value)));
+    }
+    function vote(yes: Amount, no: Amount, support: Bool, lock_root: BranchRoot, amount: Amount) {
+        require(Tally.verify(yes, no, true));
+        // tokens moved in this tx into the voter's lock (one lock output at index 1)
+        require(tx.outputs[1].token_id == vote_token);
+        require(tx.outputs[1].value == amount);
+        require(tx.outputs[1].exclusive_branch(lock_root));
+        require(amount > 0);
+        ny = yes;
+        nn = no;
+        if support { ny = yes + amount; } else { nn = no + amount; }
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Tally.hash(ny, nn, true)), to_int(this.coin.value)));
+    }
+    function close(yes: Amount, no: Amount) {
+        require(Tally.verify(yes, no, true));
+        require(check_lock(1, end));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Tally.hash(yes, no, false)), to_int(this.coin.value)));
+    }
+}

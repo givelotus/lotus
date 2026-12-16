@@ -1,0 +1,53 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Bitcoin SPV: pay whoever proves that a Bitcoin transaction is in a block
+// that extends a checkpoint, with valid proof of work on every header.
+// header = version(4) prev(32) merkle_root(32) time(4) bits(4) nonce(4)
+// The target is up to 2^256, beyond the language's int128, so it is built as
+// 32 little-endian bytes and compared with less_swap (unsigned LE order).
+// split() yields Bytes(8192), which a Bytes(4) parameter refuses, so helpers
+// take Bytes(8192) (compiler typing gap).
+
+function byte_of(b: Bytes(8192), i: Int): Int {
+    let (h, t) = split(b, i);
+    let (x, r) = split(t, 1);
+    return bin2num(cat(x, num2bin(0, 1)));
+}
+
+function pow_ok(header: Bytes(8192), zeros: Bytes(64)): Bool {
+    let (pre, bits_nonce) = split(header, 72);
+    let (bits, nonce) = split(bits_nonce, 4);
+    let (mantissa, expb) = split(bits, 3);
+    let e: Int = byte_of(bits, 3);
+    let (lowz, r1) = split(zeros, e - 3);
+    let (highz, r2) = split(zeros, 32 - e);
+    let target: Bytes(8192) = cat(cat(lowz, mantissa), highz);
+    let (smaller, larger) = less_swap(bytes32(hash256(header)), target);
+    require(e >= 3 && e <= 32);
+    return larger == target;
+}
+
+function prev_of(header: Bytes(8192)): Bytes(8192) {
+    let (v, rest) = split(header, 4);
+    let (prev, rest2) = split(rest, 32);
+    return prev;
+}
+
+function root_of(header: Bytes(8192)): Bytes(8192) {
+    let (head, rest) = split(header, 36);
+    let (root, rest2) = split(rest, 32);
+    return root;
+}
+
+contract SpvBounty<checkpoint: Bytes32, txid: Bytes32, zeros: Bytes(64)> {
+    // h1 extends the checkpoint and contains txid at `index`; h2 extends h1.
+    function claim(h1: Bytes(8192), h2: Bytes(8192), index: Bytes(4), proof: Bytes(2048), payee: BranchRoot) {
+        require(pow_ok(h1, zeros));
+        require(pow_ok(h2, zeros));
+        require(sha256(prev_of(h1)) == sha256(checkpoint));
+        require(sha256(prev_of(h2)) == sha256(hash256(h1)));
+        require(sha256(root_of(h1)) == sha256(merkle_root_indexed(txid, index, proof, 3)));
+        require(tx.outputs[0].exclusive_branch(payee));
+    }
+}

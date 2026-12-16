@@ -1,0 +1,15 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+state inline Pool {
+    root: Bytes32,
+}
+
+// One-shot creator of a pool coin with its initial membership root.
+contract PoolInit<pool: BranchRoot, root: Bytes32> {
+    function create() {
+        require(enforce_output(pinned_state_tpl(this.coin.value, 0, pool, Pool.hash(root)), to_int(this.coin.value)));
+    }
+}

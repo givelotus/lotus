@@ -1,0 +1,108 @@
+[
+  {
+    "name": "Fungible token: capped supply, linear release schedule, burn",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "init",
+        "scriptBytes": 104,
+        "staticCu": 675
+      },
+      {
+        "method": "mint",
+        "scriptBytes": 167,
+        "staticCu": 1031
+      },
+      {
+        "method": "issue",
+        "scriptBytes": 66,
+        "staticCu": 332
+      }
+    ],
+    "passCu": "268",
+    "note": "over-schedule mint and inflation rejected; no per-token supply opcode (controller tracks minted, burns untracked)"
+  },
+  {
+    "name": "AMM constant product + LP mint + 0.3% fee (1 XPI / 500k T)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "init",
+        "scriptBytes": 151,
+        "staticCu": 863
+      },
+      {
+        "method": "swap_x_for_t",
+        "scriptBytes": 326,
+        "staticCu": 1486
+      },
+      {
+        "method": "follow",
+        "scriptBytes": 41,
+        "staticCu": 228
+      },
+      {
+        "method": "issue",
+        "scriptBytes": 67,
+        "staticCu": 381
+      }
+    ],
+    "passCu": "402",
+    "note": "dy=4935; dy+1 rejected"
+  },
+  {
+    "name": "AMM constant product + LP mint + 0.3% fee (2^61 atoms / 2^61 T)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "init",
+        "scriptBytes": 151,
+        "staticCu": 863
+      },
+      {
+        "method": "swap_x_for_t",
+        "scriptBytes": 326,
+        "staticCu": 1486
+      },
+      {
+        "method": "follow",
+        "scriptBytes": 41,
+        "staticCu": 228
+      },
+      {
+        "method": "issue",
+        "scriptBytes": 67,
+        "staticCu": 381
+      }
+    ],
+    "passCu": "402",
+    "note": "dy=1121976010792623; dy+1 rejected"
+  },
+  {
+    "name": "DAO token-weighted vote (lock-to-vote tally)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "open",
+        "scriptBytes": 71,
+        "staticCu": 277
+      },
+      {
+        "method": "vote",
+        "scriptBytes": 167,
+        "staticCu": 1042
+      },
+      {
+        "method": "close",
+        "scriptBytes": 104,
+        "staticCu": 506
+      }
+    ],
+    "passCu": "237",
+    "note": "over-claimed weight rejected; snapshot-at-height voting impossible (no coin creation height in script)"
+  }
+]

@@ -1,0 +1,39 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Vault with time-delayed withdrawal and clawback.
+// unvault: hot key moves the coin into a Pending coin that records the
+// destination as state. complete: anyone, after `delay` blocks (relative lock
+// on the Pending coin). clawback: recovery key, any time before completion.
+
+state inline Unvaulting {
+    dest: BranchRoot,
+    amount: Amount,
+}
+
+//#include templates.lotus.inc
+
+contract Pending<recovery: PublicKey> {
+    function complete(dest: BranchRoot, amount: Amount) {
+        require(Unvaulting.verify(dest, amount));
+        require(check_sequence(1, 144));
+        require(tx.outputs[0].exclusive_branch(dest));
+        require(tx.outputs[0].value >= amount);
+    }
+    function clawback(sig: Signature, dest: BranchRoot, amount: Amount) {
+        require(Unvaulting.verify(dest, amount));
+        require(checksig(sig, recovery));
+    }
+}
+
+contract Vault<hot: PublicKey, recovery: PublicKey, pending: BranchRoot> {
+    function unvault(sig: Signature, dest: BranchRoot) {
+        require(checksig(sig, hot));
+        require(enforce_output(
+            pinned_state_tpl(this.coin.value, 0, pending, Unvaulting.hash(dest, this.coin.value)),
+            to_int(this.coin.value)));
+    }
+    function recover(sig: Signature) {
+        require(checksig(sig, recovery));
+    }
+}

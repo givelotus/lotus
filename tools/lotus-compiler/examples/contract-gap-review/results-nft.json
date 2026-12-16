@@ -1,0 +1,20 @@
+[
+  {
+    "name": "NFT with creator royalty (fixed fee per transfer)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "init",
+        "scriptBytes": 108,
+        "staticCu": 400
+      },
+      {
+        "method": "transfer",
+        "scriptBytes": 209,
+        "staticCu": 2630
+      }
+    ],
+    "note": "underpaid royalty rejected; percentage royalty impossible (price not observable)"
+  }
+]

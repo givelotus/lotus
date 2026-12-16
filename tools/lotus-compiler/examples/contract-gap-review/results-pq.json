@@ -1,0 +1,15 @@
+[
+  {
+    "name": "WOTS (w=16) one-time signature verify in script",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "verify",
+        "scriptBytes": 268,
+        "staticCu": 86734
+      }
+    ],
+    "note": "86734 cu static (1005 hash steps charged), sig 2,144 B; SLH-DSA-128s estimate 181235 cu"
+  }
+]

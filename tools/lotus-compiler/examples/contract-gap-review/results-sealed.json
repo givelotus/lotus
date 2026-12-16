@@ -1,0 +1,45 @@
+[
+  {
+    "name": "Sealed-bid second-price auction (commit-reveal, 3 bidders)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "start",
+        "scriptBytes": 230,
+        "staticCu": 1634
+      },
+      {
+        "method": "reveal",
+        "scriptBytes": 522,
+        "staticCu": 54991
+      },
+      {
+        "method": "settle",
+        "scriptBytes": 665,
+        "staticCu": 1007
+      }
+    ],
+    "passCu": "557",
+    "note": "winner b1 pays 75000; reveal static cu inflated by ENFORCEOUTPUT size-pass rule"
+  },
+  {
+    "name": "Coin flip / lottery (player commit-reveal randomness)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "reveal",
+        "scriptBytes": 198,
+        "staticCu": 308
+      },
+      {
+        "method": "timeout_a",
+        "scriptBytes": 94,
+        "staticCu": 332
+      }
+    ],
+    "passCu": "233",
+    "note": "no block hash or beacon is readable; randomness only from participants"
+  }
+]

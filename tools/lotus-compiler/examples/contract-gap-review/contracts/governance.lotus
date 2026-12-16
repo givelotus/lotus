@@ -1,0 +1,27 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// A covenant that carries itself forward forever (every spend must recreate
+// it with the same code and at least the same value) and can replace its own
+// code by a 2-of-3 governance vote.
+contract Perpetual<g1: PublicKey, g2: PublicKey, g3: PublicKey> {
+    function deposit() {
+        require(tx.outputs[0].continues_branch(this.root));
+        require(tx.outputs[0].value > this.coin.value);
+    }
+    function upgrade(bitfield: Bytes(1), s1: Signature, s2: Signature, new_root: BranchRoot) {
+        require(checkmultisig(bitfield, s1, s2, g1, g2, g3));
+        require(tx.outputs[0].continues_branch(new_root));
+        require(tx.outputs[0].value >= this.coin.value);
+    }
+}
+
+// Fee sponsorship: the covenant pins its own output exactly; the fee comes
+// from any other input. The owner signs mode 1 (own input, all outputs).
+contract Sponsored<owner: PublicKey, payee: BranchRoot> {
+    function pay(owner_sig: Signature) {
+        require(checksig(owner_sig, owner));
+        require(tx.outputs[0].exclusive_branch(payee));
+        require(tx.outputs[0].value == this.coin.value);
+    }
+}

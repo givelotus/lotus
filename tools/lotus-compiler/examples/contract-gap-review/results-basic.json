@@ -1,0 +1,112 @@
+[
+  {
+    "name": "HTLC",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "claim",
+        "scriptBytes": 75,
+        "staticCu": 307
+      },
+      {
+        "method": "refund",
+        "scriptBytes": 56,
+        "staticCu": 280
+      }
+    ],
+    "passCu": "75",
+    "note": "absolute lock unsatisfied at Htlc.refund (htlc.lotus:12:17, op=CHECKLOCKTIMEVERI"
+  },
+  {
+    "name": "Vault: delayed withdrawal + clawback",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "unvault",
+        "scriptBytes": 148,
+        "staticCu": 746
+      },
+      {
+        "method": "recover",
+        "scriptBytes": 35,
+        "staticCu": 249
+      },
+      {
+        "method": "complete",
+        "scriptBytes": 42,
+        "staticCu": 97
+      },
+      {
+        "method": "clawback",
+        "scriptBytes": 49,
+        "staticCu": 293
+      }
+    ],
+    "passCu": "183",
+    "note": "early complete rejected: relative height lock"
+  },
+  {
+    "name": "Multisig 2-of-3 with rotation + per-period limit",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "init",
+        "scriptBytes": 101,
+        "staticCu": 301
+      },
+      {
+        "method": "spend",
+        "scriptBytes": 200,
+        "staticCu": 2134
+      },
+      {
+        "method": "rotate",
+        "scriptBytes": 118,
+        "staticCu": 1629
+      }
+    ],
+    "passCu": "235",
+    "note": "over-limit rejected: VERIFY failed at RotatingMultisig.spend (multisig-limits.lot"
+  },
+  {
+    "name": "Dutch auction (price from tx lock height)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "buy",
+        "scriptBytes": 164,
+        "staticCu": 277
+      }
+    ],
+    "passCu": "199",
+    "note": "underpay rejected: VERIFY failed at DutchAuction.buy (auctions.lotus:47:9, op=V"
+  },
+  {
+    "name": "English auction (closes 30 blocks after last bid)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "open",
+        "scriptBytes": 98,
+        "staticCu": 291
+      },
+      {
+        "method": "bid",
+        "scriptBytes": 112,
+        "staticCu": 686
+      },
+      {
+        "method": "settle",
+        "scriptBytes": 78,
+        "staticCu": 142
+      }
+    ],
+    "passCu": "147",
+    "note": "low bid rejected; early settle rejected"
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "Bitcoin SPV: mainnet headers 1-2 on genesis checkpoint",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "claim",
+        "scriptBytes": 813,
+        "staticCu": 4491
+      }
+    ],
+    "passCu": "848",
+    "note": "nonce change rejected: VERIFY failed at SpvBounty.claim (btc-spv.lotus:46"
+  },
+  {
+    "name": "Bitcoin SPV: 4-tx Merkle proof (HASH256 indexed tree)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "claim",
+        "scriptBytes": 813,
+        "staticCu": 4491
+      }
+    ],
+    "passCu": "848",
+    "note": "wrong tree rejected"
+  }
+]

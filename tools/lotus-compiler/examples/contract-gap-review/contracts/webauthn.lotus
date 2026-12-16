@@ -1,0 +1,59 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Passkey (WebAuthn) wallet: the full assertion check in script.
+//   challenge   = base64url(sighash(0))                 (43 characters)
+//   clientData  = '{"type":"webauthn.get","challenge":"' || challenge || '","origin":"<origin>"' ...
+//   authData    = rpIdHash(32) || flags(1) || signCount(4)
+//   signed      = SHA-256(authData || SHA-256(clientData)), ECDSA P-256, low-S (wallet normalises s)
+// The language has no range loop and methods cannot bind byte locals, so the
+// encoder is unrolled through helpers.
+
+function byte_at(d: Bytes32, i: Int): Int {
+    let (h, t) = split(d, i);
+    let (x, r) = split(t, 1);
+    return bin2num(cat(x, num2bin(0, 1)));
+}
+
+function ch(alpha: Bytes(64), i: Int): Bytes(8192) {
+    let (h, t) = split(alpha, i);
+    let (c, r) = split(t, 1);
+    return c;
+}
+
+function b64_3(alpha: Bytes(64), d: Bytes32, k: Int): Bytes(8192) {
+    let n: Int = byte_at(d, k) * 65536 + byte_at(d, k + 1) * 256 + byte_at(d, k + 2);
+    return cat(cat(ch(alpha, n / 262144), ch(alpha, (n / 4096) % 64)), cat(ch(alpha, (n / 64) % 64), ch(alpha, n % 64)));
+}
+
+function b64_tail(alpha: Bytes(64), d: Bytes32): Bytes(8192) {
+    let n: Int = byte_at(d, 30) * 256 + byte_at(d, 31);
+    return cat(cat(ch(alpha, n / 1024), ch(alpha, (n / 16) % 64)), ch(alpha, (n * 4) % 64));
+}
+
+function b64url32(alpha: Bytes(64), d: Bytes32): Bytes(8192) {
+    return cat(
+        cat(cat(cat(b64_3(alpha, d, 0), b64_3(alpha, d, 3)), cat(b64_3(alpha, d, 6), b64_3(alpha, d, 9))),
+            cat(cat(b64_3(alpha, d, 12), b64_3(alpha, d, 15)), cat(b64_3(alpha, d, 18), b64_3(alpha, d, 21)))),
+        cat(cat(b64_3(alpha, d, 24), b64_3(alpha, d, 27)), b64_tail(alpha, d)));
+}
+
+function assertion_ok(alpha: Bytes(64), pk: Bytes(33), rp_hash: Bytes(32), head: Bytes(64), tail: Bytes(128),
+                      auth_data: Bytes(64), cdj: Bytes(512), sig: Bytes(64)): Bool {
+    let challenge: Bytes(8192) = b64url32(alpha, bytes32(sighash(0)));
+    let expected: Bytes(8192) = cat(cat(head, challenge), tail);
+    let (prefix, rest) = split(cdj, size(expected));
+    let (rp, after_rp) = split(auth_data, 32);
+    let (flags, counter) = split(after_rp, 1);
+    require(prefix == expected);
+    // Bytes(N) values of different N are not comparable (compiler gap): compare as numbers/digests.
+    require(sha256(rp) == sha256(rp_hash));
+    require(bin2num(bit_and(flags, num2bin(5, 1))) == 5);
+    return checkdatasig(sig, sha256(cat(auth_data, sha256(cdj))), pk, 1);
+}
+
+contract PasskeyWallet<pk: Bytes(33), rp_hash: Bytes(32), head: Bytes(64), tail: Bytes(128), alpha: Bytes(64)> {
+    function spend(auth_data: Bytes(64), cdj: Bytes(512), sig: Bytes(64), nonce: Signature) {
+        require(assertion_ok(alpha, pk, rp_hash, head, tail, auth_data, cdj, sig));
+    }
+}

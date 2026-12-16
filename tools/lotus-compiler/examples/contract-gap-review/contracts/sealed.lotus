@@ -1,0 +1,111 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// Sealed-bid second-price (Vickrey) auction, three bidders, commit-reveal.
+// The coin holds the three deposits. Commitments c_i = sha256(N(bid) || salt)
+// are signed by each bidder at start; reveals update (hi, second, winner);
+// after reveal_end anyone settles: the winner pays the second price, an
+// unrevealed bidder forfeits its deposit to the seller. The end of the reveal
+// phase is a lower bound only (settle needs check_lock); reveals arriving
+// after reveal_end but before settlement still count.
+state inline Sealed {
+    c0: Bytes32,
+    c1: Bytes32,
+    c2: Bytes32,
+    hi: Amount,
+    second: Amount,
+    winner: Int,
+}
+
+function commit_of(bid: Amount, salt: Bytes32): Bytes32 {
+    return sha256(cat(num_bytes(bin2num(num2bin(bid, 16))), salt));
+}
+
+contract SealedBid<seller: BranchRoot, r0: BranchRoot, r1: BranchRoot, r2: BranchRoot,
+                   k0: PublicKey, k1: PublicKey, k2: PublicKey, deposit: Amount, reveal_end: Int, zero: Bytes32> {
+    function start(c0: Bytes32, c1: Bytes32, c2: Bytes32, s0: Bytes(64), s1: Bytes(64), s2: Bytes(64)) {
+        require(this.coin.flags == 0);
+        require(this.coin.value == deposit * 3);
+        require(checkdatasig(s0, blake3(cat(bytes32(this.root), c0)), k0, 0));
+        require(checkdatasig(s1, blake3(cat(bytes32(this.root), c1)), k1, 0));
+        require(checkdatasig(s2, blake3(cat(bytes32(this.root), c2)), k2, 0));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Sealed.hash(c0, c1, c2, 0, 0, -1)), to_int(this.coin.value)));
+    }
+    function reveal(c0: Bytes32, c1: Bytes32, c2: Bytes32, hi: Amount, second: Amount, winner: Int,
+                    i: Int, bid: Amount, salt: Bytes32) {
+        require(Sealed.verify(c0, c1, c2, hi, second, winner));
+        require(bid > 0 && bid <= deposit);
+        if i == 0 { require(commit_of(bid, salt) == c0); }
+        if i == 1 { require(commit_of(bid, salt) == c1); }
+        if i == 2 { require(commit_of(bid, salt) == c2); }
+        require(i >= 0 && i <= 2);
+        nhi = hi;
+        nsecond = second;
+        nwinner = winner;
+        if bid > hi {
+            nhi = bid;
+            nsecond = hi;
+            nwinner = i;
+        } else {
+            if bid > second { nsecond = bid; }
+        }
+        // the revealed commitment is cleared so it cannot be revealed twice
+        if i == 0 {
+            require(enforce_output(self_state_tpl(this.coin.value, 0, Sealed.hash(zero, c1, c2, nhi, nsecond, nwinner)), to_int(this.coin.value)));
+        }
+        if i == 1 {
+            require(enforce_output(self_state_tpl(this.coin.value, 0, Sealed.hash(c0, zero, c2, nhi, nsecond, nwinner)), to_int(this.coin.value)));
+        }
+        if i == 2 {
+            require(enforce_output(self_state_tpl(this.coin.value, 0, Sealed.hash(c0, c1, zero, nhi, nsecond, nwinner)), to_int(this.coin.value)));
+        }
+    }
+    // outputs: 0 seller, 1..3 bidder refunds (winner refunded deposit - second)
+    function settle(c0: Bytes32, c1: Bytes32, c2: Bytes32, hi: Amount, second: Amount, winner: Int) {
+        require(Sealed.verify(c0, c1, c2, hi, second, winner));
+        require(check_lock(1, reveal_end));
+        require(winner >= 0);
+        forfeits = 0;
+        if c0 != zero { forfeits += deposit; }
+        if c1 != zero { forfeits += deposit; }
+        if c2 != zero { forfeits += deposit; }
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].value >= second + forfeits);
+        if c0 == zero {
+            require(tx.outputs[1].exclusive_branch(r0));
+            if winner == 0 { require(tx.outputs[1].value >= deposit - second); } else { require(tx.outputs[1].value >= deposit); }
+        }
+        if c1 == zero {
+            require(tx.outputs[2].exclusive_branch(r1));
+            if winner == 1 { require(tx.outputs[2].value >= deposit - second); } else { require(tx.outputs[2].value >= deposit); }
+        }
+        if c2 == zero {
+            require(tx.outputs[3].exclusive_branch(r2));
+            if winner == 2 { require(tx.outputs[3].value >= deposit - second); } else { require(tx.outputs[3].value >= deposit); }
+        }
+    }
+}
+
+// Two-party coin flip: randomness only from the players (no block hash or
+// beacon is readable). Both commit; the winner is the low bit of
+// sha256(a || b); a player who does not reveal loses after a timeout.
+contract CoinFlip<pa: PublicKey, pb: PublicKey, ha: Bytes32, hb: Bytes32, ra: BranchRoot, rb: BranchRoot> {
+    function reveal(a: Bytes32, b: Bytes32) {
+        require(sha256(a) == ha);
+        require(sha256(b) == hb);
+        let (lowbyte, rest) = split(sha256(cat(a, b)), 1);
+        if bin2num(cat(bit_and(lowbyte, num2bin(1, 1)), num2bin(0, 1))) == 1 {
+            require(tx.outputs[0].exclusive_branch(ra));
+        } else {
+            require(tx.outputs[0].exclusive_branch(rb));
+        }
+        require(tx.outputs[0].value >= this.coin.value - 10000);
+    }
+    function timeout_a(a: Bytes32, sig: Signature) {
+        require(sha256(a) == ha);
+        require(check_sequence(1, 144));
+        require(checksig(sig, pa));
+    }
+}

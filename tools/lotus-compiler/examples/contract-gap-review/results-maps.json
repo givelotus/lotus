@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Name registry (256-level SMT, MERKLEROOT_INDEXED)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "register",
+        "scriptBytes": 156,
+        "staticCu": 1778
+      },
+      {
+        "method": "init",
+        "scriptBytes": 95,
+        "staticCu": 281
+      }
+    ],
+    "passCu": "191",
+    "note": "proof 8192 B per update (= MAX_ELEMENT_BYTES); duplicate rejected"
+  },
+  {
+    "name": "Payment pool with unilateral exit (indexed Merkle state)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "exit",
+        "scriptBytes": 142,
+        "staticCu": 916
+      }
+    ],
+    "passCu": "177",
+    "note": "over-claim rejected"
+  }
+]

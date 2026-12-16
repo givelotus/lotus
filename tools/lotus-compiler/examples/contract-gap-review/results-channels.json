@@ -1,0 +1,112 @@
+[
+  {
+    "name": "Channel to_local (CSV delay + revocation secret)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "delayed",
+        "scriptBytes": 56,
+        "staticCu": 280
+      },
+      {
+        "method": "revoke",
+        "scriptBytes": 75,
+        "staticCu": 307
+      }
+    ],
+    "passCu": "75",
+    "note": "relative height lock"
+  },
+  {
+    "name": "eltoo channel (APO emulated with CHECKDATASIG + state)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "update",
+        "scriptBytes": 185,
+        "staticCu": 1466
+      },
+      {
+        "method": "settle",
+        "scriptBytes": 80,
+        "staticCu": 218
+      },
+      {
+        "method": "open",
+        "scriptBytes": 161,
+        "staticCu": 1073
+      }
+    ],
+    "passCu": "220",
+    "note": "n=5 update rebinds to n=0 and n=2 coins; n=2 over n=5 rejected"
+  },
+  {
+    "name": "Oracle-settled binary option (CHECKDATASIG price)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "settle",
+        "scriptBytes": 190,
+        "staticCu": 488
+      }
+    ],
+    "passCu": "225",
+    "note": "VERIFY failed at OracleBet.settle (oracle.lotus:14:13, op=VE"
+  },
+  {
+    "name": "Lending liquidation (oracle price)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "liquidate",
+        "scriptBytes": 186,
+        "staticCu": 525
+      },
+      {
+        "method": "repay",
+        "scriptBytes": 94,
+        "staticCu": 331
+      }
+    ],
+    "passCu": "221",
+    "staleReplayAccepted": true,
+    "note": "GAP: day-old signed price with day-old lock accepted=true"
+  },
+  {
+    "name": "Perpetual covenant + code upgrade by 2-of-3 vote",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "deposit",
+        "scriptBytes": 11,
+        "staticCu": 34
+      },
+      {
+        "method": "upgrade",
+        "scriptBytes": 124,
+        "staticCu": 599
+      }
+    ],
+    "passCu": "159",
+    "note": "forever-carry works while touched; expired coins are anyone-can-spend (monetary.md coin expiry)"
+  },
+  {
+    "name": "Fee sponsorship (covenant pins value; sponsor pays fee)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "pay",
+        "scriptBytes": 78,
+        "staticCu": 314
+      }
+    ],
+    "passCu": "113",
+    "note": "mode 01 + exact-value covenant unaffected"
+  }
+]

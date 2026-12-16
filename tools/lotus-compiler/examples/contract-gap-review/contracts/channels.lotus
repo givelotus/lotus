@@ -1,0 +1,58 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// Lightning-style revocable to_local output: the owner waits `delay` blocks;
+// the counterparty takes everything with the revealed revocation secret.
+contract ToLocal<local: PublicKey, remote: PublicKey, revocation_hash: Bytes32> {
+    function delayed(sig: Signature) {
+        require(check_sequence(1, 144));
+        require(checksig(sig, local));
+    }
+    function revoke(secret: Bytes(32), sig: Signature) {
+        require(sha256(secret) == revocation_hash);
+        require(checksig(sig, remote));
+    }
+}
+
+// eltoo-style channel. Update signatures are CHECKDATASIG signatures over
+// (chain, channel root, state number, settlement hash) and do not commit to
+// the outpoint, so a later update can be applied to ANY earlier update coin:
+// the "sign without committing to the prevout" (APO) property, emulated.
+state inline Channel {
+    n: Int,
+    settle_hash: Bytes32,
+}
+
+function update_msg(chain: ChainId, root: BranchRoot, n: Int, settle_hash: Bytes32): Bytes32 {
+    return blake3(cat(cat(bytes32(chain), bytes32(root)), cat(num_bytes(n), settle_hash)));
+}
+
+contract Eltoo<a: PublicKey, b: PublicKey> {
+    function update(n: Int, settle_hash: Bytes32, new_n: Int, new_settle_hash: Bytes32, sig_a: Bytes(64), sig_b: Bytes(64)) {
+        require(Channel.verify(n, settle_hash));
+        require(new_n > n);
+        msg = 0;
+        require(checkdatasig(sig_a, update_msg(tx.chain_id, this.root, new_n, new_settle_hash), a, 0));
+        require(checkdatasig(sig_b, update_msg(tx.chain_id, this.root, new_n, new_settle_hash), b, 0));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Channel.hash(new_n, new_settle_hash)), to_int(this.coin.value)));
+    }
+    function settle(n: Int, settle_hash: Bytes32, a_value: Amount, a_root: BranchRoot, b_value: Amount, b_root: BranchRoot) {
+        require(Channel.verify(n, settle_hash));
+        require(check_sequence(1, 144));
+        require(blake3(cat(cat(num_bytes(bin2num(num2bin(a_value, 16))), bytes32(a_root)),
+                           cat(num_bytes(bin2num(num2bin(b_value, 16))), bytes32(b_root)))) == settle_hash);
+        require(tx.outputs[0].exclusive_branch(a_root));
+        require(tx.outputs[0].value == a_value);
+        require(tx.outputs[1].exclusive_branch(b_root));
+        require(tx.outputs[1].value == b_value);
+    }
+    // Funding: born stateless, both parties sign the opening state.
+    function open(settle_hash: Bytes32, sig_a: Bytes(64), sig_b: Bytes(64)) {
+        require(this.coin.flags == 0);
+        require(checkdatasig(sig_a, update_msg(tx.chain_id, this.root, 0, settle_hash), a, 0));
+        require(checkdatasig(sig_b, update_msg(tx.chain_id, this.root, 0, settle_hash), b, 0));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Channel.hash(0, settle_hash)), to_int(this.coin.value)));
+    }
+}

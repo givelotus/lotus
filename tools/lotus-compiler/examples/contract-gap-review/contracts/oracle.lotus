@@ -1,0 +1,42 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+function price_msg(price: Int, ts: Int): Bytes32 {
+    return sha256(cat(num_bytes(price), num_bytes(ts)));
+}
+
+// Binary option settled by an oracle's signed (price, timestamp).
+contract OracleBet<oracle: PublicKey, strike: Int, maturity: Int, alice: BranchRoot, bob: BranchRoot> {
+    function settle(price: Int, ts: Int, sig: Bytes(64)) {
+        require(checkdatasig(sig, price_msg(price, ts), oracle, 0));
+        require(ts >= maturity);
+        if price >= strike {
+            require(tx.outputs[0].exclusive_branch(alice));
+        } else {
+            require(tx.outputs[0].exclusive_branch(bob));
+        }
+        require(tx.outputs[0].value >= this.coin.value - 10000);
+    }
+}
+
+// Collateralised loan: anyone may liquidate when the oracle price puts the
+// collateral below 150% of the debt. Freshness can only be bounded from
+// below: the price must be no older than `max_age` seconds before the
+// transaction's time lock, but the lock is only a not-before bound, so an old
+// signed price with an old lock still passes (stale-price replay).
+contract Loan<oracle: PublicKey, debt: Int, lender: BranchRoot, borrower_key: PublicKey, max_age: Int> {
+    function liquidate(price: Int, ts: Int, sig: Bytes(64), lock_time: Int) {
+        require(checkdatasig(sig, price_msg(price, ts), oracle, 0));
+        require(check_lock(2, lock_time));
+        require(ts + max_age >= lock_time);
+        // collateral value (atoms * price / 1e6) below 1.5 * debt
+        require(this.coin.value * price * 2 < debt * 3 * 1000000);
+        require(tx.outputs[0].exclusive_branch(lender));
+        require(tx.outputs[0].value >= this.coin.value - 10000);
+    }
+    function repay(sig: Signature) {
+        require(checksig(sig, borrower_key));
+        require(tx.outputs[0].exclusive_branch(lender));
+        require(tx.outputs[0].value >= debt);
+    }
+}

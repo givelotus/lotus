@@ -1,0 +1,52 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// 2-of-3 multisig whose key set can be rotated by the keys, with a spending
+// limit per period. There is no block-height opcode: the spender proves "now"
+// with the transaction lock (check_lock), which is only a lower bound on the
+// real height, so the period is the one the lock names.
+
+state inline MsState {
+    keys: Bytes32,
+    period: Int,
+    spent: Amount,
+}
+
+//#include templates.lotus.inc
+
+contract RotatingMultisig<period_len: Int, limit: Amount, initial_keys: Bytes32> {
+    // A wallet cannot create a HAS_STATE output itself (no input would
+    // authorize it), so a stateful contract is born stateless and initialised.
+    function init() {
+        require(this.coin.flags == 0);
+        require(enforce_output(self_state_tpl(this.coin.value, 0, MsState.hash(initial_keys, 0, 0)), to_int(this.coin.value)));
+    }
+
+    function spend(bitfield: Bytes(1), s1: Signature, s2: Signature,
+                   k1: PublicKey, k2: PublicKey, k3: PublicKey,
+                   period: Int, spent: Amount, now: Int, amount: Amount, keys: Bytes32) {
+        require(MsState.verify(keys, period, spent));
+        require(blake3(cat(cat(k1, k2), k3)) == keys);
+        require(checkmultisig(bitfield, s1, s2, k1, k2, k3));
+        require(check_lock(1, now));
+        cur = now / period_len;
+        require(cur >= period);
+        used = spent;
+        if cur > period {
+            used = 0;
+        }
+        require(amount > 0);
+        require(used + amount <= limit);
+        rest = this.coin.value - amount;
+        require(enforce_output(self_state_tpl(rest, 1, MsState.hash(keys, cur, used + amount)), to_int(rest)));
+    }
+
+    function rotate(bitfield: Bytes(1), s1: Signature, s2: Signature,
+                    k1: PublicKey, k2: PublicKey, k3: PublicKey,
+                    period: Int, spent: Amount, keys: Bytes32, new_keys: Bytes32) {
+        require(MsState.verify(keys, period, spent));
+        require(blake3(cat(cat(k1, k2), k3)) == keys);
+        require(checkmultisig(bitfield, s1, s2, k1, k2, k3));
+        require(enforce_output(self_state_tpl(this.coin.value, 0, MsState.hash(new_keys, period, spent)), to_int(this.coin.value)));
+    }
+}

@@ -1,0 +1,10 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Plain issuer-minted token used as a test asset (no transfer rules).
+token TestToken<issuer: PublicKey> {
+    function issue(amount: Amount, sig: Signature) {
+        require(amount > 0);
+        require(checksig(sig, issuer));
+    }
+}

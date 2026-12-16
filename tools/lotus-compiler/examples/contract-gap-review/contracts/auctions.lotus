@@ -1,0 +1,53 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// Dutch auction for a token lot: price falls linearly with height. The buyer
+// names the height with the transaction lock, so it pays the price of a
+// height that has already been reached.
+contract DutchAuction<seller: BranchRoot, start_height: Int, start_price: Amount,
+                      floor_price: Amount, decay_per_block: Amount> {
+    function buy(height: Int, buyer: BranchRoot) {
+        require(check_lock(1, height));
+        require(height >= start_height);
+        price = max(start_price - (height - start_height) * decay_per_block, floor_price);
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].flags == 0);
+        require(tx.outputs[0].value >= price);
+        require(tx.outputs[1].exclusive_branch(buyer));
+        require(tx.outputs[1].token_id == this.coin.token_id);
+        require(tx.outputs[1].value == this.coin.value);
+    }
+}
+
+state inline Bid {
+    bid: Amount,
+    bidder: BranchRoot,
+}
+
+// English auction held in a native escrow coin that holds the highest bid.
+// A coin cannot know the current height, so a hard deadline cannot be
+// enforced (bids after the end cannot be refused). The auction closes
+// instead `quiet` blocks after the last bid (relative lock on the bid coin).
+contract EnglishAuction<seller: BranchRoot, min_increment: Amount> {
+    function open() {
+        require(this.coin.flags == 0);
+        require(enforce_output(self_state_tpl(this.coin.value, 0, Bid.hash(0, seller)), to_int(this.coin.value)));
+    }
+    function bid(old_bid: Amount, old_bidder: BranchRoot, new_bid: Amount, new_bidder: BranchRoot) {
+        require(Bid.verify(old_bid, old_bidder));
+        require(new_bid >= old_bid + min_increment);
+        // refund previous bidder (old_bid == 0 means opening state, no refund)
+        require(tx.outputs[1].exclusive_branch(old_bidder));
+        require(tx.outputs[1].value >= this.coin.value);
+        require(enforce_output(self_state_tpl(new_bid, 0, Bid.hash(new_bid, new_bidder)), to_int(new_bid)));
+    }
+    function settle(old_bid: Amount, old_bidder: BranchRoot) {
+        require(Bid.verify(old_bid, old_bidder));
+        require(old_bid > 0);
+        require(check_sequence(1, 30));
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].value >= old_bid);
+    }
+}

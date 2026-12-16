@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Passkey (WebAuthn P-256 assertion, base64url challenge, JSON prefix)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "spend",
+        "scriptBytes": 6567,
+        "staticCu": 12049
+      }
+    ],
+    "passCu": "6567",
+    "note": "rejects: EQUALVERIFY failed at PasskeyWallet.spend (webauth / VERIFY failed at PasskeyWallet.spend (webauthn.lot"
+  }
+]

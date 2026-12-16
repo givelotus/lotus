@@ -1,0 +1,76 @@
+[
+  {
+    "name": "Batch payout to 255 recipients (hash of all output records)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "payout",
+        "scriptBytes": 41,
+        "staticCu": 2854
+      }
+    ],
+    "note": "2854 cu for 255 outputs; language cannot accumulate bytes in a loop"
+  },
+  {
+    "name": "Byte reversal of 32 bytes (no REVERSEBYTES opcode)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "reverse32",
+        "scriptBytes": 32,
+        "staticCu": 1843
+      }
+    ],
+    "note": "1843 cu; accumulator grows so the size pass charges MAX_ELEMENT_BYTES operands"
+  },
+  {
+    "name": "Population count of 256 bits (no POPCOUNT opcode)",
+    "pass": true,
+    "reject": true,
+    "budget": [
+      {
+        "method": "popcount",
+        "scriptBytes": 37,
+        "staticCu": 55883
+      }
+    ],
+    "note": "55883 cu"
+  },
+  {
+    "name": "Success-byte scan behaviour (compiler VM)",
+    "pass": true,
+    "reject": true,
+    "measured": {
+      "RETURN then 0x95 (SLICE byte, unassigned on main)": {
+        "success": true,
+        "automatic": true
+      },
+      "0x95 inside push data": {
+        "success": false,
+        "automatic": false,
+        "err": "unclean final stacks"
+      },
+      "unmatched IF then 0xc7": {
+        "success": true,
+        "automatic": true
+      },
+      "0xff 0x00": {
+        "success": true,
+        "automatic": true
+      },
+      "EMITLOG then 0xfe": {
+        "success": false,
+        "automatic": false,
+        "err": "EMITLOG is invalid on-chain"
+      },
+      "lone 0xff": {
+        "success": false,
+        "automatic": false,
+        "err": "truncated EXT2 selector"
+      }
+    },
+    "note": "scan-time, whole invocation, independent of control flow"
+  }
+]

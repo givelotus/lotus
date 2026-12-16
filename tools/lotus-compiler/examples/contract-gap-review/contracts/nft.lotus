@@ -1,0 +1,38 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+//#include templates.lotus.inc
+
+// NFT with a creator royalty. Token rules run only at mint, so a royalty is
+// enforceable only while the NFT sits in a covenant coin; the owner is state.
+// The sale price is not observable (payment may be any other input/output),
+// so the royalty is a fixed fee per transfer, not a percentage of the price.
+// Output `idx`: exactly 1 unit of token `id`, one branch `root`, path [[0]], state `st`.
+function token_state_tpl(id: TokenId, idx: Int, root: BranchRoot, st: StateRoot): Bytes(8192) {
+    return cat(
+        cat(cat(cat(num2bin(25, 1), num2bin(1, 8)), bytes32(id)), cat(num2bin(1, 1), cat(num2bin(1, 2), num2bin(0, 2)))),
+        cat(cat(cat(num2bin(1, 1), num2bin(1, 1)), cat(bytes32(st), num2bin(idx, 2))),
+            cat(bytes32(root), cat(num2bin(1, 1), cat(num2bin(1, 1), num2bin(0, 1)))))
+    );
+}
+
+state inline Owner {
+    key: PublicKey,
+}
+
+contract RoyaltyNft<creator: BranchRoot, fee: Amount, nft: TokenId> {
+    // A mint input does not authorise a stateful output; a native coin of this
+    // contract must be spent alongside the mint to place the NFT under state.
+    function init(key: PublicKey) {
+        require(this.coin.flags == 0);
+        require(enforce_output(token_state_tpl(nft, 0, this.root, Owner.hash(key)), 0));
+    }
+    function transfer(key: PublicKey, sig: Signature, new_key: PublicKey) {
+        require(Owner.verify(key));
+        require(checksig(sig, key));
+        require(this.coin.token_id == nft);
+        require(enforce_output(token_state_tpl(nft, 0, this.root, Owner.hash(new_key)), 0));
+        require(tx.outputs[1].exclusive_branch(creator));
+        require(tx.outputs[1].value >= fee);
+    }
+}
