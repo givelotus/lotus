@@ -89,6 +89,9 @@ export interface LotusTxOutputSummary {
   readonly value: bigint;
   readonly branches: readonly string[];
   readonly paths: readonly (readonly number[])[];
+  readonly tokenId?: string;
+  readonly stateRoot?: string;
+  readonly burn?: boolean;
   readonly height?: number;
   readonly spent: boolean;
 }
@@ -702,15 +705,35 @@ export function chronikLotusIndexer(params: {
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];
       const fetchWithToken = async (snapshotToken: string) => {
-        const response = await chronik.explorerTxOutputs(txid, { snapshotToken, pageSize: 100 });
-        return (response.items ?? []).map((record) => ({
-          outIdx: record.outIdx,
-          value: record.value,
-          branches: record.branches,
-          paths: record.paths,
-          height: record.height !== undefined ? Number(record.height) : undefined,
-          spent: record.spend !== undefined,
-        }));
+        const items: LotusTxOutputSummary[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < 4; page++) {
+          const response = await chronik.explorerTxOutputs(txid, {
+            snapshotToken,
+            pageSize: 100,
+            ...(cursor ? { cursor } : {}),
+          });
+          for (const record of response.items ?? []) {
+            items.push({
+              outIdx: record.outIdx,
+              value: record.value,
+              branches: record.branches,
+              paths: record.paths,
+              ...(record.hasToken && record.tokenId && record.tokenId !== ZERO_TOKEN
+                ? { tokenId: record.tokenId }
+                : {}),
+              ...(record.hasState && record.stateRoot && record.stateRoot !== ZERO_TOKEN
+                ? { stateRoot: record.stateRoot }
+                : {}),
+              ...(record.isBurn ? { burn: true } : {}),
+              height: record.creation?.height !== undefined ? Number(record.creation.height) : undefined,
+              spent: record.spend !== undefined,
+            });
+          }
+          if (response.exhausted !== false || !response.nextCursor) break;
+          cursor = response.nextCursor;
+        }
+        return items;
       };
       const now = Date.now();
       if (txOutputsSnapshot && now - txOutputsSnapshot.at < 10_000) {
