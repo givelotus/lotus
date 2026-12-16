@@ -8,6 +8,7 @@ import type { ContractSemantics } from './contract-semantics.js';
 export type BuiltinValueType =
   | 'PublicKey'
   | 'Signature'
+  | 'Bytes8'
   | 'Bytes32'
   | `Bytes(${number})`
   | `String(${number})`
@@ -96,7 +97,7 @@ export type Expr = {
   typeName?: ValueType;
 };
 export type Stmt = {
-  kind: 'require' | 'if' | 'for' | 'assign' | 'let' | 'let_tuple' | 'break';
+  kind: 'require' | 'if' | 'for' | 'assign' | 'let' | 'let_tuple' | 'break' | 'continue';
   span: Span;
   expr?: Expr;
   then?: Stmt[];
@@ -105,9 +106,15 @@ export type Stmt = {
   nameSpan?: Span;
   type?: ValueType;
   variables?: { name: string; span: Span }[];
-  collection?: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries';
+  collection?: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries' | 'range';
   /** For `for k in map.keys()` / `for (k, v) in map`: the SmallMap expression. */
   mapExpr?: Expr;
+  /** For `for i in start..end [max K]`: range bounds and optional static cap. */
+  rangeStart?: Expr;
+  rangeEnd?: Expr;
+  rangeMax?: Expr;
+  /** For `@unroll for i in start..end`: compile-time unrolling flag. */
+  unroll?: boolean;
   assignOp?: '=' | '+=' | '-=';
 };
 
@@ -490,9 +497,10 @@ export function literal(value: BoundValue, type: ValueType): { bytes: Uint8Array
   }
   if (typeof value !== 'string') throw new Error(`${type} binding requires lowercase hex`);
   const x = unhex(value);
+  const exact8 = type === 'Bytes8';
   const exact32 = type === 'PublicKey' || type === 'Bytes32' || isTaggedHashType(type) || type.startsWith('MerkleMap<');
-  const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : type.startsWith('SmallMap<') ? 8192 : 0;
-  if (!limit || (exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
+  const limit = exact8 ? 8 : exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : type.startsWith('SmallMap<') ? 8192 : 0;
+  if (!limit || (exact8 ? x.length !== 8 : exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
   if (type === 'PublicKey') {
     try { schnorr.utils.lift_x(BigInt(`0x${value}`)); } catch { throw new Error('PublicKey is not a BIP340 x-only curve point'); }
   }

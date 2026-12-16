@@ -1,6 +1,6 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
 import { schnorr } from '@noble/curves/secp256k1';
-import { artifactSpan, commitmentHasher, hex, resolveCommitmentProfile, type Span } from './compiler.js';
+import { artifactSpan, commitmentHasher, hex, resolveCommitmentProfile, uint, type Span } from './compiler.js';
 import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
 import { lintProgram } from './lints.js';
 import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
@@ -246,7 +246,23 @@ const utf8Encoder = new TextEncoder();
 const SMALL_MAP_EMPTY_SENTINEL: ValueType = 'SmallMap<_, _, 0>';
 const MERKLE_MAP_EMPTY_SENTINEL: ValueType = 'MerkleMap<_, _>';
 const isRawBytes = (t: ValueType): boolean =>
-  t === 'PublicKey' || t === 'Signature' || t === 'Bytes32' || t.startsWith('Bytes(') || isStringType(t);
+  t === 'PublicKey' || t === 'Signature' || t === 'Bytes8' || t === 'Bytes32' || t.startsWith('Bytes(') || isStringType(t);
+const fixedBitwiseWidth = (t: ValueType): number | undefined =>
+  t === 'Bytes8' ? 8 : (t === 'Bytes32' || t === 'PublicKey') ? 32 : t === 'Signature' ? 64 : undefined;
+const containsUnnestedBreak = (stmts: readonly Stmt[]): boolean => {
+  for (const s of stmts) {
+    if (s.kind === 'break') return true;
+    if (s.kind === 'if' && (containsUnnestedBreak(s.then ?? []) || containsUnnestedBreak(s.otherwise ?? []))) return true;
+  }
+  return false;
+};
+const containsUnnestedContinue = (stmts: readonly Stmt[]): boolean => {
+  for (const s of stmts) {
+    if (s.kind === 'continue') return true;
+    if (s.kind === 'if' && (containsUnnestedContinue(s.then ?? []) || containsUnnestedContinue(s.otherwise ?? []))) return true;
+  }
+  return false;
+};
 const isBytesLike = (t: ValueType): boolean => isRawBytes(t) || isTaggedHashType(t);
 const isNumeric = (t: ValueType): boolean => t === 'Int' || t === 'Amount';
 const typeMatches = (actual: ValueType, expected: ValueType): boolean => {
@@ -426,6 +442,14 @@ class Compiler {
       }
       return;
     }
+    if (type === 'Bytes8') {
+      if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+        this.fatal('E0145', 'Bytes8 requires compiler edition "2026.5"', span, [], {
+          help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+        });
+      }
+      return;
+    }
     if (isBuiltinTypeName(type)) return;
     if (this.program.enums?.has(type) || this.program.structs?.has(type)) {
       if (!editionAtLeast(this.resolvedEdition, '2026.4')) {
@@ -480,9 +504,21 @@ class Compiler {
           for (const s of stmts) {
             if (s.kind === 'let' && s.type) this.validateTypeRef(s.type, s.span);
             else if (s.kind === 'if') { checkStmts(s.then ?? []); checkStmts(s.otherwise ?? []); }
+            else if (s.kind === 'continue') {
+              if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+                this.fatal('E0145', 'continue requires compiler edition "2026.5"', s.span, [], {
+                  help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+                });
+              }
+            }
             else if (s.kind === 'for') {
               if ((s.collection === 'map.keys' || s.collection === 'map.entries') && !editionAtLeast(this.resolvedEdition, '2026.4')) {
                 this.fatal('E0145', 'SmallMap iteration requires compiler edition "2026.4"', s.span, [], editionHelp);
+              }
+              if (s.collection === 'range' && !editionAtLeast(this.resolvedEdition, '2026.5')) {
+                this.fatal('E0145', 'range for loops require compiler edition "2026.5"', s.span, [], {
+                  help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+                });
               }
               checkStmts(s.then ?? []);
             }
@@ -556,7 +592,7 @@ class Compiler {
       'num_bytes', 'check_lock', 'check_sequence',
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
       'cat', 'size', 'num2bin', 'bin2num',
-      'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
+      'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'bit64', 'popcount', 'keccak256',
       'bls_g1_msm', 'bls_pairing_check',
       'mul_mod', 'mod_exp', 'mod_inv', 'checkshrincs',
       'checksig_with', 'checkmultisig_with', 'checkdatamultisig',
@@ -1066,6 +1102,17 @@ class Compiler {
         }
         if (expr.kind === 'unary') {
           if (expr.value === '-' && expr.right?.kind === 'number') { const n = -BigInt(expr.right.value!); if (n < INT_MIN || n >= INT_MAX) return this.problem('E0413', INT_RANGE, expr.span, frames); return 'Int'; }
+          if (expr.value === '~') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+              return this.problem('E0145', 'bitwise operator ~ requires compiler edition "2026.5"', expr.span, frames, {
+                help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+              });
+            }
+            const t = infer(expr.right!, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `~ expects bytes, got ${t}`, expr.right!.span, frames, taggedHashHelp(t, 'bytes'));
+            return t === 'Bytes8' || t === 'Bytes32' ? t : 'Bytes(8192)';
+          }
           const t = infer(expr.right!, scope, active, frames);
           if (t === 'Error') return 'Error';
           if ((expr.value === '!' && t === 'Bool') || (expr.value === '-' && t === 'Int')) return t;
@@ -1250,6 +1297,24 @@ class Compiler {
           return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
         }
         if (expr.kind === 'binary') {
+          if (expr.value === '&' || expr.value === '|' || expr.value === '^') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+              return this.problem('E0145', `bitwise operator ${expr.value} requires compiler edition "2026.5"`, expr.span, frames, {
+                help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+              });
+            }
+            const a = infer(expr.left!, scope, active, frames), b = infer(expr.right!, scope, active, frames);
+            if (a === 'Error' || b === 'Error') return 'Error';
+            if (!acceptsBytes(a) || !acceptsBytes(b)) {
+              const bad = !acceptsBytes(a) ? a : b;
+              return this.problem('E0405', `${expr.value} expects byte values, got ${bad}`, !acceptsBytes(a) ? expr.left!.span : expr.right!.span, frames, taggedHashHelp(bad, 'bytes'));
+            }
+            const wa = fixedBitwiseWidth(a), wb = fixedBitwiseWidth(b);
+            if (wa !== undefined && wb !== undefined && wa !== wb) {
+              return this.problem('E0405', `mismatched fixed-width bitwise operands ${a} ${expr.value} ${b}`, expr.span, frames);
+            }
+            return a === 'Bytes8' && b === 'Bytes8' ? 'Bytes8' : a === 'Bytes32' && b === 'Bytes32' ? 'Bytes32' : 'Bytes(8192)';
+          }
           const a = infer(expr.left!, scope, active, frames), b = infer(expr.right!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if ((expr.value === '==' || expr.value === '!=') && comparable(a, b, this.resolvedEdition)) return 'Bool';
@@ -1551,7 +1616,7 @@ class Compiler {
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
           if (!acceptsBytes(t)) return this.problem('E0405', `bit_not expects bytes, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'bytes'));
-          return 'Bytes(8192)';
+          return editionAtLeast(this.resolvedEdition, '2026.5') && (t === 'Bytes8' || t === 'Bytes32') ? t : 'Bytes(8192)';
         }
         if (name === 'bit_and' || name === 'bit_or' || name === 'bit_xor') {
           if (args.length !== 2) return this.problem('E0502', `${name} expects two byte values`, expr.span, frames);
@@ -1561,6 +1626,14 @@ class Compiler {
             const bad = !acceptsBytes(a) ? a : b;
             return this.problem('E0405', `${name} expects byte values, got ${bad}`, !acceptsBytes(a) ? args[0]!.span : args[1]!.span, frames, taggedHashHelp(bad, 'bytes'));
           }
+          if (editionAtLeast(this.resolvedEdition, '2026.5')) {
+            const wa = fixedBitwiseWidth(a), wb = fixedBitwiseWidth(b);
+            if (wa !== undefined && wb !== undefined && wa !== wb) {
+              return this.problem('E0405', `mismatched fixed-width bitwise operands ${a} and ${b} in ${name}`, expr.span, frames);
+            }
+            if (a === 'Bytes8' && b === 'Bytes8') return 'Bytes8';
+            if (a === 'Bytes32' && b === 'Bytes32') return 'Bytes32';
+          }
           return 'Bytes(8192)';
         }
         if (name === 'bit_shl') {
@@ -1568,14 +1641,21 @@ class Compiler {
           const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
-          return 'Bytes(8192)';
+          return editionAtLeast(this.resolvedEdition, '2026.5') && (a === 'Bytes8' || a === 'Bytes32') ? a : 'Bytes(8192)';
         }
         if (name === 'bit_shr' && this.hasBuiltin(name)) {
           if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
           const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shr expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
-          return 'Bytes(8192)';
+          return a === 'Bytes8' || a === 'Bytes32' ? a : 'Bytes(8192)';
+        }
+        if (name === 'bit64' && this.hasBuiltin(name)) {
+          if (args.length !== 1) return this.problem('E0502', 'bit64 expects one Int square index', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'Int') return this.problem('E0405', `bit64 expects Int, got ${t}`, args[0]!.span, frames);
+          return 'Bytes8';
         }
         if (name === 'popcount' && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
@@ -2009,6 +2089,18 @@ class Compiler {
             const n = -BigInt(expr.right.value!); if (n < INT_MIN || n >= INT_MAX) return this.problem('E0413', INT_RANGE, expr.span, frames);
             emitter.number(n, expr.span, origin); return 'Int';
           }
+          if (expr.value === '~') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+              return this.problem('E0145', 'bitwise operator ~ requires compiler edition "2026.5"', expr.span, frames, {
+                help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+              });
+            }
+            const t = expression(expr.right!, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `~ expects bytes, got ${t}`, expr.right!.span, frames, taggedHashHelp(t, 'bytes'));
+            emitter.op('INVERT', expr.span, origin);
+            return t === 'Bytes8' || t === 'Bytes32' ? t : 'Bytes(8192)';
+          }
           const t = expression(expr.right!, scope, origin, frames);
           if (t === 'Error') return 'Error';
           if (expr.value === '!' && t === 'Bool') { emitter.op('NOT', expr.span, origin); return 'Bool'; }
@@ -2331,6 +2423,27 @@ class Compiler {
             emitter.control('ELSE', expr.span); emitter.height = before;
             emitter.number(expr.value === '&&' ? 0n : 1n, expr.span, origin);
             emitter.control('ENDIF', expr.span); return 'Bool';
+          }
+          if (expr.value === '&' || expr.value === '|' || expr.value === '^') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) {
+              return this.problem('E0145', `bitwise operator ${expr.value} requires compiler edition "2026.5"`, expr.span, frames, {
+                help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+              });
+            }
+            const a = expression(expr.left!, scope, origin, frames);
+            if (a === 'Error') return 'Error';
+            const b = expression(expr.right!, scope, origin, frames);
+            if (b === 'Error') { emitter.op('DROP', expr.span, origin, -1); return 'Error'; }
+            if (!acceptsBytes(a) || !acceptsBytes(b)) {
+              const bad = !acceptsBytes(a) ? a : b;
+              return this.problem('E0405', `${expr.value} expects byte values, got ${bad}`, !acceptsBytes(a) ? expr.left!.span : expr.right!.span, frames, taggedHashHelp(bad, 'bytes'));
+            }
+            const wa = fixedBitwiseWidth(a), wb = fixedBitwiseWidth(b);
+            if (wa !== undefined && wb !== undefined && wa !== wb) {
+              return this.problem('E0405', `mismatched fixed-width bitwise operands ${a} ${expr.value} ${b}`, expr.span, frames);
+            }
+            emitter.op(expr.value === '&' ? 'AND' : expr.value === '|' ? 'OR' : 'XOR', expr.span, origin, -1);
+            return a === 'Bytes8' && b === 'Bytes8' ? 'Bytes8' : a === 'Bytes32' && b === 'Bytes32' ? 'Bytes32' : 'Bytes(8192)';
           }
           const a = expression(expr.left!, scope, origin, frames);
           if (a === 'Error') return 'Error';
@@ -2803,7 +2916,7 @@ class Compiler {
           if (t === 'Error') return 'Error';
           if (!acceptsBytes(t)) return this.problem('E0405', `bit_not expects bytes, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'bytes'));
           emitter.op('INVERT', expr.span, origin);
-          return 'Bytes(8192)';
+          return editionAtLeast(this.resolvedEdition, '2026.5') && (t === 'Bytes8' || t === 'Bytes32') ? t : 'Bytes(8192)';
         }
         if (name === 'bit_and' || name === 'bit_or' || name === 'bit_xor') {
           if (args.length !== 2) return this.problem('E0502', `${name} expects two byte values`, expr.span, frames);
@@ -2813,7 +2926,17 @@ class Compiler {
             const bad = !acceptsBytes(a) ? a : b;
             return this.problem('E0405', `${name} expects byte values, got ${bad}`, !acceptsBytes(a) ? args[0]!.span : args[1]!.span, frames, taggedHashHelp(bad, 'bytes'));
           }
+          if (editionAtLeast(this.resolvedEdition, '2026.5')) {
+            const wa = fixedBitwiseWidth(a), wb = fixedBitwiseWidth(b);
+            if (wa !== undefined && wb !== undefined && wa !== wb) {
+              return this.problem('E0405', `mismatched fixed-width bitwise operands ${a} and ${b} in ${name}`, expr.span, frames);
+            }
+          }
           emitter.op(name === 'bit_and' ? 'AND' : name === 'bit_or' ? 'OR' : 'XOR', expr.span, origin, -1);
+          if (editionAtLeast(this.resolvedEdition, '2026.5')) {
+            if (a === 'Bytes8' && b === 'Bytes8') return 'Bytes8';
+            if (a === 'Bytes32' && b === 'Bytes32') return 'Bytes32';
+          }
           return 'Bytes(8192)';
         }
         if (name === 'bit_shl') {
@@ -2822,17 +2945,44 @@ class Compiler {
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
           emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
-          return 'Bytes(8192)';
+          return editionAtLeast(this.resolvedEdition, '2026.5') && (a === 'Bytes8' || a === 'Bytes32') ? a : 'Bytes(8192)';
         }
         if (name === 'bit_shr' && this.hasBuiltin(name)) {
-          // RAWLEFTBITSHIFT with a negative count is the logical right shift.
+          // Guard k >= 0 before NEGATE so INT_MIN cannot overflow NEGATE and negative shifts fail closed.
           if (args.length !== 2) return this.problem('E0502', 'bit_shr expects bytes value and Int shift', expr.span, frames);
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!acceptsBytes(a) || b !== 'Int') return this.problem('E0405', 'bit_shr expects bytes and Int shift', expr.span, frames, !acceptsBytes(a) ? taggedHashHelp(a, 'bytes') : {});
+          emitter.op('DUP', expr.span, origin, 1);
+          emitter.number(0n, expr.span, origin);
+          emitter.op('GREATERTHANOREQUAL', expr.span, origin, -1);
+          emitter.op('VERIFY', expr.span, origin, -1);
           emitter.op('NEGATE', expr.span, origin);
           emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
-          return 'Bytes(8192)';
+          return a === 'Bytes8' || a === 'Bytes32' ? a : 'Bytes(8192)';
+        }
+        if (name === 'bit64' && this.hasBuiltin(name)) {
+          if (args.length !== 1) return this.problem('E0502', 'bit64 expects one Int square index', expr.span, frames);
+          const sqConst = constInt(args[0]!, scope);
+          if (sqConst !== undefined && sqConst >= 0n && sqConst < 64n) {
+            const t = infer(args[0]!, scope, helperStack, frames);
+            if (t === 'Error') return 'Error';
+            if (t !== 'Int') return this.problem('E0405', `bit64 expects Int, got ${t}`, args[0]!.span, frames);
+            emitter.push(uint(1n << sqConst, 8), expr.span, origin, false);
+            return 'Bytes8';
+          }
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'Int') return this.problem('E0405', `bit64 expects Int, got ${t}`, args[0]!.span, frames);
+          emitter.op('DUP', expr.span, origin, 1);
+          emitter.number(0n, expr.span, origin);
+          emitter.number(64n, expr.span, origin);
+          emitter.op('WITHIN', expr.span, origin, -2);
+          emitter.op('VERIFY', expr.span, origin, -1);
+          emitter.push(Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0), expr.span, origin, false);
+          emitter.op('SWAP', expr.span, origin);
+          emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
+          return 'Bytes8';
         }
         if (name === 'popcount' && this.hasBuiltin(name)) {
           if (args.length !== 1) return this.problem('E0502', 'popcount expects one byte value', expr.span, frames);
@@ -3223,21 +3373,128 @@ class Compiler {
           return 'Bool';
         } finally { for (const name of introduced) scope.delete(name); }
       };
-      const statements = (body: Stmt[], targetEnv: Env, nested = false, loopBaseHeight?: number): void => {
+      type LoopContext =
+        | { kind: 'enumerate'; baseHeight: number; contSlot?: number }
+        | { kind: 'unroll'; baseHeight: number; doneSlot?: number; contSlot?: number };
+      const checkEmptyLoopBody = (body: readonly Stmt[], scope: Env, loopDepth: number): void => {
+        const introduced: string[] = [];
+        try {
+          for (let idx = 0; idx < body.length; idx++) {
+            const s = body[idx]!;
+            if (s.kind === 'break' || s.kind === 'continue') {
+              if (idx !== body.length - 1) this.fatal('E0124', `unreachable statement after ${s.kind}`, body[idx + 1]!.span);
+              continue;
+            }
+            if (s.kind === 'require') {
+              const t = infer(s.expr!, scope, helperStack, []);
+              if (t !== 'Error' && t !== 'Bool') this.problem('E0404', `require requires Bool, got ${t}`, s.expr?.span ?? s.span);
+              continue;
+            }
+            if (s.kind === 'let') {
+              const name = s.variable!;
+              if (scope.has(name)) { this.problem('E0208', `let ${name} shadows a binding`, s.nameSpan ?? s.span); continue; }
+              const t = infer(s.expr!, scope, helperStack, []);
+              if (t === 'Error') continue;
+              if (s.type && !typeMatches(t, s.type)) {
+                this.problem('E0414', `let ${name} expects ${s.type}, got ${t}`, s.expr!.span, [], taggedHashHelp(t, s.type));
+                continue;
+              }
+              scope.set(name, { kind: 'local', type: s.type ?? t, index: 0 });
+              introduced.push(name);
+              continue;
+            }
+            if (s.kind === 'let_tuple') {
+              const [va, vb] = s.variables!;
+              if (scope.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span); continue; }
+              if (scope.has(vb!.name)) { this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span); continue; }
+              scope.set(va!.name, { kind: 'local', type: 'Int', index: 0 });
+              scope.set(vb!.name, { kind: 'local', type: 'Int', index: 0 });
+              introduced.push(va!.name, vb!.name);
+              continue;
+            }
+            if (s.kind === 'assign') {
+              const name = s.variable!, existing = scope.get(name);
+              if (!existing) this.fatal('E0410', `local ${name} must be initialized at method top level`, s.span);
+              const t = infer(s.expr!, scope, helperStack, []);
+              if (t === 'Error') continue;
+              if (existing.kind === 'struct_local') {
+                if (s.assignOp !== '=' || t !== existing.type) this.fatal('E0409', `cannot assign ${t} to ${existing.type}`, s.expr?.span ?? s.span);
+              } else if (existing.kind !== 'local') {
+                this.fatal('E0409', `cannot assign ${name}`, s.span);
+              } else if (s.assignOp === '=' && editionAtLeast(this.resolvedEdition, '2026.4') && !isNumeric(existing.type)) {
+                if (!typeMatches(t, existing.type)) this.fatal('E0409', `cannot assign ${t} to ${existing.type}`, s.expr?.span ?? s.span);
+              } else if (!isNumeric(existing.type) || !isNumeric(t)) {
+                this.fatal('E0408', 'numeric local required', s.expr?.span ?? s.span);
+              }
+              continue;
+            }
+            if (s.kind === 'if') {
+              const t = infer(s.expr!, scope, helperStack, []);
+              if (t !== 'Error' && t !== 'Bool') this.problem('E0404', `if requires Bool, got ${t}`, s.expr?.span ?? s.span);
+              checkEmptyLoopBody(s.then ?? [], scope, loopDepth);
+              checkEmptyLoopBody(s.otherwise ?? [], scope, loopDepth);
+              continue;
+            }
+            if (s.kind === 'for') {
+              if (!s.unroll && loopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', s.span);
+              if (s.collection === 'range') {
+                const st = infer(s.rangeStart!, scope, helperStack, []);
+                const et = infer(s.rangeEnd!, scope, helperStack, []);
+                if (st !== 'Error' && st !== 'Int') this.fatal('E0405', `range loop start expects Int, got ${st}`, s.rangeStart!.span);
+                if (et !== 'Error' && et !== 'Int') this.fatal('E0405', `range loop end expects Int, got ${et}`, s.rangeEnd!.span);
+                if (s.rangeMax) {
+                  const mt = infer(s.rangeMax, scope, helperStack, []);
+                  if (mt !== 'Error' && mt !== 'Int') this.fatal('E0405', `range loop max bound expects Int, got ${mt}`, s.rangeMax.span);
+                }
+                const vName = s.variable!;
+                if (scope.has(vName)) this.fatal('E0206', `loop variable ${vName} shadows binding`, s.nameSpan ?? s.span);
+                scope.set(vName, { kind: 'local', type: 'Int', index: 0 });
+                checkEmptyLoopBody(s.then ?? [], scope, s.unroll ? loopDepth : loopDepth + 1);
+                scope.delete(vName);
+              } else if (s.collection === 'tx.inputs' || s.collection === 'tx.outputs') {
+                const vName = s.variable!;
+                if (scope.has(vName)) this.fatal('E0206', `loop variable ${vName} shadows binding`, s.span);
+                scope.set(vName, { kind: 'local', type: s.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: 0 });
+                checkEmptyLoopBody(s.then ?? [], scope, loopDepth + 1);
+                scope.delete(vName);
+              } else {
+                infer(s.mapExpr!, scope, helperStack, []);
+                checkEmptyLoopBody(s.then ?? [], scope, loopDepth + 1);
+              }
+            }
+          }
+        } finally {
+          for (const name of introduced) scope.delete(name);
+        }
+      };
+      const statements = (body: Stmt[], targetEnv: Env, nested = false, loopCtx?: LoopContext): void => {
         const introduced: string[] = [];
         let introducedSlots = 0;
         try {
           for (let idx = 0; idx < body.length; idx++) {
             const stmt = body[idx]!;
             if (stmt.kind === 'break') {
-              if (loopBaseHeight === undefined) this.fatal('E0124', 'break is only allowed inside a for loop', stmt.span);
+              if (!loopCtx) this.fatal('E0124', 'break is only allowed inside a for loop', stmt.span);
               if (idx !== body.length - 1) this.fatal('E0124', 'unreachable statement after break', body[idx + 1]!.span);
+              if (loopCtx.kind === 'unroll') {
+                // Inside @unroll: NEVER emit OP_BREAK (which would break an enclosing outer loop).
+                emitter.number(1n, stmt.span);
+                emitReplaceAt(emitter, emitter.height - 1 - loopCtx.doneSlot!, stmt.span);
+                continue;
+              }
               const savedHeight = emitter.height;
-              for (let d = emitter.height - loopBaseHeight; d > 0; d--) emitter.op('DROP', stmt.span, undefined, -1);
+              for (let d = emitter.height - loopCtx.baseHeight; d > 0; d--) emitter.op('DROP', stmt.span, undefined, -1);
               // P03: BREAK (0x6b) pops N(depth) only and always exits.
               emitter.number(1n, stmt.span);
               emitter.op('BREAK', stmt.span, undefined, -1);
               emitter.height = savedHeight;
+              continue;
+            }
+            if (stmt.kind === 'continue') {
+              if (!loopCtx) this.fatal('E0124', 'continue is only allowed inside a for loop', stmt.span);
+              if (idx !== body.length - 1) this.fatal('E0124', 'unreachable statement after continue', body[idx + 1]!.span);
+              emitter.number(1n, stmt.span);
+              emitReplaceAt(emitter, emitter.height - 1 - loopCtx.contSlot!, stmt.span);
               continue;
             }
             if (stmt.kind === 'let') {
@@ -3358,7 +3615,11 @@ class Compiler {
                       const vIdx = emitter.height - 1;
                       targetEnv.set(kName, { kind: 'local', type: sm.keyType, index: kIdx });
                       targetEnv.set(vName!, { kind: 'local', type: sm.valueType, index: vIdx });
-                      statements(stmt.then!, targetEnv, true, beforeLoop);
+                      const hasCont = containsUnnestedContinue(stmt.then!);
+                      let contSlot: number | undefined;
+                      if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                      statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: beforeLoop, ...(contSlot !== undefined ? { contSlot } : {}) });
+                      if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
                       targetEnv.delete(kName);
                       targetEnv.delete(vName!);
                       emitter.op('DROP', stmt.span, undefined, -1);
@@ -3368,7 +3629,11 @@ class Compiler {
                       if (kl.kind === 'fixed') emitDecodeFixedValue(emitter, sm.keyType, this.program.enums, stmt.span);
                       const kIdx = emitter.height - 1;
                       targetEnv.set(kName, { kind: 'local', type: sm.keyType, index: kIdx });
-                      statements(stmt.then!, targetEnv, true, beforeLoop);
+                      const hasCont = containsUnnestedContinue(stmt.then!);
+                      let contSlot: number | undefined;
+                      if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                      statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: beforeLoop, ...(contSlot !== undefined ? { contSlot } : {}) });
+                      if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
                       targetEnv.delete(kName);
                       emitter.op('DROP', stmt.span, undefined, -1);
                     }
@@ -3392,6 +3657,210 @@ class Compiler {
                 emitter.op('DROP', stmt.span, undefined, -1);
                 continue;
               }
+              if (stmt.collection === 'range') {
+                const name = stmt.variable!;
+                if (targetEnv.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.nameSpan ?? stmt.span);
+                const startT = infer(stmt.rangeStart!, targetEnv, helperStack, []);
+                const endT = infer(stmt.rangeEnd!, targetEnv, helperStack, []);
+                if (startT === 'Error' || endT === 'Error') continue;
+                if (startT !== 'Int') this.fatal('E0405', `range loop start expects Int, got ${startT}`, stmt.rangeStart!.span);
+                if (endT !== 'Int') this.fatal('E0405', `range loop end expects Int, got ${endT}`, stmt.rangeEnd!.span);
+
+                const hasCont = containsUnnestedContinue(stmt.then!);
+                if (stmt.rangeMax !== undefined) {
+                  // Runtime-bounded range loop: `for i in start..end max K`
+                  if (stmt.unroll) this.fatal('E0109', '@unroll is not allowed on runtime-bounded (max K) loops', stmt.span);
+                  if (currentLoopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', stmt.span);
+                  const maxT = infer(stmt.rangeMax, targetEnv, helperStack, []);
+                  if (maxT === 'Error') continue;
+                  if (maxT !== 'Int') this.fatal('E0405', `range loop max bound expects Int, got ${maxT}`, stmt.rangeMax.span);
+                  const kVal = constInt(stmt.rangeMax, targetEnv);
+                  if (kVal === undefined || kVal < 1n || kVal > 256n) {
+                    this.fatal('E0109', 'range loop max bound must be a compile-time constant in 1..256', stmt.rangeMax.span);
+                  }
+                  const startConst = constInt(stmt.rangeStart!, targetEnv);
+                  if (startConst === 0n) {
+                    // `for i in 0..count max K`: fail-closed `0 <= count <= K`, then ENUMERATE(K) + COND_BREAK on idx >= count.
+                    const ct = expression(stmt.rangeEnd!, targetEnv);
+                    if (ct === 'Error') continue;
+                    // Fail-closed: require(0 <= count <= K) via WITHIN(count, 0, K + 1)
+                    emitter.op('DUP', stmt.span, undefined, 1);
+                    emitter.number(0n, stmt.span);
+                    emitter.number(kVal + 1n, stmt.span);
+                    emitter.op('WITHIN', stmt.span, undefined, -2);
+                    emitter.op('VERIFY', stmt.span, undefined, -1);
+                    // Pre-allocate iSlot below ENUMERATE so COND_BREAK exits at exact loopBaseHeight.
+                    emitter.number(0n, stmt.span);
+                    const loopBaseHeight = emitter.height;
+                    emitter.number(kVal, stmt.span);
+                    emitter.op('ENUMERATE', stmt.span); // [..., count, iSlot, idx]
+                    currentLoopDepth++;
+                    try {
+                      emitter.op('DUP', stmt.span, undefined, 1); // [..., count, iSlot, idx, idx]
+                      emitPick(emitter, 3, stmt.span); // [..., count, iSlot, idx, idx, count]
+                      emitter.op('GREATERTHANOREQUAL', stmt.span, undefined, -1); // [..., count, iSlot, idx, done]
+                      emitter.op('ROT', stmt.span); // [..., count, idx, done, iSlot]
+                      emitter.op('DROP', stmt.span, undefined, -1); // [..., count, idx, done]
+                      emitter.number(1n, stmt.span); // [..., count, idx, done, 1]
+                      emitter.op('COND_BREAK', stmt.span, undefined, -2); // [..., count, idx] (height == loopBaseHeight)
+                      targetEnv.set(name, { kind: 'local', type: 'Int', index: loopBaseHeight - 1 });
+                      let contSlot: number | undefined;
+                      if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                      statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: loopBaseHeight, ...(contSlot !== undefined ? { contSlot } : {}) });
+                      if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
+                    } finally {
+                      currentLoopDepth--;
+                      targetEnv.delete(name);
+                    }
+                    if (emitter.height !== loopBaseHeight) this.fatal('E9001', 'range loop body stack mismatch', stmt.span);
+                    emitter.op('ENDENUMERATE', stmt.span);
+                    emitter.op('DROP', stmt.span, undefined, -1); // drop iSlot
+                    emitter.op('DROP', stmt.span, undefined, -1); // drop count
+                    continue;
+                  }
+                  // General `for i in start..end max K`
+                  const st = expression(stmt.rangeStart!, targetEnv);
+                  if (st === 'Error') continue;
+                  const et = expression(stmt.rangeEnd!, targetEnv);
+                  if (et === 'Error') { emitter.op('DROP', stmt.span, undefined, -1); continue; }
+                  // Fail-closed: require(end >= start) before computing count = end - start
+                  emitter.op('DUP', stmt.span, undefined, 1); // [..., start, end, end]
+                  emitPick(emitter, 2, stmt.span); // [..., start, end, end, start]
+                  emitter.op('GREATERTHANOREQUAL', stmt.span, undefined, -1);
+                  emitter.op('VERIFY', stmt.span, undefined, -1); // [..., start, end]
+                  emitPick(emitter, 1, stmt.span); // [..., start, end, start]
+                  emitter.op('SUB', stmt.span, undefined, -1); // [..., start, count]
+                  // Fail-closed: require(0 <= count <= K)
+                  emitter.op('DUP', stmt.span, undefined, 1);
+                  emitter.number(0n, stmt.span);
+                  emitter.number(kVal + 1n, stmt.span);
+                  emitter.op('WITHIN', stmt.span, undefined, -2);
+                  emitter.op('VERIFY', stmt.span, undefined, -1);
+                  emitter.number(0n, stmt.span); // iSlot
+                  const loopBaseHeight = emitter.height;
+                  emitter.number(kVal, stmt.span);
+                  emitter.op('ENUMERATE', stmt.span); // [..., start, count, iSlot, idx]
+                  currentLoopDepth++;
+                  try {
+                    emitter.op('DUP', stmt.span, undefined, 1);
+                    emitPick(emitter, 3, stmt.span); // count
+                    emitter.op('GREATERTHANOREQUAL', stmt.span, undefined, -1);
+                    emitter.op('ROT', stmt.span);
+                    emitter.op('DROP', stmt.span, undefined, -1);
+                    emitter.number(1n, stmt.span);
+                    emitter.op('COND_BREAK', stmt.span, undefined, -2); // [..., start, count, idx]
+                    emitPick(emitter, 2, stmt.span); // start
+                    emitter.op('ADD', stmt.span, undefined, -1); // [..., start, count, idx + start]
+                    targetEnv.set(name, { kind: 'local', type: 'Int', index: loopBaseHeight - 1 });
+                    let contSlot: number | undefined;
+                    if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                    statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: loopBaseHeight, ...(contSlot !== undefined ? { contSlot } : {}) });
+                    if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
+                  } finally {
+                    currentLoopDepth--;
+                    targetEnv.delete(name);
+                  }
+                  if (emitter.height !== loopBaseHeight) this.fatal('E9001', 'range loop body stack mismatch', stmt.span);
+                  emitter.op('ENDENUMERATE', stmt.span);
+                  emitter.op('DROP', stmt.span, undefined, -1); // drop iSlot
+                  emitter.op('DROP', stmt.span, undefined, -1); // drop count
+                  emitter.op('DROP', stmt.span, undefined, -1); // drop start
+                  continue;
+                }
+
+                // Constant-bounded range loop: `for i in start..end` (or `@unroll for i in start..end`)
+                const startVal = constInt(stmt.rangeStart!, targetEnv);
+                const endVal = constInt(stmt.rangeEnd!, targetEnv);
+                if (startVal === undefined || endVal === undefined) {
+                  this.fatal('E0109', 'range loop bounds must be compile-time constants (or specify `max K` for runtime bounds)', stmt.span);
+                }
+                if (startVal < 0n || endVal < 0n) {
+                  this.fatal('E0109', `range loop constant bounds must be non-negative (got ${startVal}..${endVal})`, stmt.span);
+                }
+                if (endVal < startVal) {
+                  this.fatal('E0109', `range loop end (${endVal}) must be >= start (${startVal})`, stmt.span);
+                }
+                const count = endVal - startVal;
+                if (count > 256n) {
+                  this.fatal('E0109', `range loop trip count (${count}) exceeds maximum 256`, stmt.span);
+                }
+
+                if (stmt.unroll) {
+                  if (count > 16n) {
+                    this.fatal('E0109', `@unroll range loop trip count (${count}) exceeds maximum 16`, stmt.span);
+                  }
+                  if (count === 0n) {
+                    targetEnv.set(name, { kind: 'constant', type: 'Int', data: encodedInt(startVal) });
+                    try { checkEmptyLoopBody(stmt.then!, targetEnv, currentLoopDepth); } finally { targetEnv.delete(name); }
+                    continue;
+                  }
+                  const hasBreak = containsUnnestedBreak(stmt.then!);
+                  let doneSlot: number | undefined;
+                  if (hasBreak) {
+                    emitter.number(0n, stmt.span);
+                    doneSlot = emitter.height - 1;
+                  }
+                  for (let k = 0n; k < count; k++) {
+                    targetEnv.set(name, { kind: 'constant', type: 'Int', data: encodedInt(startVal + k) });
+                    try {
+                      if (hasBreak && k > 0n) {
+                        emitPick(emitter, emitter.height - 1 - doneSlot!, stmt.span);
+                        emitter.op('NOT', stmt.span);
+                        emitter.control('IF', stmt.span);
+                        const beforeArm = emitter.height;
+                        let contSlot: number | undefined;
+                        if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                        statements(stmt.then!, targetEnv, true, { kind: 'unroll', baseHeight: beforeArm, doneSlot, ...(contSlot !== undefined ? { contSlot } : {}) });
+                        if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
+                        if (emitter.height !== beforeArm) this.fatal('E9001', '@unroll loop body stack mismatch', stmt.span);
+                        emitter.control('ELSE', stmt.span);
+                        emitter.control('ENDIF', stmt.span);
+                      } else {
+                        const beforeIter = emitter.height;
+                        let contSlot: number | undefined;
+                        if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                        statements(stmt.then!, targetEnv, true, { kind: 'unroll', baseHeight: beforeIter, ...(doneSlot !== undefined ? { doneSlot } : {}), ...(contSlot !== undefined ? { contSlot } : {}) });
+                        if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
+                        if (emitter.height !== beforeIter) this.fatal('E9001', '@unroll loop body stack mismatch', stmt.span);
+                      }
+                    } finally {
+                      targetEnv.delete(name);
+                    }
+                  }
+                  if (hasBreak) emitter.op('DROP', stmt.span, undefined, -1);
+                  continue;
+                }
+
+                // Non-@unroll constant range loop -> literal N(count) ENUMERATE ... ENDENUMERATE
+                if (currentLoopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', stmt.span);
+                if (count === 0n) {
+                  targetEnv.set(name, { kind: 'constant', type: 'Int', data: encodedInt(startVal) });
+                  try { checkEmptyLoopBody(stmt.then!, targetEnv, currentLoopDepth + 1); } finally { targetEnv.delete(name); }
+                  continue;
+                }
+                const before = emitter.height;
+                emitter.number(count, stmt.span);
+                emitter.op('ENUMERATE', stmt.span);
+                if (startVal !== 0n) {
+                  emitter.number(startVal, stmt.span);
+                  emitter.op('ADD', stmt.span, undefined, -1);
+                }
+                targetEnv.set(name, { kind: 'local', type: 'Int', index: before });
+                currentLoopDepth++;
+                try {
+                  let contSlot: number | undefined;
+                  if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                  statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: before, ...(contSlot !== undefined ? { contSlot } : {}) });
+                  if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
+                } finally {
+                  currentLoopDepth--;
+                }
+                if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
+                emitter.op('DROP', stmt.span, undefined, -1);
+                emitter.op('ENDENUMERATE', stmt.span);
+                targetEnv.delete(name);
+                continue;
+              }
               const name = stmt.variable!;
               if (targetEnv.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
               if (currentLoopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', stmt.span);
@@ -3402,8 +3871,12 @@ class Compiler {
               emitter.op('ENUMERATE', stmt.span);
               targetEnv.set(name, { kind: 'local', type: stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: before });
               currentLoopDepth++;
+              const hasCont = containsUnnestedContinue(stmt.then!);
               try {
-                statements(stmt.then!, targetEnv, true, before);
+                let contSlot: number | undefined;
+                if (hasCont) { emitter.number(0n, stmt.span); contSlot = emitter.height - 1; }
+                statements(stmt.then!, targetEnv, true, { kind: 'enumerate', baseHeight: before, ...(contSlot !== undefined ? { contSlot } : {}) });
+                if (hasCont) emitter.op('DROP', stmt.span, undefined, -1);
               } finally {
                 currentLoopDepth--;
               }
@@ -3480,15 +3953,55 @@ class Compiler {
             const t = expression(stmt.expr!, targetEnv);
             if (t === 'Error') continue;
             if (t !== 'Bool') { this.problem('E0404', `${stmt.kind} requires Bool, got ${t}`, stmt.expr?.span ?? stmt.span); emitter.op('DROP', stmt.span, undefined, -1); continue; }
+            if (
+              loopCtx?.kind === 'enumerate' &&
+              stmt.otherwise!.length === 0 &&
+              stmt.then!.length === 1 &&
+              stmt.then![0]!.kind === 'break' &&
+              emitter.height - 1 === loopCtx.baseHeight
+            ) {
+              // Fast path: `if (c) { break; }` with zero inner locals to drop -> native COND_BREAK.
+              emitter.number(1n, stmt.span);
+              emitter.op('COND_BREAK', stmt.span, undefined, -2);
+              continue;
+            }
             {
               emitter.control('IF', stmt.span);
               const before = emitter.height;
-              statements(stmt.then!, targetEnv, true, loopBaseHeight);
+              statements(stmt.then!, targetEnv, true, loopCtx);
               if (emitter.height !== before) this.fatal('E9001', 'then stack mismatch', stmt.span);
               emitter.control('ELSE', stmt.span);
-              statements(stmt.otherwise!, targetEnv, true, loopBaseHeight);
+              statements(stmt.otherwise!, targetEnv, true, loopCtx);
               if (emitter.height !== before) this.fatal('E9001', 'else stack mismatch', stmt.span);
               emitter.control('ENDIF', stmt.span);
+            }
+            if (idx < body.length - 1 && loopCtx) {
+              const mayCont = loopCtx.contSlot !== undefined &&
+                (containsUnnestedContinue(stmt.then!) || containsUnnestedContinue(stmt.otherwise!));
+              const unrollDoneSlot = loopCtx.kind === 'unroll' ? loopCtx.doneSlot : undefined;
+              const mayBreakUnroll = unrollDoneSlot !== undefined &&
+                (containsUnnestedBreak(stmt.then!) || containsUnnestedBreak(stmt.otherwise!));
+              if (mayCont || mayBreakUnroll) {
+                if (mayCont && mayBreakUnroll) {
+                  emitPick(emitter, emitter.height - 1 - loopCtx.contSlot!, stmt.span);
+                  emitPick(emitter, emitter.height - 1 - unrollDoneSlot!, stmt.span);
+                  emitter.op('BOOLOR', stmt.span, undefined, -1);
+                  emitter.op('NOT', stmt.span);
+                } else if (mayCont) {
+                  emitPick(emitter, emitter.height - 1 - loopCtx.contSlot!, stmt.span);
+                  emitter.op('NOT', stmt.span);
+                } else {
+                  emitPick(emitter, emitter.height - 1 - unrollDoneSlot!, stmt.span);
+                  emitter.op('NOT', stmt.span);
+                }
+                emitter.control('IF', stmt.span);
+                const beforeRem = emitter.height;
+                statements(body.slice(idx + 1), targetEnv, true, loopCtx);
+                if (emitter.height !== beforeRem) this.fatal('E9001', 'loop remainder stack mismatch', stmt.span);
+                emitter.control('ELSE', stmt.span);
+                emitter.control('ENDIF', stmt.span);
+                break;
+              }
             }
           }
           for (let n = introducedSlots; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? unitSpan, undefined, -1);
@@ -3534,17 +4047,36 @@ class Compiler {
       if (emitter.height !== 1) this.fatal('E9001', 'compiled method final stack mismatch', unitSpan);
       const finished = emitter.finish(this.resolvedOptimizerVersion); const script = finished.script;
       let loopMultiplier = 1, worstCaseSignatureChecks = 0;
-      for (const entry of finished.map) {
-        // C06 caps inputs and outputs at 256, which is also ENUMERATE's bound.
-        if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
-        else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
-        else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
+      const loopStack: number[] = [];
+      for (let i = 0; i < finished.map.length; i++) {
+        const entry = finished.map[i]!;
+        if (entry.op === 'ENUMERATE') {
+          const prev = i > 0 ? finished.map[i - 1] : undefined;
+          let bound = 256;
+          if (prev) {
+            const wire = script.subarray(prev.byteStart, prev.byteEnd);
+            let n: number | undefined;
+            if (wire.length === 1 && wire[0] === 0x00) n = 0;
+            else if (wire.length === 1 && wire[0] === 0x4d) n = -1;
+            else if (wire.length === 1 && wire[0]! >= 0x4e && wire[0]! <= 0x5d) n = wire[0]! - 0x4d;
+            else if (wire.length === 17 && wire[0] === 16) {
+              const v = decodedInt(wire.subarray(1));
+              if (v >= 0n && v <= 256n) n = Number(v);
+            }
+            if (n !== undefined && n >= 0 && n <= 256) bound = n;
+          }
+          loopStack.push(bound);
+          loopMultiplier *= bound;
+        } else if (entry.op === 'ENDENUMERATE') {
+          const bound = loopStack.pop() ?? 256;
+          loopMultiplier = bound === 0 ? loopStack.reduce((a, b) => a * b, 1) : loopMultiplier / bound;
+        } else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
           entry.op === 'CHECKDATASIGVERIFY' || entry.op === 'CHECKSHRINCS' || entry.op === 'CHECKSHRINCSVERIFY') worstCaseSignatureChecks += loopMultiplier;
         else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY' ||
           entry.op === 'CHECKDATAMULTISIG' || entry.op === 'CHECKDATAMULTISIGVERIFY') {
           // The count m is the constant two instructions before CHECKMULTISIG,
           // three before CHECKDATAMULTISIG (its scheme is in between).
-          const count = finished.map[finished.map.indexOf(entry) - (entry.op.startsWith('CHECKDATA') ? 3 : 2)];
+          const count = finished.map[i - (entry.op.startsWith('CHECKDATA') ? 3 : 2)];
           const wire = count ? script.subarray(count.byteStart, count.byteEnd) : new Uint8Array();
           const m = wire.length === 1 && wire[0]! >= 0x4e && wire[0]! <= 0x5d ? wire[0]! - 0x4d
             : wire.length === 17 && wire[0] === 16 && wire.subarray(2).every(b => b === 0) ? wire[1]! : 64;

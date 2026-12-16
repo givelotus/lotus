@@ -60,7 +60,8 @@ export type CanonicalIrExpr =
 export type CanonicalIrStmt =
   | { kind: 'assign'; op: '=' | '+=' | '-='; value: CanonicalIrExpr; variable: string }
   | { kind: 'break' }
-  | { body: CanonicalIrStmt[]; collection: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries'; kind: 'for'; mapExpr?: CanonicalIrExpr; variable?: string; variables?: string[] }
+  | { kind: 'continue' }
+  | { body: CanonicalIrStmt[]; collection: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries' | 'range'; kind: 'for'; mapExpr?: CanonicalIrExpr; rangeEnd?: CanonicalIrExpr; rangeMax?: CanonicalIrExpr; rangeStart?: CanonicalIrExpr; unroll?: boolean; variable?: string; variables?: string[] }
   | { condition: CanonicalIrExpr; kind: 'if'; otherwise: CanonicalIrStmt[]; then: CanonicalIrStmt[] }
   | { expr: CanonicalIrExpr; kind: 'let'; type?: ValueType; variable: string }
   | { expr: CanonicalIrExpr; kind: 'let_tuple'; variables: string[] }
@@ -197,6 +198,10 @@ export function normalizeStmt(stmt: Stmt): CanonicalIrStmt {
         collection: stmt.collection!,
         kind: 'for',
         ...(stmt.mapExpr ? { mapExpr: normalizeExpr(stmt.mapExpr) } : {}),
+        ...(stmt.rangeEnd ? { rangeEnd: normalizeExpr(stmt.rangeEnd) } : {}),
+        ...(stmt.rangeMax ? { rangeMax: normalizeExpr(stmt.rangeMax) } : {}),
+        ...(stmt.rangeStart ? { rangeStart: normalizeExpr(stmt.rangeStart) } : {}),
+        ...(stmt.unroll ? { unroll: true } : {}),
         ...(stmt.variable !== undefined ? { variable: stmt.variable } : {}),
         ...(stmt.variables ? { variables: stmt.variables.map(v => v.name) } : {}),
       };
@@ -222,6 +227,8 @@ export function normalizeStmt(stmt: Stmt): CanonicalIrStmt {
       };
     case 'break':
       return { kind: 'break' };
+    case 'continue':
+      return { kind: 'continue' };
   }
 }
 
@@ -341,6 +348,11 @@ export function collectClauseReads(stmts: readonly Stmt[]): string[] {
             if (prev) loopVars.set(stmt.variable, prev);
             else loopVars.delete(stmt.variable);
           }
+        } else if (stmt.collection === 'range') {
+          walkExpr(stmt.rangeStart);
+          walkExpr(stmt.rangeEnd);
+          walkExpr(stmt.rangeMax);
+          walkStmts(stmt.then ?? []);
         } else {
           walkExpr(stmt.mapExpr);
           walkStmts(stmt.then ?? []);
@@ -388,6 +400,7 @@ export function hasContractSemantics(contract: Contract): boolean {
 
 function argMaxBytes(type: ValueType): number {
   if (type === 'Signature') return 64;
+  if (type === 'Bytes8') return 8;
   if (type === 'PublicKey' || type === 'Bytes32' || isTaggedHashType(type)) return 32;
   if (type === 'Int' || type === 'Amount' || type === 'Bool') return 16;
   if (type.startsWith('Bytes(')) return Number(type.slice(6, -1));

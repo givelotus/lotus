@@ -107,6 +107,7 @@ export function isMerkleMapType(t: ValueType): boolean {
 
 export function isSmallMapKeyType(t: ValueType): boolean {
   return (
+    t === 'Bytes8' ||
     t === 'Bytes32' ||
     t === 'PublicKey' ||
     t === 'TokenId' ||
@@ -124,7 +125,7 @@ export function isEdition20264Type(t: ValueType, enums?: ReadonlyMap<string, Enu
 
 export function isBuiltinTypeName(t: ValueType): boolean {
   if (
-    t === 'PublicKey' || t === 'Signature' || t === 'Bytes32' || t === 'Int' || t === 'Amount' ||
+    t === 'PublicKey' || t === 'Signature' || t === 'Bytes8' || t === 'Bytes32' || t === 'Int' || t === 'Amount' ||
     t === 'TokenId' || t === 'TxId' || t === 'StateRoot' || t === 'ChainId' || t === 'SigHash' ||
     t === 'BranchRoot' || t === 'Bool' || t === 'MethodLeafHash' || t === 'ContractRootHash' ||
     t === 'InputIndex' || t === 'OutputIndex'
@@ -147,6 +148,7 @@ export function packedTypeLayout(
   if (t === 'Bool') return { kind: 'fixed', size: 1 };
   if (enums?.has(t)) return { kind: 'fixed', size: 1 };
   if (t === 'Int' || t === 'Amount') return { kind: 'fixed', size: 16 };
+  if (t === 'Bytes8') return { kind: 'fixed', size: 8 };
   if (t === 'Bytes32' || t === 'PublicKey' || isTaggedHashType(t) || isMerkleMapType(t)) {
     return { kind: 'fixed', size: 32 };
   }
