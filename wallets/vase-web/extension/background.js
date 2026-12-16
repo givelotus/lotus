@@ -257,7 +257,9 @@ export function createBackgroundController(api, options = {}) {
   function finishSession(session, error, result, { keepWindowOpen = false } = {}) {
     if (session.finished) return;
     session.finished = true;
-    activeByTab.delete(session.tabId);
+    if (activeByTab.get(session.tabId) === session) {
+      activeByTab.delete(session.tabId);
+    }
     if (session.id) {
       pendingById.delete(session.id);
     }
@@ -342,165 +344,257 @@ export function createBackgroundController(api, options = {}) {
     }
   }
 
-  async function bindPagePort(port) {
-    await restored;
-    const sender = port?.sender;
-    const runtimeId = api?.runtime?.id;
-    const verifiedOrigin = resolveSenderOrigin(sender);
-    const lifecycleOk =
-      sender?.documentLifecycle === undefined || sender.documentLifecycle === 'active';
-    if (
-      !sender ||
-      (runtimeId && sender.id !== runtimeId) ||
-      !verifiedOrigin ||
-      sender.frameId !== 0 ||
-      !lifecycleOk ||
-      typeof sender.tab?.id !== 'number' ||
-      activeByTab.has(sender.tab.id)
-    ) {
-      port.disconnect();
-      return;
-    }
-
-    const session = {
-      port,
-      tabId: sender.tab.id,
-      origin: verifiedOrigin,
-      createdAt: now(),
-      ready: false,
-      finished: false,
-      disconnected: false,
-    };
-    session.timer = setTimeout(
-      () => finishSession(session, { code: 'expired', message: VASE_MESSAGES.expired }),
-      lifetimeMs,
-    );
-    activeByTab.set(session.tabId, session);
+  function bindPagePort(port) {
+    // Attach port listeners synchronously in onConnect so messages sent right
+    // after MV3 Service Worker cold-wake (like handshake-init) are never lost
+    // while `restored` awaits chrome.storage.session.
+    const queuedMessages = [];
+    let portDisconnected = false;
+    let handler = null;
 
     port.onDisconnect.addListener(() => {
-      session.disconnected = true;
-      finishSession(session);
+      portDisconnected = true;
+      queuedMessages.length = 0;
+      if (handler?.onDisconnect) {
+        handler.onDisconnect();
+      }
     });
 
     port.onMessage.addListener((rawMessage) => {
-      const message = deserializeRuntimePayload(rawMessage);
-      if (session.finished) return;
-      if (!session.ready) {
-        if (
-          message?.type !== 'handshake-init' ||
-          message.protocol !== PROTOCOL ||
-          message.origin !== verifiedOrigin ||
-          message.isTopFrame !== true
-        ) {
-          finishSession(session);
-          return;
-        }
-        session.ready = true;
-        port.postMessage({
-          protocol: PROTOCOL,
-          type: 'handshake-ack',
-          methods: [...SUPPORTED_METHODS],
-          authTag: AUTH_TAG,
-          walletId: 'vase-extension',
-          name: 'Vase',
-        });
-        return;
+      if (portDisconnected) return;
+      if (handler?.onMessage) {
+        handler.onMessage(rawMessage);
+      } else {
+        queuedMessages.push(rawMessage);
       }
+    });
 
-      if (message?.type !== 'request') return;
-      if (session.id) {
-        const dupId = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
+    void (async () => {
+      await restored;
+      if (portDisconnected) return;
+
+      const sender = port?.sender;
+      const runtimeId = api?.runtime?.id;
+      const verifiedOrigin = resolveSenderOrigin(sender);
+      const lifecycleOk =
+        sender?.documentLifecycle === undefined || sender.documentLifecycle === 'active';
+      if (
+        !sender ||
+        (runtimeId && sender.id !== runtimeId) ||
+        !verifiedOrigin ||
+        sender.frameId !== 0 ||
+        !lifecycleOk ||
+        typeof sender.tab?.id !== 'number'
+      ) {
         try {
-          port.postMessage({
-            protocol: PROTOCOL,
-            id: dupId,
-            error: { code: 'busy', message: VASE_MESSAGES.busy },
-          });
+          port.disconnect();
         } catch {}
         return;
       }
 
-      let validated;
-      try {
-        if (now() - session.createdAt >= lifetimeMs) {
-          throw new WalletConnectError('expired', VASE_MESSAGES.expired);
+      const existing = activeByTab.get(sender.tab.id);
+      if (existing && !existing.finished) {
+        if (!existing.id) {
+          // Idle/abandoned handshake with no in-flight request: replace cleanly.
+          finishSession(existing, { code: 'disconnected', message: VASE_MESSAGES.disconnected });
+        } else {
+          // Active in-flight approval on this tab: return structured busy error
+          // instead of silently dropping the port during handshake.
+          try {
+            port.postMessage({
+              protocol: PROTOCOL,
+              type: 'handshake-error',
+              error: { code: 'busy', message: VASE_MESSAGES.busy },
+            });
+          } catch {}
+          try {
+            port.disconnect();
+          } catch {}
+          return;
         }
-        validated = validateBrowserConnectRequest(message.request, now());
-      } catch (err) {
-        session.id = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
-        finishSession(session, toStructuredError(err, 'invalid_request'));
-        return;
       }
 
-      session.id = validated.id;
-
-      // Handle wallet_disconnect directly against per-origin chrome.storage.local grants.
-      if (validated.method === 'wallet_disconnect') {
-        void grants
-          .delete(verifiedOrigin)
-          .then(() => finishSession(session, undefined, { disconnected: true }))
-          .catch(() => finishSession(session, { code: 'invalid_request', message: VASE_MESSAGES.invalid_request }));
-        return;
-      }
-
-      // Global single-pending-approval mutex across all tabs (C5/C8).
-      if (pendingById.size > 0) {
-        finishSession(session, { code: 'busy', message: VASE_MESSAGES.busy });
-        return;
-      }
-
-      pendingById.set(validated.id, {
-        id: validated.id,
+      const session = {
+        port,
+        tabId: sender.tab.id,
         origin: verifiedOrigin,
-        request: validated,
         createdAt: now(),
-        session,
-      });
-      void persistPending();
-      notifyApprovalPort();
-      approvalWindow.show().catch(() =>
-        finishSession(session, { code: 'unavailable', message: 'Could not open the approval window.' }),
+        ready: false,
+        finished: false,
+        disconnected: false,
+      };
+      session.timer = setTimeout(
+        () => finishSession(session, { code: 'expired', message: VASE_MESSAGES.expired }),
+        lifetimeMs,
       );
-    });
+      activeByTab.set(session.tabId, session);
+
+      const handlePortMessage = (rawMessage) => {
+        const message = deserializeRuntimePayload(rawMessage);
+        if (session.finished) return;
+        if (!session.ready) {
+          if (
+            message?.type !== 'handshake-init' ||
+            message.protocol !== PROTOCOL ||
+            message.origin !== verifiedOrigin ||
+            message.isTopFrame !== true
+          ) {
+            finishSession(session);
+            return;
+          }
+          session.ready = true;
+          port.postMessage({
+            protocol: PROTOCOL,
+            type: 'handshake-ack',
+            methods: [...SUPPORTED_METHODS],
+            authTag: AUTH_TAG,
+            walletId: 'vase-extension',
+            name: 'Vase',
+          });
+          return;
+        }
+
+        if (message?.type !== 'request') return;
+        if (session.id) {
+          const dupId = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
+          try {
+            port.postMessage({
+              protocol: PROTOCOL,
+              id: dupId,
+              error: { code: 'busy', message: VASE_MESSAGES.busy },
+            });
+          } catch {}
+          return;
+        }
+
+        let validated;
+        try {
+          if (now() - session.createdAt >= lifetimeMs) {
+            throw new WalletConnectError('expired', VASE_MESSAGES.expired);
+          }
+          validated = validateBrowserConnectRequest(message.request, now());
+        } catch (err) {
+          session.id = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
+          finishSession(session, toStructuredError(err, 'invalid_request'));
+          return;
+        }
+
+        session.id = validated.id;
+
+        // Handle wallet_disconnect directly against per-origin chrome.storage.local grants.
+        if (validated.method === 'wallet_disconnect') {
+          void grants
+            .delete(verifiedOrigin)
+            .then(() => finishSession(session, undefined, { disconnected: true }))
+            .catch(() => finishSession(session, { code: 'invalid_request', message: VASE_MESSAGES.invalid_request }));
+          return;
+        }
+
+        // Global single-pending-approval mutex across all tabs (C5/C8).
+        if (pendingById.size > 0) {
+          finishSession(session, { code: 'busy', message: VASE_MESSAGES.busy });
+          return;
+        }
+
+        pendingById.set(validated.id, {
+          id: validated.id,
+          origin: verifiedOrigin,
+          request: validated,
+          createdAt: now(),
+          session,
+        });
+        void persistPending();
+        notifyApprovalPort();
+        approvalWindow.show().catch(() =>
+          finishSession(session, { code: 'unavailable', message: 'Could not open the approval window.' }),
+        );
+      };
+
+      handler = {
+        onMessage: handlePortMessage,
+        onDisconnect: () => {
+          session.disconnected = true;
+          finishSession(session);
+        },
+      };
+
+      // Flush any messages that arrived while awaiting `restored`.
+      while (queuedMessages.length > 0 && !session.finished && !portDisconnected) {
+        handlePortMessage(queuedMessages.shift());
+      }
+    })();
   }
 
-  async function bindApprovalPort(port) {
-    await restored;
-    const sender = port?.sender;
-    const runtimeId = api?.runtime?.id;
-    if (
-      !sender ||
-      (runtimeId && sender.id !== runtimeId) ||
-      sender.frameId !== 0 ||
-      !approvalWindow.owns(sender.tab)
-    ) {
-      port.disconnect();
-      return;
-    }
-    approvalPort = port;
-    notifyApprovalPort();
+  function bindApprovalPort(port) {
+    const queuedDecisions = [];
+    let portDisconnected = false;
+    let handler = null;
 
     port.onDisconnect.addListener(() => {
-      if (approvalPort === port) approvalPort = null;
+      portDisconnected = true;
+      queuedDecisions.length = 0;
+      if (handler?.onDisconnect) {
+        handler.onDisconnect();
+      }
     });
 
     port.onMessage.addListener((rawDecision) => {
-      const decision = deserializeRuntimePayload(rawDecision);
-      const item = pendingById.get(decision?.id);
-      if (!item || item.session.finished) return;
-      if (now() - item.createdAt >= lifetimeMs) {
-        finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
-        return;
+      if (portDisconnected) return;
+      if (handler?.onMessage) {
+        handler.onMessage(rawDecision);
+      } else {
+        queuedDecisions.push(rawDecision);
       }
-      if (decision.approved !== true) {
-        const structured = toStructuredError(decision.error, 'user_rejected');
-        const keepWindowOpen =
-          decision.keepWindowOpen === true || structured.code === 'account_unsupported';
-        finishSession(item.session, structured, undefined, { keepWindowOpen });
-        return;
-      }
-      finishSession(item.session, undefined, decision.result);
     });
+
+    void (async () => {
+      await restored;
+      if (portDisconnected) return;
+      const sender = port?.sender;
+      const runtimeId = api?.runtime?.id;
+      if (
+        !sender ||
+        (runtimeId && sender.id !== runtimeId) ||
+        sender.frameId !== 0 ||
+        !approvalWindow.owns(sender.tab)
+      ) {
+        try {
+          port.disconnect();
+        } catch {}
+        return;
+      }
+      approvalPort = port;
+      notifyApprovalPort();
+
+      const handleDecision = (rawDecision) => {
+        const decision = deserializeRuntimePayload(rawDecision);
+        const item = pendingById.get(decision?.id);
+        if (!item || item.session.finished) return;
+        if (now() - item.createdAt >= lifetimeMs) {
+          finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
+          return;
+        }
+        if (decision.approved !== true) {
+          const structured = toStructuredError(decision.error, 'user_rejected');
+          const keepWindowOpen =
+            decision.keepWindowOpen === true || structured.code === 'account_unsupported';
+          finishSession(item.session, structured, undefined, { keepWindowOpen });
+          return;
+        }
+        finishSession(item.session, undefined, decision.result);
+      };
+
+      handler = {
+        onMessage: handleDecision,
+        onDisconnect: () => {
+          if (approvalPort === port) approvalPort = null;
+        },
+      };
+
+      while (queuedDecisions.length > 0 && !portDisconnected) {
+        handleDecision(queuedDecisions.shift());
+      }
+    })();
   }
 
   api?.runtime?.onConnect?.addListener?.((port) => {

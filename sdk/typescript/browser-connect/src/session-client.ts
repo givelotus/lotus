@@ -488,7 +488,15 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
       }
     }
 
-    const closeSession = (reason?: string) => {
+    const notifyPeerClosed = () => {
+      try {
+        port.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'connection-closed' })
+      } catch {
+        // Ignore already-closed port errors.
+      }
+    }
+
+    const closeSession = (reason?: string, { notifyPeer = true } = {}) => {
       if (isClosed) return
       isClosed = true
       for (const [id, entry] of pending) {
@@ -500,6 +508,9 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             reason ?? 'Wallet connection closed before completing the request.',
           ),
         )
+      }
+      if (notifyPeer) {
+        notifyPeerClosed()
       }
       cleanupPort()
       for (const listener of closeListeners) {
@@ -515,6 +526,7 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
     const handshakeTimer = setTimeout(() => {
       if (handshakeComplete || isClosed) return
       isClosed = true
+      notifyPeerClosed()
       cleanupPort()
       rejectHandshake(
         new BrowserConnectError(
@@ -719,7 +731,7 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
       }
 
       if (data.type === 'connection-closed') {
-        closeSession('Wallet closed the connection.')
+        closeSession('Wallet closed the connection.', { notifyPeer: false })
         return
       }
 

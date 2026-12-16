@@ -132,42 +132,88 @@ function toStatus(origin, rec, currentNow) {
  * Defaults to memory + `sessionStorage` so allowances are automatically cleared
  * when the browser tab/session closes and never silently persist across restarts.
  */
+function getDefaultExtensionSessionStorage() {
+  try {
+    const ext =
+      (typeof globalThis !== 'undefined' && globalThis.browser?.storage?.session) ||
+      (typeof globalThis !== 'undefined' && globalThis.chrome?.storage?.session);
+    if (ext && typeof ext.get === 'function' && typeof ext.set === 'function') {
+      return ext;
+    }
+  } catch {
+    // Ignore storage access errors outside extension contexts.
+  }
+  return null;
+}
+
 export function createSessionAllowanceStore({
   storage = getDefaultSessionStorage(),
+  extensionSessionStorage = getDefaultExtensionSessionStorage(),
   now = () => Date.now(),
 } = {}) {
   const entries = new Map();
   const listeners = new Set();
+  let pendingPersist = Promise.resolve();
+
+  function applySerializedMap(parsed) {
+    if (!parsed || typeof parsed !== 'object') return false;
+    const currentNow = now();
+    let changed = false;
+    for (const value of Object.values(parsed)) {
+      const rec = deserializeRecord(value);
+      if (rec && currentNow < rec.expiresAt) {
+        const existing = entries.get(rec.origin);
+        if (!existing || rec.grantedAt >= existing.grantedAt) {
+          entries.set(rec.origin, rec);
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
 
   function loadFromStorage() {
     if (!storage?.getItem) return;
     try {
       const raw = storage.getItem(SESSION_ALLOWANCE_STORAGE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return;
-      const currentNow = now();
-      for (const value of Object.values(parsed)) {
-        const rec = deserializeRecord(value);
-        if (rec && currentNow < rec.expiresAt) {
-          entries.set(rec.origin, rec);
-        }
-      }
+      applySerializedMap(JSON.parse(raw));
     } catch {
       // Ignore corrupt sessionStorage entries; fail closed with empty store.
     }
   }
 
-  function persistToStorage() {
-    if (!storage?.setItem) return;
+  const hydrated = (async () => {
+    if (!extensionSessionStorage?.get) return;
     try {
-      const obj = {};
-      for (const [origin, rec] of entries.entries()) {
-        obj[origin] = serializeRecord(rec);
+      const stored = await extensionSessionStorage.get(SESSION_ALLOWANCE_STORAGE_KEY);
+      const raw = stored?.[SESSION_ALLOWANCE_STORAGE_KEY];
+      if (raw && applySerializedMap(raw)) {
+        notify();
       }
-      storage.setItem(SESSION_ALLOWANCE_STORAGE_KEY, JSON.stringify(obj));
     } catch {
-      // Ignore quota / restricted storage errors.
+      // Ignore transient extension storage errors.
+    }
+  })();
+
+  function persistToStorage() {
+    const obj = {};
+    for (const [origin, rec] of entries.entries()) {
+      obj[origin] = serializeRecord(rec);
+    }
+    if (storage?.setItem) {
+      try {
+        storage.setItem(SESSION_ALLOWANCE_STORAGE_KEY, JSON.stringify(obj));
+      } catch {
+        // Ignore quota / restricted storage errors.
+      }
+    }
+    if (extensionSessionStorage?.set) {
+      pendingPersist = pendingPersist
+        .then(() => extensionSessionStorage.set({ [SESSION_ALLOWANCE_STORAGE_KEY]: obj }))
+        .catch(() => {
+          // Ignore transient extension storage errors.
+        });
     }
   }
 
@@ -420,6 +466,8 @@ export function createSessionAllowanceStore({
   }
 
   return {
+    ready: () => hydrated,
+    flush: () => pendingPersist,
     grantAllowance,
     checkAndConsumeAllowance,
     revokeAllowance,
