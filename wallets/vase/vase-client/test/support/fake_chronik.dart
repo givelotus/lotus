@@ -66,6 +66,7 @@ class FakeChronik {
     'http://chronik.invalid',
     client: MockClient(_handle),
   );
+  String formatRpcHash(List<int> txid) => client.formatRpcHash(txid);
   http.Client get paymentCodeHttpClient => MockClient(_handle);
 
   Future<http.Response> _handle(http.Request req) async {
@@ -218,7 +219,7 @@ class FakeChronik {
       }
       final tx = V2Transaction.decode(wire);
       final txid = tx.identities(network.chainId).txid;
-      mempool[hashOrder.formatDigest(txid)] = pbTx(txid, tx.outputs, [
+      mempool[formatRpcHash(txid)] = pbTx(txid, tx.outputs, [
         for (final i in tx.inputs) V2Outpoint(i.prevTxid, i.prevIndex),
       ]);
       if (loseBroadcastResponse) {
