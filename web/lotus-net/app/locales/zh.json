@@ -3976,5 +3976,11 @@
       "downloadPdf": "下载《为何选择 Lotus？》(PDF)",
       "lead": "不必轻信任何网站的一面之词。在浏览器里打开 Vase，用自己的电脑挖出第一枚 XPI；或者先看看经济导览，了解我们做这件事的宏观原因。"
     }
+  },
+  "citizensUi": {
+    "close": "关闭",
+    "more": "更多",
+    "moreTitle": "更多栏目",
+    "sponsorPlaceholder": "每月金额"
   }
 }

@@ -3976,5 +3976,11 @@
       "downloadPdf": "Warum Lotus? herunterladen (PDF)",
       "lead": "Verlassen Sie sich nicht auf eine Website. Öffnen Sie Vase im Browser, um auf Ihrem eigenen Rechner erste XPI zu minen, oder starten Sie mit der Wirtschafts-Tour für den makroökonomischen Hintergrund."
     }
+  },
+  "citizensUi": {
+    "close": "Schließen",
+    "more": "Mehr",
+    "moreTitle": "Weitere Bereiche",
+    "sponsorPlaceholder": "Monatlicher Betrag"
   }
 }

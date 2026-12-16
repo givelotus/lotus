@@ -31,6 +31,15 @@ const avatarData = ref('')
 const serverAvatarMode = ref('seal')
 const serverAvatarUrl = ref('')
 const gravatarUrl = ref('')
+const avatarTabs = computed(() => [
+  { value: 'seal', label: t('citizenProfileEditor.avatarSeal') },
+  { value: 'gravatar', label: t('citizenProfileEditor.avatarGravatar') },
+  { value: 'upload', label: t('citizenProfileEditor.avatarUpload') },
+])
+const backTabs = computed(() => [
+  { value: 'standard', label: t('citizenProfileEditor.backStandard') },
+  { value: 'handout', label: t('citizenProfileEditor.backHandout') },
+])
 const backMode = ref('standard') // 'standard' | 'handout'
 const cardTagline = ref('')
 const acceptsXpi = ref(false)
@@ -269,29 +278,8 @@ onMounted(loadProfile)
 
       <fieldset class="cpe-fieldset">
         <legend>{{ t('citizenProfileEditor.avatarLegend') }}</legend>
-        <div class="cpe-seg" role="radiogroup" :aria-label="t('citizenProfileEditor.avatarSourceAria')">
-          <button
-            type="button"
-            class="cpe-seg-btn"
-            :class="{ active: avatarMode === 'seal' }"
-            :aria-pressed="avatarMode === 'seal'"
-            @click="selectAvatarMode('seal')"
-          >{{ t('citizenProfileEditor.avatarSeal') }}</button>
-          <button
-            type="button"
-            class="cpe-seg-btn"
-            :class="{ active: avatarMode === 'gravatar' }"
-            :aria-pressed="avatarMode === 'gravatar'"
-            @click="selectAvatarMode('gravatar')"
-          >{{ t('citizenProfileEditor.avatarGravatar') }}</button>
-          <button
-            type="button"
-            class="cpe-seg-btn"
-            :class="{ active: avatarMode === 'upload' }"
-            :aria-pressed="avatarMode === 'upload'"
-            @click="selectAvatarMode('upload')"
-          >{{ t('citizenProfileEditor.avatarUpload') }}</button>
-        </div>
+        <LotusTabs class="cpe-seg" :items="avatarTabs" :model-value="avatarMode"
+          :aria-label="t('citizenProfileEditor.avatarSourceAria')" @update:model-value="selectAvatarMode" />
 
         <p v-if="avatarMode === 'gravatar'" class="cpe-hint">
           {{ t('citizenProfileEditor.avatarGravatarHint') }}
@@ -315,22 +303,8 @@ onMounted(loadProfile)
 
       <fieldset class="cpe-fieldset">
         <legend>{{ t('citizenProfileEditor.backLegend') }}</legend>
-        <div class="cpe-seg" role="radiogroup" :aria-label="t('citizenProfileEditor.backLayoutAria')">
-          <button
-            type="button"
-            class="cpe-seg-btn"
-            :class="{ active: backMode === 'standard' }"
-            :aria-pressed="backMode === 'standard'"
-            @click="selectBackMode('standard')"
-          >{{ t('citizenProfileEditor.backStandard') }}</button>
-          <button
-            type="button"
-            class="cpe-seg-btn"
-            :class="{ active: backMode === 'handout' }"
-            :aria-pressed="backMode === 'handout'"
-            @click="selectBackMode('handout')"
-          >{{ t('citizenProfileEditor.backHandout') }}</button>
-        </div>
+        <LotusTabs class="cpe-seg" :items="backTabs" :model-value="backMode"
+          :aria-label="t('citizenProfileEditor.backLayoutAria')" @update:model-value="selectBackMode" />
         <p class="cpe-hint">
           {{ backMode === 'handout'
             ? t('citizenProfileEditor.backHandoutHint')
@@ -366,28 +340,20 @@ onMounted(loadProfile)
         <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
       </fieldset>
 
-      <label class="cpe-check">
-        <input v-model="acceptsXpi" type="checkbox" @change="emitCurrent">
-        {{ t('citizenProfileEditor.acceptsXpiLabel') }}
-      </label>
+      <LotusSwitch :model-value="acceptsXpi" :label="t('citizenProfileEditor.acceptsXpiLabel')"
+        @update:model-value="(v) => { acceptsXpi = v; emitCurrent() }" />
 
-      <label class="cpe-check">
-        <input v-model="showStamps" type="checkbox" @change="emitCurrent">
-        {{ t('citizenProfileEditor.showStampsLabel') }}
-      </label>
+      <LotusSwitch :model-value="showStamps" :label="t('citizenProfileEditor.showStampsLabel')"
+        @update:model-value="(v) => { showStamps = v; emitCurrent() }" />
 
-      <label class="cpe-check">
-        <input v-model="publicEnabled" type="checkbox" @change="emitCurrent">
-        {{ t('citizenProfileEditor.publishPrefix') }}<code>lotus.net/citizens/@{{ handle.trim().replace(/^@/, '').toLowerCase() || 'handle' }}</code>
-      </label>
+      <LotusSwitch :model-value="publicEnabled" :label="`${t('citizenProfileEditor.publishPrefix')}lotus.net/citizens/@${handle.trim().replace(/^@/, '').toLowerCase() || 'handle'}`"
+        @update:model-value="(v) => { publicEnabled = v; emitCurrent() }" />
 
-      <label class="cpe-check">
-        <input v-model="showReceiveAddress" type="checkbox">
-        {{ t('citizenProfileEditor.showReceiveAddressLabel') }}
-      </label>
+      <LotusSwitch :model-value="showReceiveAddress" :label="t('citizenProfileEditor.showReceiveAddressLabel')"
+        @update:model-value="(v) => { showReceiveAddress = v }" />
 
       <div class="cpe-actions">
-        <button type="submit" :disabled="saving">{{ saving ? t('citizenProfileEditor.saving') : t('citizenProfileEditor.saveButton') }}</button>
+        <LotusButton type="submit" :disabled="saving">{{ saving ? t('citizenProfileEditor.saving') : t('citizenProfileEditor.saveButton') }}</LotusButton>
         <a v-if="publicEnabled && publicUrl" :href="publicUrl" target="_blank" rel="noopener noreferrer" class="cpe-open">
           {{ t('citizenProfileEditor.openPublicPage') }}
         </a>

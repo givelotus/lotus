@@ -32,13 +32,10 @@ Rules for every PR touching `web/lotus-net`:
 5. **Locale registration:** `app/utils/locales.ts` is the single source of truth for `SUPPORTED_LOCALES` and `LOCALE_STORAGE_KEY`, shared between `app/plugins/i18n.ts` and `app/app.vue`.
 
 
-## UI Component Library Policy (`reka-ui` + `app/components/ui/`)
+## UI Component Library Policy (`@lotus/ui` + `reka-ui`)
 
-Do **not** hand-roll bespoke raw `<select>`, accordions, dialogs, drawers, buttons, or card chrome per page. `web/lotus-net` standardizes on **`reka-ui`** headless accessible primitives wrapped in Lotus design-system components under `app/components/ui/`:
+Use the canonical `@lotus/ui` primitives from `web/lotus-ui/` first (this app extends that Nuxt layer). Do **not** hand-roll bespoke raw `<select>`, checkbox toggles, tabs, dialogs, drawers, or custom modals per page.
 
-- `LotusSelect.vue` — Reka UI `SelectRoot` dropdown (`tone="light" | "dark"`, `fullWidth`) — replaces native `<select>` everywhere so Safari/WebKit/Chrome/Firefox render identically.
-- `LotusAccordion.vue` — Reka UI `AccordionRoot` disclosure list for FAQs and expandable sections.
-- `LotusButton.vue` — Standardized primary/secondary/ghost pill button & link with 44px touch target and accessible focus ring.
-- `LotusCard.vue` — Standardized surface card (`default` / `tinted`).
-
-When adding a new interactive control (modal, popover, tabs, tooltip, drawer, switch), build it as a reusable primitive in `app/components/ui/` backed by `reka-ui` rather than inline page-specific CSS.
+- `LotusSelect`, `LotusSwitch`, `LotusDialog` (`size="drawer"` for mobile sheets), `LotusTabs`, `LotusAddress`, `LotusBadge` — use directly from `@lotus/ui`. Pass localized `t(...)` props for `copy-label`, `copied-label`, `close-label`, and `placeholder`; never leave English defaults on localized pages. `LotusSelect` option values must be non-empty (Reka `SelectItem` throws on `""`); use a sentinel such as `'default'`.
+- Use `reka-ui` primitives (`TabsRoot`, etc.) directly only when an `@lotus/ui` primitive lacks a needed slot.
+- Local wrappers in `app/components/ui/` (`LotusButton.vue`, `LotusCard.vue`, `LotusAccordion.vue`) are thin compatibility adapters kept for existing call sites (locale-aware `:to`/`:external`, anchor `:id`s). Do not add new site-local primitives; extend `web/lotus-ui/` instead.

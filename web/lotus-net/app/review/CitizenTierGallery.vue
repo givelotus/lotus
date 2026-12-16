@@ -1,5 +1,6 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import LotusiaCard from './LotusiaCard.vue'
 import { CITIZEN_TIERS, TIER_BY_ID } from './citizen-tiers.js'
 
@@ -38,32 +39,29 @@ const SWATCHES = {
       </p>
     </div>
 
-    <div class="ctg-stage" role="tabpanel">
+    <TabsRoot v-model="selectedId" class="ctg-stage">
       <div class="ctg-card-col">
         <LotusiaCard :tier="selectedTier.id" :specimen="activeTierId !== selectedTier.id" />
-        <div class="ctg-tabs" role="tablist" :aria-label="t('citizenTiers.tabsAria')">
-          <button
+        <TabsList class="ctg-tabs" :aria-label="t('citizenTiers.tabsAria')">
+          <TabsTrigger
             v-for="tier in CITIZEN_TIERS"
             :key="tier.id"
-            type="button"
-            role="tab"
+            :value="tier.id"
             class="ctg-tab"
             :class="{ active: selectedId === tier.id, current: activeTierId === tier.id }"
-            :aria-selected="selectedId === tier.id"
-            @click="selectedId = tier.id"
           >
             <i class="ctg-swatch" :style="{ background: SWATCHES[tier.id] }" aria-hidden="true"></i>
             <span class="ctg-tab-name">{{ t(`citizenTiers.tiers.${tier.id}.name`) }}</span>
             <span class="ctg-tab-price">{{ t(`citizenTiers.tiers.${tier.id}.priceLabel`) }}</span>
-          </button>
-        </div>
+          </TabsTrigger>
+        </TabsList>
       </div>
-      <div class="ctg-info-col">
+      <TabsContent :value="selectedId" class="ctg-info-col">
         <p class="ctg-edition-label">{{ t('citizenTiers.editionHeading', { edition: t(`citizenTiers.tiers.${selectedTier.id}.edition`) }) }}</p>
         <h4>
           {{ t(`citizenTiers.tiers.${selectedTier.id}.name`) }}
-          <span class="ctg-price-pill">{{ t(`citizenTiers.tiers.${selectedTier.id}.priceLabel`) }}</span>
-          <span v-if="activeTierId === selectedTier.id" class="ctg-current-pill">{{ t('citizenTiers.yourTier') }}</span>
+          <LotusBadge variant="accent" class="ctg-price-pill">{{ t(`citizenTiers.tiers.${selectedTier.id}.priceLabel`) }}</LotusBadge>
+          <LotusBadge v-if="activeTierId === selectedTier.id" variant="success" class="ctg-current-pill">{{ t('citizenTiers.yourTier') }}</LotusBadge>
         </h4>
         <p class="ctg-summary">{{ t(`citizenTiers.tiers.${selectedTier.id}.summary`) }}</p>
         <ul class="ctg-perks">
@@ -73,19 +71,18 @@ const SWATCHES = {
           {{ t('citizenTiers.privacyNote') }}
         </p>
         <div class="ctg-cta-row">
-          <a
+          <LotusButton
             v-if="selectedTier.minCents > 0"
             class="ctg-cta"
             href="https://www.patreon.com/c/lotusnet"
-            target="_blank"
-            rel="noopener noreferrer"
+            external
           >
             {{ t('citizenTiers.joinPatreon', { tier: t(`citizenTiers.tiers.${selectedTier.id}.name`), price: t(`citizenTiers.tiers.${selectedTier.id}.priceLabel`) }) }}
-          </a>
+          </LotusButton>
           <span v-else class="ctg-free-note">{{ t('citizenTiers.freeNote') }}</span>
         </div>
-      </div>
-    </div>
+      </TabsContent>
+    </TabsRoot>
   </section>
 </template>
 

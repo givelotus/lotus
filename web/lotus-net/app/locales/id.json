@@ -3976,5 +3976,11 @@
       "downloadPdf": "Unduh Mengapa Lotus? (PDF)",
       "lead": "Jangan hanya percaya kata-kata di situs web. Buka Vase di browser Anda untuk menambang XPI pertama di komputer sendiri, atau ikuti Tur Ekonomi terlebih dahulu jika ingin melihat alasan makronya."
     }
+  },
+  "citizensUi": {
+    "close": "Tutup",
+    "more": "Lainnya",
+    "moreTitle": "Bagian lainnya",
+    "sponsorPlaceholder": "Jumlah bulanan"
   }
 }

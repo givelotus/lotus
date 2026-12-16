@@ -1,15 +1,6 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { encode as encodeQr } from 'uqr'
-import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from 'reka-ui'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
   LOTUS_MAINNET_CAIP2,
@@ -248,7 +239,7 @@ async function connectPatreon() {
   }
 }
 
-async function togglePatreonTitle(event) {
+async function togglePatreonTitle(checked) {
   if (busy.value) return
   busy.value = true
   patreonError.value = ''
@@ -257,7 +248,7 @@ async function togglePatreonTitle(event) {
     patreon.value = await $fetch('/api/member/patreon/title', {
       method: 'POST',
       retry: 0,
-      body: { showTitle: Boolean(event.target.checked) },
+      body: { showTitle: Boolean(checked) },
     })
     patreonMessage.value = patreon.value?.showTitle
       ? 'Your Patreon tier will appear on your Lotusia card.'
@@ -321,6 +312,22 @@ const suggestions = computed(() => {
   const configured = sponsorship.value?.customAmounts
   if (!configured) return []
   return [...new Set([configured.defaultCents, 500, 1500, 5000])].sort((a, b) => a - b)
+})
+// Reka SelectItem rejects value === '', so the default option uses a sentinel.
+const SPONSOR_DEFAULT = 'default'
+const sponsorSelectValue = computed({
+  get: () => (sponsorChoice.value === '' ? SPONSOR_DEFAULT : sponsorChoice.value),
+  set: (value) => { sponsorChoice.value = value === SPONSOR_DEFAULT ? '' : value },
+})
+const sponsorOptions = computed(() => {
+  const configured = sponsorship.value?.customAmounts
+  if (!configured) return []
+  return [
+    { value: SPONSOR_DEFAULT, label: usd(configured.defaultCents) },
+    ...suggestions.value.filter(value => value !== configured.defaultCents)
+      .map(cents => ({ value: String(cents), label: usd(cents) })),
+    { value: 'other', label: 'Other amount' },
+  ]
 })
 const chosenMonthlyCents = computed(() => {
   const configured = sponsorship.value?.customAmounts
@@ -1112,15 +1119,8 @@ async function sponsor(action, body = {}, returnKind = '') {
   }
 }
 
-async function changeSponsorRecognition(event) {
-  const checkbox = event.currentTarget
-  const hadFocus = document.activeElement === checkbox
-  await sponsor('title', { show: checkbox.checked })
-  checkbox.checked = sponsorship.value?.showTitle ?? false
-  await nextTick()
-  if (hadFocus && checkbox.isConnected && document.activeElement === document.body) {
-    checkbox.focus({ preventScroll: true })
-  }
+async function changeSponsorRecognition(show) {
+  await sponsor('title', { show: Boolean(show) })
 }
 </script>
 
@@ -1134,12 +1134,7 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" class="session-status" role="status">Checking your session…</p>
     <div v-if="member" :class="{ 'citizens-dashboard': publicCitizens }">
       <div v-if="publicCitizens" ref="citizensRail" class="citizens-rail" @keydown.esc="closeDrawerFromKeyboard">
-      <div class="citizens-drawer-summary">
-        <span>{{ sectionLabel }}</span>
-        <button class="citizens-drawer-toggle" type="button" aria-controls="citizens-sections"
-          :aria-expanded="drawerOpen" @click="drawerOpen = !drawerOpen">{{ drawerOpen ? 'Close sections' : 'Sections' }}</button>
-      </div>
-      <nav id="citizens-sections" class="citizens-sections" :class="{ 'drawer-open': drawerOpen }" aria-label="Citizens sections">
+      <nav id="citizens-sections" class="citizens-sections" aria-label="Citizens sections">
         <div class="citizens-primary-tabs" :class="{ 'four-tabs': primarySections.length === 3 }">
           <NuxtLink v-for="[panel, target, label, shortLabel] in primarySections"
             :key="panel" :to="target" :aria-label="label" :aria-current="activePanel === panel ? 'page' : undefined"
@@ -1153,17 +1148,27 @@ async function changeSponsorRecognition(event) {
             <span class="nav-label-full">{{ label }}</span>
             <span class="nav-label-short">{{ shortLabel }}</span>
           </NuxtLink>
-          <button ref="drawerButton" type="button" class="citizens-more-tab"
-            :class="{ active: drawerOpen || secondaryActive }"
-            aria-controls="citizens-more-sheet" :aria-expanded="drawerOpen"
-            @click="drawerOpen = !drawerOpen">
-            <span class="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
-            </span>
-            <span class="nav-label-short">More</span>
-          </button>
+          <LotusDialog v-model:open="drawerOpen" size="drawer" class="citizens-more-dialog"
+            :title="t('citizensUi.moreTitle')" :close-label="t('citizensUi.close')">
+            <template #trigger>
+            <button ref="drawerButton" type="button" class="citizens-more-tab"
+              :class="{ active: drawerOpen || secondaryActive }">
+              <span class="nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+              </span>
+              <span class="nav-label-short">{{ t('citizensUi.more') }}</span>
+            </button>
+            </template>
+            <nav class="citizens-more-list" :aria-label="t('citizensUi.moreTitle')">
+              <NuxtLink v-for="[panel, target, label] in secondarySections" :key="panel" :to="target"
+                :aria-current="activePanel === panel ? 'page' : undefined" @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
+              <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Vase</a>
+              <a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer</a>
+              <button type="button" :disabled="busy" @click="signOut">Sign out</button>
+            </nav>
+          </LotusDialog>
         </div>
-        <div id="citizens-more-sheet" class="citizens-secondary-sheet" :class="{ open: drawerOpen }">
+        <div class="citizens-secondary-sheet">
           <NuxtLink v-for="[panel, target, label] in secondarySections"
             :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
             @click="focusAccountLink($event, target)">
@@ -1367,19 +1372,13 @@ async function changeSponsorRecognition(event) {
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
             <button type="button" class="secondary-action" :aria-disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
-            <label v-if="hasRecognition" class="choice">
-              <input type="checkbox" :checked="sponsorship.showTitle" :disabled="busy"
-                @change="changeSponsorRecognition"> Show Sponsor on my card
-            </label>
+            <LotusSwitch v-if="hasRecognition" :model-value="Boolean(sponsorship.showTitle)" :disabled="busy"
+              label="Show Sponsor on my card" @update:model-value="changeSponsorRecognition" />
           </template>
           <form v-if="sponsorship.canSubscribe && sponsorship.customAmounts" class="member-form" @submit.prevent="beginSponsorship">
             <label>Monthly amount in USD
-              <select v-model="sponsorChoice">
-                <option value="">{{ usd(sponsorship.customAmounts.defaultCents) }}</option>
-                <option v-for="cents in suggestions.filter(value => value !== sponsorship.customAmounts.defaultCents)"
-                  :key="cents" :value="String(cents)">{{ usd(cents) }}</option>
-                <option value="other">Other amount</option>
-              </select>
+              <LotusSelect v-model="sponsorSelectValue" :options="sponsorOptions" full-width
+                :placeholder="t('citizensUi.sponsorPlaceholder')" :aria-label="t('citizensUi.sponsorPlaceholder')" />
             </label>
             <label v-if="sponsorChoice === 'other'">Other amount in USD
               <input v-model="customSponsorship" inputmode="decimal" maxlength="7" required>
@@ -1409,10 +1408,9 @@ async function changeSponsorRecognition(event) {
                 Patreon connected · Active tier: <strong>{{ patreon.tierTitle }}</strong>
               </p>
               <p v-else>Patreon connected · No active paid tier found on Lotus Patreon.</p>
-              <label v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle" class="choice">
-                <input type="checkbox" :checked="patreon.showTitle" :disabled="busy" @change="togglePatreonTitle">
-                Show {{ patreon.tierTitle }} on my Lotusia card
-              </label>
+              <LotusSwitch v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle"
+                :model-value="Boolean(patreon.showTitle)" :disabled="busy"
+                :label="`Show ${patreon.tierTitle} on my Lotusia card`" @update:model-value="togglePatreonTitle" />
               <div class="patreon-support-actions">
                 <button type="button" class="secondary-action" :disabled="busy" @click="connectPatreon">Re-sync Patreon tier</button>
                 <button type="button" class="quiet-action" :disabled="busy" @click="disconnectPatreon">Disconnect Patreon</button>
@@ -1440,7 +1438,7 @@ async function changeSponsorRecognition(event) {
           <p>New releases and ways to take part.</p>
           <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
           <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
-          <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
+          <LotusSwitch v-model="subscribed" :disabled="busy" label="Send me Lotus Updates" />
           <button type="submit" :aria-disabled="busy">Save email preference</button>
         </form>
         <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
@@ -1666,12 +1664,9 @@ async function changeSponsorRecognition(event) {
           </div>
         </details>
 
-        <DialogRoot :open="vaseQrOpen" @update:open="(open) => { if (!open) closeVaseQrModal() }">
-          <DialogPortal>
-            <DialogOverlay class="vase-qr-overlay" />
-            <DialogContent class="vase-qr-modal">
-              <DialogTitle class="vase-qr-title">{{ t('citizensAuth.vaseQrTitle') }}</DialogTitle>
-              <DialogDescription class="vase-qr-desc">{{ t('citizensAuth.vaseQrDescription') }}</DialogDescription>
+        <LotusDialog :open="vaseQrOpen" size="sm" class="vase-qr-dialog"
+          :title="t('citizensAuth.vaseQrTitle')" :description="t('citizensAuth.vaseQrDescription')"
+          :close-label="t('citizensUi.close')" @update:open="(open) => { if (!open) closeVaseQrModal() }">
               <div v-if="vaseQrMatrix" class="vase-qr-frame">
                 <svg
                   class="vase-qr-svg"
@@ -1703,15 +1698,11 @@ async function changeSponsorRecognition(event) {
                 >
                   {{ t('citizensAuth.vaseQrOpenWeb') }}
                 </a>
-                <DialogClose as-child>
-                  <button class="auth-secondary-btn" type="button" @click="closeVaseQrModal">
+                <button class="auth-secondary-btn" type="button" @click="closeVaseQrModal">
                     {{ t('citizensAuth.vaseQrCancel') }}
                   </button>
-                </DialogClose>
               </div>
-            </DialogContent>
-          </DialogPortal>
-        </DialogRoot>
+        </LotusDialog>
 
         <button
           v-if="mode !== 'signin' && mode !== 'signup'"
@@ -1797,7 +1788,6 @@ async function changeSponsorRecognition(event) {
   max-block-size: 100svh;
   overflow-y: auto;
 }
-.citizens-drawer-summary { display: none; }
 .citizens-sections {
   display: grid;
   align-content: start;
@@ -2087,9 +2077,7 @@ async function changeSponsorRecognition(event) {
     box-shadow: 0 -.45rem 1.2rem -.35rem #25152e80;
     padding-block-end: env(safe-area-inset-bottom);
   }
-  .citizens-drawer-summary { display: none; }
-  .citizens-sections,
-  .citizens-sections:not(.drawer-open) {
+  .citizens-sections {
     display: block;
     position: relative;
     max-block-size: none;
@@ -2154,9 +2142,6 @@ async function changeSponsorRecognition(event) {
     border-radius: .95rem;
     background: #25152e;
     box-shadow: 0 -.5rem 1.8rem rgba(18, 9, 24, .55);
-  }
-  .citizens-secondary-sheet.open {
-    display: flex;
   }
   .citizens-secondary-sheet :is(a, .rail-action) {
     inline-size: 100%;
@@ -2527,41 +2512,23 @@ strong { overflow-wrap: anywhere; }
 </style>
 
 <style>
-.vase-qr-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(18, 12, 24, 0.72);
-  backdrop-filter: blur(4px);
+.citizens-more-list { display: grid; gap: .25rem; }
+.citizens-more-list :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .5rem .8rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
 }
-.vase-qr-modal {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 61;
-  width: min(92vw, 380px);
-  padding: 1.5rem;
-  border-radius: 1.25rem;
-  background: #1a1222;
-  color: #f6f0fa;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
-  display: grid;
-  gap: 0.85rem;
-  text-align: center;
-}
-.vase-qr-title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-.vase-qr-desc {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.45;
-  color: #c8bbd0;
-}
+.citizens-more-list :is(a, button):hover { background: var(--lotus-surface-subtle, #f6f3f8); }
+.citizens-more-list [aria-current] { font-weight: 700; }
 .vase-qr-frame {
   margin: 0.25rem auto;
   padding: 0.75rem;
@@ -2580,10 +2547,11 @@ strong { overflow-wrap: anywhere; }
 .vase-qr-status {
   margin: 0;
   font-size: 0.86rem;
-  color: #b7a7c2;
+  text-align: center;
+  color: var(--lotus-ink-muted, #62586a);
 }
 .vase-qr-status.expired {
-  color: #f4a261;
+  color: #b45309;
   font-weight: 600;
 }
 .vase-qr-actions {

@@ -3976,5 +3976,11 @@
       "downloadPdf": "I-download ang Bakit Lotus? (PDF)",
       "lead": "Huwag umasa lang sa sinasabi ng isang website. Buksan ang Vase sa browser mo para magmina ng unang XPI sa sarili mong computer, o tingnan muna ang Economic Tour para sa kabuuang paliwanag."
     }
+  },
+  "citizensUi": {
+    "close": "Isara",
+    "more": "Higit pa",
+    "moreTitle": "Higit pang seksyon",
+    "sponsorPlaceholder": "Buwanang halaga"
   }
 }

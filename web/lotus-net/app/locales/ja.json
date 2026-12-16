@@ -3976,5 +3976,11 @@
       "downloadPdf": "なぜLotusなのか？(PDF) をダウンロード",
       "lead": "ウェブサイトの説明を鵜呑みにする必要はありません。ブラウザでVaseを開いて自分のPCで最初のXPIをマイニングするか、まず経済ツアーで背景にあるマクロの議論をご覧ください。"
     }
+  },
+  "citizensUi": {
+    "close": "閉じる",
+    "more": "その他",
+    "moreTitle": "その他のセクション",
+    "sponsorPlaceholder": "月額"
   }
 }

@@ -3976,5 +3976,11 @@
       "downloadPdf": "Descargar ¿Por qué Lotus? (PDF)",
       "lead": "No confíes solo en un sitio web. Abre Vase en tu navegador para minar tus primeros XPI en tu propia computadora, o haz primero el Recorrido económico si quieres ver el argumento macro."
     }
+  },
+  "citizensUi": {
+    "close": "Cerrar",
+    "more": "Más",
+    "moreTitle": "Más secciones",
+    "sponsorPlaceholder": "Importe mensual"
   }
 }
