@@ -319,6 +319,7 @@ const backupError = ref('');
 const error = ref('');
 const offlineNotice = ref('');
 const busy = ref(false);
+const restoringSession = ref(isExtensionOrigin);
 const walletBusy = ref(false);
 const miningBusy = ref(false);
 const accountBusyOwner = shallowRef(null);
@@ -669,6 +670,8 @@ async function init() {
   } catch {
     mode.value = '';
     error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+  } finally {
+    restoringSession.value = false;
   }
 }
 let accountStateSyncModule;
@@ -1214,7 +1217,10 @@ function onPageHide() {
   lock({ clearExtensionSession: !isExtensionOrigin });
 }
 onMounted(() => {
-  if (paymentLinkError.value) return;
+  if (paymentLinkError.value) {
+    restoringSession.value = false;
+    return;
+  }
   if (pendingClaimEntry.value) {
     void loadLiveWallet().then((m) => { giftPaymentChain.value = m.paymentChain; }).catch(() => {});
   }
@@ -1580,6 +1586,16 @@ onBeforeUnmount(() => {
       </template>
     </LiveWallet>
   </div>
+  <main
+    v-else-if="restoringSession"
+    class="wallet panel wallet-startup wallet-restoring"
+    role="status"
+    aria-live="polite"
+    data-testid="extension-session-restoring"
+  >
+    <span class="restoring-spinner" aria-hidden="true"></span>
+    <span class="sr-only">Opening wallet…</span>
+  </main>
   <main v-else class="wallet panel wallet-access">
     <section v-if="submittedId" aria-labelledby="submitted-payment">
       <h2 id="submitted-payment">Payment submitted</h2>
@@ -2222,5 +2238,23 @@ onBeforeUnmount(() => {
 .ext-lotusia-signin-btn {
   width: 100%;
   min-height: 40px;
+}
+.wallet-restoring {
+  display: grid;
+  place-items: center;
+}
+.restoring-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--accent-soft, #e85d99);
+  animation: restoring-spin .75s linear infinite;
+}
+@keyframes restoring-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .restoring-spinner { animation: none; }
 }
 </style>

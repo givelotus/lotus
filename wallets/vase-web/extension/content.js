@@ -1,5 +1,29 @@
 import { deserializeRuntimePayload, serializeRuntimePayload } from './runtime-adapter.js';
 
+export const EXTENSION_RELOADED_MESSAGE =
+  'Vase extension was updated or reloaded — please refresh this page.';
+export const EXTENSION_UNAVAILABLE_MESSAGE =
+  'Vase extension background is unavailable.';
+
+export function formatConnectUnavailableMessage(err, api) {
+  const errMessage =
+    typeof err === 'string'
+      ? err
+      : typeof err?.message === 'string'
+        ? err.message
+        : '';
+  let hasRuntimeId = false;
+  try {
+    hasRuntimeId = Boolean(api?.runtime?.id);
+  } catch {
+    hasRuntimeId = false;
+  }
+  if (!hasRuntimeId || /Extension context invalidated/i.test(errMessage)) {
+    return EXTENSION_RELOADED_MESSAGE;
+  }
+  return EXTENSION_UNAVAILABLE_MESSAGE;
+}
+
 (() => {
   const PROTOCOL = 'browser-connect/1';
   const PORT_NAME = 'vase-browser-connect';
@@ -194,13 +218,13 @@ import { deserializeRuntimePayload, serializeRuntimePayload } from './runtime-ad
     let background;
     try {
       background = api.runtime.connect({ name: PORT_NAME });
-    } catch {
+    } catch (err) {
       pagePort.postMessage({
         protocol: PROTOCOL,
         type: 'handshake-error',
         error: {
           code: 'unavailable',
-          message: 'Vase extension background is unavailable.',
+          message: formatConnectUnavailableMessage(err, api),
         },
       });
       pagePort.close();
