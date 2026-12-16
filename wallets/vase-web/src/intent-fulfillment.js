@@ -8,6 +8,7 @@ import {
   validateCustomerInfo,
   validateFulfillIntentRequest,
   validateSessionAllowanceControlRequest,
+  validateSessionAllowancePayload,
   validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
@@ -71,6 +72,8 @@ export async function handleFulfillIntentRequest(
     }
 
     const { intent } = validated;
+    const compoundAllowance = validated.sessionAllowance;
+    const allowanceOrigin = compoundAllowance ? normalizeOrigin(verifiedOrigin) : undefined;
     if (intent.kind !== 'payment' && intent.kind !== 'burn' && intent.kind !== 'contractCall') {
       return errorResponse(
         validated.id,
@@ -133,9 +136,10 @@ export async function handleFulfillIntentRequest(
     const domain = verifiedOrigin ? originDomain(verifiedOrigin) : '';
 
     // Evaluate scoped session allowance (fail-closed): only auto-approves silently
-    // when ALL 7 security invariants hold; otherwise falls back to interactive approval.
+    // when ALL 7 security invariants hold and no compound sessionAllowance grant is
+    // requested; otherwise falls back to interactive approval.
     let allowanceReservation = null;
-    if (allowanceStore && verifiedOrigin) {
+    if (allowanceStore && verifiedOrigin && !compoundAllowance) {
       let netOutflowAtoms = 0n;
       let maxFeeAtoms = 0n;
       let hasTokenOutflow = false;
@@ -191,7 +195,25 @@ export async function handleFulfillIntentRequest(
     }
 
     let customerInfo;
+    let effectiveCompoundAllowance = null;
     if (!allowanceReservation) {
+      const sessionAllowancePreview = compoundAllowance
+        ? {
+            origin: allowanceOrigin,
+            ...(compoundAllowance.caip2 ? { caip2: compoundAllowance.caip2 } : {}),
+            maxPerTxAtoms: compoundAllowance.maxPerTxAtoms,
+            maxTotalAtoms: compoundAllowance.maxTotalAtoms,
+            allowedKinds: compoundAllowance.allowedKinds,
+            ...(compoundAllowance.allowedBranchRoots
+              ? { allowedBranchRoots: compoundAllowance.allowedBranchRoots }
+              : {}),
+            ...(compoundAllowance.allowedMethods
+              ? { allowedMethods: compoundAllowance.allowedMethods }
+              : {}),
+            expiresAt: compoundAllowance.expiresAt,
+            ...(compoundAllowance.label ? { label: compoundAllowance.label } : {}),
+          }
+        : undefined;
       const approvalPayload =
         intent.kind === 'contractCall'
           ? {
@@ -210,6 +232,12 @@ export async function handleFulfillIntentRequest(
               ...(intent.orderId ? { orderId: intent.orderId } : {}),
               ...(validated.requestedCustomerInfo
                 ? { requestedCustomerInfo: validated.requestedCustomerInfo }
+                : {}),
+              ...(sessionAllowancePreview
+                ? {
+                    sessionAllowancePreview,
+                    sessionAllowance: sessionAllowancePreview,
+                  }
                 : {}),
             }
           : {
@@ -231,6 +259,12 @@ export async function handleFulfillIntentRequest(
               ...(validated.requestedCustomerInfo
                 ? { requestedCustomerInfo: validated.requestedCustomerInfo }
                 : {}),
+              ...(sessionAllowancePreview
+                ? {
+                    sessionAllowancePreview,
+                    sessionAllowance: sessionAllowancePreview,
+                  }
+                : {}),
             };
 
       const decision = await approve?.(approvalPayload, signal);
@@ -242,6 +276,39 @@ export async function handleFulfillIntentRequest(
         customerInfo = validateCustomerInfo(
           decision.customerInfo,
           validated.requestedCustomerInfo,
+        );
+      }
+
+      if (compoundAllowance && decision.grantSessionAllowance !== false) {
+        const capOverride =
+          decision.editedSessionAllowance !== undefined
+            ? decision.editedSessionAllowance
+            : decision.sessionAllowance !== undefined
+              ? decision.sessionAllowance
+              : null;
+        const resolvedCaps = resolveSessionAllowanceCaps(
+          {
+            maxPerTxAtoms: compoundAllowance.maxPerTxAtoms,
+            maxTotalAtoms: compoundAllowance.maxTotalAtoms,
+          },
+          capOverride,
+        );
+        if (!resolvedCaps.valid) {
+          return errorResponse(
+            validated.id,
+            new WalletConnectError('invalid_request', resolvedCaps.error),
+            walletName,
+          );
+        }
+        effectiveCompoundAllowance = validateSessionAllowancePayload(
+          {
+            ...compoundAllowance,
+            caip2: compoundAllowance.caip2 ?? validated.caip2,
+            maxPerTxAtoms: resolvedCaps.maxPerTxAtoms,
+            maxTotalAtoms: resolvedCaps.maxTotalAtoms,
+          },
+          now(),
+          { requireScopedContractCall: true },
         );
       }
     }
@@ -295,6 +362,17 @@ export async function handleFulfillIntentRequest(
     }
 
     await assertLive?.();
+    let grantedSessionAllowance;
+    if (effectiveCompoundAllowance && allowanceStore && allowanceOrigin) {
+      await allowanceStore.ready?.();
+      grantedSessionAllowance = allowanceStore.grantAllowance(
+        allowanceOrigin,
+        effectiveCompoundAllowance,
+        now(),
+      );
+      await allowanceStore.flush?.();
+    }
+
     const txid = tx.txid ?? tx.txHash;
     const result = {
       txid,
@@ -302,6 +380,7 @@ export async function handleFulfillIntentRequest(
       ...(tx.rawTx ? { rawTx: tx.rawTx } : {}),
       broadcast: tx.broadcast !== false,
       ...(customerInfo ? { customerInfo } : {}),
+      ...(grantedSessionAllowance ? { sessionAllowance: grantedSessionAllowance } : {}),
     };
     return successResponse(validated.id, result);
   } catch (error) {

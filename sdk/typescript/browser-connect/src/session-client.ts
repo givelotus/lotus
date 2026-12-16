@@ -357,9 +357,22 @@ function buildFulfillIntentRequest(
   id: string,
   options: FulfillIntentOptions,
 ): WalletFulfillIntentRequest {
+  let validatedAllowance: ReturnType<typeof validateSessionAllowancePayload> | undefined
   try {
     validateCaip2ChainId(options.caip2)
     validateRequestedCustomerInfo(options.requestedCustomerInfo)
+    if (options.sessionAllowance !== undefined) {
+      validatedAllowance = validateSessionAllowancePayload(
+        options.sessionAllowance,
+        Date.now(),
+        { requireScopedContractCall: true },
+      )
+      if (validatedAllowance.caip2 !== undefined && validatedAllowance.caip2 !== options.caip2) {
+        throw new Error(
+          `Session allowance caip2 "${validatedAllowance.caip2}" does not match request caip2 "${options.caip2}".`,
+        )
+      }
+    }
   } catch (err) {
     throw new BrowserConnectError(
       'INVALID_REQUEST',
@@ -378,6 +391,22 @@ function buildFulfillIntentRequest(
   if (options.broadcast !== undefined) request.broadcast = options.broadcast
   if (options.requestedCustomerInfo !== undefined) {
     request.requestedCustomerInfo = options.requestedCustomerInfo
+  }
+  if (validatedAllowance !== undefined) {
+    request.sessionAllowance = {
+      ...(validatedAllowance.caip2 !== undefined ? { caip2: validatedAllowance.caip2 } : {}),
+      maxPerTxAtoms: validatedAllowance.maxPerTxAtoms,
+      maxTotalAtoms: validatedAllowance.maxTotalAtoms,
+      allowedKinds: [...validatedAllowance.allowedKinds],
+      ...(validatedAllowance.allowedBranchRoots !== undefined
+        ? { allowedBranchRoots: [...validatedAllowance.allowedBranchRoots] }
+        : {}),
+      ...(validatedAllowance.allowedMethods !== undefined
+        ? { allowedMethods: [...validatedAllowance.allowedMethods] }
+        : {}),
+      expiresAt: validatedAllowance.expiresAt,
+      ...(validatedAllowance.label !== undefined ? { label: validatedAllowance.label } : {}),
+    }
   }
   return request
 }
@@ -628,6 +657,7 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             intent,
             broadcast: payOptions.broadcast,
             requestedCustomerInfo: payOptions.requestedCustomerInfo,
+            sessionAllowance: payOptions.sessionAllowance,
             timeoutMs: payOptions.timeoutMs,
           })
         },
@@ -638,6 +668,7 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             intent,
             broadcast: burnOptions.broadcast,
             requestedCustomerInfo: burnOptions.requestedCustomerInfo,
+            sessionAllowance: burnOptions.sessionAllowance,
             timeoutMs: burnOptions.timeoutMs,
           })
         },
@@ -648,6 +679,7 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             intent,
             broadcast: callOptions.broadcast,
             requestedCustomerInfo: callOptions.requestedCustomerInfo,
+            sessionAllowance: callOptions.sessionAllowance,
             timeoutMs: callOptions.timeoutMs,
           })
         },

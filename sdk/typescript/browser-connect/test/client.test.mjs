@@ -567,6 +567,82 @@ describe('browser-connect/1 client', () => {
     assert.equal(oneShotRevoke.revoked, true);
   });
 
+  it('forwards compound sessionAllowance on callContract() and fulfillIntent() and rejects unscoped contractCall allowance', async () => {
+    const received = [];
+    const branchRoot = 'cd'.repeat(32);
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.start?.();
+      port2.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-ack' });
+      port2.onmessage = ({ data }) => {
+        received.push(data);
+        port2.postMessage({
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: data.id,
+          result: {
+            txid: 'ee'.repeat(32),
+            broadcast: true,
+            sessionAllowance: {
+              active: true,
+              origin: 'https://chess.lotus.net',
+              spentTotalAtoms: 0n,
+              remainingAtoms: data.sessionAllowance?.maxTotalAtoms ?? 0n,
+              txCount: 0,
+              expiresAt: data.sessionAllowance?.expiresAt,
+            },
+          },
+        });
+      };
+    });
+
+    const session = await connectWallet({ targetWindow, timeoutMs: 500 });
+    try {
+      const result = await session.callContract({
+        caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+        artifact: {
+          schema: 'lotus/contract-artifact/2',
+          contract: 'Chess',
+          methods: [{ name: 'open' }],
+          policy: { root: branchRoot },
+        },
+        method: 'open',
+        outputs: [{ value: 1_000_000n, branches: [branchRoot] }],
+        sessionAllowance: {
+          maxPerTxAtoms: '15000',
+          maxTotalAtoms: 250_000n,
+          allowedKinds: ['contractCall'],
+          allowedBranchRoots: [branchRoot.toUpperCase()],
+          allowedMethods: ['move', 'castle'],
+          label: 'Lotus Chess Match',
+        },
+      });
+      assert.equal(result.txid, 'ee'.repeat(32));
+      assert.equal(result.sessionAllowance?.active, true);
+      assert.equal(result.sessionAllowance?.remainingAtoms, 250_000n);
+      assert.equal(received[0].method, 'wallet_fulfillIntent');
+      assert.deepEqual(received[0].sessionAllowance.allowedBranchRoots, [branchRoot]);
+      assert.deepEqual(received[0].sessionAllowance.allowedMethods, ['move', 'castle']);
+      assert.equal(received[0].sessionAllowance.maxPerTxAtoms, 15_000n);
+
+      // Client-side validation rejects unscoped contractCall sessionAllowance
+      assert.throws(
+        () =>
+          session.fulfillIntent({
+            caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+            intent: { kind: 'payment', recipient: 'xpi1qqqqqqqqqqqq', amountAtoms: 1000n },
+            sessionAllowance: {
+              maxPerTxAtoms: 15_000n,
+              maxTotalAtoms: 250_000n,
+              allowedKinds: ['contractCall'],
+              allowedBranchRoots: [branchRoot],
+            },
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+    } finally {
+      session.close();
+    }
+  });
+
   it('notifies the wallet peer with connection-closed when session.close() is called', async () => {
     const controlMessages = [];
     const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {

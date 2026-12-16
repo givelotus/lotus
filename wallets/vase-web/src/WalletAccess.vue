@@ -607,6 +607,12 @@ function decideIntent(approved, extra = {}) {
     approved,
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
     ...(extra?.sessionAllowance ? { sessionAllowance: extra.sessionAllowance } : {}),
+    ...(extra?.grantSessionAllowance !== undefined
+      ? { grantSessionAllowance: extra.grantSessionAllowance }
+      : {}),
+    ...(extra?.editedSessionAllowance
+      ? { editedSessionAllowance: extra.editedSessionAllowance }
+      : {}),
   });
 }
 function closeConnectWindow() {
@@ -1363,7 +1369,7 @@ onBeforeUnmount(() => {
       :token-id="connectIntentApproval.tokenId || ''"
       :commitment-hex="connectIntentApproval.commitmentHex || ''"
       :contract-call="connectIntentApproval.contractCall || null"
-      :session-allowance="connectIntentApproval.sessionAllowance || null"
+      :session-allowance="connectIntentApproval.sessionAllowancePreview || connectIntentApproval.sessionAllowance || null"
       :memo="connectIntentApproval.memo || ''"
       :order-id="connectIntentApproval.orderId || ''"
       :broadcast="connectIntentApproval.broadcast !== false"

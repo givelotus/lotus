@@ -219,6 +219,8 @@ export interface CallContractOptions {
   broadcast?: boolean
   /** Optional off-chain customer profile fields requested at approval. */
   requestedCustomerInfo?: RequestedCustomerInfo
+  /** Optional scoped session allowance to grant atomically after this transaction succeeds. */
+  sessionAllowance?: SessionAllowanceRequest
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
 }
@@ -243,6 +245,8 @@ export interface BurnOptions {
   broadcast?: boolean
   /** Optional off-chain customer profile fields requested at approval. */
   requestedCustomerInfo?: RequestedCustomerInfo
+  /** Optional scoped session allowance to grant atomically after this transaction succeeds. */
+  sessionAllowance?: SessionAllowanceRequest
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
 }
@@ -269,6 +273,8 @@ export interface PayOptions {
   broadcast?: boolean
   /** Optional off-chain customer profile fields requested at checkout. */
   requestedCustomerInfo?: RequestedCustomerInfo
+  /** Optional scoped session allowance to grant atomically after this payment succeeds. */
+  sessionAllowance?: SessionAllowanceRequest
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
 }
@@ -347,6 +353,7 @@ export interface FulfillIntentOptions {
   intent: WalletIntentPayload
   broadcast?: boolean
   requestedCustomerInfo?: RequestedCustomerInfo
+  sessionAllowance?: SessionAllowanceRequest
   timeoutMs?: number
 }
 
@@ -357,6 +364,7 @@ export interface WalletFulfillIntentRequest {
   caip2: string
   broadcast?: boolean
   requestedCustomerInfo?: RequestedCustomerInfo
+  sessionAllowance?: SessionAllowanceRequest
   intent: WalletIntentPayload
 }
 
@@ -366,6 +374,7 @@ export interface WalletFulfillIntentResult {
   rawTx?: Uint8Array | string
   broadcast?: boolean
   customerInfo?: CustomerInfoPayload
+  sessionAllowance?: SessionAllowanceStatus
 }
 
 export interface WalletFulfillIntentResponse {

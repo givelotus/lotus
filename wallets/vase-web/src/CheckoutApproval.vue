@@ -53,6 +53,9 @@ const isContractCall = computed(() => props.kind === 'contractCall' && Boolean(p
 const isSessionAllowance = computed(
   () => props.kind === 'sessionAllowance' && Boolean(props.sessionAllowance),
 );
+const hasCompoundAllowance = computed(
+  () => !isSessionAllowance.value && Boolean(props.sessionAllowance),
+);
 const isToken = computed(() => Boolean(props.tokenId || props.asset));
 const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
 const displayTokenLabel = computed(() => {
@@ -100,22 +103,22 @@ const contractTokenDeltas = computed(() => {
 const contractWalletChecks = computed(() => props.contractCall?.walletChecks ?? { total: 0, passed: 0, checks: [] });
 const contractProvenance = computed(() => props.contractCall?.provenance ?? null);
 const allowanceAllowedKindsText = computed(() => {
-  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedKinds)) return '';
+  if (!props.sessionAllowance || !Array.isArray(props.sessionAllowance.allowedKinds)) return '';
   return props.sessionAllowance.allowedKinds.join(', ');
 });
 const allowanceBranchRoots = computed(() => {
-  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedBranchRoots)) return [];
+  if (!props.sessionAllowance || !Array.isArray(props.sessionAllowance.allowedBranchRoots)) return [];
   return props.sessionAllowance.allowedBranchRoots.map((root) => ({
     full: root,
     short: root.length >= 24 ? `${root.slice(0, 12)}…${root.slice(-8)}` : root,
   }));
 });
 const allowanceAllowedMethodsText = computed(() => {
-  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedMethods)) return '';
+  if (!props.sessionAllowance || !Array.isArray(props.sessionAllowance.allowedMethods)) return '';
   return props.sessionAllowance.allowedMethods.join(', ');
 });
 const allowanceExpiryText = computed(() => {
-  if (!isSessionAllowance.value || !props.sessionAllowance.expiresAt) return '';
+  if (!props.sessionAllowance || !props.sessionAllowance.expiresAt) return '';
   try {
     return new Date(props.sessionAllowance.expiresAt).toLocaleString();
   } catch {
@@ -171,12 +174,14 @@ const draft = reactive({
 
 const editing = ref(false);
 const validationError = ref('');
+const grantCompoundAllowance = ref(true);
 const allowanceMaxPerTxInput = ref('');
 const allowanceMaxTotalInput = ref('');
 
 watch(
   () => props.sessionAllowance,
   (allowance) => {
+    grantCompoundAllowance.value = true;
     if (!allowance) {
       allowanceMaxPerTxInput.value = '';
       allowanceMaxTotalInput.value = '';
@@ -188,8 +193,12 @@ watch(
   { immediate: true },
 );
 
+const shouldValidateAllowanceCaps = computed(
+  () => isSessionAllowance.value || (hasCompoundAllowance.value && grantCompoundAllowance.value),
+);
+
 const allowanceCapValidation = computed(() => {
-  if (!isSessionAllowance.value) {
+  if (!shouldValidateAllowanceCaps.value) {
     return { valid: true, error: '', maxPerTxAtoms: undefined, maxTotalAtoms: undefined };
   }
   const parsedPerTx = parseXpiInputToAtoms(allowanceMaxPerTxInput.value);
@@ -263,6 +272,7 @@ const fieldLabels = {
 function submitApproval() {
   validationError.value = '';
   let sessionAllowanceOverride;
+  let compoundExtra = {};
   if (isSessionAllowance.value) {
     if (!allowanceCapValidation.value.valid) {
       validationError.value = allowanceCapValidation.value.error;
@@ -272,11 +282,28 @@ function submitApproval() {
       maxPerTxAtoms: allowanceCapValidation.value.maxPerTxAtoms,
       maxTotalAtoms: allowanceCapValidation.value.maxTotalAtoms,
     };
+  } else if (hasCompoundAllowance.value) {
+    if (grantCompoundAllowance.value) {
+      if (!allowanceCapValidation.value.valid) {
+        validationError.value = allowanceCapValidation.value.error;
+        return;
+      }
+      compoundExtra = {
+        grantSessionAllowance: true,
+        editedSessionAllowance: {
+          maxPerTxAtoms: allowanceCapValidation.value.maxPerTxAtoms,
+          maxTotalAtoms: allowanceCapValidation.value.maxTotalAtoms,
+        },
+      };
+    } else {
+      compoundExtra = { grantSessionAllowance: false };
+    }
   }
   if (!hasRequestedInfo.value) {
     emit('approve', {
       customerInfo: undefined,
       ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
+      ...compoundExtra,
     });
     return;
   }
@@ -290,6 +317,7 @@ function submitApproval() {
   emit('approve', {
     customerInfo: pickRequestedCustomerInfo(check.normalized, requestedFields.value),
     ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
+    ...compoundExtra,
   });
 }
 </script>
@@ -514,6 +542,99 @@ function submitApproval() {
       </p>
     </div>
 
+    <div
+      v-if="hasCompoundAllowance"
+      class="checkout-summary-card checkout-compound-allowance"
+      data-testid="compound-session-allowance"
+    >
+      <label class="checkout-compound-toggle">
+        <input
+          v-model="grantCompoundAllowance"
+          type="checkbox"
+          :disabled="busy"
+          data-testid="compound-allowance-checkbox"
+        >
+        <span>
+          {{
+            sessionAllowance.label
+              ? `Also enable zero-popup calls · ${sessionAllowance.label}`
+              : 'Also enable zero-popup calls for this contract'
+          }}
+        </span>
+      </label>
+      <template v-if="grantCompoundAllowance">
+        <div v-if="allowanceAllowedMethodsText" class="checkout-row">
+          <span class="muted">Allowed methods</span>
+          <strong class="mono">{{ allowanceAllowedMethodsText }}</strong>
+        </div>
+        <div v-if="allowanceBranchRoots.length > 0" class="checkout-row">
+          <span class="muted">Contract root</span>
+          <div class="checkout-root-list">
+            <span
+              v-for="root in allowanceBranchRoots"
+              :key="root.full"
+              class="mono checkout-recipient"
+              :title="root.full"
+            >{{ root.short }}</span>
+          </div>
+        </div>
+        <div v-if="allowanceExpiryText" class="checkout-row">
+          <span class="muted">Expires</span>
+          <span>{{ allowanceExpiryText }}</span>
+        </div>
+        <div class="checkout-row checkout-row--editable">
+          <label for="compound-session-per-tx-cap" class="muted">Per-transaction cap</label>
+          <div class="checkout-cap-input-wrap">
+            <input
+              id="compound-session-per-tx-cap"
+              v-model="allowanceMaxPerTxInput"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              class="checkout-cap-input mono"
+              data-testid="compound-per-tx-cap-input"
+              :aria-invalid="!allowanceCapValidation.valid"
+              :disabled="busy"
+            >
+            <span class="checkout-cap-unit">XPI</span>
+          </div>
+        </div>
+        <div class="checkout-row checkout-row--editable checkout-row--total">
+          <label for="compound-session-total-cap">Total session cap</label>
+          <div class="checkout-cap-input-wrap">
+            <input
+              id="compound-session-total-cap"
+              v-model="allowanceMaxTotalInput"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              class="checkout-cap-input mono"
+              data-testid="compound-total-cap-input"
+              :aria-invalid="!allowanceCapValidation.valid"
+              :disabled="busy"
+            >
+            <span class="checkout-cap-unit">XPI</span>
+          </div>
+        </div>
+        <p class="small muted checkout-cap-hint">
+          Max {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. Lower either cap or uncheck to fund only.
+        </p>
+        <p
+          v-if="!allowanceCapValidation.valid"
+          role="alert"
+          class="error checkout-cap-error"
+          data-testid="compound-cap-error"
+        >
+          {{ allowanceCapValidation.error }}
+        </p>
+      </template>
+      <p v-else class="small muted checkout-cap-hint">
+        Unchecked — Vase will only execute this transaction without granting a session budget.
+      </p>
+    </div>
+
     <div v-if="hasRequestedInfo" class="checkout-customer-card">
       <div class="checkout-customer-header">
         <div>
@@ -574,7 +695,7 @@ function submitApproval() {
       <div class="actions checkout-actions">
         <button
           type="button"
-          :disabled="busy || (isSessionAllowance && !allowanceCapValidation.valid)"
+          :disabled="busy || (shouldValidateAllowanceCaps && !allowanceCapValidation.valid)"
           @click="submitApproval"
         >
           {{ primaryButtonLabel }}
@@ -685,6 +806,23 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.3;
+}
+.checkout-compound-allowance {
+  gap: 0.36rem;
+}
+.checkout-compound-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.checkout-compound-toggle input[type="checkbox"] {
+  margin-top: 0.14rem;
+  flex-shrink: 0;
 }
 .checkout-recipient {
   overflow-wrap: anywhere;

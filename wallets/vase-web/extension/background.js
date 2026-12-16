@@ -67,6 +67,9 @@ export function canAttemptSilentFulfill(request, verifiedOrigin, sessionData, cu
   if (Array.isArray(request.requestedCustomerInfo?.fields) && request.requestedCustomerInfo.fields.length > 0) {
     return false;
   }
+  if (request.sessionAllowance !== undefined) {
+    return false;
+  }
 
   const vault = sessionData?.[VAULT_SESSION_STORAGE_KEY];
   if (
