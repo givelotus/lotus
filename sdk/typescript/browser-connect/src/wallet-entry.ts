@@ -85,6 +85,7 @@ export {
   type ValidatedContractCallInput,
   type ValidatedContractCallIntent,
   type ValidatedContractCallOutput,
+  type ValidatedContractCallRead,
   type ValidatedFulfillIntentRequest,
   type ValidatedPaymentIntent,
   type ValidatedSessionAllowanceControlRequest,

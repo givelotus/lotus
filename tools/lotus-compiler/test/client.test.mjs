@@ -7,6 +7,7 @@ import { blake3 } from '@noble/hashes/blake3';
 
 import {
   DEFAULT_CLIENT_FEE_PARAMETERS,
+  READ_INPUT_WIRE_BYTES,
   assertValidP01Sequence,
   buildContractCallIntent,
   createContractClient,
@@ -801,4 +802,153 @@ test('estimateContractCallMaxFee stays above the node charge for BLS, ML-DSA, mo
   }
   // A real RSA-2048 signature is 257 bytes; the estimate priced 1,024.
   assert.ok(BigInt(charge(calls[3])) <= estimateContractCallMaxFee(gallery.rsa, 'spend').scriptCu);
+});
+
+// ---------------------------------------------------------------------------
+// Read-only inputs (input kind 05) in @givelotus/compiler/client
+// ---------------------------------------------------------------------------
+
+test('estimateContractCallMaxFee budgets 41 wire bytes (82 CU) per read with no script CU or dust credit', () => {
+  assert.equal(READ_INPUT_WIRE_BYTES, 41);
+  assert.equal(browserEntry.READ_INPUT_WIRE_BYTES, 41);
+
+  const feeOpts = {
+    feeRateAtomsPerKCu: 10_000n,
+    extraInputs: 2,
+    outputCount: 3,
+    safetyMarginBps: 20_000n,
+    minMaxFeeAtoms: 1n,
+  };
+  const base = estimateContractCallMaxFee(flappyArtifact, 'enter', feeOpts);
+  const one = estimateContractCallMaxFee(flappyArtifact, 'enter', { ...feeOpts, readCount: 1 });
+  const two = estimateContractCallMaxFee(flappyArtifact, 'enter', { ...feeOpts, readCount: 2 });
+
+  assert.equal(one.wireBytes - base.wireBytes, 41);
+  assert.equal(two.wireBytes - base.wireBytes, 82);
+  assert.equal(one.scriptCu, base.scriptCu);
+  assert.equal(two.scriptCu, base.scriptCu);
+  assert.equal(one.transactionCostCu - base.transactionCostCu, 82n);
+  assert.equal(two.transactionCostCu - base.transactionCostCu, 164n);
+  // At 10,000 atoms/kCU (= 10 atoms/CU, 2 CU/wire byte => 20 atoms/wire byte), 1 read adds 820 atoms base fee.
+  assert.equal(one.baseFeeAtoms - base.baseFeeAtoms, 820n);
+  assert.equal(two.baseFeeAtoms - base.baseFeeAtoms, 1_640n);
+  assert.equal(one.maxFeeAtoms - base.maxFeeAtoms, 1_640n);
+  assert.equal(two.maxFeeAtoms - base.maxFeeAtoms, 3_280n);
+
+  // Even when consuming inputs exceed outputs, reads do not earn dust removal credit.
+  const discountOpts = {
+    feeRateAtomsPerKCu: 10_000n,
+    floorAtomsPerKCu: 1_000n,
+    extraInputs: 2, // 3 consuming inputs vs 1 output -> removal discount capped at 2 * 546
+    outputCount: 1,
+    minMaxFeeAtoms: 1n,
+  };
+  const discBase = estimateContractCallMaxFee(flappyArtifact, 'enter', discountOpts);
+  const discOne = estimateContractCallMaxFee(flappyArtifact, 'enter', { ...discountOpts, readCount: 1 });
+  assert.equal(discOne.baseFeeAtoms - discBase.baseFeeAtoms, 820n);
+
+  // Boundary: totalInputs (1 + extraInputs) + readCount === 256 succeeds; 257 throws.
+  const atCap = estimateContractCallMaxFee(flappyArtifact, 'enter', { extraInputs: 2, readCount: 253 });
+  assert.equal(atCap.wireBytes - base.wireBytes, 253 * 41);
+  assert.throws(
+    () => estimateContractCallMaxFee(flappyArtifact, 'enter', { extraInputs: 2, readCount: 254 }),
+    /exceeds the C06 cap of 256/,
+  );
+
+  // Invalid readCount values reject.
+  for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(
+      () => estimateContractCallMaxFee(flappyArtifact, 'enter', { readCount: bad }),
+      /readCount/,
+    );
+  }
+});
+
+test('client.call and buildContractCallIntent normalize reads, include read wire fees, and reject invalid/duplicate/excess reads', () => {
+  const client = createContractClient(flappyArtifact, { caip2: CAIP2_TESTNET });
+  const readTx1 = 'BB'.repeat(32);
+  const readTx2 = unhex('cc'.repeat(32));
+  const baseCall = {
+    input: { prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n },
+    args: { creator_sig: null },
+    outputs: [{ payToRoot: ROOT_A, value: 990_000n }],
+  };
+
+  // No reads and empty reads omit the `reads` property and yield identical maxFeeAtoms.
+  const plain = client.call('cancel', baseCall);
+  const emptyReads = client.call('cancel', { ...baseCall, reads: [] });
+  assert.equal('reads' in plain, false);
+  assert.equal('reads' in emptyReads, false);
+  assert.equal(emptyReads.maxFeeAtoms, plain.maxFeeAtoms);
+
+  // Reads normalize uppercase hex and Uint8Array to 64-char lowercase hex, increase maxFeeAtoms, and survive structuredClone.
+  const withReads = client.call('cancel', {
+    ...baseCall,
+    reads: wrapDeepProxy([
+      { prevTxid: readTx1, prevIndex: 1 },
+      { prevTxid: readTx2, prevIndex: 2 },
+    ]),
+  });
+  assert.deepEqual(withReads.reads, [
+    { prevTxid: 'bb'.repeat(32), prevIndex: 1 },
+    { prevTxid: 'cc'.repeat(32), prevIndex: 2 },
+  ]);
+  const cloned = structuredClone(withReads);
+  assert.deepEqual(cloned.reads, withReads.reads);
+  assert.equal(withReads.maxFeeAtoms - plain.maxFeeAtoms, 3_280n);
+
+  // Direct buildContractCallIntent also forwards reads.
+  const direct = buildContractCallIntent(flappyArtifact, 'cancel', {
+    ...baseCall,
+    reads: [{ prevTxid: readTx1, prevIndex: 0 }],
+  });
+  assert.deepEqual(direct.reads, [{ prevTxid: 'bb'.repeat(32), prevIndex: 0 }]);
+  assert.equal(direct.maxFeeAtoms - plain.maxFeeAtoms, 1_640n);
+
+  // Reject duplicate outpoints across contractInputs and reads (including case-insensitive hex).
+  assert.throws(
+    () =>
+      client.call('cancel', {
+        ...baseCall,
+        reads: [{ prevTxid: TXID_A.toUpperCase(), prevIndex: 0 }],
+      }),
+    /Duplicate outpoint/,
+  );
+  // Same prevTxid with different prevIndex is allowed.
+  const diffVout = client.call('cancel', {
+    ...baseCall,
+    reads: [{ prevTxid: TXID_A, prevIndex: 1 }],
+  });
+  assert.deepEqual(diffVout.reads, [{ prevTxid: TXID_A, prevIndex: 1 }]);
+
+  // Reject duplicate outpoints within reads.
+  assert.throws(
+    () =>
+      client.call('cancel', {
+        ...baseCall,
+        reads: [
+          { prevTxid: 'dd'.repeat(32), prevIndex: 3 },
+          { prevTxid: 'DD'.repeat(32), prevIndex: 3 },
+        ],
+      }),
+    /Duplicate outpoint/,
+  );
+
+  // Reject contractInputs.length + reads.length > 256, while allowing exact cap 1 + 255 = 256.
+  const reads255 = Array.from({ length: 255 }, (_, i) => ({ prevTxid: 'ee'.repeat(32), prevIndex: i }));
+  const atCapIntent = client.call('cancel', { ...baseCall, reads: reads255 });
+  assert.equal(atCapIntent.reads.length, 255);
+  assert.ok(atCapIntent.maxFeeAtoms > plain.maxFeeAtoms);
+
+  const reads256 = Array.from({ length: 256 }, (_, i) => ({ prevTxid: 'ee'.repeat(32), prevIndex: i }));
+  assert.throws(
+    () => client.call('cancel', { ...baseCall, reads: reads256 }),
+    /exceeds the C06 cap of 256/,
+  );
+
+  // Reject malformed reads payloads.
+  assert.throws(() => client.call('cancel', { ...baseCall, reads: 'not-an-array' }), /reads must be an array/);
+  assert.throws(() => client.call('cancel', { ...baseCall, reads: [{ prevTxid: '1234', prevIndex: 0 }] }), /64-character hex/);
+  assert.throws(() => client.call('cancel', { ...baseCall, reads: [{ prevTxid: 'bb'.repeat(32), prevIndex: -1 }] }), /32-bit unsigned/);
+  assert.throws(() => client.call('cancel', { ...baseCall, reads: [{ prevTxid: 'bb'.repeat(32), prevIndex: 0x1_0000_0000 }] }), /32-bit unsigned/);
 });

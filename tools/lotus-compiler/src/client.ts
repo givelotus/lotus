@@ -8,7 +8,13 @@
 import { blake3 } from '@noble/hashes/blake3';
 import { bytes, concat, cs, hex, tagged, uint } from './compiler.js';
 import type { ArtifactTypeDescriptor } from './ast.js';
-import { feeRequirement, staticInvocationCu, type FeeParameters } from './fees.js';
+import {
+  READ_INPUT_WIRE_BYTES,
+  feeRequirement,
+  staticInvocationCu,
+  type FeeParameters,
+} from './fees.js';
+export { READ_INPUT_WIRE_BYTES };
 import { isMerkleMapType, isStringType, parseSmallMapType, stringBound, bytesBound } from './types-2026-4.js';
 import {
   encodePackedStruct,
@@ -276,6 +282,8 @@ export type EstimateMaxFeeOptions = {
   readonly minMaxFeeAtoms?: bigint | number | string;
   /** Number of wallet co-funding inputs to budget for (default `2`). */
   readonly extraInputs?: number;
+  /** Number of read-only inputs (input kind 05) to budget for (default `0`). */
+  readonly readCount?: number;
   /** Number of transaction outputs including change to budget for (default `3`). */
   readonly outputCount?: number;
   /** Number of token outputs to budget for (default `0`). */
@@ -378,6 +386,16 @@ export type ContractCallWireInput = {
   readonly coin: ContractCallWireOutput;
 };
 
+export type ContractCallReadInput = {
+  readonly prevTxid: string | Uint8Array;
+  readonly prevIndex: number;
+};
+
+export type ContractCallWireRead = {
+  readonly prevTxid: string;
+  readonly prevIndex: number;
+};
+
 export type ContractCallIntent = {
   readonly kind: 'contractCall';
   readonly caip2?: string;
@@ -385,6 +403,7 @@ export type ContractCallIntent = {
   readonly method: string;
   readonly args: Record<string, ContractCallWireArgValue>;
   readonly contractInputs: ContractCallWireInput[];
+  readonly reads?: ContractCallWireRead[];
   readonly outputs: ContractCallWireOutput[];
   readonly lock?: bigint;
   readonly maxFeeAtoms: bigint;
@@ -431,6 +450,7 @@ export type ContractCallBuildOptions = EstimateMaxFeeOptions & {
   readonly decodeAddress?: (address: string) => string | Uint8Array;
   readonly input?: ContractCallSingleInput;
   readonly inputs?: readonly ContractCallSingleInput[];
+  readonly reads?: readonly ContractCallReadInput[];
   readonly args?: Readonly<Record<string, ContractCallArgInput>>;
   readonly nextState?: Record<string, unknown>;
   readonly value?: bigint | number | string;
@@ -1159,6 +1179,10 @@ export function estimateContractCallMaxFee(
   if (!Number.isSafeInteger(extraInputs) || extraInputs < 0 || extraInputs > 64) {
     throw new Error('extraInputs must be an integer between 0 and 64.');
   }
+  const readCount = options.readCount ?? 0;
+  if (!Number.isSafeInteger(readCount) || readCount < 0) {
+    throw new Error('readCount must be a non-negative safe integer.');
+  }
   const outputCount = options.outputCount ?? 3;
   if (!Number.isSafeInteger(outputCount) || outputCount < 1 || outputCount > 256) {
     throw new Error('outputCount must be an integer between 1 and 256.');
@@ -1184,6 +1208,11 @@ export function estimateContractCallMaxFee(
   }
 
   const totalInputs = 1 + extraInputs;
+  if (totalInputs + readCount > 256) {
+    throw new Error(
+      `Total inputs (${totalInputs}) plus read inputs (${readCount}) exceeds the C06 cap of 256.`,
+    );
+  }
   const scriptCu = staticInvocationCu(scriptBytes, argSizes, totalInputs, outputCount);
   const walletInputCu =
     extraInputs > 0
@@ -1195,10 +1224,17 @@ export function estimateContractCallMaxFee(
   // - Contract input: prevTxid(32) + prevIdx(4) + seq(4) + flags/path/witness overhead(8)
   //   + script + proof(32B * depth) + args(len + 3B compactSize each)
   // - Extra wallet inputs: ~180B each (prevout + seq + 37B keyhash script + 64B sig + 32B pk)
+  // - Read inputs (kind 05): 41B each (prevTxid(32) + prevIdx(4) + seq(4) + flags(1));
+  //   reads run no script and spend nothing, so they add no script CU and earn no dust credit.
   // - Outputs: ~96B each (flags + value + branch + paths + optional stateRoot)
   const argsWireBytes = argSizes.reduce((sum, sz) => sum + sz + 3, 0);
   const contractInputBytes = 48 + scriptBytes.length + methodSpec.proof.length * 32 + argsWireBytes;
-  const wireBytes = 16 + contractInputBytes + extraInputs * 180 + outputCount * 96;
+  const wireBytes =
+    16 +
+    contractInputBytes +
+    extraInputs * 180 +
+    readCount * READ_INPUT_WIRE_BYTES +
+    outputCount * 96;
 
   const req = feeRequirement(
     {
@@ -1671,6 +1707,16 @@ function normalizeContractInput(
   };
 }
 
+function normalizeContractRead(
+  raw: ContractCallReadInput,
+  label: string,
+): ContractCallWireRead {
+  const obj = assertRecordObject(raw, label);
+  const prevTxid = normalizeHex32(obj.prevTxid, `${label}.prevTxid`);
+  const prevIndex = parseU32(obj.prevIndex, `${label}.prevIndex`);
+  return { prevTxid, prevIndex };
+}
+
 // ---------------------------------------------------------------------------
 // Pure intent builder & ContractClient factory
 // ---------------------------------------------------------------------------
@@ -1716,6 +1762,39 @@ export function buildContractCallIntent(
       label: `contractInputs[${idx}]`,
     }),
   );
+
+  if (options.reads !== undefined && !Array.isArray(options.reads)) {
+    throw new Error('reads must be an array.');
+  }
+  const reads = (options.reads ?? []).map((read, idx) =>
+    normalizeContractRead(read, `reads[${idx}]`),
+  );
+
+  if (contractInputs.length + reads.length > 256) {
+    throw new Error(
+      `Total contract inputs (${contractInputs.length}) plus read inputs (${reads.length}) exceeds the C06 cap of 256.`,
+    );
+  }
+
+  const seenOutpoints = new Set<string>();
+  for (let idx = 0; idx < contractInputs.length; idx++) {
+    const inp = contractInputs[idx]!;
+    const key = `${inp.prevTxid}:${inp.prevIndex}`;
+    if (seenOutpoints.has(key)) {
+      throw new Error(`Duplicate outpoint ${key} in contractInputs[${idx}].`);
+    }
+    seenOutpoints.add(key);
+  }
+  for (let idx = 0; idx < reads.length; idx++) {
+    const read = reads[idx]!;
+    const key = `${read.prevTxid}:${read.prevIndex}`;
+    if (seenOutpoints.has(key)) {
+      throw new Error(
+        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs and reads).`,
+      );
+    }
+    seenOutpoints.add(key);
+  }
 
   // For covenant spends (contractInputs.length > 0), validate args strictly against method schema.
   // For funding calls (contractInputs.length === 0), args may be omitted (default {}).
@@ -1765,6 +1844,7 @@ export function buildContractCallIntent(
   }
 
   const tokenOutputCount = outputs.filter((o) => Boolean(o.asset)).length;
+  const defaultExtraInputs = Math.min(2, Math.max(0, 256 - Math.max(contractInputs.length, 1) - reads.length));
   const maxFeeAtoms =
     options.maxFeeAtoms !== undefined
       ? parsePositiveAtoms(options.maxFeeAtoms, 'maxFeeAtoms')
@@ -1774,7 +1854,8 @@ export function buildContractCallIntent(
           dustLimitAtoms: options.dustLimitAtoms,
           safetyMarginBps: options.safetyMarginBps,
           minMaxFeeAtoms: options.minMaxFeeAtoms,
-          extraInputs: options.extraInputs,
+          extraInputs: options.extraInputs ?? defaultExtraInputs,
+          readCount: reads.length,
           outputCount: options.outputCount ?? Math.max(outputs.length + 1, 3),
           tokenOutputCount,
         }).maxFeeAtoms;
@@ -1786,6 +1867,7 @@ export function buildContractCallIntent(
     method,
     args,
     contractInputs,
+    ...(reads.length > 0 ? { reads } : {}),
     outputs,
     ...(lock !== undefined ? { lock } : {}),
     maxFeeAtoms,
@@ -1825,6 +1907,7 @@ export function createContractClient(
     safetyMarginBps: options.safetyMarginBps,
     minMaxFeeAtoms: options.minMaxFeeAtoms,
     extraInputs: options.extraInputs,
+    readCount: options.readCount,
     outputCount: options.outputCount,
     tokenOutputCount: options.tokenOutputCount,
   };

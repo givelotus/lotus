@@ -152,6 +152,13 @@ export interface ContractCallInputSpec {
   coin?: ContractCallOutputSpec
 }
 
+export interface ContractCallReadSpec {
+  /** Previous transaction ID of a coin read without spending (64-char hex). */
+  prevTxid: string
+  /** Output index in the previous transaction (u32). */
+  prevIndex: number
+}
+
 export interface ContractCallIntentPayload {
   kind: 'contractCall'
   /** Compiled `lotus/contract-artifact/2` JSON object (with optional `semantics`). */
@@ -162,6 +169,8 @@ export interface ContractCallIntentPayload {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Read-only inputs (input kind 05) inspected without spending. */
+  reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
   outputs?: ContractCallOutputSpec[]
   /** Optional transaction locktime (uint64 / bigint). */
@@ -192,6 +201,8 @@ export interface CallContractOptions {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Read-only inputs (input kind 05) inspected without spending. */
+  reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
   outputs?: ContractCallOutputSpec[]
   /** Optional transaction locktime (uint64). */

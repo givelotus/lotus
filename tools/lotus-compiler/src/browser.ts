@@ -120,6 +120,7 @@ export {
   type Severity,
 } from './diagnostics.js';
 export {
+  READ_INPUT_WIRE_BYTES,
   WIRE_BYTE_COST,
   staticInvocationCu,
 } from './fees.js';
@@ -158,10 +159,12 @@ export {
   type ContractCallBuildOptions,
   type ContractCallIntent,
   type ContractCallOutputInput,
+  type ContractCallReadInput,
   type ContractCallSingleInput,
   type ContractCallWireArgValue,
   type ContractCallWireInput,
   type ContractCallWireOutput,
+  type ContractCallWireRead,
   type ContractClient,
   type ContractClientOptions,
   type ContractFeeEstimate,

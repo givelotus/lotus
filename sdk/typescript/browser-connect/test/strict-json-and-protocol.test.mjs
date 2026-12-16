@@ -407,6 +407,158 @@ describe('protocol invariants (C1, C7)', () => {
         }),
       WalletConnectError,
     )
+
+    // Valid read-only inputs: normalized lowercase hex, u32 prevIndex, exact 256-input cap.
+    const withReads = validateContractCallIntent(
+      {
+        kind: 'contractCall',
+        artifact,
+        method: 'release',
+        contractInputs: [{ prevTxid: 'AB'.repeat(32), prevIndex: 1 }],
+        reads: [
+          { prevTxid: 'CD'.repeat(32), prevIndex: 0 },
+          { prevTxid: 'AB'.repeat(32), prevIndex: 2 },
+        ],
+        outputs: [{ value: 1000n, branches: ['ee'.repeat(32)] }],
+      },
+      LOTUS_REGTEST_CAIP2,
+      now,
+    )
+    assert.deepEqual(withReads.reads, [
+      { prevTxid: 'cd'.repeat(32), prevIndex: 0 },
+      { prevTxid: 'ab'.repeat(32), prevIndex: 2 },
+    ])
+
+    // Empty reads array omits reads on the validated intent.
+    const emptyReads = validateContractCallIntent({
+      kind: 'contractCall',
+      artifact,
+      method: 'release',
+      reads: [],
+    })
+    assert.equal(emptyReads.reads, undefined)
+
+    // Exact cap: 1 contractInput + 255 reads = 256 total inputs succeeds.
+    const reads255 = Array.from({ length: 255 }, (_, i) => ({ prevTxid: '99'.repeat(32), prevIndex: i }))
+    const atCap = validateContractCallIntent({
+      kind: 'contractCall',
+      artifact,
+      method: 'release',
+      contractInputs: [{ prevTxid: '11'.repeat(32), prevIndex: 0 }],
+      reads: reads255,
+    })
+    assert.equal(atCap.reads.length, 255)
+
+    // Rejects invalid reads: non-array, bad prevTxid, bad prevIndex, duplicates, and >256 total inputs.
+    assert.throws(
+      () => validateContractCallIntent({ kind: 'contractCall', artifact, method: 'release', reads: 'bad' }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () => validateContractCallIntent({ kind: 'contractCall', artifact, method: 'release', reads: [null] }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [{ prevTxid: 'short', prevIndex: 0 }],
+        }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [{ prevTxid: 'zz'.repeat(32), prevIndex: 0 }],
+        }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [{ prevTxid: 'cc'.repeat(32), prevIndex: -1 }],
+        }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [{ prevTxid: 'cc'.repeat(32), prevIndex: 0x1_0000_0000 }],
+        }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [{ prevTxid: 'cc'.repeat(32), prevIndex: 1.5 }],
+        }),
+      WalletConnectError,
+    )
+    // Duplicate outpoint between contractInputs and reads (case-insensitive).
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          contractInputs: [{ prevTxid: 'ab'.repeat(32), prevIndex: 1 }],
+          reads: [{ prevTxid: 'AB'.repeat(32), prevIndex: 1 }],
+        }),
+      WalletConnectError,
+    )
+    // Duplicate outpoint within reads.
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: [
+            { prevTxid: 'cc'.repeat(32), prevIndex: 4 },
+            { prevTxid: 'CC'.repeat(32), prevIndex: 4 },
+          ],
+        }),
+      WalletConnectError,
+    )
+    // Exceeds 256 combined inputs (1 contractInput + 256 reads = 257).
+    const reads256 = Array.from({ length: 256 }, (_, i) => ({ prevTxid: '99'.repeat(32), prevIndex: i }))
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          contractInputs: [{ prevTxid: '11'.repeat(32), prevIndex: 0 }],
+          reads: reads256,
+        }),
+      WalletConnectError,
+    )
+    // Exceeds 256 with reads alone (257 reads).
+    const reads257 = Array.from({ length: 257 }, (_, i) => ({ prevTxid: '99'.repeat(32), prevIndex: i }))
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          reads: reads257,
+        }),
+      WalletConnectError,
+    )
   })
 
   it('validates scoped session allowance requests and rejects invalid caps, kinds, branch roots, and expiry', () => {

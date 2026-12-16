@@ -20,6 +20,7 @@ export {
   type ContractCallInputSpec,
   type ContractCallIntentPayload,
   type ContractCallOutputSpec,
+  type ContractCallReadSpec,
   type FulfillIntentOptions,
   type HandshakeAck,
   type HandshakeInitMessage,

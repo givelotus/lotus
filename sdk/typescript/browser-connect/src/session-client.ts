@@ -284,6 +284,7 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
         method: options.method,
         ...(options.args !== undefined ? { args: options.args } : {}),
         ...(options.contractInputs !== undefined ? { contractInputs: options.contractInputs } : {}),
+        ...(options.reads !== undefined ? { reads: options.reads } : {}),
         ...(options.outputs !== undefined ? { outputs: options.outputs } : {}),
         ...(options.lock !== undefined ? { lock: options.lock } : {}),
         ...(options.maxFeeAtoms !== undefined ? { maxFeeAtoms: options.maxFeeAtoms } : {}),
@@ -325,6 +326,12 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
             },
           }
         : {}),
+    }))
+  }
+  if (validated.reads !== undefined) {
+    intent.reads = validated.reads.map((read) => ({
+      prevTxid: read.prevTxid,
+      prevIndex: read.prevIndex,
     }))
   }
   if (validated.outputs !== undefined) {
