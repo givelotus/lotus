@@ -13,6 +13,7 @@ const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
 
 useHead({
   title: () => t("featuresTour.meta.title"),
+  titleTemplate: null,
   meta: [{
     name: "description",
     content: () => t("featuresTour.meta.description"),
@@ -197,7 +198,7 @@ const COMPETITOR_CHAINS: readonly ChainSpec[] = [
     id: "eth",
     short: "Ethereum",
     name: "Ethereum (ETH)",
-    tps: "~15 to 30 TPS L1 (thousands via L2 rollups)",
+    tps: "~15 to 30 TPS L1 (higher on fragmented L2 rollups; moving coins between rollups requires bridges)",
     fee: "$0.50 to $20+ L1 (sub-cent on L2s)",
     finality: "12s slots; ~13 min finality",
     consensus: "Proof-of-Stake (Gasper)",

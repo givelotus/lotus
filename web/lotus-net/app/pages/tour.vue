@@ -22,6 +22,7 @@ const canJoin = computed(
 
 useHead({
   title: () => t("tourPage.meta.title"),
+  titleTemplate: null,
   meta: [
     {
       name: "description",
