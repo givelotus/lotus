@@ -569,9 +569,19 @@ class V2TxIdentities {
     this.readsRoot,
   });
 
-  /// Transaction ID in the reset node's RPC and core Chronik text order.
+  /// Transaction ID in the default standalone hash text order (`reverse-native`).
   /// For a registered network's display ID use `V2Network.transactionIdHex`.
   String get txidRpcHex => txidToRpcHex(txid);
+
+  /// Transaction hash in the default standalone hash text order (`reverse-native`).
+  String get txhashRpcHex => txidToRpcHex(txhash);
+
+  /// Transaction ID rendered in [order].
+  String txidRpcHexFor(LotusNodeHashOrder order) => order.formatDigest(txid);
+
+  /// Transaction hash rendered in [order].
+  String txhashRpcHexFor(LotusNodeHashOrder order) =>
+      order.formatDigest(txhash);
 }
 
 Uint8List inputCoreLeaf(
@@ -597,13 +607,17 @@ Uint8List coinEntryLeaf(
   (V2Writer()..bytes(encodedCoin)).toBytes(),
 );
 
-/// Format a digest for the reset node's RPC and core Chronik routes.
-String txidToRpcHex(List<int> wireOrder) =>
-    lotusNodeHashOrder.formatDigest(wireOrder);
+/// Format a 32-byte digest for standalone RPC and Chronik text routes.
+String txidToRpcHex(
+  List<int> wireOrder, {
+  LotusNodeHashOrder order = lotusNodeHashOrder,
+}) => order.formatDigest(wireOrder);
 
-/// Decode a reset node RPC or core Chronik transaction ID to digest bytes.
-Uint8List txidFromRpcHex(String rpcHex) =>
-    lotusNodeHashOrder.parseDigest(rpcHex);
+/// Decode standalone RPC or Chronik transaction ID text to 32 raw digest bytes.
+Uint8List txidFromRpcHex(
+  String rpcHex, {
+  LotusNodeHashOrder order = lotusNodeHashOrder,
+}) => order.parseDigest(rpcHex);
 
 class V2Transaction {
   final BigInt lock;

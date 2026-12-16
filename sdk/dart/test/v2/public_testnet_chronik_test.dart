@@ -418,4 +418,68 @@ void main() {
     branchTip = '70' * 32;
     await expectLater(create().branchUtxos([branch]), throwsStateError);
   });
+
+  test(
+    'public testnet client supports both native and reverse-native hash orders',
+    () async {
+      final digest = List<int>.generate(32, (index) => index + 1);
+      final defaultClient = ChronikV2Client.publicTestnet();
+      addTearDown(defaultClient.close);
+      expect(
+        defaultClient.nodeHashOrder,
+        LotusNodeHashOrder.fromProfile(publicTestnetRpcGenesisByteOrder),
+      );
+
+      for (final order in LotusNodeHashOrder.values) {
+        final expectedHex = order.formatDigest(digest);
+        final visited = <String>[];
+        final client = ChronikV2Client.publicTestnetFixture(
+          blockOne: fixtureBlockOne,
+          indexProfile: fixtureIndexProfile,
+          nodeHashOrder: order,
+          client: MockClient((request) async {
+            visited.add(request.url.path);
+            if (request.url.path == '/api/v1/chronik/tx/$expectedHex') {
+              return http.Response.bytes(
+                Tx(
+                  txid: digest,
+                  block: BlockMetadata(height: 12),
+                ).writeToBuffer(),
+                200,
+              );
+            }
+            if (request.url.path == '/api/v1/chronik/block/$expectedHex') {
+              return http.Response.bytes(
+                Block(
+                  blockInfo: BlockInfo(
+                    height: 12,
+                    hash: digest,
+                    sumInputSats: '10',
+                    sumCoinbaseOutputSats: '2',
+                    sumNormalOutputSats: '7',
+                    sumBurnedSats: '1',
+                  ),
+                ).writeToBuffer(),
+                200,
+              );
+            }
+            fail('Unexpected path for ${order.name}: ${request.url.path}');
+          }),
+        );
+        addTearDown(client.close);
+        expect(client.nodeHashOrder, order);
+        expect(client.formatRpcHash(digest), expectedHex);
+        expect(client.parseRpcHash(expectedHex), digest);
+        expect((await client.tx(digest)).txid, digest);
+        expect(
+          (await client.blockTotalsByHash(digest)).inputs,
+          BigInt.from(10),
+        );
+        expect(visited, [
+          '/api/v1/chronik/tx/$expectedHex',
+          '/api/v1/chronik/block/$expectedHex',
+        ]);
+      }
+    },
+  );
 }

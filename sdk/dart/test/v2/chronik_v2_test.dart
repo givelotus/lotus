@@ -128,7 +128,29 @@ void main() {
     blockOne = profile.blockOne;
     final client = await open();
     expect(client.regtestProfile, same(profile));
-    expect(client.regtestCheckpointRpc, profile.blockOne);
+    expect(client.nodeHashOrder, LotusNodeHashOrder.reversed);
+    expect(client.regtestCheckpointRpc, '${'44' * 31}01');
+    final digestClient = await ChronikV2Client.openPinnedRegtest(
+      'http://127.0.0.1',
+      profile: profile,
+      nodeHashOrder: LotusNodeHashOrder.digest,
+      client: httpClient,
+    );
+    expect(digestClient.nodeHashOrder, LotusNodeHashOrder.digest);
+    expect(digestClient.regtestCheckpointRpc, profile.blockOne);
+    final profileOrderClient = await ChronikV2Client.openPinnedRegtest(
+      'http://127.0.0.1',
+      profile: ChronikRegtestProfile(
+        wallet: profile.wallet,
+        genesis: profile.genesis,
+        indexProfile: profile.indexProfile,
+        blockOne: profile.blockOne,
+        nodeHashOrder: LotusNodeHashOrder.digest,
+      ),
+      client: httpClient,
+    );
+    expect(profileOrderClient.nodeHashOrder, LotusNodeHashOrder.digest);
+    expect(profileOrderClient.regtestCheckpointRpc, profile.blockOne);
     visited.clear();
     blockOne = '55' * 32;
     await expectLater(client.branchUtxos([HEX.decode(root)]), throwsStateError);
@@ -185,6 +207,7 @@ void main() {
   });
 
   for (final (order, pathHash) in [
+    (LotusNodeHashOrder.reversed, '${'02' * 31}01'),
     (LotusNodeHashOrder.digest, '01${'02' * 31}'),
   ]) {
     test('core hash paths and checkpoint use ${order.name}', () async {
@@ -193,6 +216,7 @@ void main() {
       final client = ChronikV2Client(
         'http://127.0.0.1',
         regtestCheckpointRpc: pathHash,
+        nodeHashOrder: order,
         client: MockClient((request) async {
           final path = request.url.path;
           visited.add(path);
@@ -231,6 +255,17 @@ void main() {
           return http.Response.bytes(block.writeToBuffer(), 200);
         }),
       );
+      expect(client.nodeHashOrder, order);
+      expect(client.formatRpcHash(digest), pathHash);
+      expect(client.parseRpcHash(pathHash), digest);
+      final txSub = WsSub.fromBuffer(client.txSubscription(digest));
+      expect(txSub.txid.txid, pathHash);
+      expect(txSub.isUnsub, isFalse);
+      final txUnsub = WsSub.fromBuffer(
+        client.txSubscription(digest, unsubscribe: true),
+      );
+      expect(txUnsub.txid.txid, pathHash);
+      expect(txUnsub.isUnsub, isTrue);
       await client.verifyIdentity();
       expect((await client.tx(digest)).txid, digest);
       expect((await client.blockTotalsByHash(digest)).inputs, BigInt.one);
@@ -252,6 +287,7 @@ void main() {
       var reported = replacement;
       final client = ChronikV2Client(
         'http://h',
+        nodeHashOrder: order,
         client: MockClient((request) async {
           expect(request.method, 'GET');
           expect(request.url.path, '/tx/$pathHash');
@@ -279,11 +315,14 @@ void main() {
       () async {
         final numericDigest = HEX.decode('01${'02' * 31}');
         final letterDigest = HEX.decode('ab${'cd' * 31}');
-        final uppercasePath = 'AB${'CD' * 31}';
+        final uppercasePath = order == LotusNodeHashOrder.digest
+            ? 'AB${'CD' * 31}'
+            : '${'CD' * 31}AB';
         final requested = <String>[];
         var reported = <int>[];
         final client = ChronikV2Client(
           'http://h',
+          nodeHashOrder: order,
           client: MockClient((request) async {
             requested.add(request.url.pathSegments.last);
             return http.Response.bytes(
@@ -327,6 +366,7 @@ void main() {
         var requests = 0;
         final client = ChronikV2Client(
           'http://h',
+          nodeHashOrder: order,
           client: MockClient((request) async {
             requests++;
             expect(request.method, 'POST');
@@ -446,7 +486,7 @@ void main() {
     'pinned Chronik requires loopback, native binding and block one',
     () async {
       final checkpointWire = '01${'02' * 31}';
-      final checkpoint = checkpointWire;
+      final checkpoint = '${'02' * 31}01';
       expect(
         () => ChronikV2Client(
           'https://public.example',
@@ -1038,37 +1078,87 @@ void main() {
       ),
     );
     expect(event?.status, TxStatus.TX_STATUS_FROZEN);
-    final client = ChronikV2Client(
-      'http://127.0.0.1',
-      client: MockClient((request) async {
-        expect(request.url.path, '/tx/${HEX.encode(txid)}');
-        return http.Response.bytes(
-          Tx(
-            txid: txid,
-            txStatus: TxStatus.TX_STATUS_UNCONFIRMED,
-          ).writeToBuffer(),
-          200,
-        );
-      }),
-    );
-    addTearDown(client.close);
-    expect(
-      (await client.tx(event!.txid)).status,
-      TxStatus.TX_STATUS_UNCONFIRMED,
-    );
+    for (final order in LotusNodeHashOrder.values) {
+      final expectedPath = '/tx/${order.formatDigest(txid)}';
+      final client = ChronikV2Client(
+        'http://127.0.0.1',
+        nodeHashOrder: order,
+        client: MockClient((request) async {
+          expect(request.url.path, expectedPath);
+          return http.Response.bytes(
+            Tx(
+              txid: txid,
+              txStatus: TxStatus.TX_STATUS_UNCONFIRMED,
+            ).writeToBuffer(),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.close);
+      expect(
+        (await client.tx(event!.txid)).status,
+        TxStatus.TX_STATUS_UNCONFIRMED,
+      );
+    }
   });
 
-  test('default clients write hashes in digest order', () {
-    final digest = List<int>.generate(32, (i) => i);
-    final defaultClient = ChronikV2Client('http://localhost');
-    final publicTestnet = ChronikV2Client.publicTestnet();
-    addTearDown(defaultClient.close);
-    addTearDown(publicTestnet.close);
-    for (final client in [defaultClient, publicTestnet]) {
-      expect(client.formatRpcHash(digest), HEX.encode(digest));
-    }
-    expect(txidToRpcHex(digest), HEX.encode(digest));
-  });
+  test(
+    'default client uses reversed order and public testnet tracks profile',
+    () {
+      final digest = List<int>.generate(32, (i) => i);
+      final reversedHex = HEX.encode(digest.reversed.toList());
+      final digestHex = HEX.encode(digest);
+      final defaultClient = ChronikV2Client('http://localhost');
+      final publicTestnet = ChronikV2Client.publicTestnet();
+      final expectedTestnetOrder = LotusNodeHashOrder.fromProfile(
+        publicTestnetRpcGenesisByteOrder,
+      );
+      addTearDown(defaultClient.close);
+      addTearDown(publicTestnet.close);
+
+      expect(defaultClient.nodeHashOrder, LotusNodeHashOrder.reversed);
+      expect(defaultClient.formatRpcHash(digest), reversedHex);
+      expect(defaultClient.parseRpcHash(reversedHex), digest);
+
+      expect(publicTestnet.nodeHashOrder, expectedTestnetOrder);
+      expect(
+        publicTestnet.formatRpcHash(digest),
+        expectedTestnetOrder.formatDigest(digest),
+      );
+      expect(
+        publicTestnet.parseRpcHash(expectedTestnetOrder.formatDigest(digest)),
+        digest,
+      );
+
+      expect(txidToRpcHex(digest), reversedHex);
+      expect(txidFromRpcHex(reversedHex), digest);
+      expect(txidToRpcHex(digest, order: LotusNodeHashOrder.digest), digestHex);
+      expect(
+        txidFromRpcHex(digestHex, order: LotusNodeHashOrder.digest),
+        digest,
+      );
+    },
+  );
+
+  test(
+    'WebSocket txid subscription formats string txid with selected order',
+    () {
+      final txid = List<int>.generate(32, (i) => i);
+      final defaultSub = WsSub.fromBuffer(lotusTxSubscription(txid));
+      expect(defaultSub.txid.txid, HEX.encode(txid.reversed.toList()));
+      expect(defaultSub.isUnsub, isFalse);
+
+      final digestSub = WsSub.fromBuffer(
+        lotusTxSubscription(
+          txid,
+          order: LotusNodeHashOrder.digest,
+          unsubscribe: true,
+        ),
+      );
+      expect(digestSub.txid.txid, HEX.encode(txid));
+      expect(digestSub.isUnsub, isTrue);
+    },
+  );
 
   test('default clients subscribe with the node script type "branch"', () {
     // lotusd chronik/native/ext/lotus_v2/groups/groups.cpp registers only
