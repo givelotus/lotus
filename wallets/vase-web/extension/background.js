@@ -504,21 +504,145 @@ export function createBackgroundController(api, options = {}) {
     }
   }
 
-  function notifySilentPort() {
+  async function notifySilentPort(preloadedSessionData) {
     if (!silentPort) return;
-    const requests = [...pendingById.values()]
-      .filter((item) => item.mode === 'silent')
-      .map((item) => ({
-        id: item.id,
-        origin: item.origin,
-        request: item.request,
-        createdAt: item.createdAt,
-      }));
+    const silentItems = [...pendingById.values()].filter((item) => item.mode === 'silent');
+    const requests = silentItems.map((item) => ({
+      id: item.id,
+      origin: item.origin,
+      request: item.request,
+      createdAt: item.createdAt,
+    }));
     if (requests.length === 0) return;
+
+    let sessionData = preloadedSessionData;
+    if (!sessionData) {
+      if (typeof api?.storage?.session?.get !== 'function') {
+        for (const item of silentItems) {
+          void fallbackToInteractive(item);
+        }
+        return;
+      }
+      try {
+        sessionData = await api.storage.session.get([
+          VAULT_SESSION_STORAGE_KEY,
+          SESSION_ALLOWANCE_STORAGE_KEY,
+        ]);
+      } catch {
+        for (const item of silentItems) {
+          void fallbackToInteractive(item);
+        }
+        return;
+      }
+    }
+
+    if (!silentPort) return;
     try {
-      silentPort.postMessage(serializeRuntimePayload({ type: 'pending-requests', requests }));
+      silentPort.postMessage(
+        serializeRuntimePayload({
+          type: 'pending-requests',
+          requests,
+          silentSession: {
+            vaultSession: sessionData?.[VAULT_SESSION_STORAGE_KEY] ?? null,
+            sessionAllowances: sessionData?.[SESSION_ALLOWANCE_STORAGE_KEY] ?? {},
+          },
+        }),
+      );
     } catch {
       silentPort = null;
+    }
+  }
+
+  async function persistSilentSessionSync(sessionSync, verifiedOrigin) {
+    if (!sessionSync || typeof sessionSync !== 'object' || Array.isArray(sessionSync)) return;
+    if (!api?.storage?.session?.get || !api?.storage?.session?.set) return;
+    try {
+      const current = await api.storage.session.get([
+        VAULT_SESSION_STORAGE_KEY,
+        SESSION_ALLOWANCE_STORAGE_KEY,
+      ]);
+      const updates = {};
+      const currentNow = now();
+
+      let origin = '';
+      try {
+        origin = normalizeOrigin(verifiedOrigin);
+      } catch {
+        origin = '';
+      }
+      const incomingAllowances = sessionSync.sessionAllowances;
+      const currentAllowances = current?.[SESSION_ALLOWANCE_STORAGE_KEY];
+      if (
+        origin &&
+        incomingAllowances &&
+        typeof incomingAllowances === 'object' &&
+        !Array.isArray(incomingAllowances) &&
+        currentAllowances &&
+        typeof currentAllowances === 'object' &&
+        !Array.isArray(currentAllowances) &&
+        currentAllowances[origin]
+      ) {
+        const existingRec = currentAllowances[origin];
+        const nextRec = incomingAllowances[origin];
+        if (
+          nextRec &&
+          typeof nextRec === 'object' &&
+          !Array.isArray(nextRec) &&
+          nextRec.origin === origin &&
+          nextRec.grantedAt === existingRec.grantedAt &&
+          typeof nextRec.expiresAt === 'number' &&
+          Number.isFinite(nextRec.expiresAt)
+        ) {
+          try {
+            const prevSpent = BigInt(existingRec.spentTotalAtoms ?? '0');
+            const nextSpent = BigInt(nextRec.spentTotalAtoms ?? '0');
+            const prevTxCount = Number(existingRec.txCount ?? 0);
+            const nextTxCount = Number(nextRec.txCount ?? 0);
+            if (
+              nextSpent >= prevSpent &&
+              Number.isSafeInteger(nextTxCount) &&
+              nextTxCount >= prevTxCount
+            ) {
+              updates[SESSION_ALLOWANCE_STORAGE_KEY] = {
+                ...currentAllowances,
+                [origin]: {
+                  ...existingRec,
+                  spentTotalAtoms: nextSpent.toString(),
+                  txCount: nextTxCount,
+                },
+              };
+            }
+          } catch {
+            // Ignore malformed numeric accounting fields.
+          }
+        }
+      }
+
+      const nextVaultExpiresAt = sessionSync.vaultSessionExpiresAt;
+      const currentVault = current?.[VAULT_SESSION_STORAGE_KEY];
+      if (
+        typeof nextVaultExpiresAt === 'number' &&
+        Number.isFinite(nextVaultExpiresAt) &&
+        currentVault &&
+        typeof currentVault === 'object' &&
+        !Array.isArray(currentVault) &&
+        currentVault.version === 1 &&
+        typeof currentVault.expiresAt === 'number' &&
+        Number.isFinite(currentVault.expiresAt) &&
+        currentNow < currentVault.expiresAt &&
+        nextVaultExpiresAt > currentVault.expiresAt
+      ) {
+        updates[VAULT_SESSION_STORAGE_KEY] = {
+          ...currentVault,
+          expiresAt: nextVaultExpiresAt,
+        };
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await api.storage.session.set(updates);
+      }
+    } catch {
+      // Best-effort persistence; do not fail an already-broadcast transaction.
     }
   }
 
@@ -554,7 +678,7 @@ export function createBackgroundController(api, options = {}) {
         if (canAttemptSilentFulfill(item.request, item.origin, sessionData, now())) {
           item.mode = 'silent';
           if (silentPort) {
-            notifySilentPort();
+            await notifySilentPort(sessionData);
             return;
           }
           const alreadyExists =
@@ -574,7 +698,7 @@ export function createBackgroundController(api, options = {}) {
             if (pendingById.size === 0) void closeSilentOffscreen();
             return;
           }
-          notifySilentPort();
+          await notifySilentPort(sessionData);
           return;
         }
       } catch {
@@ -884,12 +1008,12 @@ export function createBackgroundController(api, options = {}) {
         return;
       }
       silentPort = port;
-      notifySilentPort();
+      await notifySilentPort();
 
-      const handleDecision = (rawDecision) => {
+      const handleDecision = async (rawDecision) => {
         const decision = deserializeRuntimePayload(rawDecision);
         const item = pendingById.get(decision?.id);
-        if (!item || item.session.finished || item.mode !== 'silent') return;
+        if (!item || item.session.finished || item.mode !== 'silent' || item.finalizing) return;
         if (now() - item.createdAt >= lifetimeMs) {
           finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
           return;
@@ -903,16 +1027,25 @@ export function createBackgroundController(api, options = {}) {
           finishSession(item.session, structured);
           return;
         }
+        item.finalizing = true;
+        try {
+          await persistSilentSessionSync(decision.sessionSync, item.origin);
+        } finally {
+          item.finalizing = false;
+        }
+        if (item.session.finished) return;
         finishSession(item.session, undefined, decision.result);
       };
 
       handler = {
-        onMessage: handleDecision,
+        onMessage: (rawDecision) => {
+          void handleDecision(rawDecision);
+        },
         onDisconnect: () => {
           if (silentPort === port) silentPort = null;
           // Fail closed: any silent item still pending when offscreen closes falls back to interactive popup.
           for (const item of [...pendingById.values()]) {
-            if (item.mode === 'silent' && !item.session.finished) {
+            if (item.mode === 'silent' && !item.session.finished && !item.finalizing) {
               void fallbackToInteractive(item);
             }
           }
@@ -920,7 +1053,7 @@ export function createBackgroundController(api, options = {}) {
       };
 
       while (queuedDecisions.length > 0 && !portDisconnected) {
-        handleDecision(queuedDecisions.shift());
+        await handleDecision(queuedDecisions.shift());
       }
     })();
   }

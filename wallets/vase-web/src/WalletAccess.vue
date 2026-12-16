@@ -41,6 +41,7 @@ import {
 import {
   DEFAULT_VAULT_SESSION_TTL_MS,
   clearExtensionVaultSession,
+  hydrateExtensionVaultSessionPayload,
   restoreExtensionVaultSession,
   saveExtensionVaultSession,
   subscribeExtensionVaultSessionCleared,
@@ -383,7 +384,29 @@ const showPasskeyPromptBanner = computed(
 );
 let accountTask;
 const seed = shallowRef();
+let silentSeed = null;
 let release;
+
+function clearSilentSeed() {
+  if (silentSeed) {
+    silentSeed.fill(0);
+    silentSeed = null;
+  }
+}
+
+function handleSilentSession(silentSession) {
+  clearSilentSeed();
+  if (!props.extSilent || !isExtensionOrigin || !checkpoint.value) return null;
+  if (!['unlock', 'account-unlock'].includes(mode.value)) return null;
+  const hydrated = hydrateExtensionVaultSessionPayload(silentSession?.vaultSession, {
+    checkpoint: checkpoint.value,
+    walletId: grantWalletId.value,
+    ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
+  });
+  if (!hydrated) return null;
+  silentSeed = hydrated.seed;
+  return { expiresAt: hydrated.expiresAt };
+}
 let timer;
 let generation = 0;
 let deadline = 0;
@@ -594,34 +617,40 @@ function closeConnectWindow() {
 }
 function startAuthBridge() {
   if (connectSession || (!checkpoint.value && !props.extSilent)) return;
+  const activeSeed = () => (props.extSilent ? silentSeed : seed.value);
   const getOptions = () => {
     const activeGen = generation;
     return {
       grants: createSignInGrantStore(checkpoint.value, grantWalletId.value),
-      keys: createSeedKeyAccess(() => seed.value),
+      keys: createSeedKeyAccess(activeSeed),
       approve: requestAuthApproval,
       assertLive: () => {
-        if (activeGen !== generation || !seed.value) {
+        if (activeGen !== generation || !activeSeed()) {
           throw new WalletConnectError('wallet_locked');
         }
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
-        getWallet: async () => (seed.value ? (await loadLiveWallet()).openVaseWallet(seed.value) : null),
+        getWallet: async () => {
+          const current = activeSeed();
+          return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+        },
         getOriginSigner: async (origin) => {
-          if (!seed.value || !origin) return undefined;
+          const current = activeSeed();
+          if (!current || !origin) return undefined;
           const [{ deriveSlip13Identity }, { schnorr }, { randomBytes }] = await Promise.all([
             import('@givelotus/browser-connect/wallet'),
             import('@noble/curves/secp256k1'),
             import('@noble/hashes/utils'),
           ]);
-          const identity = deriveSlip13Identity(seed.value, origin);
+          const identity = deriveSlip13Identity(current, origin);
           const pubkey = identity.pubkey;
           identity.dispose();
           return {
             pubkey,
             sign(digestBytes) {
-              if (!seed.value) throw new WalletConnectError('wallet_locked');
-              const fresh = deriveSlip13Identity(seed.value, origin);
+              const live = activeSeed();
+              if (!live) throw new WalletConnectError('wallet_locked');
+              const fresh = deriveSlip13Identity(live, origin);
               try {
                 return schnorr.sign(digestBytes, fresh.secret, randomBytes(32));
               } finally {
@@ -655,6 +684,8 @@ function startAuthBridge() {
       ...handlers,
       portName: 'vase-silent',
       silentOnly: true,
+      onSilentSession: handleSilentSession,
+      onSilentRequestComplete: clearSilentSeed,
     });
   } else if (props.extApproval) {
     connectSession = startExtensionApprovalSession(handlers);
@@ -683,16 +714,20 @@ async function init() {
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
-    if (isExtensionOrigin) {
+    if (isExtensionOrigin && !props.extSilent) {
       await tryRestoreExtensionVaultSession();
     }
-    if (pendingExtAuthNonce.value) {
+    if (!props.extSilent && pendingExtAuthNonce.value) {
       if (mode.value === 'create') onboardingTab.value = 'restore';
       void tryCompleteExtAuthHandoff();
     }
-    void refreshSignedInSites();
+    if (!props.extSilent) {
+      void refreshSignedInSites();
+    }
     startAuthBridge();
-    scheduleIdlePreload();
+    if (!props.extSilent) {
+      scheduleIdlePreload();
+    }
     error.value = '';
   } catch {
     mode.value = '';
@@ -827,6 +862,7 @@ function lock(options) {
   generation++;
   accountBusyOwner.value=null;
   clearTimeout(timer);
+  clearSilentSeed();
   seed.value?.fill(0);
   seed.value = undefined;
   walletBusy.value = false;
@@ -1254,14 +1290,14 @@ onMounted(() => {
   if (pendingClaimEntry.value) {
     void loadLiveWallet().then((m) => { giftPaymentChain.value = m.paymentChain; }).catch(() => {});
   }
-  if (isExtensionOrigin) {
+  if (isExtensionOrigin && !props.extSilent) {
     unsubscribeExtVaultSession = subscribeExtensionVaultSessionCleared(() => {
       if (seed.value) {
         lock({ clearExtensionSession: false });
       }
     });
   }
-  if (extensionAccountEnabled) {
+  if (extensionAccountEnabled && !props.extSilent) {
     void refreshExtensionAccountSession();
     unsubscribeExtAccountSession = onExtensionAccountSessionUpdated(() => {
       void refreshExtensionAccountSession();

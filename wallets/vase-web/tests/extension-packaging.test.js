@@ -883,17 +883,76 @@ contract Chess {
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(silentPort.sent[0]?.type, 'pending-requests');
     assert.equal(silentPort.sent[0]?.requests?.[0]?.id, 'silent-move-1');
+    assert.equal(
+      silentPort.sent[0]?.silentSession?.vaultSession?.seedHex,
+      VALID_SEED_HEX,
+      'background.js must forward vaultSession over trusted vase-silent port',
+    );
+    assert.equal(
+      silentPort.sent[0]?.silentSession?.sessionAllowances?.[GAME_ORIGIN]?.maxPerTxAtoms,
+      '20000',
+      'background.js must forward sessionAllowances over trusted vase-silent port',
+    );
 
+    const touchedVaultExpiresAt = clock + 900_000;
     silentPort.emitMessage({
       id: 'silent-move-1',
       approved: true,
       result: { txid: 'ff'.repeat(32) },
+      sessionSync: {
+        sessionAllowances: {
+          [GAME_ORIGIN]: {
+            ...h.sessionState[SESSION_ALLOWANCE_STORAGE_KEY][GAME_ORIGIN],
+            spentTotalAtoms: '5000',
+            txCount: 1,
+            // Attempted cap escalation must be ignored by background.js:
+            maxPerTxAtoms: '999999999',
+            maxTotalAtoms: '999999999',
+          },
+          'https://evil.example': {
+            origin: 'https://evil.example',
+            maxPerTxAtoms: '999999999',
+            maxTotalAtoms: '999999999',
+            spentTotalAtoms: '0',
+            txCount: 0,
+            allowedKinds: ['payment'],
+            grantedAt: clock,
+            expiresAt: clock + 3_600_000,
+          },
+        },
+        vaultSessionExpiresAt: touchedVaultExpiresAt,
+      },
     });
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 15));
     assert.equal(h.stats().windowsCreated, 0, 'Silent completion must never open a window');
     assert.equal(h.stats().offscreenClosed, 1, 'Offscreen document closes once pending queue is empty');
     const pageResp = pagePort.sent.find((m) => m.id === 'silent-move-1');
     assert.equal(pageResp?.result?.txid, 'ff'.repeat(32));
+    assert.equal(
+      h.sessionState[SESSION_ALLOWANCE_STORAGE_KEY][GAME_ORIGIN].spentTotalAtoms,
+      '5000',
+      'background.js must persist incremented spentTotalAtoms to chrome.storage.session',
+    );
+    assert.equal(
+      h.sessionState[SESSION_ALLOWANCE_STORAGE_KEY][GAME_ORIGIN].txCount,
+      1,
+      'background.js must persist incremented txCount to chrome.storage.session',
+    );
+    assert.equal(
+      h.sessionState[SESSION_ALLOWANCE_STORAGE_KEY][GAME_ORIGIN].maxPerTxAtoms,
+      '20000',
+      'sessionSync must never allow cap escalation',
+    );
+    assert.equal(
+      h.sessionState[SESSION_ALLOWANCE_STORAGE_KEY]['https://evil.example'],
+      undefined,
+      'sessionSync must never inject other origins',
+    );
+    assert.equal(
+      h.sessionState[VAULT_SESSION_STORAGE_KEY].expiresAt,
+      touchedVaultExpiresAt,
+      'background.js must persist touched vaultSession.expiresAt',
+    );
   }
 
   // 2. Disallowed method (`resign` / `cancel`) skips offscreen and opens interactive popup

@@ -576,6 +576,31 @@ export function createSessionAllowanceStore({
     };
   }
 
+  function hydrateFromSerializedMap(parsed, { replace = false } = {}) {
+    let changed = false;
+    if (replace && entries.size > 0) {
+      entries.clear();
+      changed = true;
+    }
+    if (applySerializedMap(parsed)) {
+      changed = true;
+    }
+    if (changed) {
+      notify();
+    }
+    return changed;
+  }
+
+  function exportSerializedMap(currentNow = now()) {
+    const obj = {};
+    for (const [origin, rec] of entries.entries()) {
+      if (currentNow < rec.expiresAt) {
+        obj[origin] = serializeRecord(rec);
+      }
+    }
+    return obj;
+  }
+
   function subscribe(listener) {
     listeners.add(listener);
     return () => listeners.delete(listener);
@@ -584,6 +609,8 @@ export function createSessionAllowanceStore({
   return {
     ready: () => hydrated,
     flush: () => pendingPersist,
+    hydrateFromSerializedMap,
+    exportSerializedMap,
     grantAllowance,
     checkAndConsumeAllowance,
     revokeAllowance,
