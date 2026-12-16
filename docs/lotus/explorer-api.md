@@ -8,7 +8,7 @@ The Explorer serves read-only chain data over HTTP: blocks, transactions, output
 - The Explorer serves no Lotus Legacy routes; `/legacy/explorer` is reserved for them.
 - The node's Chronik routes are at the bare Chronik root (`/{status,branches/*,outputs/*}` and `/explorer/*`). They serve binary Protobuf (`application/x-protobuf`) by default and canonical Proto3 JSON on `Accept: application/json`.
 
-- **Hashes:** 64 lowercase hex characters in native digest/wire order (never reversed).
+- **Hashes:** Standalone hashes in text forms (Explorer and Chronik URL paths, Proto3 JSON, WebSocket string subscriptions, RPC, REST, logs, and `decodepsbt`) follow the network profile's `rpc_genesis_byte_order`: byte-reversed 64 lowercase hex (`reverse-native`) on mainnet, regtest, and nodes from `d77e93ddce` onward, and raw digest order (`native`) on `preview.7` live testnet until upgraded. Binary forms (Chronik binary Protobuf `bytes` payloads, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, addresses, and domain/network constants `chain_id`, `profile_id`, `service_epoch`) always stay raw.
 - **Integers and amounts:** All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (`avu_per_xpi`, `usd_per_xpi`, `usd_per_kwh`, `inflation_pct`) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are `null` (never `0`).
 - **Common success envelope:**
 
@@ -69,7 +69,7 @@ Four fields of the status message give a wallet what it needs to price a transac
 
 | Field | Number | Meaning |
 | --- | --- | --- |
-| `fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }` | 11 | The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip `height` and 32-byte `block_id` (digest order) read together from one tip. |
+| `fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }` | 11 | The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip `height` and 32-byte `block_id` (raw digest bytes in binary Protobuf; byte-reversed in Proto3 JSON on `reverse-native` nodes) read together from one tip. |
 | `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }` | 12 | The network's coin lifespan parameters: 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15. |
 | `dust_limit_atoms` | 14 | The consensus dust limit of the next block. |
 | `rent_atoms_per_block_q32` | 15 | The rent of the next block: atoms per block per coin times $2^{32}$, a decimal string of a value up to 128 bits. A coin lives `min_blocks + floor(fee_share · 2^32 / rent)` blocks, at most `max_blocks`. |

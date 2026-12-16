@@ -30,13 +30,16 @@ It prints the 134-byte header with nonce 0 (268 hex digits), the body hash (64 h
 digits) and four test vectors. Copy the header and the body hash. The nonce is header
 bytes 42..49; the miner overwrites it, so the header's own nonce does not matter.
 
-Ids are printed as the hex of their bytes in order, the same way the node's RPC
-prints hashes. As a number, an id is **little endian**: the last byte is the most
-significant. So a good id ends in many zeros, such as `…a7b600000000`. The lowest
-id is not the lowest string. The test's own printout says the id is byte-reversed
-and that the lowest printed id is best. Both claims are wrong for the node as built:
-the testnet genesis id `5041555a…bc03000000` is the one that meets its target. The
-miner compares ids as numbers.
+As a number, a raw 32-byte block id is **little endian**: the last raw byte is
+the most significant. Standalone hash text in the node (`d77e93ddce`+, RPC, REST,
+Chronik URLs/JSON, WS strings, logs, `decodepsbt`, and `mainnet_genesis_work`) is
+byte-reversed so a valid block id starts with leading zeros (`00000003…554150`
+for testnet), matching big-endian targets; `preview.7` printed raw digest order
+(`5041555a…bc03000000`) and live testnet switches via `rpc_genesis_byte_order`
+when upgraded. Binary forms (header bytes, body hash, wire, disk, binary
+Protobuf) always stay raw. `lotus-miner-cli` prints the raw digest bytes (which
+end in zeros, such as `…a7b600000000`) and compares ids numerically as
+little-endian integers.
 
 ## 3. Prepare a rented Linux NVIDIA machine
 
@@ -158,8 +161,9 @@ LOTUS_GENESIS_NONCE=<nonce> ./src/test/test_bitcoin \
 # nonce <nonce> block id <id>
 ```
 
-The id it prints must equal the miner's id exactly. Then set `MAINNET_GENESIS_NONCE`
-and `MAINNET_GENESIS_ID` in `src/kernel/chainparams.cpp`. That is node work and goes
+The id it prints must equal the miner's id (byte-reversed on `d77e93ddce`+
+builds, or byte-for-byte on `preview.7`). Then set `MAINNET_GENESIS_NONCE` and
+`MAINNET_GENESIS_ID` in `src/kernel/chainparams.cpp`. That is node work and goes
 through the lotusd release process.
 
 ## What to expect

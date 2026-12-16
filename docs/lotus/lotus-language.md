@@ -156,6 +156,8 @@ All conversions between tagged hash types and `Bytes32` are purely compile-time 
 
 Nominal hash types are preserved in `artifact-v2` ABI metadata and generated TypeScript/Python bindings so wallets and explorers can format `TxId`s, resolve `TokenId` symbols, recognize `std/` `BranchRoot`s, and verify `ChainId`s before signing.
 
+> **Hash byte order:** On-chain VM stack values, constructor bindings, serialized scripts/transactions/blocks/PSBTs, Chronik binary Protobuf payloads, wire messages, disk storage, keys, signatures, and `xpi1...` addresses always hold raw 32-byte digest order. Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and `decodepsbt`) are byte-reversed (`reverse-native`); `preview.7` used digest order and live testnet switches via `rpc_genesis_byte_order` when upgraded. Clients bridging text hashes into raw bindings convert according to the active profile's `rpc_genesis_byte_order`.
+
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";

@@ -6,8 +6,8 @@ The node implements the pool in `src/node/mining_pool.cpp`, `src/node/pool_payou
 
 ## Hash display order
 
-- `prev_block_hash`, `block_hash`, `share_hash` and the two targets are shown in the node's RPC display form: the raw digest bytes reversed.
-- Header bytes and the `body_hash` and `chain_id` fields are raw bytes.
+- Standalone hashes in text forms — `prev_block_hash`, `block_hash`, `share_hash`, and `coinbase_outputs[].branch_root` — follow the node's standalone text hash order: byte-reversed (`reverse-native`) on mainnet, regtest, and nodes from `d77e93ddce` onward, and raw digest order (`native`) on `preview.7` live testnet until upgraded via `rpc_genesis_byte_order`. The two targets remain most-significant-digit-first numbers.
+- Binary structures and domain constants — `header_hex`, `coinbase_tx_hex`, `script_hex`, `body_hash`, and `chain_id` — stay in raw bytes.
 
 ## Transport
 
@@ -76,7 +76,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | `bits`, `time` | Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian. |
 | `nonce_prefix`, `nonce_prefix_hex` | 24-bit prefix as an integer and six hex digits. The issued header nonce is the prefix shifted left by 40 bits. |
 | `share_target`, `network_target`, `target` | 32-byte targets in integer display order, as 64 hex digits. `target` aliases `share_target`. The network target is decoded from compact `bits`. |
-| `coinbase_tx_hex`, `coinbase_outputs` | Version-7 coinbase serialization and ordered output descriptions. Each description has integer `value_sats` in atomic units, `script_hex` containing the native wire output bytes for the amount and branch/path policy, and `branch_root` in raw native byte order. |
+| `coinbase_tx_hex`, `coinbase_outputs` | Version-7 coinbase serialization and ordered output descriptions. Each description has integer `value_sats` in atomic units, `script_hex` containing the native wire output bytes for the amount and branch/path policy, and `branch_root` in standalone text hash order (byte-reversed on `reverse-native` nodes; raw digest order on `preview.7`). |
 | `operator_fee_bps`, `operator_address`, `operator_commission_sats`, `worker_reward_sats` | Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job. |
 
 A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by 5% to 15% when the average interval is under 80% of `-pooltargetspacing`, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).
