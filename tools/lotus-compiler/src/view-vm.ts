@@ -142,7 +142,8 @@ function fromUnsigned(data: Uint8Array): bigint {
   if (data.length > MAX_NUMERIC) throw new ViewError('operand is not U');
   return littleEndian(data);
 }
-/** N(value) at `width` bytes (at least 16). */
+
+/** Number of set bits in a byte string (POPCOUNT, 0x97). */
 function popcount(data: Uint8Array): number {
   let count = 0;
   for (let byte of data) {
@@ -151,6 +152,7 @@ function popcount(data: Uint8Array): number {
   return count;
 }
 
+/** N(value) at `width` bytes (at least 16). */
 export function viewNumber(value: bigint, width = MIN_NUMERIC): Uint8Array {
   if (width < MIN_NUMERIC) throw new ViewError('int128 overflow');
   return signedBytes(value, width, 'int128 overflow');
