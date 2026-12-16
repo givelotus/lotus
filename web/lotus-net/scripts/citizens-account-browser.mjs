@@ -96,6 +96,12 @@ try {
       await reset.goto(`${base}/citizens/reset-password/`)
       await reset.getByRole('alert').filter({ hasText: 'expired or was already used' }).waitFor()
       await reset.goto(`${base}/citizens/reset-password/#reset=${token}`)
+      const card = await reset.locator('.reset-card').evaluate(el => {
+        const cs = getComputedStyle(el)
+        return { radius: parseFloat(cs.borderTopLeftRadius), padding: parseFloat(cs.paddingLeft), h1: parseFloat(getComputedStyle(el.querySelector('h1')).fontSize) }
+      })
+      assert.ok(card.radius >= 12 && card.padding >= 16, 'reset form renders as a padded card')
+      assert.ok(card.h1 <= 32, 'reset heading is card-sized, not the editorial display size')
       assert.equal(await reset.evaluate(() => location.hash), '', 'token is stripped from the URL')
       assert.equal(await reset.locator('main').getAttribute('data-ui-theme'), 'lotus-dark')
       const fields = reset.locator('input[type=password]')
@@ -108,6 +114,12 @@ try {
       resetBody = { code: 'INVALID_TOKEN' }
       await reset.getByRole('button', { name: 'Save new password' }).click()
       await reset.getByRole('alert').filter({ hasText: 'expired or was already used' }).waitFor()
+      const goToSignIn = reset.getByRole('link', { name: 'Go to sign in' })
+      const [fill, ink] = await goToSignIn.evaluate(el => { const cs = getComputedStyle(el); return [cs.backgroundColor, cs.color] })
+      assert.notEqual(fill, ink, 'Go to sign in keeps a readable fill/label contrast')
+      const luminance = rgb => { const [r, g, b] = rgb.match(/[\d.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+      const [hi, lo] = [luminance(fill), luminance(ink)].sort((a, b) => b - a)
+      assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `Go to sign in contrast ${fill} / ${ink}`)
       await reset.close()
       console.log(`${engine} passed Citizens account and reset-password regression checks`)
     } finally {

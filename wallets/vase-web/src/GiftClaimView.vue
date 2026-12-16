@@ -1256,6 +1256,7 @@ onBeforeUnmount(() => {
 .gift-claim-body,
 .gift-share-box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
 }
 .gift-field {
