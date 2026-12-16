@@ -59,7 +59,7 @@ function compileExpectError(source, options, expectedCode) {
 }
 
 test('1. 0-byte BranchRoot & consensus scriptHex invariance across /// edits and wallet clauses', () => {
-  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ['2026.2', '2026.3']);
+  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ['2026.2', '2026.3', '2026.4']);
   assert.equal(DEFAULT_COMPILER_EDITION, '2026.2');
 
   const baseSource = `pragma edition "2026.3";

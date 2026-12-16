@@ -53,13 +53,16 @@ export type CanonicalIrExpr =
   | { kind: 'member_call'; args: CanonicalIrExpr[]; method: string; target: CanonicalIrExpr }
   | { kind: 'name'; name: string }
   | { kind: 'number'; value: string }
+  | { kind: 'string'; value: string }
+  | { base?: CanonicalIrExpr; fields: { expr: CanonicalIrExpr; name: string }[]; kind: 'struct_lit'; name: string }
   | { kind: 'unary'; op: string; operand: CanonicalIrExpr };
 
 export type CanonicalIrStmt =
   | { kind: 'assign'; op: '=' | '+=' | '-='; value: CanonicalIrExpr; variable: string }
   | { kind: 'break' }
-  | { body: CanonicalIrStmt[]; collection: 'tx.inputs' | 'tx.outputs'; kind: 'for'; variable: string }
+  | { body: CanonicalIrStmt[]; collection: 'tx.inputs' | 'tx.outputs' | 'map.keys' | 'map.entries'; kind: 'for'; mapExpr?: CanonicalIrExpr; variable?: string; variables?: string[] }
   | { condition: CanonicalIrExpr; kind: 'if'; otherwise: CanonicalIrStmt[]; then: CanonicalIrStmt[] }
+  | { expr: CanonicalIrExpr; kind: 'let'; type?: ValueType; variable: string }
   | { expr: CanonicalIrExpr; kind: 'let_tuple'; variables: string[] }
   | { expr: CanonicalIrExpr; kind: 'require' };
 
@@ -128,6 +131,15 @@ export function normalizeExpr(expr: Expr): CanonicalIrExpr {
       return { kind: 'number', value: expr.value! };
     case 'bool':
       return { kind: 'bool', value: expr.value === 'true' };
+    case 'string':
+      return { kind: 'string', value: expr.value! };
+    case 'struct_lit':
+      return {
+        ...(expr.base ? { base: normalizeExpr(expr.base) } : {}),
+        fields: (expr.fields ?? []).map(f => ({ expr: normalizeExpr(f.expr), name: f.name })),
+        kind: 'struct_lit',
+        name: expr.value!,
+      };
     case 'name':
       return { kind: 'name', name: expr.value! };
     case 'unary':
@@ -184,13 +196,22 @@ export function normalizeStmt(stmt: Stmt): CanonicalIrStmt {
         body: (stmt.then ?? []).map(normalizeStmt),
         collection: stmt.collection!,
         kind: 'for',
-        variable: stmt.variable!,
+        ...(stmt.mapExpr ? { mapExpr: normalizeExpr(stmt.mapExpr) } : {}),
+        ...(stmt.variable !== undefined ? { variable: stmt.variable } : {}),
+        ...(stmt.variables ? { variables: stmt.variables.map(v => v.name) } : {}),
       };
     case 'assign':
       return {
         kind: 'assign',
         op: stmt.assignOp!,
         value: normalizeExpr(stmt.expr!),
+        variable: stmt.variable!,
+      };
+    case 'let':
+      return {
+        expr: normalizeExpr(stmt.expr!),
+        kind: 'let',
+        ...(stmt.type ? { type: stmt.type } : {}),
         variable: stmt.variable!,
       };
     case 'let_tuple':
@@ -309,14 +330,22 @@ export function collectClauseReads(stmts: readonly Stmt[]): string[] {
         walkStmts(stmt.then ?? []);
         walkStmts(stmt.otherwise ?? []);
       } else if (stmt.kind === 'for') {
-        if (stmt.collection) reads.add(stmt.collection);
-        const prev = stmt.variable ? loopVars.get(stmt.variable) : undefined;
-        if (stmt.variable && stmt.collection) loopVars.set(stmt.variable, stmt.collection);
-        walkStmts(stmt.then ?? []);
-        if (stmt.variable) {
-          if (prev) loopVars.set(stmt.variable, prev);
-          else loopVars.delete(stmt.variable);
+        if (stmt.collection === 'tx.inputs' || stmt.collection === 'tx.outputs') {
+          reads.add(stmt.collection);
+          const prev = stmt.variable ? loopVars.get(stmt.variable) : undefined;
+          if (stmt.variable) loopVars.set(stmt.variable, stmt.collection);
+          walkStmts(stmt.then ?? []);
+          if (stmt.variable) {
+            if (prev) loopVars.set(stmt.variable, prev);
+            else loopVars.delete(stmt.variable);
+          }
+        } else {
+          walkExpr(stmt.mapExpr);
+          walkStmts(stmt.then ?? []);
         }
+      } else if (stmt.kind === 'let') {
+        walkExpr(stmt.expr);
+        if (stmt.variable) locals.add(stmt.variable);
       } else if (stmt.kind === 'assign') {
         walkExpr(stmt.expr);
         if (stmt.variable && stmt.assignOp === '=') locals.add(stmt.variable);
