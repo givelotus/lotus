@@ -38,7 +38,13 @@ abstract final class V2InputFlags {
   static const coinbase = 2;
   static const mint = 3;
   static const expiredSpend = 4;
+
+  /// A read input: names a coin the transaction reads without spending.
+  static const read = 5;
 }
+
+/// Wire size of a read input: outpoint, sequence ffffffff and flags 05.
+const int readInputBytes = 41;
 
 Uint8List _copy(List<int> b) => Uint8List.fromList(b);
 
@@ -450,6 +456,16 @@ class V2Input {
     final index = r.u32();
     final sequence = r.u32();
     final flags = r.u8();
+    return _readBody(r, prev, index, sequence, flags);
+  }
+
+  static V2Input _readBody(
+    V2Reader r,
+    Uint8List prev,
+    int index,
+    int sequence,
+    int flags,
+  ) {
     switch (flags) {
       case V2InputFlags.spend:
         final path = r.compactSize(maxOutputPaths - 1);
@@ -472,6 +488,68 @@ class V2Input {
   }
 }
 
+/// A read input (flags 05): a coin the transaction reads without spending.
+/// Its 41 wire bytes, `txid || index:u32 || ffffffff || 05`, are also its
+/// core. [txid] is in wire (internal) byte order.
+class LotusReadInput {
+  final Uint8List txid;
+  final int index;
+
+  LotusReadInput({required List<int> txid, required this.index})
+    : txid = _copy(txid) {
+    if (this.txid.length != 32) throw const V2FormatException('prev txid');
+    if (index < 0 || index > 0xffffffff) {
+      throw const V2FormatException('input integers');
+    }
+  }
+
+  void write(V2Writer w) => w
+    ..raw(txid)
+    ..u32(index)
+    ..u32(sequenceFinal)
+    ..u8(V2InputFlags.read);
+
+  /// The 41 wire bytes, which are also the read's `InputCore`.
+  Uint8List encode() => (V2Writer()..let(write)).toBytes();
+
+  @override
+  bool operator ==(Object other) =>
+      other is LotusReadInput &&
+      other.index == index &&
+      _equal(other.txid, txid);
+
+  @override
+  int get hashCode => Object.hash(index, Object.hashAll(txid));
+}
+
+/// One wire input: a [V2Input] or a [LotusReadInput].
+sealed class _WireInput {}
+
+final class _Consuming extends _WireInput {
+  final V2Input input;
+  _Consuming(this.input);
+}
+
+final class _Read extends _WireInput {
+  final LotusReadInput read;
+  _Read(this.read);
+}
+
+_WireInput _readWireInput(V2Reader r) {
+  final prev = r.hash32();
+  final index = r.u32();
+  final sequence = r.u32();
+  final flags = r.u8();
+  if (flags != V2InputFlags.read) {
+    return _Consuming(V2Input._readBody(r, prev, index, sequence, flags));
+  }
+  // Nothing follows the flags byte.
+  if (sequence != sequenceFinal) {
+    throw const V2FormatException('read input sequence');
+  }
+  return _Read(LotusReadInput(txid: prev, index: index));
+}
+
 class V2TxIdentities {
   final Uint8List txid;
   final Uint8List txhash;
@@ -479,14 +557,18 @@ class V2TxIdentities {
   final Uint8List fullInputsRoot;
   final Uint8List outputsRoot;
   final List<Uint8List> outputLeaves;
+
+  /// `IndexedTreeRoot(InputCoreLeaf(read_k))`; null without reads.
+  final Uint8List? readsRoot;
   V2TxIdentities(
     this.txid,
     this.txhash,
     this.inputsRoot,
     this.fullInputsRoot,
     this.outputsRoot,
-    this.outputLeaves,
-  );
+    this.outputLeaves, {
+    this.readsRoot,
+  });
 
   /// Transaction ID in the reset node's RPC and core Chronik text order.
   /// For a registered network's display ID use `V2Network.transactionIdHex`.
@@ -527,10 +609,18 @@ Uint8List txidFromRpcHex(String rpcHex) =>
 class V2Transaction {
   final BigInt lock;
   final List<V2Input> inputs;
+
+  /// Read inputs, encoded after every input and counted in `input_count`.
+  final List<LotusReadInput> reads;
   final List<V2Output> outputs;
 
-  V2Transaction({BigInt? lock, required this.inputs, required this.outputs})
-    : lock = lock ?? BigInt.zero {
+  V2Transaction({
+    BigInt? lock,
+    required this.inputs,
+    List<LotusReadInput> reads = const [],
+    required this.outputs,
+  }) : lock = lock ?? BigInt.zero,
+       reads = List<LotusReadInput>.unmodifiable(reads) {
     _check(moneyRange: true);
   }
 
@@ -541,6 +631,7 @@ class V2Transaction {
   V2Transaction._decoded({
     required this.lock,
     required this.inputs,
+    required this.reads,
     required this.outputs,
   }) {
     _check(moneyRange: false);
@@ -555,7 +646,7 @@ class V2Transaction {
       throw const V2FormatException('transaction lock');
     }
     if (inputs.isEmpty ||
-        inputs.length > maxV2Inputs ||
+        inputs.length + reads.length > maxV2Inputs ||
         outputs.isEmpty ||
         outputs.length > maxV2Outputs) {
       throw const V2FormatException('transaction counts');
@@ -578,9 +669,15 @@ class V2Transaction {
         throw const V2FormatException('repeated outpoint');
       }
     }
+    for (final r in reads) {
+      if (!seen.add('${HEX.encode(r.txid)}:${r.index}')) {
+        throw const V2FormatException('repeated outpoint');
+      }
+    }
     final coinbase = inputs.any((i) => i.isCoinbase);
     if (coinbase) {
       if (inputs.length != 1 ||
+          reads.isNotEmpty ||
           this.lock != BigInt.zero ||
           outputs.isEmpty ||
           outputs.any((o) => o.hasToken || o.hasState)) {
@@ -601,7 +698,7 @@ class V2Transaction {
       (V2Writer()
             ..u32(v2TxVersion)
             ..u64(lock)
-            ..u16(inputs.length)
+            ..u16(inputs.length + reads.length)
             ..u16(outputs.length))
           .toBytes();
 
@@ -609,6 +706,9 @@ class V2Transaction {
     final w = V2Writer()..raw(headerCore());
     for (final i in inputs) {
       i.write(w, core: false);
+    }
+    for (final r in reads) {
+      r.write(w);
     }
     for (final o in outputs) {
       o.write(w);
@@ -637,10 +737,28 @@ class V2Transaction {
     if (ni == 0 || ni > maxV2Inputs || no > maxV2Outputs) {
       throw const V2FormatException('transaction counts');
     }
-    final inputs = [for (var i = 0; i < ni; i++) V2Input.read(r)];
+    final inputs = <V2Input>[];
+    final reads = <LotusReadInput>[];
+    for (var i = 0; i < ni; i++) {
+      switch (_readWireInput(r)) {
+        case _Read(:final read):
+          reads.add(read);
+        case _Consuming(:final input):
+          // Every read input follows every other input.
+          if (reads.isNotEmpty) {
+            throw const V2FormatException('read input order');
+          }
+          inputs.add(input);
+      }
+    }
     final outputs = [for (var i = 0; i < no; i++) V2Output.read(r)];
     if (!r.isDone) throw const V2FormatException('trailing transaction bytes');
-    return V2Transaction._decoded(lock: lock, inputs: inputs, outputs: outputs);
+    return V2Transaction._decoded(
+      lock: lock,
+      inputs: inputs,
+      reads: List<LotusReadInput>.unmodifiable(reads),
+      outputs: outputs,
+    );
   }
 
   V2TxIdentities identities(
@@ -649,13 +767,19 @@ class V2Transaction {
   }) {
     if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
     final header = headerCore();
+    final readBytes = [for (final r in reads) r.encode()];
+    final readLeaves = [
+      for (final b in readBytes) inputCoreLeaf(b, commitments: commitments),
+    ];
     final inputsRoot = indexedTreeRoot([
       for (final i in inputs)
         inputCoreLeaf(i.encodeCore(), commitments: commitments),
+      ...readLeaves,
     ], commitments: commitments);
     final fullRoot = indexedTreeRoot([
       for (final i in inputs)
         inputFullLeaf(i.encodeFull(), commitments: commitments),
+      for (final b in readBytes) inputFullLeaf(b, commitments: commitments),
     ], commitments: commitments);
     final leaves = [
       for (final o in outputs) outputLeaf(o.encode(), commitments: commitments),
@@ -680,6 +804,9 @@ class V2Transaction {
       fullRoot,
       outputsRoot,
       leaves,
+      readsRoot: readLeaves.isEmpty
+          ? null
+          : indexedTreeRoot(readLeaves, commitments: commitments),
     );
   }
 }
