@@ -51,7 +51,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 - Node: `src/lotus_v2/transaction.h` (input and output counts), `src/consensus/consensus.h` (`MAX_TX_SIZE`), `src/lotus_v2/output.h` (output bounds), `src/lotus_v2/transaction.cpp` (coinbase data).
 - The `u16` count fields could encode 65,535, but a transaction has at most 256 inputs and 256 outputs. That is also the largest bound one `ENUMERATE` loop takes ([Scripts](scripts.md)), so one loop always covers a whole transaction.
 - A larger payment set is expressed as chained transactions.
-- The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when `input_count` is more than the remaining bytes divided by 42 ("transaction count", `src/lotus_v2/transaction.cpp`). An expired-spend input is 41 bytes, so a transaction of many expired spends and few outputs can be valid in a block and still fail that decoder.
+- The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when `input_count` is more than the remaining bytes divided by 42 ("transaction count", `src/lotus_v2/transaction.cpp`). An expired-spend input and a read input are 41 bytes, so a transaction of many of them and few outputs can be valid in a block and still fail that decoder.
 - Inputs and outputs are indexed from zero.
 - The per-block limits are in [Blocks](blocks.md).
 
@@ -65,22 +65,34 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 | `02` | Coinbase | Parent BlockID | Block height | `ffffffff` | No |
 | `03` | Mint | Token ID | 0 | `ffffffff` | No |
 | `04` | Expired spend | Coin's transaction | Coin's output index | `ffffffff` | Yes |
+| `05` | Read | Coin's transaction | Coin's output index | `ffffffff` | No |
 
-- Flags `00` and every value above `04` reject.
+- Flags `00` and every value above `05` reject.
 - The numbering 1 spend, 2 coinbase, 3 mint is used wherever the kind of an input or invocation is tagged: in input flags, in the signing selectors and by `INVOCATIONKIND`.
 - Inputs may not repeat a `(prev_txid, prev_index)` pair, whatever their flags (decode failure; `bad-txns-inputs-duplicate`).
 - A non-mint input of an ordinary transaction with a null outpoint or coinbase flags rejects (`bad-txns-prevout-null`).
 
-### No read-only inputs
+### Read inputs
 
-- A transaction cannot read a coin without spending it. There is no read-only reference kind.
-- Every coin a script can inspect is one the transaction consumes. Each such coin has been authorized by its own policy, so a coin's data cannot be used by a transaction its owner did not approve.
-- Shared data that many transactions need is carried by spending the coin that holds it and recreating it in the same transaction.
+A read input (flags `05`) names a coin the transaction reads without spending it. Many transactions may read one coin, in one block or in many, and the coin stays.
+
+- It is the 41-byte common prefix with `sequence = ffffffff`, and nothing after it: no path index, no witness, and no script runs.
+- Every read input follows every other input of the transaction (decode failure: "read input order"). Read inputs count in `input_count` and in the limit of 256 inputs.
+- An outpoint is named once across all of a transaction's inputs: a transaction cannot both spend and read a coin, or read it twice (decode failure; `bad-txns-inputs-duplicate`).
+- A coinbase has no read inputs, and a read input is not a consuming input: an ordinary transaction still needs a spend or an expired spend.
+- The read coin is in the coin set of the block's parent. It was created in an earlier block, and no earlier block spent it. A coin created in the same block cannot be read; a coin that another transaction of the same block spends can (`bad-txns-read-missing`).
+- A legacy coin cannot be read (`bad-txns-read-legacy-coin`). A coinbase coin is read only once mature, as it is spent (`bad-txns-premature-read-of-coinbase`). An expired coin can be read; a burn is never in the coin set.
+- A read consumes nothing. Its coin enters no `CoinEntry(i)`, adds no value, token amount, fee or burn, and keeps its lifetime and expiry.
+- Scripts see a read coin only through `TXREADCOUNT` and `READCOIN` ([Scripts](scripts.md#read-coins)). `TXINPUTCOUNT` and every other input opcode count and index the other inputs only, so a script that does not use those two opcodes is not affected by reads.
+- Signatures commit to a transaction's reads ([Signatures](scripts.md#signatures)): mode `00` through the TxID, modes `01` and `02` through `ReadsRoot`. Nobody but the signers can add, remove or change a read.
+- Anyone can make a coin that looks like any other in every field but its token: a contract that trusts a read coin checks its token ID, which only the token's issuer can mint.
+- A waiting transaction may read confirmed coins only ([Read inputs in the mempool](#read-inputs-in-the-mempool)).
+- Node: `CheckReadCoin` in `src/consensus/tx_verify.cpp`; `ConnectBlock` resolves the reads before the block's spends (`src/validation.cpp`).
 
 ### Ordinary transactions
 
 - An ordinary transaction is one with no coinbase input. It is not the first transaction of its block; a coinbase there rejects (`bad-tx-coinbase`).
-- It has at least one consuming input: a spend or an expired spend.
+- It has at least one consuming input: a spend or an expired spend. Mints and reads do not count.
 - A native imbalance becomes fees and a token imbalance becomes a token burn ([Value accounting](#value-accounting)).
 - A transaction that carries nothing forward, so that its whole input value is fee or burn, needs only one `IS_BURN` output, whose value may be zero.
 
@@ -323,7 +335,7 @@ A spend's `sequence` sets a relative lock against the coin it spends.
 - `sequence = ffffffff` disables the relative lock, and it is the only value that does.
 - Otherwise only bits 0..15 and bit 22 may be set. Any other set bit fails to decode, so no such transaction exists.
 - Bit 31 has no meaning of its own: `80000005` is not "no lock", it is not a transaction.
-- A coinbase, a mint and an expired spend always carry `ffffffff`, and so never a relative lock.
+- A coinbase, a mint, an expired spend and a read always carry `ffffffff`, and so never a relative lock.
 
 With `d = sequence & 65535`:
 
@@ -345,6 +357,7 @@ Ordinary transactions in a block are in strict ascending `TxID` order ([Blocks](
 | --- | --- |
 | 1 | Insert the spendable coinbase outputs of the parent block into the candidate coin view. At height 1 nothing is inserted: the genesis coinbase creates no coins |
 | 1 | Register every spendable output created by the block's ordinary transactions, rejecting any duplicate `TxID` or outpoint collision |
+| 2 | Resolve every read input against the coins before the block: a coin registered in step 1 is not one of them, and no spend of this block has happened yet |
 | 2 | Resolve and consume every consuming input against the coins before the block together with the block's registered outputs |
 | 2 | Evaluate each transaction's scripts and deferred checks against its resolved coins |
 
@@ -355,15 +368,20 @@ Phase 2 rejects:
 | A missing outpoint, or one already spent within or across transactions | `bad-txns-inputs-missingorspent` |
 | An immature coinbase spend | `bad-txns-premature-spend-of-coinbase` |
 | An expired spend of a coin that has not expired | `bad-txns-input-not-expired` |
+| A read of a coin not in the coin set before the block, or created in it | `bad-txns-read-missing` |
+| A read of an immature coinbase coin | `bad-txns-premature-read-of-coinbase` |
+| A read of a legacy coin | `bad-txns-read-legacy-coin` |
 
 - Mint inputs resolve and consume no coin. Their `(token_id, 0)` field never enters the spent-outpoint set or any block, mempool or Snowstorm conflict check, so two transactions minting the same token do not conflict through their mint inputs.
+- Read inputs resolve a coin and consume none. A read outpoint never enters the spent-outpoint set or any conflict check: a reader and a spender of one coin do not conflict, and both may be in one block.
+- Reads are resolved against the parent's coin set, which the parent's header commits to. A node that rebuilds history backwards from a snapshot checks a read in the coin set it rebuilds for the parent and authenticates against the parent's `state_root`; it needs no undo data for reads ([State](state.md#reads-and-the-coin-set)).
 - Every spending input commits to its parent's `TxID`, so a dependency cycle among a block's transactions would need a 256-bit BLAKE3 cycle and is cryptographically impossible.
 - Resolution fetches only the coin record, at most 298 bytes for a native coin.
 - Each transaction evaluates its scripts in parallel against its immutable resolved coins ([Scripts](scripts.md)).
 
 ## Value accounting
 
-Let `I_a` be the sum of consuming-input values for asset `a`, and `O_a` the sum of all output values for asset `a`, `IS_BURN` outputs included.
+Let `I_a` be the sum of consuming-input values for asset `a`, and `O_a` the sum of all output values for asset `a`, `IS_BURN` outputs included. Read inputs add nothing to `I_a`.
 
 - Sums use checked arithmetic, and each is at most `MAX_MONEY` ([Amounts](#amounts)).
 - Conservation is checked asset by asset by summing.
@@ -387,6 +405,16 @@ Tokens follow the same sums; [Token conservation](tokens.md#token-conservation) 
 - Creating an output whose outpoint already exists in the current state rejects (`bad-txns-BIP30`). A coin is never overwritten, a coinbase coin included.
 - No global duplicate-`TxID` ban and no BIP30 exception apply.
 - Replaying a transaction on a competing fork can be valid if the same inputs exist there. ChainID separates networks, not every future fork of one network.
+
+## Read inputs in the mempool
+
+This is mempool policy, not consensus.
+
+- A waiting transaction may read only a confirmed coin: one in the coin set of the current tip. A coin created by another waiting transaction cannot be read until it is mined (`bad-txns-read-missing`). This is the consensus rule applied at the next block, since a read coin must predate the block that holds its reader.
+- A reader and a spender of the same coin do not conflict. Both may wait, both are relayed, and Snowstorm votes on them independently.
+- When a block spends a coin, every waiting transaction that reads it, and its descendants, are removed. A reader that the block itself includes is mined, not removed.
+- A miner's block that spends a coin read by a transaction Snowstorm has finalized must include that reader; otherwise the block conflicts with a finalized transaction and is refused by block policy (`finalized-tx-conflict`).
+- On a reorganization every waiting transaction is checked again, reads included.
 
 ## Witness variants in the mempool
 

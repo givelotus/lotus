@@ -191,6 +191,7 @@ A snapshot is taken at a pivot block. The pivot is eligible only if:
 - From the pivot, the node walks back one block at a time. For each block it takes the block's spent coins (`blockundo`), derives the parent's coin tree from the block, and requires the parent header's state root.
 - A block's coinbase outputs enter the coin tree at the next height, so peeling height `h` removes block `h − 1`'s coinbase coins from `UTXO_h`, and none of block `h`'s own coinbase coins may be in `UTXO_h`.
 - `blockundo` carries the core monetary record only; the parent's history root comes from local headers, and the header comparison authenticates it.
+- Each read input of the peeled block is checked against the parent's coin tree, the one just authenticated by the parent's state root: one lookup per read. Reads need no undo data, because they change no coin. A read coin the block also spends is in that tree, put back from `blockundo` like any coin the block spends.
 - Receiving a block body never certifies historical coin or script validity.
 - Forward validation of every new block is unchanged by snapshot sync.
 

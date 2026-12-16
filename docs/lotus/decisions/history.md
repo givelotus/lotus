@@ -10,6 +10,7 @@ changed and a link to the governing text.
 | 2026-10-09 | P01–P06 | Decision packets P01–P06 issued as recommended candidates. | [P01](../serialization.md), [P02](../state.md), [P03](../scripts.md), [P04](../blocks.md), [P05](../costs-and-fees.md), [P06](../monetary.md) |
 | 2026-10-09 | D05 | Token identity selected: a token ID is the root of its mint scripts (program-derived). Outpoint-derived identity superseded. | [P06](../monetary.md), [rationale](../rationale.md) |
 | 2026-10-09 | D06 | Read-only reference inputs removed; every inspected coin is consumed (C13). | [decision register](../decisions.md), [rationale](../rationale.md) |
+| 2026-12-15 | D06 | Reversed before genesis: read inputs (flags `05`, opcodes `0x85` `TXREADCOUNT` and `0x86` `READCOIN`) added, on the condition that they do not harm throughput. Reads are checked against the parent block's coin set. | [transactions](../transactions.md#read-inputs), [rationale](../rationale.md#read-inputs) |
 | 2026-10-09 | Addresses | Address encoding direction: cashaddr-style, checksum covers the prefix, no `:` separator, prefix-omitted addresses recovered by checksum. | [script ABI](../script-abi.md) |
 | 2026-10-11 | D15 | Every unassigned opcode byte is a generic `OP_SUCCESS_N`, replacing the eight EXTENSION no-ops and reserved CHECKDATASIG selectors. | [P03](../scripts.md) |
 | 2026-10-13 | D12 | P04 updated: no deployed ASIC interface preserved, lucky-block pointer dropped, recursive header kept for partial disclosure, pure tagged BLAKE3 for header hashing and PoW. | [P04](../blocks.md) |

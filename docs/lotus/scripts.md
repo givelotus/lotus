@@ -60,11 +60,11 @@ Rules:
 
 ### Monotone script validity
 
-No opcode exposes block height, block timestamp or ancestor block hashes. A script's outcome depends only on the transaction, its resolved input coins and `CHAINID`, so it cannot change as blocks arrive.
+No opcode exposes block height, block timestamp or ancestor block hashes. A script's outcome depends only on the transaction, its resolved input coins, its read coins and `CHAINID`, so it cannot change as blocks arrive.
 
 - Advancing the chain does not change script evaluation.
 - Minimum locks, relative locks and coinbase maturity remain satisfied on chain extensions.
-- A transaction can become unspendable when a block consumes one of its inputs or a reorganization removes its creating block.
+- A transaction can become unspendable when a block consumes one of its inputs or a reorganization removes its creating block. A reader likewise becomes invalid when a block spends a coin it reads; its scripts do not change.
 - Reaching a coin's `expiration_height` invalidates nothing. The owner's spend stays valid, and an expired spend of the coin becomes valid and stays so on every extension.
 - Admission checks whether the inputs are spendable at the next block height.
 - The dust limit is the one contextual rule that can turn against a waiting transaction.
@@ -188,6 +188,13 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 80 | SWAP | a b → b a |
 | 81 | TUCK | a b → b a b |
 
+### Read coins (`85`–`86`)
+
+| Hex | Instruction | Stack effect / meaning (rightmost is top) |
+| --- | --- | --- |
+| 85 | TXREADCOUNT | push N(number of read inputs) |
+| 86 | READCOIN | `N(j) N(field) → item`: push field `field` of the coin read by read input `j` ([Read coins](#read-coins)) |
+
 ### Bytes (`88`–`96`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
@@ -270,7 +277,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
 | c8 | TXVERSION | push transaction version |
-| c9 | TXINPUTCOUNT | push input count (`OP_INPUTS`) |
+| c9 | TXINPUTCOUNT | push the number of inputs that are not reads (`OP_INPUTS`) |
 | ca | TXOUTPUTCOUNT | push output count (`OP_OUTPUTS`) |
 | cb | TXMINTCOUNT | push the number of mint inputs (flags `03`) |
 | cc | TXLOCKTIME | push 56-bit lock_value as N |
@@ -335,10 +342,10 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-234 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 22 single-byte success opcodes are:
+236 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 20 single-byte success opcodes are:
 
 ```text
-5e 5f 67 68 6e 6f 82 83 84 85 86 87 97
+5e 5f 67 68 6e 6f 82 83 84 87 97
 b7 f7 f8 f9 fa fb fc fd fe
 ```
 
@@ -447,6 +454,31 @@ Lotus provides covenant and state primitives directly in the VM, so scripts do n
 - Length-aware costs charge bounded serialization/copy work.
 - There is no introspection of other invocations' successful execution, mutable VM state, signature arguments or TxHash. The core witness binding in the TxID is not such an opcode.
 - Proofs against the coin tree are not available in script: proving against a moving global `UtxoRoot` inside script would create TOCTOU races, letting a valid transaction become invalid as blocks arrive ([Monotone script validity](#monotone-script-validity)). Contracts authenticate their own internal sets and key-value maps with `MERKLEROOT_SORTED` (`0xc0`), `MERKLEROOT_INDEXED` (`0xc1`), and `SMT_ROOT` (`0xc7`).
+
+### Read coins
+
+A read input ([Transactions](transactions.md#read-inputs)) gives scripts one more coin to look at. Read coins have their own index space, `0 .. TXREADCOUNT − 1`, in wire order: read `j` is input `TXINPUTCOUNT + j` on the wire. No other opcode sees them. `TXINPUTCOUNT`, `INPUTINDEX`, `d1`–`df`, `ee`, `TXTOKENBALANCE` and the deferred checks count and index the other inputs only, so a script written without reads in mind is not changed by them.
+
+`READCOIN` (`0x86`) pops `field`, then `j`, and pushes:
+
+| `field` | Item | Type |
+| ---: | --- | --- |
+| 0 | coin flags | N |
+| 1 | value | N |
+| 2 | asset ID: 32 zero bytes for native XPI, else the `token_id` | 32 bytes |
+| 3 | `state_root`, or 32 zero bytes when the coin has no state | 32 bytes |
+| 4 | branch count | N |
+| 5–8 | branch `field − 5`; an error when it is not below the branch count | 32 bytes |
+| 9 | path count | N |
+| 10 | the coin's complete serialized `Output` | bytes |
+| 11 | the read's `prev_txid` | 32 bytes |
+| 12 | the read's `prev_index` | N |
+
+- `j` at or above `TXREADCOUNT`, or any other `field`, is a script error.
+- A read coin is authenticated by what no one else can forge: its token ID, minted only under the token's mint script. Its value, branches, paths and state can be copied into a coin anyone makes, and its outpoint shows only which coin was read. A contract that trusts a read coin checks field 2 first.
+- A read coin is always in the coin set of the block's parent, so a script sees no coin of its own block and no coin that has been spent. An oracle publishes a price by spending its previous price coin into a new one; a transaction that reads the old one is invalid from the block that spends it, so a stale price cannot be used ([Monotone script validity](#monotone-script-validity) holds: a read script's result depends only on the transaction and the read coins, which are fixed; whether the read coins exist is a contextual check like a spend's).
+- The static size pass pushes 16 bytes for `TXREADCOUNT`. For `READCOIN` it pushes 16 bytes when the preceding instruction is a literal field 0, 1, 4, 9 or 12, 32 bytes for a literal field 2, 3, 5–8 or 11, and the element limit otherwise.
+- Node: `ReadCoinField`, `src/lotus_v2/vm.cpp`.
 
 ### Mint invocations
 
@@ -737,7 +769,7 @@ Signatures cover a fixed-size message built from the transaction's commitments; 
 
 ### Resolved coins and CoinsRoot
 
-Signers authorize the resolved input policies and the exact scripts and proofs committed in `InputsRoot` (`TxID`), not just the resulting outputs. A coinbase runs no script, so none of the following is defined for it. `CoinsRoot` is the indexed tree over one `CoinEntry` per input ([Signing messages](serialization.md#signing-messages)).
+Signers authorize the resolved input policies and the exact scripts and proofs committed in `InputsRoot` (`TxID`), not just the resulting outputs. A coinbase runs no script, so none of the following is defined for it. `CoinsRoot` is the indexed tree over one `CoinEntry` per input that is not a read ([Signing messages](serialization.md#signing-messages)).
 
 - `InputsRoot` already commits, in input and selected-path order, to each spend input's `CS(path_index)` and `Vec(CoreWitness)` and each mint input's `CoreWitness`.
 - Together with `CoinsRoot`, this fixes the resolved coin's `branches` and `paths`, the required branch index `paths[path_index][j]` for each positional witness `j`, and the exact revealed script bytes and membership proof at every spend and mint position. No separate `AuthPlan` structure is needed.
@@ -764,10 +796,11 @@ Lotus has three signing modes. The mode is always part of the message. A 64-byte
 | Mode | Name | Bitcoin analogue | Commits to |
 | --- | --- | --- | --- |
 | `00` | `FULL` | ALL | `TxID`, `CoinsRoot`, selector |
-| `01` | `OWN_INPUT_ALL_OUTPUTS` | ALL\|ANYONECANPAY | version, lock, `OwnInputHash(i)`, `OutputsRoot`, selector |
-| `02` | `OWN_INPUT_ONE_OUTPUT` | SINGLE\|ANYONECANPAY | version, lock, `OwnInputHash(i)`, `OutputLeaf(i)`, selector |
+| `01` | `OWN_INPUT_ALL_OUTPUTS` | ALL\|ANYONECANPAY | version, lock, `OwnInputHash(i)`, `OutputsRoot`, `ReadsRoot` if there are reads, selector |
+| `02` | `OWN_INPUT_ONE_OUTPUT` | SINGLE\|ANYONECANPAY | version, lock, `OwnInputHash(i)`, `OutputLeaf(i)`, `ReadsRoot` if there are reads, selector |
 
 - Every message also commits to the ChainID and the mode byte.
+- Every mode fixes the transaction's read inputs: mode `00` through the TxID, modes `01` and `02` through `ReadsRoot` ([Signing messages](serialization.md#signing-messages)). No one can add, drop or swap a read under a signature. A partial-mode signer who wants others to add inputs therefore also names the reads; a transaction with no reads signs exactly as before reads existed.
 - A spend uses `SpendSelector`, binding `input_index`, `branch_index` and `Leaf(script)`; a mint uses `MintSelector`, binding the token ID, the positive delta and `Leaf(mint_script)`.
 - `i` is `input_index`, the zero-based index of the input whose script is executing.
 - `branch_index` is `paths[path_index][j]`, the index in the spent coin's `branches` array of the branch that witness `j` satisfies.
@@ -788,6 +821,7 @@ Every `SigMessage` preimage in all three modes is fixed-size, at most 4 BLAKE3 6
 #### What a partial-mode signature covers
 
 - It covers the transaction version and lock, the 32-byte digest `OwnInputHash(i)` of the signer's own outpoint, sequence, path choice, revealed scripts, membership proofs (`InputCore(i)`) and resolved coin (`Bytes(Output(resolved_coin_i))`), the stated outputs (`OutputsRoot` or `OutputLeaf(i)`), and `SpendSelector` (including `input_index`, `branch_index` and `Leaf(script)`).
+- It covers the read inputs, when there are any, through `ReadsRoot`. Their outpoints fix the coins read, since a TxID commits to its outputs.
 - It does not cover any other input, any other input's coin, or in mode 02 any other output; anyone may add those at other indices.
 - It is bound to one coin through the outpoint and to input index `i` (and in mode 02 output index `i`) through `SpendSelector`. It remains usable in any transaction that satisfies it until that coin is spent.
 - The absolute lock is a not-before bound, not an expiry, and no script condition can express an expiry either. A signed offer stays usable until one of its inputs is spent, so withdrawing it means spending that coin.

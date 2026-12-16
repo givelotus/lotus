@@ -31,6 +31,7 @@ Every transaction has two identities. `TxID` commits the transaction without its
 | Mint | The 41 fixed bytes and `CoreWitness` (`Bytes(script) \|\| Vec(h32 sibling)`) |
 | Coinbase | The whole input, `CoinbaseData` included: `InputCore(0)` is byte-identical to `Input(0)` |
 | Expired spend | The whole 41-byte input |
+| Read | The whole 41-byte input |
 
 - `CoinbaseData` is not a `BranchWitness` or a method argument, so changing it changes both `TxID` and `TxHash`. The leaf and identity domains of the coinbase still differ.
 - Spend and mint witness arguments are outside `TxID` and the signature message but inside `TxHash`. No general claim of argument-byte immutability follows.
@@ -134,6 +135,15 @@ Key bit `d` is `bit(key, d) = (key[d//8] >> (d%8)) & 1`: bit `d` of the key read
 - Inserting a different outpoint at an occupied key rejects; entries are never overwritten or merged. An existing outpoint is never overwritten ([duplicates and replay](transactions.md#duplicates-and-replay)).
 - Duplicate-key snapshot entries reject even when identical.
 - Pre- and post-roots alone do not establish that the intervening transaction set was valid.
+
+### Reads and the coin set
+
+A read input ([Transactions](transactions.md#read-inputs)) changes nothing in the state: no coin is removed or added, and no field of the read coin changes, so a block's state root is the same with or without its reads.
+
+- A read is checked against the coin set of the block's parent, which the parent's `state_root` commits to. Forward validation looks it up in the coin view before the block's spends are applied.
+- A node checking history backwards from a snapshot has the parent's coin tree for each block it peels, authenticated against the parent's `state_root` ([Reverse peeling](networking.md#reverse-peeling)). It checks each read there. Reads add no undo data and no field to `blockundo`.
+- A pruned node needs nothing more: the coins a read names are in its coin set as long as they are readable.
+- A reorganization that disconnects a block restores the coins the block spent; it has no reads to undo.
 
 ## Coin proofs
 

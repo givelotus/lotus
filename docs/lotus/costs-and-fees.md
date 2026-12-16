@@ -48,6 +48,7 @@ A transaction's cost is $C_{\text{tx}} = L(\text{tx})$. There is no surcharge th
 
 ### What is not charged
 
+- A read input is charged for its 41 bytes (82 `cu`) and nothing else: it reveals no script. Finding its coin is paid for by those bytes, as a spend's bytes pay for finding the coin it spends. The measured cost of a read is in [Rationale](rationale.md#read-inputs).
 - There is no charge for finding a spent coin, for the coin's bytes, for adding or removing entries in the UTXO set, for hashing the transaction or its parts, or for asset accounting. The two terms stand for all of that work.
 - Anyone who holds a transaction's bytes can therefore compute its cost, and a node knows the cost, and the fee it will ask, before it reads a single coin.
 - What the transaction actually pays is its inputs less its outputs, so comparing the two still needs the coins.
@@ -58,7 +59,7 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 
 ### Charges that do not depend on the coin
 
-1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes), by the static pass and by the metered execution alike, instead of at the field's actual length. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
+1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes), by the static pass and by the metered execution alike, instead of at the field's actual length. `READCOIN` (`0x86`) field 10, a read coin's output, is charged the same way, and so is any `READCOIN` whose field is not a literal. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
 2. A spend witness whose script is empty is charged one signature check: 210 `cu`.
 3. A witness script the VM cannot charge, because it is malformed, over a framing limit, or over the per-invocation cap, is charged 1 `cu` per byte of the script and nothing more. A coin spent with such a script is rejected at execution.
 
@@ -66,7 +67,7 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 
 - Input resolution never loads parent transactions into memory, and outputs carry no inline scripts or state blobs.
 - Consensus bounds every serialized `Output` and every native UTXO `Coin` record (45B native / 77B token for single-branch outputs), including the 17-byte version and lifespan suffix every Coin carries ([serialization](serialization.md#coin-record)). `Bytes(Coin)` as a leaf hashes it adds a 3-byte `CS` length.
-- The largest native `Coin` is 298 bytes. Spending a transaction's maximum 256 inputs therefore needs at most 76,288 bytes (256 × 298, about 75 KiB) of native `Coin` memory, eliminating Bitcoin's PrevTx and oversized-UTXO out-of-memory vectors by construction.
+- The largest native `Coin` is 298 bytes. Spending or reading a transaction's maximum 256 inputs therefore needs at most 76,288 bytes (256 × 298, about 75 KiB) of native `Coin` memory, eliminating Bitcoin's PrevTx and oversized-UTXO out-of-memory vectors by construction.
 - Each path is a subset of `0..3`, which a node can hold in RAM as a 4-bit mask, making `UTXOREQUIRESBRANCH`, `OUTPUTREQUIRESBRANCH`, `OUTPUTEXCLUSIVEBRANCH` and `OUTPUTCONTINUESBRANCH` $O(1)$ bitmask operations.
 - Asset accumulation is not charged separately, so its algorithm has a bounded worst case: a deterministic sort of at most I+O asset records, or another explicitly bounded procedure. Expected O(1) hash-table lookup is not a worst-case consensus argument.
 - Storage I/O and peer submission limits are operational obligations; consensus does not require the entire UTXO set in RAM.

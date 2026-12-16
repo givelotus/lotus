@@ -85,8 +85,8 @@ Every input starts with the same 41 bytes; the flags byte selects what follows.
 
 | Offset | Field | Type | Bytes | Meaning |
 | ---: | --- | --- | ---: | --- |
-| 0 | `prev_txid` | `h32` | 32 | Spent coin's TxID; parent BlockID for a coinbase; token ID for a mint |
-| 32 | `prev_index` | `u32` | 4 | Spent output index; block height for a coinbase; 0 for a mint |
+| 0 | `prev_txid` | `h32` | 32 | Spent or read coin's TxID; parent BlockID for a coinbase; token ID for a mint |
+| 32 | `prev_index` | `u32` | 4 | Spent or read output index; block height for a coinbase; 0 for a mint |
 | 36 | `sequence` | `u32` | 4 | Relative lock, below |
 | 40 | `flags` | `u8` | 1 | Input kind |
 | 41 | authorization | | varies | Depends on `flags` |
@@ -97,11 +97,45 @@ Every input starts with the same 41 bytes; the flags byte selects what follows.
 | `02` | Coinbase | `CoinbaseData = Vec(Bytes(data))` | Count 0 or 1; present data 1 to 8,192 bytes; `sequence = ffffffff` |
 | `03` | Mint | one `BranchWitness` | `prev_txid` is the token ID (nonzero); `prev_index = 0`; `sequence = ffffffff` |
 | `04` | Expired spend | nothing | Exactly 41 bytes; `sequence = ffffffff` |
+| `05` | Read | nothing | Exactly 41 bytes; `sequence = ffffffff`; after every other input |
 
-- Flags `00` and `05` to `ff` are rejected.
+- Flags `00` and `06` to `ff` are rejected.
+- Read inputs come last: an input of any other kind after a read is rejected ("read input order").
 - A spend's `sequence` is `ffffffff` (no relative lock) or has only bits 0–15 and bit 22 set; any other value is rejected when decoding.
 - Two inputs with the same `(prev_txid, prev_index)` are rejected, whatever their kinds.
 - A transaction with a coinbase input has exactly one input, lock zero and at least one output. Any other transaction has at least one spend or expired spend.
+
+#### Read input vector
+
+A transaction with one spend and two reads, under `ChainID = 000102…1f` (the bytes 0 to 31). Its spend names `(11×32, 0)` and invokes the one-branch path `[Leaf(4e)]` with no siblings and no arguments; its reads name `(22×32, 1)` and `(33×32, 2)`; its one output pays 1,000 to the same branch. The coin it spends is that output with value 2,000. Node: `ReadInputVector`, `src/lotus_v2/test_vm.cpp`.
+
+```text
+wire       07000000000000000000000003000100
+           1111111111111111111111111111111111111111111111111111111111111111 00000000 ffffffff 01 00 01 014e 00 00
+           2222222222222222222222222222222222222222222222222222222222222222 01000000 ffffffff 05
+           3333333333333333333333333333333333333333333333333333333333333333 02000000 ffffffff 05
+           00e8030000000000000146 9dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e 010100
+TxID       73cf20d92415fc0f48c34deec623c6008a6a9602172c4ae896b890e35dca5fc7
+TxHash     5ee318d87056d9e81e3ba5f821634c6356e179c39e3b98c00be31bd57e390abc
+ReadsRoot  3da5ae603c55a50b917c1180905d7a76a8989a29a26c612eaade38f6e59fb37d
+sighash 00 96c71d37bcd8fbe63b564fb0dfcca3e03a88d4c5190813dcbda4eb8d7a69ba18
+sighash 01 6e2c9291932a9953b16ca203e757de5a8dd4306b6bd5b3a1b3db5e9a55594028
+sighash 02 9bcd3ab39222ac3da1a3106f2a395beb19d982fb7b07d9ca3dd581a912a030aa
+```
+
+The same transaction without its reads (`input_count = 1`) keeps the format it had before reads existed:
+
+```text
+wire       07000000000000000000000001000100
+           1111111111111111111111111111111111111111111111111111111111111111 00000000 ffffffff 01 00 01 014e 00 00
+           00e8030000000000000146 9dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e 010100
+TxID       7fec5dcfaf236d7e0a3d26f6cfdd2c5d441ff59b51a4299d6d0e112be5cfd666
+sighash 00 d9b061fa60971d9ee3b7b42b275d76d01e01ad518116ae31e12e5656c3e178ee
+sighash 01 ceb08021a20f4603065262153c83046888b0b2deefc8fc2f8ccfd59f7f073c94
+sighash 02 3fde237981bd371a9067a5869d7c27329cf065d1295bc5463845e74143af2729
+```
+
+The spaces only separate fields; the bytes are contiguous.
 
 ### Branch witness
 
@@ -266,7 +300,11 @@ OutputLeaf(j)    = H_output(Bytes(Output[j]))
 InputsRoot       = IndexedTreeRoot(InputCoreLeaf[0 .. input_count − 1])
 FullInputsRoot   = IndexedTreeRoot(InputFullLeaf[0 .. input_count − 1])
 OutputsRoot      = IndexedTreeRoot(OutputLeaf[0 .. output_count − 1])
+ReadsRoot        = IndexedTreeRoot(InputCoreLeaf(r) for each read input r, in order)
 ```
+
+- The leaves run over every input in wire order, reads included, so reads are the last leaves of `InputsRoot` and `FullInputsRoot`. A read's `InputCore` and `Input` are both its 41 bytes.
+- `ReadsRoot` is defined only for a transaction with at least one read.
 
 ### Indexed tree
 
@@ -340,15 +378,19 @@ MintSelector  = 03 || token_id:h32 || positive_delta:u128 || Leaf(mint_script)  
 | `00` mint | `ChainID \|\| 00 \|\| TxID \|\| CoinsRoot \|\| MintSelector` | 178 |
 | `01` | `ChainID \|\| 01 \|\| version:u32 \|\| lock:u64 \|\| OwnInputHash(i) \|\| OutputsRoot \|\| SpendSelector` | 150 |
 | `02` | `ChainID \|\| 02 \|\| version:u32 \|\| lock:u64 \|\| OwnInputHash(i) \|\| OutputLeaf(i) \|\| SpendSelector` | 150 |
+| `01` with reads | `ChainID \|\| 01 \|\| version:u32 \|\| lock:u64 \|\| OwnInputHash(i) \|\| OutputsRoot \|\| ReadsRoot \|\| SpendSelector` | 182 |
+| `02` with reads | `ChainID \|\| 02 \|\| version:u32 \|\| lock:u64 \|\| OwnInputHash(i) \|\| OutputLeaf(i) \|\| ReadsRoot \|\| SpendSelector` | 182 |
 
 ```text
 CoinEntry(spend) = Bytes(coin output wire of the resolved coin)
 CoinEntry(mint)  = 00
-CoinsRoot        = IndexedTreeRoot(H_coinentry(CoinEntry(i)) for each input i)
+CoinsRoot        = IndexedTreeRoot(H_coinentry(CoinEntry(i)) for each input i that is not a read)
 OwnInputHash(i)  = H_owninput(InputCore(i) || Bytes(coin output wire of input i's coin))
 ```
 
 - Modes `01` and `02` are for spends only. Mode `02` needs an output at index `i`.
+- A transaction with reads signs in mode `01` or `02` with the 182-byte preimage; one without reads uses the 150-byte one. Mode `00` covers the reads through the TxID, and its preimage does not change.
+- A read's coin is in no `CoinEntry` and so not in `CoinsRoot`. Its outpoint is enough: the coin's TxID commits to its outputs, so an outpoint names one coin, which never changes while it exists.
 - Example: `reference-signed-payment-v1.json` gives `coins_root`, `own_input_hash`, `signing_message_00`, `signing_message_01` and `signing_message_02` for its transaction.
 
 ## Coins
