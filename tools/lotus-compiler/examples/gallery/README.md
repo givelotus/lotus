@@ -44,6 +44,7 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | --- | --- |
 | `payment.lotus` | One owner signature and the compiler's generic argument handling. |
 | `two-key.lotus` | Two required signatures in one method. |
+| `mldsa-wallet.lotus` | A post-quantum wallet: an ML-DSA-44 signature (`CHECKDATASIG` profile 4) over the input's `FULL` signing message, checked by `CHECKDATASIGVERIFY`. The spend script is 1,323 bytes with a 1,312-byte key and its static charge is 1,997 `cu` (650 of them the signature check); the witness argument is the 2,420-byte signature. A one-input, one-output spend also pays 2 `cu` per wire byte. `test/mldsa.test.mjs` checks the script and the charge against the reference model. |
 | `hashlock.lotus` | A 32-byte preimage compared with a bound SHA256 digest. |
 | `signed-hashlock.lotus` | Signature and preimage requirements together. |
 | `recovery.lotus` | Two independently committed owner and guardian methods, each with its own leaf and proof. The guardian method has no delay. |

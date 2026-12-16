@@ -17,6 +17,7 @@ from typing import Callable, Mapping
 
 from .keccak import keccak256
 from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
+from .fips204 import ML_DSA
 from .vm_context import InvocationContext, requires_branch
 
 
@@ -487,21 +488,39 @@ def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
         return False
 
 
+# CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes.
+MLDSA_PROFILES = {
+    4: ("ML-DSA-44", 1312, 2420),
+    5: ("ML-DSA-65", 1952, 3309),
+}
+
+
 def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
                     algorithm: int) -> bool:
     """CHECKDATASIG's check (owner decision 2026-12-15).
 
     The algorithm, the message width and the key are checked first: any
     of them malformed is a script error whatever the signature. The result
-    is then whether the signature verifies: one that is not 64 bytes, the
-    empty one included, is false with no cryptographic check, and so is a
-    64-byte signature that fails. CHECKDATASIG pushes the result;
+    is then whether the signature verifies: one that is not the profile's
+    size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65), the empty
+    one included, is false with no cryptographic check, and so is a
+    signature of that size that fails. CHECKDATASIG pushes the result;
     CHECKDATASIGVERIFY fails the script when it is false.
     """
-    if algorithm not in (0, 1, 2, 3):
+    if algorithm not in (0, 1, 2, 3, 4, 5):
         raise VMError("CHECKDATASIG algorithm")
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
+    if algorithm in MLDSA_PROFILES:
+        # Profiles 4 and 5: ML-DSA-44 and ML-DSA-65 (FIPS 204), pure, with
+        # the empty context. Every key of the set's size decodes, so the key
+        # check is its size.
+        name, key_bytes, signature_bytes = MLDSA_PROFILES[algorithm]
+        if len(public_key) != key_bytes:
+            raise VMError("CHECKDATASIG ML-DSA key encoding")
+        if len(signature) != signature_bytes:
+            return False
+        return bool(ML_DSA(name).verify(public_key, message, signature, b""))
     if algorithm == 0:
         key = _bip340_key(public_key)
     elif algorithm == 2:

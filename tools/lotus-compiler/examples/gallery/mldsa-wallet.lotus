@@ -1,0 +1,12 @@
+// A post-quantum wallet: the coin is spent by an ML-DSA-44 signature
+// (CHECKDATASIG profile 4, FIPS 204, pure, empty context) over the input's
+// FULL signing message. For ML-DSA-65 use a Bytes(1952) key, a Bytes(3309)
+// signature and profile 5. Optimizer v2 emits CHECKDATASIGVERIFY.
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+contract MlDsaWallet<owner: Bytes(1312)> {
+    function spend(signature: Bytes(2420)) {
+        require(checkdatasig(signature, bytes32(sighash(0)), owner, 4));
+    }
+}

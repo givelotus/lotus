@@ -15,7 +15,10 @@
 //     -include src/lotus_v2/deferred_checks.h -include src/span.h \
 //     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output}.cpp \
 //     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/sha3.cpp src/crypto/hmac_sha256.cpp blake3*.o \
-//     LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//     LIBLOTUS_MLDSA.a LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//
+// LIBLOTUS_MLDSA.a is liblotus_mldsa.a of a node build of that commit
+// (src/lotus_v2/mldsa.cmake), which vm.cpp needs for profiles 4 and 5.
 //
 // Scripts the node does not size (AUTO or ERR) are left out.
 import { execFileSync } from 'node:child_process';
@@ -96,7 +99,7 @@ for (const op of ['c4', 'c5'])
 
 // CHECKDATASIG and CHECKDATASIGVERIFY after every selector, a computed one and none.
 for (const op of ['bd', 'c6'])
-  for (const sel of ['00', '4e', '4f', '50', '51', '4e4e9e', ''])
+  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '4e4e9e', ''])
     for (const after of ['', '51', '7a'])
       add(sel + op + after, [64, 32, 33, 1, 33]);
 
