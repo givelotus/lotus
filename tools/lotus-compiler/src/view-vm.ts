@@ -30,13 +30,13 @@ const PURE: Record<number, string> = {
   0x70: 'TOALTSTACK', 0x71: 'FROMALTSTACK', 0x72: '2DROP', 0x73: '2DUP', 0x74: '3DUP', 0x75: '2OVER', 0x76: '2ROT', 0x77: '2SWAP',
   0x78: 'DEPTH', 0x79: 'DROP', 0x7a: 'DUP', 0x7b: 'NIP', 0x7c: 'OVER', 0x7d: 'PICK', 0x7e: 'ROLL', 0x7f: 'ROT', 0x80: 'SWAP', 0x81: 'TUCK',
   0x88: 'CAT', 0x89: 'SPLIT', 0x8a: 'NUM2BIN', 0x8b: 'BIN2NUM', 0x8c: 'SIZE', 0x8d: 'INVERT', 0x8e: 'AND', 0x8f: 'OR', 0x90: 'XOR',
-  0x91: 'EQUAL', 0x92: 'EQUALVERIFY', 0x93: 'LESSSWAP', 0x94: 'RAWLEFTBITSHIFT',
+  0x91: 'EQUAL', 0x92: 'EQUALVERIFY', 0x93: 'LESSSWAP', 0x94: 'RAWLEFTBITSHIFT', 0x95: 'SLICE', 0x96: 'SPLICE',
   0x98: '1ADD', 0x99: '1SUB', 0x9a: 'NEGATE', 0x9b: 'ABS', 0x9c: 'NOT', 0x9d: '0NOTEQUAL',
   0x9e: 'ADD', 0x9f: 'SUB', 0xa0: 'MUL', 0xa1: 'DIV', 0xa2: 'MOD', 0xa3: 'MULPOW2', 0xa4: 'BOOLAND', 0xa5: 'BOOLOR',
   0xa6: 'NUMEQUAL', 0xa7: 'NUMEQUALVERIFY', 0xa8: 'NUMNOTEQUAL', 0xa9: 'LESSTHAN', 0xaa: 'GREATERTHAN',
   0xab: 'LESSTHANOREQUAL', 0xac: 'GREATERTHANOREQUAL', 0xad: 'MIN', 0xae: 'MAX', 0xaf: 'WITHIN',
   0xb0: 'ADDCARRY', 0xb1: 'SUBCARRY', 0xb2: 'MUL128_WIDE', 0xb3: 'LOG', 0xb4: 'SQRT',
-  0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH',
+  0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
 };
 
 /** True if a view script may contain this opcode byte (pushes included). */
@@ -158,6 +158,19 @@ export function viewBoolean(data: Uint8Array): boolean {
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
+function smtNodeHash(level: number, left: Uint8Array, right: Uint8Array): Uint8Array {
+  const payload = new Uint8Array(66);
+  payload[0] = 0x01;
+  payload[1] = level;
+  payload.set(left, 2);
+  payload.set(right, 34);
+  return tagged('smt-node', payload);
+}
+const EMPTY_SMT_NODE: readonly Uint8Array[] = (() => {
+  const table: Uint8Array[] = [new Uint8Array(32)];
+  for (let s = 0; s < 255; s++) table.push(smtNodeHash(s, table[s]!, table[s]!));
+  return table;
+})();
 function isqrt(n: bigint): bigint {
   if (n < 2n) return n;
   let x = n, y = (x + 1n) >> 1n;
@@ -293,6 +306,19 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         else value >>= -shift;
         push(unsignedBytes(value, data.length));
       }
+      else if (op === 0x95) {
+        const len = viewNumeric(pop()), off = viewNumeric(pop()), data = pop();
+        if (off < 0n || len < 0n || off + len > BigInt(data.length)) throw new ViewError('SLICE range out of bounds');
+        const start = Number(off);
+        push(data.slice(start, start + Number(len)));
+      }
+      else if (op === 0x96) {
+        const len = viewNumeric(pop()), off = viewNumeric(pop()), repl = pop(), data = pop();
+        if (off < 0n || len < 0n || off + len > BigInt(data.length)) throw new ViewError('SPLICE range out of bounds');
+        if (BigInt(data.length) - len + BigInt(repl.length) > BigInt(MAX_ELEMENT)) throw new ViewError('SPLICE result exceeds MAX_ELEMENT_BYTES');
+        const start = Number(off), count = Number(len);
+        push(concat(data.subarray(0, start), repl, data.subarray(start + count)));
+      }
       else if (op >= 0x98 && op <= 0x9d) {
         const raw = pop();
         if (op === 0x9c) push(viewNumber(viewBoolean(raw) ? 0n : 1n));
@@ -375,6 +401,29 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         if (k > BigInt(stack.length)) throw new ViewError('stack underflow');
         const items = stack.splice(stack.length - Number(k));
         push(tagged('contractstate', concat(cs(items.length), ...items.map(item => concat(cs(item.length), item)))));
+      }
+      else if (op === 0xc7) {
+        const siblings = pop(), mask = pop(), key = pop(), leaf = pop();
+        if (leaf.length !== 32 || key.length !== 32 || mask.length !== 32) throw new ViewError('invalid SMT_ROOT operands');
+        let popcount = 0;
+        for (let i = 0; i < 32; i++) { let b = mask[i]!; while (b) { b &= b - 1; popcount++; } }
+        if (siblings.length !== 32 * popcount) throw new ViewError('SMT_ROOT siblings length mismatch');
+        let acc = leaf, sibOffset = 0;
+        for (let s = 0; s < 256; s++) {
+          const byteIdx = s >> 3, bitIdx = s & 7;
+          const maskBit = (mask[byteIdx]! >> bitIdx) & 1;
+          let sibling: Uint8Array;
+          if (maskBit) {
+            sibling = siblings.subarray(sibOffset, sibOffset + 32);
+            sibOffset += 32;
+            if (equalBytes(sibling, EMPTY_SMT_NODE[s]!)) throw new ViewError('SMT_ROOT non-canonical empty sibling');
+          } else {
+            sibling = EMPTY_SMT_NODE[s]!;
+          }
+          const keyBit = (key[byteIdx]! >> bitIdx) & 1;
+          acc = keyBit ? smtNodeHash(s, sibling, acc) : smtNodeHash(s, acc, sibling);
+        }
+        push(acc);
       }
       else throw new ViewError(`opcode 0x${op.toString(16)} is not available to a view`);
     }

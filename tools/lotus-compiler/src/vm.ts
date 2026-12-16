@@ -3,7 +3,7 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 229 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 232 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
  * BIP-340 CHECKSIG/CHECKMULTISIG, 4-algorithm CHECKDATASIG, full transaction
@@ -53,9 +53,9 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x60, 0x66],
   [0x69, 0x6d],
   [0x70, 0x81],
-  [0x88, 0x94],
+  [0x88, 0x96],
   [0x98, 0xb4],
-  [0xb8, 0xc6],
+  [0xb8, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
   [0xf0, 0xf6],
@@ -383,6 +383,79 @@ export function stateHash(items: readonly Uint8Array[]): Uint8Array {
     'contractstate',
     concat(cs(items.length), ...items.map((item) => concat(cs(item.length), item))),
   );
+}
+
+export function smtNodeHash(level: number, left: Uint8Array, right: Uint8Array): Uint8Array {
+  if (level < 0 || level > 255 || !Number.isInteger(level)) {
+    throw new VMError('SMT_ROOT level out of range');
+  }
+  if (left.length !== 32 || right.length !== 32) {
+    throw new VMError('SMT node children must be 32 bytes');
+  }
+  const payload = new Uint8Array(66);
+  payload[0] = 0x01;
+  payload[1] = level;
+  payload.set(left, 2);
+  payload.set(right, 34);
+  return tagged('smt-node', payload);
+}
+
+export function smtKeyHash(payload: Uint8Array): Uint8Array {
+  return tagged('smt-key', payload);
+}
+
+export function smtLeafHash(payload: Uint8Array): Uint8Array {
+  return tagged('smt-leaf', payload);
+}
+
+export const EMPTY_SMT_NODE: readonly Uint8Array[] = (() => {
+  const table: Uint8Array[] = [new Uint8Array(32)];
+  for (let s = 0; s < 255; s++) {
+    table.push(smtNodeHash(s, table[s]!, table[s]!));
+  }
+  return table;
+})();
+
+export function smtRoot(
+  leaf: Uint8Array,
+  key: Uint8Array,
+  mask: Uint8Array,
+  siblings: Uint8Array,
+): Uint8Array {
+  if (leaf.length !== 32 || key.length !== 32 || mask.length !== 32) {
+    throw new VMError('invalid SMT_ROOT operands');
+  }
+  let popcount = 0;
+  for (let i = 0; i < 32; i++) {
+    let b = mask[i]!;
+    while (b) {
+      b &= b - 1;
+      popcount++;
+    }
+  }
+  if (siblings.length !== 32 * popcount) {
+    throw new VMError('SMT_ROOT siblings length mismatch');
+  }
+  let acc = leaf;
+  let sibOffset = 0;
+  for (let s = 0; s < 256; s++) {
+    const byteIdx = s >> 3;
+    const bitIdx = s & 7;
+    const maskBit = (mask[byteIdx]! >> bitIdx) & 1;
+    let sibling: Uint8Array;
+    if (maskBit) {
+      sibling = siblings.subarray(sibOffset, sibOffset + 32);
+      sibOffset += 32;
+      if (equalBytes(sibling, EMPTY_SMT_NODE[s]!)) {
+        throw new VMError('SMT_ROOT non-canonical empty sibling');
+      }
+    } else {
+      sibling = EMPTY_SMT_NODE[s]!;
+    }
+    const keyBit = (key[byteIdx]! >> bitIdx) & 1;
+    acc = keyBit ? smtNodeHash(s, sibling, acc) : smtNodeHash(s, acc, sibling);
+  }
+  return acc;
 }
 
 function indexedRoot(leaves: readonly Uint8Array[]): Uint8Array {
@@ -2020,6 +2093,30 @@ export function evaluateScript(
           else if (shift >= 0n) value = (value << shift) & ((1n << width) - 1n);
           else value >>= -shift;
           push(unsignedBytes(value, data.length));
+        } else if (op === 0x95) {
+          const len = vmNumeric(pop());
+          const off = vmNumeric(pop());
+          const data = pop();
+          if (off < 0n || len < 0n || off + len > BigInt(data.length)) {
+            fail('SLICE range out of bounds');
+          }
+          const start = Number(off);
+          push(data.slice(start, start + Number(len)));
+        } else if (op === 0x96) {
+          const len = vmNumeric(pop());
+          const off = vmNumeric(pop());
+          const repl = pop();
+          const data = pop();
+          if (off < 0n || len < 0n || off + len > BigInt(data.length)) {
+            fail('SPLICE range out of bounds');
+          }
+          const outLen = BigInt(data.length) - len + BigInt(repl.length);
+          if (outLen > BigInt(MAX_ELEMENT_BYTES)) {
+            fail('SPLICE result exceeds MAX_ELEMENT_BYTES');
+          }
+          const start = Number(off);
+          const count = Number(len);
+          push(concat(data.subarray(0, start), repl, data.subarray(start + count)));
         } else if (op >= 0x98 && op <= 0x9d) {
           const raw = pop();
           if (op === 0x9c) {
@@ -2175,6 +2272,12 @@ export function evaluateScript(
           } else {
             push(vmNumber(ok ? 1n : 0n));
           }
+        } else if (op === 0xc7) {
+          const siblings = pop();
+          const mask = pop();
+          const key = pop();
+          const leaf = pop();
+          push(smtRoot(leaf, key, mask, siblings));
         } else if (op === 0xbe) {
           push(branchLeafHash(pop()));
         } else if (op === 0xbf) {
