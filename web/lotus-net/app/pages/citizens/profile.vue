@@ -277,7 +277,7 @@ watch(() => route.fullPath, () => {
           <a class="cp-btn" :href="lotusUri">{{ t('citizenProfilePage.payWithWallet') }}</a>
           <LotusButton variant="secondary" @click="showPayQr = true">{{ t('citizenProfilePage.showPayQr') }}</LotusButton>
         </div>
-        <p class="cp-addr">
+        <div class="cp-addr">
           <LotusAddress
             :address="profile.receiveAddress"
             :truncate="false"
@@ -286,7 +286,7 @@ watch(() => route.fullPath, () => {
             :copy-label="t('citizenProfilePage.copyAddress')"
             :copied-label="t('citizenProfilePage.addressCopied')"
           />
-        </p>
+        </div>
         <LotusDialog
           v-if="payQr"
           v-model:open="showPayQr"

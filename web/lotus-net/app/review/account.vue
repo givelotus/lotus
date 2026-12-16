@@ -1134,7 +1134,7 @@ async function changeSponsorRecognition(show) {
     <p v-if="loading" class="session-status" role="status">Checking your session…</p>
     <div v-if="member" :class="{ 'citizens-dashboard': publicCitizens }">
       <div v-if="publicCitizens" ref="citizensRail" class="citizens-rail" @keydown.esc="closeDrawerFromKeyboard">
-      <nav id="citizens-sections" class="citizens-sections" :class="{ 'drawer-open': drawerOpen }" aria-label="Citizens sections">
+      <nav id="citizens-sections" class="citizens-sections" aria-label="Citizens sections">
         <div class="citizens-primary-tabs" :class="{ 'four-tabs': primarySections.length === 3 }">
           <NuxtLink v-for="[panel, target, label, shortLabel] in primarySections"
             :key="panel" :to="target" :aria-label="label" :aria-current="activePanel === panel ? 'page' : undefined"
@@ -2077,8 +2077,7 @@ async function changeSponsorRecognition(show) {
     box-shadow: 0 -.45rem 1.2rem -.35rem #25152e80;
     padding-block-end: env(safe-area-inset-bottom);
   }
-  .citizens-sections,
-  .citizens-sections:not(.drawer-open) {
+  .citizens-sections {
     display: block;
     position: relative;
     max-block-size: none;
