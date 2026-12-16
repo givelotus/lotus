@@ -62,7 +62,10 @@ export function hostedGatewayIdentity(profile, profileId, chain, observed = {}) 
     rpcGenesis: genesis,
     checkpoint: { height: 1, hash: checkpoint },
     expectedCheckpoint: chain.checkpoint,
-    expectedIdentity: { genesisRpc: chain.genesis, genesisChronik: wire(chain.genesis), indexProfile: chain.indexProfile },
+    expectedIdentity: {
+      genesisRpc: chain.genesis, genesisChronik: wire(chain.genesis), indexProfile: chain.indexProfile,
+      rpcGenesisByteOrder: profile.rpc_genesis_byte_order,
+    },
     explorer,
     nativeCheckpoints: [genesisWire, wire(checkpoint)].map((blockId, height) => ({
       version: '1', token: 'snapshot', status: 'confirmed', height: String(height), blockId,

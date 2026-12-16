@@ -868,14 +868,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       readonly genesis: string;
       readonly indexProfile: string;
       readonly blockOne: string;
+      readonly rpcOrder?: "native" | "reverse-native";
       readonly chronikUrl: string;
     }
   ): Promise<LotusWallet> {
     const { genesis, indexProfile, blockOne } = params;
+    const rpcOrder = params.rpcOrder ?? "native";
     if (
       ![genesis, indexProfile, blockOne].every(
         (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h) && h !== "0".repeat(64)
-      )
+      ) ||
+      (rpcOrder !== "native" && rpcOrder !== "reverse-native")
     ) {
       throw new Error(
         "Select the pinned genesis, index profile and block one for Lotus testnet"
@@ -888,8 +891,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         chainId: chain.chainId,
         genesis,
         indexProfile,
-        rpcOrder: "native",
+        rpcOrder,
       },
+      coreHashOrder: rpcOrder,
     });
     return this.open(chain, {
       seed: params.seed,
@@ -907,14 +911,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       readonly genesis: string;
       readonly indexProfile: string;
       readonly blockOne: string;
+      readonly rpcOrder?: "native" | "reverse-native";
       readonly chronikUrl: string;
     }
   ): Promise<LotusWallet> {
     const { genesis, indexProfile, blockOne } = params;
+    const rpcOrder = params.rpcOrder ?? "reverse-native";
     if (
       ![genesis, indexProfile, blockOne].every(
         (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h) && h !== "0".repeat(64)
-      )
+      ) ||
+      (rpcOrder !== "native" && rpcOrder !== "reverse-native")
     ) {
       throw new Error(
         "Select the pinned genesis, index profile and block one for Lotus mainnet"
@@ -932,8 +939,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         chainId: chain.chainId,
         genesis,
         indexProfile,
-        rpcOrder: "native",
+        rpcOrder,
       },
+      coreHashOrder: rpcOrder,
     });
     return this.open(chain, {
       seed: params.seed,
@@ -2630,7 +2638,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   private paymentCodeBinding() {
-    return { chainId: this.chain.chainId, genesis: this.chain.genesisHash };
+    const rpcGenesisByteOrder = this.indexer.paymentCodeApi?.rpcGenesisByteOrder;
+    return {
+      chainId: this.chain.chainId,
+      genesis: this.chain.genesisHash,
+      ...(rpcGenesisByteOrder ? { rpcGenesisByteOrder } : {}),
+    };
   }
 
   private async recoverPaymentCodeOutputs(

@@ -264,7 +264,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     });
 
     const indexer = {
-      paymentCodeApi: { base: 'https://chronik.example', fetcher },
+      paymentCodeApi: { base: 'https://chronik.example', fetcher, rpcGenesisByteOrder: 'native' },
       readSnapshot: async () => makeReader(),
       listUnspent: async () => [],
       hasHistory: async () => false,
@@ -548,8 +548,13 @@ test('hosted Vase discovers reset-chain mining rewards and incoming payments', a
           status: 'confirmed',
         }, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' } });
       }
-      if (url.pathname === '/status') return Response.json({ ready: true, capabilities: { branches: true, outputs: true },
-        binding: { chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex } });
+      if (url.pathname === '/status') return proto(LotusProto.LotusStatusResponse, {
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true, binding, capabilities: { branches: true, outputs: true },
+        indexedAnchor: { blockId: snapshot.tip, height: tip },
+        authoritativeAnchor: { blockId: snapshot.tip, height: tip },
+        serviceEpoch: snapshot.serviceEpoch, generation: 1n,
+      });
       assert.ok(['/branches/outputs', '/branches/utxos'].includes(url.pathname), url.pathname);
       assert.equal(url.searchParams.get('snapshot_token'), view.snapshotToken);
       const query = LotusProto.BranchQueryRequest.decode(init.body);
@@ -624,11 +629,14 @@ test('Vase recovers a payment sent to its payment code from the native Chronik t
     const fetcher = async (input, init) => {
       const url = new URL(String(input));
       if (url.pathname === '/status') {
-        return Response.json({
+        const body = LotusProto.LotusStatusResponse.encode({
+          ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
           ready: true,
+          binding: { chainId: fromHex(binding.chainId), genesis: fromHex(binding.genesis), profileId: bytes(0x55) },
           capabilities: { branches: true, outputs: true },
-          binding: { chain_id: b64(fromHex(binding.chainId)), genesis: b64(fromHex(binding.genesis)) },
-        });
+          serviceEpoch: bytes(0x66).slice(0, 16), generation: 1n,
+        }).finish();
+        return new Response(body, { headers: { 'content-type': 'application/x-protobuf' } });
       }
       assert.equal(url.pathname, '/branches/outputs');
       requestTokens.push(url.searchParams.get('snapshot_token'));
@@ -753,6 +761,7 @@ test('renewal scans payment-code inputs on the same confirmed view as the fee an
         const anchor = { height, blockId: current.snapshot.tip };
         return proto(LotusProto.LotusStatusResponse, { ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
           ready: true, reason: 'ready', serviceEpoch: current.snapshot.serviceEpoch, generation: 1n, binding,
+          capabilities: { branches: true, outputs: true },
           indexedAnchor: anchor, authoritativeAnchor: anchor, coverage,
           feeRate: { atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, height, blockId: anchor.blockId }, dustLimitAtoms: 546n,
           coinLifespan: { height, targetBlockIntervalSeconds: 120, minBlocks: 1000n, maxBlocks: 21_024_000n },
@@ -1014,7 +1023,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
       chainIdentifier: 'lotus-regtest',
       seed: walletSeed,
       indexer: {
-        paymentCodeApi: { base: 'https://chronik.example', fetcher },
+        paymentCodeApi: { base: 'https://chronik.example', fetcher, rpcGenesisByteOrder: 'native' },
         readSnapshot: async () => ({
           snapshotIdentity: 'snap-strict',
           listUnspent: async (root) =>

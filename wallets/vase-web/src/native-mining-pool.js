@@ -2,6 +2,7 @@ import { RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-mine
 import { validateMiningDescriptor } from '../../node-pwa/src/lib/chainconfig.js';
 import { parse } from '../../node-pwa/src/lib/json.js';
 import { bytesToHex, hexToBytes, LOTUS_MINING_ALGORITHM, setHeaderNonce } from '../../node-pwa/src/lib/mining-hashes.js';
+import { lotusRpcHashOrder } from '../../node-pwa/src/lib/lotus-rpc-hash.js';
 import { assertPoolTerms, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../node-pwa/src/lib/pool-mining.js';
 import { retryAfterMs } from '../../node-pwa/src/lib/rpc.js';
 import { decodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
@@ -9,6 +10,11 @@ import { decodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 const hash = /^[0-9a-f]{64}$/;
 const SSE_MAX_RECONNECT_ERRORS = 3;
 const SSE_LONGPOLL_TIMEOUT_MS = 15000;
+
+function rpcHashToDigest(value, rpcHashOrder) {
+  if (!hash.test(value)) return undefined;
+  return rpcHashOrder === 'digest' ? value : bytesToHex(hexToBytes(value).reverse());
+}
 
 export function createNativeMiningPool({
   address,
@@ -21,10 +27,11 @@ export function createNativeMiningPool({
   fetcher = fetch,
   EventSource: EventSourceCtor = globalThis.EventSource,
 }) {
-  if (profile?.rpc_genesis_byte_order !== 'native' || !hash.test(checkpoint) ||
+  if (!['native', 'reverse-native'].includes(profile?.rpc_genesis_byte_order) || !hash.test(checkpoint) ||
       ![profile.genesis_chronik_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id].every(value => hash.test(value))) {
     throw new Error('Mining requires a verified Lotus network.');
   }
+  const rpcHashOrder = lotusRpcHashOrder(profile);
   const prefix = profile.native_address_hrp;
   if (decodeTyped(address, prefix).type !== 1) throw new Error('Use a wallet receiving address for mining.');
   const workerId = poolWorkerId(address, label, {
@@ -120,7 +127,7 @@ export function createNativeMiningPool({
   }
 
   function recordValidatedJob(job, tip) {
-    if (job?.prev_block_hash !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
+    if (rpcHashToDigest(job?.prev_block_hash, rpcHashOrder) !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
       throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
     }
     if (!issuedWork || issuedWork.job.job_id !== job.job_id || issuedWork.job.header_hex !== job.header_hex) {
@@ -130,7 +137,7 @@ export function createNativeMiningPool({
   }
 
   return {
-    address, descriptor, workerId,
+    address, descriptor, workerId, rpcHashOrder,
     async review(signal) {
       await checkedTip(signal);
       const [stats, worker] = await Promise.all([request('stats', { signal }), workerStats(signal)]);
@@ -265,7 +272,7 @@ export function createNativeMiningPool({
         const { job, submittedNonces } = work;
         const nonce = params[2];
         const [tip, info] = await Promise.all([checkedTip(signal), request('stats', { signal })]);
-        if (work !== issuedWork || tip.blockId !== job.prev_block_hash) {
+        if (work !== issuedWork || tip.blockId !== rpcHashToDigest(job.prev_block_hash, rpcHashOrder)) {
           throw new RetryablePoolWorkError('The mining work changed. Waiting for fresh work.');
         }
         poolTerms(info);
@@ -276,7 +283,7 @@ export function createNativeMiningPool({
         if (result?.block_found === true && hash.test(result.block_hash)) {
           reportedBlocks.set(result, {
             height: job.height,
-            hash: result.block_hash,
+            hash: rpcHashToDigest(result.block_hash, rpcHashOrder),
             header: bytesToHex(setHeaderNonce(hexToBytes(job.header_hex), BigInt(nonce))),
           });
         }

@@ -124,6 +124,7 @@ export interface LotusIndexer extends LotusCoinReader {
   readonly paymentCodeApi?: {
     readonly base: string;
     readonly fetcher: typeof fetch;
+    readonly rpcGenesisByteOrder?: "native" | "reverse-native";
   };
 }
 
@@ -156,10 +157,11 @@ export function chronikLotusIndexer(params: {
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
+  const coreHashOrder = params.coreHashOrder ?? params.nativeRead?.rpcOrder;
   const chronik = new ChronikClient({
     baseUrl: base,
     fetch: doFetch,
-    ...(params.coreHashOrder && { coreHashOrder: params.coreHashOrder }),
+    ...(coreHashOrder && { coreHashOrder }),
   });
   const profile = params.nativeRead && { ...params.nativeRead };
 
@@ -496,7 +498,7 @@ export function chronikLotusIndexer(params: {
     return { view, token: response.snapshotToken, summary };
   };
 
-  const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? "native");
+  const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? coreHashOrder ?? "reverse-native");
   let txOutputsSnapshot: { token: string; at: number } | null = null;
 
   const transactionStatus = async (txid: string): Promise<LotusCoinStatus | "unknown"> => {
@@ -564,6 +566,29 @@ export function chronikLotusIndexer(params: {
   const paymentCodeFetcher = (snapshot?: Snapshot): typeof doFetch => async (input, init) => {
     const [path, query] = String(input).split("?", 2);
     const signal = snapshot?.signal ?? init?.signal ?? undefined;
+    if (path === `${base}/status` && (!init?.method || init.method === "GET")) {
+      if (snapshot) {
+        return Response.json({
+          ready: true,
+          capabilities: { branches: true, outputs: true },
+          binding: {
+            chain_id: snapshot.view.chainId,
+            genesis: snapshot.view.genesis,
+            profile_id: snapshot.view.profileId,
+          },
+        });
+      }
+      const status = await chronik.status({ signal }).catch(rethrowSnapshot);
+      return Response.json({
+        ready: status.ready,
+        capabilities: status.capabilities,
+        binding: status.binding && {
+          chain_id: status.binding.chainId,
+          genesis: status.binding.genesis,
+          profile_id: status.binding.profileId,
+        },
+      });
+    }
     if (
       path === `${base}/branches/outputs` &&
       init?.method === "POST" &&
@@ -645,7 +670,7 @@ export function chronikLotusIndexer(params: {
   };
 
   return {
-    paymentCodeApi: { base, fetcher: paymentCodeFetcher() },
+    paymentCodeApi: { base, fetcher: paymentCodeFetcher(), rpcGenesisByteOrder: "native" },
     ...nativeCoins(),
     ...(profile && {
       async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {

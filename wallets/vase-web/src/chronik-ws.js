@@ -19,7 +19,7 @@ export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis
 
 export function subscribeChronikBlocks({
   origin,
-  coreHashOrder,
+  coreHashOrder = 'reverse-native',
   onBlock,
   onTransaction = onBlock,
   onTransactionStatus,

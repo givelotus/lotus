@@ -1,8 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ChronikClient } from '@givelotus/chronik-client';
+import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
 import { BrowserPoolMiner } from '../../node-pwa/src/lib/browser-pool-miner.js';
-import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-hash.js';
 import { poolUnpaidWeight, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 import CompactAddress from './CompactAddress.vue';
 import { formatAtomsInput as formatAmount } from './live-amount.js';
@@ -56,10 +55,25 @@ let pool = null;
 let label;
 const nonceCursors = new Map();
 
+function activeProfile() {
+  if (hostedPayments) return verifiedChainProfile();
+  if (regtestCapture?.profile) return regtestCapture.profile;
+  try {
+    return verifiedChainProfile();
+  } catch {
+    return null;
+  }
+}
+
 function payoutExplorerUrl(row) {
   if (!explorerOrigin || !row) return '';
   if (typeof row.txid === 'string' && /^[0-9a-f]{64}$/i.test(row.txid)) {
-    return `${explorerOrigin}/#/transactions/by-id/${row.txid.toLowerCase()}`;
+    let order = 'reverse-native';
+    try {
+      order = activeProfile()?.rpc_genesis_byte_order ?? 'reverse-native';
+    } catch { /* fallback to default reversed order */ }
+    const displayId = coreHashHex(fromHex(row.txid.toLowerCase()), order);
+    return `${explorerOrigin}/#/transactions/by-id/${displayId}`;
   }
   if (Number.isInteger(row.height) && row.height >= 0) {
     return `${explorerOrigin}/#/blocks/by-height/${row.height}`;
@@ -123,12 +137,15 @@ async function loadPoolTerms() {
   reviewed.value = null;
   readWorkerStats(null);
   try {
-    const profile = hostedPayments ? verifiedChainProfile() : regtestCapture?.profile;
+    const profile = activeProfile();
     label ??= `vase-${globalThis.crypto.randomUUID().slice(0, 8)}`;
     const direct = createNativeMiningPool({
       profile, checkpoint: props.checkpoint, address: props.address, label,
       poolOrigin: miningPoolOrigin(),
-      chronik: new ChronikClient(walletOrigin + networkEndpoint('chronik')),
+      chronik: new ChronikClient({
+        baseUrl: walletOrigin + networkEndpoint('chronik'),
+        ...(profile?.rpc_genesis_byte_order && { coreHashOrder: profile.rpc_genesis_byte_order }),
+      }),
       verifyCheckpoint: signal => walletCheckpoint({ signal }),
     });
     const { terms, worker } = await direct.review(controller.signal);
@@ -194,7 +211,7 @@ async function startMining(event) {
   poolStatus.value = 'Checking for mining work…';
   const runner = new BrowserPoolMiner({
     rpc: direct,
-    rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
+    rpcHashOrder: direct.rpcHashOrder,
     nonceCursors,
     onState(state) {
       if (attempt !== epoch) return;

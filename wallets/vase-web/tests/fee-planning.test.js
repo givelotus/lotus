@@ -800,7 +800,8 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
           statusViews.push({ height: publishedTip.height, block: hex(publishedTip.blockId) });
           return proto(LotusProto.LotusStatusResponse.encode({
             ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
-            ready: true, binding, indexedAnchor: publishedTip, authoritativeAnchor: publishedTip,
+            ready: true, binding, capabilities: { branches: true, outputs: true },
+            indexedAnchor: publishedTip, authoritativeAnchor: publishedTip,
             generation: snapshot.generation, serviceEpoch,
             feeRate: { ...quote, height: publishedTip.height, blockId: publishedTip.blockId,
               atomsPerKcu: publishedTip === anchor ? quote.atomsPerKcu : quote.atomsPerKcu * 2n },
@@ -940,5 +941,81 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.equal(verifyLotusSignature(retired, tx, coins, target, signature, lead.xOnlyPubkey), false);
     }
     assert.equal(...recoveredRoots);
+  });
+});
+
+test('createForTestnet and createForMainnet honor both native and reverse-native RPC hash orders', async t => {
+  await withViteModules(async ({ walletMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const hex = value => Buffer.from(value).toString('hex');
+    const genesisBytes = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+    const blockOneBytes = Uint8Array.from({ length: 32 }, (_, i) => 0x80 + i);
+    const chainIdBytes = bytes(7);
+    const indexProfileBytes = bytes(8);
+    const pendingDigest = Uint8Array.from({ length: 32 }, (_, i) => 0x40 + i);
+    const pendingHex = hex(pendingDigest);
+    const serviceEpoch = new Uint8Array(16).fill(3);
+    const binding = { chainId: chainIdBytes, genesis: genesisBytes, profileId: indexProfileBytes };
+    const snapshot = { ...binding, tip: blockOneBytes, height: 1n, serviceEpoch, generation: 1n };
+    const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+    const summary = { blockId: blockOneBytes, prevId: genesisBytes, height: 1n, time: 1n, size: 134n,
+      txCount: 1, confirmations: 1n, status: 'confirmed' };
+    const proto = (payload, status = 200) => new Response(Uint8Array.from(payload), {
+      status, headers: { 'content-type': 'application/x-protobuf' },
+    });
+
+    for (const [label, factory, profileId, defaultOrder] of [
+      ['testnet', LotusWallet.createForTestnet.bind(LotusWallet), 'lotus-testnet-fixture', 'native'],
+      ['mainnet', LotusWallet.createForMainnet.bind(LotusWallet), 'lotus-mainnet-fixture', 'reverse-native'],
+    ]) {
+      for (const explicitOrder of [undefined, 'reverse-native', 'native']) {
+        const order = explicitOrder ?? defaultOrder;
+        const blockOneRpc = order === 'native' ? hex(blockOneBytes) : hex(blockOneBytes.slice().reverse());
+        const expectedTxLookup = order === 'native' ? pendingHex : hex(pendingDigest.slice().reverse());
+        const seenTxPaths = [];
+        t.mock.method(globalThis, 'fetch', async input => {
+          const { pathname } = new URL(String(input));
+          if (pathname === '/explorer/blocks/by-height/1') {
+            return proto(LotusProto.LotusBlockResponse.encode({
+              snapshot, coverage, snapshotToken: `${label}-${order}`,
+              block: { summary, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
+            }).finish());
+          }
+          if (pathname === '/branches/utxos' || pathname === '/branches/outputs') {
+            return proto(LotusProto.BranchQueryResponse.encode({
+              ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+              snapshot, coverage, snapshotToken: `${label}-${order}`, exhausted: true,
+            }).finish());
+          }
+          if (pathname.startsWith('/explorer/transactions/by-id/')) {
+            return proto(LotusProto.LotusError.encode({
+              code: 'not_in_covered_chain', message: 'Pending', snapshot, coverage,
+            }).finish(), 404);
+          }
+          if (pathname.startsWith('/tx/')) {
+            seenTxPaths.push(pathname);
+            return proto(CoreProto.Tx.encode({
+              ...CoreProto.Tx.decode(new Uint8Array()), txid: pendingDigest, txStatus: 1,
+            }).finish());
+          }
+          return new Response(null, { status: 404 });
+        });
+        const wallet = await factory({
+          profileId, chainId: hex(chainIdBytes), genesis: hex(genesisBytes),
+          indexProfile: hex(indexProfileBytes), blockOne: blockOneRpc,
+          ...(explicitOrder !== undefined && { rpcOrder: explicitOrder }),
+          chronikUrl: 'https://chronik.example', seed: bytes(99),
+          storeFor: () => memoryLotusWalletStore(),
+        });
+        assert.equal(await wallet.readWatchedTransactionStatus(pendingHex), 'frozen');
+        assert.deepEqual(seenTxPaths, [`/tx/${expectedTxLookup}`]);
+      }
+      await assert.rejects(() => factory({
+        profileId, chainId: hex(chainIdBytes), genesis: hex(genesisBytes),
+        indexProfile: hex(indexProfileBytes), blockOne: hex(blockOneBytes),
+        rpcOrder: 'invalid', chronikUrl: 'https://chronik.example', seed: bytes(99),
+        storeFor: () => memoryLotusWalletStore(),
+      }), /pinned genesis/);
+    }
   });
 });
