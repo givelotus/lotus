@@ -5,8 +5,10 @@
 /// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions for
 /// change notifications. Browser safe; no `dart:io`.
 ///
-/// Protobuf hash bytes and native explorer hashes use digest order. Core
-/// Chronik lookup paths use the node's RPC text order.
+/// Binary Protobuf `bytes` fields stay in raw digest order. Standalone hash
+/// URL paths, WebSocket string subscriptions, and RPC text helpers follow the
+/// client's [LotusNodeHashOrder] (reversed by default; derived from
+/// `rpc_genesis_byte_order` for registered network profiles).
 library;
 
 import 'dart:typed_data';
@@ -30,7 +32,8 @@ import 'src/v2/transaction.dart';
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
 export 'src/chronik/ws_transaction.dart';
-export 'src/v2/node_hash_order.dart' show LotusNodeHashOrder;
+export 'src/v2/node_hash_order.dart'
+    show LotusNodeHashOrder, lotusNodeHashOrder;
 
 /// A non-successful Chronik response. [code] is the `LotusError.code`
 /// (for example `stale_cursor` or `stale_snapshot`), or null for core Chronik
@@ -226,13 +229,15 @@ final class ChronikRegtestProfile {
   final String genesis;
   final String indexProfile;
   final String blockOne;
+  final LotusNodeHashOrder nodeHashOrder;
 
   ChronikRegtestProfile({
     required this.wallet,
     required this.genesis,
     required this.indexProfile,
     required this.blockOne,
-  }) {
+    LotusNodeHashOrder? nodeHashOrder,
+  }) : nodeHashOrder = nodeHashOrder ?? wallet.nodeHashOrder {
     if (wallet.network != V2Network.regtest ||
         ![
           genesis,
@@ -248,6 +253,7 @@ class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
   final bool _ownsHttp;
+  final LotusNodeHashOrder nodeHashOrder;
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final ChronikRegtestProfile? regtestProfile;
@@ -269,19 +275,23 @@ class ChronikV2Client {
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
 
-  /// Format a digest for this client's core Chronik paths.
-  String formatRpcHash(List<int> digest) =>
-      lotusNodeHashOrder.formatDigest(digest);
+  /// Format a 32-byte raw digest for this client's standalone hash text paths.
+  String formatRpcHash(List<int> digest) => nodeHashOrder.formatDigest(digest);
+
+  /// Parse a standalone 32-byte hash in this client's text order to digest bytes.
+  Uint8List parseRpcHash(String hex) => nodeHashOrder.parseDigest(hex);
 
   ChronikV2Client(
     String url, {
     http.Client? client,
     String? regtestCheckpointRpc,
+    LotusNodeHashOrder nodeHashOrder = lotusNodeHashOrder,
     Duration timeout = const Duration(seconds: 30),
   }) : this._regtest(
          url,
          client: client,
          regtestCheckpointRpc: regtestCheckpointRpc,
+         nodeHashOrder: nodeHashOrder,
          timeout: timeout,
        );
 
@@ -289,6 +299,7 @@ class ChronikV2Client {
     String url, {
     required http.Client? client,
     required this.regtestCheckpointRpc,
+    required this.nodeHashOrder,
     required this.timeout,
     this.regtestProfile,
   }) : isPublicTestnet = false,
@@ -319,14 +330,17 @@ class ChronikV2Client {
   static Future<ChronikV2Client> openPinnedRegtest(
     String url, {
     required ChronikRegtestProfile profile,
+    LotusNodeHashOrder? nodeHashOrder,
     http.Client? client,
     Duration timeout = const Duration(seconds: 30),
   }) async {
+    final order = nodeHashOrder ?? profile.nodeHashOrder;
     final chronik = ChronikV2Client._regtest(
       url,
       client: client,
       regtestProfile: profile,
-      regtestCheckpointRpc: profile.blockOne,
+      regtestCheckpointRpc: order.formatDigest(HEX.decode(profile.blockOne)),
+      nodeHashOrder: order,
       timeout: timeout,
     );
     try {
@@ -343,11 +357,15 @@ class ChronikV2Client {
   ChronikV2Client.publicTestnet({
     http.Client? client,
     Duration timeout = const Duration(seconds: 30),
+    LotusNodeHashOrder? nodeHashOrder,
   }) : this._publicTestnet(
          client: client,
          timeout: timeout,
          blockOne: publicTestnetBlockOne,
          indexProfile: publicTestnetIndexProfile,
+         nodeHashOrder:
+             nodeHashOrder ??
+             LotusNodeHashOrder.fromProfile(publicTestnetRpcGenesisByteOrder),
        );
 
   @visibleForTesting
@@ -355,11 +373,15 @@ class ChronikV2Client {
     required http.Client client,
     required String blockOne,
     required String indexProfile,
+    LotusNodeHashOrder? nodeHashOrder,
   }) : this._publicTestnet(
          client: client,
          timeout: const Duration(seconds: 30),
          blockOne: blockOne,
          indexProfile: indexProfile,
+         nodeHashOrder:
+             nodeHashOrder ??
+             LotusNodeHashOrder.fromProfile(publicTestnetRpcGenesisByteOrder),
        );
 
   ChronikV2Client._publicTestnet({
@@ -367,6 +389,7 @@ class ChronikV2Client {
     required this.timeout,
     required String? blockOne,
     required String? indexProfile,
+    required this.nodeHashOrder,
   }) : isPublicTestnet = true,
        _publicBlockOne = blockOne,
        _publicIndexProfile = indexProfile,
@@ -387,6 +410,11 @@ class ChronikV2Client {
     bool unsubscribe = false,
   }) => v2BranchSubscription(branchRoot, unsubscribe: unsubscribe);
 
+  /// Subscribe to a transaction ID (formatted with this client's
+  /// [nodeHashOrder]).
+  Uint8List txSubscription(List<int> txid, {bool unsubscribe = false}) =>
+      lotusTxSubscription(txid, order: nodeHashOrder, unsubscribe: unsubscribe);
+
   /// Validate a local instance before disclosing wallet branch roots or signing.
   /// The active registry pins the network. The operator independently supplies
   /// block 1 in RPC byte order to distinguish two instances of this regtest.
@@ -405,9 +433,7 @@ class ChronikV2Client {
         'Connected node does not match the Lotus regtest profile',
       );
     }
-    final checkpointHash = HEX.encode(
-      lotusNodeHashOrder.parseDigest(checkpoint),
-    );
+    final checkpointHash = HEX.encode(nodeHashOrder.parseDigest(checkpoint));
     for (final (height, hash) in [
       (0, regtestProfile?.genesis ?? regtestGenesisChronik),
       (1, checkpointHash),
@@ -649,7 +675,7 @@ class ChronikV2Client {
     // Chronik checks for a 32-byte hash before parsing a decimal height.
     final hash = selector.toLowerCase();
     if (_hexHash.hasMatch(hash)) {
-      return lotusNodeHashOrder.formatDigest(info.hash) == hash;
+      return nodeHashOrder.formatDigest(info.hash) == hash;
     }
     return _blockHeight.hasMatch(selector) &&
         int.tryParse(selector, radix: 10) == info.height;
@@ -682,7 +708,7 @@ class ChronikV2Client {
   /// Exact block totals for a block hash in digest order.
   Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
   blockTotalsByHash(List<int> hash) =>
-      blockTotals(lotusNodeHashOrder.formatDigest(hash));
+      blockTotals(nodeHashOrder.formatDigest(hash));
 
   /// Resolved unspent outputs with any of [branchRoots] at any position.
   /// The confirmed portion pins one view across every page and root batch.
@@ -1123,7 +1149,7 @@ class ChronikV2Client {
   Future<V2ChronikTx> tx(List<int> txid) async {
     final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
-      await _protobuf('tx/${lotusNodeHashOrder.formatDigest(requested)}'),
+      await _protobuf('tx/${nodeHashOrder.formatDigest(requested)}'),
     );
     if (HEX.encode(t.txid) != HEX.encode(requested)) {
       throw StateError('Chronik returned a different transaction');
@@ -1226,6 +1252,16 @@ Uint8List _encodeBranchSubscription(
     script: pb.WsSubScript(scriptType: scriptType, payload: branchRoot),
   ).writeToBuffer();
 }
+
+/// WebSocket subscription to a transaction ID (string field follows [order]).
+Uint8List lotusTxSubscription(
+  List<int> txid, {
+  LotusNodeHashOrder order = lotusNodeHashOrder,
+  bool unsubscribe = false,
+}) => pb.WsSub(
+  isUnsub: unsubscribe,
+  txid: pb.WsSubTxId(txid: order.formatDigest(txid)),
+).writeToBuffer();
 
 /// WebSocket subscription to block events.
 Uint8List v2BlocksSubscription({bool unsubscribe = false}) =>

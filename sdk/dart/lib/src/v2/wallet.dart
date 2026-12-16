@@ -17,6 +17,7 @@ import 'address.dart';
 import 'fees.dart';
 import 'hash.dart';
 import 'network.dart';
+import 'node_hash_order.dart';
 import 'sighash.dart';
 import 'signature_schemes.dart';
 import 'transaction.dart';
@@ -298,8 +299,12 @@ class V2SpendableCoin {
       (!isCoinbase ||
           (height != null && tipHeight + 1 - height! >= v2CoinbaseMaturity));
 
-  /// Stable outpoint key: the node's TxID text and the output index.
+  /// Stable outpoint key: the default standalone TxID text and output index.
   String get outpointKey => '${txidToRpcHex(txid)}:$outIndex';
+
+  /// Outpoint key with the TxID rendered in [order].
+  String outpointKeyFor(LotusNodeHashOrder order) =>
+      '${order.formatDigest(txid)}:$outIndex';
 }
 
 bool _equal(List<int> a, List<int> b) {

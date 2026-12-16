@@ -22,17 +22,21 @@ final class LotusWalletProfile {
   final V2Network network;
   final LotusCommitmentDomain commitments;
   final String? _chainIdHex;
+  final LotusNodeHashOrder? _nodeHashOrder;
 
   /// The registered chain of [network].
   const LotusWalletProfile(this.network)
     : commitments = LotusCommitmentDomain.reset,
-      _chainIdHex = null;
+      _chainIdHex = null,
+      _nodeHashOrder = null;
 
   LotusWalletProfile.explicit({
     required this.network,
     required List<int> chainId,
     required this.commitments,
-  }) : _chainIdHex = _encodeChainId(chainId) {
+    LotusNodeHashOrder? nodeHashOrder,
+  }) : _chainIdHex = _encodeChainId(chainId),
+       _nodeHashOrder = nodeHashOrder {
     network._requireSigningProfile();
   }
 
@@ -44,6 +48,13 @@ final class LotusWalletProfile {
     }
     return network.chainId;
   }
+
+  /// Standalone hash text byte order for this wallet profile.
+  LotusNodeHashOrder get nodeHashOrder =>
+      _nodeHashOrder ??
+      (network == V2Network.regtest && _chainIdHex == null
+          ? LotusNodeHashOrder.fromProfile(regtestRpcGenesisByteOrder)
+          : network.nodeHashOrder);
 
   static String _encodeChainId(List<int> chainId) {
     if (chainId.length != 32 || chainId.any((byte) => byte < 0 || byte > 255)) {
@@ -61,18 +72,21 @@ enum V2Network {
     0xb70061479e,
     mainnetSigningNetworkName,
     mainnetSigningChainId,
+    mainnetSigningRpcGenesisByteOrder,
   ),
   testnet(
     'txpi',
     0xadda0f1635,
     testnetSigningNetworkName,
     testnetSigningChainId,
+    testnetSigningRpcGenesisByteOrder,
   ),
   regtest(
     regtestHrp,
     regtestAddressChecksum,
     regtestSigningNetworkName,
     regtestSigningChainId,
+    regtestSigningRpcGenesisByteOrder,
   );
 
   const V2Network(
@@ -80,6 +94,7 @@ enum V2Network {
     this.checksumConstant,
     this.signingNetworkName,
     this._chainIdHex,
+    this.rpcGenesisByteOrder,
   );
 
   /// Address human-readable prefix.
@@ -90,6 +105,14 @@ enum V2Network {
 
   final String signingNetworkName;
   final String _chainIdHex;
+
+  /// Standalone hash text byte order (`"reverse-native"` or `"native"`) from
+  /// the generated network signing profile.
+  final String rpcGenesisByteOrder;
+
+  /// Standalone hash text byte order for this network's RPC and Chronik URLs.
+  LotusNodeHashOrder get nodeHashOrder =>
+      LotusNodeHashOrder.fromProfile(rpcGenesisByteOrder);
 
   /// The profile for the named network on current nodes.
   Uint8List get chainId {
@@ -104,7 +127,7 @@ enum V2Network {
   }
 
   LotusNodeHashOrder get _transactionIdOrder => switch (this) {
-    testnet || regtest => lotusNodeHashOrder,
+    testnet || regtest => nodeHashOrder,
     mainnet => throw UnsupportedError(
       'No admitted transaction ID profile for $name',
     ),

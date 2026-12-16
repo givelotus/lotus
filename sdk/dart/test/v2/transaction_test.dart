@@ -313,8 +313,11 @@ void main() {
     test('TxID and TxHash', () {
       final ids = V2Transaction.decode(wire).identities(chainId);
       expect(_h(ids.txid), payment['txid']);
-      expect(ids.txidRpcHex, payment['txid']);
+      expect(ids.txidRpcHex, _h(ids.txid.reversed.toList()));
+      expect(ids.txidRpcHexFor(LotusNodeHashOrder.digest), payment['txid']);
       expect(_h(ids.txhash), payment['txhash']);
+      expect(ids.txhashRpcHex, _h(ids.txhash.reversed.toList()));
+      expect(ids.txhashRpcHexFor(LotusNodeHashOrder.digest), payment['txhash']);
     });
 
     test('CoinsRoot and OwnInputHash', () {
@@ -628,10 +631,18 @@ void main() {
     expect(V2Output.decode(out.encode()).branches.single, Uint8List(32));
   });
 
-  test('staged RPC txid hex preserves digest byte order', () {
+  test('RPC txid hex defaults to reversed order and supports digest order', () {
     final wire = Uint8List.fromList(List.generate(32, (i) => i));
-    final rpcHex = _h(wire);
-    expect(txidToRpcHex(wire), rpcHex);
-    expect(txidFromRpcHex(rpcHex), wire);
+    final reversedHex = _h(wire.reversed.toList());
+    final digestHex = _h(wire);
+    expect(txidToRpcHex(wire), reversedHex);
+    expect(txidFromRpcHex(reversedHex), wire);
+    expect(txidToRpcHex(wire, order: LotusNodeHashOrder.reversed), reversedHex);
+    expect(
+      txidFromRpcHex(reversedHex, order: LotusNodeHashOrder.reversed),
+      wire,
+    );
+    expect(txidToRpcHex(wire, order: LotusNodeHashOrder.digest), digestHex);
+    expect(txidFromRpcHex(digestHex, order: LotusNodeHashOrder.digest), wire);
   });
 }

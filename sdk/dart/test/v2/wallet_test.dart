@@ -831,4 +831,24 @@ void main() {
     expect(c[0].xOnlyPublicKey, isNot(a[0].xOnlyPublicKey));
     expect(v2AccountPath, "m/86'/10605'/0'");
   });
+
+  test(
+    'spendable coin outpointKey defaults to reversed order and supports both orders',
+    () {
+      final key = V2KeyPair.fromSecret(Uint8List(32)..[31] = 1);
+      final txid = Uint8List.fromList(List.generate(32, (i) => i));
+      final coin = V2SpendableCoin(
+        txid: txid,
+        outIndex: 2,
+        output: V2Output.payment(BigInt.from(100000), key.branchRoot),
+        key: key,
+      );
+      expect(coin.outpointKey, '${_h(txid.reversed.toList())}:2');
+      expect(
+        coin.outpointKeyFor(LotusNodeHashOrder.reversed),
+        '${_h(txid.reversed.toList())}:2',
+      );
+      expect(coin.outpointKeyFor(LotusNodeHashOrder.digest), '${_h(txid)}:2');
+    },
+  );
 }

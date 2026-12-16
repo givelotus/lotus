@@ -49,7 +49,9 @@ admitted. Mainnet addresses can be decoded and encoded, but mainnet signing
 requires an admitted signing profile and fails explicitly in this revision.
 Use `V2Network.transactionIdHex` for RPC and explorer receipt display, and
 `V2FeePolicy.publicTestnet` for the admitted public testnet wallet fee policy.
-The reversed protobuf transaction lookup format remains independent of display.
+Binary Protobuf hash fields stay in raw digest order, while standalone hash URL
+paths and display IDs follow each network profile's `rpc_genesis_byte_order`
+(`LotusNodeHashOrder.reversed` by default).
 The read API currently requires a complete confirmed-output refresh: the
 branch index does not expose a delta feed by prior snapshot, so persistent
 caches improve initial display while a full verified scan still reconciles the
