@@ -297,6 +297,22 @@ export function editionAtLeast(edition: CompilerEdition | undefined, min: Compil
 }
 export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
 
+/**
+ * Builtins introduced after edition "2026.4", with the edition that brings
+ * them. Under an older edition the name is not a builtin: a helper of that
+ * name keeps working, and a call without one is E0145.
+ */
+export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
+  popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5',
+  wots_pk: '2026.5', tweak_merkle: '2026.5',
+};
+
+/** False for a builtin that an edition later than `edition` introduces. */
+export function builtinInEdition(name: string, edition: CompilerEdition | undefined): boolean {
+  const since = BUILTIN_EDITIONS[name];
+  return since === undefined || editionAtLeast(edition ?? DEFAULT_COMPILER_EDITION, since);
+}
+
 export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1', 'v2'] as const;
 export type OptimizerVersion = (typeof SUPPORTED_OPTIMIZER_VERSIONS)[number];
 export const DEFAULT_OPTIMIZER_VERSION: OptimizerVersion = 'v1';

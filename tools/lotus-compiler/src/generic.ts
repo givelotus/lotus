@@ -13,6 +13,8 @@ import {
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
+  BUILTIN_EDITIONS,
+  builtinInEdition,
   editionAtLeast,
   resolveCompilerEdition,
   resolveOptimizerVersion,
@@ -156,6 +158,8 @@ export {
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
+  BUILTIN_EDITIONS,
+  builtinInEdition,
   editionAtLeast,
   resolveCompilerEdition,
   resolveOptimizerVersion,
@@ -236,15 +240,6 @@ export { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js
 
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
-/**
- * Builtins introduced after edition "2026.4", with the edition that brings
- * them. Under an older edition the name is not a builtin: a helper of that
- * name keeps working, and a call without one is E0145.
- */
-const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
-  popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5',
-  wots_pk: '2026.5', tweak_merkle: '2026.5',
-};
 type Checked = ValueType | 'Error';
 const utf8Encoder = new TextEncoder();
 const SMALL_MAP_EMPTY_SENTINEL: ValueType = 'SmallMap<_, _, 0>';
@@ -528,8 +523,7 @@ class Compiler {
   }
   /** False for a builtin that a later edition than the resolved one introduces: under older editions its name is free. */
   private hasBuiltin(name: string): boolean {
-    const since = BUILTIN_EDITIONS[name];
-    return since === undefined || editionAtLeast(this.resolvedEdition, since);
+    return builtinInEdition(name, this.resolvedEdition);
   }
   private editionBuiltin(name: string, expr: Expr, frames: Frame[]): 'Error' {
     const since = BUILTIN_EDITIONS[name]!;
@@ -549,7 +543,7 @@ class Compiler {
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
-    ]);
+    ].filter(n => this.hasBuiltin(n)));
     return best ? { help: `did you mean '${best}'?` } : {};
   }
   /** A call to a view: views are not callable, from a method, a helper or another view. */

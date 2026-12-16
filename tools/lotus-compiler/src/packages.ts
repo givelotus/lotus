@@ -18,6 +18,7 @@ import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tag
 import { CompileError, SourceManager, diagnostic } from './diagnostics.js';
 import {
   DEFAULT_COMPILER_EDITION,
+  builtinInEdition,
   DEFAULT_OPTIMIZER_VERSION,
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
@@ -690,6 +691,11 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   let resolveTemplate: ((name: string) => string) | undefined;
   const lc1 = options.languageVersion === 1;
   const interfaces = new Map<string, { digest: Uint8Array; exports: { name: string; signature: string; digest: string }[] }>();
+  // The edition decides which names are builtins (BUILTIN_EDITIONS), so it is
+  // read before linking; conflicts between its sources are reported below.
+  const linkEdition = options.edition ?? root.manifest.edition ??
+    [...modules.values()].find(node => node.program.edition !== undefined)?.program.edition;
+  const isBuiltin = (name: string): boolean => BUILTINS.has(name) && builtinInEdition(name, linkEdition);
   for (const node of modules.values())
     scheduler.register(`module:${node.id}`, [...new Set(node.imports.map(x => `module:${x.target.id}`))], () => link(node));
   const link = (node: ModuleNode): void => {
@@ -700,7 +706,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       | { kind: 'interface'; canonical: string; owner: ModuleNode };
     const scope = new Map<string, Entry>();
     const declare = (name: string, entryValue: Entry, span: Span): void => {
-      if (BUILTINS.has(name)) throw new PackageError('duplicate-name', `${name} shadows a builtin`, node.file, span);
+      if (isBuiltin(name)) throw new PackageError('duplicate-name', `${name} shadows a builtin`, node.file, span);
       if (scope.has(name)) throw new PackageError('duplicate-name', `ambiguous local name ${name} (already declared or imported in this module)`, node.file, span);
       scope.set(name, entryValue);
     };
@@ -779,7 +785,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
         if (args?.length === 1 && arg?.kind === 'name' && arg.value !== undefined)
           args = [{ ...arg, span: span(arg.span), value: rewriteContractRef(arg.value, arg.span, value === 'leaf_hash') }];
         else if (args) args = args.map(expr);
-      } else if (e.kind === 'call' && value !== undefined && !BUILTINS.has(value) && !value.includes('.')) {
+      } else if (e.kind === 'call' && value !== undefined && !isBuiltin(value) && !value.includes('.')) {
         if (value.includes('::')) {
           const [alias, member] = value.split('::') as [string, string];
           const bound = scope.get(alias);

@@ -2,11 +2,13 @@
 // added for genesis. Older editions compile as before: the new builtin names
 // are not builtins there, so a helper of that name keeps its meaning.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { compileContract } from '../dist/generic.js';
+import { compilePackage, generateLock } from '../dist/packages.js';
 import { SUPPORTED_COMPILER_EDITIONS, editionAtLeast } from '../dist/optimizer.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -83,4 +85,24 @@ test('under older editions a helper may still take a 2026.5 builtin name', () =>
     function inc(x: Int): Int { return x + 1; }
     contract C { function f(a: Int) { require(inc(a) == 3); } }`, options);
   assert.deepEqual(scripts(helper), scripts(viaAdd));
+});
+
+test('package builds follow the edition too: an old-edition helper may take a 2026.5 builtin name', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-edition-'));
+  try {
+    for (const edition of ['2026.2', '2026.4', '2026.5']) {
+      const dir = join(base, edition);
+      mkdirSync(join(dir, 'src'), { recursive: true });
+      writeFileSync(join(dir, 'lotus.toml'), '[package]\nname = "app"\nversion = "0.1.0"\nkind = "contract"\nsource = "src"\nentry = "main"\nmodules = ["main"]\n');
+      writeFileSync(join(dir, 'src', 'main.lotus'), `pragma edition "${edition}";
+        function popcount(x: Bytes(32)): Int { return size(x); }
+        contract C { function f(b: Bytes(32)) { require(popcount(b) == 32); } }`);
+      writeFileSync(join(dir, 'lotus.lock'), generateLock(dir));
+      const build = compilePackage(dir, { contract: 'C', bindings: { C: {} } });
+      if (edition === '2026.5') await assert.rejects(build, /shadows a builtin/);
+      else await assert.doesNotReject(build, edition);
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
