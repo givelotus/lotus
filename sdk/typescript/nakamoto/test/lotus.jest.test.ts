@@ -1130,7 +1130,7 @@ describe('Lotus strict parse rejections', () => {
     ['lock kind 3', b => void (b[4] = 3), 'transaction header'],
     ['lock kind 0 with a value', b => void (b[5] = 1), 'transaction header'],
     ['input flags 0', b => void (b[56] = 0), 'input flags'],
-    ['input flags 5', b => void (b[56] = 5), 'input flags'],
+    ['input flags 6', b => void (b[56] = 6), 'input flags'],
     [
       'reserved sequence bits',
       b => void b.set([0xfe, 0xff, 0x80, 0x00], 52),

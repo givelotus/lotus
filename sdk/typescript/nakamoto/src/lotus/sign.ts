@@ -8,6 +8,10 @@
 //   mode 02 OWN_INPUT_ONE_OUTPUT:  H_sighash(ChainID || 02 || version || lock
 //                                            || OwnInputHash(i) || OutputLeaf(i) || Selector)
 //
+//   With at least one read input, modes 01 and 02 put ReadsRoot between the
+//   output commitment and the Selector. Mode 00 covers reads through the TxID;
+//   CoinsRoot holds only the consuming inputs' coins.
+//
 //   MintSelector = 03 || token_id || delta:u128 || Leaf(script), mode 00 only:
 //                                H_sighash(ChainID || 00 || TxID || CoinsRoot || MintSelector)
 //
@@ -47,11 +51,13 @@ import {
   encodeLotusTransaction,
   type LotusBranchWitness,
   LOTUS_NO_LOCK,
+  LOTUS_READ_INPUT_BYTES,
   LOTUS_SEQUENCE_FINAL,
   LotusFormatError,
   type LotusInput,
   type LotusLock,
   type LotusOutput,
+  type LotusRead,
   type LotusTransaction,
   lotusChainIdBytes,
   lotusHeaderCore,
@@ -63,7 +69,7 @@ export type LotusSigningMode = 0 | 1 | 2
 
 type SpendInput = Extract<LotusInput, { kind: 'spend' }>
 
-/** The resolved coin of each input in order; `undefined` for a mint input. */
+/** The resolved coin of each input in order (reads excluded); `undefined` for a mint input. */
 export type LotusResolvedCoins = readonly (LotusCoin | undefined)[]
 
 function resolvedFor(tx: LotusTransaction, coins: LotusResolvedCoins): void {
@@ -293,6 +299,7 @@ export function lotusSignatureMessage(
       versionLock,
       lotusOwnInputHash(chain, input, coin),
       outputs,
+      ...(ids.readsRoot ? [ids.readsRoot] : []),
       selector,
     ]),
   )
@@ -491,6 +498,8 @@ export function signLotusTransaction(params: {
   readonly inputs: readonly LotusSpend[]
   readonly outputs: readonly LotusOutput[]
   readonly lock?: LotusLock
+  /** Coins to read without spending; encoded after every input. */
+  readonly reads?: readonly LotusRead[]
 }): LotusSignedTransaction {
   const { chain } = params
   const coins = params.inputs.map(spend => spend.coin)
@@ -545,6 +554,7 @@ export function signLotusTransaction(params: {
   const draft: LotusTransaction = {
     lock: params.lock ?? LOTUS_NO_LOCK,
     inputs: unsigned,
+    ...(params.reads && params.reads.length > 0 ? { reads: params.reads } : {}),
     outputs: params.outputs,
   }
   const messages = params.inputs.map((spend, inputIndex) =>
@@ -592,6 +602,7 @@ export function lotusTemplatePaymentSize(
   inputCount: number,
   outputCount: number,
   mode: LotusSigningMode = 0,
+  readCount = 0,
 ): number {
   const input = encodeLotusInput({
     kind: 'spend',
@@ -614,5 +625,10 @@ export function lotusTemplatePaymentSize(
     branches: [new Uint8Array(32)],
     paths: [[0]],
   }).length
-  return 16 + inputCount * input + outputCount * output
+  return (
+    16 +
+    inputCount * input +
+    readCount * LOTUS_READ_INPUT_BYTES +
+    outputCount * output
+  )
 }
