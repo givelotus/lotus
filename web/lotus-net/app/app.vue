@@ -98,7 +98,7 @@ const siteStructuredData = {
       alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
       url: "https://lotus.net/",
       logo: "https://lotus.net/assets/lotus-icon.png",
-      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
       sameAs: [
         "https://github.com/givelotus/lotus",
         "https://www.npmjs.com/package/@givelotus/compiler",
@@ -116,7 +116,7 @@ const siteStructuredData = {
       name: "Lotus (XPI)",
       alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
       url: "https://lotus.net/",
-      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
       publisher: { "@id": "https://lotus.net/#organization" },
     },
   ],
