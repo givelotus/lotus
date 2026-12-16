@@ -1006,7 +1006,10 @@ function verifySettingsRecoveryBackup() {
 function download() {
   backupError.value = '';
   try {
-    const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
+    const sealed = backup(checkpoint.value, {
+      chainId: network?.value?.chainId ?? activeChainId(),
+    });
+    const url = URL.createObjectURL(new Blob([sealed], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = hostedPayments ? 'vase-testnet-backup.json' : 'vase-regtest-backup.json';
@@ -1021,9 +1024,12 @@ async function resetActiveWallet() {
   backupError.value = '';
   try {
     if(!navigator.locks)throw new Error('Open Vase in a browser that supports secure wallet locking.');
+    const chainId = network?.value?.chainId ?? activeChainId();
     await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
-      archiveVault(checkpoint.value);
+      while (archiveVault(checkpoint.value, { chainId }) !== null) {
+        // Archive every active or cross-network vault record that vaultStatus() would otherwise surface.
+      }
       forgetExpiry();
       clearLocalPasskeys(checkpoint.value);
       await clearSignInGrants(checkpoint.value, grantWalletId.value);

@@ -325,9 +325,13 @@ test('#754 opening Payment Link with an amount always syncs XPI and the latest a
 
 test('retired pre-reset testnet vault never traps WalletAccess in Wallet storage changed', async () => {
   const access = read('../src/WalletAccess.vue');
-  // Every vaultStatus call in WalletAccess forwards chainId context.
-  const bareCalls = access.match(/vaultStatus\([^,)]+\)/g) ?? [];
-  assert.deepEqual(bareCalls, [], 'WalletAccess.vue must pass { chainId } to every vaultStatus(...) call');
+  // Every vaultStatus, backup, and archiveVault call in WalletAccess forwards chainId context.
+  const bareStatusCalls = access.match(/vaultStatus\([^,)]+\)/g) ?? [];
+  assert.deepEqual(bareStatusCalls, [], 'WalletAccess.vue must pass { chainId } to every vaultStatus(...) call');
+  const bareBackupCalls = access.match(/\bbackup\([^,)]+\)/g) ?? [];
+  assert.deepEqual(bareBackupCalls, [], 'WalletAccess.vue must pass { chainId } to every backup(...) call');
+  const bareArchiveCalls = access.match(/\barchiveVault\([^,)]+\)/g) ?? [];
+  assert.deepEqual(bareArchiveCalls, [], 'WalletAccess.vue must pass { chainId } to every archiveVault(...) call');
 
   await withVite(async (server) => {
     const registryMod = await import('../../../docs/lotus/network-profiles/v1.json', { with: { type: 'json' } });
@@ -364,6 +368,61 @@ test('retired pre-reset testnet vault never traps WalletAccess in Wallet storage
       );
       assert.equal(created.length, 32);
       created.fill(0);
+    } finally {
+      if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      else delete globalThis.localStorage;
+    }
+  });
+});
+
+test('cross-network vault supports locked backup() and archiveVault() reset back to create', async () => {
+  const access = read('../src/WalletAccess.vue');
+  const resetStart = access.indexOf('async function resetActiveWallet()');
+  const resetBody = access.slice(resetStart, access.indexOf('\n}\n', resetStart));
+  assert.ok(resetStart > 0 && resetBody.length > 0);
+  assert.match(resetBody, /archiveVault\(checkpoint\.value,\s*\{\s*chainId\s*\}\)/);
+  assert.match(resetBody, /inspectMode\(\);/);
+
+  await withVite(async (server) => {
+    const registryMod = await import('../../../docs/lotus/network-profiles/v1.json', { with: { type: 'json' } });
+    const registry = registryMod.default;
+    const resetProfile = registry.profiles[registry.signing_profiles.testnet];
+    const activeChainId = resetProfile.signing_chain_id_hex;
+    const activeCheckpoint = resetProfile.block_1_rpc_hex;
+    // Non-retired cross-network checkpoint (e.g. mainnet or another active network).
+    const otherCheckpoint = 'cd'.repeat(32);
+    const crossKey = `vase-vault:1:${otherCheckpoint}`;
+    const sealedPayload = JSON.stringify({ data: 'cross-network-sealed', iv: '00', salt: '11' });
+
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const store = new Map([[crossKey, sealedPayload]]);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        get length() { return store.size; },
+        key(index) { return [...store.keys()][index] ?? null; },
+        getItem(key) { return store.has(key) ? store.get(key) : null; },
+        setItem(key, value) { store.set(key, String(value)); },
+        removeItem(key) { store.delete(key); },
+        clear() { store.clear(); },
+      },
+    });
+    try {
+      const { archiveVault, backup, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
+      assert.equal(vaultStatus(activeCheckpoint, { chainId: activeChainId }), 'unlock');
+
+      // Download locked encrypted backup resolves the cross-network vault instead of throwing.
+      assert.equal(backup(activeCheckpoint, { chainId: activeChainId }), sealedPayload);
+      assert.equal(backup(activeCheckpoint), sealedPayload);
+
+      // Reset active wallet (ERASE) archives and removes the cross-network key so vaultStatus becomes 'create'.
+      const archivedKey = archiveVault(activeCheckpoint, { chainId: activeChainId });
+      assert.ok(archivedKey && archivedKey.startsWith(`vase-vault-archived:1:${activeCheckpoint}:`));
+      assert.equal(store.get(archivedKey), sealedPayload);
+      assert.equal(store.has(crossKey), false);
+      assert.equal(vaultStatus(activeCheckpoint, { chainId: activeChainId }), 'create');
+      assert.equal(archiveVault(activeCheckpoint, { chainId: activeChainId }), null);
     } finally {
       if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage);
       else delete globalThis.localStorage;
