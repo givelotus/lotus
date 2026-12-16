@@ -1,0 +1,16 @@
+// A hybrid wallet: the coin is spent only by a BIP340 signature AND an
+// ML-DSA-87 signature (CHECKDATASIG profile 6, FIPS 204, pure, empty
+// context), both over the input's FULL signing message. It stays safe
+// unless both schemes break: discrete logs for BIP340, lattice problems
+// (Module-LWE / Module-SIS) for ML-DSA. For ML-DSA-65 use a Bytes(1952)
+// key, a Bytes(3309) signature and profile 5. Optimizer v2 emits
+// CHECKSIGVERIFY and CHECKDATASIGVERIFY.
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+contract HybridWallet<classical: PublicKey, quantum: Bytes(2592)> {
+    function spend(signature: Signature, pqSignature: Bytes(4627)) {
+        require(checksig(signature, classical));
+        require(checkdatasig(pqSignature, bytes32(sighash(0)), quantum, 6));
+    }
+}

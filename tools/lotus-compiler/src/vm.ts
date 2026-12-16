@@ -6,7 +6,7 @@
  * Pure and browser-safe (zero `node:*` imports). Supports all 247 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
- * BIP-340 CHECKSIG/CHECKMULTISIG, 6-algorithm CHECKDATASIG (ML-DSA through an
+ * BIP-340 CHECKSIG/CHECKMULTISIG, 7-algorithm CHECKDATASIG (ML-DSA through an
  * installed verifier, setMlDsaVerifier), full transaction
  * decoding & sighash derivation, and simulation-mode EMITLOG capture.
  */
@@ -793,21 +793,25 @@ const SECP256K1_CURVE = new ShortWeierstrassCurve(
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
 );
 
-/** CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes. */
-export const MLDSA_PROFILES: Readonly<Record<string, { name: 'ML-DSA-44' | 'ML-DSA-65'; keyBytes: number; signatureBytes: number }>> = {
+/** An ML-DSA parameter set of CHECKDATASIG (profiles 4, 5 and 6). */
+export type MlDsaParameterSet = 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87';
+
+/** CHECKDATASIG profiles 4, 5 and 6: parameter set, key and signature bytes. */
+export const MLDSA_PROFILES: Readonly<Record<string, { name: MlDsaParameterSet; keyBytes: number; signatureBytes: number }>> = {
   '4': { name: 'ML-DSA-44', keyBytes: 1312, signatureBytes: 2420 },
   '5': { name: 'ML-DSA-65', keyBytes: 1952, signatureBytes: 3309 },
+  '6': { name: 'ML-DSA-87', keyBytes: 2592, signatureBytes: 4627 },
 };
 
 /**
  * FIPS 204 ML-DSA.Verify, pure, with the empty context, over the 32-byte
  * message. This VM carries no lattice code: a caller that needs profiles 4
- * and 5 installs a verifier (the tests delegate to the Python reference
+ * to 6 installs a verifier (the tests delegate to the Python reference
  * model's pinned fips204.py). Without one, a right-sized signature under a
  * right-sized key is UnsupportedFeature rather than a guess.
  */
 export type MlDsaVerifier = (
-  parameterSet: 'ML-DSA-44' | 'ML-DSA-65',
+  parameterSet: MlDsaParameterSet,
   publicKey: Uint8Array,
   message: Uint8Array,
   signature: Uint8Array,
@@ -823,7 +827,7 @@ function verifyDatasig(
   publicKey: Uint8Array,
   algorithm: bigint,
 ): boolean {
-  if (algorithm < 0n || algorithm > 5n) {
+  if (algorithm < 0n || algorithm > 6n) {
     throw new VMError('CHECKDATASIG algorithm');
   }
   if (message.length !== 32) {
@@ -865,7 +869,7 @@ function verifyDatasig(
 }
 
 /** CHECKDATASIG's key size for each profile, the only check CHECKDATAMULTISIG makes of an unselected key. */
-const DATA_KEY_BYTES = [32, 33, 32, 33, 1312, 1952] as const;
+const DATA_KEY_BYTES = [32, 33, 32, 33, 1312, 1952, 2592] as const;
 
 // ---------------------------------------------------------------------------
 // Wire reader, Output encoding, OutputTemplate, and Deferred Checks (C12a)
@@ -2704,7 +2708,7 @@ export function evaluateScript(
           const algorithm = vmNumeric(pop());
           const nBig = vmNumeric(pop());
           const mBig = vmNumeric(pop());
-          if (algorithm < 0n || algorithm > 5n) fail('CHECKDATAMULTISIG algorithm');
+          if (algorithm < 0n || algorithm > 6n) fail('CHECKDATAMULTISIG algorithm');
           if (nBig < 1n || nBig > BigInt(MAX_CHECKMULTISIG_KEYS) || mBig < 1n || mBig > nBig) {
             fail('CHECKDATAMULTISIG counts');
           }

@@ -8,7 +8,8 @@ The rule (docs/lotus/scripts.md, "CHECKDATAMULTISIG"):
         CHECKDATAMULTISIGVERIFY ->
 
 The algorithm is one of CHECKDATASIG's (0 BIP340, 1 P-256, 2 Ed25519,
-3 secp256k1 ECDSA, 4 ML-DSA-44, 5 ML-DSA-65) and holds for every key. The
+3 secp256k1 ECDSA, 4 ML-DSA-44, 5 ML-DSA-65, 6 ML-DSA-87) and holds for
+every key. The
 counts are CHECKMULTISIG's (1 <= m <= n <= 64) and so is the bitfield: bit i
 selects key_(i+1), and the signatures answer the selected keys in ascending
 order. A key the bitfield does not select is only checked for the profile's
@@ -62,13 +63,13 @@ PLAIN, VERIFY = 0xFD, 0xFE
 NOT, DROP, ONE, ADD1 = 0x9C, 0x79, 0x4E, 0x98
 MAX_KEYS = 64
 NAMES = {0: "BIP340", 1: "P-256", 2: "Ed25519", 3: "secp256k1 ECDSA",
-         4: "ML-DSA-44", 5: "ML-DSA-65"}
-KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952}
-SIG_BYTES = {0: 64, 1: 64, 2: 64, 3: 64, 4: 2420, 5: 3309}
+         4: "ML-DSA-44", 5: "ML-DSA-65", 6: "ML-DSA-87"}
+KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
+SIG_BYTES = {0: 64, 1: 64, 2: 64, 3: 64, 4: 2420, 5: 3309, 6: 4627}
 # CHECKDATASIG's prices (docs/lotus/costs-and-fees.md): in place, then
 # CHECKDATASIGVERIFY's.
-PRICE = {0: 210, 1: 720, 2: 49_400, 3: 210, 4: 650, 5: 1_150}
-VERIFY_PRICE = {0: 210, 1: 720, 2: 41_000, 3: 210, 4: 650, 5: 1_150}
+PRICE = {0: 210, 1: 720, 2: 49_400, 3: 210, 4: 650, 5: 1_150, 6: 2_000}
+VERIFY_PRICE = {0: 210, 1: 720, 2: 41_000, 3: 210, 4: 650, 5: 1_150, 6: 2_000}
 MESSAGE = sha256(b"lotus data multisig vectors").digest()
 # The runner's cap; a nonconstant algorithm is priced above the node's own
 # 1,000,000 (see the "algorithm not a constant" row).
@@ -120,7 +121,7 @@ def _ed_sign(seed: bytes, message: bytes) -> bytes:
     return big_r + ((r + k * a) % _vm._ED_L).to_bytes(32, "little")
 
 
-_MLDSA = {4: ML_DSA("ML-DSA-44"), 5: ML_DSA("ML-DSA-65")}
+_MLDSA = {4: ML_DSA("ML-DSA-44"), 5: ML_DSA("ML-DSA-65"), 6: ML_DSA("ML-DSA-87")}
 _MLDSA_KEYS: dict[tuple[int, int], tuple[bytes, bytes]] = {}
 
 
@@ -324,12 +325,14 @@ def wrong_scheme(algorithm: int) -> tuple[int, int]:
     """Another scheme whose signature has this one's size: BIP340 for the
     64-byte schemes (P-256 for BIP340), the other ML-DSA set's... which has
     another size, so ML-DSA-44 takes an ML-DSA-65 signature cut to 2,420
-    bytes and ML-DSA-65 an ML-DSA-44 signature padded to 3,309."""
-    return {0: (1, 0), 1: (0, 0), 2: (0, 0), 3: (0, 0), 4: (5, 0), 5: (4, 0)}[algorithm]
+    bytes, ML-DSA-65 an ML-DSA-44 signature padded to 3,309 and ML-DSA-87
+    an ML-DSA-65 signature padded to 4,627."""
+    return {0: (1, 0), 1: (0, 0), 2: (0, 0), 3: (0, 0), 4: (5, 0), 5: (4, 0),
+            6: (5, 0)}[algorithm]
 
 
 def build() -> dict:
-    for a in range(6):
+    for a in range(7):
         label = NAMES[a]
         keys = [key(a, i) for i in range(3)]
         sigs = [sign(a, i) for i in range(3)]
@@ -353,7 +356,7 @@ def build() -> dict:
             1: bytes([2]) + (1).to_bytes(32, "big"),
             2: (2**255 - 19 + 1).to_bytes(32, "little"),  # y >= p
             3: bytes([4]) + bytes(32),
-            4: bytes(1312), 5: bytes(1952)}[a]
+            4: bytes(1312), 5: bytes(1952), 6: bytes(2592)}[a]
         case(f"{label} 2-of-3, unselected key malformed", a, 2,
              [keys[0], malformed, keys[2]], [sigs[0], sigs[2]], bitfield(3, (0, 2)),
              expect="true")
@@ -390,8 +393,8 @@ def build() -> dict:
          message=MESSAGE + b"\x00", expect="error")
     case("another message", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          message=bytes(32), expect="false")
-    case("algorithm 6", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
-         script_algorithm=6, expect="error", priced_algorithm=None)
+    case("algorithm 7", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
+         script_algorithm=7, expect="error", priced_algorithm=None)
     case("algorithm -1", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          script_algorithm=-1, expect="error", priced_algorithm=None)
     case("P-256 keys under algorithm 3", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],

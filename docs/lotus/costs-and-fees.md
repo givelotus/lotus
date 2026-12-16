@@ -98,6 +98,7 @@ Each further keyhash input adds 618 `cu`.
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
 | ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **650** |
 | ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
+| ML-DSA-87 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 6) | **2,000** |
 | `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, m signatures of one message against m of n keys of one profile | **the profile's price above, for its form, for each of the m signatures**, `price · m`; nothing for the n keys or the message beyond their pushes. 64 signatures when m is not a constant; 64 signatures of the form's Ed25519 price (3,161,600 plain, 2,624,000 VERIFY) when the algorithm is not a constant |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
 | `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
@@ -107,17 +108,17 @@ Each further keyhash input adds 618 `cu`.
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
 
-A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. Measured as 1.5 times the time of a check over the reference hash timed beside it, on valid signatures and failing ones of the right size, one and eight per script, ML-DSA-44 came to 475 to 630 and ML-DSA-65 to 694 to 1,127, so they are 650 and 1,150.
+A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. Measured as 1.5 times the time of a check over the reference hash timed beside it, on valid signatures and failing ones of the right size, one and eight per script, ML-DSA-44 came to 475 to 630 and ML-DSA-65 to 694 to 1,127, so they are 650 and 1,150. ML-DSA-87, in ten runs under heavy load, came to 924 to 1,563 outside load spikes and took 1.75 times ML-DSA-65's time in the same runs, so it is 1.75 · 1,150, 2,000.
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
-For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 5
+For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 6
 pushed by the immediately preceding instruction in the same sequence selects the
 corresponding cost in the table. Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
 
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
-For `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, the counts and the algorithm are read from the three instructions before the opcode, m first and the algorithm last ([CHECKDATAMULTISIG](scripts.md#checkdatamultisig)). Each signature is priced as one `CHECKDATASIG` or `CHECKDATASIGVERIFY` check of the profile, and the node's timing rows (`test_vm_cost_work datamultisig`) time each profile and form at m of 1 and 16 (ML-DSA-44 also at 17 and ML-DSA-65 at 12, the most that fit the stack) against that charge.
+For `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, the counts and the algorithm are read from the three instructions before the opcode, m first and the algorithm last ([CHECKDATAMULTISIG](scripts.md#checkdatamultisig)). Each signature is priced as one `CHECKDATASIG` or `CHECKDATASIGVERIFY` check of the profile, and the node's timing rows (`test_vm_cost_work datamultisig`) time each profile and form at m of 1 and 16 (ML-DSA-44 also at 17, ML-DSA-65 at 12 and ML-DSA-87 at 9, the most that fit the stack) against that charge.
 For `BLS_G1_MSM` and `BLS_PAIRING_CHECK`, k is a count literal in range (1 to 64 terms, 1 to 16 pairs) pushed by the immediately preceding instruction in the same sequence; otherwise the charge is for the most terms or pairs. The operand bytes are not charged beyond their pushes.
 A proven selector still applies when the operand sizes require their fallback.
 
