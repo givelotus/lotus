@@ -26,6 +26,7 @@ type sharedAuthConfig struct {
 	deserializer  *opaque.Deserializer
 	rateKey       []byte
 	vaseSecret    [32]byte
+	hasVaseSecret bool
 	rotation      *authorityRotationClient
 	fingerprint   [32]byte
 	admission     chan struct{}
@@ -36,9 +37,14 @@ func sharedAuthFromEnvironment() (*sharedAuthConfig, error) {
 	if setup == "" && service == "" {
 		return nil, nil
 	}
-	key, err := tokenEncoding.Strict().DecodeString(service)
-	if err != nil || len(key) != 32 {
-		return nil, errors.New("invalid Vase assertion service credential")
+	var vaseSecret [32]byte
+	hasVaseSecret := false
+	if service != "" {
+		key, err := tokenEncoding.Strict().DecodeString(service)
+		if err != nil || len(key) != 32 {
+			return nil, errors.New("invalid Vase assertion service credential")
+		}
+		vaseSecret, hasVaseSecret = [32]byte(key), true
 	}
 	raw, err := tokenEncoding.Strict().DecodeString(setup)
 	if err != nil || len(raw) > 1024 {
@@ -67,7 +73,7 @@ func sharedAuthFromEnvironment() (*sharedAuthConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sharedAuthConfig{server: s, configuration: config, deserializer: d, rateKey: h.Sum(nil), vaseSecret: [32]byte(key), rotation: rotation, fingerprint: sha256.Sum256(raw), admission: make(chan struct{}, 32)}, nil
+	return &sharedAuthConfig{server: s, configuration: config, deserializer: d, rateKey: h.Sum(nil), vaseSecret: vaseSecret, hasVaseSecret: hasVaseSecret, rotation: rotation, fingerprint: sha256.Sum256(raw), admission: make(chan struct{}, 32)}, nil
 }
 
 func generateOpaqueSetup(path string) error {

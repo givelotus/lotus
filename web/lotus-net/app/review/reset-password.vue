@@ -110,7 +110,7 @@ async function resetPassword() {
       <form v-else class="reset-form" @submit.prevent="resetPassword">
         <p class="reset-lead">Use at least 12 characters. Resetting signs you out on other devices.</p>
         <label>New password
-          <input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
+          <input v-model="password" name="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
           <UiPasswordStrength :password="password" :min-length="12" />
         </label>
         <label>
@@ -122,7 +122,7 @@ async function resetPassword() {
               :class="password === confirmation ? 'is-match' : 'is-mismatch'"
             >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
           </span>
-          <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
+          <input v-model="confirmation" name="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
         </label>
         <label v-if="sharedAccountAuth" class="recovery-check">
           <input v-model="recoveryAcknowledged" type="checkbox" required :disabled="busy">

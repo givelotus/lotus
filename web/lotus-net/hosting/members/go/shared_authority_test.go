@@ -517,3 +517,21 @@ func TestSharedAuthorityHostedNoLegacyRegistration(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedAuthorityVaseSecretOptional(t *testing.T) {
+	c := testAuthoritySetup(t)
+	if !c.hasVaseSecret {
+		t.Fatal("configured Vase secret not recorded")
+	}
+	setup := os.Getenv("LOTUS_CITIZENS_OPAQUE_SETUP")
+	t.Setenv("LOTUS_CITIZENS_VASE_ASSERTION_SECRET", "")
+	c, err := sharedAuthFromEnvironment()
+	if err != nil || c == nil || c.hasVaseSecret {
+		t.Fatalf("missing Vase secret must leave introspection disabled: %v", err)
+	}
+	t.Setenv("LOTUS_CITIZENS_OPAQUE_SETUP", setup)
+	t.Setenv("LOTUS_CITIZENS_VASE_ASSERTION_SECRET", "not-valid")
+	if _, err := sharedAuthFromEnvironment(); err == nil {
+		t.Fatal("invalid Vase secret accepted")
+	}
+}
