@@ -14,7 +14,7 @@
 //     -Isrc -Isrc/lotus_v2 -Isrc/secp256k1/include -I$OPENSSL/include \
 //     -include src/lotus_v2/deferred_checks.h -include src/span.h \
 //     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output}.cpp \
-//     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/hmac_sha256.cpp blake3*.o \
+//     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/sha3.cpp src/crypto/hmac_sha256.cpp blake3*.o \
 //     LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
 //
 // Scripts the node does not size (AUTO or ERR) are left out.
@@ -139,12 +139,21 @@ for (const p of ['00', '55', push16Le(24), push16Le(13), push16Le(29), push16Le(
     }
   }
 }
+// POPCOUNT (0x97) pushes a 16-byte number; KECCAK256 (0xb7) charges 16 cu
+// per KiB of its operand and pushes 32 bytes. Each alone, after each other
+// and before operations whose charge shows the size they were given.
+for (const op of ['97', 'b7'])
+  for (const after of ['', 'b8', 'b3', '97', 'b7', '7a88b7', '9e'])
+    for (const sizes of [[0], [1], [16], [135], [136], [137], [1024], [1025], [8192], [8192, 8192]])
+      add(op + after, sizes);
+add('4f6979b76ab7', [8192]);
+add('4f697997796a97', [8192]);
 
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
-  0x7f, 0x80, 0x81, 0x88, 0x89, 0x8b, 0x8c, 0x8d, 0x8e, 0x93, 0x94, 0x95, 0x96, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f, 0xa0, 0xa0,
-  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
+  0x7f, 0x80, 0x81, 0x88, 0x89, 0x8b, 0x8c, 0x8d, 0x8e, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f, 0xa0, 0xa0,
+  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb7, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
 const program = (len, depth, ops) => {
   let s = '';
   for (let i = 0; i < len; i++) {

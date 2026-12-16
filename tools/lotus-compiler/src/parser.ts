@@ -5,6 +5,7 @@ import { assertPortableName } from './names.js';
 import {
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
+  editionAtLeast,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
   type CompilerEdition,
@@ -262,7 +263,7 @@ export class Parser {
     if (this.declaredEnums.has(t.text) || this.declaredStructs.has(t.text)) {
       return t.text;
     }
-    if (this.parsedEdition === '2026.4') {
+    if (editionAtLeast(this.parsedEdition, '2026.4')) {
       return t.text;
     }
     this.fatal('E0103', `unsupported type ${t.text}`, t.span);

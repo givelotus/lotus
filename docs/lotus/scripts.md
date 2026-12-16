@@ -188,7 +188,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 80 | SWAP | a b → b a |
 | 81 | TUCK | a b → b a b |
 
-### Bytes (`88`–`96`)
+### Bytes (`88`–`97`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -207,6 +207,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 94 | RAWLEFTBITSHIFT | bytes N(k) → fixed-width logical shift defined below |
 | 95 | SLICE | bytes N(off) N(len) → bytes[off : off+len]; rejects if off < 0, len < 0, or off + len > len(bytes) |
 | 96 | SPLICE | bytes repl N(off) N(len) → bytes[0:off] \|\| repl \|\| bytes[off+len:]; rejects if off < 0, len < 0, off + len > len(bytes), or len(bytes) − len + len(repl) > MAX_ELEMENT_BYTES |
+| 97 | POPCOUNT | bytes → N(number of set bits in bytes); empty bytes → N(0); the result is a 16-byte N ([Bit count](#bit-count)) |
 
 ### Arithmetic (`98`–`b4`)
 
@@ -248,6 +249,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | --- | --- | --- |
 | b5 | WOTS_PK | `sig msg pk_seed adrs_base N(params) → pk_out`: generic Winternitz one-time signature public-key recovery (`n` ∈ `{16, 32}` B), covering BIP 363 WOTS+C, BIP 363/FIPS-205 WOTS-TW, and 32-byte plain WOTS ([below](#hash-based-signature-primitives)) |
 | b6 | TWEAK_MERKLE | `leaf auth_path pk_seed adrs_base N(params) → root`: bottom-up tweaked-node-hash indexed Merkle root recovery (`n` ∈ `{16, 32}` B, `0 ≤ k ≤ 255` siblings, optional leaf preimage hash) ([below](#hash-based-signature-primitives)) |
+| b7 | KECCAK256 | bytes → Keccak-256(bytes), 32 bytes, with the original Keccak padding as Ethereum uses it, not SHA3-256 ([Keccak-256](#keccak-256)) |
 | b8 | SHA256 | bytes → SHA256(bytes) |
 | b9 | HASH256 | bytes → SHA256(SHA256(bytes)) |
 | ba | BLAKE3 | bytes → unkeyed 32-byte BLAKE3(bytes), no application tag |
@@ -335,11 +337,11 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-234 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 22 single-byte success opcodes are:
+236 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 20 single-byte success opcodes are:
 
 ```text
-5e 5f 67 68 6e 6f 82 83 84 85 86 87 97
-b7 f7 f8 f9 fa fb fc fd fe
+5e 5f 67 68 6e 6f 82 83 84 85 86 87
+f7 f8 f9 fa fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
@@ -379,6 +381,18 @@ Arithmetic is checked: an operation that cannot produce its exact result at the 
 - MULPOW2 uses signed mathematical a at width `W = len(a)`, preserves no discarded high bits on multiplication, and truncates division toward zero.
 - For nonzero a, `k >= 8*W` or signed overflow at width `W` rejects; a=0 returns zero. For `k <= -8*W` the division result is zero.
 - Intermediate host shifts by their type width are never the definition.
+- There is no separate right-shift opcode: RAWLEFTBITSHIFT with a negative k is the logical right shift, with the same width and zero-fill rules. The compiler's `bit_shr(value, k)` emits it with the count negated. A second byte would duplicate a rule the engine already has (decision of 2026-12-15).
+
+### Bit count
+
+- POPCOUNT counts the set bits of every byte of its operand, of any length up to MAX_ELEMENT_BYTES, so its result is at most 65,536 and always a 16-byte N. It reads bytes, not numbers: a 16-byte N(−1) has 128 set bits.
+- It is one opcode because counting bits otherwise takes a loop of shifts, masks and additions; emulated, a count costs about 56,000 `cu` (contract-gap review of 2026-12-15). A count is the core of bitmap votes and bitfield quorums.
+
+### Keccak-256
+
+- KECCAK256 is Keccak-256 as Ethereum uses it: the Keccak-f[1600] sponge with rate 1,088 bits and capacity 512 bits, padding `0x01 … 0x80`. SHA3-256 (FIPS 202) uses the same sponge with padding `0x06 … 0x80`, so the two differ on every input. Keccak-256 of the empty string is `c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470`.
+- It is provided for Ethereum compatibility: addresses (the last 20 bytes of Keccak-256 of the 64-byte uncompressed key), `personal_sign` and typed-data digests, and Ethereum's Merkle–Patricia proofs. Lotus's own hashes remain BLAKE3 and SHA-256.
+- It is not a Merkle-root `hash_alg`: selectors 0 to 3 are closed and anything else is a script error, so a fifth selector would be a new rule, not a free slot.
 
 ### LOG and SQRT
 
@@ -1128,7 +1142,8 @@ Only this invocation succeeds automatically. Every other branch on the selected 
 
 ### Relay of unassigned opcodes
 
-- Relay/mining policy refuses a transaction if the scan finds an unassigned single-byte or two-byte (`0xff <ext_op>`) success opcode in any revealed script, including skipped arms. Push payload bytes do not count.
+- Relay/mining policy refuses a transaction if the scan finds an unassigned single-byte or two-byte (`0xff <ext_op>`) success opcode in any revealed script, including skipped arms. Push payload bytes do not count. The node refuses it with reason `reserved-opcode` wherever it applies standardness rules: by default on mainnet, and on testnet and regtest with `-acceptnonstdtxn=0`.
+- A script whose framing is malformed before any such byte is left to consensus, which rejects it. The input of a coin with an inherited script is not scanned: it is spent through the legacy bridge, which runs its inherited script in the legacy interpreter and no VM script.
 - Unknown CHECKDATASIG selectors reject in consensus rather than acting as extension points.
 - Blocks containing otherwise valid transactions that reveal an unassigned `OP_SUCCESS_N` remain consensus-valid.
 - Output roots do not reveal hidden scripts, so this policy is not a creation-time inspection guarantee.
