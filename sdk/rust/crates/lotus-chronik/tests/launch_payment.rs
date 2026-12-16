@@ -254,9 +254,11 @@ async fn mines_shared_fee_payment_over_chronik() {
     let native_block = retry_index_read(|| chronik.block_by_height(height, None))
         .await
         .unwrap();
-    let digest = hex::encode(&indexed.hash);
+    let block_hash: lotus_core::hash::Hash32 = indexed.hash.as_slice().try_into().unwrap();
+    let block_selector = hash_text_order.format(&block_hash);
+    assert_eq!(block_selector, block);
     let same_block = chronik
-        .block_by_id(&digest, Some(&native_block.snapshot_token))
+        .block_by_id(&block_selector, Some(&native_block.snapshot_token))
         .await
         .unwrap();
     assert_eq!(same_block, native_block);
@@ -264,9 +266,9 @@ async fn mines_shared_fee_payment_over_chronik() {
     assert_eq!(native_detail.header_wire, decoded.header);
     assert_eq!(native_detail.header.unwrap().height, height);
 
-    let native_id = hex::encode(txid);
-    let native_hash = hex::encode(txhash);
-    let output = retry_index_read(|| chronik.output_by_outpoint(&native_id, 0, None))
+    let txid_selector = hash_text_order.format(&txid);
+    let txhash_selector = hash_text_order.format(&txhash);
+    let output = retry_index_read(|| chronik.output_by_outpoint(&txid_selector, 0, None))
         .await
         .unwrap()
         .output
@@ -277,10 +279,10 @@ async fn mines_shared_fee_payment_over_chronik() {
     assert_eq!(output.branches, recipient_output.branches);
     assert_eq!(output.creation.unwrap().height, height);
 
-    let by_id = retry_index_read(|| chronik.transaction_by_id(&native_id, None))
+    let by_id = retry_index_read(|| chronik.transaction_by_id(&txid_selector, None))
         .await
         .unwrap();
-    let by_hash = retry_index_read(|| chronik.transaction_by_hash(&native_hash, None))
+    let by_hash = retry_index_read(|| chronik.transaction_by_hash(&txhash_selector, None))
         .await
         .unwrap();
     for response in [by_id, by_hash] {

@@ -114,13 +114,19 @@ impl RpcClient {
         }
     }
 
-    /// Set the hash text order used by typed digest selectors for this endpoint.
+    /// Set the standalone hash text order used by typed digest selectors for this endpoint.
     ///
-    /// Digest order is the default. Use [`NodeHashTextOrder::Reversed`] for older nodes.
+    /// [`NodeHashTextOrder::Reversed`] (`"reverse-native"`) is the default for current Lotus nodes.
+    /// Use [`NodeHashTextOrder::Digest`] for `preview.7` / `"native"` nodes.
     /// Methods accepting or returning hash text preserve the caller or node spelling.
     pub fn with_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
         self.hash_text_order = order;
         self
+    }
+
+    /// Return the standalone hash text order configured for this endpoint.
+    pub fn hash_text_order(&self) -> NodeHashTextOrder {
+        self.hash_text_order
     }
 
     /// Invoke an arbitrary JSON-RPC 1.0 method on `lotusd`.
@@ -216,9 +222,30 @@ impl RpcClient {
             .await
     }
 
+    /// `getblockmonetarystate <hash>` with the caller supplying hash text.
+    pub async fn getblockmonetarystate(&self, hash: &str) -> Result<Value, RpcError> {
+        self.call("getblockmonetarystate", json!([hash])).await
+    }
+
+    /// `getblockmonetarystate <hash>` with a block hash in digest order.
+    pub async fn getblockmonetarystate_by_digest(&self, hash: &Hash32) -> Result<Value, RpcError> {
+        self.getblockmonetarystate(&self.hash_text_order.format(hash))
+            .await
+    }
+
     /// `getrawtransaction <txid> <verbose>`
     pub async fn getrawtransaction(&self, txid: &str, verbose: bool) -> Result<Value, RpcError> {
         self.call("getrawtransaction", json!([txid, verbose])).await
+    }
+
+    /// `getrawtransaction <txid> <verbose>` with a transaction ID in digest order.
+    pub async fn getrawtransaction_by_digest(
+        &self,
+        txid: &Hash32,
+        verbose: bool,
+    ) -> Result<Value, RpcError> {
+        self.getrawtransaction(&self.hash_text_order.format(txid), verbose)
+            .await
     }
 
     /// `sendrawtransaction <hex_tx>`
@@ -246,6 +273,17 @@ impl RpcClient {
         } else {
             Ok(Some(val))
         }
+    }
+
+    /// `gettxout <txid> <vout> <include_mempool>` with a transaction ID in digest order.
+    pub async fn gettxout_by_digest(
+        &self,
+        txid: &Hash32,
+        vout: u32,
+        include_mempool: bool,
+    ) -> Result<Option<Value>, RpcError> {
+        self.gettxout(&self.hash_text_order.format(txid), vout, include_mempool)
+            .await
     }
 }
 
@@ -294,28 +332,103 @@ mod tests {
         let digest = std::array::from_fn(|index| index as u8);
         let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
         let reversed_hex = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
+        let raw_tx_hex = "07000000deadbeef";
         let url = spawn_mock_rpc(move |_, body| {
             let params = &body["params"];
             match body["method"].as_str().unwrap() {
-                "getblock" if params[1] == 2 => assert_eq!(params[0], digest_hex),
-                "getblock" if params[1] == 0 => assert_eq!(params[0], reversed_hex),
+                "getblock" if params[1] == 2 => assert_eq!(params[0], reversed_hex),
+                "getblock" if params[1] == 0 => assert_eq!(params[0], digest_hex),
                 "getblock" => assert_eq!(*params, json!(["00Aa", 1])),
+                "getblockmonetarystate" => {
+                    assert!(params[0] == reversed_hex || params[0] == digest_hex);
+                }
+                "getrawtransaction" if params[1] == true => assert_eq!(params[0], reversed_hex),
+                "getrawtransaction" if params[1] == false => assert_eq!(params[0], digest_hex),
+                "gettxout" if params[1] == 0 => assert_eq!(params[0], reversed_hex),
+                "gettxout" if params[1] == 1 => assert_eq!(params[0], digest_hex),
+                "sendrawtransaction" => {
+                    assert_eq!(*params, json!([raw_tx_hex]));
+                    return (200, json!({"result": reversed_hex, "id": body["id"]}).to_string());
+                }
+                "testmempoolaccept" => assert_eq!(*params, json!([[raw_tx_hex]])),
                 "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
                 method => panic!("unexpected method: {method}"),
             }
             (200, json!({"result": params, "id": body["id"]}).to_string())
         })
         .await;
+
+        // Default order is Reversed ("reverse-native").
         let client = RpcClient::new(&url, RpcAuth::None);
+        assert_eq!(client.hash_text_order(), NodeHashTextOrder::Reversed);
         assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
+        assert_eq!(
+            client.getblockmonetarystate_by_digest(&digest).await.unwrap()[0],
+            reversed_hex
+        );
+        assert_eq!(
+            client
+                .getrawtransaction_by_digest(&digest, true)
+                .await
+                .unwrap()[0],
+            reversed_hex
+        );
+        assert_eq!(
+            client
+                .gettxout_by_digest(&digest, 0, true)
+                .await
+                .unwrap()
+                .unwrap()[0],
+            reversed_hex
+        );
+        assert_eq!(client.sendrawtransaction(raw_tx_hex).await.unwrap(), reversed_hex);
+        assert_eq!(
+            client.testmempoolaccept(&[raw_tx_hex]).await.unwrap()[0][0],
+            raw_tx_hex
+        );
         assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
-        let client =
-            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Reversed);
-        assert_eq!(client.getblock_by_digest(&digest, 0).await.unwrap()[1], 0);
-        assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
+
+        // Explicit Digest override ("native") for preview.7 nodes.
+        let digest_client =
+            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Digest);
+        assert_eq!(digest_client.hash_text_order(), NodeHashTextOrder::Digest);
+        assert_eq!(
+            digest_client.getblock_by_digest(&digest, 0).await.unwrap()[1],
+            0
+        );
+        assert_eq!(
+            digest_client
+                .getblockmonetarystate_by_digest(&digest)
+                .await
+                .unwrap()[0],
+            digest_hex
+        );
+        assert_eq!(
+            digest_client
+                .getrawtransaction_by_digest(&digest, false)
+                .await
+                .unwrap()[0],
+            digest_hex
+        );
+        assert_eq!(
+            digest_client
+                .gettxout_by_digest(&digest, 1, false)
+                .await
+                .unwrap()
+                .unwrap()[0],
+            digest_hex
+        );
+        assert_eq!(
+            digest_client.testmempoolaccept(&[raw_tx_hex]).await.unwrap()[0][0],
+            raw_tx_hex
+        );
+        assert_eq!(digest_client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
         let params = json!({"hash": "aBcD", "chainwork": "0005"});
         assert_eq!(
-            client.call::<Value>("example", params.clone()).await.unwrap(),
+            digest_client
+                .call::<Value>("example", params.clone())
+                .await
+                .unwrap(),
             params
         );
     }
