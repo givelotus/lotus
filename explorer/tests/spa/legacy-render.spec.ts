@@ -30,6 +30,17 @@ describe('generic record renderer', () => {
     expect(el.querySelector('a')?.getAttribute('href')).toBe('#/transactions/by-id/' + root);
     expect(el.querySelectorAll('a')).toHaveLength(1);
   });
+
+  it('links prev_txid according to input kind including read and expired_spend', () => {
+    const readEl = renderJson({ kind: 'read', prev_txid: root, prev_index: '0' });
+    expect(readEl.querySelector('a')?.getAttribute('href')).toBe('#/transactions/by-id/' + root);
+    const expiredEl = renderJson({ kind: 'expired_spend', prev_txid: root, prev_index: '0' });
+    expect(expiredEl.querySelector('a')?.getAttribute('href')).toBe('#/transactions/by-id/' + root);
+    const mintEl = renderJson({ kind: 'mint', prev_txid: root, prev_index: '0' });
+    expect(mintEl.querySelector('a')?.getAttribute('href')).toBe('#/assets/' + root);
+    const coinbaseEl = renderJson({ kind: 'coinbase', prev_txid: root, prev_index: '0' });
+    expect(coinbaseEl.querySelector('a')).toBeNull();
+  });
 });
 
 describe('load errors', () => {

@@ -496,16 +496,20 @@ export interface LotusTxInputRecord {
   inputIndex: number;
   /**
    * The index's number for `kind`: 1 spend, 2 coinbase, 3 mint, 4
-   * legacy_spend, 5 legacy_coinbase, 6 expired_spend. It is not the input
-   * kind byte of the transaction, where an expired spend is 4.
+   * legacy_spend, 5 legacy_coinbase, 6 expired_spend, 7 read. It is not the
+   * input kind byte of the transaction, where an expired spend is 4 and a
+   * read is 5.
    */
   flags: number;
   /**
-   * "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint", and
-   * "expired_spend" for an input that took a coin under the expiry rule:
-   * anyone may spend a coin from its expiry height on, with an input that
-   * names the coin and carries no witness. Its resolved_coin is the coin
-   * taken; the transaction that holds the input is who took it.
+   * "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint",
+   * "expired_spend" for an input that took a coin under the expiry rule
+   * (anyone may spend a coin from its expiry height on, with an input that
+   * names the coin and carries no witness; its resolved_coin is the coin
+   * taken and the transaction that holds the input is who took it), and
+   * "read" for a read-only input that references an existing coin without
+   * spending it (sequence 4294967295, no witness, resolved_coin
+   * not_applicable).
    */
   kind: string;
   /** 32-byte previous txid. */

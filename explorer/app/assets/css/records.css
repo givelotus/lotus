@@ -348,6 +348,7 @@
 .explorer-records .tx-badge-contract { background: rgba(167, 139, 250, 0.15); border-color: rgba(196, 181, 253, 0.35); color: #c4b5fd; }
 .explorer-records .tx-badge-covenant { background: rgba(167, 139, 250, 0.18); border-color: rgba(196, 181, 253, 0.42); color: #ddd6fe; }
 .explorer-records .tx-badge-standard { background: rgba(56, 189, 248, 0.12); border-color: rgba(125, 211, 252, 0.32); color: #7dd3fc; }
+.explorer-records .tx-badge-read { background: rgba(56, 189, 248, 0.14); border-color: rgba(125, 211, 252, 0.38); color: #7dd3fc; }
 .explorer-records .tx-badge-unspent { background: rgba(16, 185, 129, 0.15); border-color: rgba(52, 211, 153, 0.42); color: #34d399; }
 .explorer-records .tx-badge-spent { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.36); color: #cbd5e1; text-decoration: none; }
 .explorer-records a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: rgba(244, 114, 182, 0.16); }

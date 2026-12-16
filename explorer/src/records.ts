@@ -643,10 +643,18 @@ export function renderInlineTxAccordion(transaction: ObjectValue, inputs: Object
   for (const input of inputs) {
     const li = node('li');
     const kind = String(input.kind ?? 'input');
-    if (kind === 'coinbase') {
+    if (kind === 'coinbase' || kind === 'legacy_coinbase') {
       li.append(txBadge('Coinbase', 'coinbase'), node('span', ' Block reward'));
     } else if (kind === 'mint') {
       li.append(txBadge('Token', 'token'), node('span', ' Asset mint'));
+    } else if (kind === 'read') {
+      const prev = String(input.prev_txid ?? '');
+      const idx = String(input.prev_index ?? '0');
+      const shortPrev = prev.length > 16 ? prev.slice(0, 10) + '…' + prev.slice(-6) + ':' + idx : prev + ':' + idx;
+      const left = node('span');
+      left.className = 'tx-accordion-out-left';
+      left.append(txBadge('Read', 'read'), link('/outputs/' + prev + '/' + idx, shortPrev));
+      li.append(left);
     } else {
       const prev = String(input.prev_txid ?? '');
       const idx = String(input.prev_index ?? '0');
@@ -750,6 +758,7 @@ type TxBadgeVariant =
   | 'contract'
   | 'covenant'
   | 'standard'
+  | 'read'
   | 'unspent'
   | 'spent'
   | 'finalized'
@@ -794,6 +803,13 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
     title = 'Mints a native asset';
     badges.push(txBadge('Token', 'token'));
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
+  } else if (record.kind === 'read') {
+    title = 'Reads a coin (not spent)';
+    badges.push(txBadge('Read', 'read'));
+    const outpoint = previous + ':' + index;
+    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
+    outpointLink.className = 'id-pill';
+    desc.push(['Referenced output', copyableWrap(outpointLink, outpoint, 'referenced outpoint')]);
   } else if (hasNormalizedCoinbaseSelector(record)) {
     badges.push(txBadge('Coinbase', 'coinbase'));
     desc.push(['Block height', blockHeight ?? 'Unknown']);
@@ -804,7 +820,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
-  if (record.kind !== 'expired_spend') desc.push(['Public witnesses', String(record.witness_count)]);
+  if (record.kind !== 'expired_spend' && record.kind !== 'read') desc.push(['Public witnesses', String(record.witness_count)]);
 
   const head = node('div');
   head.className = 'flow-card-head';

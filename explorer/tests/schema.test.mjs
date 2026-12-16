@@ -174,3 +174,20 @@ test('the index kind identifies expired spends irrespective of the numeric flag'
  validateRoute('/outputs/'+h+'/0',{...out,expiry_height:'263081'});
  validateRoute('/outputs/'+h+'/0',{...out,spend:{transaction:full,input_index:'0',expired:true}});
 });
+test('read-only inputs validate without a resolved coin or witness and reject invalid fields',()=>{
+ const route='/transactions/by-id/'+h+'/inputs';
+ const readInput={
+  input_index:'1',flags:'7',kind:'read',prev_txid:h,prev_index:'2',
+  sequence:'4294967295',path_index:null,witness_count:'0',
+  coinbase_data:{present:false,wire_ref:null},
+  resolved_coin:{availability:'not_applicable'},
+ };
+ validateRoute(route,page([readInput]));
+ validateRoute(route,page([{...readInput,flags:'5'}]));
+ assert.throws(()=>validateRoute(route,page([{...readInput,witness_count:'1'}])),/Expected 0/);
+ assert.throws(()=>validateRoute(route,page([{...readInput,sequence:'0'}])),/Expected 4294967295/);
+ assert.throws(()=>validateRoute(route,page([{...readInput,sequence:'4294967294'}])),/Expected 4294967295/);
+ assert.throws(()=>validateRoute(route,page([{...readInput,path_index:'0'}])),/Expected null/);
+ assert.throws(()=>validateRoute(route,page([{...readInput,resolved_coin:{availability:'complete',output:input.resolved_coin.output}}])),/Expected not_applicable/);
+ assert.throws(()=>validateRoute(route,page([{...readInput,resolved_coin:{availability:'not_applicable',output:input.resolved_coin.output}}])),/Non-spend has resolved coin/);
+});
