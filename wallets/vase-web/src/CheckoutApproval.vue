@@ -232,6 +232,7 @@ function submitApproval() {
       <h2>{{ approvalHeading }}</h2>
     </header>
 
+    <div class="checkout-approval-body">
     <div v-if="isSessionAllowance" class="checkout-summary-card">
       <div v-if="sessionAllowance.label" class="checkout-row">
         <span class="muted">Session</span>
@@ -451,45 +452,68 @@ function submitApproval() {
         </fieldset>
       </div>
     </div>
-
-    <p v-if="validationError || errorMessage" role="alert" class="error">
-      {{ validationError || errorMessage }}
-    </p>
-
-    <div class="actions checkout-actions">
-      <button type="button" :disabled="busy" @click="submitApproval">
-        {{ primaryButtonLabel }}
-      </button>
-      <button type="button" class="secondary" :disabled="busy" @click="emit('cancel')">
-        Cancel
-      </button>
     </div>
+
+    <footer class="checkout-approval-footer">
+      <p v-if="validationError || errorMessage" role="alert" class="error">
+        {{ validationError || errorMessage }}
+      </p>
+
+      <div class="actions checkout-actions">
+        <button type="button" :disabled="busy" @click="submitApproval">
+          {{ primaryButtonLabel }}
+        </button>
+        <button type="button" class="secondary" :disabled="busy" @click="emit('cancel')">
+          Cancel
+        </button>
+      </div>
+    </footer>
   </section>
 </template>
 
 <style scoped>
 .checkout-approval {
-  display: grid;
-  gap: 1rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 .checkout-approval-header {
+  flex-shrink: 0;
   display: grid;
-  gap: 0.35rem;
+  gap: 0.25rem;
+  padding: var(--approval-pad-top, 0) var(--approval-pad-x, 0) 0.55rem;
+}
+.checkout-approval-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.25;
 }
 .checkout-origin-badge {
   display: inline-block;
   width: fit-content;
-  padding: 0.2rem 0.6rem;
+  padding: 0.16rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   background: var(--surface-subtle, rgba(127, 127, 127, 0.14));
+}
+.checkout-approval-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0 var(--approval-pad-x, 0) 0.65rem;
 }
 .checkout-summary-card,
 .checkout-customer-card {
   display: grid;
-  gap: 0.6rem;
-  padding: 0.9rem;
+  gap: 0.42rem;
+  padding: 0.7rem 0.8rem;
   border-radius: 0.75rem;
   border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
 }
@@ -498,10 +522,11 @@ function submitApproval() {
   justify-content: space-between;
   gap: 0.75rem;
   align-items: baseline;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
+  line-height: 1.35;
 }
 .checkout-row--total {
-  padding-top: 0.45rem;
+  padding-top: 0.35rem;
   border-top: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
 }
 .checkout-recipient {
@@ -510,11 +535,13 @@ function submitApproval() {
   max-width: 65%;
 }
 .checkout-broadcast-note {
-  margin: 0.25rem 0 0;
+  margin: 0.1rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 .checkout-burn-note {
   margin: 0;
-  padding: 0.5rem 0.65rem;
+  padding: 0.45rem 0.6rem;
   border-radius: 0.5rem;
   background: rgba(217, 119, 6, 0.14);
   color: inherit;
@@ -524,18 +551,21 @@ function submitApproval() {
 }
 .checkout-checks-badge {
   color: var(--status-success, #15803d);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
 }
 .checkout-contract-details {
   display: grid;
-  gap: 0.35rem;
-  padding-top: 0.25rem;
+  gap: 0.3rem;
+  padding-top: 0.15rem;
 }
 .checkout-contract-details summary {
   cursor: pointer;
+  min-height: 32px;
+  padding: 0.2rem 0;
+  font-size: 0.82rem;
 }
 .checkout-check-list {
-  margin: 0.25rem 0 0;
+  margin: 0.2rem 0 0;
   padding-left: 1rem;
   display: grid;
   gap: 0.2rem;
@@ -553,7 +583,7 @@ function submitApproval() {
 }
 .checkout-customer-header h3 {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 .checkout-customer-form,
 .checkout-field,
@@ -571,8 +601,20 @@ function submitApproval() {
   grid-template-columns: 1fr 1fr;
   gap: 0.45rem;
 }
+.checkout-approval-footer {
+  flex-shrink: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem var(--approval-pad-x, 0) max(var(--approval-pad-bottom, 0px), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.09));
+  background: var(--bg-surface, #131822);
+}
 .checkout-actions {
+  margin-top: 0;
   display: flex;
   gap: 0.65rem;
+}
+.checkout-actions > button {
+  flex: 1 1 0;
 }
 </style>

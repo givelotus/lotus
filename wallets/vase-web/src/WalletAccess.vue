@@ -1285,7 +1285,7 @@ onBeforeUnmount(() => {
       <button type="button" data-testid="account-unsupported-close" @click="closeConnectWindow">Close</button>
     </div>
   </main>
-  <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access">
+  <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <SessionAllowanceBanner />
     <CheckoutApproval
       :kind="connectIntentApproval.kind"
@@ -1307,7 +1307,7 @@ onBeforeUnmount(() => {
       @cancel="decideIntent(false)"
     />
   </main>
-  <main v-else-if="seed && connectApproval" class="wallet panel wallet-access">
+  <main v-else-if="seed && connectApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <AuthApproval
       :origin="connectApproval.origin"
       :action="connectApproval.action"
@@ -1318,11 +1318,12 @@ onBeforeUnmount(() => {
       :busy="connectBusy"
       @approve="decideSignIn(true, $event)"
       @cancel="decideSignIn(false)"
-    />
-    <label v-if="canRememberApproval" class="remember-origin-toggle">
-      <input v-model="connectRemember" type="checkbox" :disabled="connectBusy">
-      Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)
-    </label>
+    >
+      <label v-if="canRememberApproval" class="remember-origin-toggle">
+        <input v-model="connectRemember" type="checkbox" :disabled="connectBusy">
+        <span>Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)</span>
+      </label>
+    </AuthApproval>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <SessionAllowanceBanner />
@@ -2242,6 +2243,39 @@ onBeforeUnmount(() => {
 .wallet-restoring {
   display: grid;
   place-items: center;
+}
+.wallet.panel.wallet-access.approval-sheet-host {
+  --approval-pad-x: 0.9rem;
+  --approval-pad-top: 0.7rem;
+  --approval-pad-bottom: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  min-height: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+.wallet.panel.wallet-access.approval-sheet-host :deep(.session-allowance-banner) {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.6rem var(--approval-pad-x, 0.9rem) 0;
+}
+.remember-origin-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  cursor: pointer;
 }
 .restoring-spinner {
   width: 24px;
