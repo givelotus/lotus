@@ -63,7 +63,28 @@ A waiting transaction may read confirmed coins only, so the parent rule holds fo
 
 ### Throughput
 
-READ_INPUTS_THROUGHPUT_TABLE
+Measured 2026-12-15 on an 18-core Apple machine shared with other work (one-minute load shown), node built with and without reads from the same base. Block rows time `ProcessNewBlock` of a 1,000-transaction block of key-spend transactions, in µs per transaction; each figure is the median over six rounds that alternate the two builds, each round the median of eleven blocks. "Parallel" uses the script-check threads; "serial" does not.
+
+| Workload | Without reads (base) | With reads (branch) | Ratio |
+| --- | --- | --- | --- |
+| Block, no reads, parallel (load 7.6–9.9) | 4.50 | 4.46 | 0.99 |
+| Block, no reads, serial | 4.64 | 4.71 | 1.01 |
+| Block, two spends (spend and recreate), parallel | 6.82 | 6.69 | 1.02 paired |
+| Block, two spends, serial | 7.01 | 6.81 | 0.94 paired |
+| Block, one read of one hot coin, parallel / serial | — | 4.74 / 5.83 | |
+| Block, one read of distinct coins, parallel / serial | — | 5.20 / 5.23 | |
+| Block, four reads, parallel / serial | — | 6.59 / 6.63 | |
+| Block, sixteen reads, parallel / serial | — | 11.50 / 12.92 | |
+| Block, sixteen reads, cache flushed, serial (load 10–14) | — | 28.0 (no reads 5.15, two spends 8.31) | |
+| Mempool admission, signed, serial (load 19–36), ns/tx | 30,336 | 33,286 | 0.95 paired |
+| Mempool admission, signed, 8 threads | 16,026 | 15,939 | 0.89 paired |
+| Mempool admission, signed, all threads | 16,284 | 16,672 | 1.01 paired |
+
+- **Blocks without reads are unchanged within noise**, serial and parallel; so is mempool admission. The paired ratios scatter on both sides of 1.
+- **A read costs about 0.44 µs warm and about 1.4 µs with the coin cache flushed; a spend input costs about 2.2 µs warm and 3.2 µs flushed.** A read is 41 bytes and a key spend input about 110, so per byte a read is the cheaper input. It pays 82 `cu` for its bytes, the same as an expired spend.
+- **A hot coin costs no more than a distinct one**: readers of one oracle coin share one cache entry, and thread scaling matches blocks without reads.
+- **Against spend and recreate**: an oracle reader with one read (5.20) is cheaper than the two-spend form (6.69), and readers do not queue behind one coin.
+- The flushed-cache rows use the test's in-memory coin database, so they show the cost of a cache miss, not a disk read. Every Snowstorm functional test passes on the branch; an eight-node Snowstorm test freezes and mines readers beside a spender of their coin and refuses to freeze a reader of a coin whose spend is frozen; a three-node regtest chain with reads syncs forward from genesis and peels back to genesis; the loopback TPS script was already broken on the base (its coinbase descriptor is refused), so it gave no figure.
 
 ## Rejected opcodes and consensus features (and how to build those contracts instead)
 
