@@ -319,6 +319,7 @@ const backupError = ref('');
 const error = ref('');
 const offlineNotice = ref('');
 const busy = ref(false);
+const restoringSession = ref(isExtensionOrigin);
 const walletBusy = ref(false);
 const miningBusy = ref(false);
 const accountBusyOwner = shallowRef(null);
@@ -669,6 +670,8 @@ async function init() {
   } catch {
     mode.value = '';
     error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+  } finally {
+    restoringSession.value = false;
   }
 }
 let accountStateSyncModule;
@@ -1214,7 +1217,10 @@ function onPageHide() {
   lock({ clearExtensionSession: !isExtensionOrigin });
 }
 onMounted(() => {
-  if (paymentLinkError.value) return;
+  if (paymentLinkError.value) {
+    restoringSession.value = false;
+    return;
+  }
   if (pendingClaimEntry.value) {
     void loadLiveWallet().then((m) => { giftPaymentChain.value = m.paymentChain; }).catch(() => {});
   }
@@ -1279,7 +1285,7 @@ onBeforeUnmount(() => {
       <button type="button" data-testid="account-unsupported-close" @click="closeConnectWindow">Close</button>
     </div>
   </main>
-  <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access">
+  <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <SessionAllowanceBanner />
     <CheckoutApproval
       :kind="connectIntentApproval.kind"
@@ -1301,7 +1307,7 @@ onBeforeUnmount(() => {
       @cancel="decideIntent(false)"
     />
   </main>
-  <main v-else-if="seed && connectApproval" class="wallet panel wallet-access">
+  <main v-else-if="seed && connectApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <AuthApproval
       :origin="connectApproval.origin"
       :action="connectApproval.action"
@@ -1312,11 +1318,12 @@ onBeforeUnmount(() => {
       :busy="connectBusy"
       @approve="decideSignIn(true, $event)"
       @cancel="decideSignIn(false)"
-    />
-    <label v-if="canRememberApproval" class="remember-origin-toggle">
-      <input v-model="connectRemember" type="checkbox" :disabled="connectBusy">
-      Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)
-    </label>
+    >
+      <label v-if="canRememberApproval" class="remember-origin-toggle">
+        <input v-model="connectRemember" type="checkbox" :disabled="connectBusy">
+        <span>Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)</span>
+      </label>
+    </AuthApproval>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <SessionAllowanceBanner />
@@ -1580,6 +1587,16 @@ onBeforeUnmount(() => {
       </template>
     </LiveWallet>
   </div>
+  <main
+    v-else-if="restoringSession"
+    class="wallet panel wallet-startup wallet-restoring"
+    role="status"
+    aria-live="polite"
+    data-testid="extension-session-restoring"
+  >
+    <span class="restoring-spinner" aria-hidden="true"></span>
+    <span class="sr-only">Opening wallet…</span>
+  </main>
   <main v-else class="wallet panel wallet-access">
     <section v-if="submittedId" aria-labelledby="submitted-payment">
       <h2 id="submitted-payment">Payment submitted</h2>
@@ -2222,5 +2239,56 @@ onBeforeUnmount(() => {
 .ext-lotusia-signin-btn {
   width: 100%;
   min-height: 40px;
+}
+.wallet-restoring {
+  display: grid;
+  place-items: center;
+}
+.wallet.panel.wallet-access.approval-sheet-host {
+  --approval-pad-x: 0.9rem;
+  --approval-pad-top: 0.7rem;
+  --approval-pad-bottom: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  min-height: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+.wallet.panel.wallet-access.approval-sheet-host :deep(.session-allowance-banner) {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.6rem var(--approval-pad-x, 0.9rem) 0;
+}
+.remember-origin-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.restoring-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--accent-soft, #e85d99);
+  animation: restoring-spin .75s linear infinite;
+}
+@keyframes restoring-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .restoring-spinner { animation: none; }
 }
 </style>

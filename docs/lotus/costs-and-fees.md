@@ -96,17 +96,19 @@ Each further keyhash input adds 618 `cu`.
 | ECDSA P-256 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **720** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
+| ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **650** |
+| ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
 | `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
 
-A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms.
+A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. Measured as 1.5 times the time of a check over the reference hash timed beside it, on valid signatures and failing ones of the right size, one and eight per script, ML-DSA-44 came to 475 to 630 and ML-DSA-65 to 694 to 1,127, so they are 650 and 1,150.
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
-For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 3
+For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 5
 pushed by the immediately preceding instruction in the same sequence selects the
 corresponding cost in the table. Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
@@ -135,6 +137,8 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | `MUL128_WIDE` | 2 | 8 | 8 |
 | `LOG` | 3 | 175 | 1 |
 | `SQRT` | 4 | 34 | 1 |
+| `MULMOD`, `MODEXP` | 3 | 3 | 1 |
+| `MODINV` | 3 | 4 | 1 |
 | `SHA256` | 3 | 5 | 0 |
 | `KECCAK256` | 3 | 16 | 0 |
 | `HASH256` | 4 | 5 | 0 |
@@ -180,6 +184,8 @@ Worked examples: BIP 363 WOTS+C (`n=16, b=4, L=32, S=240`) costs `504 cu`; BIP 3
 `POPCOUNT` takes the first row: counting bits costs 0.4 reference hashes per KiB. `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB on the Apple M5 Max of 2026-12-15 (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
 
 `BLS_G1_MSM` and `BLS_PAIRING_CHECK` were measured on the same machine (lotusd `test_vm_cost_work`, `bls` group, blst 0.3.17's assembly, two runs, machine load 10 to 20 and then about 40) with every point decoded and checked to be in its subgroup. A multiplication of k terms measured at most 1,022 for one term, 2,233 for two, 3,711 for four, 14,121 for 16 and 37,764 for 64, the slowest of four shapes at each count (distinct points, one point repeated, a point beside its negation, one scalar repeated; repeated points are the slowest for the bucket method). A pairing product measured at most 5,154 for one pair, 6,967 for two, 12,442 for four, 20,517 for eight and 39,980 for 16. Every row stayed under its charge. The bucket method shares work across terms, so one term is the dearest per term and the per-term price is set by the small counts; the fixed charge covers decoding and the final exponentiation.
+
+`MULMOD`, `MODEXP` and `MODINV` are charged mostly through the modular surcharge, operand bytes added by the size pass ([Scripts](scripts.md#modular-surcharge)), so their per-KiB coefficients are small. They were measured with `test_vm_cost_work modular` on the Apple M5 Max of 2026-12-15, at moduli of 16 to 1,024 bytes, all-ones exponents of 17 bits to the full width, Fibonacci pairs for the inverse, and operands up to 1,024 bytes under 16- to 64-byte moduli, against the same scripts with the opcode replaced by drops; the test fails any row whose 1.5 × time exceeds its charge. The rows also cover the shapes an independent review tried against the pricing: negative operands under wide moduli, small moduli in wide containers, `m = 1`, moduli whose top limb maximises the division's normalisation and `e = 0` at small sizes. The tightest rows (load average 22 to 50) were MULMOD of two 1,024-byte operands under m = 3 (charge 305 `cu`, 1.5 × time 247), MULMOD of a 1,024-byte and a 16-byte operand under a 16-byte modulus (63 against 48), a constant exponent 0 on a 1,024-byte base under a 16-byte modulus with a top limb of 1 (59 against 42), MODEXP at 128 bytes with a 1,023-bit exponent (23,082 against 15,755), MODEXP at 64 bytes with a 511-bit exponent (4,629 against 2,964) and MODINV at 256 bytes (9,941 against 4,688). Examples under the approved schedule: one field multiplication in a loop costs 38 `cu` at BN254, 43 `cu` at secp256k1 and BLS12-381 and 137 `cu` at RSA-2048 (against 43, 46, 49 and 325 with `MUL` then `MOD`), an RSA-2048 verification with e = 65537 costs 1,590 `cu` (5,625 before), and a secp256k1 field inverse costs 1,090 `cu` with `MODINV` or 1,916 with `MODEXP` to the power p − 2.
 
 The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 

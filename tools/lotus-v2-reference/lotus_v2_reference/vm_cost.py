@@ -61,6 +61,31 @@ def _loop_bound(previous: Instruction | None, input_count: int, output_count: in
     return literal if literal is not None and 0 <= literal <= 256 else 256
 
 
+def _limbs(size: int) -> int:
+    return max(1, (min(size, MAX_NUMERIC_BYTES) + 15) // 16)
+
+
+def modular_surcharge(op: int, a: int, m: int, bits: int = 0, b: int = 0) -> int:
+    """The limb surcharge MULMOD, MODEXP and MODINV add to their operands.
+
+    ``a``, ``b`` and ``m`` are byte bounds; ``bits`` is MODEXP's exponent
+    bit bound. Calibrated by test_vm_cost_work's modular group.
+    """
+    la, lm = _limbs(a), _limbs(m)
+
+    def q(lx):  # quotient limbs of dividing an lx-limb operand by m
+        return lx - lm + 1 if lx >= lm else 1
+
+    # MODEXP's base pays for all its limbs: the price cannot see how much
+    # of m's width its value fills.
+    if op == 0x83:
+        lb = _limbs(b)
+        return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16
+    if op == 0xf9:
+        return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16
+    return (la * lm + 4800 * lm + 320 * lm * lm) * 16
+
+
 def _literal(ins: Instruction | None) -> int | None:
     if ins is None:
         return None
@@ -356,6 +381,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             quad = max_limbs * max_limbs
             if quad > 1:
                 ops = ops + ((quad - 1) * 16,)
+        if op in (0x83, 0xf9, 0xfa):
+            ops = ops + (modular_surcharge(op, limit, limit,
+                                           8 * min(limit, MAX_NUMERIC_BYTES), limit),)
         selector = price_selector(op, previous, before)
         base = charge(op, ops, (limit,) * 4, enforce=enforce, selector=selector) + scan_cost(op)
         if enforce:
@@ -479,6 +507,22 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 if op == 0x91: push(16)
             elif op == 0x94:
                 pop(); push(pop())
+            elif op == 0x83:  # MULMOD: a b m -> (a*b) mod m
+                m, b, a = pop(), pop(), pop()
+                operands.append(modular_surcharge(op, a, m, b=b))
+                push(min(max(m, MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES))
+            elif op == 0xf9:  # MODEXP: base m e -> base^e mod m
+                e, m, a = pop(), pop(), pop()
+                # A constant exponent just before is priced at its bit length.
+                literal = _literal(previous)
+                bits = (max(literal, 0).bit_length() if literal is not None
+                        else 8 * min(e, MAX_NUMERIC_BYTES))
+                operands.append(modular_surcharge(op, a, m, bits))
+                push(min(max(m, MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES))
+            elif op == 0xfa:  # MODINV: a m -> a^-1 mod m
+                m, a = pop(), pop()
+                operands.append(modular_surcharge(op, a, m))
+                push(min(max(m, MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES))
             elif op == 0x97:  # POPCOUNT: bytes -> N
                 pop(); push(MIN_NUMERIC_BYTES)
             elif op == 0x95:

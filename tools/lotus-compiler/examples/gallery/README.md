@@ -44,6 +44,7 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | --- | --- |
 | `payment.lotus` | One owner signature and the compiler's generic argument handling. |
 | `two-key.lotus` | Two required signatures in one method. |
+| `mldsa-wallet.lotus` | A post-quantum wallet: an ML-DSA-44 signature (`CHECKDATASIG` profile 4) over the input's `FULL` signing message, checked by `CHECKDATASIGVERIFY`. The spend script is 1,323 bytes with a 1,312-byte key and its static charge is 1,997 `cu` (650 of them the signature check); the witness argument is the 2,420-byte signature. A one-input, one-output spend also pays 2 `cu` per wire byte. `test/mldsa.test.mjs` checks the script and the charge against the reference model. |
 | `hashlock.lotus` | A 32-byte preimage compared with a bound SHA256 digest. |
 | `signed-hashlock.lotus` | Signature and preimage requirements together. |
 | `recovery.lotus` | Two independently committed owner and guardian methods, each with its own leaf and proof. The guardian method has no delay. |
@@ -192,3 +193,20 @@ exact pins in `Cargo.lock`, a fixed seed); `kzg-fixture.json` is a toy setup
 and a degree-7 polynomial from `kzg-generator.py` (py_ecc, the reference's
 requirements). The Groth16 contract pays whoever presents a valid proof; a
 real lock binds the proof to the spend.
+
+## RSA signer and modular arithmetic
+
+`rsa-signer.lotus` locks a coin to an RSA-2048 key with exponent 65537. Wide
+numbers are byte strings holding the VM's little-endian number; the spender
+signs a padded `sha256(sighash(0))` read little-endian (not PKCS #1 byte
+order) and the script checks it with one `mod_exp`. Its views expose
+`mul_mod`, `mod_exp` and `mod_inv`. `test/modular-arithmetic.test.mjs` spends
+it with a freshly generated key and re-measures the contract-gap review's raw
+scripts on `MULMOD`, `MODEXP` and `MODINV`:
+
+| Script | With the modular opcodes | `MUL` then `MOD` |
+| --- | --- | --- |
+| `RsaSigner.spend` (compiled) | 320 B, 1,937 cu | — |
+| RSA-2048 verify, e = 65537 (raw) | 1,590 cu | 5,625 cu |
+| Field multiply in a 256-step loop, per step | 38 cu (BN254), 43 (secp256k1, BLS12-381), 137 (RSA-2048) | 43, 46, 49, 325 |
+| secp256k1 field inverse | 1,090 cu (`MODINV`), 1,916 (`MODEXP` p − 2) | 11,868 B unrolled: over the script limit |

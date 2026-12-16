@@ -67,7 +67,7 @@ class OpcodeTests(unittest.TestCase):
         profile = approved_vm_profile()
         self.assertFalse(success_scan(bytes.fromhex("f7"), profile))
         self.assertFalse(success_scan(bytes.fromhex("f8"), profile))
-        self.assertTrue(success_scan(bytes.fromhex("f9"), profile))
+        self.assertTrue(success_scan(bytes.fromhex("fb"), profile))
 
     def test_script_vectors(self):
         profile = approved_vm_profile()

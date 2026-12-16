@@ -23,6 +23,9 @@ export const BUILTINS_2026_5 = {
   tweak_merkle: 'size(tweak_merkle(b, b, b, b, 0)) == 32',
   bls_g1_msm: 'size(bls_g1_msm(b, b)) == 48',
   bls_pairing_check: 'bls_pairing_check(b, b)',
+  mul_mod: 'size(mul_mod(b, b, b)) == 32',
+  mod_exp: 'size(mod_exp(b, b, b)) == 32',
+  mod_inv: 'size(mod_inv(b, b)) == 32',
 };
 
 test('editions are ordered and 2026.5 is the newest', () => {
@@ -107,4 +110,16 @@ test('package builds follow the edition too: an old-edition helper may take a 20
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('checkdatasig algorithms 4 and 5 (ML-DSA) need edition 2026.5', () => {
+  const body = (alg) => `contract C { function f(s: Bytes(32), m: Bytes(32), k: Bytes(32)) { require(checkdatasig(s, m, k, ${alg})); } }`;
+  const options = { contract: 'C', bindings: { C: {} } };
+  for (const alg of [4, 5]) {
+    for (const edition of ['2026.2', '2026.3', '2026.4']) {
+      assert.throws(() => compileContract(`pragma edition "${edition}"; ${body(alg)}`, options), /E0145/, `${alg} under ${edition}`);
+    }
+    assert.doesNotThrow(() => compileContract(`pragma edition "2026.5"; ${body(alg)}`, options));
+  }
+  for (const alg of [0, 1, 2, 3]) assert.doesNotThrow(() => compileContract(`pragma edition "2026.2"; ${body(alg)}`, options));
 });

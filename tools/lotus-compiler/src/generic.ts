@@ -69,6 +69,7 @@ import {
   type LinkedContract,
   type LinkedProgramSource,
   type Method,
+  type MethodArg,
   type MethodArtifact,
   type Param,
   type Program,
@@ -309,7 +310,9 @@ type EVar =
   | { kind: 'constant'; type: ValueType; data: Uint8Array; templateParam?: { name: string; type: ValueType } }
   | { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
 type Env = Map<string, EVar>;
-type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; templateSlots: TemplateSlot[]; resources: MethodArtifact['staticResources'] };
+type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; templateSlots: TemplateSlot[]; resources: MethodArtifact['staticResources']; argEncodings: Map<string, ArgEncoding> };
+/** What a method argument that flows straight into an encoding-specific builtin must hold. */
+type ArgEncoding = { encoding: string; signs?: { sighash: number; key?: string } };
 
 class Compiler {
   private scheduledJob?: string;
@@ -525,6 +528,10 @@ class Compiler {
   private hasBuiltin(name: string): boolean {
     return builtinInEdition(name, this.resolvedEdition);
   }
+  /** A constant ML-DSA algorithm (4 or 5) for checkdatasig, under an edition before "2026.5". */
+  private mlDsaBelowEdition(alg: Expr): boolean {
+    return !editionAtLeast(this.resolvedEdition, '2026.5') && alg.kind === 'number' && ['4', '5'].includes(String(BigInt(alg.value!)));
+  }
   private editionBuiltin(name: string, expr: Expr, frames: Frame[]): 'Error' {
     const since = BUILTIN_EDITIONS[name]!;
     return this.problem('E0145', `${name} requires compiler edition "${since}"`, expr.span, frames, {
@@ -541,6 +548,7 @@ class Compiler {
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
       'bls_g1_msm', 'bls_pairing_check',
+      'mul_mod', 'mod_exp', 'mod_inv',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -755,6 +763,31 @@ class Compiler {
         emitter.op('VERIFY', unitSpan, undefined, -1);
       }
       const helperStack: string[] = [];
+      // Arguments that reach an encoding-specific builtin operand directly
+      // (or through helper parameters): the artifact names their encoding so
+      // a client can check them and a wallet can tell what to produce. An
+      // argument used with two different encodings gets none.
+      const argEncodings = new Map<string, ArgEncoding | null>();
+      const noteEncoding = (arg: Expr, scope: Env, encoding: ArgEncoding): void => {
+        let e = arg;
+        // bit_xor(point, 0x20) negates a compressed point; its operand is still one.
+        if (e.kind === 'call' && e.value === 'bit_xor' && e.args?.length === 2 && encoding.encoding.startsWith('bls12-381-g')) e = e.args[0]!;
+        if (e.kind !== 'name') return;
+        const v = scope.get(e.value!);
+        if (v?.kind === 'substitute') return noteEncoding(v.expr, v.env, encoding);
+        if (v?.kind !== 'argument') return;
+        const p = stackParams[v.index]!;
+        if (!isRawBytes(p.type)) return;
+        const old = argEncodings.get(p.name);
+        argEncodings.set(p.name, old === undefined || JSON.stringify(old) === JSON.stringify(encoding) ? encoding : null);
+      };
+      // The sighash mode of a message `sighash(N)` or `bytes32(sighash(N))` with constant N.
+      const sighashMode = (e: Expr): number | undefined => {
+        if (e.kind === 'call' && e.value === 'bytes32' && e.args?.length === 1) e = e.args[0]!;
+        if (e.kind !== 'call' || e.value !== 'sighash' || e.args?.length !== 1 || e.args[0]!.kind !== 'number') return undefined;
+        const n = Number(BigInt(e.args[0]!.value!));
+        return Number.isSafeInteger(n) ? n : undefined;
+      };
       let inferenceVisits = 0;
       const acceptsBytes = (t: ValueType): boolean => isRawBytes(t);
       const acceptsBranchRoot = (t: ValueType): boolean => isBranchRootType(t);
@@ -1341,6 +1374,21 @@ class Compiler {
           if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'mulpow2 expects Int/Amount and Int', expr.span, frames);
           return a;
         }
+        if ((name === 'mul_mod' || name === 'mod_exp' || name === 'mod_inv') && this.hasBuiltin(name)) {
+          const arity = name === 'mod_inv' ? 2 : 3;
+          const shape = name === 'mul_mod' ? 'a, b, modulus' : name === 'mod_exp' ? 'base, exponent, modulus' : 'a, modulus';
+          if (args.length !== arity) return this.problem('E0502', `${name} expects ${shape}`, expr.span, frames);
+          // Int operands, or byte strings holding a 16- to 1,024-byte N for
+          // wide numbers. The result has the modulus's width and type.
+          let result: ValueType = 'Int';
+          for (const [i, arg] of args.entries()) {
+            const t = infer(arg, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t) && !acceptsBytes(t)) return this.problem('E0405', `${name} expects Int or byte-string numbers, got ${t}`, arg.span, frames);
+            if (i === args.length - 1 && !isNumeric(t)) result = 'Bytes(8192)';
+          }
+          return result;
+        }
         if (name === 'within') {
           if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);
           for (const arg of args) {
@@ -1400,6 +1448,9 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+            help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+          });
           const s = infer(args[0]!, scope, active, frames), m = infer(args[1]!, scope, active, frames),
             k = infer(args[2]!, scope, active, frames), alg = infer(args[3]!, scope, active, frames);
           if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';
@@ -2387,6 +2438,24 @@ class Compiler {
           emitter.op('MULPOW2', expr.span, origin, -1);
           return a;
         }
+        if ((name === 'mul_mod' || name === 'mod_exp' || name === 'mod_inv') && this.hasBuiltin(name)) {
+          const arity = name === 'mod_inv' ? 2 : 3;
+          const shape = name === 'mul_mod' ? 'a, b, modulus' : name === 'mod_exp' ? 'base, exponent, modulus' : 'a, modulus';
+          if (args.length !== arity) return this.problem('E0502', `${name} expects ${shape}`, expr.span, frames);
+          // MODEXP takes base, modulus, exponent, so that a constant exponent
+          // sits just before the opcode and is priced at its bit length.
+          const order = name === 'mod_exp' ? [args[0]!, args[2]!, args[1]!] : args;
+          let result: ValueType = 'Int';
+          for (const arg of order) {
+            const t = expression(arg, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t) && !acceptsBytes(t)) return this.problem('E0405', `${name} expects Int or byte-string numbers, got ${t}`, arg.span, frames);
+            if (arg === args[args.length - 1] && !isNumeric(t)) result = 'Bytes(8192)';
+          }
+          for (const arg of args) noteEncoding(arg, scope, { encoding: 'lotus-number' });
+          emitter.op(name === 'mul_mod' ? 'MULMOD' : name === 'mod_exp' ? 'MODEXP' : 'MODINV', expr.span, origin, 1 - arity);
+          return result;
+        }
         if (name === 'within') {
           if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);
           for (const arg of args) {
@@ -2470,12 +2539,22 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+            help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
+          });
           const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
             k = expression(args[2]!, scope, origin, frames), alg = expression(args[3]!, scope, origin, frames);
           if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';
           if (!acceptsBytes(s) || !acceptsBytes(m) || !acceptsBytes(k) || alg !== 'Int') {
             const bad = !acceptsBytes(s) ? s : !acceptsBytes(m) ? m : !acceptsBytes(k) ? k : alg;
             return this.problem('E0405', 'checkdatasig expects bytes signature, bytes message, bytes key, Int algorithm', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          const profile = constInt(args[3]!, scope);
+          if (profile === 4n || profile === 5n) {
+            const level = profile === 4n ? 44 : 65, mode = sighashMode(args[1]!);
+            const key = args[2]!.kind === 'name' && scope.get(args[2]!.value!)?.kind === 'constant' && c.params.some(p => p.name === args[2]!.value) ? args[2]!.value! : undefined;
+            noteEncoding(args[0]!, scope, { encoding: `ml-dsa-${level}-signature`, ...(mode !== undefined ? { signs: { sighash: mode, ...(key !== undefined ? { key } : {}) } } : {}) });
+            noteEncoding(args[2]!, scope, { encoding: `ml-dsa-${level}-public-key` });
           }
           emitter.op('CHECKDATASIG', expr.span, origin, -3);
           return 'Bool';
@@ -2498,6 +2577,7 @@ class Compiler {
             if (t === 'Error') return 'Error';
             if (!acceptsBytes(t)) return this.problem('E0405', `${name} operands must be bytes, got ${t}`, arg.span, frames, taggedHashHelp(t, 'bytes'));
           }
+          args.forEach((arg, i) => noteEncoding(arg, scope, { encoding: i % 2 === 0 ? 'bls12-381-g1' : msm ? 'bls12-381-scalar' : 'bls12-381-g2' }));
           emitter.number(BigInt(args.length / 2), expr.span, origin);
           emitter.op(msm ? 'BLS_G1_MSM' : 'BLS_PAIRING_CHECK', expr.span, origin, -args.length);
           return msm ? 'Bytes(48)' : 'Bool';
@@ -3258,7 +3338,8 @@ class Compiler {
         if (emitter.height !== 1) this.fatal('E9001', 'compiled view final stack mismatch', unitSpan);
         const finished = emitter.finish(this.resolvedOptimizerVersion);
         return { script: finished.script, leaf: new Uint8Array(32), map: finished.map, templateSlots: finished.templateSlots,
-          resources: { ...finished.resources, helperExpansions: emitter.expansions, dynamicSignatureChecks: 0 } };
+          resources: { ...finished.resources, helperExpansions: emitter.expansions, dynamicSignatureChecks: 0 },
+          argEncodings: new Map([...argEncodings].filter((e): e is [string, ArgEncoding] => e[1] !== null)) };
       }
       // 1. Consensus invariants in isolated lexical scope (constructor constants only; locals dropped after each invariant).
       const baseHeight = emitter.height;
@@ -3299,7 +3380,8 @@ class Compiler {
       }
       return { script, leaf: leafHash(script, this.hash), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,
-          helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
+          helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks },
+        argEncodings: new Map([...argEncodings].filter((e): e is [string, ArgEncoding] => e[1] !== null)) };
   }
   compile(contractName = this.options.contract): ContractArtifact {
     const c = this.contract(contractName);
@@ -3309,7 +3391,7 @@ class Compiler {
       const compiled = this.method(c.name,m.name);
       return { name: m.name, invocation:c.kind === 'token' ? 'mint' as const : 'spend' as const,
         ...(c.kind === 'token' ? { mintAmountParam:m.params[0]!.name } : {}),
-        args: (c.kind === 'token' ? m.params.slice(1) : m.params).map(p => ({ name:p.name,type:p.type })), scriptHex: hex(compiled.script), leaf: hex(compiled.leaf),
+        args: (c.kind === 'token' ? m.params.slice(1) : m.params).map(p => ({ name:p.name,type:p.type,...(compiled.argEncodings.get(p.name) as Pick<MethodArg, 'encoding' | 'signs'> | undefined) })), scriptHex: hex(compiled.script), leaf: hex(compiled.leaf),
         proof: root.proofs.get(m.name)!.map(hex), root: hex(root.root),
         ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}),
         sourceMap: compiled.map, staticResources: compiled.resources };

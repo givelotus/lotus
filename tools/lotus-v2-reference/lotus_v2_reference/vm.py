@@ -17,6 +17,7 @@ from typing import Callable, Mapping
 
 from .keccak import keccak256
 from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
+from .fips204 import ML_DSA
 from .vm_context import InvocationContext, requires_branch
 
 
@@ -32,8 +33,8 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x85, 0x86), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf8), (0xff, 0xff))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -592,21 +593,39 @@ def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
         return False
 
 
+# CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes.
+MLDSA_PROFILES = {
+    4: ("ML-DSA-44", 1312, 2420),
+    5: ("ML-DSA-65", 1952, 3309),
+}
+
+
 def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
                     algorithm: int) -> bool:
     """CHECKDATASIG's check (owner decision 2026-12-15).
 
     The algorithm, the message width and the key are checked first: any
     of them malformed is a script error whatever the signature. The result
-    is then whether the signature verifies: one that is not 64 bytes, the
-    empty one included, is false with no cryptographic check, and so is a
-    64-byte signature that fails. CHECKDATASIG pushes the result;
+    is then whether the signature verifies: one that is not the profile's
+    size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65), the empty
+    one included, is false with no cryptographic check, and so is a
+    signature of that size that fails. CHECKDATASIG pushes the result;
     CHECKDATASIGVERIFY fails the script when it is false.
     """
-    if algorithm not in (0, 1, 2, 3):
+    if algorithm not in (0, 1, 2, 3, 4, 5):
         raise VMError("CHECKDATASIG algorithm")
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
+    if algorithm in MLDSA_PROFILES:
+        # Profiles 4 and 5: ML-DSA-44 and ML-DSA-65 (FIPS 204), pure, with
+        # the empty context. Every key of the set's size decodes, so the key
+        # check is its size.
+        name, key_bytes, signature_bytes = MLDSA_PROFILES[algorithm]
+        if len(public_key) != key_bytes:
+            raise VMError("CHECKDATASIG ML-DSA key encoding")
+        if len(signature) != signature_bytes:
+            return False
+        return bool(ML_DSA(name).verify(public_key, message, signature, b""))
     if algorithm == 0:
         key = _bip340_key(public_key)
     elif algorithm == 2:
@@ -1099,6 +1118,32 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     value >>= -shift
                 push(value.to_bytes(len(data), "little"))
+            elif op in (0x83, 0xf9, 0xfa):  # MULMOD, MODEXP, MODINV
+                # Signed N operands; the result is the residue in [0, m),
+                # at the modulus's width.
+                if op == 0xfa:    # a m
+                    raw_m, raw_a = pop(), pop()
+                elif op == 0x83:  # a b m
+                    raw_m, raw_top, raw_a = pop(), pop(), pop()
+                else:             # base m e
+                    raw_top, raw_m, raw_a = pop(), pop(), pop()
+                m = _numeric(raw_m)
+                if m <= 0:
+                    raise VMError("modulus must be positive")
+                a = _numeric(raw_a)
+                if op == 0x83:
+                    result = a * _numeric(raw_top) % m
+                elif op == 0xf9:
+                    e = _numeric(raw_top)
+                    if e < 0:
+                        raise VMError("negative exponent")
+                    result = pow(a, e, m)
+                else:
+                    try:
+                        result = pow(a, -1, m)
+                    except ValueError as exc:
+                        raise VMError("no modular inverse") from exc
+                push(result.to_bytes(len(raw_m), "little", signed=True))
             elif op == 0x97:  # POPCOUNT
                 data = pop()
                 push(number(sum(bin(byte).count("1") for byte in data)))

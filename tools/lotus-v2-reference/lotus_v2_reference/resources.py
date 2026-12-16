@@ -216,6 +216,9 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x96: OpCharge(1, 0, 1),  # SPLICE
         # POPCOUNT (0x97) keeps the default charge: 0.4 H_ref per KiB.
         0xb7: OpCharge(3, 16, 0),  # KECCAK256: 9.2-10.5 H_ref per KiB
+        # MULMOD, MODEXP and MODINV: the operands include the limb surcharge
+        # from vm_cost.modular_surcharge.
+        0x83: OpCharge(3, 3, 1), 0xf9: OpCharge(3, 3, 1), 0xfa: OpCharge(3, 4, 1),
         0xa0: OpCharge(2, 7, 7),  # MUL (operand includes limb surcharge)
         0xa1: OpCharge(2, 24, 24),  # DIV
         0xa2: OpCharge(2, 24, 24),  # MOD (result bounded by the divisor)
@@ -262,6 +265,15 @@ SIG_BIP340_VERIFY = SIG_BIP340
 SIG_P256_VERIFY = SIG_P256
 SIG_ED25519_VERIFY = 41_000
 SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
+# Profiles 4 and 5, ML-DSA-44 and ML-DSA-65 (FIPS 204), have no batch: both
+# forms check inline and cost the same. lotusd test_vm_cost_work mldsa,
+# valid and failing signatures of the right size, one and eight per script,
+# three runs, as 1.5 x time / reference-hash time: ML-DSA-44 475 to 630,
+# ML-DSA-65 694 to 1,127.
+SIG_MLDSA44 = 650
+SIG_MLDSA65 = 1_150
+SIG_MLDSA44_VERIFY = SIG_MLDSA44
+SIG_MLDSA65_VERIFY = SIG_MLDSA65
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
 SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
@@ -311,9 +323,10 @@ def checkdatasig_charge(selector: int | None, ed25519: int = SIG_ED25519_TARGET,
     nonconstant selector pays the maximum)."""
     if verify:
         table = {0: SIG_BIP340_VERIFY, 1: SIG_P256_VERIFY, 2: SIG_ED25519_VERIFY,
-                 3: SIG_ECDSA_K1_VERIFY}
+                 3: SIG_ECDSA_K1_VERIFY, 4: SIG_MLDSA44_VERIFY, 5: SIG_MLDSA65_VERIFY}
     else:
-        table = {0: SIG_BIP340, 1: SIG_P256, 2: ed25519, 3: SIG_ECDSA_K1}
+        table = {0: SIG_BIP340, 1: SIG_P256, 2: ed25519, 3: SIG_ECDSA_K1,
+                 4: SIG_MLDSA44, 5: SIG_MLDSA65}
     return table[selector] if selector in table else max(table.values())
 
 

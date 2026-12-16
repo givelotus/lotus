@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_VAULT_SESSION_TTL_MS,
   VAULT_SESSION_STORAGE_KEY,
@@ -441,4 +442,38 @@ test('background controller enforces TRUSTED_CONTEXTS access level and alarm swe
     false,
     'background alarm sweep must clear expired vault session',
   );
+});
+
+test('WalletAccess guards extension pop-open with synchronous restoringSession placeholder to prevent unlock-form flash', async () => {
+  const source = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+
+  // 1. Synchronously initialized from isExtensionOrigin (true in extension, false on web pages).
+  assert.match(
+    source,
+    /const\s+restoringSession\s*=\s*ref\(isExtensionOrigin\);/,
+    'restoringSession must be synchronously initialized from isExtensionOrigin',
+  );
+
+  // 2. init() awaits tryRestoreExtensionVaultSession() and clears restoringSession in finally.
+  const initMatch = source.match(/async function init\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(initMatch, 'WalletAccess.vue must define async function init()');
+  const initBody = initMatch[0];
+  assert.match(initBody, /await\s+tryRestoreExtensionVaultSession\(\)/);
+  assert.match(
+    initBody,
+    /finally\s*\{\s*restoringSession\.value\s*=\s*false;\s*\}/,
+    'init() must clear restoringSession.value = false in finally',
+  );
+
+  // 3. Template renders restoringSession placeholder after seed views and before locked form.
+  const seedBranchIdx = source.indexOf('<div v-else-if="seed"');
+  const restoringBranchIdx = source.indexOf('v-else-if="restoringSession"');
+  const lockedFormIdx = source.indexOf('<main v-else class="wallet panel wallet-access">');
+  assert.ok(seedBranchIdx >= 0, 'seed branch must exist');
+  assert.ok(restoringBranchIdx > seedBranchIdx, 'restoringSession placeholder must follow unlocked seed branch');
+  assert.ok(
+    lockedFormIdx > restoringBranchIdx,
+    'locked password form must follow restoringSession placeholder so it never flashes during restore',
+  );
+  assert.match(source, /data-testid="extension-session-restoring"/);
 });

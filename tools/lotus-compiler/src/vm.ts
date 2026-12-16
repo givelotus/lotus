@@ -3,10 +3,11 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 240 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 243 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
- * BIP-340 CHECKSIG/CHECKMULTISIG, 4-algorithm CHECKDATASIG, full transaction
+ * BIP-340 CHECKSIG/CHECKMULTISIG, 6-algorithm CHECKDATASIG (ML-DSA through an
+ * installed verifier, setMlDsaVerifier), full transaction
  * decoding & sighash derivation, and simulation-mode EMITLOG capture.
  */
 import { schnorr } from '@noble/curves/secp256k1';
@@ -64,13 +65,14 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x60, 0x66],
   [0x69, 0x6d],
   [0x70, 0x81],
+  [0x83, 0x83],
   [0x85, 0x86],
   [0x88, 0x97],
   [0x98, 0xb4],
   [0xb5, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
-  [0xf0, 0xf8],
+  [0xf0, 0xfa],
   [0xff, 0xff],
 ];
 
@@ -320,6 +322,35 @@ function fromBigEndian(data: Uint8Array): bigint {
 function fromUnsigned(data: Uint8Array): bigint {
   if (data.length > MAX_NUMERIC_BYTES) throw new VMError('operand is not U');
   return littleEndian(data);
+}
+
+/**
+ * MULMOD (0x83), MODEXP (0xf9) and MODINV (0xfa) over signed operands: the
+ * result is the residue in [0, m). Returns an error message instead of
+ * throwing so both VMs can raise their own error class.
+ */
+export function modular(op: number, a: bigint, m: bigint, top = 0n): bigint | string {
+  if (m <= 0n) return 'modulus must be positive';
+  const mod = (x: bigint) => ((x % m) + m) % m;
+  if (op === 0x83) return mod(a * top);
+  if (op === 0xf9) {
+    if (top < 0n) return 'negative exponent';
+    let result = 1n % m, base = mod(a), e = top;
+    while (e > 0n) {
+      if (e & 1n) result = (result * base) % m;
+      base = (base * base) % m;
+      e >>= 1n;
+    }
+    return result;
+  }
+  let [r, nextR, t, nextT] = [m, mod(a), 0n, 1n];
+  while (nextR !== 0n) {
+    const q = r / nextR;
+    [r, nextR] = [nextR, r - q * nextR];
+    [t, nextT] = [nextT, t - q * nextT];
+  }
+  if (r !== 1n) return 'no modular inverse';
+  return mod(t);
 }
 
 /** Number of set bits in a byte string (POPCOUNT, 0x97). */
@@ -762,17 +793,51 @@ const SECP256K1_CURVE = new ShortWeierstrassCurve(
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
 );
 
+/** CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes. */
+export const MLDSA_PROFILES: Readonly<Record<string, { name: 'ML-DSA-44' | 'ML-DSA-65'; keyBytes: number; signatureBytes: number }>> = {
+  '4': { name: 'ML-DSA-44', keyBytes: 1312, signatureBytes: 2420 },
+  '5': { name: 'ML-DSA-65', keyBytes: 1952, signatureBytes: 3309 },
+};
+
+/**
+ * FIPS 204 ML-DSA.Verify, pure, with the empty context, over the 32-byte
+ * message. This VM carries no lattice code: a caller that needs profiles 4
+ * and 5 installs a verifier (the tests delegate to the Python reference
+ * model's pinned fips204.py). Without one, a right-sized signature under a
+ * right-sized key is UnsupportedFeature rather than a guess.
+ */
+export type MlDsaVerifier = (
+  parameterSet: 'ML-DSA-44' | 'ML-DSA-65',
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array,
+) => boolean;
+let mlDsaVerifier: MlDsaVerifier | undefined;
+export function setMlDsaVerifier(verifier: MlDsaVerifier | undefined): void {
+  mlDsaVerifier = verifier;
+}
+
 function verifyDatasig(
   signature: Uint8Array,
   message: Uint8Array,
   publicKey: Uint8Array,
   algorithm: bigint,
 ): boolean {
-  if (algorithm !== 0n && algorithm !== 1n && algorithm !== 2n && algorithm !== 3n) {
+  if (algorithm < 0n || algorithm > 5n) {
     throw new VMError('CHECKDATASIG algorithm');
   }
   if (message.length !== 32) {
     throw new VMError('CHECKDATASIG message width');
+  }
+  const mldsa = MLDSA_PROFILES[algorithm.toString()];
+  if (mldsa) {
+    // Every key of the set's size decodes, so the key check is its size.
+    if (publicKey.length !== mldsa.keyBytes) throw new VMError('CHECKDATASIG ML-DSA key encoding');
+    if (signature.length !== mldsa.signatureBytes) return false;
+    if (!mlDsaVerifier) {
+      throw new UnsupportedFeature(`CHECKDATASIG ${mldsa.name} verification needs an installed verifier (setMlDsaVerifier)`);
+    }
+    return mlDsaVerifier(mldsa.name, publicKey, message, signature);
   }
   if (algorithm === 0n) {
     assertValidBip340Key(publicKey, 'CHECKDATASIG x-only key encoding');
@@ -2270,6 +2335,16 @@ export function evaluateScript(
           else if (shift >= 0n) value = (value << shift) & ((1n << width) - 1n);
           else value >>= -shift;
           push(unsignedBytes(value, data.length));
+        } else if (op === 0x83 || op === 0xf9 || op === 0xfa) {
+          // a b m (MULMOD), base m e (MODEXP), a m (MODINV); the result has m's width.
+          let rawM: Uint8Array, top = 0n;
+          if (op === 0xfa) rawM = pop();
+          else if (op === 0x83) { rawM = pop(); top = vmNumeric(pop()); }
+          else { top = vmNumeric(pop()); rawM = pop(); }
+          const m = vmNumeric(rawM), a = vmNumeric(pop());
+          const r = modular(op, a, m, top);
+          if (typeof r === 'string') fail(r);
+          push(vmNumber(r as bigint, rawM.length));
         } else if (op === 0x97) {
           push(vmNumber(BigInt(popcount(pop()))));
         } else if (op === 0x95) {
@@ -2842,7 +2917,9 @@ export function evaluateScript(
       } catch (err) {
         if (err instanceof VMError) {
           if (err.byteOffset === undefined && currentOffset !== undefined) {
-            throw new VMError(err.message, { byteOffset: currentOffset, opcode: currentOpcode });
+            // Keep the subclass: an unsupported feature is not a failed script.
+            const Ctor = err instanceof UnsupportedFeature ? UnsupportedFeature : VMError;
+            throw new Ctor(err.message, { byteOffset: currentOffset, opcode: currentOpcode });
           }
           throw err;
         }
@@ -3015,6 +3092,7 @@ export function evaluateTransaction(
           allLogs.push({ ...entry, inputIndex, witnessIndex });
         }
       } catch (err) {
+        if (err instanceof UnsupportedFeature) throw err;
         if (err instanceof VMError) {
           throw new TransactionInvocationError(err.message, {
             inputIndex,

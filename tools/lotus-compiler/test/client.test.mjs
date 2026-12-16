@@ -694,3 +694,91 @@ contract MemoVault<owner: PublicKey> {
   const cloned = structuredClone(intent);
   assert.deepEqual(cloned.args.label, new TextEncoder().encode('hello lotus!'));
 });
+
+// ---------------------------------------------------------------------------
+// Arguments of the BLS12-381, ML-DSA and modular builtins (edition 2026.5)
+// ---------------------------------------------------------------------------
+
+const { galleryArtifacts, galleryCalls } = await import('./node-static-cost/gallery-calls.mjs');
+const { evaluateScript } = await import('../dist/vm.js');
+const { checkArgEncoding, ARG_ENCODING_LENGTHS } = await import('../dist/client.js');
+const gallery = galleryArtifacts();
+const groth16Fixture = JSON.parse(readFileSync(resolve(pkgRoot, 'examples/gallery/bls12-381/groth16-fixture.json'), 'utf8'));
+const le32Hex = (n) => { let v = BigInt(n), s = ''; for (let i = 0; i < 32; i++) { s += Number(v & 0xffn).toString(16).padStart(2, '0'); v >>= 8n; } return s; };
+const groth16Args = () => ({ a: groth16Fixture.proof.a, b: groth16Fixture.proof.b, c: groth16Fixture.proof.c, input: le32Hex(groth16Fixture.public_inputs[0]) });
+const coinInput = { prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n };
+
+test('artifacts name the encoding of arguments that reach BLS, ML-DSA and modular operands', () => {
+  assert.deepEqual(gallery.groth16.methods[0].args.map((a) => a.encoding), ['bls12-381-g1', 'bls12-381-g2', 'bls12-381-g1', 'bls12-381-scalar']);
+  assert.deepEqual(gallery.mldsa.methods[0].args, [{ name: 'signature', type: 'Bytes(2420)', encoding: 'ml-dsa-44-signature', signs: { sighash: 0, key: 'owner' } }]);
+  assert.deepEqual(gallery.rsa.methods[0].args, [{ name: 'signature', type: 'Bytes(8192)', encoding: 'lotus-number' }]);
+  // A contract without those builtins keeps its artifact unchanged.
+  const plain = compileContract('contract P { function spend(x: Bytes(48)) { require(size(x) == 48); } }', { contract: 'P', bindings: { P: {} } });
+  assert.deepEqual(plain.methods[0].args, [{ name: 'x', type: 'Bytes(48)' }]);
+});
+
+test('a Groth16-verified call goes through createContractClient and its arguments verify', () => {
+  const client = createContractClient(gallery.groth16, { caip2: CAIP2_TESTNET });
+  const intent = client.call('spend', { input: coinInput, args: groth16Args(), outputs: [{ payToRoot: ROOT_A, value: 990_000n }] });
+  assert.equal(intent.method, 'spend');
+  const order = gallery.groth16.methods[0].args.map((a) => unhex(intent.args[a.name]));
+  assert.deepEqual(evaluateScript(unhex(gallery.groth16.methods[0].scriptHex), order).stack, [vmNumber(1n)]);
+  assert.ok(intent.maxFeeAtoms >= client.estimateMaxFee('spend').baseFeeAtoms);
+});
+
+test('BLS arguments fail closed on length, flags, coordinates and scalars', () => {
+  const client = createContractClient(gallery.groth16);
+  const call = (patch) => client.call('spend', { input: coinInput, args: { ...groth16Args(), ...patch }, outputs: [{ payToRoot: ROOT_A, value: 1n }] });
+  assert.throws(() => call({ a: groth16Fixture.proof.a.slice(2) }), /exactly 48 bytes/);
+  assert.throws(() => call({ b: groth16Fixture.proof.b + '00' }), /96 bytes/);
+  assert.throws(() => call({ b: groth16Fixture.proof.b.slice(2) }), /exactly 96 bytes/);
+  const uncompressed = (Number.parseInt(groth16Fixture.proof.a.slice(0, 2), 16) & 0x7f).toString(16).padStart(2, '0') + groth16Fixture.proof.a.slice(2);
+  assert.throws(() => call({ a: uncompressed }), /compressed point/);
+  assert.throws(() => call({ c: 'c0' + '00'.repeat(46) + '01' }), /point at infinity/);
+  assert.throws(() => call({ c: '9f' + 'ff'.repeat(47) }), /field modulus/);
+  assert.throws(() => call({ input: 'ff'.repeat(32) }), /group order/);
+  // The canonical point at infinity passes the form check (the VM decides the rest).
+  checkArgEncoding('bls12-381-g1', unhex('c0' + '00'.repeat(47)), 'g1');
+  assert.throws(() => checkArgEncoding('bls12-381-g7', new Uint8Array(48), 'x'), /does not know/);
+  assert.equal(ARG_ENCODING_LENGTHS['ml-dsa-65-signature'], 3309);
+});
+
+test('an ML-DSA signature argument has its exact length and is not wallet-filled by default', () => {
+  const client = createContractClient(gallery.mldsa);
+  const call = (signature, extra = {}) => client.call('spend', { input: coinInput, args: { signature }, outputs: [{ payToRoot: ROOT_A, value: 1n }], ...extra });
+  assert.throws(() => call('11'.repeat(2419)), /exactly 2420 bytes/);
+  assert.throws(() => call(null), /cannot be null: pass the signature, or list "ml-dsa-44-signature"/);
+  assert.equal(call(null, { walletSignatureEncodings: ['ml-dsa-44-signature'] }).args.signature, null);
+  assert.throws(() => call(null, { walletSignatureEncodings: ['ml-dsa-65-signature'] }), /cannot be null/);
+  assert.equal(call('11'.repeat(2420)).args.signature, '11'.repeat(2420));
+  // A signature whose message is not a sighash cannot be filled by any wallet.
+  const custom = compileContract(`pragma edition "2026.5";
+contract C<owner: Bytes(1312)> { function spend(m: Bytes32, s: Bytes(2420)) { require(checkdatasig(s, m, owner, 4)); } }`,
+  { contract: 'C', bindings: { C: { owner: '00'.repeat(1312) } } });
+  assert.deepEqual(custom.methods[0].args[1], { name: 's', type: 'Bytes(2420)', encoding: 'ml-dsa-44-signature' });
+  assert.throws(() => createContractClient(custom).call('spend', { input: coinInput, args: { m: ROOT_A, s: null }, outputs: [{ payToRoot: ROOT_A, value: 1n }], walletSignatureEncodings: ['ml-dsa-44-signature'] }), /does not say what it signs/);
+});
+
+test('a modular operand is a Lotus number of at most 1,024 bytes', () => {
+  const client = createContractClient(gallery.rsa);
+  const call = (signature) => client.call('spend', { input: coinInput, args: { signature }, outputs: [{ payToRoot: ROOT_A, value: 1n }] });
+  assert.equal(call('01'.repeat(257)).args.signature, '01'.repeat(257));
+  assert.throws(() => call('01'.repeat(1025)), /exceeds 1024 bytes/);
+});
+
+test('estimateContractCallMaxFee stays above the node charge for BLS, ML-DSA and modular methods', () => {
+  // fixtures/node-static-cost.json holds the node's size-pass charge for these
+  // scripts at these argument sizes (test/node-static-cost/generate.mjs).
+  const { vectors } = JSON.parse(readFileSync(resolve(here, 'fixtures/node-static-cost.json'), 'utf8'));
+  const charge = (c) => vectors.find(([s, z, i, o]) => s === c.scriptHex && z.join() === c.sizes.join() && i === c.inputs && o === c.outputs)?.[4];
+  const calls = galleryCalls();
+  for (const [name, call] of [['groth16', calls[0]], ['mldsa', calls[1]], ['rsa', calls[2]]]) {
+    const node = charge(call);
+    assert.equal(typeof node, 'number', `${name}: no node charge in the fixture`);
+    const estimate = estimateContractCallMaxFee(gallery[name], 'spend');
+    assert.ok(estimate.scriptCu >= BigInt(node), `${name}: estimate ${estimate.scriptCu} below the node's ${node}`);
+    assert.ok(estimate.maxFeeAtoms >= estimate.baseFeeAtoms);
+  }
+  // A real RSA-2048 signature is 257 bytes; the estimate priced 1,024.
+  assert.ok(BigInt(charge(calls[3])) <= estimateContractCallMaxFee(gallery.rsa, 'spend').scriptCu);
+});

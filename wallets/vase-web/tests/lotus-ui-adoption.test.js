@@ -441,3 +441,65 @@ test('layout guards: sr-only inputs, long errors and the amount stage cannot wid
   const gift = read('../src/GiftClaimView.vue');
   assert.match(gift, /\.gift-share-box\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
+
+test('bundled local .otf fonts use font-display: block to prevent extension popup FOUT', () => {
+  const css = read('../src/style.css');
+  const otfFaces = css.match(/@font-face\s*\{[^}]*\.otf[^}]*\}/g) ?? [];
+  assert.ok(otfFaces.length >= 2, 'expected Brandon Medium and Bold @font-face declarations');
+  for (const face of otfFaces) {
+    assert.match(face, /font-display:\s*block\b/);
+    assert.doesNotMatch(face, /font-display:\s*swap\b/);
+  }
+});
+
+test('approval sheets pin Approve/Cancel footer in a 100dvh flex column with scrollable body', async () => {
+  const access = read('../src/WalletAccess.vue');
+  assert.match(access, /:class="\{\s*'approval-sheet-host':\s*extApproval\s*\}"/);
+  assert.match(access, /\.wallet\.panel\.wallet-access\.approval-sheet-host\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*height:\s*100dvh[^}]*overflow:\s*hidden/s);
+
+  const checkout = read('../src/CheckoutApproval.vue');
+  assert.match(checkout, /\.checkout-approval\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*overflow:\s*hidden/s);
+  assert.match(checkout, /\.checkout-approval-header\s*\{[^}]*flex-shrink:\s*0/s);
+  assert.match(checkout, /\.checkout-approval-body\s*\{[^}]*flex:\s*1[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
+  assert.match(checkout, /\.checkout-approval-footer\s*\{[^}]*flex-shrink:\s*0[^}]*border-top:/s);
+
+  const auth = read('../src/AuthApproval.vue');
+  assert.match(auth, /\.auth-approval\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*overflow:\s*hidden/s);
+  assert.match(auth, /\.auth-approval-header\s*\{[^}]*flex-shrink:\s*0/s);
+  assert.match(auth, /\.auth-approval-body\s*\{[^}]*flex:\s*1[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
+  assert.match(auth, /\.auth-approval-footer\s*\{[^}]*flex-shrink:\s*0[^}]*border-top:/s);
+
+  await withVite(async (server) => {
+    const { default: CheckoutApproval } = await server.ssrLoadModule('/src/CheckoutApproval.vue');
+    const checkoutHtml = await renderToString(createSSRApp(CheckoutApproval, {
+      kind: 'contractCall',
+      origin: 'http://127.0.0.1:8080',
+      amountAtoms: 0n,
+      feeAtoms: 12284n,
+      contractCall: {
+        contractName: 'FlappyPot',
+        methodName: 'start',
+        contractRoot: 'fab08020977a0000000000000000000026e9537d',
+        xpiDeltaAtoms: -5012284n,
+        contractContinuationAtoms: 5000000n,
+        feeAtoms: 12284n,
+        maxFeeAtoms: 32960n,
+        walletChecks: { total: 0, passed: 0, checks: [] },
+      },
+    }));
+    assert.match(checkoutHtml, /class="checkout-approval-header"/);
+    assert.match(checkoutHtml, /class="checkout-approval-body"/);
+    assert.match(checkoutHtml, /class="checkout-approval-footer"/);
+    assert.match(checkoutHtml, /Approve FlappyPot\.start\(\)/);
+
+    const { default: AuthApproval } = await server.ssrLoadModule('/src/AuthApproval.vue');
+    const authHtml = await renderToString(createSSRApp(AuthApproval, {
+      origin: 'https://example.org',
+      action: 'login',
+      responseMode: 'message-channel',
+    }));
+    assert.match(authHtml, /class="auth-approval-header"/);
+    assert.match(authHtml, /class="auth-approval-body"/);
+    assert.match(authHtml, /class="auth-approval-footer"/);
+  });
+});

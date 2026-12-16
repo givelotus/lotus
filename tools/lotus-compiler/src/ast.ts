@@ -237,9 +237,33 @@ export type TemplateSlot = {
   byteEnd: number;
 };
 
+/**
+ * The byte encoding a method argument must hold because it flows straight into
+ * an operand of a builtin that reads it: compressed BLS12-381 G1 (48 bytes)
+ * and G2 (96 bytes) points, 32-byte little-endian scalars below r, ML-DSA
+ * public keys and signatures of their exact FIPS 204 lengths, and Lotus
+ * signed numbers (modular operands, at most 1,024 bytes).
+ */
+export type ArgEncodingName =
+  | 'bls12-381-g1' | 'bls12-381-g2' | 'bls12-381-scalar'
+  | 'ml-dsa-44-public-key' | 'ml-dsa-65-public-key'
+  | 'ml-dsa-44-signature' | 'ml-dsa-65-signature'
+  | 'lotus-number';
+export type MethodArg = {
+  name: string;
+  type: ValueType;
+  encoding?: ArgEncodingName;
+  /**
+   * For a signature the script checks over `sighash(sighash)` of the spending
+   * input, against the constructor parameter `key` when it is one: what a
+   * wallet signs to fill the argument.
+   */
+  signs?: { sighash: number; key?: string };
+};
+
 export type MethodArtifact = {
   name: string;
-  args: { name: string; type: ValueType }[];
+  args: MethodArg[];
   invocation?: 'spend' | 'mint';
   mintAmountParam?: string;
   scriptHex: string;

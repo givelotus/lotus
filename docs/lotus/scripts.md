@@ -216,7 +216,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 96 | SPLICE | bytes repl N(off) N(len) → bytes[0:off] \|\| repl \|\| bytes[off+len:]; rejects if off < 0, len < 0, off + len > len(bytes), or len(bytes) − len + len(repl) > MAX_ELEMENT_BYTES |
 | 97 | POPCOUNT | bytes → N(number of set bits in bytes); empty bytes → N(0); the result is a 16-byte N ([Bit count](#bit-count)) |
 
-### Arithmetic (`98`–`b4`)
+### Arithmetic (`98`–`b4`, `83`, `f9`, `fa`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -249,6 +249,9 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | b2 | MUL128_WIDE | U(a) U(b) → U_W(high_W(a*b)) U_W(low_W(a*b)), W=max(16,len(a),len(b)) |
 | b3 | LOG | N(x) → N(LOG2_Q64(x)), algorithm below |
 | b4 | SQRT | N(x) → N(floor(sqrt(x))); x≥0 |
+| 83 | MULMOD | N(a) N(b) N(m) → N_len(m)((a·b) mod m), the residue in [0, m); m ≤ 0 rejects ([Modular arithmetic](#modular-arithmetic)) |
+| f9 | MODEXP | N(base) N(m) N(e) → N_len(m)(base^e mod m); m ≤ 0 or e < 0 rejects; the exponent is on top ([Modular arithmetic](#modular-arithmetic)) |
+| fa | MODINV | N(a) N(m) → N_len(m)(a⁻¹ mod m), the x in [0, m) with a·x ≡ 1; m ≤ 0 or gcd(a, m) ≠ 1 rejects ([Modular arithmetic](#modular-arithmetic)) |
 
 ### Cryptography (`b5`–`c7`)
 
@@ -271,7 +274,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | c3 | STATEHASH | item_1 ... item_k N(k) → Hash32 (`0 ≤ k ≤ 64`): canonical tuple state commitment `H_contractstate(CS(k) || CS(len(item_1)) || item_1 || ... || CS(len(item_k)) || item_k)`, item_k on top; comparable with `UTXOSTATEROOT`/`OUTPUTSTATEROOT` and the `STATEVERIFY` operand. `H_contractstate` is distinct from the block StateRoot's `H_state` |
 | c4 | CHECKMULTISIG | bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → Boolean (`1 ≤ m ≤ n ≤ 64`): m signatures checked against the m keys the bitfield selects, in key order, each as CHECKSIG checks one; rule [below](#checkmultisig) |
 | c5 | CHECKMULTISIGVERIFY | bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → empty: CHECKMULTISIG's checks, and a signature that does not verify fails the script; may be checked in a batch |
-| c6 | CHECKDATASIGVERIFY | signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1 and 3 later in parallel |
+| c6 | CHECKDATASIGVERIFY | signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1 and 3 later in parallel, 4 and 5 inline |
 | c7 | SMT_ROOT | leaf32 key32 mask32 siblings → root32: 256-level sparse Merkle tree root using tagged BLAKE3 (`Lotus/smt-node`) with canonical empty-sibling rejection; fixed 515 `cu` |
 
 ### Transaction (`c8`–`cf`)
@@ -351,14 +354,15 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-240 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 16 single-byte success opcodes are:
+243 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 13 single-byte success opcodes are:
 
 ```text
-5e 5f 67 68 6e 6f 82 83 84 87
-f9 fa fb fc fd fe
+5e 5f 67 68 6e 6f 82 84 87
+fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
+- A new opcode avoids bytes that name a legacy opcode a working legacy script can contain. A P2SH coin spent through the legacy bridge reveals its legacy redeem script as the input's script, and the transaction's static charge prices it as a VM script; a legacy hashlock `SHA256 <h> EQUAL` would be priced as whatever `87` names. So `MODEXP` and `MODINV` are `f9` and `fa`, which name no legacy opcode, and `MULMOD` is `83`, legacy `INVERT`, which no legacy script that runs contains.
 - Bytes `fb` (`OP_SUCCESS_251`) and `fc` (`OP_SUCCESS_252`) are reserved in `docs/lotus/tools/opcodes.json` (`"reserved"`) for a future soft-forkable native BIP 363 (SHRINCS) verification pair (`CHECKSHRINCS` / `CHECKSHRINCSVERIFY`); they remain unassigned `OP_SUCCESS_N` bytes at genesis.
 - All 256 two-byte opcodes `ff00`–`ffff` are unassigned; two-byte sequence `ff 00` is `OP_SUCCESS_EXT_0` (`0xff00`).
 
@@ -429,6 +433,16 @@ Decisions (owner, 2026-12-15) and their reasons:
 - Subgroup checks on every point, including G1, because the pairing is only defined there and a point off the subgroup can make a forged proof verify.
 - Malformed input is a script error and a well-formed failing check is false, the [signature rule](#signature-results).
 - The node uses blst (0.3.17); the reference model and the compiler's VM implement the rules independently (py_ecc, @noble/curves) and are checked against the same vectors: the EIP-2537 vectors of go-ethereum, the Ethereum consensus BLS vectors and adversarial cases (tools/lotus-v2-reference/vectors/gen_bls12_381_vectors.py).
+
+### Modular arithmetic
+
+- MULMOD, MODEXP and MODINV take signed numbers `N` of 16 to 1,024 bytes, like every other arithmetic opcode, and return the **mathematical residue** in `[0, m)` (Euclidean), whatever the operands' signs: −3 · 5 mod 7 is 6, not −1. Unsigned-only operands were the alternative; signed operands with a nonnegative result keep one number encoding across the arithmetic group, let a script reduce a difference without first making it positive, and match what `pow` and `%` give in Python and what field arithmetic means. The rule is the same in the node, the reference and the compiler.
+- The modulus must be positive: `m ≤ 0` is a script error. `m = 1` gives 0 for every input, including `0⁰` and the inverse of 0.
+- The result is written at the modulus's width, `len(m)` bytes: a residue below `m` always fits. So the bound of the result is the bound of `m`, and two residues under the same modulus compare equal byte for byte.
+- MODEXP's exponent must be nonnegative (a negative exponent is a script error; use MODINV for inverses). `0⁰ mod m` is `1 mod m`: 1, or 0 when `m = 1`. The operands are `base m e`, exponent on top, so that a constant exponent is the instruction just before the opcode and is charged at its actual bit length ([Static size pass](#static-size-pass)).
+- MODINV is a script error when no inverse exists, that is when `gcd(a mod m, m) ≠ 1`; this includes `a ≡ 0` for `m > 1`.
+- They are opcodes because a modular multiply is otherwise `MUL` then `MOD`, which builds and divides a double-width product and charges both, and because big-integer modular multiplication is the operation hardware can later accelerate (Montgomery or Barrett reduction, dedicated multipliers) without a rule change. RSA-2048 verification with e = 65537 drops from 5,625 to 1,590 `cu`.
+- There is no ADDMOD or SUBMOD. MULMOD reduces operands of any sign and size, so field additions and subtractions can stay unreduced (plain `ADD`, `SUB`) until the next multiplication; measured on a BN254 Fp2 multiplication (Karatsuba, three products, five additions) under the approved schedule, deferring the reductions costs 517 `cu` against 640 `cu` for reducing after every addition, the most an ADDMOD could save. The same holds for BLS12-381 (612 against 792) and secp256k1 (534 against 665).
 
 ### LOG and SQRT
 
@@ -717,7 +731,7 @@ LEAFHASH and NODEHASH compute the branch-tree leaf and node hashes exactly as co
 
 ### Merkle root opcodes
 
-For contracts that maintain large internal sets, allowlists, or key-value maps, prove inputs or outputs of parent/injected transactions (`OUTPOINTTXID(i)`), or verify cross-chain SPV proofs, three opcodes fold a multi-level Merkle path in one instruction. `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED` take an explicit `N(hash_alg)` selector (`0..3`, matching `CHECKDATASIG`'s selector convention); `SMT_ROOT` fixes tagged BLAKE3 (`Lotus/smt-node`) over 256 levels with a bitmask compressing empty subtrees.
+For contracts that maintain large internal sets, allowlists, or key-value maps, prove inputs or outputs of parent/injected transactions (`OUTPOINTTXID(i)`), or verify cross-chain SPV proofs, three opcodes fold a multi-level Merkle path in one instruction. `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED` take an explicit `N(hash_alg)` selector (`0..3`, a constant pushed just before the opcode, as for `CHECKDATASIG`); `SMT_ROOT` fixes tagged BLAKE3 (`Lotus/smt-node`) over 256 levels with a bitmask compressing empty subtrees.
 
 `MERKLEROOT_SORTED` (`0xc0`): stack `leaf_hash proof_bytes N(hash_alg) → root_hash`.
 
@@ -886,12 +900,12 @@ CHECKSIG stack order is `[..., signature, public_key]`; it consumes both and pus
 
 ### Signature results
 
-The rules below cover every signature opcode and all four `CHECKDATASIG` profiles.
+The rules below cover every signature opcode and all six `CHECKDATASIG` profiles.
 
 | Form | Opcodes | A signature that does not verify | Checked |
 | --- | --- | --- | --- |
 | Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4` | pushes false | inline |
-| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel |
+| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel; inline: the two ML-DSA profiles |
 
 The price of each form and profile is in the [cost schedule](costs-and-fees.md#cost-schedule).
 
@@ -902,6 +916,7 @@ The price of each form and profile is in the [cost schedule](costs-and-fees.md#c
 - A plain form's result can be observed, so it is checked inline. An implementation may defer a plain `CHECKSIG` or `CHECKMULTISIG` that is the script's last instruction, since its result is the final stack and a false there fails the invocation anyway. That is an optimisation that cannot be observed: the result and the price are those of the inline check.
 - No opcode's behaviour or price depends on the instruction after it.
 - A VERIFY price covers a batch of one, the smallest batch a deferred check can land in. A BIP340 or ECDSA check alone costs what an inline one does, so those forms cost the same as their plain forms; deferring BIP340 checks only saves work in batches of about a thousand, which the price does not assume. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is cheaper.
+- ML-DSA (profiles 4 and 5) has no batch equation, so `CHECKDATASIGVERIFY` checks it inline, when the instruction runs, and a signature that does not verify fails the script there. Its two forms cost the same.
 
 ### CHECKMULTISIG
 
@@ -964,13 +979,15 @@ Shared test vectors: `tools/lotus-v2-reference/vectors/checkmultisig_vectors.jso
 
 ### CHECKDATASIG profiles
 
-Message operand is exactly 32 bytes for every defined profile (0..3). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..3 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.
+Message operand is exactly 32 bytes for every defined profile (0..5). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..5 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.
+
+The selectors are fixed at genesis. An unknown selector is a script error, not a success, so a selector cannot be added as a soft fork: old nodes would reject what new nodes accept. After launch a new algorithm is a new selector in a node released six months ahead ([extension points](#soft-fork-contract)).
 
 **Result rule.** Apply these steps in order; a step that fails is a script error.
 
-1. The algorithm is 0..3 and the message is exactly 32 bytes.
-2. The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding. A malformed key is a script error whatever the signature, the empty signature included.
-3. The signature verifies if it is exactly 64 bytes and verifies under the profile, including its scalar, point canonicality and subgroup checks. `CHECKDATASIG` (`bd`) pushes true if it does and false if it does not: an empty signature, one of another size and a failing 64-byte signature all push false. `CHECKDATASIGVERIFY` (`c6`) pushes nothing if it does and fails the script if it does not.
+1. The algorithm is 0..5 and the message is exactly 32 bytes.
+2. The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding; for profiles 4 and 5, its size alone, since every byte string of that size decodes as a key (FIPS 204 `pkDecode` cannot fail). A malformed key is a script error whatever the signature, the empty signature included.
+3. The signature verifies if it is exactly the profile's size (64 bytes for profiles 0 to 3, 2,420 for profile 4, 3,309 for profile 5) and verifies under the profile, including its scalar, point canonicality and subgroup checks, or for ML-DSA its hint encoding and norm bound. `CHECKDATASIG` (`bd`) pushes true if it does and false if it does not: an empty signature, one of another size and a failing signature of the right size all push false. `CHECKDATASIGVERIFY` (`c6`) pushes nothing if it does and fails the script if it does not.
 
 The rule for every signature opcode is in [Signature results](#signature-results). An Ed25519 key that decodes but is not in the prime-order subgroup (for example the 32 zero bytes) is well formed for step 2, and no signature verifies against it.
 
@@ -978,8 +995,28 @@ The rule for every signature opcode is in [Signature results](#signature-results
 - **1:** ECDSA over P-256, SEC1 compressed 33-byte key, signature r||s as two unsigned big-endian 32-byte integers; 1≤r<n and 1≤s≤floor(n/2). The message is the already-computed 256-bit digest supplied to ECDSA, not hashed again. DER and high-S encodings are not accepted. P-256 point/domain parameters and ECDSA follow [SEC1](https://www.secg.org/sec1-v2.pdf) and [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final).
 - **2:** Strict prime-subgroup Ed25519 profile: canonical 32-byte public-key/encoded-R points, 64-byte R||S signature, S<L; A and R must be nonidentity points in the prime-order subgroup. Verify the uncofactored equation `[S]B=R+[h]A`, using the pure-Ed25519 SHA512 challenge over R||A||message and canonical encodings. This intentionally specifies a narrower acceptance profile than some Ed25519 libraries; do not substitute their default verifier. [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) supplies curve/encoding/hash definitions. The message is 32 application bytes, not Ed25519ph mode.
 - **3:** ECDSA over secp256k1, SEC1 compressed 33-byte key, signature r||s as two unsigned big-endian 32-byte integers; 1≤r<n and 1≤s≤floor(n/2). The message is the already-computed 256-bit digest supplied to ECDSA, not hashed again. DER and high-S encodings are not accepted. This is the same curve as profile 0 with the older signature scheme, included because many signing cards, secure elements and HSMs implement secp256k1 ECDSA but not BIP340. A device that hashes its input with SHA256 before signing is accommodated by applying the SHA256 opcode to the message in script. Profile 0 remains preferred where the device supports it.
+- **4:** ML-DSA-44 ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)), 1,312-byte public key, 2,420-byte signature. `ML-DSA.Verify(pk, M, σ, ctx)` of FIPS 204 Algorithm 3, the pure variant, with the empty context: the message signed is `M' = 0x00 ‖ 0x00 ‖ M`, where M is the 32-byte message operand. Not HashML-DSA. Signature decoding follows FIPS 204 exactly: `HintBitUnpack` (Algorithm 21) rejects hint counts that decrease or exceed ω, indices that do not increase within a polynomial, and nonzero padding, and the signature fails unless ‖z‖∞ < γ1 − β. A signature made with a nonempty context does not verify.
+- **5:** ML-DSA-65 (FIPS 204), 1,952-byte public key, 3,309-byte signature, under the same rules as profile 4.
 
 Dedicated key types and explicit algorithm selection prevent a 64-byte signature from ambiguously selecting two algorithms. An on-device WebAuthn assertion additionally requires the application's challenge/origin/authenticator policy and cannot be reduced to the existence of P-256 verification.
+
+### Post-quantum spends
+
+A coin can be locked to an ML-DSA key with no other cryptography: `SIGHASH` puts the input's signing message on the stack, and `CHECKDATASIGVERIFY` checks the ML-DSA signature over it.
+
+```text
+witness arguments: <ML-DSA signature>
+script:            0 SIGHASH <ML-DSA public key> N(4) CHECKDATASIGVERIFY 1
+```
+
+`0 SIGHASH` is mode `FULL`; modes 1 and 2 work the same way. `N(5)` with an ML-DSA-65 key is the same script for profile 5. The signature commits to the transaction exactly as a `CHECKSIG` signature in the same mode does, since it signs the same message. Signatures are witness arguments and are never signed.
+
+| Profile | Script | Signature (witness argument) | Static charge of the script |
+| --- | --- | --- | --- |
+| 4, ML-DSA-44 | 1,321 bytes | 2,420 bytes | 1,985 `cu` |
+| 5, ML-DSA-65 | 1,961 bytes | 3,309 bytes | 3,125 `cu` |
+
+The static charge is the structural charge of the script bytes, 14 `cu` for its constants, push and `SIGHASH`, and the profile's price ([cost schedule](costs-and-fees.md#cost-schedule)). A one-input, one-output spend of a profile 4 coin is 3,853 bytes and costs 9,691 `cu`; of a profile 5 coin, 5,382 bytes and 13,889 `cu`. The node's regtest functional test `feature_mldsa_spend.py` makes such spends with an independent Python ML-DSA, relays and mines them, and checks that a wrong signature fails `CHECKDATASIGVERIFY` and that a block holding one is rejected.
 
 ## Deferred checks
 
@@ -1081,6 +1118,18 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 - The initial state is `Known`: the witness arguments at their actual lengths in wire order, then N-sized (16) for the mint delta in a mint invocation; `alt` is empty.
 - An instruction that needs more items than a `Known` state holds moves the pass to `Unknown` (it would error if executed, but it may sit in an arm that never runs).
 
+### Modular surcharge
+
+With `l(x) = max(1, ceil(min(x, 1024) / 16))` limbs for a bound `x`, `la`, `lb`, `lm` the limbs of the bounds of `a` (or `base`), `b` and `m`, and `q(lx) = max(1, lx − lm + 1)` the quotient limbs of dividing an `lx`-limb operand by `m`:
+
+| Opcode | Surcharge, in operand bytes |
+| --- | --- |
+| MULMOD | `(la·lb + (la + lb)·lm + 16·(q(la) + q(lb)) + 80·lm) · 16`: multiplying `|a|` by `|b|`, dividing the product by `m` (each quotient limb is a 128-bit division and its correction, about 16 limb products), the division's own work and the sign's correction (`m` minus the remainder when exactly one operand is negative). The magnitudes are multiplied before any reduction, so a narrow negative operand is not widened to `m`; a small modulus in a wide container leaves more quotient limbs, which `80·lm` covers |
+| MODEXP | `(la·lm + 16·la + 80·lm + bits·(96 + 6·lm²)) · 16`: reducing the base (its quotient limbs priced at all `la`, since the price cannot see how much of its width `m`'s value fills) and MULMOD's fixed work, then a squaring and at most one multiply per exponent bit, where `bits` is the bit length of the exponent when the instruction just before MODEXP is a constant (a 16-byte push, `ZERO`, `NEGATIVE_ONE` or `ONE`..`SIXTEEN`; a negative constant counts 0), and otherwise `8 · min(bound(e), 1024)` |
+| MODINV | `(la·lm + 4800·lm + 320·lm²) · 16`: extended Euclid takes at most about 1.44 × 128 steps per limb of `m`, each a division and a multiplication at `m`'s width |
+
+In `Unknown` all three bounds are MAX_ELEMENT_BYTES and MODEXP's `bits` is 8,192. The surcharges were calibrated so that the charge is at least 1.5 times the measured time in reference hashes for every row of `test_vm_cost_work modular`: odd full-width moduli, all-ones exponents, consecutive Fibonacci numbers (Euclid's worst case) for MODINV, operands up to 1,024 bytes under 16- to 64-byte moduli, where the reduction's quotient limbs dominate, negative operands under wide moduli, small moduli in wide containers, `m = 1`, moduli whose top limb maximises the division's normalisation, and `e = 0` at small sizes ([Costs and fees](costs-and-fees.md#how-the-weights-were-measured)). A MODEXP whose charge would pass the 1,000,000 `cu` invocation cap, such as a 1,024-byte modulus with a 1,024-byte unknown exponent, cannot be spent; the cap bounds it.
+
 ### Transfer rules
 
 | Instruction | Bound of each result |
@@ -1092,6 +1141,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | MUL | `min(2048, clamp(bound(a), 16, 1024) + clamp(bound(b), 16, 1024))`: a product is as wide as it needs to be, up to the sum of its operands' widths, so two 16-byte operands give a bound of 32, and every later instruction is charged by that bound (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
 | ADDCARRY, SUBCARRY | low limb `clamp(max(bound(a), bound(b)), 16, 1024)`, carry/borrow `16` |
 | MUL128_WIDE | both limbs `clamp(max(bound(a), bound(b)), 16, 1024)` (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
+| MULMOD, MODEXP, MODINV | `clamp(bound(m), 16, 1024)`, with the modular surcharge below added as an operand |
 | RAWLEFTBITSHIFT | the shifted operand's bound |
 | hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, SMT_ROOT, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
 | WOTS_PK, TWEAK_MERKLE | `16` when the immediately preceding instruction pushes a valid constant `params` with `n_code == 0`; `32` otherwise (including absent or invalid constant `params`). `SizeState` stays `Known` |
@@ -1171,7 +1221,7 @@ Every opcode byte not assigned an instruction is `OP_SUCCESS_N`, with N its unsi
 - Wallets and relay policy must nevertheless refuse unassigned success instructions (both single-byte and `0xff <ext_op>`): before activation they provide no authorization protection.
 - The success bypasses that invocation's VM execution, structured decoding and final-stack checks. It does not bypass witness framing and limits, membership proofs, other required branches, accounting, locks or enclosing budgets.
 - `NOP` (`0x60`) is permanently a no-op, and `EMITLOG` (`0x6c`) is permanently `OP_INVALID` on-chain.
-- Unknown transaction/header versions, flags, lock kinds, signing modes and signature algorithms MUST reject; CHECKDATASIG defines only selectors 0..3.
+- Unknown transaction/header versions, flags, lock kinds, signing modes and signature algorithms MUST reject; CHECKDATASIG defines only selectors 0..5.
 - No other field has success-on-unknown behavior, and no vote implicitly gives one.
 - Network feature negotiation does not change block validity.
 
@@ -1190,7 +1240,7 @@ Only this invocation succeeds automatically. Every other branch on the selected 
 - An automatically successful invocation pays a deterministic structural charge for its complete script bytes and the success scan, and its transaction pays for its wire bytes as any other does ([Costs and fees](costs-and-fees.md)).
 - It executes no VM instructions and has no ordinary AST/size-pass charge. This charge is computable even when the ignored suffix is malformed.
 - After assignment, the frozen accounting view keeps this exact baseline; the separate enforcement view must cover all additional execution work ([Opcode assignments after launch](#opcode-assignments-after-launch)).
-- CHECKDATASIG and CHECKDATASIGVERIFY with a nonconstant selector are charged their form's most expensive defined profile; unknown selectors error.
+- CHECKDATASIG and CHECKDATASIGVERIFY with a nonconstant selector are charged their form's most expensive defined profile of the six (Ed25519 in both forms); unknown selectors error.
 - CHECKMULTISIG or CHECKMULTISIGVERIFY whose counts are not constants is charged for 64 signatures ([CHECKMULTISIG](#checkmultisig)).
 - A new operation expressible with existing instructions remains a compiler function and needs no assignment.
 
@@ -1201,7 +1251,7 @@ Only this invocation succeeds automatically. Every other branch on the selected 
 - Freeze activation and enforcement costs before assignment.
 - The monetary accounting schedule and accounting success-byte set stay fixed at genesis, so old and upgraded validators derive identical post-state roots for every newly valid block.
 - No existing assigned opcode, push framing, CHECKDATASIG algorithm selector, version, flags, lock kind or signing mode gains implicit success behavior.
-- CHECKDATASIG recognizes only algorithms 0..3; every other selector errors. Future cryptography can use a generic success byte or `0xff <ext_op>` two-byte opcode instead of reopening that closed selector set.
+- CHECKDATASIG recognizes only algorithms 0..5, fixed at genesis; every other selector is a script error. Because an unknown selector fails rather than succeeds, a selector cannot be soft-added: after launch a new algorithm is a new selector in a node released six months ahead, a rule change old nodes reject. Cryptography that must arrive as a soft fork uses a success byte or a `0xff <ext_op>` two-byte opcode instead.
 - Activation/signalling remains a separate network-upgrade decision.
 
 ### Relay of unassigned opcodes

@@ -306,6 +306,7 @@ export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
   popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5',
   wots_pk: '2026.5', tweak_merkle: '2026.5',
   bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
+  mul_mod: '2026.5', mod_exp: '2026.5', mod_inv: '2026.5',
 };
 
 /** False for a builtin that an edition later than `edition` introduces. */
@@ -472,6 +473,7 @@ const symbolicOpsV2 = new Set([
   'CAT', 'SPLIT', 'SIZE', 'NUM2BIN', 'BIN2NUM', 'INVERT', 'AND', 'OR', 'XOR', 'LESSSWAP', 'RAWLEFTBITSHIFT', 'SLICE', 'SPLICE', 'POPCOUNT',
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
   'WOTS_PK', 'TWEAK_MERKLE',
+  'MULMOD', 'MODEXP', 'MODINV',
   'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',

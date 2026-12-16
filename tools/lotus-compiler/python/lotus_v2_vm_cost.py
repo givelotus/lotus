@@ -15,12 +15,13 @@ from math import ceil
 LIMIT = 8192
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
-# By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
-# VERIFY forms are deferred (BIP340 and Ed25519 in a batch, ECDSA in
-# parallel) and priced for a batch of one, the costliest a charge can be
-# checked in (owner decision 2026-12-15; lotusd vm_cost.inc).
-CHECKDATASIG_PRICES = (210, 720, 49_400, 210)
-CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210)
+# By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
+# ML-DSA-44, ML-DSA-65. The VERIFY forms are deferred (BIP340 and Ed25519
+# in a batch, ECDSA in parallel) and priced for a batch of one, the
+# costliest a charge can be checked in (owner decision 2026-12-15; lotusd
+# vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
+CHECKDATASIG_PRICES = (210, 720, 49_400, 210, 650, 1_150)
+CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210, 650, 1_150)
 MERKLE_STEP_PRICES = (2, 2, 2, 4)
 SIGNATURE_PRICE = 210
 VERIFY_SIGNATURE_PRICE = 210
@@ -37,7 +38,7 @@ for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0x
 _COSTS.update({
     0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0xA0: (2, 7, 7),
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
-    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
+    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0x83: (3, 3, 1), 0xf9: (3, 3, 1), 0xfa: (3, 4, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0), 0xC7: 515,
     0xBB: SIGNATURE_PRICE, 0xBC: VERIFY_SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
@@ -102,6 +103,24 @@ def _decode(script: bytes):
         return nodes, None
 
     return sequence(())[0]
+
+
+def modular_surcharge(op, a, m, bits=0, b=0):
+    """The limb surcharge MULMOD (83), MODEXP (f9) and MODINV (fa) add to their operands."""
+    def lim(n):
+        return max(1, (min(n, 1024) + 15) // 16)
+    la, lm = lim(a), lim(m)
+    def q(lx):  # quotient limbs of dividing an lx-limb operand by m
+        return lx - lm + 1 if lx >= lm else 1
+
+    # MODEXP's base pays for all its limbs: the price cannot see how much
+    # of m's width its value fills.
+    if op == 0x83:
+        lb = lim(b)
+        return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16
+    if op == 0xf9:
+        return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16
+    return (la * lm + 4800 * lm + 320 * lm * lm) * 16
 
 
 def _literal(ins):
@@ -362,6 +381,8 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             l = max(1, (min(LIMIT, 1024) + 15) // 16)
             if l * l > 1:
                 ops = ops + [(l * l - 1) * 16]
+        if op in (0x83, 0xf9, 0xfa):
+            ops = ops + [modular_surcharge(op, LIMIT, LIMIT, 8 * min(LIMIT, 1024), LIMIT)]
         return operation_cu(op, ops, [LIMIT] * 4, previous, None, before)
 
     def clamp(n):
@@ -475,6 +496,18 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                     push(16)
             elif op == 0x94:
                 pop(); push(pop())
+            elif op == 0x83:
+                m, b, a = pop(), pop(), pop()
+                operands.append(modular_surcharge(op, a, m, b=b)); push(clamp(m))
+            elif op == 0xf9:
+                # A constant exponent just before is priced at its bit length.
+                e, m, a = pop(), pop(), pop()
+                lit = _literal(previous)
+                bits = max(lit, 0).bit_length() if lit is not None else 8 * min(e, MAX_NUMERIC)
+                operands.append(modular_surcharge(op, a, m, bits)); push(clamp(m))
+            elif op == 0xfa:
+                m, a = pop(), pop()
+                operands.append(modular_surcharge(op, a, m)); push(clamp(m))
             elif op == 0x97:
                 pop(); push(16)
             elif op == 0x95:
