@@ -188,16 +188,44 @@ fi
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lotus-macos-sign.XXXXXX")"
 KEYCHAIN_PATH=""
 KEYCHAIN_CREATED=0
+CLEANED_UP=0
 PRIOR_KEYCHAINS=()
+
+capture_prior_keychains() {
+    PRIOR_KEYCHAINS=()
+    local line
+    local has_login=0
+    local login_kc="${HOME}/Library/Keychains/login.keychain-db"
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        case "$line" in
+            */miner-signing.keychain-db|*/build-signing.keychain-db) continue ;;
+        esac
+        [[ "$line" == "$login_kc" ]] && has_login=1
+        PRIOR_KEYCHAINS+=("$line")
+    done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//')
+
+    # Always preserve the user's login.keychain-db if it exists on disk so Safari
+    # WebCrypto and other macOS apps can never lose access to the login keychain.
+    if [[ "$has_login" -eq 0 && -f "$login_kc" ]]; then
+        PRIOR_KEYCHAINS+=("$login_kc")
+    fi
+}
 
 cleanup() {
     local rc=$?
+    if [[ "$CLEANED_UP" -eq 1 ]]; then
+        return "$rc"
+    fi
+    CLEANED_UP=1
     if [[ "$KEYCHAIN_CREATED" -eq 1 && -n "$KEYCHAIN_PATH" ]]; then
         if [[ "$DRY_RUN" -eq 1 ]]; then
             printf '[dry-run] security delete-keychain %q\n' "$KEYCHAIN_PATH"
         else
             if [[ ${#PRIOR_KEYCHAINS[@]} -gt 0 ]]; then
                 security list-keychains -d user -s "${PRIOR_KEYCHAINS[@]}" >/dev/null 2>&1 || true
+            elif [[ -f "${HOME}/Library/Keychains/login.keychain-db" ]]; then
+                security list-keychains -d user -s "${HOME}/Library/Keychains/login.keychain-db" >/dev/null 2>&1 || true
             fi
             security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
         fi
@@ -208,6 +236,8 @@ cleanup() {
     return "$rc"
 }
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 decode_b64() {
     local b64_value="$1"
@@ -245,12 +275,7 @@ setup_ephemeral_keychain() {
         kc_pass="<ephemeral-random-password>"
     else
         kc_pass="$(openssl rand -hex 24)"
-        while IFS= read -r line; do
-            line="${line#"${line%%[![:space:]]*}"}"
-            line="${line#\"}"
-            line="${line%\"}"
-            [[ -n "$line" ]] && PRIOR_KEYCHAINS+=("$line")
-        done < <(security list-keychains -d user)
+        capture_prior_keychains
     fi
 
     KEYCHAIN_CREATED=1
@@ -274,19 +299,26 @@ setup_ephemeral_keychain() {
     security create-keychain -p "$kc_pass" "$KEYCHAIN_PATH"
     security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
     security unlock-keychain -p "$kc_pass" "$KEYCHAIN_PATH"
-    security list-keychains -d user -s "$KEYCHAIN_PATH" "${PRIOR_KEYCHAINS[@]}"
+    security list-keychains -d user -s "$KEYCHAIN_PATH" ${PRIOR_KEYCHAINS[@]+"${PRIOR_KEYCHAINS[@]}"}
+
+    # Ensure Apple Developer ID G2 intermediate CA is present in the ephemeral keychain
+    # so codesign can build the full chain even on headless CI runners.
+    local g2_cer="${WORK_DIR}/DeveloperIDG2CA.cer"
+    if curl -fsSL "https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer" -o "$g2_cer"; then
+        security import "$g2_cer" -k "$KEYCHAIN_PATH" -A >/dev/null 2>&1 || true
+    fi
 
     if [[ -n "${APPLE_CERT_P12_BASE64:-}" ]]; then
         local app_p12="${WORK_DIR}/app-cert.p12"
         decode_b64 "$APPLE_CERT_P12_BASE64" "$app_p12"
         security import "$app_p12" -k "$KEYCHAIN_PATH" -P "$APPLE_CERT_P12_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security >/dev/null
+            -A -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security >/dev/null
     fi
     if [[ -n "${APPLE_INSTALLER_CERT_P12_BASE64:-}" ]]; then
         local inst_p12="${WORK_DIR}/installer-cert.p12"
         decode_b64 "$APPLE_INSTALLER_CERT_P12_BASE64" "$inst_p12"
         security import "$inst_p12" -k "$KEYCHAIN_PATH" -P "$APPLE_INSTALLER_CERT_P12_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security >/dev/null
+            -A -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security >/dev/null
     fi
 
     security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$KEYCHAIN_PATH" >/dev/null
