@@ -15,12 +15,13 @@ from math import ceil
 LIMIT = 8192
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
-# By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
-# VERIFY forms are deferred (BIP340 and Ed25519 in a batch, ECDSA in
-# parallel) and priced for a batch of one, the costliest a charge can be
-# checked in (owner decision 2026-12-15; lotusd vm_cost.inc).
-CHECKDATASIG_PRICES = (210, 720, 49_400, 210)
-CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210)
+# By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
+# ML-DSA-44, ML-DSA-65. The VERIFY forms are deferred (BIP340 and Ed25519
+# in a batch, ECDSA in parallel) and priced for a batch of one, the
+# costliest a charge can be checked in (owner decision 2026-12-15; lotusd
+# vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
+CHECKDATASIG_PRICES = (210, 720, 49_400, 210, 650, 1_150)
+CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210, 650, 1_150)
 MERKLE_STEP_PRICES = (2, 2, 2, 4)
 SIGNATURE_PRICE = 210
 VERIFY_SIGNATURE_PRICE = 210

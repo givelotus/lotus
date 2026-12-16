@@ -6,7 +6,8 @@
  * Pure and browser-safe (zero `node:*` imports). Supports all 232 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
- * BIP-340 CHECKSIG/CHECKMULTISIG, 4-algorithm CHECKDATASIG, full transaction
+ * BIP-340 CHECKSIG/CHECKMULTISIG, 6-algorithm CHECKDATASIG (ML-DSA through an
+ * installed verifier, setMlDsaVerifier), full transaction
  * decoding & sighash derivation, and simulation-mode EMITLOG capture.
  */
 import { schnorr } from '@noble/curves/secp256k1';
@@ -729,17 +730,51 @@ const SECP256K1_CURVE = new ShortWeierstrassCurve(
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
 );
 
+/** CHECKDATASIG profiles 4 and 5: parameter set, key and signature bytes. */
+export const MLDSA_PROFILES: Readonly<Record<string, { name: 'ML-DSA-44' | 'ML-DSA-65'; keyBytes: number; signatureBytes: number }>> = {
+  '4': { name: 'ML-DSA-44', keyBytes: 1312, signatureBytes: 2420 },
+  '5': { name: 'ML-DSA-65', keyBytes: 1952, signatureBytes: 3309 },
+};
+
+/**
+ * FIPS 204 ML-DSA.Verify, pure, with the empty context, over the 32-byte
+ * message. This VM carries no lattice code: a caller that needs profiles 4
+ * and 5 installs a verifier (the tests delegate to the Python reference
+ * model's pinned fips204.py). Without one, a right-sized signature under a
+ * right-sized key is UnsupportedFeature rather than a guess.
+ */
+export type MlDsaVerifier = (
+  parameterSet: 'ML-DSA-44' | 'ML-DSA-65',
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array,
+) => boolean;
+let mlDsaVerifier: MlDsaVerifier | undefined;
+export function setMlDsaVerifier(verifier: MlDsaVerifier | undefined): void {
+  mlDsaVerifier = verifier;
+}
+
 function verifyDatasig(
   signature: Uint8Array,
   message: Uint8Array,
   publicKey: Uint8Array,
   algorithm: bigint,
 ): boolean {
-  if (algorithm !== 0n && algorithm !== 1n && algorithm !== 2n && algorithm !== 3n) {
+  if (algorithm < 0n || algorithm > 5n) {
     throw new VMError('CHECKDATASIG algorithm');
   }
   if (message.length !== 32) {
     throw new VMError('CHECKDATASIG message width');
+  }
+  const mldsa = MLDSA_PROFILES[algorithm.toString()];
+  if (mldsa) {
+    // Every key of the set's size decodes, so the key check is its size.
+    if (publicKey.length !== mldsa.keyBytes) throw new VMError('CHECKDATASIG ML-DSA key encoding');
+    if (signature.length !== mldsa.signatureBytes) return false;
+    if (!mlDsaVerifier) {
+      throw new UnsupportedFeature(`CHECKDATASIG ${mldsa.name} verification needs an installed verifier (setMlDsaVerifier)`);
+    }
+    return mlDsaVerifier(mldsa.name, publicKey, message, signature);
   }
   if (algorithm === 0n) {
     assertValidBip340Key(publicKey, 'CHECKDATASIG x-only key encoding');
