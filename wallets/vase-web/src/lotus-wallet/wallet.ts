@@ -10,7 +10,10 @@
  *   coins known spent by a mined send, what each pending or mined send paid for History, and
  *   public payment-code derivation metadata (never private keys).
  */
-import { schnorr } from "@noble/curves/secp256k1";
+import { schnorr, secp256k1 } from "@noble/curves/secp256k1";
+import { p256 } from "@noble/curves/p256";
+import { ed25519 } from "@noble/curves/ed25519";
+import { blake3 } from "@noble/hashes/blake3";
 import {
   LOTUS_ACCOUNT_PATH,
   dustMargin,
@@ -103,6 +106,124 @@ export {
   LotusFeeRateUnavailableError,
   LotusInsufficientFundsError,
 };
+
+/**
+ * Contract signature schemes supported natively by `LotusWallet` using existing
+ * installed dependencies (`@noble/curves` + `@noble/hashes`).
+ * ML-DSA (FIPS 204) and SHRINCS (BIP-363) are intentionally NOT included and
+ * fail closed when requested for wallet signing.
+ */
+export const NATIVE_CONTRACT_SIGNATURE_SCHEMES = Object.freeze([
+  "bip340-signature",
+  "secp256k1-ecdsa-signature",
+  "p256-signature",
+  "ed25519-signature",
+] as const);
+
+export type LotusContractSignatureScheme =
+  (typeof NATIVE_CONTRACT_SIGNATURE_SCHEMES)[number];
+
+export interface LotusReadCoinOutput {
+  readonly value: bigint;
+  readonly branches: readonly string[];
+  readonly paths: readonly (readonly number[])[];
+  readonly tokenId?: string;
+  readonly stateRoot?: string;
+  readonly burn?: boolean;
+}
+
+const utf8Encoder = new TextEncoder();
+
+function isNativeContractSignatureScheme(
+  scheme: string
+): scheme is LotusContractSignatureScheme {
+  return (NATIVE_CONTRACT_SIGNATURE_SCHEMES as readonly string[]).includes(scheme);
+}
+
+function schemePublicKeyLength(scheme: LotusContractSignatureScheme): number {
+  return scheme === "p256-signature" || scheme === "secp256k1-ecdsa-signature" ? 33 : 32;
+}
+
+function deriveDomainSecret(
+  domain: string,
+  baseSecret: Uint8Array,
+  isValid?: (candidate: Uint8Array) => boolean
+): Uint8Array {
+  const tag = utf8Encoder.encode(`Lotus/wallet/scheme-key/v1\0${domain}\0`);
+  const input = new Uint8Array(tag.length + baseSecret.length + 1);
+  input.set(tag, 0);
+  input.set(baseSecret, tag.length);
+  try {
+    for (let counter = 0; counter < 256; counter++) {
+      input[tag.length + baseSecret.length] = counter;
+      const candidate = blake3(input);
+      if (!isValid || isValid(candidate)) {
+        return candidate;
+      }
+      candidate.fill(0);
+    }
+    throw new Error(`Failed to derive valid signing key for ${domain}`);
+  } finally {
+    input.fill(0);
+  }
+}
+
+function deriveSchemeSecret(
+  scheme: LotusContractSignatureScheme,
+  baseSecret: Uint8Array
+): Uint8Array {
+  switch (scheme) {
+    case "bip340-signature":
+      return Uint8Array.from(baseSecret);
+    case "secp256k1-ecdsa-signature":
+      return deriveDomainSecret("secp256k1-ecdsa", baseSecret, (k) =>
+        secp256k1.utils.isValidPrivateKey(k)
+      );
+    case "p256-signature":
+      return deriveDomainSecret("p256", baseSecret, (k) =>
+        p256.utils.isValidPrivateKey(k)
+      );
+    case "ed25519-signature":
+      return deriveDomainSecret("ed25519", baseSecret);
+  }
+}
+
+function deriveSchemePublicKey(
+  scheme: LotusContractSignatureScheme,
+  schemeSecret: Uint8Array
+): Uint8Array {
+  switch (scheme) {
+    case "bip340-signature":
+      return lotusXOnlyKey(schemeSecret);
+    case "secp256k1-ecdsa-signature":
+      return secp256k1.getPublicKey(schemeSecret, true);
+    case "p256-signature":
+      return p256.getPublicKey(schemeSecret, true);
+    case "ed25519-signature":
+      return ed25519.getPublicKey(schemeSecret);
+  }
+}
+
+function signDigestWithSchemeSecret(
+  scheme: LotusContractSignatureScheme,
+  digest: Uint8Array,
+  schemeSecret: Uint8Array
+): Uint8Array {
+  switch (scheme) {
+    case "bip340-signature":
+      return schnorr.sign(digest, schemeSecret, randomBytes(32));
+    case "secp256k1-ecdsa-signature":
+      return secp256k1
+        .sign(digest, schemeSecret, { lowS: true, prehash: false })
+        .toCompactRawBytes();
+    case "p256-signature":
+      return p256
+        .sign(digest, schemeSecret, { lowS: true, prehash: false })
+        .toCompactRawBytes();
+    case "ed25519-signature":
+      return ed25519.sign(digest, schemeSecret);
+  }
+}
 /** A reviewed fee is still paid as reviewed while it is at most this many times what the node asks. */
 const REVIEWED_FEE_MAX_MULTIPLE = 10n;
 const ADDRESS_GAP = 20;
@@ -1700,9 +1821,52 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.chain.chainId;
   }
 
+  /** Active Lotus chain descriptor for transaction framing and signing. */
+  get chainDescriptor(): LotusChainDescriptor {
+    return this.chain;
+  }
+
+  /** Contract signature schemes this wallet signs natively. */
+  readonly supportedSignatureSchemes: readonly LotusContractSignatureScheme[] =
+    NATIVE_CONTRACT_SIGNATURE_SCHEMES;
+
+  /** Check whether this wallet natively supports signing the given artifact signature scheme. */
+  supportsSignatureScheme(scheme: string): scheme is LotusContractSignatureScheme {
+    return isNativeContractSignatureScheme(scheme);
+  }
+
   /** Primary BIP-340 x-only public key (32-byte lowercase hex) at receive index 0. */
   get primaryPublicKeyHex(): string {
     return toHex(lotusXOnlyKey(this.secretAt(0, 0)));
+  }
+
+  /**
+   * Deterministically derive the wallet's public key hex for a supported contract
+   * signature scheme (`bip340-signature`, `secp256k1-ecdsa-signature`,
+   * `p256-signature`, or `ed25519-signature`). Fails closed on unsupported schemes.
+   */
+  publicKeyForScheme(
+    scheme: string,
+    index = 0,
+    branch: 0 | 1 = 0
+  ): string {
+    if (!isNativeContractSignatureScheme(scheme)) {
+      throw new Error(`Unsupported contract signature scheme "${scheme}".`);
+    }
+    if (!Number.isSafeInteger(index) || index < 0) {
+      throw new RangeError("Derivation index must be a non-negative safe integer.");
+    }
+    if (branch !== 0 && branch !== 1) {
+      throw new RangeError("Derivation branch must be 0 (receive) or 1 (change).");
+    }
+    const baseSecret = this.secretAt(branch, index);
+    const schemeSecret = deriveSchemeSecret(scheme, baseSecret);
+    try {
+      return toHex(deriveSchemePublicKey(scheme, schemeSecret));
+    } finally {
+      schemeSecret.fill(0);
+      baseSecret.fill(0);
+    }
   }
 
   /** Check whether a 32-byte branch root belongs to any derived address of this wallet. */
@@ -1727,29 +1891,100 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
+   * Resolve a confirmed unspent coin output by outpoint (`prevTxid`, `prevIndex`)
+   * from Chronik for read-only contract inputs (`TXREADCOUNT` / `READCOIN`).
+   * Returns `undefined` when the indexer does not expose transaction outputs or the
+   * outpoint is absent; throws (fail closed) if the outpoint is known spent.
+   */
+  async resolveReadCoin(
+    prevTxid: string,
+    prevIndex: number
+  ): Promise<LotusReadCoinOutput | undefined> {
+    const normalizedTxid = prevTxid.toLowerCase();
+    fromHex(normalizedTxid, 32);
+    if (!Number.isSafeInteger(prevIndex) || prevIndex < 0 || prevIndex > 0xffffffff) {
+      throw new RangeError("Read input prevIndex must be a 32-bit unsigned integer.");
+    }
+    if (typeof this.indexer.listTransactionOutputs !== "function") {
+      return undefined;
+    }
+    const outputs = await this.indexer.listTransactionOutputs(normalizedTxid);
+    const match = outputs.find((o) => o.outIdx === prevIndex);
+    if (!match) return undefined;
+    if (match.spent) {
+      throw new Error(`Read-only input ${normalizedTxid}:${prevIndex} is already spent.`);
+    }
+    return {
+      value: match.value,
+      branches: [...match.branches],
+      paths: match.paths.map((p) => [...p]),
+      ...(match.tokenId ? { tokenId: match.tokenId } : {}),
+      ...(match.stateRoot ? { stateRoot: match.stateRoot } : {}),
+      ...(match.burn ? { burn: true } : {}),
+    };
+  }
+
+  /**
+   * Sign a 32-byte P01 signing digest for a smart-contract call under the requested
+   * artifact signature scheme (`bip340-signature`, `secp256k1-ecdsa-signature`,
+   * `p256-signature`, or `ed25519-signature`). Returns raw 64-byte scheme signature
+   * bytes without any trailing sighash mode byte. Fails closed on unsupported schemes
+   * (including `shrincs-signature` and ML-DSA) or uncontrolled `publicKeyHex`.
+   */
+  signContractDigestForScheme(
+    scheme: string,
+    digestHex: string,
+    publicKeyHex?: string
+  ): Uint8Array {
+    if (!isNativeContractSignatureScheme(scheme)) {
+      throw new Error(`Unsupported contract signature scheme "${scheme}".`);
+    }
+    const digest = fromHex(digestHex.toLowerCase(), 32);
+    const trySignAt = (branch: 0 | 1, index: number, target?: string): Uint8Array | undefined => {
+      const baseSecret = this.secretAt(branch, index);
+      const schemeSecret = deriveSchemeSecret(scheme, baseSecret);
+      try {
+        if (target !== undefined) {
+          const pubHex = toHex(deriveSchemePublicKey(scheme, schemeSecret));
+          if (pubHex !== target) return undefined;
+        }
+        return signDigestWithSchemeSecret(scheme, digest, schemeSecret);
+      } finally {
+        schemeSecret.fill(0);
+        baseSecret.fill(0);
+      }
+    };
+
+    if (publicKeyHex !== undefined) {
+      const target = publicKeyHex.toLowerCase();
+      fromHex(target, schemePublicKeyLength(scheme));
+      const maxReceive = this.state.receiveIndex + ADDRESS_GAP;
+      for (let index = 0; index <= this.state.receiveIndex; index++) {
+        const sig = trySignAt(0, index, target);
+        if (sig) return sig;
+      }
+      for (let index = 0; index <= this.state.changeIndex; index++) {
+        const sig = trySignAt(1, index, target);
+        if (sig) return sig;
+      }
+      for (let index = this.state.receiveIndex + 1; index <= maxReceive; index++) {
+        const sig = trySignAt(0, index, target);
+        if (sig) return sig;
+      }
+      throw new Error(`Wallet does not control ${scheme} signing key ${target.slice(0, 12)}…`);
+    }
+    const sig = trySignAt(0, 0);
+    if (!sig) throw new Error(`Failed to sign ${scheme} contract digest.`);
+    return sig;
+  }
+
+  /**
    * Sign a 32-byte P01 BIP-340 Schnorr digest for a smart-contract call.
    * When `publicKeyHex` is provided, locates the matching derived key (receive or change)
    * and fails closed if this wallet does not control that key; otherwise signs with receive index 0.
    */
   signContractDigest(digestHex: string, publicKeyHex?: string): Uint8Array {
-    const digest = fromHex(digestHex, 32);
-    if (publicKeyHex !== undefined) {
-      const target = publicKeyHex.toLowerCase();
-      for (let index = 0; index <= this.state.receiveIndex; index++) {
-        const secret = this.secretAt(0, index);
-        if (toHex(lotusXOnlyKey(secret)) === target) {
-          return schnorr.sign(digest, secret, randomBytes(32));
-        }
-      }
-      for (let index = 0; index <= this.state.changeIndex; index++) {
-        const secret = this.secretAt(1, index);
-        if (toHex(lotusXOnlyKey(secret)) === target) {
-          return schnorr.sign(digest, secret, randomBytes(32));
-        }
-      }
-      throw new Error(`Wallet does not control signing key ${target.slice(0, 12)}…`);
-    }
-    return schnorr.sign(digest, this.secretAt(0, 0), randomBytes(32));
+    return this.signContractDigestForScheme("bip340-signature", digestHex, publicKeyHex);
   }
 
   /**
@@ -2065,6 +2300,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       hasChange: boolean,
       rate: FeeParameters
     ) => bigint;
+    readonly maxInputs?: number;
+    readonly excludedOutpoints?: ReadonlySet<string>;
   }): Promise<{
     readonly selectedCoins: readonly (LotusCoin & { readonly root: string; readonly script?: Uint8Array })[];
     readonly walletInTotal: bigint;
@@ -2077,9 +2314,21 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.deficitAtoms < 0n) {
       throw new RangeError("Co-funding deficitAtoms must be non-negative");
     }
+    const maxWalletInputs = Math.min(
+      params.maxInputs ?? LOTUS_MAX_INPUTS - 1,
+      LOTUS_MAX_INPUTS - 1
+    );
+    if (!Number.isSafeInteger(maxWalletInputs) || maxWalletInputs <= 0) {
+      throw new Error("Too many inputs: C06 caps total inputs (including read-only inputs) at 256.");
+    }
     const { coins, rate } = await this.readPaymentView();
     const nativeCoins = coins
-      .filter((coin) => !coin.tokenId && coin.value > 0n)
+      .filter(
+        (coin) =>
+          !coin.tokenId &&
+          coin.value > 0n &&
+          !params.excludedOutpoints?.has(outpointKey(coin))
+      )
       .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
 
     const changeRoot = this.rootAt(1, this.state.changeIndex);
@@ -2087,6 +2336,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     let walletInTotal = 0n;
 
     for (const coin of nativeCoins) {
+      if (selected.length >= maxWalletInputs) break;
       let root: string | undefined;
       let script: Uint8Array | undefined;
       if (coin.origin === "payment-code") {

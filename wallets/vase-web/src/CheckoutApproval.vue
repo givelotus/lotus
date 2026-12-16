@@ -409,6 +409,10 @@ function submitApproval() {
         <span class="muted">Kept in contract</span>
         <span>{{ formatGroupedExactXpi(contractCall.contractContinuationAtoms) }}</span>
       </div>
+      <div v-if="contractCall.readCount > 0" class="checkout-row" data-testid="contract-read-count">
+        <span class="muted">Referenced records</span>
+        <span>{{ contractCall.readCount }} (read-only)</span>
+      </div>
       <div class="checkout-row">
         <span class="muted">Network fee</span>
         <span>{{ formatGroupedExactXpi(contractCall.feeAtoms) }}</span>
