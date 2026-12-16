@@ -1,3 +1,5 @@
+import { deserializeRuntimePayload, serializeRuntimePayload } from './runtime-adapter.js';
+
 (() => {
   const PROTOCOL = 'browser-connect/1';
   const PORT_NAME = 'vase-browser-connect';
@@ -11,7 +13,14 @@
       ? __VASE_EXTENSION_WALLET_ORIGIN__
       : (localOrigin || 'https://wallet.lotus.net');
   const SUPPORTED_METHODS = ['wallet_authenticate', 'wallet_disconnect'];
-  if (!localOrigin) SUPPORTED_METHODS.unshift('wallet_fulfillIntent');
+  if (!localOrigin) {
+    SUPPORTED_METHODS.unshift(
+      'wallet_fulfillIntent',
+      'wallet_requestSessionAllowance',
+      'wallet_revokeSessionAllowance',
+      'wallet_getSessionAllowanceStatus',
+    );
+  }
   const INSTALL_GUARD = '__vaseBrowserConnectInstalled_v1';
 
   if (typeof window === 'undefined' || window.top !== window) return;
@@ -225,14 +234,14 @@
 
     background.onMessage.addListener((response) => {
       if (!disconnected) {
-        pagePort.postMessage(response);
+        pagePort.postMessage(deserializeRuntimePayload(response));
       }
     });
     background.onDisconnect.addListener(() => teardown());
 
     pagePort.onmessage = (portEvent) => {
       if (disconnected || portEvent.isTrusted !== true) return;
-      background.postMessage({ type: 'request', request: portEvent.data });
+      background.postMessage(serializeRuntimePayload({ type: 'request', request: portEvent.data }));
     };
     pagePort.onmessageerror = () => teardown();
     pagePort.start?.();

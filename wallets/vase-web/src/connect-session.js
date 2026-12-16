@@ -10,7 +10,11 @@ import {
   normalizeOrigin,
   originDomain,
 } from '@givelotus/browser-connect/wallet';
-import { getRawExtensionApi } from '../extension/runtime-adapter.js';
+import {
+  deserializeRuntimePayload,
+  getRawExtensionApi,
+  serializeRuntimePayload,
+} from '../extension/runtime-adapter.js';
 import {
   handleFulfillIntentRequest,
   handleSessionAllowanceRequest,
@@ -266,20 +270,24 @@ export function startExtensionApprovalSession({
               );
       if (!closed) {
         if ('result' in response) {
-          runtimePort.postMessage({
-            id: item.id,
-            approved: true,
-            result: response.result,
-          });
+          runtimePort.postMessage(
+            serializeRuntimePayload({
+              id: item.id,
+              approved: true,
+              result: response.result,
+            }),
+          );
         } else {
           const isUnsupported = response.error.code === 'account_unsupported';
           keepWindowOpen = isUnsupported;
-          runtimePort.postMessage({
-            id: item.id,
-            approved: false,
-            error: response.error,
-            keepWindowOpen: isUnsupported,
-          });
+          runtimePort.postMessage(
+            serializeRuntimePayload({
+              id: item.id,
+              approved: false,
+              error: response.error,
+              keepWindowOpen: isUnsupported,
+            }),
+          );
           if (isUnsupported) {
             onState?.('account_unsupported');
             onAccountUnsupported?.(response.error);
@@ -295,7 +303,8 @@ export function startExtensionApprovalSession({
     }
   }
 
-  runtimePort.onMessage.addListener(async (message) => {
+  runtimePort.onMessage.addListener(async (rawMessage) => {
+    const message = deserializeRuntimePayload(rawMessage);
     if (closed || message?.type !== 'pending-requests' || !Array.isArray(message.requests)) return;
     if (processing || pendingItem) return;
     const next = message.requests.find(

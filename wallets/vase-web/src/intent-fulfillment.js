@@ -42,6 +42,7 @@ export async function handleFulfillIntentRequest(
     walletName = 'Vase',
     expectedCaip2,
     getWallet,
+    getOriginSigner,
     approve,
     allowanceStore = defaultSessionAllowanceStore,
     assertLive,
@@ -113,10 +114,15 @@ export async function handleFulfillIntentRequest(
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
       });
     } else {
+      const originSigner =
+        verifiedOrigin && typeof getOriginSigner === 'function'
+          ? await getOriginSigner(verifiedOrigin)
+          : undefined;
       preparedContractCall = await prepareVerifiedContractCall({
         intent,
         caip2: validated.caip2,
         wallet,
+        originSigner,
       });
     }
 

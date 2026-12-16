@@ -712,7 +712,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       ) ||
       (rpcOrder !== "native" && rpcOrder !== "reverse-native") ||
       hash?.kind !== base.hash.kind ||
-      (hash.tagPrefix !== base.hash.tagPrefix && hash.tagPrefix !== LOTUS_RESET_COMMITMENTS.tagPrefix)
+      (hash.tagPrefix !== base.hash.tagPrefix &&
+        hash.tagPrefix !== LOTUS_RESET_COMMITMENTS.tagPrefix &&
+        hash.tagPrefix !== "Lotus/v2/")
     ) {
       throw new Error("Select a pinned Lotus regtest identity and commitment domain");
     }

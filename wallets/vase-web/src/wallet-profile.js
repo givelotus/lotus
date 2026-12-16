@@ -1,4 +1,4 @@
-import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile } from './connect-check.js';
+import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile, resolveRegtestProfile } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
@@ -226,13 +226,58 @@ function mainnetChainProfileFromIdentity(identity) {
   });
 }
 
+function localRegtestProfileFromIdentity(identity) {
+  const chain = identity?.chain;
+  const explorer = identity?.explorer;
+  const binding = explorer?.binding;
+  const rpcGenesis = identity?.rpcGenesis;
+  const chronikGenesis = binding?.genesis;
+  if (
+    !chain ||
+    !explorer ||
+    !binding ||
+    chain.network !== 'regtest' ||
+    identity?.addressHrp !== 'rxpi' ||
+    identity?.networkActive !== false ||
+    ![rpcGenesis, chronikGenesis, chain.chainid, binding.profile_id].every(
+      v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v),
+    )
+  ) {
+    return null;
+  }
+  const reversedGenesis = rpcGenesis.match(/../g)?.reverse().join('') ?? '';
+  let byteOrder = null;
+  if (chronikGenesis === rpcGenesis) byteOrder = 'native';
+  else if (chronikGenesis === reversedGenesis) byteOrder = 'reverse-native';
+  if (!byteOrder) return null;
+  const candidate = Object.freeze({
+    ...(chain.kind === 'lotus' ? { rpc_chain_kind: 'lotus' } : {}),
+    rpc_network: 'regtest',
+    native_address_hrp: 'rxpi',
+    native_transaction_version: 7,
+    rpc_genesis_byte_order: byteOrder,
+    signing_chain_id_hex: chain.chainid,
+    genesis_rpc_hex: rpcGenesis,
+    genesis_chronik_hex: chronikGenesis,
+    chronik_index_profile_id: binding.profile_id,
+    caip2: `bip122:${rpcGenesis.slice(0, 32)}`,
+  });
+  return profileIdentityFailure(identity, candidate, false) ? null : candidate;
+}
+
 async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) {
   if (!response.ok) throw new Error('Vase could not verify the network.');
   const identity = await response.json();
   const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
   if (!profile) {
-    const failure = regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture) : regtestIdentityFailure(identity);
-    if (failure) throw mismatch;
+    if (regtestCapture) {
+      const failure = pinnedRegtestIdentityFailure(identity, regtestCapture);
+      if (failure) throw mismatch;
+      return identity.checkpoint;
+    }
+    const matched = resolveRegtestProfile(identity) ?? localRegtestProfileFromIdentity(identity);
+    if (!matched) throw mismatch;
+    verifiedProfile = matched;
     return identity.checkpoint;
   }
   const active = activeNetwork(targetNetwork);

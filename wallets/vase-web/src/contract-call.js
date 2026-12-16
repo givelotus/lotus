@@ -253,6 +253,27 @@ function findMatchingWalletBindingPubKey(artifact, wallet) {
   return undefined;
 }
 
+function matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner) {
+  if (!originSigner || typeof originSigner.pubkey !== 'string' || typeof originSigner.sign !== 'function') {
+    return false;
+  }
+  const target = originSigner.pubkey.toLowerCase();
+  if (Array.isArray(artifact?.bindings)) {
+    for (const b of artifact.bindings) {
+      if (b?.type === 'PublicKey' && typeof b.value === 'string' && b.value.toLowerCase() === target) {
+        return true;
+      }
+    }
+  }
+  for (const param of methodSpec?.args ?? []) {
+    if (param.type !== 'PublicKey') continue;
+    const val = coercedArgs?.[param.name];
+    const hex = val instanceof Uint8Array ? toHex(val) : typeof val === 'string' ? val.toLowerCase() : '';
+    if (hex === target) return true;
+  }
+  return false;
+}
+
 /**
  * Prepare and locally verify a `kind: 'contractCall'` intent:
  * 1. Authenticates the compiled `lotus/contract-artifact/2` artifact via `@givelotus/compiler/call-runtime`.
@@ -261,7 +282,7 @@ function findMatchingWalletBindingPubKey(artifact, wallet) {
  *    locally in the P03 VM evaluator, failing closed if any check fails.
  * 4. Computes exact XPI/token deltas, fee, max fee, and provenance metadata for `CheckoutApproval.vue`.
  */
-export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
+export async function prepareVerifiedContractCall({ intent, caip2, wallet, originSigner }) {
   const { artifact, method: methodName } = intent;
 
   // Always authenticate the artifact against its embedded source & policy root.
@@ -729,9 +750,12 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
                   mode: 0,
                 })
               : null;
+            const useOriginSigner = matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner);
             const signedContractArgs = methodSpec.args.map((param) =>
               param.type === 'Signature'
-                ? wallet.signContractDigest(toHex(contractDigest), matchedPubKey)
+                ? (useOriginSigner
+                    ? originSigner.sign(contractDigest)
+                    : wallet.signContractDigest(toHex(contractDigest), matchedPubKey))
                 : encodeCallValue(param.type, coercedArgs[param.name]),
             );
 
@@ -911,9 +935,12 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
     },
     async execute({ broadcast }) {
       const matchedPubKey = findMatchingWalletBindingPubKey(artifact, wallet);
+      const useOriginSigner = matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner);
       const signatures = {};
       for (const req of callPlan.requests) {
-        signatures[req.argument] = wallet.signContractDigest(req.digest, matchedPubKey);
+        signatures[req.argument] = useOriginSigner
+          ? originSigner.sign(fromHex(req.digest, 32))
+          : wallet.signContractDigest(req.digest, matchedPubKey);
       }
       const finalized = finalizeContractCall(callPlan, signatures);
       const rawHex = toHex(finalized.wire);
