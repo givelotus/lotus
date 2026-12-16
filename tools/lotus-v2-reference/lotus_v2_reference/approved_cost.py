@@ -46,6 +46,12 @@ def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
             return r.SIG_BIP340
         if op in (0xbc, 0xc5):
             return r.SIG_BIP340_VERIFY
+        # The BLS opcodes: the charge per term or pair (their fixed charge
+        # is added under approved pricing, vm_cost.charge).
+        if op == 0xf7:
+            return r.BLS_MSM_TERM
+        if op == 0xf8:
+            return r.BLS_PAIRING_PAIR
         charge = ops.get(op, r.DEFAULT_OP)
         return lambda operands, results: charge.charge(operands, results)
 

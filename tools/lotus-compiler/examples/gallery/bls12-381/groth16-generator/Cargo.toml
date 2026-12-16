@@ -1,0 +1,20 @@
+[package]
+name = "lotus-groth16-fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Writes ../groth16-fixture.json: a Groth16 proof on BLS12-381 for the
+# circuit x^3 + x + 5 = y with y public, from a fixed seed.
+[dependencies]
+ark-bls12-381 = "=0.5.0"
+ark-ec = "=0.5.0"
+ark-ff = "=0.5.0"
+ark-groth16 = "=0.5.0"
+ark-relations = "=0.5.1"
+ark-serialize = "=0.5.0"
+ark-snark = "=0.5.1"
+ark-std = { version = "=0.5.0", features = ["std"] }
+rand_chacha = "=0.3.1"
+
+[workspace]
