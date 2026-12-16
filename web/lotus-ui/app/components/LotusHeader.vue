@@ -309,6 +309,7 @@ function closeMobile() {
 
 .lotus-nav__list {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--lotus-space-1, 0.25rem);
   list-style: none;
@@ -322,6 +323,7 @@ function closeMobile() {
   align-items: center;
   gap: 0.3rem;
   padding: 0.45rem 0.85rem;
+  white-space: nowrap;
   border: none;
   border-radius: var(--lotus-radius-pill, 9999px);
   background: transparent;
@@ -445,6 +447,8 @@ function closeMobile() {
 .lotus-header__desktop-actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: var(--lotus-space-2, 0.5rem);
 }
 
@@ -579,7 +583,7 @@ function closeMobile() {
   border-top: 1px solid var(--lotus-border-subtle, #eae4ed);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .lotus-header__inner {
     grid-template-columns: auto auto;
     justify-content: space-between;
@@ -601,5 +605,12 @@ function closeMobile() {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
+}
+
+@media (max-width: 1280px) {
+  .lotus-header__inner { gap: var(--lotus-space-2, 0.5rem); }
+  .lotus-nav__list { gap: 0; }
+  .lotus-nav__trigger,
+  .lotus-nav__link { padding-inline: 0.6rem; }
 }
 </style>
