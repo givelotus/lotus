@@ -259,8 +259,8 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       giftAtoms: minimumPayout,
       feeRate,
     });
-    assert.equal(previousMinimum, 20_860n);
-    const giftAtoms = 21_940n;
+    assert.equal(previousMinimum, 22_488n);
+    const giftAtoms = 23_568n;
     const { claimFeeAtoms, refundFeeAtoms } = quoteGiftFunding({
       chain: LOTUS_REGTEST,
       artifact: quoteArtifact,
@@ -324,7 +324,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     for (const amount of [previousMinimum, giftAtoms - 1n]) {
       await assert.rejects(
         () => createAndFundGift({ ...creation, giftAtoms: amount }),
-        /at least 0\.02194 XPI/,
+        /at least 0\.023568 XPI/,
       );
     }
     assert.equal(broadcastedRaw.length, 0);

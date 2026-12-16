@@ -217,6 +217,25 @@ for (const mode of ['', '00', '4e', '4f', '50', '4d', '6c'])
 add('fb', []);
 add('7a4efb', [5777, 32, 0, 48]);
 
+// ROLL (0x7e) linear depth surcharge floor(depth / 32) vs PICK (0x7d, no depth
+// surcharge): literal in-range depths across 32-item boundaries, computed /
+// out-of-range depths (charged at remaining main.size() - 1), empty stack /
+// underflow and unknown state (charged at MAX_STACK_ITEMS = 1000 -> 31 cu).
+for (const op of ['7d', '7e']) {
+  for (const d of [0, 1, 31, 32, 33, 63, 64, 95, 96]) {
+    add('4e'.repeat(40) + lit16(d) + op, Array(60).fill(32));
+  }
+  for (const n of [1, 2, 32, 33, 34, 64]) {
+    add(op, Array(n).fill(32));
+    add('60' + op, Array(n).fill(32));
+  }
+  add('4e'.repeat(35) + '60' + op, Array(35).fill(32));
+  add('4e'.repeat(10) + lit16(200) + op, Array(35).fill(32));
+  add('4e'.repeat(10) + '4d' + op, Array(35).fill(32));
+  add('4e614e64' + op, [16, 32, 32]);
+  add('4f69794e' + op + '6a', Array(35).fill(32));
+}
+
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,

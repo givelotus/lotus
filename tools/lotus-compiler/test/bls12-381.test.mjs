@@ -70,16 +70,16 @@ test('shared script vectors: result and static charge agree with the reference a
   for (const tc of scripts.errors) assert.throws(() => evaluateScript(h(tc.script_hex), tc.args_hex.map(h)), VMError, tc.name);
 });
 
-test('the estimators charge 300 + 1,300 per term and 3,500 + 2,500 per pair, in TS and Python', () => {
+test('the estimators charge 300 + 1,300 per term and 3,600 + 2,600 per pair, in TS and Python', () => {
   const opCu = (s, sizes) => staticInvocationCu(h(s), sizes, 0, 0) - BigInt(s.length / 2);
   const cases = [['4ef7', [48, 32]], ['4ff7', [48, 32, 48, 32]], ['4e60f7', [48, 32]], ['4ef8', [48, 96]], ['51f8', Array(8).fill(64)], ['4e60f8', [48, 96]], ['4ef7b8', [48, 32]]];
   const op = (s, sizes) => opCu(s, sizes) - opCu(s.slice(0, -2), sizes); // the opcode's own charge
   assert.equal(op('4ef7', [48, 32]), 300n + 1_300n);
   assert.equal(op('4ff7', [48, 32, 48, 32]), 300n + 2_600n);
   assert.equal(op('4e60f7', [48, 32]), 300n + 64n * 1_300n);
-  assert.equal(op('4ef8', [48, 96]), 3_500n + 2_500n);
-  assert.equal(op('51f8', Array(8).fill(64)), 3_500n + 4n * 2_500n);
-  assert.equal(op('4e60f8', [48, 96]), 3_500n + 16n * 2_500n);
+  assert.equal(op('4ef8', [48, 96]), 3_600n + 2_600n);
+  assert.equal(op('51f8', Array(8).fill(64)), 3_600n + 4n * 2_600n);
+  assert.equal(op('4e60f8', [48, 96]), 3_600n + 16n * 2_600n);
   // After a constant count the 48-byte result is known: SHA256 of it is 4 cu.
   assert.equal(opCu('4ef7b8', [48, 32]) - opCu('4ef7', [48, 32]), 4n);
   const python = pythonWith();

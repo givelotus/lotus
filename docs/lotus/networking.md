@@ -22,8 +22,11 @@ A Lotus node accepts P2P connections only over WebSocket and WebTransport.
 
 ## Handshake
 
-- Each side sends `version`, then `verack` after accepting the peer's `version`. The node keeps the inherited `version` payload with its optional-field rules and nonce handling.
-- The node's protocol version is 70017 (`PROTOCOL_VERSION`). It accepts peers from version 70016 (`MIN_PEER_PROTO_VERSION`). This number gates the inherited facilities only.
+- Each side sends `version`, then `verack` after accepting the peer's `version`.
+- The node's protocol version and minimum accepted peer version are both **70018** (`PROTOCOL_VERSION = MIN_PEER_PROTO_VERSION = 70018`).
+- In protocol 70018, every `version` payload carries all fields through `extra_entropy` followed by a mandatory trailing 32-byte `genesis_hash` (the active chain's genesis BlockID in digest order; [Serialization formats](serialization.md#version-message)).
+- `genesis_hash` travels strictly inside the encrypted TLS or Tor P2P stream; zero bytes outside TLS (ClientHello/ServerHello, SNI, ALPN, HTTP upgrade headers, or transport framing) are changed.
+- A peer that advertises a version below 70018, omits or truncates `genesis_hash`, or sends a `genesis_hash` that does not match the local chain's genesis block is disconnected cleanly before sending `version`, sending `verack`, or updating `addrman`. Mismatches log a structured `peer_genesis_mismatch` event.
 - User agent and starting height are untrusted diagnostics.
 - After the handshake the node uses `sendheaders`, `sendcmpct`, `ping`/`pong`, `getaddr`, `addr`/`addrv2`, `inv`, `getdata`, `notfound` and `getheaders`/`headers` with the payload meanings below.
 - Unknown inventory types are ignored, never read as another known type. Unknown consensus versions and flags still reject; network negotiation cannot change that.

@@ -214,7 +214,9 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x94: OpCharge(1, 11, 1),  # RAWLEFTBITSHIFT
         0x95: OpCharge(1, 0, 1),  # SLICE
         0x96: OpCharge(1, 0, 1),  # SPLICE
-        # POPCOUNT (0x97) keeps the default charge: 0.4 H_ref per KiB.
+        # POPCOUNT (0x97): 64-bit SWAR popcount; 6 cu/KiB leaves >2x headroom
+        # on x86-64 baseline (-m64 without -mpopcnt) from benchmark build 9439.
+        0x97: OpCharge(1, 6, 0),  # POPCOUNT
         0xb7: OpCharge(3, 16, 0),  # KECCAK256: 9.2-10.5 H_ref per KiB
         # MULMOD, MODEXP and MODINV: the operands include the limb surcharge
         # from vm_cost.modular_surcharge.
@@ -243,40 +245,34 @@ def recommended_opcodes() -> dict[int, OpCharge]:
 
 # Signature checks: one charge per check, including key parsing and, for
 # CHECKSIG, the fixed signing preimage (at most four BLAKE3 blocks).
-SIG_BIP340 = 210  # CHECKSIG, CHECKDATASIG profile 0 (CHECKSIGVERIFY: SIG_BIP340_VERIFY)
-SIG_P256 = 720  # profile 1
+# Calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC Milan,
+# SMT off, 415 rows, 0 below, cost unit 201.1 ns).
+SIG_BIP340 = 320  # CHECKSIG, CHECKDATASIG profile 0 (CHECKSIGVERIFY: SIG_BIP340_VERIFY)
+SIG_P256 = 870  # profile 1
 SIG_ED25519_TARGET = 1_700  # profile 2, for a verifier of at most ~113 us
 SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c, in 100 ns units
 SIG_ED25519 = 49_400  # profile 2 as approved 2026-11-18: ceil(1.5 x 32,885 H_ref) = 49,328, rounded up
-SIG_ECDSA_K1 = 210  # profile 3
+SIG_ECDSA_K1 = 330  # profile 3
 # The VERIFY forms (CHECKSIGVERIFY, CHECKMULTISIGVERIFY, CHECKDATASIGVERIFY)
 # push nothing and fail on a signature that does not verify, so their checks
 # go to the block's batch (BIP340, Ed25519) or to parallel verification
-# (ECDSA). Owner decision 2026-12-15. A price covers the costliest batch the
-# charge can be checked in, a batch of one (a block or a mempool acceptance
-# may hold one deferred signature); measured on the calibration machine
-# (lotusd test_vm_cost_work, batch group, medians of five runs) as
-# 1.5 x time / reference-hash time: BIP340 alone 207, the same as a plain
-# check in the same script, so its two prices are equal; Ed25519 alone
-# 40,427 (the batch equation shares its doublings even for one signature);
-# ECDSA has no batch and no saving. P-256 measured 653 to 703 across its
-# rows (the plain check, one per script, deferred in batches), so it is 720.
+# (ECDSA). A price covers the costliest batch the charge can be checked in,
+# a batch of one (a block or a mempool acceptance may hold one deferred
+# signature); calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC
+# Milan, SMT off, cost unit 201.1 ns): BIP340 320, secp256k1 ECDSA 330,
+# P-256 870, Ed25519 49,400 inline / 41,000 deferred.
 SIG_BIP340_VERIFY = SIG_BIP340
 SIG_P256_VERIFY = SIG_P256
 SIG_ED25519_VERIFY = 41_000
 SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
 # Profiles 4, 5 and 6, ML-DSA-44, -65 and -87 (FIPS 204), have no batch: both
-# forms check inline and cost the same. lotusd test_vm_cost_work mldsa,
-# valid and failing signatures of the right size, one and eight per script,
-# three runs, as 1.5 x time / reference-hash time: ML-DSA-44 475 to 630,
-# ML-DSA-65 694 to 1,127.
-SIG_MLDSA44 = 650
+# forms check inline and cost the same. Calibrated from benchmark build 9439
+# on c2d-highcpu-32 (AMD EPYC Milan, SMT off, cost unit 201.1 ns): ML-DSA-44
+# 730, ML-DSA-65 1,150, ML-DSA-87 2,000.
+SIG_MLDSA44 = 730
 SIG_MLDSA65 = 1_150
 SIG_MLDSA44_VERIFY = SIG_MLDSA44
 SIG_MLDSA65_VERIFY = SIG_MLDSA65
-# Profile 6, ML-DSA-87, the same way: rows of 924 to 1,563 outside load
-# spikes over ten runs and 1,171 to 1,558 over eight more, 1.5 to 1.76
-# times ML-DSA-65's time in the same runs; 2,000 is above every row.
 SIG_MLDSA87 = 2_000
 SIG_MLDSA87_VERIFY = SIG_MLDSA87
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
@@ -286,20 +282,20 @@ WOTS_PK_BASE = 4
 TWEAK_MERKLE_BASE = 3
 # BLS_G1_MSM (f7) and BLS_PAIRING_CHECK (f8): a fixed charge plus one per
 # term or pair, the count read from the constant pushed just before the
-# opcode, else the most the opcode takes (64 terms, 16 pairs). Measured on
-# the calibration machine (lotusd test_vm_cost_work, bls group, 2026-12-15,
-# two runs under load 10 to 20 and about 40) as 1.5 x time / reference-hash
-# time, every point decoded and subgroup-checked, the slowest of distinct,
-# repeated, negated and repeated-scalar terms: MSM at most 1,022 for one term,
-# 2,233 for two, 3,711 for four, 14,121 for 16 and 37,764 for 64; pairing
-# products at most 5,154 for one pair, 6,967 for two, 12,442 for four, 20,517
-# for eight and 39,980 for 16.
+# opcode, else the most the opcode takes (64 terms, 16 pairs). Pairing
+# base/pair calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC
+# Milan, SMT off, cost unit 201.1 ns): 3,600 + 2,600 * k.
 BLS_MSM_BASE = 300
 BLS_MSM_TERM = 1_300
 BLS_MSM_MAX_TERMS = 64
-BLS_PAIRING_BASE = 3_500
-BLS_PAIRING_PAIR = 2_500
+BLS_PAIRING_BASE = 3_600
+BLS_PAIRING_PAIR = 2_600
 BLS_PAIRING_MAX_PAIRS = 16
+
+
+def roll_depth_cost(depth: int) -> int:
+    """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
+    return depth // 32
 # CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363 v0.2.0: one price
 # for both forms (the VERIFY form is checked alone, a batch of one). With
 # operand bounds sig L, msg m and ctx c and the constant mode just before the

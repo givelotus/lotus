@@ -18,7 +18,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 535
+   "static_cost": 755
   },
   {
    "name": "BIP340 2-of-3, keys 1 and 3 (CHECKDATAMULTISIGVERIFY)",
@@ -33,7 +33,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 1-of-1 (CHECKDATAMULTISIG)",
@@ -47,7 +47,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 255
+   "static_cost": 365
   },
   {
    "name": "BIP340 1-of-1 (CHECKDATAMULTISIGVERIFY)",
@@ -61,7 +61,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 258
+   "static_cost": 368
   },
   {
    "name": "BIP340 3-of-3 (CHECKDATAMULTISIG)",
@@ -77,7 +77,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 745
+   "static_cost": 1075
   },
   {
    "name": "BIP340 3-of-3 (CHECKDATAMULTISIGVERIFY)",
@@ -93,7 +93,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 748
+   "static_cost": 1078
   },
   {
    "name": "BIP340 2-of-3, second signature of another scheme (CHECKDATAMULTISIG)",
@@ -108,7 +108,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 539
+   "static_cost": 759
   },
   {
    "name": "BIP340 2-of-3, second signature of another scheme (CHECKDATAMULTISIGVERIFY)",
@@ -123,7 +123,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 2-of-3, signatures swapped (CHECKDATAMULTISIG)",
@@ -138,7 +138,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 539
+   "static_cost": 759
   },
   {
    "name": "BIP340 2-of-3, signatures swapped (CHECKDATAMULTISIGVERIFY)",
@@ -153,7 +153,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 2-of-3, empty signature (CHECKDATAMULTISIG)",
@@ -168,7 +168,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 539
+   "static_cost": 759
   },
   {
    "name": "BIP340 2-of-3, empty signature (CHECKDATAMULTISIGVERIFY)",
@@ -183,7 +183,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 2-of-2, duplicate key (CHECKDATAMULTISIG)",
@@ -198,7 +198,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 500
+   "static_cost": 720
   },
   {
    "name": "BIP340 2-of-2, duplicate key (CHECKDATAMULTISIGVERIFY)",
@@ -213,7 +213,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 503
+   "static_cost": 723
   },
   {
    "name": "BIP340 2-of-3, unselected key malformed (CHECKDATAMULTISIG)",
@@ -228,7 +228,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 535
+   "static_cost": 755
   },
   {
    "name": "BIP340 2-of-3, unselected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -243,7 +243,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIG)",
@@ -258,7 +258,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 540
+   "static_cost": 760
   },
   {
    "name": "BIP340 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIGVERIFY)",
@@ -273,7 +273,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 537
+   "static_cost": 757
   },
   {
    "name": "BIP340 2-of-3, selected key malformed (CHECKDATAMULTISIG)",
@@ -288,7 +288,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 761
   },
   {
    "name": "BIP340 2-of-3, selected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -303,7 +303,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "BIP340 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIG)",
@@ -318,7 +318,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 761
   },
   {
    "name": "BIP340 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIGVERIFY)",
@@ -333,7 +333,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 538
+   "static_cost": 758
   },
   {
    "name": "P-256 2-of-3, keys 1 and 3 (CHECKDATAMULTISIG)",
@@ -348,7 +348,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1558
+   "static_cost": 1858
   },
   {
    "name": "P-256 2-of-3, keys 1 and 3 (CHECKDATAMULTISIGVERIFY)",
@@ -363,7 +363,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 1-of-1 (CHECKDATAMULTISIG)",
@@ -377,7 +377,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 766
+   "static_cost": 916
   },
   {
    "name": "P-256 1-of-1 (CHECKDATAMULTISIGVERIFY)",
@@ -391,7 +391,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 769
+   "static_cost": 919
   },
   {
    "name": "P-256 3-of-3 (CHECKDATAMULTISIG)",
@@ -407,7 +407,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 2278
+   "static_cost": 2728
   },
   {
    "name": "P-256 3-of-3 (CHECKDATAMULTISIGVERIFY)",
@@ -423,7 +423,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 2281
+   "static_cost": 2731
   },
   {
    "name": "P-256 2-of-3, second signature of another scheme (CHECKDATAMULTISIG)",
@@ -438,7 +438,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 1562
+   "static_cost": 1862
   },
   {
    "name": "P-256 2-of-3, second signature of another scheme (CHECKDATAMULTISIGVERIFY)",
@@ -453,7 +453,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 2-of-3, signatures swapped (CHECKDATAMULTISIG)",
@@ -468,7 +468,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 1562
+   "static_cost": 1862
   },
   {
    "name": "P-256 2-of-3, signatures swapped (CHECKDATAMULTISIGVERIFY)",
@@ -483,7 +483,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 2-of-3, empty signature (CHECKDATAMULTISIG)",
@@ -498,7 +498,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 1562
+   "static_cost": 1862
   },
   {
    "name": "P-256 2-of-3, empty signature (CHECKDATAMULTISIGVERIFY)",
@@ -513,7 +513,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 2-of-2, duplicate key (CHECKDATAMULTISIG)",
@@ -528,7 +528,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1522
+   "static_cost": 1822
   },
   {
    "name": "P-256 2-of-2, duplicate key (CHECKDATAMULTISIGVERIFY)",
@@ -543,7 +543,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1525
+   "static_cost": 1825
   },
   {
    "name": "P-256 2-of-3, unselected key malformed (CHECKDATAMULTISIG)",
@@ -558,7 +558,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1558
+   "static_cost": 1858
   },
   {
    "name": "P-256 2-of-3, unselected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -573,7 +573,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIG)",
@@ -588,7 +588,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1563
+   "static_cost": 1863
   },
   {
    "name": "P-256 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIGVERIFY)",
@@ -603,7 +603,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1560
+   "static_cost": 1860
   },
   {
    "name": "P-256 2-of-3, selected key malformed (CHECKDATAMULTISIG)",
@@ -618,7 +618,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "P-256 2-of-3, selected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -633,7 +633,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "P-256 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIG)",
@@ -648,7 +648,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "P-256 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIGVERIFY)",
@@ -663,7 +663,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "Ed25519 2-of-3, keys 1 and 3 (CHECKDATAMULTISIG)",
@@ -1008,7 +1008,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 538
+   "static_cost": 778
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, keys 1 and 3 (CHECKDATAMULTISIGVERIFY)",
@@ -1023,7 +1023,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 1-of-1 (CHECKDATAMULTISIG)",
@@ -1037,7 +1037,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 256
+   "static_cost": 376
   },
   {
    "name": "secp256k1 ECDSA 1-of-1 (CHECKDATAMULTISIGVERIFY)",
@@ -1051,7 +1051,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 259
+   "static_cost": 379
   },
   {
    "name": "secp256k1 ECDSA 3-of-3 (CHECKDATAMULTISIG)",
@@ -1067,7 +1067,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 748
+   "static_cost": 1108
   },
   {
    "name": "secp256k1 ECDSA 3-of-3 (CHECKDATAMULTISIGVERIFY)",
@@ -1083,7 +1083,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 751
+   "static_cost": 1111
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, second signature of another scheme (CHECKDATAMULTISIG)",
@@ -1098,7 +1098,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 542
+   "static_cost": 782
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, second signature of another scheme (CHECKDATAMULTISIGVERIFY)",
@@ -1113,7 +1113,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, signatures swapped (CHECKDATAMULTISIG)",
@@ -1128,7 +1128,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 542
+   "static_cost": 782
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, signatures swapped (CHECKDATAMULTISIGVERIFY)",
@@ -1143,7 +1143,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, empty signature (CHECKDATAMULTISIG)",
@@ -1158,7 +1158,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 542
+   "static_cost": 782
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, empty signature (CHECKDATAMULTISIGVERIFY)",
@@ -1173,7 +1173,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 2-of-2, duplicate key (CHECKDATAMULTISIG)",
@@ -1188,7 +1188,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 502
+   "static_cost": 742
   },
   {
    "name": "secp256k1 ECDSA 2-of-2, duplicate key (CHECKDATAMULTISIGVERIFY)",
@@ -1203,7 +1203,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 505
+   "static_cost": 745
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, unselected key malformed (CHECKDATAMULTISIG)",
@@ -1218,7 +1218,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 538
+   "static_cost": 778
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, unselected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -1233,7 +1233,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIG)",
@@ -1248,7 +1248,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 543
+   "static_cost": 783
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIGVERIFY)",
@@ -1263,7 +1263,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 540
+   "static_cost": 780
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, selected key malformed (CHECKDATAMULTISIG)",
@@ -1278,7 +1278,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 544
+   "static_cost": 784
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, selected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -1293,7 +1293,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIG)",
@@ -1308,7 +1308,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 544
+   "static_cost": 784
   },
   {
    "name": "secp256k1 ECDSA 2-of-3, selected key malformed after a failure (CHECKDATAMULTISIGVERIFY)",
@@ -1323,7 +1323,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "ML-DSA-44 2-of-3, keys 1 and 3 (CHECKDATAMULTISIG)",
@@ -1338,7 +1338,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5267
+   "static_cost": 5427
   },
   {
    "name": "ML-DSA-44 2-of-3, keys 1 and 3 (CHECKDATAMULTISIGVERIFY)",
@@ -1353,7 +1353,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5270
+   "static_cost": 5430
   },
   {
    "name": "ML-DSA-44 1-of-1 (CHECKDATAMULTISIG)",
@@ -1367,7 +1367,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1979
+   "static_cost": 2059
   },
   {
    "name": "ML-DSA-44 1-of-1 (CHECKDATAMULTISIGVERIFY)",
@@ -1381,7 +1381,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 1982
+   "static_cost": 2062
   },
   {
    "name": "ML-DSA-44 3-of-3 (CHECKDATAMULTISIG)",
@@ -1397,7 +1397,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5917
+   "static_cost": 6157
   },
   {
    "name": "ML-DSA-44 3-of-3 (CHECKDATAMULTISIGVERIFY)",
@@ -1413,7 +1413,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5920
+   "static_cost": 6160
   },
   {
    "name": "ML-DSA-44 2-of-3, second signature of another scheme (CHECKDATAMULTISIG)",
@@ -1428,7 +1428,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 5271
+   "static_cost": 5431
   },
   {
    "name": "ML-DSA-44 2-of-3, second signature of another scheme (CHECKDATAMULTISIGVERIFY)",
@@ -1443,7 +1443,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 5270
+   "static_cost": 5430
   },
   {
    "name": "ML-DSA-44 2-of-3, signatures swapped (CHECKDATAMULTISIG)",
@@ -1458,7 +1458,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 5271
+   "static_cost": 5431
   },
   {
    "name": "ML-DSA-44 2-of-3, signatures swapped (CHECKDATAMULTISIGVERIFY)",
@@ -1473,7 +1473,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 5270
+   "static_cost": 5430
   },
   {
    "name": "ML-DSA-44 2-of-3, empty signature (CHECKDATAMULTISIG)",
@@ -1488,7 +1488,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 5271
+   "static_cost": 5431
   },
   {
    "name": "ML-DSA-44 2-of-3, empty signature (CHECKDATAMULTISIGVERIFY)",
@@ -1503,7 +1503,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 5270
+   "static_cost": 5430
   },
   {
    "name": "ML-DSA-44 2-of-2, duplicate key (CHECKDATAMULTISIG)",
@@ -1518,7 +1518,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 3948
+   "static_cost": 4108
   },
   {
    "name": "ML-DSA-44 2-of-2, duplicate key (CHECKDATAMULTISIGVERIFY)",
@@ -1533,7 +1533,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 3951
+   "static_cost": 4111
   },
   {
    "name": "ML-DSA-44 2-of-3, unselected key malformed (CHECKDATAMULTISIG)",
@@ -1548,7 +1548,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5267
+   "static_cost": 5427
   },
   {
    "name": "ML-DSA-44 2-of-3, unselected key malformed (CHECKDATAMULTISIGVERIFY)",
@@ -1563,7 +1563,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 5270
+   "static_cost": 5430
   },
   {
    "name": "ML-DSA-44 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIG)",
@@ -1578,7 +1578,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 5272
+   "static_cost": 5432
   },
   {
    "name": "ML-DSA-44 2-of-3, unselected key of the wrong size (CHECKDATAMULTISIGVERIFY)",
@@ -1593,7 +1593,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 5269
+   "static_cost": 5429
   },
   {
    "name": "ML-DSA-65 2-of-3, keys 1 and 3 (CHECKDATAMULTISIG)",
@@ -2146,7 +2146,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 46362
+   "static_cost": 55962
   },
   {
    "name": "m = 0 (CHECKDATAMULTISIGVERIFY)",
@@ -2159,7 +2159,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 46280
+   "static_cost": 55880
   },
   {
    "name": "m > n (CHECKDATAMULTISIG)",
@@ -2176,7 +2176,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 46362
+   "static_cost": 55962
   },
   {
    "name": "m > n (CHECKDATAMULTISIGVERIFY)",
@@ -2193,7 +2193,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 46280
+   "static_cost": 55880
   },
   {
    "name": "n = 65 (CHECKDATAMULTISIG)",
@@ -2207,7 +2207,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 15905
+   "static_cost": 22945
   },
   {
    "name": "bitfield one byte too wide (CHECKDATAMULTISIG)",
@@ -2222,7 +2222,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "bitfield one byte too wide (CHECKDATAMULTISIGVERIFY)",
@@ -2237,7 +2237,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "bitfield empty (CHECKDATAMULTISIG)",
@@ -2252,7 +2252,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "bitfield empty (CHECKDATAMULTISIGVERIFY)",
@@ -2267,7 +2267,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "bit beyond n (CHECKDATAMULTISIG)",
@@ -2282,7 +2282,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "bit beyond n (CHECKDATAMULTISIGVERIFY)",
@@ -2297,7 +2297,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "popcount below m (CHECKDATAMULTISIG)",
@@ -2312,7 +2312,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "popcount below m (CHECKDATAMULTISIGVERIFY)",
@@ -2327,7 +2327,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "popcount above m (CHECKDATAMULTISIG)",
@@ -2342,7 +2342,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "popcount above m (CHECKDATAMULTISIGVERIFY)",
@@ -2357,7 +2357,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "message of 31 bytes (CHECKDATAMULTISIG)",
@@ -2372,7 +2372,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "message of 31 bytes (CHECKDATAMULTISIGVERIFY)",
@@ -2387,7 +2387,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "message of 33 bytes (CHECKDATAMULTISIG)",
@@ -2402,7 +2402,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1564
+   "static_cost": 1864
   },
   {
    "name": "message of 33 bytes (CHECKDATAMULTISIGVERIFY)",
@@ -2417,7 +2417,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "another message (CHECKDATAMULTISIG)",
@@ -2432,7 +2432,7 @@
    ],
    "outcome": "false",
    "succeeds": true,
-   "static_cost": 1562
+   "static_cost": 1862
   },
   {
    "name": "another message (CHECKDATAMULTISIGVERIFY)",
@@ -2447,7 +2447,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 1561
+   "static_cost": 1861
   },
   {
    "name": "algorithm 7 (CHECKDATAMULTISIG)",
@@ -2522,7 +2522,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 544
+   "static_cost": 784
   },
   {
    "name": "P-256 keys under algorithm 3 (CHECKDATAMULTISIGVERIFY)",
@@ -2537,7 +2537,7 @@
    ],
    "outcome": "error",
    "succeeds": false,
-   "static_cost": 541
+   "static_cost": 781
   },
   {
    "name": "m not a constant (CHECKDATAMULTISIG)",
@@ -2552,7 +2552,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 46202
+   "static_cost": 55802
   },
   {
    "name": "m not a constant (CHECKDATAMULTISIGVERIFY)",
@@ -2567,7 +2567,7 @@
    ],
    "outcome": "true",
    "succeeds": true,
-   "static_cost": 46284
+   "static_cost": 55884
   },
   {
    "name": "algorithm not a constant (CHECKDATAMULTISIG)",

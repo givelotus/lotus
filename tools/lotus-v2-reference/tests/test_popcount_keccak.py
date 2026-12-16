@@ -77,7 +77,7 @@ class PopcountKeccakTests(unittest.TestCase):
     def test_schedule(self):
         schedule = recommended_opcodes()
         self.assertEqual(schedule[0xb7], OpCharge(3, 16, 0))
-        self.assertNotIn(0x97, schedule)  # default 1 + 1/KiB + 1/KiB
+        self.assertEqual(schedule[0x97], OpCharge(1, 6, 0))
 
 
 if __name__ == "__main__":

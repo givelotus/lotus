@@ -276,21 +276,15 @@ void main() {
     );
 
     group('indexed extra outputs', () {
-      late final feeRow = (sharedFees['fee_rule_vectors'] as List)
+      late final feeRow = (sharedFees['vectors'] as List)
           .cast<Map<String, dynamic>>()
-          .singleWhere(
-            (row) =>
-                row['rate_vector'] == 'regtest-launch-h=101' &&
-                row['transaction_cost_cu'] == '830' &&
-                row['coins_spent'] == 1 &&
-                row['coins_created'] == 2 &&
-                row['token_outputs'] == 0,
-          );
+          .singleWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
+      late final feeInputs = feeRow['inputs'] as Map<String, dynamic>;
       late final policy = V2FeePolicy.indexed(
         FeeParameters(
           relayAtomsPerKcu: BigInt.parse(feeRow['rate_per_kcu']),
           floorAtomsPerKcu: BigInt.parse(feeRow['floor_rate_per_kcu']),
-          dustLimitAtoms: BigInt.parse(feeRow['dust_limit_atoms']),
+          dustLimitAtoms: BigInt.parse(feeInputs['dust_limit_atoms']),
         ),
       );
       final recipientAmount = BigInt.from(1000000000);
@@ -320,7 +314,7 @@ void main() {
         // Vase Web (planLotusOutputs) refuses outputs and change below
         // dust_limit + ceil(dust_limit / 100); the next block may raise
         // the node's dust limit.
-        final dust = BigInt.parse(feeRow['dust_limit_atoms']);
+        final dust = BigInt.parse(feeInputs['dust_limit_atoms']);
         final minimum = dust + (dust + BigInt.from(99)) ~/ BigInt.from(100);
         expect(policy.dustLimit, minimum);
         V2BuiltTransaction pay(BigInt amount, BigInt inputAmount) =>
@@ -379,7 +373,7 @@ void main() {
 
       test('funds a native extra at the indexed dust limit', () {
         final extra = V2Output.payment(policy.dustLimit, change.branchRoot);
-        final exactFee = BigInt.parse(feeRow['fee_atoms']);
+        final exactFee = BigInt.parse(feeRow['relay_fee_atoms']);
         final inputAmount = recipientAmount + extra.value + exactFee;
         final built = build([extra], inputAmount);
         expect(built.change, isNull);

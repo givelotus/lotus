@@ -346,7 +346,7 @@ void main() {
         giftAtoms: BigInt.from(100000),
         feeParameters: quote,
       );
-      expect(fee, equals(BigInt.from(10760)));
+      expect(fee, equals(BigInt.from(12388)));
       expect(
         () => assertGiftFundingAmount(
           quote.dustLimitAtoms + fee - BigInt.one,
@@ -387,8 +387,8 @@ void main() {
       }
 
       final quote = feeQuote('regtest-launch-h=101');
-      final oldMinimum = BigInt.from(20760);
-      final giftAtoms = BigInt.from(21840);
+      final oldMinimum = BigInt.from(22388);
+      final giftAtoms = BigInt.from(23468);
       final keys = await Keys.constructForNetwork(
         _testMnemonic,
         null,
@@ -478,7 +478,7 @@ void main() {
             isA<ArgumentError>().having(
               (error) => error.message,
               'message',
-              contains('at least 0.02184 XPI'),
+              contains('at least 0.023468 XPI'),
             ),
           ),
         );

@@ -111,19 +111,20 @@ test('the fee stays under what the node would refuse as far too high', () => {
   const at = lifespan(700_000);
   // One large coin: 2% would allow the five-year fee, but the node asks only a little for a
   // one-coin transaction and refuses fees far above what it asks.
-  const asked = keyhashPaymentFee(1, 1, RATES);
-  const [one] = planCoinRenewal({ coins: [coin(1_000n * XPI, 700_100)], lifespan: at, rates: RATES }).transactions;
+  const lowRates = { ...RATES, relayAtomsPerKcu: 10_000n, floorAtomsPerKcu: 2_500n };
+  const asked = keyhashPaymentFee(1, 1, lowRates);
+  const [one] = planCoinRenewal({ coins: [coin(1_000n * XPI, 700_100)], lifespan: at, rates: lowRates }).transactions;
   assert.equal(one.fee, asked * 90n);
   assert.ok(one.fee < 1_051_920n);
   assert.equal(one.lifeBlocks, MIN + Number(asked * 90n));
   // The ceiling follows the published rate.
-  const [dearer] = planCoinRenewal({ coins: [coin(1_000n * XPI, 700_100)], lifespan: at, rates: { ...RATES, relayAtomsPerKcu: 2n * RATES.relayAtomsPerKcu } }).transactions;
+  const [dearer] = planCoinRenewal({ coins: [coin(1_000n * XPI, 700_100)], lifespan: at, rates: { ...lowRates, relayAtomsPerKcu: 2n * lowRates.relayAtomsPerKcu } }).transactions;
   assert.equal(dearer.fee, 1_051_920n);
   // The discount can lower the cap when a renewal removes a coin.
   const [two] = planCoinRenewal({
-    coins: [coin(500n * XPI, 700_100), coin(500n * XPI, 700_200)], lifespan: at, rates: RATES,
+    coins: [coin(500n * XPI, 700_100), coin(500n * XPI, 700_200)], lifespan: at, rates: lowRates,
   }).transactions;
-  assert.equal(two.fee, keyhashPaymentFee(2, 1, RATES) * 90n);
+  assert.equal(two.fee, keyhashPaymentFee(2, 1, lowRates) * 90n);
 });
 
 test('coins too small to renew within the bound are reported and not spent', () => {
@@ -229,7 +230,7 @@ function sharedFeeVectors() {
 
 test('fractional indexed rent rounds the fee share before buying whole blocks', () => {
   const vectors = sharedFeeVectors();
-  const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out@I=1/2');
+  const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out@I=2');
   const at = { ...lifespan(1), rentAtomsPerBlockQ32: BigInt(row.inputs.rent_per_block_q32) };
   const fee = BigInt(row.fee_paid_atoms);
   const count = row.coins_created;

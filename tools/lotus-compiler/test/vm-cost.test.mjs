@@ -10,14 +10,14 @@ function instructionCost(scriptHex, initialSizes = []) {
 test('CHECKDATASIG charges the immediately preceding literal selector', () => {
   const operands = [64, 32, 32];
   for (const [literal, price] of [
-    ['00', 210n], ['4e', 720n], ['4f', 49_400n], ['50', 210n],
-    ['51', 650n], ['52', 1_150n], ['53', 2_000n], ['54', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 720n],
+    ['00', 320n], ['4e', 870n], ['4f', 49_400n], ['50', 330n],
+    ['51', 730n], ['52', 1_150n], ['53', 2_000n], ['54', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 870n],
   ]) {
     assert.equal(instructionCost(literal + 'bd', operands), instructionCost(literal) + price, literal);
   }
   assert.equal(instructionCost('bd', [...operands, 16]), 49_400n);
   assert.equal(instructionCost('0060bd', operands), instructionCost('0060') + 49_400n);
-  assert.equal(instructionCost('7900bd'), instructionCost('7900') + 210n);
+  assert.equal(instructionCost('7900bd'), instructionCost('7900') + 320n);
 });
 
 test('Merkle charges a fixed base and priced, bounded proof steps', () => {
@@ -38,7 +38,7 @@ test('Merkle charges a fixed base and priced, bounded proof steps', () => {
 test('loop fallback keeps literal selectors with worst-case sizes', () => {
   // A body that changes stack height uses worst-case sizes. Its ZERO and
   // DROP each cost 81 cu at those sizes. Loop setup and close total 5 cu.
-  assert.equal(instructionCost('4e6900bd6a', [64, 32, 32]), 5n + 81n + 210n);
+  assert.equal(instructionCost('4e6900bd6a', [64, 32, 32]), 5n + 81n + 320n);
   assert.equal(instructionCost('4e6900c0796a', [32]), 5n + 81n + (3n + 64n * 2n) + 81n);
 });
 
@@ -80,4 +80,25 @@ test('ENFORCEOUTPUT with a template push keeps the stack sizes it leaves', () =>
   assert.equal(cu(hdr(0x10, { post: 'fd01000103' }) + tail, [32]), 268n); // non-shortest CompactSize
   assert.equal(cu(hdr(0x60) + tail, [32]), 263n); // burn with inherited paths
   assert.equal(cu(hdr() + '007aebb8', [32]), 266n);
+});
+
+test('ROLL (0x7e) adds floor(depth / 32) surcharge while PICK (0x7d) does not', () => {
+  const push16 = (n) => {
+    const b = Buffer.alloc(16);
+    b.writeBigInt64LE(BigInt(n), 0);
+    return '10' + b.toString('hex');
+  };
+  for (const depth of [0, 31, 32, 63, 64, 96]) {
+    const prefix = '4e'.repeat(40) + push16(depth);
+    const roll = instructionCost(prefix + '7e', Array(60).fill(32));
+    const pick = instructionCost(prefix + '7d', Array(60).fill(32));
+    assert.equal(roll - pick, BigInt(Math.floor(depth / 32)), `literal depth ${depth}`);
+  }
+  for (const n of [1, 32, 33, 34, 64]) {
+    const roll = instructionCost('7e', Array(n).fill(32));
+    const base = n === 1 ? 10n : 2n;
+    const depthCost = n >= 2 ? BigInt(Math.floor((n - 2) / 32)) : 0n;
+    assert.equal(roll, base + depthCost, `dynamic stack size ${n}`);
+  }
+  assert.equal(instructionCost('7e', []) - instructionCost('7d', []), 31n);
 });

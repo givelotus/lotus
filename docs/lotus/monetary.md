@@ -251,10 +251,10 @@ Mainnet constants, quiet chain; relay fee of the standard payment / rent per coi
 
 | Work per block from block 1 | At once | 1 month | 6 months | 2 years | 5 years |
 | --- | --- | --- | --- | --- | --- |
-| Steady | 12,284 / 262,800 / 10,000 | 12,261 / 262,247 / 9,979 | 12,132 / 259,510 / 9,875 | 11,687 / 250,004 / 9,514 | 10,873 / 232,551 / 8,849 |
-| × 100 | 2,036 / 43,504 / 1,656 | 3,563 / 76,155 / 2,898 | 6,408 / 137,062 / 5,216 | 9,575 / 204,814 / 7,794 | 10,478 / 224,144 / 8,530 |
-| × 10 | 4,629 / 98,963 / 3,766 | 5,233 / 111,900 / 4,259 | 7,165 / 153,230 / 5,831 | 9,791 / 209,391 / 7,968 | 10,515 / 224,923 / 8,559 |
-| ÷ 10 | 36,188 / 774,168 / 29,459 | 35,455 / 758,449 / 28,861 | 32,045 / 685,553 / 26,087 | 22,862 / 489,050 / 18,610 | 13,885 / 297,004 / 11,302 |
+| Steady | 13,912 / 262,800 / 10,000 | 13,886 / 262,247 / 9,979 | 13,740 / 259,510 / 9,875 | 13,236 / 250,004 / 9,514 | 12,314 / 232,551 / 8,849 |
+| × 100 | 2,305 / 43,504 / 1,656 | 4,035 / 76,155 / 2,898 | 7,257 / 137,062 / 5,216 | 10,844 / 204,814 / 7,794 | 11,867 / 224,144 / 8,530 |
+| × 10 | 5,242 / 98,963 / 3,766 | 5,926 / 111,900 / 4,259 | 8,115 / 153,230 / 5,831 | 11,089 / 209,391 / 7,968 | 11,908 / 224,923 / 8,559 |
+| ÷ 10 | 40,984 / 774,168 / 29,459 | 40,154 / 758,449 / 28,861 | 36,292 / 685,553 / 26,087 | 25,892 / 489,050 / 18,610 | 15,725 / 297,004 / 11,302 |
 
 The slow fall under steady work is the bootstrap decaying.
 
@@ -276,7 +276,7 @@ The profile constant $T_{\text{idx}} = 7{,}000$ XPI (`index_tail`) must be posit
 - A native burn output may carry zero, and a token output pays the [token burn](costs-and-fees.md#token-output-burn) instead.
 - A coinbase share too small to make an output is not paid as one ([small shares](#small-shares)).
 
-The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The relay fee is not set by it: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
+The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The relay fee is not set by it: it is anchored by the reference subsidy, so that a payment costs about 0.014 XPI at launch.
 
 ## Coin expiry
 

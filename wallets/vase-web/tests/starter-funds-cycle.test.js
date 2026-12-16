@@ -99,7 +99,7 @@ test('signer spends only mature coins and limits network fees while returning ch
     assert.equal(transactions.length, 1);
 
     // The removal discount can bring a larger set of inputs under the fee limit.
-    const consolidationBudget = fee - rates.dustLimitAtoms / 5n;
+    const consolidationBudget = fee - 500n;
     const first = { ...coins[1], value: value + consolidationBudget - rates.dustLimitAtoms };
     const second = { ...first, outIdx: 2, value: rates.dustLimitAtoms };
     const reader = { ...args.reader, listUnspent: async () => [first, second] };

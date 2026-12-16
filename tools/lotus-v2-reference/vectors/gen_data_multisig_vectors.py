@@ -68,8 +68,8 @@ KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
 SIG_BYTES = {0: 64, 1: 64, 2: 64, 3: 64, 4: 2420, 5: 3309, 6: 4627}
 # CHECKDATASIG's prices (docs/lotus/costs-and-fees.md): in place, then
 # CHECKDATASIGVERIFY's.
-PRICE = {0: 210, 1: 720, 2: 49_400, 3: 210, 4: 650, 5: 1_150, 6: 2_000}
-VERIFY_PRICE = {0: 210, 1: 720, 2: 41_000, 3: 210, 4: 650, 5: 1_150, 6: 2_000}
+PRICE = {0: 320, 1: 870, 2: 49_400, 3: 330, 4: 730, 5: 1_150, 6: 2_000}
+VERIFY_PRICE = {0: 320, 1: 870, 2: 41_000, 3: 330, 4: 730, 5: 1_150, 6: 2_000}
 MESSAGE = sha256(b"lotus data multisig vectors").digest()
 # The runner's cap; a nonconstant algorithm is priced above the node's own
 # 1,000,000 (see the "algorithm not a constant" row).

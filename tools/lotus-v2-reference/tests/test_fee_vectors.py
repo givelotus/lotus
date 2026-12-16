@@ -50,11 +50,11 @@ class FeeVectors(unittest.TestCase):
 
     def test_approved_checkdatasig_immediate_selector_prices(self):
         operands = (64, 32, 32)
-        for literal, expected in (("00", 210), ("4e", 720), ("4f", 49_400),
-                                  ("50", 210), ("51", 650), ("52", 1_150), ("53", 2_000),
+        for literal, expected in (("00", 320), ("4e", 870), ("4f", 49_400),
+                                  ("50", 330), ("51", 730), ("52", 1_150), ("53", 2_000),
                                   ("54", 49_400),
                                   ("4d", 49_400),
-                                  ("1001000000000000000000000000000000", 720)):
+                                  ("1001000000000000000000000000000000", 870)):
             with self.subTest(literal=literal):
                 self.assertEqual(self.instruction_cost(literal + "bd", operands),
                                  self.instruction_cost(literal) + expected)
@@ -62,14 +62,14 @@ class FeeVectors(unittest.TestCase):
         # Even after losing stack shape, the immediately preceding push
         # supplies the selector for any execution that can reach the check.
         self.assertEqual(self.instruction_cost("7900bd"),
-                         self.instruction_cost("7900") + 210)
+                         self.instruction_cost("7900") + 320)
 
         narrow = replace(self.generator.VM, max_element_bytes=95)
         # The loop changes stack height and uses worst-case widths, but the
         # literal selector still prices the check. Header and loop close
-        # cost 2 + 2 + 1, and the body costs 2 for ZERO and 210 for the check.
+        # cost 2 + 2 + 1, and the body costs 2 for ZERO and 320 for the check.
         self.assertEqual(self.instruction_cost("4e6900bd6a", operands, profile=narrow),
-                         217)
+                         327)
 
         custom = replace(narrow, approved_dynamic_pricing=False,
                          opcode_costs={**narrow.opcode_costs, 0xbd: 123})
@@ -109,22 +109,22 @@ class FeeVectors(unittest.TestCase):
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         cost = lambda name: (vectors[name]["cost"]["linear_cost_cu"],  # noqa: E731
                              vectors[name]["cost"]["transaction_cost_cu"])
-        self.assertEqual(cost("payment-1in-2out"), (748, 748))
-        self.assertEqual(cost("payment-2in-2out")[1], 1_284)
-        self.assertEqual(cost("consolidation-100in-1out"), (53_722, 53_722))
+        self.assertEqual(cost("payment-1in-2out"), (858, 858))
+        self.assertEqual(cost("payment-2in-2out")[1], 1_504)
+        self.assertEqual(cost("consolidation-100in-1out"), (64_722, 64_722))
         self.assertEqual(vectors["payment-1in-2out"]["size_bytes"], 251)
         self.assertEqual(vectors["payment-1in-2out"]["template"], "bare-key")
 
     def test_keyhash_standard_payment(self):
-        # addresses.md type 1, P05's headline payment: 287 bytes, L 830
-        # (2 * 287 + 256), which is its whole cost: there is no size surcharge.
+        # addresses.md type 1, P05's headline payment: 287 bytes, L 940
+        # (2 * 287 + 366), which is its whole cost: there is no size surcharge.
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         pay = vectors["keyhash-payment-1in-2out"]
         self.assertEqual(pay["template"], "keyhash")
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
-                          pay["cost"]["transaction_cost_cu"]), (287, 830, 830))
-        self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "12284"))
+                          pay["cost"]["transaction_cost_cu"]), (287, 940, 940))
+        self.assertEqual(pay["cost"]["invocation_charges_cu"], [366])
+        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "13912"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4",
@@ -139,12 +139,12 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet under ASERT (30-minute spacing).
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady"]["relay_fee_atoms"],
-                         "5402")
+                         "6118")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4"]["relay_fee_atoms"],
-                         "24568")
+                         "27824")
         # After 115 blocks at 30-minute spacing, ASERT eases difficulty just past half of genesis.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "17474")
+                         "19789")
 
     def test_vectors_label_what_is_consensus_and_pay_the_block_floor(self):
         data = json.loads(self.text)

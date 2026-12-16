@@ -67,8 +67,8 @@ These cases do not claim that the structural scanner alone validates transaction
 
 Transaction cost ([transaction cost](costs-and-fees.md#transaction-cost), [cost schedule](costs-and-fees.md#cost-schedule)): `L(tx)` is 2 `cu` per wire byte plus the static charge of every revealed script, and is the same whatever coins the transaction spends and whether or not they exist.
 
-- The standard payment: 287 bytes, `L = C_tx = 830`.
-- A spend witness with an empty script: 210 `cu`.
+- The standard payment: 287 bytes, `L = C_tx = 940`.
+- A spend witness with an empty script: 320 `cu`.
 - A script the VM cannot charge: 1 `cu` per byte.
 - `UTXOPATH` and `UTXOOUTPUT` charged at `MAX_ELEMENT_BYTES` by the static pass and in execution, with `OUTPUTPATH` and `OUTPUTRECORD` at actual length.
 - A transaction that reveals a script its coin does not commit to: it has a cost and is rejected when the script is checked against the coin.

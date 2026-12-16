@@ -60,7 +60,7 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 ### Charges that do not depend on the coin
 
 1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes), by the static pass and by the metered execution alike, instead of at the field's actual length. `READCOIN` (`0x86`) field 10, a read coin's output, is charged the same way, and so is any `READCOIN` whose field is not a literal. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
-2. A spend witness whose script is empty is charged one signature check: 210 `cu`.
+2. A spend witness whose script is empty is charged one signature check: 320 `cu`.
 3. A witness script the VM cannot charge, because it is malformed, over a framing limit, or over the per-invocation cap, is charged 1 `cu` per byte of the script and nothing more. A coin spent with such a script is rejected at execution.
 
 ### Bounded coin memory
@@ -76,39 +76,40 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 
 | Transaction | Bytes | Cost (`cu`) |
 | --- | --- | --- |
-| Standard 1-in/2-out keyhash payment | 287 | 830 |
-| 2-in/2-out keyhash payment | | 1,448 |
-| 100-input keyhash consolidation | | 61,922 |
-| Bare-key 1-in/2-out payment | 251 | 748 |
-| Bare-key 2-in/2-out payment | | 1,284 |
-| Bare-key 100-input consolidation | | 53,722 |
+| Standard 1-in/2-out keyhash payment | 287 | 940 |
+| 2-in/2-out keyhash payment | | 1,668 |
+| 100-input keyhash consolidation | | 72,922 |
+| Bare-key 1-in/2-out payment | 251 | 858 |
+| Bare-key 2-in/2-out payment | | 1,504 |
+| Bare-key 100-input consolidation | | 64,722 |
 | Block holding only a four-output coinbase | 238 | 476 |
 
-Each further keyhash input adds 618 `cu`.
+Each further keyhash input adds 728 `cu`.
 
 ## Cost schedule
 
 | Item | Charge (`cu`) |
 | --- | --- |
 | Wire byte | **2** per serialized byte, everywhere bytes are charged: every transaction byte, including the coinbase. Header, transaction-count and frame-prefix bytes are not charged |
-| BIP340 Schnorr and ECDSA secp256k1 verification, either form (`CHECKSIG`, `CHECKSIGVERIFY`; `CHECKDATASIG` and `CHECKDATASIGVERIFY` profiles 0 and 3) | **210**, which also covers the fixed signing preimage of `CHECKSIG` and `CHECKSIGVERIFY` |
-| `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, m signatures against m of n keys | **210 for each of the m signatures**, `210 · m`; nothing for the n keys beyond their pushes. 13,440 (64 signatures) when m and n are not constants |
-| ECDSA P-256 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **720** |
+| BIP340 Schnorr verification, either form (`CHECKSIG`, `CHECKSIGVERIFY`; `CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 0) | **320**, which also covers the fixed signing preimage of `CHECKSIG` and `CHECKSIGVERIFY` |
+| `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, m signatures against m of n keys | **320 for each of the m signatures**, `320 · m`; nothing for the n keys beyond their pushes. 20,480 (64 signatures) when m and n are not constants |
+| ECDSA P-256 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **870** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
-| ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **650** |
+| ECDSA secp256k1 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 3) | **330** |
+| ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **730** |
 | ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
 | ML-DSA-87 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 6) | **2,000** |
 | `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, m signatures of one message against m of n keys of one profile | **the profile's price above, for its form, for each of the m signatures**, `price · m`; nothing for the n keys or the message beyond their pushes. 64 signatures when m is not a constant; 64 signatures of the form's Ed25519 price (3,161,600 plain, 2,624,000 VERIFY) when the algorithm is not a constant |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
-| `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
+| `BLS_PAIRING_CHECK`, k pairs | **3,600 + 2,600 · k**; 45,200 (16 pairs) when k is not a constant |
 | SHRINCS stateless verification, either form (`CHECKSHRINCS`, `CHECKSHRINCSVERIFY`) | **8,000**, plus the message charge below |
 | SHRINCS stateful verification, either form | **800 + 2** per authentication-path level, plus the message charge below |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
 
-A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. Measured as 1.5 times the time of a check over the reference hash timed beside it, on valid signatures and failing ones of the right size, one and eight per script, ML-DSA-44 came to 475 to 630 and ML-DSA-65 to 694 to 1,127, so they are 650 and 1,150. ML-DSA-87, in ten runs under heavy load, came to 924 to 1,563 outside load spikes and took 1.75 times ML-DSA-65's time in the same runs, so it is 1.75 · 1,150, 2,000.
+A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. ML-DSA has no batch: `CHECKDATASIGVERIFY` checks it inline, so its two forms have one price. The current schedule is verified across all 415 benchmark rows of `lotusd`'s `test_vm_cost_work` suite on an isolated `c2d-highcpu-32` host (AMD EPYC Milan, SMT off, cost unit 201.1 ns; TeamCity build 9439 on `lotusd` `08f0490df10f`): 415/415 rows pass with 0 `BELOW` and 0 `BELOW-WORST` (BIP340 320, secp256k1 ECDSA 330, P-256 870, ML-DSA-44 730, ML-DSA-65 1,150, ML-DSA-87 2,000, `BLS_PAIRING_CHECK` `3,600 + 2,600 · k`, `MODEXP` `8 · lm²`, `POPCOUNT` `{1, 6, 0}`, and `ROLL` `floor(depth / 32)`).
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
@@ -148,6 +149,7 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | --- | --- | --- | --- |
 | Every opcode not listed below | 1 | 1 | 1 |
 | `CAT`, `SLICE`, `SPLICE` | 1 | 0 | 1 |
+| `POPCOUNT` | 1 | 6 | 0 |
 | `RAWLEFTBITSHIFT` | 1 | 11 | 1 |
 | `NUM2BIN` | 2 | 25 | 4 |
 | `BIN2NUM` | 2 | 17 | 17 |
@@ -170,8 +172,9 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | `NODEHASH` | 3 | 0 | 0 |
 | `SIGHASH` | 4 | 0 | 1 |
 | `ENFORCEOUTPUT` | 2, plus 1 per transaction output | 0 | 0 |
+| `ROLL` | 1, plus `floor(depth / 32)` | 1 | 1 |
 
-The signature opcodes and the Merkle-root opcodes are priced by the tables above and below, not by these coefficients.
+`ROLL` (`0x7e`) removes an item from the middle of the stack and shifts every item above it, so under the approved schedule it adds a linear depth surcharge `floor(depth / 32)` to its base charge: `depth` is the literal index when pushed in range by the immediately preceding instruction, `(remaining - 1)` when dynamic or out of range in a known stack state (0 if no item remains after popping the index), and `MAX_STACK_ITEMS` (`floor(1,000 / 32) = 31 cu`) in `Unknown` state or on underflow. `PICK` (`0x7d`) only copies one item and pays no depth surcharge. The signature opcodes and the Merkle-root opcodes are priced by the tables above and below, not by these coefficients.
 
 ### Merkle-root opcodes
 
@@ -197,18 +200,18 @@ Worked examples: BIP 363 WOTS+C (`n=16, b=4, L=32, S=240`) costs `504 cu`; BIP 3
 
 ### Worked prices
 
-- The standard 1-in/2-out payment, spending and paying the type-1 keyhash address ([addresses](addresses.md): `DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, arguments signature and x-only key, a script charge of 256 `cu`), is 287 bytes and costs $L = 2 \cdot 287 + 256 = 830$ `cu`.
+- The standard 1-in/2-out payment, spending and paying the type-1 keyhash address ([addresses](addresses.md): `DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, arguments signature and x-only key, a script charge of 366 `cu`), is 287 bytes and costs $L = 2 \cdot 287 + 366 = 940$ `cu`.
 - A block holding only a four-output coinbase costs 476 `cu`, twice that coinbase's 238 bytes.
-- A bare-key script (`PUSH32(key) CHECKSIG`, not an address type; script charge 246 `cu`) gives 251 bytes and $L = 748$.
+- A bare-key script (`PUSH32(key) CHECKSIG`, not an address type; script charge 356 `cu`) gives 251 bytes and $L = 858$.
 - On a quiet chain at $I = 1$ the relay fee prices a `cu` at 14.8 atoms ([relay policy](#relay-and-wallet-fee-policy)), half of which is burned.
 
 ### How the weights were measured
 
-`POPCOUNT` takes the first row: counting bits costs 0.4 reference hashes per KiB. `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB on the Apple M5 Max of 2026-12-15 (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
+`POPCOUNT` uses portable 64-bit SWAR bit counting and is charged `{1, 6, 0}` (`6 cu` per operand KiB, `0` per result KiB), leaving more than 2× headroom on baseline x86-64 without `-mpopcnt` in the `c2d-highcpu-32` run (build 9439). `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
 
-`BLS_G1_MSM` and `BLS_PAIRING_CHECK` were measured on the same machine (lotusd `test_vm_cost_work`, `bls` group, blst 0.3.17's assembly, two runs, machine load 10 to 20 and then about 40) with every point decoded and checked to be in its subgroup. A multiplication of k terms measured at most 1,022 for one term, 2,233 for two, 3,711 for four, 14,121 for 16 and 37,764 for 64, the slowest of four shapes at each count (distinct points, one point repeated, a point beside its negation, one scalar repeated; repeated points are the slowest for the bucket method). A pairing product measured at most 5,154 for one pair, 6,967 for two, 12,442 for four, 20,517 for eight and 39,980 for 16. Every row stayed under its charge. The bucket method shares work across terms, so one term is the dearest per term and the per-term price is set by the small counts; the fixed charge covers decoding and the final exponentiation.
+`BLS_G1_MSM` and `BLS_PAIRING_CHECK` were measured with `lotusd`'s `test_vm_cost_work` (`bls` group, blst 0.3.17's assembly) with every point decoded and checked to be in its subgroup across four shapes at each count (distinct points, one point repeated, a point beside its negation, one scalar repeated; repeated points are the slowest for the bucket method). The bucket method shares work across terms, so one term is the dearest per term and the per-term price is set by the small counts; the fixed charge covers decoding and the final exponentiation. On the clean `c2d-highcpu-32` host (AMD EPYC Milan, SMT off, cost unit 201.1 ns; TeamCity build 9439), `BLS_G1_MSM` stayed within `300 + 1,300 · k` and `BLS_PAIRING_CHECK` was raised to `3,600 + 2,600 · k`, leaving all 415 benchmark rows at or above 1.5× measured time.
 
-`MULMOD`, `MODEXP` and `MODINV` are charged mostly through the modular surcharge, operand bytes added by the size pass ([Scripts](scripts.md#modular-surcharge)), so their per-KiB coefficients are small. They were measured with `test_vm_cost_work modular` on the Apple M5 Max of 2026-12-15, at moduli of 16 to 1,024 bytes, all-ones exponents of 17 bits to the full width, Fibonacci pairs for the inverse, and operands up to 1,024 bytes under 16- to 64-byte moduli, against the same scripts with the opcode replaced by drops; the test fails any row whose 1.5 × time exceeds its charge. The rows also cover the shapes an independent review tried against the pricing: negative operands under wide moduli, small moduli in wide containers, `m = 1`, moduli whose top limb maximises the division's normalisation and `e = 0` at small sizes. The tightest rows (load average 22 to 50) were MULMOD of two 1,024-byte operands under m = 3 (charge 305 `cu`, 1.5 × time 247), MULMOD of a 1,024-byte and a 16-byte operand under a 16-byte modulus (63 against 48), a constant exponent 0 on a 1,024-byte base under a 16-byte modulus with a top limb of 1 (59 against 42), MODEXP at 128 bytes with a 1,023-bit exponent (23,082 against 15,755), MODEXP at 64 bytes with a 511-bit exponent (4,629 against 2,964) and MODINV at 256 bytes (9,941 against 4,688). Examples under the approved schedule: one field multiplication in a loop costs 38 `cu` at BN254, 43 `cu` at secp256k1 and BLS12-381 and 137 `cu` at RSA-2048 (against 43, 46, 49 and 325 with `MUL` then `MOD`), an RSA-2048 verification with e = 65537 costs 1,590 `cu` (5,625 before), and a secp256k1 field inverse costs 1,090 `cu` with `MODINV` or 1,916 with `MODEXP` to the power p − 2.
+`MULMOD`, `MODEXP` and `MODINV` are charged mostly through the modular surcharge, operand bytes added by the size pass ([Scripts](scripts.md#modular-surcharge)), so their per-KiB coefficients are small. They were measured with `test_vm_cost_work modular` at moduli of 16 to 1,024 bytes, all-ones exponents of 17 bits to the full width, Fibonacci pairs for the inverse, and operands up to 1,024 bytes under 16- to 64-byte moduli, against the same scripts with the opcode replaced by drops; the test fails any row whose 1.5 × time exceeds its charge. The rows also cover negative operands under wide moduli, small moduli in wide containers, `m = 1`, moduli whose top limb maximises the division's normalisation and `e = 0` at small sizes. On the `c2d-highcpu-32` host (build 9439), `MODEXP`'s quadratic limb factor was raised from `6 · lm²` to `8 · lm²` so every modular row passes with margin. Examples under the approved schedule: one field multiplication in a loop costs 38 `cu` at BN254, 43 `cu` at secp256k1 and BLS12-381 and 137 `cu` at RSA-2048 (against 43, 46, 49 and 325 with `MUL` then `MOD`), an RSA-2048 verification with e = 65537 costs 2,050 `cu` (5,625 before), and a secp256k1 field inverse costs 1,090 `cu` with `MODINV` or 2,139 with `MODEXP` to the power p − 2.
 
 The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 
@@ -400,43 +403,43 @@ The floor is a block rule: a block that holds a transaction below it is invalid 
 
 ### What it costs to fill a block
 
-$S = 12{,}413{,}580$ XPI and `base = 3,700`, the values of mainnet block 1; the standard payment costs 830 `cu`. "Relay fee" is what a node asks of that payment when recent blocks have been this full. Half of the block's fees burn, so the last column is also what a miner pays to fill a block with its own transactions.
+$S = 12{,}413{,}580$ XPI and `base = 3,700`, the values of mainnet block 1; the standard payment costs 940 `cu`. "Relay fee" is what a node asks of that payment when recent blocks have been this full. Half of the block's fees burn, so the last column is also what a miner pays to fill a block with its own transactions.
 
 Block size limit 32 MB (`K` = 64,000,000 `cu`):
 
 | Fullness | Floor rate (atoms per 1,000 `cu`) | Floor fee of the payment (XPI) | Relay fee of the payment (XPI) | Block's fees at the floor (XPI) | In subsidies | Burned (XPI) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1% | 3,701 | 0.003072 | 0.012284 | 2.37 | 0.00000019 | 1.18 |
-| 10% | 3,701 | 0.003072 | 0.012285 | 23.68 | 0.0000019 | 11.84 |
-| 25% | 5,180 | 0.004300 | 0.017197 | 82.88 | 0.0000067 | 41.44 |
-| 50% | 761,365 | 0.631933 | 2.527731 | 24,363.67 | 0.00196 | 12,181.84 |
-| 75% | 29,130,881 | 24.178632 | 96.714525 | 1,398,282.28 | 0.1126 | 699,141.14 |
-| 90% | 150,293,555 | 124.743651 | 498.974602 | 8,656,908.77 | 0.6974 | 4,328,454.38 |
-| 100% | 387,928,086 | 321.980311 | 1,287.921243 | 24,827,397.44 | 2.0000 | 12,413,698.72 |
+| 1% | 3,701 | 0.003479 | 0.013912 | 2.37 | 0.00000019 | 1.18 |
+| 10% | 3,701 | 0.003479 | 0.013913 | 23.68 | 0.0000019 | 11.84 |
+| 25% | 5,180 | 0.004870 | 0.019476 | 82.88 | 0.0000067 | 41.44 |
+| 50% | 761,365 | 0.715683 | 2.862732 | 24,363.67 | 0.00196 | 12,181.84 |
+| 75% | 29,130,881 | 27.383028 | 109.532112 | 1,398,282.28 | 0.1126 | 699,141.14 |
+| 90% | 150,293,555 | 141.275942 | 565.103766 | 8,656,908.77 | 0.6974 | 4,328,454.38 |
+| 100% | 387,928,086 | 364.652400 | 1,458.609600 | 24,827,397.44 | 2.0000 | 12,413,698.72 |
 
 Block size limit 1 GB (`K` = 2,000,000,000 `cu`):
 
 | Fullness | Floor rate (atoms per 1,000 `cu`) | Floor fee of the payment (XPI) | Relay fee of the payment (XPI) | Block's fees at the floor (XPI) | In subsidies | Burned (XPI) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1% | 3,701 | 0.003072 | 0.012284 | 74.00 | 0.0000060 | 37.00 |
-| 10% | 3,701 | 0.003072 | 0.012284 | 740.00 | 0.000060 | 370.00 |
-| 25% | 3,748 | 0.003111 | 0.012441 | 1,873.68 | 0.00015 | 936.84 |
-| 50% | 27,946 | 0.023195 | 0.092779 | 27,945.27 | 0.00225 | 13,972.64 |
-| 75% | 935,770 | 0.776689 | 3.106756 | 1,403,654.68 | 0.1131 | 701,827.34 |
-| 90% | 4,812,976 | 3.994770 | 15.979078 | 8,663,355.65 | 0.6979 | 4,331,677.82 |
-| 100% | 12,417,281 | 10.306343 | 41.225371 | 24,834,560.64 | 2.0006 | 12,417,280.32 |
+| 1% | 3,701 | 0.003479 | 0.013912 | 74.00 | 0.0000060 | 37.00 |
+| 10% | 3,701 | 0.003479 | 0.013912 | 740.00 | 0.000060 | 370.00 |
+| 25% | 3,748 | 0.003523 | 0.014090 | 1,873.68 | 0.00015 | 936.84 |
+| 50% | 27,946 | 0.026269 | 0.105075 | 27,945.27 | 0.00225 | 13,972.64 |
+| 75% | 935,770 | 0.879624 | 3.518495 | 1,403,654.68 | 0.1131 | 701,827.34 |
+| 90% | 4,812,976 | 4.524197 | 18.096787 | 8,663,355.65 | 0.6979 | 4,331,677.82 |
+| 100% | 12,417,281 | 11.672244 | 46.688974 | 24,834,560.64 | 2.0006 | 12,417,280.32 |
 
 Block size limit 3.4 GB (`K` = 6,800,000,000 `cu`):
 
 | Fullness | Floor rate (atoms per 1,000 `cu`) | Floor fee of the payment (XPI) | Relay fee of the payment (XPI) | Block's fees at the floor (XPI) | In subsidies | Burned (XPI) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1% | 3,701 | 0.003072 | 0.012284 | 251.60 | 0.000020 | 125.80 |
-| 10% | 3,701 | 0.003072 | 0.012284 | 2,516.00 | 0.00020 | 1,258.00 |
-| 25% | 3,714 | 0.003083 | 0.012330 | 6,313.68 | 0.00051 | 3,156.84 |
-| 50% | 10,831 | 0.008990 | 0.035959 | 36,825.27 | 0.00297 | 18,412.64 |
-| 75% | 277,839 | 0.230606 | 0.922423 | 1,416,974.68 | 0.1141 | 708,487.34 |
-| 90% | 1,418,193 | 1.177100 | 4.708400 | 8,679,339.65 | 0.6992 | 4,339,669.82 |
-| 100% | 3,654,754 | 3.033446 | 12.133780 | 24,852,320.64 | 2.0020 | 12,426,160.32 |
+| 1% | 3,701 | 0.003479 | 0.013912 | 251.60 | 0.000020 | 125.80 |
+| 10% | 3,701 | 0.003479 | 0.013912 | 2,516.00 | 0.00020 | 1,258.00 |
+| 25% | 3,714 | 0.003492 | 0.013964 | 6,313.68 | 0.00051 | 3,156.84 |
+| 50% | 10,831 | 0.010182 | 0.040724 | 36,825.27 | 0.00297 | 18,412.64 |
+| 75% | 277,839 | 0.261168 | 1.044671 | 1,416,974.68 | 0.1141 | 708,487.34 |
+| 90% | 1,418,193 | 1.333102 | 5.332405 | 8,679,339.65 | 0.6992 | 4,339,669.82 |
+| 100% | 3,654,754 | 3.435468 | 13.741872 | 24,852,320.64 | 2.0020 | 12,426,160.32 |
 
 ### Padding by a miner
 
@@ -473,9 +476,9 @@ The scripts of one block may be charged, in total, at most 2 `cu` for each byte 
 - The budget is tied to the block size limit in the same way as the signature-check limit (one check per 141 bytes), and like that limit it does not depend on the block's own size.
 - Because a script's charge is read from the transaction before anything runs, a block over the budget is rejected without a coin being read or a script executed. The block assembler counts the same total when it builds a block.
 - The ratio is the byte charge: a block's scripts may be charged at most what a full block is charged for its bytes.
-- A block at the size limit that does nothing but check signatures at the signature-check limit uses 210 / 141 = 1.49 `cu` per byte, so honest blocks fit with a third to spare; a standard payment uses 256 `cu` in 287 bytes, 0.89 per byte.
+- A standard payment uses 366 `cu` in 287 bytes, 1.28 `cu` per byte, so honest payment blocks fit well inside the 2 `cu` per byte budget; a signature-flood block at the 1-per-141-byte signature-check limit would need 320 / 141 = 2.27 `cu` per byte and is capped earlier by this script budget.
 - Without the budget, a 32 MB block could hold some 300,000 small inputs each charged the per-script cap of 1,000,000 `cu`, about an hour of validation on one core at the measured 12 to 264 ms per million `cu`. With it, a block's scripts take at most about 17 seconds of one core.
-- At 100,000 standard payments a second, a two-minute block is 3.4 GB, its scripts cost 3.1 billion `cu` and the budget is 6.9 billion. The budget grows with the block size limit, so the share an honest block uses, 45%, is the same at every size.
+- At 100,000 standard payments a second, a two-minute block is 3.4 GB, its scripts cost 4.4 billion `cu` and the budget is 6.9 billion. The budget grows with the block size limit, so the share an honest block uses, 64%, is the same at every size.
 
 ## Relay and wallet fee policy
 
@@ -524,7 +527,7 @@ fee       = T_tok + max(floor_fee, cost_fee − discount)
 - One rule is applied on every submission path: peers, `sendrawtransaction`, `testmempoolaccept`, the batch RPCs, the node's wallet and Chronik broadcast.
 - The fee is checked for each transaction on its own fee: a child's fee does not pay for its parent, in the mempool or in a block.
 
-At launch conditions the standard payment owes 12,284 atoms. A 100-input keyhash consolidation into one output costs 61,922 `cu`, a cost fee of 916,446 atoms; its discount of 990,000 atoms exceeds that, so it owes the floor, 229,112 atoms.
+At launch conditions the standard payment owes 13,912 atoms. A 100-input keyhash consolidation into one output costs 72,922 `cu`, a cost fee of 1,079,246 atoms; after its discount of 990,000 atoms (89,246 atoms), it still owes the floor, 269,812 atoms.
 
 ### The ten-tip window
 
@@ -564,7 +567,7 @@ A node that submits a transaction on a caller's behalf (Chronik `/broadcast-tx` 
 
 ## Design goals
 
-- **Ordinary use stays cheap, stated in `cu`.** A transaction pays for its cost and nothing else. On a quiet chain the relay rate is $14{,}800\sqrt{I}$ atoms per 1,000 `cu`, so the standard 1-in/2-out keyhash payment (830 `cu`, 287 bytes) pays $12{,}284\sqrt{I}$ atoms: 12,284 atoms (0.012284 XPI) in mainnet block 1, where $I = 1$, and 5,402 atoms at steady work once the bootstrap is spent (`fee_vectors.json`, before any discount for coins spent). A bare-key payment (748 `cu`, 251 bytes) pays $11{,}071\sqrt{I}$. The fee rises with how full blocks are, and slowly at first: at 32 MB a block a quarter full, some 19,000 standard payments, asks 40% more than an empty one.
+- **Ordinary use stays cheap, stated in `cu`.** A transaction pays for its cost and nothing else. On a quiet chain the relay rate is $14{,}800\sqrt{I}$ atoms per 1,000 `cu`, so the standard 1-in/2-out keyhash payment (940 `cu`, 287 bytes) pays $13{,}912\sqrt{I}$ atoms: 13,912 atoms (0.013912 XPI) in mainnet block 1, where $I = 1$, and 6,118 atoms at steady work once the bootstrap is spent (`fee_vectors.json`, before any discount for coins spent). A bare-key payment (858 `cu`, 251 bytes) pays $12{,}699\sqrt{I}$. The fee rises with how full blocks are, and slowly at first: at 32 MB a block a quarter full, some 17,000 standard payments, asks 40% more than an empty one.
 - **Block space has a price that rises with use.** The fee floor's rate grows with the ninth power of the block's fullness: negligible below a quarter, 200 times the base at a half at 32 MB, and two whole subsidies in fees for a full block.
 - **No block owes a burn and a valid block always exists.** The floor is owed by each transaction. A coinbase-only block owes nothing, and from any set of transactions a miner can take the best-paying ones up to the point where the next no longer covers the floor; that selection is one function, the same one validation uses. Liveness does not depend on the tail.
 - **Indexing follows the cost of mining.** Every input of the relay rate is in the headers and the committed state, so every node prices from the same data. Indexing by the subsidy per unit of work moves fees about halfway with the real cost of mining, with no new constant. The price does not rise with the size of the block a transaction lands in.

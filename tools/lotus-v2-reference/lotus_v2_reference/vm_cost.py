@@ -9,7 +9,8 @@ from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
 from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519, bls_charge, bls_count,
-                        checkdatasig_charge, shrincs_charge, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS,
+                        checkdatasig_charge, roll_depth_cost, shrincs_charge,
+                        BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS,
                         TWEAK_MERKLE_BASE, WOTS_PK_BASE)
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
@@ -82,7 +83,7 @@ def modular_surcharge(op: int, a: int, m: int, bits: int = 0, b: int = 0) -> int
         lb = _limbs(b)
         return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16
     if op == 0xf9:
-        return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16
+        return (la * lm + 16 * la + 80 * lm + bits * (96 + 8 * lm * lm)) * 16
     return (la * lm + 4800 * lm + 320 * lm * lm) * 16
 
 
@@ -443,7 +444,12 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         if enforce:
             base = _checked_cost(base, U128_MAX)
         base = add_merkle(op, base, selector, None, enforce=enforce)
-        return add_pq_cost(op, base, _literal(previous), None, enforce=enforce)
+        base = add_pq_cost(op, base, _literal(previous), None, enforce=enforce)
+        if op == 0x7e and profile.approved_dynamic_pricing:
+            base = base + roll_depth_cost(profile.max_stack_items)
+            if enforce:
+                base = _checked_cost(base, U128_MAX)
+        return base
 
     def transfer(ins: Instruction, state: SizeState, previous: Instruction | None,
                  before: Instruction | None = None,
@@ -457,6 +463,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         result: list[int] = []
         merkle_op: tuple[int, int | None, int] | None = None
         pq_op: tuple[int, int | None, int | None] | None = None
+        roll_depth = 0
 
         def pop() -> int:
             if not main:
@@ -513,11 +520,13 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 pop()
                 index = _literal(previous)
                 if index is not None and 0 <= index < len(main):
+                    roll_depth = index
                     selected = main[-1-index]
                     operands.append(selected)
                     if op == 0x7d: push(selected)
                     else: push(main.pop(-1-index))
                 else:
+                    roll_depth = len(main) - 1 if main else 0
                     largest = max(main, default=limit)
                     operands.append(largest)
                     if op == 0x7d: push(largest)
@@ -802,6 +811,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             base = add_merkle(merkle_op[0], base, merkle_op[1], merkle_op[2], enforce=True)
         if pq_op is not None:
             base = add_pq_cost(pq_op[0], base, pq_op[1], pq_op[2], enforce=True)
+        if op == 0x7e and profile.approved_dynamic_pricing:
+            base = _checked_cost(base + roll_depth_cost(roll_depth), U128_MAX)
         return SizeState(tuple(main), tuple(alt)), base
 
     def sequence(nodes: tuple[Node, ...], state: SizeState, entries: tuple[SizeState, ...]) -> SizeCharge:
