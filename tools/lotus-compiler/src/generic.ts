@@ -548,7 +548,7 @@ class Compiler {
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
       'bls_g1_msm', 'bls_pairing_check',
-      'mul_mod', 'mod_exp', 'mod_inv',
+      'mul_mod', 'mod_exp', 'mod_inv', 'checkshrincs',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -1446,6 +1446,14 @@ class Compiler {
           for (const arg of args) { const t = infer(arg, scope, active, frames); if (t === 'Error') return 'Error'; types.push(t); }
           return this.multisigShape(types, expr, frames) ? 'Bool' : 'Error';
         }
+        if (name === 'checkshrincs' && this.hasBuiltin(name)) {
+          if (args.length !== 5) return this.problem('E0502', 'checkshrincs expects signature, message, context, key, mode', expr.span, frames);
+          const types = args.map(arg => infer(arg, scope, active, frames));
+          if (types.includes('Error')) return 'Error';
+          const bad = types.findIndex((t, i) => (i === 4 ? t !== 'Int' : !acceptsBytes(t)));
+          if (bad >= 0) return this.problem('E0405', 'checkshrincs expects bytes signature, bytes message, bytes context, bytes key, Int mode', args[bad]!.span, frames, taggedHashHelp(types[bad]!, bad === 4 ? 'Int' : 'bytes'));
+          return 'Bool';
+        }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
           if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
@@ -1672,6 +1680,17 @@ class Compiler {
           return expr.value === '+' ? a + b : expr.value === '-' ? a - b : a * b;
         }
         return undefined;
+      };
+      // An empty byte string known at compile time: the literal "" or a constant
+      // bound to no bytes.
+      const isEmptyBytes = (expr: Expr, scope: Env, depth = 0): boolean => {
+        if (depth > 64) return false;
+        if (expr.kind === 'string') return expr.value === '';
+        if (expr.kind !== 'name') return false;
+        const v = scope.get(expr.value!);
+        if (v?.kind === 'constant') return v.data.length === 0;
+        if (v?.kind === 'substitute') return isEmptyBytes(v.expr, v.env, depth + 1);
+        return false;
       };
       // P01/P03 lock rules. A refund path whose lock can never be met would
       // strand the coin, so constant kinds and bounds are checked here.
@@ -2537,6 +2556,24 @@ class Compiler {
           emitter.op('CHECKMULTISIG', expr.span, origin, -(shape.m + shape.n + 2), shape.m);
           return 'Bool';
         }
+        if (name === 'checkshrincs' && this.hasBuiltin(name)) {
+          // sig msg ctx key N(mode) CHECKSHRINCS: a constant mode is the
+          // instruction just before the opcode, which is what prices it.
+          if (args.length !== 5) return this.problem('E0502', 'checkshrincs expects signature, message, context, key, mode', expr.span, frames);
+          const types: ValueType[] = [];
+          for (const arg of args) { const t = expression(arg, scope, origin, frames); if (t === 'Error') return 'Error'; types.push(t); }
+          const bad = types.findIndex((t, i) => (i === 4 ? t !== 'Int' : !acceptsBytes(t)));
+          if (bad >= 0) return this.problem('E0405', 'checkshrincs expects bytes signature, bytes message, bytes context, bytes key, Int mode', args[bad]!.span, frames, taggedHashHelp(types[bad]!, bad === 4 ? 'Int' : 'bytes'));
+          // A wallet can fill the signature when it signs sighash(N) with an
+          // empty context and may choose either path (mode 0).
+          const mode = sighashMode(args[1]!), ctxEmpty = isEmptyBytes(args[2]!, scope);
+          const key = args[3]!.kind === 'name' && scope.get(args[3]!.value!)?.kind === 'constant' && c.params.some(p => p.name === args[3]!.value) ? args[3]!.value! : undefined;
+          const signs = mode !== undefined && ctxEmpty && constInt(args[4]!, scope) === 0n ? { signs: { sighash: mode, ...(key !== undefined ? { key } : {}) } } : {};
+          noteEncoding(args[0]!, scope, { encoding: 'shrincs-signature', ...signs });
+          noteEncoding(args[3]!, scope, { encoding: 'shrincs-public-key' });
+          emitter.op('CHECKSHRINCS', expr.span, origin, -4);
+          return 'Bool';
+        }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
           if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
@@ -3368,7 +3405,7 @@ class Compiler {
         if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
-          entry.op === 'CHECKDATASIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
+          entry.op === 'CHECKDATASIGVERIFY' || entry.op === 'CHECKSHRINCS' || entry.op === 'CHECKSHRINCSVERIFY') worstCaseSignatureChecks += loopMultiplier;
         else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY') {
           // The count m is the constant two instructions before the opcode.
           const count = finished.map[finished.map.indexOf(entry) - 2];

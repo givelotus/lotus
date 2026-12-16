@@ -3,7 +3,7 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 243 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 245 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
  * BIP-340 CHECKSIG/CHECKMULTISIG, 6-algorithm CHECKDATASIG (ML-DSA through an
@@ -21,6 +21,7 @@ import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 import { BlsError, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS, blsG1Msm, blsPairingCheck } from './bls12-381.js';
+import { SHRINCS_CTX_MAX, SHRINCS_PUBKEY_SIZE, verifyShrincs } from './shrincs.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
 import type { ArtifactTypeDescriptor } from './ast.js';
@@ -72,7 +73,7 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0xb5, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
-  [0xf0, 0xfa],
+  [0xf0, 0xfc],
   [0xff, 0xff],
 ];
 
@@ -2630,6 +2631,21 @@ export function evaluateScript(
           const digest = stateHash(items);
           stateHashPreimages[hex(digest)] = items.map((item) => Uint8Array.from(item));
           push(digest);
+        } else if (op === 0xfb || op === 0xfc) {
+          // CHECKSHRINCS: sig msg ctx key N(mode) -> Boolean; VERIFY fails
+          // instead of pushing false. A malformed mode, key or context is a
+          // script error; any signature that does not verify is false.
+          const mode = vmNumeric(pop());
+          const key = pop(), ctx = pop(), message = pop(), sig = pop();
+          if (mode < 0n || mode > 2n) fail('CHECKSHRINCS mode');
+          if (key.length !== SHRINCS_PUBKEY_SIZE) fail('CHECKSHRINCS key width');
+          if (ctx.length > SHRINCS_CTX_MAX) fail('CHECKSHRINCS context width');
+          const ok = verifyShrincs(message, sig, ctx, key, Number(mode));
+          if (op === 0xfc) {
+            if (!ok) fail('CHECKSHRINCSVERIFY false');
+          } else {
+            push(vmNumber(ok ? 1n : 0n));
+          }
         } else if (op === 0xf7 || op === 0xf8) {
           // BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
           // BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.

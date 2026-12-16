@@ -307,6 +307,7 @@ export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
   wots_pk: '2026.5', tweak_merkle: '2026.5',
   bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
   mul_mod: '2026.5', mod_exp: '2026.5', mod_inv: '2026.5',
+  checkshrincs: '2026.5',
 };
 
 /** False for a builtin that an edition later than `edition` introduces. */
@@ -474,7 +475,7 @@ const symbolicOpsV2 = new Set([
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
   'WOTS_PK', 'TWEAK_MERKLE',
   'MULMOD', 'MODEXP', 'MODINV',
-  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SIGHASH',
+  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'CHECKSHRINCS', 'CHECKSHRINCSVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
@@ -643,6 +644,8 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKDATASIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKDATASIGVERIFY', opcodeByte('CHECKDATASIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKSHRINCS' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKSHRINCSVERIFY', opcodeByte('CHECKSHRINCSVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {

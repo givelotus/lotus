@@ -766,13 +766,13 @@ test('a modular operand is a Lotus number of at most 1,024 bytes', () => {
   assert.throws(() => call('01'.repeat(1025)), /exceeds 1024 bytes/);
 });
 
-test('estimateContractCallMaxFee stays above the node charge for BLS, ML-DSA and modular methods', () => {
+test('estimateContractCallMaxFee stays above the node charge for BLS, ML-DSA, modular and SHRINCS methods', () => {
   // fixtures/node-static-cost.json holds the node's size-pass charge for these
   // scripts at these argument sizes (test/node-static-cost/generate.mjs).
   const { vectors } = JSON.parse(readFileSync(resolve(here, 'fixtures/node-static-cost.json'), 'utf8'));
   const charge = (c) => vectors.find(([s, z, i, o]) => s === c.scriptHex && z.join() === c.sizes.join() && i === c.inputs && o === c.outputs)?.[4];
   const calls = galleryCalls();
-  for (const [name, call] of [['groth16', calls[0]], ['mldsa', calls[1]], ['rsa', calls[2]]]) {
+  for (const [name, call] of [['groth16', calls[0]], ['mldsa', calls[1]], ['rsa', calls[2]], ['shrincs', calls[4]]]) {
     const node = charge(call);
     assert.equal(typeof node, 'number', `${name}: no node charge in the fixture`);
     const estimate = estimateContractCallMaxFee(gallery[name], 'spend');

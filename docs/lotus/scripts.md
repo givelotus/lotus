@@ -352,18 +352,24 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | f7 | BLS_G1_MSM | p_1 s_1 ... p_k s_k N(k) → G1 point (`1 ≤ k ≤ 64`): the 48-byte compressed sum s_1·p_1 + ... + s_k·p_k; each p_i a 48-byte compressed G1 point, each s_i a 32-byte unsigned little-endian scalar below r ([BLS12-381](#bls12-381)) |
 | f8 | BLS_PAIRING_CHECK | a_1 b_1 ... a_k b_k N(k) → Boolean (`1 ≤ k ≤ 16`): whether e(a_1, b_1) · ... · e(a_k, b_k) is one; each a_i a 48-byte G1 point, each b_i a 96-byte G2 point |
 
+### SHRINCS (`fb`–`fc`)
+
+| Hex | Instruction | Stack effect / meaning (rightmost is top) |
+| --- | --- | --- |
+| fb | CHECKSHRINCS | signature message context public_key N(mode) → Boolean: a BIP 363 SHRINCS signature over the message and context; mode 0 accepts either path, 1 only the stateful path, 2 only the stateless path; any signature that does not verify pushes false ([below](#checkshrincs)) |
+| fc | CHECKSHRINCSVERIFY | signature message context public_key N(mode) → empty: CHECKSHRINCS's checks, and a signature that does not verify fails the script; checked later in the block's signature batch |
+
 ### Unassigned bytes
 
-243 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 13 single-byte success opcodes are:
+245 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 11 single-byte success opcodes are:
 
 ```text
 5e 5f 67 68 6e 6f 82 84 87
-fb fc fd fe
+fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
 - A new opcode avoids bytes that name a legacy opcode a working legacy script can contain. A P2SH coin spent through the legacy bridge reveals its legacy redeem script as the input's script, and the transaction's static charge prices it as a VM script; a legacy hashlock `SHA256 <h> EQUAL` would be priced as whatever `87` names. So `MODEXP` and `MODINV` are `f9` and `fa`, which name no legacy opcode, and `MULMOD` is `83`, legacy `INVERT`, which no legacy script that runs contains.
-- Bytes `fb` (`OP_SUCCESS_251`) and `fc` (`OP_SUCCESS_252`) are reserved in `docs/lotus/tools/opcodes.json` (`"reserved"`) for a future soft-forkable native BIP 363 (SHRINCS) verification pair (`CHECKSHRINCS` / `CHECKSHRINCSVERIFY`); they remain unassigned `OP_SUCCESS_N` bytes at genesis.
 - All 256 two-byte opcodes `ff00`–`ffff` are unassigned; two-byte sequence `ff 00` is `OP_SUCCESS_EXT_0` (`0xff00`).
 
 ## Arithmetic and byte semantics
@@ -809,7 +815,7 @@ Two generic opcodes support post-quantum hash-based signatures in Lotus Script�
 - Require `len(leaf) == n`, `len(pk_seed) == n`, `len(adrs_base) == 22`, `len(auth_path) % n == 0`, `k = len(auth_path) / n <= 255`, and no height overflow (`start_height + k <= 255` for `adrs_mode == 0`; `uint64(start_height) + k <= UINT32_MAX` for `adrs_mode == 1`).
 - If `hash_leaf == 1`, set `node = H_n(seed_pad || adrs_base || leaf)`, else `node = leaf`. When `k == 0`, push `node` directly. Otherwise, for `j in 0..k-1`, let `right = ((start_index >> j) & 1) == 1`, update `adrs` height to `start_height + j + 1` and index to `start_index >> (j + 1)`, set `node = H_n(seed_pad || adrs || (right ? sibling || node : node || sibling))`, and push the `n`-byte `node`.
 
-**Stateful hash-based wallet hazards on Lotus:** Reusing a WOTS+C leaf (`w=16, L=32, S=240`) on two distinct messages reduces 2-signature `H_grind` forgery to a median of $2^{38.6}$ SHA-256 hashes (5th percentile $2^{31.7}$, seconds on a single GPU)—far faster than Lotus's 2-minute block interval—and the leak occurs on the wire regardless of which conflicting transaction wins a Snowstorm vote. Wallets MUST persist state increments before signing (store-then-sign), re-broadcast only persisted raw signed transaction bytes (never rebuild/re-sign with a changed lock height), verify UTXO inclusion proofs against PoW `utxo_root` when reading on-chain counters remotely, and default to the stateless fallback path on seed restore (or apply a skip-ahead margin $M \ge 16$). See `docs/lotus/research/pq-hash-signatures-design.md` for full wallet patterns and analysis.
+**Stateful hash-based wallet hazards on Lotus:** These apply to SHRINCS wallets built on `CHECKSHRINCS` as much as to scripts built from these primitives ([SHRINCS wallets](#shrincs-wallets)). Reusing a WOTS+C leaf (`w=16, L=32, S=240`) on two distinct messages reduces 2-signature `H_grind` forgery to a median of $2^{38.6}$ SHA-256 hashes (5th percentile $2^{31.7}$, seconds on a single GPU)—far faster than Lotus's 2-minute block interval—and the leak occurs on the wire regardless of which conflicting transaction wins a Snowstorm vote. Wallets MUST persist state increments before signing (store-then-sign), re-broadcast only persisted raw signed transaction bytes (never rebuild/re-sign with a changed lock height), verify UTXO inclusion proofs against PoW `utxo_root` when reading on-chain counters remotely, and default to the stateless fallback path on seed restore (or apply a skip-ahead margin $M \ge 16$). See `docs/lotus/research/pq-hash-signatures-design.md` for full wallet patterns and analysis.
 
 ### LESSSWAP
 
@@ -900,23 +906,24 @@ CHECKSIG stack order is `[..., signature, public_key]`; it consumes both and pus
 
 ### Signature results
 
-The rules below cover every signature opcode and all six `CHECKDATASIG` profiles.
+The rules below cover every signature opcode, all six `CHECKDATASIG` profiles and both SHRINCS paths.
 
 | Form | Opcodes | A signature that does not verify | Checked |
 | --- | --- | --- | --- |
-| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4` | pushes false | inline |
-| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel; inline: the two ML-DSA profiles |
+| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4`, `CHECKSHRINCS` `fb` | pushes false | inline |
+| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5`, `CHECKSHRINCSVERIFY` `fc` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles and SHRINCS one by one in parallel; inline: the two ML-DSA profiles |
 
 The price of each form and profile is in the [cost schedule](costs-and-fees.md#cost-schedule).
 
 - "Does not verify" covers every signature operand: the empty one, one of the wrong size, an unknown or misused mode byte (an explicit `00`, a partial mode in a mint, mode 02 without a paired output) and a correctly encoded one that fails the check.
-- Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for `CHECKMULTISIG`), the counts and the bitfield.
+- Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for `CHECKMULTISIG`), the counts and the bitfield, and for SHRINCS the mode, a key that is not 48 bytes and a context over 255 bytes.
 - There is no abstain value. A contract that wants a "did not sign" outcome reads the plain form's false; the caller can supply the empty signature.
 - A VERIFY form is exact under deferral because its result never reaches the script: a failing signature fails the invocation whenever it is found. The node checks the batch after the script; if the batch fails it checks each signature alone, so a batch never accepts what a single check rejects and never rejects what it accepts. Ed25519 uses the batch equation with random weights (the first weight 1, the others 128 bits) over the same strict decoding and subgroup checks as the single check.
 - A plain form's result can be observed, so it is checked inline. An implementation may defer a plain `CHECKSIG` or `CHECKMULTISIG` that is the script's last instruction, since its result is the final stack and a false there fails the invocation anyway. That is an optimisation that cannot be observed: the result and the price are those of the inline check.
 - No opcode's behaviour or price depends on the instruction after it.
 - A VERIFY price covers a batch of one, the smallest batch a deferred check can land in. A BIP340 or ECDSA check alone costs what an inline one does, so those forms cost the same as their plain forms; deferring BIP340 checks only saves work in batches of about a thousand, which the price does not assume. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is cheaper.
 - ML-DSA (profiles 4 and 5) has no batch equation, so `CHECKDATASIGVERIFY` checks it inline, when the instruction runs, and a signature that does not verify fails the script there. Its two forms cost the same.
+- SHRINCS has no batch equation either, but its VERIFY form is still deferred: `CHECKSHRINCSVERIFY` adds one item per check to the block's signature batch, and those items are verified one by one in parallel. `CHECKSHRINCS` is checked inline. The price covers a batch of one, so the two forms cost the same.
 
 ### CHECKMULTISIG
 
@@ -1017,6 +1024,48 @@ script:            0 SIGHASH <ML-DSA public key> N(4) CHECKDATASIGVERIFY 1
 | 5, ML-DSA-65 | 1,961 bytes | 3,309 bytes | 3,125 `cu` |
 
 The static charge is the structural charge of the script bytes, 14 `cu` for its constants, push and `SIGHASH`, and the profile's price ([cost schedule](costs-and-fees.md#cost-schedule)). A one-input, one-output spend of a profile 4 coin is 3,853 bytes and costs 9,691 `cu`; of a profile 5 coin, 5,382 bytes and 13,889 `cu`. The node's regtest functional test `feature_mldsa_spend.py` makes such spends with an independent Python ML-DSA, relays and mines them, and checks that a wrong signature fails `CHECKDATASIGVERIFY` and that a block holding one is rejected.
+
+### CHECKSHRINCS
+
+`CHECKSHRINCS` (`fb`) verifies a [BIP 363](https://github.com/bitcoin/bips/blob/0e04c857ad30c1fd26f7875e1981f64cf35f0c91/bip-0363.mediawiki) SHRINCS signature: SHRINCS v0.2.0, at BIP commit `0e04c857ad30c1fd26f7875e1981f64cf35f0c91`. A SHRINCS key is one 48-byte public key with two ways to sign: a stateful path (an FXMSS tree of WOTS+C one-time leaves, balanced or unbalanced, 548 to 4,615 bytes; in an unbalanced tree the first signatures are the smallest) and a stateless path (SPHINCS+-style, exactly 5,777 bytes, first byte `ff`) for when the wallet's state is lost or uncertain.
+
+```text
+signature  message  context  public_key  N(mode)   →   Boolean
+```
+
+`CHECKSHRINCSVERIFY` (`fc`) takes the same operands and pushes nothing.
+
+**Rule.** Apply these steps in order; a step that fails is a script error.
+
+1. Pop `N(mode)`. It is a canonical `Numeric` in `{0, 1, 2}`: 0 accepts either path, 1 only the stateful path, 2 only the stateless path.
+2. Pop the public key, the context, the message and the signature. The key is exactly 48 bytes (`PK.seed ‖ SL.root ‖ SF.root`, 16 bytes each) and the context at most 255 bytes. The message may be any length up to the item limit.
+3. The signature verifies if it verifies under BIP 363's `shrincs_verify` for this key, message and context, and its path is one the mode accepts. `CHECKSHRINCS` pushes true if it does and false if it does not; `CHECKSHRINCSVERIFY` pushes nothing if it does and fails the script if it does not. An empty signature, one of a length no path has, one whose path the mode refuses and a failing one of the right length all do not verify.
+
+The verifier is BIP 363's. At FXMSS levels 32 and above the ancestor index is 0, because the BIP defines `x >> n` as 0 when n is at least the width of x. The C library [libshrincs](https://github.com/SHRINCS/libshrincs) at commit `e33b4a62a686330f68b043e1c75ff70deeb8db71` is not the reference: it implements only the WOTS+C leaf, not the trees or the stateless path, and pads its grinding hash with `zeros(4)` where the BIP has `zeros(8)`, so its leaf signatures do not verify under the BIP. The BIP's `shrincs.py` is normative. Shared vectors: `tools/lotus-v2-reference/vectors/shrincs_vectors.json`, checked by the reference model, the compiler's VM and the node.
+
+**Charge.** One price for both forms, read from the operand bounds of the size pass (a missing bound counts as 8,192) and the constant mode just before the opcode:
+
+```text
+V    = 8,000                               if mode ≠ 1 and L ≥ 5,777 (stateless)
+     = 800 + 2 · min(255, ⌊(L − 532)/16⌋)  otherwise (stateful; 0 levels when L < 532)
+cost = V + ⌈5 · (m + min(c, 255)) / 1024⌉
+```
+
+L is the signature bound, m the message bound, c the context bound. A mode that is not a constant pushed just before the opcode is charged as mode 0. See the [cost schedule](costs-and-fees.md#cost-schedule).
+
+### SHRINCS wallets
+
+A SHRINCS coin is `0 SIGHASH "" <key> N(0) CHECKSHRINCSVERIFY 1`: the input's signing message, the empty context, mode 0. The compiler gallery has it as `shrincs-wallet.lotus`, and a contract client fills its signature from a wallet that lists `shrincs-signature` in `walletSignatureEncodings`.
+
+The stateful path is cheap and small only while each leaf signs once. Reusing a WOTS+C leaf on two messages lets anyone forge a third in seconds ([hazards](#hash-based-signature-primitives)). A wallet:
+
+- keeps one key, one chain and one state counter. With the empty context a signature is not bound to anything outside the transaction, so using the key elsewhere with a separate counter is leaf reuse;
+- saves its next leaf index before it signs (store-then-sign). The window that is then left is between saving and broadcasting: a crash there loses at most a leaf, never reuses one;
+- never trusts the chain for its own index after a restore from seed or on a second device. A signature at leaf k may already be in flight while the chain still shows k as next. Such a wallet skips ahead by a margin past anything that may have been signed, or signs on the stateless path (mode 0 accepts it) until the chain shows its last spend confirmed;
+- re-broadcasts a stuck transaction unchanged. Lotus has no replacement and no fee bump, and a leaf is never signed again to change the fee or the outputs. Stateful R is deterministic, so sending the identical bytes again is safe;
+- simulates and estimates fees with a placeholder signature that is well framed: 5,777 bytes starting `ff` for mode 0 or 2, a framed stateful signature for mode 1. The node checks the framing before it records the signing request.
+
+`shrincs-indexed-wallet.lotus` keeps the next index in the coin's state, requires the signature's leaf index to be at least that, and carries index + 1 to the change; its stateless `recover` branch spends without the state. The on-chain index is a record, not the wallet's state. Anyone can fund a coin of this contract with any `next`: a low one invites reuse, and a high one, such as 65,535, exhausts the leaves. So a wallet follows only its own coin lineage, never the highest or lowest `next` among coins it finds. "At least" rather than "equal" only keeps such coins spendable.
 
 ## Deferred checks
 

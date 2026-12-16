@@ -4,7 +4,7 @@
 **Date:** 2026-12-16
 **Scope:**
 - **Part A (pre-genesis, merge before 2026-12-21):** Two generic hash-based signature primitives (`WOTS_PK` at `0xb5`, `TWEAK_MERKLE` at `0xb6`) that make hash-based signatures—including both stateful and stateless BIP 363 (SHRINCS) paths and plain WOTS—affordable in Lotus Script without freezing an unstandardised scheme.
-- **Part B (post-genesis soft fork, open PR only — DO NOT MERGE):** Two native BIP 363 verification opcodes (`CHECKSHRINCS` at `0xfb`, `CHECKSHRINCSVERIFY` at `0xfc`) reserved as unassigned single-byte `OP_SUCCESS_N` bytes at genesis (`OP_SUCCESS_251`, `OP_SUCCESS_252`) and activatable later via a height-gated soft fork.
+- **Part B (active at genesis; owner decision 2026-12-15):** Two native BIP 363 verification opcodes, `CHECKSHRINCS` at `0xfb` and `CHECKSHRINCSVERIFY` at `0xfc`, assigned at genesis. They were first designed as reserved `OP_SUCCESS_N` bytes for a later height-gated soft fork; that plan is superseded (§6).
 - **Out of scope:** Standalone NIST SLH-DSA (FIPS-205) parameter sets are explicitly out of scope and are neither designed, implemented, nor vendored.
 
 ---
@@ -112,8 +112,8 @@ Remaining unassigned single-byte `OP_SUCCESS_N` slots: **20** before Part A (`0x
 |---|---|---|---|---|
 | **`0xb5`** | `WOTS_PK` | **Part A** | Assigned at genesis | Adjacent to cryptography block (`0xb7`–`0xc7`) |
 | **`0xb6`** | `TWEAK_MERKLE` | **Part A** | Assigned at genesis | Adjacent to cryptography block (`0xb7`–`0xc7`) |
-| **`0xfb`** | `CHECKSHRINCS` (reserved) | **Part B** | **Unassigned** (`OP_SUCCESS_251`) | High unassigned block (`0xf9–0xfe`), leaving `0xf9–0xfa` free |
-| **`0xfc`** | `CHECKSHRINCSVERIFY` (reserved) | **Part B** | **Unassigned** (`OP_SUCCESS_252`) | Paired with `0xfb` for plain + VERIFY convention |
+| **`0xfb`** | `CHECKSHRINCS` | **Part B** | **Assigned at genesis** (formerly reserved as `OP_SUCCESS_251`) | High unassigned block (`0xf9–0xfe`), leaving `0xf9–0xfa` free |
+| **`0xfc`** | `CHECKSHRINCSVERIFY` | **Part B** | **Assigned at genesis** (formerly reserved as `OP_SUCCESS_252`) | Paired with `0xfb` for plain + VERIFY convention |
 
 **`opcodes.json` reservation rule:** `lotusd/src/lotus_v2/vm_test/check_opcode_coverage.py`, `docs-reference.mjs`, the Python reference model, and compiler tests treat `opcodes.json["opcodes"]` as the exact `GenesisAssigned` set. Therefore, Part A adds `0xb5` and `0xb6` to `opcodes.json["opcodes"]`, and records `0xfb` and `0xfc` ONLY in a separate top-level `"reserved"` array in `opcodes.json` (and in `docs/lotus/scripts.md` §Unassigned bytes)—**never** inside `opcodes.json["opcodes"]` at genesis.
 
@@ -277,11 +277,13 @@ All four scripts fit comfortably inside Lotus VM limits (`10,000` B script, `8,1
 
 ---
 
-## 6. Part B: Native BIP 363 Soft-Fork Opcodes (Open PR Only — DO NOT MERGE)
+## 6. Part B: Native BIP 363 Opcodes
+
+**Status (owner decision 2026-12-15):** active at genesis. `0xfb` and `0xfc` are assigned in `docs/lotus/tools/opcodes.json`; there is no activation height and no pre-activation `OP_SUCCESS` behaviour. The normative rule is [CHECKSHRINCS](../scripts.md#checkshrincs) and the price is the [cost schedule](../costs-and-fees.md#cost-schedule): `CHECKSHRINCS` is checked inline and `CHECKSHRINCSVERIFY` is deferred to the block's signature batch (one item per check, verified in parallel), priced as a batch of one. The static formula there (stateless 8,000, stateful 800 + 2 per level, 5 per KiB of message and context; calibrated by lotusd `test_vm_cost_work`, group `shrincs`) replaces §6.2. §6.3 and §6.4 describe the abandoned soft-fork plan and are kept as history.
 
 ### 6.1 Opcode Pair & Semantics
 
-| Byte | Name | Pre-Activation | Post-Activation Stack | Behavior on Non-Verifying Sig | Behavior on Malformed Non-Sig Operand |
+| Byte | Name | Before the 2026-12-15 decision | Stack | Behavior on Non-Verifying Sig | Behavior on Malformed Non-Sig Operand |
 |---|---|---|---|---|---|
 | **`0xfb`** | `CHECKSHRINCS` | `OP_SUCCESS_251` | `sig msg ctx pubkey N(mode) → Boolean` | Pushes `N(0)` (false), inline | Script error |
 | **`0xfc`** | `CHECKSHRINCSVERIFY` | `OP_SUCCESS_252` | `sig msg ctx pubkey N(mode) → empty` | Fails script; deferred/parallel eligible | Script error |

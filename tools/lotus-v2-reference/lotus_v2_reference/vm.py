@@ -34,7 +34,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xff, 0xff))))
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfc), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1449,6 +1449,25 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKMULTISIGVERIFY false")
                 else:
                     push(number(int(outcome)))
+            elif op in (0xfb, 0xfc):
+                # CHECKSHRINCS: sig msg ctx key N(mode) -> Boolean; VERIFY
+                # fails instead of pushing false. A malformed mode, key or
+                # context is a script error; any signature that does not
+                # verify is false.
+                from .shrincs import CTX_MAX, PUBKEY_SIZE, verify
+                mode = _numeric(pop())
+                key, ctx, message, signature = pop(), pop(), pop(), pop()
+                if mode not in (0, 1, 2):
+                    raise VMError("CHECKSHRINCS mode")
+                if len(key) != PUBKEY_SIZE:
+                    raise VMError("CHECKSHRINCS key width")
+                if len(ctx) > CTX_MAX:
+                    raise VMError("CHECKSHRINCS context width")
+                ok = verify(message, signature, ctx, key, mode)
+                if op == 0xfb:
+                    push(number(int(ok)))
+                elif not ok:
+                    raise VMError("CHECKSHRINCSVERIFY false")
             elif op in (0xf7, 0xf8):
                 # BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
                 # BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.

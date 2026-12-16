@@ -17,11 +17,12 @@ export function galleryArtifacts() {
       alpha: vk.alpha_g1, beta: vk.beta_g2, gamma: vk.gamma_g2, delta: vk.delta_g2, ic0: vk.ic[0], ic1: vk.ic[1] } } }),
     mldsa: compileContract(read('mldsa-wallet.lotus'), { contract: 'MlDsaWallet', bindings: { MlDsaWallet: { owner: '00'.repeat(1312) } } }),
     rsa: compileContract(read('rsa-signer.lotus'), { contract: 'RsaSigner', bindings: { RsaSigner: { modulus: 'c5'.repeat(256) + '00' } } }),
+    shrincs: compileContract(read('shrincs-wallet.lotus'), { contract: 'ShrincsWallet', bindings: { ShrincsWallet: { owner: '00'.repeat(48) } } }),
   };
 }
 
 export function galleryCalls() {
   const a = galleryArtifacts();
   const at = (art, sizes) => ({ scriptHex: art.methods[0].scriptHex, sizes, inputs: 3, outputs: 3 });
-  return [at(a.groth16, [48, 96, 48, 32]), at(a.mldsa, [2420]), at(a.rsa, [1024]), at(a.rsa, [257])];
+  return [at(a.groth16, [48, 96, 48, 32]), at(a.mldsa, [2420]), at(a.rsa, [1024]), at(a.rsa, [257]), at(a.shrincs, [5777])];
 }

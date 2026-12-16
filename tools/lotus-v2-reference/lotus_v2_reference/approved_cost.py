@@ -52,6 +52,10 @@ def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
             return r.BLS_MSM_TERM
         if op == 0xf8:
             return r.BLS_PAIRING_PAIR
+        # CHECKSHRINCS(VERIFY): priced in full under approved pricing
+        # (vm_cost.charge, resources.shrincs_charge).
+        if op in (0xfb, 0xfc):
+            return r.SHRINCS_STATELESS
         charge = ops.get(op, r.DEFAULT_OP)
         return lambda operands, results: charge.charge(operands, results)
 
