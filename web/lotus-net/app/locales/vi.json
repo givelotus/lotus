@@ -3976,5 +3976,11 @@
       "downloadPdf": "Tải xuống Vì sao chọn Lotus? (PDF)",
       "lead": "Đừng chỉ tin vào một trang web. Mở Vase ngay trong trình duyệt để đào những đồng XPI đầu tiên trên máy của bạn, hoặc xem Tham quan Kinh tế trước để hiểu bối cảnh vĩ mô."
     }
+  },
+  "citizensUi": {
+    "close": "Đóng",
+    "more": "Thêm",
+    "moreTitle": "Thêm mục",
+    "sponsorPlaceholder": "Số tiền hàng tháng"
   }
 }

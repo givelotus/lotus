@@ -3976,5 +3976,11 @@
       "downloadPdf": "Baixar Por que Lotus? (PDF)",
       "lead": "Não acredite apenas no que diz um site. Abra o Vase no navegador para minerar seus primeiros XPI no próprio computador, ou faça primeiro o Tour Econômico se quiser entender o cenário macro."
     }
+  },
+  "citizensUi": {
+    "close": "Fechar",
+    "more": "Mais",
+    "moreTitle": "Mais seções",
+    "sponsorPlaceholder": "Valor mensal"
   }
 }

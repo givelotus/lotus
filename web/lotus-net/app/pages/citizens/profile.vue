@@ -10,7 +10,6 @@ const route = useRoute()
 const loading = ref(true)
 const notFound = ref(false)
 const profile = ref(null)
-const copied = ref(false)
 const showPayQr = ref(false)
 
 const tipMode = ref('') // '' | '100' | '1000' | '5000' | 'custom'
@@ -150,24 +149,12 @@ function downloadVcard() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-async function copyAddress() {
-  if (!profile.value?.receiveAddress || typeof navigator === 'undefined') return
-  try {
-    await navigator.clipboard.writeText(profile.value.receiveAddress)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 2200)
-  } catch {
-    // Clipboard unavailable
-  }
-}
-
 let loadSeq = 0
 async function loadProfile() {
   const seq = ++loadSeq
   loading.value = true
   notFound.value = false
   profile.value = null
-  copied.value = false
   showPayQr.value = false
   tipMode.value = ''
   customTip.value = ''
@@ -229,10 +216,12 @@ watch(() => route.fullPath, () => {
         />
       </div>
 
+      <h1 class="cp-name">{{ profile.displayName || '@' + profile.handle }}</h1>
+
       <p v-if="profile.bio" class="cp-bio">{{ profile.bio }}</p>
 
       <div v-if="profile.acceptsXpi || earnedStamps.length" class="cp-badges" :aria-label="t('citizenProfilePage.badgesAria')">
-        <span v-if="profile.acceptsXpi" class="cp-accepts-badge">{{ t('citizenProfilePage.acceptsXpi') }}</span>
+        <LotusBadge v-if="profile.acceptsXpi" variant="accent" class="cp-accepts-badge">{{ t('citizenProfilePage.acceptsXpi') }}</LotusBadge>
         <span v-for="stamp in earnedStamps" :key="stamp.key" class="cp-stamp-pill">
           <span v-if="stamp.icon" aria-hidden="true">{{ stamp.icon }}</span>
           {{ stamp.label }}
@@ -240,7 +229,7 @@ watch(() => route.fullPath, () => {
       </div>
 
       <div class="cp-contact-row">
-        <button type="button" class="cp-btn" @click="downloadVcard">{{ t('citizenProfilePage.saveContact') }}</button>
+        <LotusButton variant="secondary" @click="downloadVcard">{{ t('citizenProfilePage.saveContact') }}</LotusButton>
       </div>
 
       <section v-if="profile.receiveAddress" class="cp-pay" :aria-label="t('citizenProfilePage.payAria')">
@@ -286,23 +275,35 @@ watch(() => route.fullPath, () => {
             {{ validTipAmount ? t('citizenProfilePage.openInVaseAmount', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.openInVase') }}
           </a>
           <a class="cp-btn" :href="lotusUri">{{ t('citizenProfilePage.payWithWallet') }}</a>
-          <button type="button" class="cp-btn" @click="copyAddress">
-            {{ copied ? t('citizenProfilePage.addressCopied') : t('citizenProfilePage.copyAddress') }}
-          </button>
-          <button type="button" class="cp-btn" :aria-expanded="showPayQr" @click="showPayQr = !showPayQr">
-            {{ showPayQr ? t('citizenProfilePage.hidePayQr') : t('citizenProfilePage.showPayQr') }}
-          </button>
+          <LotusButton variant="secondary" @click="showPayQr = true">{{ t('citizenProfilePage.showPayQr') }}</LotusButton>
         </div>
-        <p class="cp-addr">{{ profile.receiveAddress }}</p>
-        <div v-if="showPayQr && payQr" class="cp-pay-qr">
-          <svg :viewBox="`-4 -4 ${payQr.size + 8} ${payQr.size + 8}`" role="img" :aria-label="validTipAmount ? t('citizenProfilePage.payQrAmountAria', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrAddressAria')">
-            <rect :x="-4" :y="-4" :width="payQr.size + 8" :height="payQr.size + 8" fill="#fff" rx="2" />
-            <path :d="payQr.d" fill="#1b1122" />
-          </svg>
-          <p class="cp-qr-note">
-            {{ validTipAmount ? t('citizenProfilePage.payQrAmountNote', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrScanNote', { unit: xpiUnit }) }}
-          </p>
-        </div>
+        <p class="cp-addr">
+          <LotusAddress
+            :address="profile.receiveAddress"
+            :truncate="false"
+            copyable
+            deep-link
+            :copy-label="t('citizenProfilePage.copyAddress')"
+            :copied-label="t('citizenProfilePage.addressCopied')"
+          />
+        </p>
+        <LotusDialog
+          v-if="payQr"
+          v-model:open="showPayQr"
+          size="sm"
+          :title="t('citizenProfilePage.payTitle')"
+          :close-label="t('citizensUi.close')"
+        >
+          <div class="cp-pay-qr">
+            <svg :viewBox="`-4 -4 ${payQr.size + 8} ${payQr.size + 8}`" role="img" :aria-label="validTipAmount ? t('citizenProfilePage.payQrAmountAria', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrScanNote', { unit: xpiUnit })">
+              <rect :x="-4" :y="-4" :width="payQr.size + 8" :height="payQr.size + 8" fill="#fff" rx="2" />
+              <path :d="payQr.d" fill="#1b1122" />
+            </svg>
+            <p class="cp-qr-note">
+              {{ validTipAmount ? t('citizenProfilePage.payQrAmountNote', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrScanNote', { unit: xpiUnit }) }}
+            </p>
+          </div>
+        </LotusDialog>
       </section>
 
       <section v-if="profile.links?.length" class="cp-links" :aria-label="t('citizenProfilePage.linksAria')">
@@ -555,4 +556,6 @@ watch(() => route.fullPath, () => {
   color: var(--purple, #6b0080);
   font-weight: 800;
 }
+
+.cp-name { margin: .75rem 0 .25rem; font-size: 1.5rem; text-align: center; overflow-wrap: anywhere; }
 </style>

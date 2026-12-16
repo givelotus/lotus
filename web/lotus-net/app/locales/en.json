@@ -3976,5 +3976,11 @@
       "downloadPdf": "Download Why Lotus? (PDF)",
       "lead": "Do not take a website's word for it. Open Vase in your browser to mine your first XPI on your own computer, or take the Economic Tour first if you want the macro case behind the project."
     }
+  },
+  "citizensUi": {
+    "close": "Close",
+    "more": "More",
+    "moreTitle": "More sections",
+    "sponsorPlaceholder": "Monthly amount"
   }
 }

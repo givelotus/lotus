@@ -147,9 +147,9 @@ onMounted(loadOrders)
                   <input v-model="country" required maxlength="2" :placeholder="t('citizenCardOrder.countryPlaceholder')" autocomplete="country">
                 </label>
               </div>
-              <button type="submit" :disabled="submitting">
+              <LotusButton type="submit" :disabled="submitting">
                 {{ submitting ? t('citizenCardOrder.submitting') : t('citizenCardOrder.submitButton', { count: state.packSize }) }}
-              </button>
+              </LotusButton>
             </form>
 
             <ul v-if="state.orders?.length" class="cco-history">

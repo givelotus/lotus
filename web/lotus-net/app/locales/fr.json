@@ -3976,5 +3976,11 @@
       "downloadPdf": "Télécharger Pourquoi Lotus ? (PDF)",
       "lead": "Ne vous fiez pas seulement à un site web. Ouvrez Vase dans votre navigateur pour miner vos premiers XPI sur votre ordinateur, ou commencez par la Visite économique pour comprendre les enjeux macroéconomiques."
     }
+  },
+  "citizensUi": {
+    "close": "Fermer",
+    "more": "Plus",
+    "moreTitle": "Autres sections",
+    "sponsorPlaceholder": "Montant mensuel"
   }
 }

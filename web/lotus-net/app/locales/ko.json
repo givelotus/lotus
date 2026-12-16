@@ -3976,5 +3976,11 @@
       "downloadPdf": "왜 Lotus인가? 다운로드 (PDF)",
       "lead": "웹사이트 말만 믿을 필요는 없습니다. 브라우저에서 Vase를 열어 본인 컴퓨터로 첫 XPI를 채굴해 보거나, 거시적 배경이 궁금하다면 경제 투어부터 살펴보세요."
     }
+  },
+  "citizensUi": {
+    "close": "닫기",
+    "more": "더보기",
+    "moreTitle": "더 많은 섹션",
+    "sponsorPlaceholder": "월 금액"
   }
 }
