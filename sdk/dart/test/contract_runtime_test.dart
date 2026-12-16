@@ -5,7 +5,16 @@ import 'dart:typed_data';
 import 'package:lotus_dart/contract_runtime.dart';
 import 'package:lotus_dart/src/multichain/curve.dart'
     show signSchnorrBip340, verifySchnorrBip340;
-import 'package:lotus_dart/v2.dart' show LotusBlock, V2Transaction, V2Writer;
+import 'package:lotus_dart/v2.dart'
+    show
+        LotusBlock,
+        LotusReadInput,
+        V2Output,
+        V2SigMode,
+        V2Transaction,
+        V2Writer,
+        branchLeaf,
+        v2SignatureMessage;
 import 'package:test/test.dart';
 
 String _repoRoot() {
@@ -1475,6 +1484,881 @@ void main() {
         () => ContractArtifact.fromJson(
           _readJson('sdk/dart/test/fixtures/gift-claim-retired-template.json'),
         ).instantiate(bindings),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Read inputs (flags = 5) in transaction_runtime and fees', () {
+    late ContractArtifact wallet;
+    late Uint8List secretKey;
+    final nodeChainId = hexLower(
+      Uint8List.fromList(List.generate(32, (i) => i)),
+    );
+    final read1 = ReadInput(prevTxid: '22' * 32, prevIndex: 1);
+    final read2 = ReadInput(prevTxid: '33' * 32, prevIndex: 2);
+
+    setUpAll(() {
+      final fixture = _readJson(
+        'tools/lotus-compiler/fixtures/generic-payment-v2.json',
+      );
+      wallet = ContractArtifact.fromJson(
+        fixture['artifact'] as Map<String, dynamic>,
+      );
+      secretKey = unhexLower(
+        '0000000000000000000000000000000000000000000000000000000000000003',
+        32,
+      );
+    });
+
+    AssetOutput nativeOut(BigInt value, {String? root}) => AssetOutput(
+      flags: 0,
+      value: value,
+      branches: [root ?? wallet.policy.root],
+      paths: const [
+        [0],
+      ],
+    );
+
+    SpendInput spendWallet(
+      Object? sigMode,
+      BigInt value, {
+      String? prevTxid,
+      int prevIndex = 0,
+    }) => SpendInput(
+      prevTxid: prevTxid ?? ('11' * 32),
+      prevIndex: prevIndex,
+      sequence: 0xffffffff,
+      coin: nativeOut(value),
+      pathIndex: 0,
+      witnesses: [
+        SelectedWitness(
+          artifact: wallet,
+          methodName: 'spend',
+          args: {'signature': sigMode},
+        ),
+      ],
+    );
+
+    test('readInputBytes and encodeReadInput produce exact 41 wire bytes', () {
+      expect(readInputBytes, equals(41));
+      final encoded1 = encodeReadInput(read1);
+      final encoded2 = encodeReadInput(read2);
+      expect(encoded1, hasLength(readInputBytes));
+      expect(hexLower(encoded1), equals('${'22' * 32}01000000ffffffff05'));
+      expect(hexLower(encoded2), equals('${'33' * 32}02000000ffffffff05'));
+      expect(
+        encoded1,
+        equals(
+          LotusReadInput(txid: unhexLower('22' * 32, 32), index: 1).encode(),
+        ),
+      );
+      expect(
+        () => encodeReadInput(ReadInput(prevTxid: 'AA' * 32, prevIndex: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeReadInput(const ReadInput(prevTxid: '22', prevIndex: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeReadInput(ReadInput(prevTxid: '22' * 32, prevIndex: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeReadInput(
+          ReadInput(prevTxid: '22' * 32, prevIndex: 0x100000000),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('matches exact node read-input vector wire, txid, and txhash', () {
+      final leaf = hexLower(branchLeaf(Uint8List.fromList(const [0x4e])));
+      final alwaysTrue = ContractArtifact(
+        schema: contractArtifactSchema,
+        target: contractRuntimeProfile,
+        contract: 'AlwaysTrue',
+        constructorParams: const [],
+        bindings: const [],
+        methods: [
+          ContractMethod(
+            name: 'ok',
+            args: const [],
+            scriptHex: '4e',
+            leaf: leaf,
+            proof: const [],
+            root: leaf,
+          ),
+        ],
+        policy: ContractPolicy(
+          branches: [leaf],
+          paths: const [
+            [0],
+          ],
+          root: leaf,
+          treeRecipe: supportedTreeRecipe,
+        ),
+      );
+      assertContractArtifact(alwaysTrue);
+
+      final intent = TransactionIntent(
+        chainId: nodeChainId,
+        fee: FeePolicy(
+          parameters: testRates,
+          maxFeeAtoms: BigInt.from(1000000),
+        ),
+        inputs: [
+          SpendInput(
+            prevTxid: '11' * 32,
+            prevIndex: 0,
+            sequence: 0xffffffff,
+            coin: nativeOut(BigInt.from(2000), root: leaf),
+            pathIndex: 0,
+            witnesses: [
+              SelectedWitness(
+                artifact: alwaysTrue,
+                methodName: 'ok',
+                args: const {},
+              ),
+            ],
+          ),
+        ],
+        reads: [read1, read2],
+        outputs: [nativeOut(BigInt.from(1000), root: leaf)],
+      );
+      final plan = prepareTransactionCall(intent);
+      final finalized = finalizeTransactionCall(plan, const {});
+      expect(
+        finalized.txid,
+        equals(
+          '73cf20d92415fc0f48c34deec623c6008a6a9602172c4ae896b890e35dca5fc7',
+        ),
+      );
+      expect(
+        finalized.txhash,
+        equals(
+          '5ee318d87056d9e81e3ba5f821634c6356e179c39e3b98c00be31bd57e390abc',
+        ),
+      );
+      final decoded = V2Transaction.decode(finalized.wire);
+      expect(decoded.inputs, hasLength(1));
+      expect(decoded.reads, hasLength(2));
+      expect(
+        hexLower(decoded.identities(unhexLower(nodeChainId, 32)).readsRoot!),
+        equals(
+          '3da5ae603c55a50b917c1180905d7a76a8989a29a26c612eaade38f6e59fb37d',
+        ),
+      );
+    });
+
+    test('matches transaction.dart and sighash.dart across modes 00, 01, 02', () {
+      final feePolicy = FeePolicy(
+        parameters: testRates,
+        maxFeeAtoms: BigInt.from(1000000),
+      );
+      final coin = nativeOut(BigInt.from(100000));
+      final v2Coin = V2Output.decode(encodeAssetOutput(coin));
+      final chainBytes = unhexLower(nodeChainId, 32);
+
+      for (final entry in const [
+        (SigningMode.full, V2SigMode.full),
+        (SigningMode.ownInputAllOutputs, V2SigMode.ownInputAllOutputs),
+        (SigningMode.ownInputOneOutput, V2SigMode.ownInputOneOutput),
+      ]) {
+        final intent = TransactionIntent(
+          chainId: nodeChainId,
+          fee: feePolicy,
+          inputs: [spendWallet(entry.$1, BigInt.from(100000))],
+          reads: [read1, read2],
+          outputs: [nativeOut(BigInt.from(90000))],
+        );
+        final plan = prepareTransactionCall(intent);
+        final req = plan.requests.single;
+        final sig = signSchnorrBip340(
+          unhexLower(req.digest, 32),
+          secretKey,
+          auxRand: Uint8List(32),
+        );
+        final finalized = finalizeTransactionCall(plan, {req.key: sig});
+        final decoded = V2Transaction.decode(finalized.wire);
+        expect(decoded.inputs, hasLength(1));
+        expect(decoded.reads, hasLength(2));
+        expect(hexLower(decoded.reads[0].txid), equals(read1.prevTxid));
+        expect(decoded.reads[0].index, equals(read1.prevIndex));
+        expect(hexLower(decoded.reads[1].txid), equals(read2.prevTxid));
+        expect(decoded.reads[1].index, equals(read2.prevIndex));
+
+        final ids = decoded.identities(chainBytes);
+        expect(hexLower(ids.txid), equals(finalized.txid));
+        expect(hexLower(ids.txhash), equals(finalized.txhash));
+        expect(ids.readsRoot, isNotNull);
+
+        final expectedDigest = v2SignatureMessage(
+          tx: decoded,
+          chainId: chainBytes,
+          coins: [v2Coin],
+          inputIndex: 0,
+          witnessIndex: 0,
+          mode: entry.$2,
+        );
+        expect(req.digest, equals(hexLower(expectedDigest)));
+
+        // Dropping a read changes the digest in every mode (including 01 & 02).
+        final fewer = prepareTransactionCall(
+          TransactionIntent(
+            chainId: nodeChainId,
+            fee: feePolicy,
+            inputs: [spendWallet(entry.$1, BigInt.from(100000))],
+            reads: [read2],
+            outputs: [nativeOut(BigInt.from(90000))],
+          ),
+        );
+        expect(fewer.requests.single.digest, isNot(equals(req.digest)));
+      }
+
+      // Empty reads list produces the exact same plan as omitted reads.
+      final omitted = prepareTransactionCall(
+        TransactionIntent(
+          chainId: nodeChainId,
+          fee: feePolicy,
+          inputs: [
+            spendWallet(SigningMode.ownInputAllOutputs, BigInt.from(100000)),
+          ],
+          outputs: [nativeOut(BigInt.from(90000))],
+        ),
+      );
+      final explicitEmpty = prepareTransactionCall(
+        TransactionIntent(
+          chainId: nodeChainId,
+          fee: feePolicy,
+          inputs: [
+            spendWallet(SigningMode.ownInputAllOutputs, BigInt.from(100000)),
+          ],
+          reads: const [],
+          outputs: [nativeOut(BigInt.from(90000))],
+        ),
+      );
+      expect(explicitEmpty.txid, equals(omitted.txid));
+      expect(explicitEmpty.unsignedWire, equals(omitted.unsignedWire));
+      expect(
+        explicitEmpty.requests.single.digest,
+        equals(omitted.requests.single.digest),
+      );
+    });
+
+    test(
+      'reads add 41 wire bytes (82 cu) each with zero script CU and no dust removal credit',
+      () {
+        final feePolicy = FeePolicy(
+          parameters: FeeParameters(
+            relayAtomsPerKcu: BigInt.from(1000),
+            floorAtomsPerKcu: BigInt.from(100),
+            dustLimitAtoms: BigInt.from(546),
+          ),
+        );
+        TransactionIntent makeIntent(List<ReadInput> reads) =>
+            TransactionIntent(
+              chainId: nodeChainId,
+              fee: feePolicy,
+              inputs: [
+                spendWallet(null, BigInt.from(100000), prevIndex: 0),
+                spendWallet(null, BigInt.from(50000), prevIndex: 1),
+              ],
+              reads: reads,
+              outputs: [nativeOut(BigInt.from(90000))],
+            );
+
+        final without = estimateTransactionCuAndFee(makeIntent(const []));
+        final withOne = estimateTransactionCuAndFee(makeIntent([read1]));
+        final withTwo = estimateTransactionCuAndFee(makeIntent([read1, read2]));
+
+        expect(withOne.wireBytes - without.wireBytes, equals(readInputBytes));
+        expect(
+          withTwo.wireBytes - without.wireBytes,
+          equals(2 * readInputBytes),
+        );
+        expect(
+          withOne.transactionCostCu - without.transactionCostCu,
+          equals(BigInt.from(82)),
+        );
+        expect(
+          withTwo.transactionCostCu - without.transactionCostCu,
+          equals(BigInt.from(164)),
+        );
+        // 2 spends -> 1 output gives a 1-coin removal discount; reads add none.
+        expect(
+          withTwo.relay.removalDiscountAtoms,
+          equals(without.relay.removalDiscountAtoms),
+        );
+        expect(withTwo.relay.removalDiscountAtoms, equals(BigInt.from(546)));
+      },
+    );
+
+    test(
+      'preserves reads across change planning, estimation, and fee simulation',
+      () {
+        final feePolicy = FeePolicy(parameters: testRates);
+        final baseWithChange = TransactionIntent(
+          chainId: nodeChainId,
+          fee: feePolicy,
+          inputs: [spendWallet(null, BigInt.from(1000000))],
+          outputs: [nativeOut(BigInt.from(50000))],
+          change: TransactionChange(output: nativeOut(BigInt.zero)),
+        );
+        final withReadsChange = TransactionIntent(
+          chainId: nodeChainId,
+          fee: feePolicy,
+          inputs: [spendWallet(null, BigInt.from(1000000))],
+          reads: [read1, read2],
+          outputs: [nativeOut(BigInt.from(50000))],
+          change: TransactionChange(output: nativeOut(BigInt.zero)),
+        );
+
+        final estBase = estimateTransactionCuAndFee(baseWithChange);
+        final estReads = estimateTransactionCuAndFee(withReadsChange);
+        expect(estReads.wireBytes - estBase.wireBytes, equals(82));
+
+        final plan = prepareTransactionCall(withReadsChange);
+        expect(plan.changeIndex, equals(1));
+        expect(plan.intent.reads, equals([read1, read2]));
+        expect(plan.projectedFullBytes, equals(estReads.wireBytes));
+        expect(plan.feeAtoms, equals(estReads.requiredFeeAtoms));
+        final sig = signSchnorrBip340(
+          unhexLower(plan.requests.single.digest, 32),
+          secretKey,
+          auxRand: Uint8List(32),
+        );
+        final finalized = finalizeTransactionCall(plan, {
+          plan.requests.single.key: sig,
+        });
+        expect(V2Transaction.decode(finalized.wire).reads, hasLength(2));
+
+        // Dust change dropped: reads must still be preserved on the fallback plan.
+        final dustSend =
+            BigInt.from(1000000) - estReads.requiredFeeAtoms - BigInt.from(100);
+        final droppedPlan = prepareTransactionCall(
+          TransactionIntent(
+            chainId: nodeChainId,
+            fee: feePolicy,
+            inputs: [spendWallet(null, BigInt.from(1000000))],
+            reads: [read1],
+            outputs: [nativeOut(dustSend)],
+            change: TransactionChange(output: nativeOut(BigInt.zero)),
+          ),
+        );
+        expect(droppedPlan.changeIndex, isNull);
+        expect(droppedPlan.intent.reads, equals([read1]));
+
+        // simulateFeeAndAdjustChange preserves reads too.
+        final sim = simulateFeeAndAdjustChange(
+          TransactionIntent(
+            chainId: nodeChainId,
+            fee: feePolicy,
+            inputs: [spendWallet(null, BigInt.from(1000000))],
+            reads: [read1, read2],
+            outputs: [
+              nativeOut(BigInt.from(50000)),
+              nativeOut(BigInt.from(1000)),
+            ],
+          ),
+        );
+        expect(sim.adjustedIntent.reads, equals([read1, read2]));
+        expect(sim.estimate.wireBytes, equals(estReads.wireBytes));
+        expect(sim.feeAtoms, equals(estReads.requiredFeeAtoms));
+      },
+    );
+
+    test(
+      'rejects duplicate outpoints (read+read, spend+read, mint+read) and >256 total inputs+reads',
+      () {
+        final feePolicy = FeePolicy(
+          parameters: testRates,
+          maxFeeAtoms: BigInt.from(1000000),
+        );
+
+        // read + read duplicate
+        expect(
+          () => prepareTransactionCall(
+            TransactionIntent(
+              chainId: nodeChainId,
+              fee: feePolicy,
+              inputs: [spendWallet(null, BigInt.from(100000))],
+              reads: [read1, read1],
+              outputs: [nativeOut(BigInt.from(90000))],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('duplicate input outpoint'),
+            ),
+          ),
+        );
+
+        // spend + read duplicate
+        expect(
+          () => prepareTransactionCall(
+            TransactionIntent(
+              chainId: nodeChainId,
+              fee: feePolicy,
+              inputs: [spendWallet(null, BigInt.from(100000))],
+              reads: [ReadInput(prevTxid: '11' * 32, prevIndex: 0)],
+              outputs: [nativeOut(BigInt.from(90000))],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('duplicate input outpoint'),
+            ),
+          ),
+        );
+
+        // mint + read duplicate (tokenId:0)
+        final tokenFixture = _readJson(
+          'tools/lotus-compiler/fixtures/fungible-token-v2.json',
+        );
+        final tokenArts = tokenFixture['artifacts'] as Map<String, dynamic>;
+        final mintArt = ContractArtifact.fromJson(
+          tokenArts['FungibleToken'] as Map<String, dynamic>,
+        );
+        final rulesArt = ContractArtifact.fromJson(
+          tokenArts['FungibleRules'] as Map<String, dynamic>,
+        );
+        final tokenId = mintArt.policy.root;
+        expect(
+          () => prepareTransactionCall(
+            TransactionIntent(
+              chainId: nodeChainId,
+              fee: feePolicy,
+              inputs: [
+                spendWallet(null, BigInt.from(100000)),
+                MintInput(
+                  artifact: mintArt,
+                  methodName: 'issue',
+                  args: const {'signature': null},
+                ),
+              ],
+              reads: [ReadInput(prevTxid: tokenId, prevIndex: 0)],
+              outputs: [
+                AssetOutput(
+                  flags: 1,
+                  value: BigInt.from(100),
+                  tokenId: tokenId,
+                  branches: [wallet.policy.root, rulesArt.policy.root],
+                  paths: const [
+                    [0, 1],
+                  ],
+                ),
+                nativeOut(BigInt.from(90000)),
+              ],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('duplicate input outpoint'),
+            ),
+          ),
+        );
+
+        // 1 spend + 256 reads = 257 > 256 rejected
+        expect(
+          () => prepareTransactionCall(
+            TransactionIntent(
+              chainId: nodeChainId,
+              fee: feePolicy,
+              inputs: [spendWallet(null, BigInt.from(1000000))],
+              reads: [
+                for (var i = 0; i < 256; i++)
+                  ReadInput(prevTxid: '44' * 32, prevIndex: i),
+              ],
+              outputs: [nativeOut(BigInt.from(500000))],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('256'),
+            ),
+          ),
+        );
+
+        // 1 spend + 255 reads = 256 accepted
+        final maxPlan = prepareTransactionCall(
+          TransactionIntent(
+            chainId: nodeChainId,
+            fee: feePolicy,
+            inputs: [spendWallet(null, BigInt.from(1000000))],
+            reads: [
+              for (var i = 0; i < 255; i++)
+                ReadInput(prevTxid: '44' * 32, prevIndex: i),
+            ],
+            outputs: [nativeOut(BigInt.from(500000))],
+          ),
+        );
+        expect(maxPlan.intent.reads, hasLength(255));
+      },
+    );
+
+    test('ContractSpendContext and ContractMintContext forward reads', () {
+      final feePolicy = FeePolicy(
+        parameters: testRates,
+        maxFeeAtoms: BigInt.from(1000000),
+      );
+      final spendIntent = contractSpendIntent(
+        wallet,
+        'spend',
+        ContractSpendContext(
+          chainId: nodeChainId,
+          prevTxid: '11' * 32,
+          prevIndex: 0,
+          coin: nativeOut(BigInt.from(100000)),
+          reads: [read1, read2],
+          outputs: [nativeOut(BigInt.from(90000))],
+          fee: feePolicy,
+        ),
+        const {'signature': null},
+      );
+      expect(spendIntent.reads, equals([read1, read2]));
+      final spendPlan = prepareTransactionCall(spendIntent);
+      final spendSig = signSchnorrBip340(
+        unhexLower(spendPlan.requests.single.digest, 32),
+        secretKey,
+        auxRand: Uint8List(32),
+      );
+      final spendFinal = finalizeTransactionCall(spendPlan, {
+        spendPlan.requests.single.key: spendSig,
+      });
+      expect(V2Transaction.decode(spendFinal.wire).reads, hasLength(2));
+
+      final tokenFixture = _readJson(
+        'tools/lotus-compiler/fixtures/fungible-token-v2.json',
+      );
+      final tokenArts = tokenFixture['artifacts'] as Map<String, dynamic>;
+      final mintArt = ContractArtifact.fromJson(
+        tokenArts['FungibleToken'] as Map<String, dynamic>,
+      );
+      final rulesArt = ContractArtifact.fromJson(
+        tokenArts['FungibleRules'] as Map<String, dynamic>,
+      );
+      final mintIntent = contractMintIntent(
+        mintArt,
+        'issue',
+        ContractMintContext(
+          chainId: nodeChainId,
+          inputs: [spendWallet(null, BigInt.from(100000))],
+          reads: [read1],
+          outputs: [
+            AssetOutput(
+              flags: 1,
+              value: BigInt.from(100),
+              tokenId: mintArt.policy.root,
+              branches: [wallet.policy.root, rulesArt.policy.root],
+              paths: const [
+                [0, 1],
+              ],
+            ),
+            nativeOut(BigInt.from(90000)),
+          ],
+          fee: feePolicy,
+        ),
+        const {'signature': null},
+      );
+      expect(mintIntent.reads, equals([read1]));
+      final mintPlan = prepareTransactionCall(mintIntent);
+      expect(mintPlan.intent.reads, equals([read1]));
+    });
+  });
+
+  group('Artifact parameter encoding and signs metadata (ContractParam)', () {
+    test('parses, retains, and round-trips encoding and signs metadata', () {
+      final mldsaParam = ContractParam.fromJson({
+        'name': 'pqSignature',
+        'type': 'Bytes(2420)',
+        'encoding': 'ml-dsa-44-signature',
+        'signs': {'sighash': 0, 'key': 'owner'},
+      });
+      expect(mldsaParam.name, equals('pqSignature'));
+      expect(mldsaParam.type, equals('Bytes(2420)'));
+      expect(mldsaParam.encoding, equals('ml-dsa-44-signature'));
+      expect(
+        mldsaParam.signs,
+        equals(const ContractParamSigns(sighash: 0, key: 'owner')),
+      );
+      expect(
+        mldsaParam.toJson(),
+        equals({
+          'name': 'pqSignature',
+          'type': 'Bytes(2420)',
+          'encoding': 'ml-dsa-44-signature',
+          'signs': {'sighash': 0, 'key': 'owner'},
+        }),
+      );
+
+      final multisigParam = ContractParam.fromJson({
+        'name': 'sig1',
+        'type': 'Bytes(64)',
+        'encoding': 'p256-signature',
+        'signs': {
+          'sighash': 1,
+          'keys': ['k1', 'k2', 'k3'],
+          'bitfield': 'signers',
+          'index': 0,
+        },
+      });
+      expect(multisigParam.encoding, equals('p256-signature'));
+      expect(
+        multisigParam.signs,
+        equals(
+          const ContractParamSigns(
+            sighash: 1,
+            keys: ['k1', 'k2', 'k3'],
+            bitfield: 'signers',
+            index: 0,
+          ),
+        ),
+      );
+      expect(
+        multisigParam.signs.hashCode,
+        equals(
+          const ContractParamSigns(
+            sighash: 1,
+            keys: ['k1', 'k2', 'k3'],
+            bitfield: 'signers',
+            index: 0,
+          ).hashCode,
+        ),
+      );
+      expect(
+        multisigParam.toJson(),
+        equals({
+          'name': 'sig1',
+          'type': 'Bytes(64)',
+          'encoding': 'p256-signature',
+          'signs': {
+            'sighash': 1,
+            'keys': ['k1', 'k2', 'k3'],
+            'bitfield': 'signers',
+            'index': 0,
+          },
+        }),
+      );
+
+      // Sighash-only signs (key passed as argument) and encoding-only param
+      final keyless = ContractParam.fromJson({
+        'name': 'signature',
+        'type': 'Bytes(5777)',
+        'encoding': 'shrincs-signature',
+        'signs': {'sighash': 0},
+      });
+      expect(keyless.signs, equals(const ContractParamSigns(sighash: 0)));
+      expect(keyless.signs!.key, isNull);
+      expect(keyless.signs!.keys, isNull);
+      expect(keyless.signs!.bitfield, isNull);
+      expect(keyless.signs!.index, isNull);
+
+      final blsPoint = ContractParam.fromJson({
+        'name': 'point',
+        'type': 'Bytes(48)',
+        'encoding': 'bls12-381-g1',
+      });
+      expect(blsPoint.encoding, equals('bls12-381-g1'));
+      expect(blsPoint.signs, isNull);
+
+      // Omitted metadata keeps exact minimal JSON shape
+      final plain = ContractParam.fromJson({
+        'name': 'amount',
+        'type': 'Amount',
+      });
+      expect(plain.encoding, isNull);
+      expect(plain.signs, isNull);
+      expect(plain.toJson(), equals({'name': 'amount', 'type': 'Amount'}));
+    });
+
+    test(
+      'full ContractArtifact preserves encoding and signs across JSON and instantiation',
+      () {
+        final leaf = hexLower(branchLeaf(Uint8List.fromList(const [0x4e])));
+        final rawArtifact = {
+          'schema': contractArtifactSchema,
+          'target': contractRuntimeProfile,
+          'contract': 'PqVault',
+          'kind': 'contract',
+          'constructor': [
+            {'name': 'owner', 'type': 'Bytes(48)'},
+          ],
+          'bindings': [
+            {'name': 'owner', 'type': 'Bytes(48)', 'value': 'ab' * 48},
+          ],
+          'methods': [
+            {
+              'name': 'spend',
+              'invocation': 'spend',
+              'args': [
+                {
+                  'name': 'signature',
+                  'type': 'Bytes(5777)',
+                  'encoding': 'shrincs-signature',
+                  'signs': {'sighash': 0, 'key': 'owner'},
+                },
+              ],
+              'scriptHex': '4e',
+              'leaf': leaf,
+              'proof': const <String>[],
+              'root': leaf,
+              'templateSlots': const <Map<String, dynamic>>[],
+            },
+          ],
+          'policy': {
+            'branches': [leaf],
+            'paths': const [
+              [0],
+            ],
+            'root': leaf,
+            'treeRecipe': supportedTreeRecipe,
+          },
+        };
+        final parsed = ContractArtifact.fromJson(rawArtifact);
+        assertContractArtifact(parsed);
+        final arg = parsed.methods.single.args.single;
+        expect(arg.encoding, equals('shrincs-signature'));
+        expect(
+          arg.signs,
+          equals(const ContractParamSigns(sighash: 0, key: 'owner')),
+        );
+
+        final roundTripped = ContractArtifact.fromJson(parsed.toJson());
+        assertContractArtifact(roundTripped);
+        expect(
+          roundTripped.methods.single.args.single.encoding,
+          equals('shrincs-signature'),
+        );
+        expect(
+          roundTripped.methods.single.args.single.signs,
+          equals(const ContractParamSigns(sighash: 0, key: 'owner')),
+        );
+
+        final instantiated = parsed.instantiate({'owner': 'cd' * 48});
+        expect(
+          instantiated.methods.single.args.single.encoding,
+          equals('shrincs-signature'),
+        );
+        expect(
+          instantiated.methods.single.args.single.signs,
+          equals(const ContractParamSigns(sighash: 0, key: 'owner')),
+        );
+      },
+    );
+
+    test('rejects malformed encoding and signs metadata', () {
+      for (final bad in [
+        {'name': 's', 'type': 'Bytes(64)', 'encoding': ''},
+        {'name': 's', 'type': 'Bytes(64)', 'encoding': 42},
+        {'name': 's', 'type': 'Bytes(64)', 'signs': 'not-an-object'},
+        {'name': 's', 'type': 'Bytes(64)', 'signs': <String, dynamic>{}},
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': -1},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 256},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': '0'},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'key': '1bad'},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'keys': <String>[]},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'keys': List.generate(65, (i) => 'k$i')},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {
+            'sighash': 0,
+            'keys': ['ok', 'bad-name'],
+          },
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'bitfield': '0bad'},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'index': -1},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'index': 64},
+        },
+      ]) {
+        expect(
+          () => ContractParam.fromJson(bad),
+          throwsArgumentError,
+          reason: '$bad',
+        );
+      }
+
+      // assertContractArtifact also rejects invalid programmatically built signs
+      final leaf = hexLower(branchLeaf(Uint8List.fromList(const [0x4e])));
+      final invalidArtifact = ContractArtifact(
+        schema: contractArtifactSchema,
+        target: contractRuntimeProfile,
+        contract: 'BadSigns',
+        constructorParams: const [],
+        bindings: const [],
+        methods: [
+          ContractMethod(
+            name: 'spend',
+            args: const [
+              ContractParam(
+                name: 'sig',
+                type: 'Bytes(64)',
+                encoding: 'p256-signature',
+                signs: ContractParamSigns(sighash: 300),
+              ),
+            ],
+            scriptHex: '4e',
+            leaf: leaf,
+            proof: const [],
+            root: leaf,
+          ),
+        ],
+        policy: ContractPolicy(
+          branches: [leaf],
+          paths: const [
+            [0],
+          ],
+          root: leaf,
+          treeRecipe: supportedTreeRecipe,
+        ),
+      );
+      expect(
+        () => assertContractArtifact(invalidArtifact),
         throwsArgumentError,
       );
     });

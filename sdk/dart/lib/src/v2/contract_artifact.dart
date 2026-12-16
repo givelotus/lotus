@@ -137,16 +137,150 @@ Uint8List encodeCallValue(String type, Object? value) {
   return Uint8List.fromList(value);
 }
 
+/// Signature-filling metadata for a method argument (`signs` in
+/// `lotus/contract-artifact/2`): identifies the sighash mode checked over the
+/// spending input, the constructor parameter(s) holding the verifying key(s),
+/// and for multisig the bitfield argument name and 0-based signature slot
+/// index.
+class ContractParamSigns {
+  final int sighash;
+  final String? key;
+  final List<String>? keys;
+  final String? bitfield;
+  final int? index;
+
+  const ContractParamSigns({
+    required this.sighash,
+    this.key,
+    this.keys,
+    this.bitfield,
+    this.index,
+  });
+
+  factory ContractParamSigns.fromJson(Map<String, dynamic> json) {
+    final rawSighash = json['sighash'];
+    if (rawSighash is! int || rawSighash < 0 || rawSighash > 255) {
+      throw ArgumentError('signs.sighash must be an integer in 0..255');
+    }
+    final rawKey = json['key'];
+    if (rawKey != null && (rawKey is! String || !_validName(rawKey))) {
+      throw ArgumentError('signs.key must be a valid parameter name');
+    }
+    final rawKeys = json['keys'];
+    List<String>? keys;
+    if (rawKeys != null) {
+      if (rawKeys is! List || rawKeys.isEmpty || rawKeys.length > 64) {
+        throw ArgumentError('signs.keys must be a list of 1..64 names');
+      }
+      final parsed = <String>[];
+      for (final item in rawKeys) {
+        if (item is! String || !_validName(item)) {
+          throw ArgumentError('signs.keys entries must be valid names');
+        }
+        parsed.add(item);
+      }
+      keys = List<String>.unmodifiable(parsed);
+    }
+    final rawBitfield = json['bitfield'];
+    if (rawBitfield != null &&
+        (rawBitfield is! String || !_validName(rawBitfield))) {
+      throw ArgumentError('signs.bitfield must be a valid argument name');
+    }
+    final rawIndex = json['index'];
+    if (rawIndex != null &&
+        (rawIndex is! int || rawIndex < 0 || rawIndex > 63)) {
+      throw ArgumentError('signs.index must be an integer in 0..63');
+    }
+    return ContractParamSigns(
+      sighash: rawSighash,
+      key: rawKey as String?,
+      keys: keys,
+      bitfield: rawBitfield as String?,
+      index: rawIndex as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'sighash': sighash,
+    if (key != null) 'key': key,
+    if (keys != null) 'keys': keys,
+    if (bitfield != null) 'bitfield': bitfield,
+    if (index != null) 'index': index,
+  };
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ContractParamSigns) return false;
+    if (sighash != other.sighash ||
+        key != other.key ||
+        bitfield != other.bitfield ||
+        index != other.index) {
+      return false;
+    }
+    if (keys == null && other.keys == null) return true;
+    if (keys == null ||
+        other.keys == null ||
+        keys!.length != other.keys!.length) {
+      return false;
+    }
+    for (var i = 0; i < keys!.length; i++) {
+      if (keys![i] != other.keys![i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    sighash,
+    key,
+    keys == null ? null : Object.hashAll(keys!),
+    bitfield,
+    index,
+  );
+}
+
 class ContractParam {
   final String name;
   final String type;
+  final String? encoding;
+  final ContractParamSigns? signs;
 
-  const ContractParam({required this.name, required this.type});
+  const ContractParam({
+    required this.name,
+    required this.type,
+    this.encoding,
+    this.signs,
+  });
 
-  factory ContractParam.fromJson(Map<String, dynamic> json) =>
-      ContractParam(name: json['name'] as String, type: json['type'] as String);
+  factory ContractParam.fromJson(Map<String, dynamic> json) {
+    final rawEncoding = json['encoding'];
+    if (rawEncoding != null &&
+        (rawEncoding is! String || rawEncoding.isEmpty)) {
+      throw ArgumentError('param encoding must be a non-empty string');
+    }
+    final rawSigns = json['signs'];
+    ContractParamSigns? signs;
+    if (rawSigns != null) {
+      if (rawSigns is! Map) {
+        throw ArgumentError('param signs must be an object');
+      }
+      signs = ContractParamSigns.fromJson(Map<String, dynamic>.from(rawSigns));
+    }
+    return ContractParam(
+      name: json['name'] as String,
+      type: json['type'] as String,
+      encoding: rawEncoding as String?,
+      signs: signs,
+    );
+  }
 
-  Map<String, dynamic> toJson() => {'name': name, 'type': type};
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'type': type,
+    if (encoding != null) 'encoding': encoding,
+    if (signs != null) 'signs': signs!.toJson(),
+  };
 }
 
 class ContractBinding {
@@ -502,6 +636,31 @@ void assertContractArtifact(ContractArtifact a) {
           !_validType(arg.type) ||
           !argNames.add(arg.name)) {
         throw ArgumentError('invalid method arguments');
+      }
+      if (arg.encoding != null && arg.encoding!.isEmpty) {
+        throw ArgumentError('param encoding must be a non-empty string');
+      }
+      final signs = arg.signs;
+      if (signs != null) {
+        if (signs.sighash < 0 || signs.sighash > 255) {
+          throw ArgumentError('signs.sighash must be an integer in 0..255');
+        }
+        if (signs.key != null && !_validName(signs.key!)) {
+          throw ArgumentError('signs.key must be a valid parameter name');
+        }
+        if (signs.keys != null) {
+          if (signs.keys!.isEmpty ||
+              signs.keys!.length > 64 ||
+              signs.keys!.any((k) => !_validName(k))) {
+            throw ArgumentError('signs.keys must be a list of 1..64 names');
+          }
+        }
+        if (signs.bitfield != null && !_validName(signs.bitfield!)) {
+          throw ArgumentError('signs.bitfield must be a valid argument name');
+        }
+        if (signs.index != null && (signs.index! < 0 || signs.index! > 63)) {
+          throw ArgumentError('signs.index must be an integer in 0..63');
+        }
       }
     }
     if (a.kind == 'token') {

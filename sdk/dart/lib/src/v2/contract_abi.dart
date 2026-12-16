@@ -13,10 +13,13 @@ import 'package:hex/hex.dart';
 
 import 'address.dart';
 import 'bytes.dart';
+import 'contract_artifact.dart' show ContractParamSigns;
 import 'hash.dart';
 import 'sighash.dart';
 import 'transaction.dart';
 import 'wallet.dart';
+
+export 'contract_artifact.dart' show ContractParamSigns;
 
 const String lotusContractArtifactSchema = 'lotus/contract-artifact/2';
 const String lotusContractArtifactTarget = 'P01-P02-P03-candidate-2026-10-14';
@@ -180,8 +183,15 @@ Uint8List encodeLotusArg(String type, Object? value) {
 class LotusContractParam {
   final String name;
   final String type;
+  final String? encoding;
+  final ContractParamSigns? signs;
 
-  const LotusContractParam({required this.name, required this.type});
+  const LotusContractParam({
+    required this.name,
+    required this.type,
+    this.encoding,
+    this.signs,
+  });
 
   factory LotusContractParam.fromJson(Map<String, dynamic> json) {
     final name = json['name'];
@@ -192,8 +202,41 @@ class LotusContractParam {
     if (type is! String || !_isValidValueType(type)) {
       throw V2FormatException('invalid ABI parameter type: $type');
     }
-    return LotusContractParam(name: name, type: type);
+    final rawEncoding = json['encoding'];
+    if (rawEncoding != null &&
+        (rawEncoding is! String || rawEncoding.isEmpty)) {
+      throw const V2FormatException('invalid ABI parameter encoding');
+    }
+    final rawSigns = json['signs'];
+    ContractParamSigns? signs;
+    if (rawSigns != null) {
+      if (rawSigns is! Map) {
+        throw const V2FormatException('invalid ABI parameter signs');
+      }
+      try {
+        signs = ContractParamSigns.fromJson(
+          Map<String, dynamic>.from(rawSigns),
+        );
+      } on ArgumentError catch (e) {
+        throw V2FormatException(
+          e.message?.toString() ?? 'invalid ABI parameter signs',
+        );
+      }
+    }
+    return LotusContractParam(
+      name: name,
+      type: type,
+      encoding: rawEncoding as String?,
+      signs: signs,
+    );
   }
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'type': type,
+    if (encoding != null) 'encoding': encoding,
+    if (signs != null) 'signs': signs!.toJson(),
+  };
 }
 
 /// A constructor binding recorded in a `lotus/contract-artifact/2` artifact.
@@ -700,13 +743,14 @@ class _PendingSlot {
 LotusContractCallPlan prepareContractTransaction({
   required List<int> chainId,
   required List<LotusTxInputSpec> inputs,
+  List<LotusReadInput> reads = const [],
   required List<V2Output> outputs,
   BigInt? lock,
 }) {
   if (chainId.length != 32) {
     throw ArgumentError('chainId must be 32 bytes');
   }
-  if (inputs.isEmpty || inputs.length > maxV2Inputs) {
+  if (inputs.isEmpty || inputs.length + reads.length > maxV2Inputs) {
     throw const V2FormatException('input count out of range');
   }
   if (outputs.length > maxV2Outputs) {
@@ -884,7 +928,11 @@ LotusContractCallPlan prepareContractTransaction({
   }
 
   // Compute and validate checked per-token deltas.
-  final allTokenIds = <String>{...tokenIn.keys, ...tokenOut.keys, ...mintTokens};
+  final allTokenIds = <String>{
+    ...tokenIn.keys,
+    ...tokenOut.keys,
+    ...mintTokens,
+  };
   final tokenDeltas = <String, BigInt>{};
   for (final tid in allTokenIds) {
     final inSum = tokenIn[tid] ?? BigInt.zero;
@@ -908,6 +956,7 @@ LotusContractCallPlan prepareContractTransaction({
   final unsignedTx = V2Transaction(
     lock: lock,
     inputs: txInputs,
+    reads: reads,
     outputs: outputs,
   );
   final txid = unsignedTx.identities(chainIdBytes).txid;
@@ -1091,14 +1140,15 @@ LotusFinalizedContractTx finalizeContractTransaction(
         );
       }
     }
-    clonedInputs[req.inputIndex]
-        .witnesses[req.witnessIndex]
-        .arguments[req.argumentIndex] = finalSig;
+    clonedInputs[req.inputIndex].witnesses[req.witnessIndex].arguments[req
+            .argumentIndex] =
+        finalSig;
   }
 
   final tx = V2Transaction(
     lock: plan.unsignedTx.lock,
     inputs: clonedInputs,
+    reads: plan.unsignedTx.reads,
     outputs: plan.unsignedTx.outputs,
   );
   final ids = tx.identities(plan.chainId);

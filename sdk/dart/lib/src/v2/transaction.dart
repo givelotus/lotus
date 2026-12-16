@@ -12,6 +12,8 @@ import 'fees.dart' show maxMoney;
 import 'hash.dart';
 import 'node_hash_order.dart';
 
+export 'fees.dart' show readInputBytes;
+
 const int v2TxVersion = 7;
 const int maxTransactionBytes = 33554432;
 const int maxV2Inputs = 256;
@@ -42,9 +44,6 @@ abstract final class V2InputFlags {
   /// A read input: names a coin the transaction reads without spending.
   static const read = 5;
 }
-
-/// Wire size of a read input: outpoint, sequence ffffffff and flags 05.
-const int readInputBytes = 41;
 
 Uint8List _copy(List<int> b) => Uint8List.fromList(b);
 

@@ -201,10 +201,11 @@ void main() {
   test(
     '2. Stateful LRC-20: StatefulTokenRules transfer, split, and 2-to-1 merge',
     () {
-      expect(
-        statefulRules.methods.map((m) => m.name).toList()..sort(),
-        ['merge', 'split', 'transfer'],
-      );
+      expect(statefulRules.methods.map((m) => m.name).toList()..sort(), [
+        'merge',
+        'split',
+        'transfer',
+      ]);
       final tokenId = statefulMint.root;
       final state60 = stateHash([
         encodeLotusInt128(BigInt.from(60)),
@@ -354,7 +355,10 @@ void main() {
         ],
         outputs: [vaultCustody, userWrapped],
       );
-      expect(depositMintPlan.tokenDeltas[wrappedToken.rootHex], BigInt.from(1000));
+      expect(
+        depositMintPlan.tokenDeltas[wrappedToken.rootHex],
+        BigInt.from(1000),
+      );
       final depositMintFinal = signContractTransaction(
         depositMintPlan,
         resolveKey: (_) => aliceKey,
@@ -517,4 +521,306 @@ void main() {
       );
     },
   );
+
+  group(
+    'Read inputs in prepareContractTransaction & finalizeContractTransaction',
+    () {
+      final read1 = LotusReadInput(txid: _hex('22' * 32), index: 1);
+      final read2 = LotusReadInput(txid: _hex('33' * 32), index: 2);
+
+      test(
+        'attaches reads, signs modes 00/01/02 with ReadsRoot, and preserves reads on finalize',
+        () {
+          final coin = V2Output.payment(BigInt.from(50000), aliceWallet.root);
+          final out = V2Output.payment(BigInt.from(40000), aliceWallet.root);
+
+          for (final mode in V2SigMode.values) {
+            final plan = prepareContractTransaction(
+              chainId: chainId,
+              inputs: [
+                ContractSpendInput(
+                  prevTxid: _hex('10' * 32),
+                  prevIndex: 0,
+                  coin: coin,
+                  witnesses: [
+                    ContractWitnessSpec(
+                      artifact: aliceWallet,
+                      methodName: 'spend',
+                      args: {'signature': LotusSignatureSlot(mode: mode)},
+                    ),
+                  ],
+                ),
+              ],
+              reads: [read1, read2],
+              outputs: [out],
+            );
+            expect(plan.unsignedTx.reads, equals([read1, read2]));
+            expect(plan.requests, hasLength(1));
+
+            final finalized = signContractTransaction(
+              plan,
+              resolveKey: (_) => aliceKey,
+              auxRand: _zeros32,
+            );
+            expect(finalized.tx.reads, equals([read1, read2]));
+            final decoded = V2Transaction.decode(finalized.wire);
+            expect(decoded.reads, equals([read1, read2]));
+            expect(decoded.identities(chainId).txid, equals(finalized.txid));
+            expect(decoded.identities(chainId).readsRoot, isNotNull);
+
+            final expectedDigest = v2SignatureMessage(
+              tx: decoded,
+              chainId: chainId,
+              coins: [coin],
+              inputIndex: 0,
+              witnessIndex: 0,
+              mode: mode,
+            );
+            expect(plan.requests.single.digest, equals(expectedDigest));
+
+            // Dropping a read changes the digest in every signing mode.
+            final fewer = prepareContractTransaction(
+              chainId: chainId,
+              inputs: [
+                ContractSpendInput(
+                  prevTxid: _hex('10' * 32),
+                  prevIndex: 0,
+                  coin: coin,
+                  witnesses: [
+                    ContractWitnessSpec(
+                      artifact: aliceWallet,
+                      methodName: 'spend',
+                      args: {'signature': LotusSignatureSlot(mode: mode)},
+                    ),
+                  ],
+                ),
+              ],
+              reads: [read1],
+              outputs: [out],
+            );
+            expect(
+              fewer.requests.single.digest,
+              isNot(equals(plan.requests.single.digest)),
+            );
+          }
+        },
+      );
+
+      test(
+        'rejects >256 total inputs+reads and duplicate outpoints across inputs and reads',
+        () {
+          final coin = V2Output.payment(BigInt.from(50000), aliceWallet.root);
+          final out = V2Output.payment(BigInt.from(40000), aliceWallet.root);
+          final spend = ContractSpendInput(
+            prevTxid: _hex('10' * 32),
+            prevIndex: 0,
+            coin: coin,
+            witnesses: [
+              ContractWitnessSpec(
+                artifact: aliceWallet,
+                methodName: 'spend',
+                args: {'signature': const LotusSignatureSlot.full()},
+              ),
+            ],
+          );
+
+          // 1 spend + 256 reads = 257 > maxV2Inputs
+          expect(
+            () => prepareContractTransaction(
+              chainId: chainId,
+              inputs: [spend],
+              reads: [
+                for (var i = 0; i < 256; i++)
+                  LotusReadInput(txid: _hex('44' * 32), index: i),
+              ],
+              outputs: [out],
+            ),
+            throwsA(isA<V2FormatException>()),
+          );
+
+          // duplicate read + read
+          expect(
+            () => prepareContractTransaction(
+              chainId: chainId,
+              inputs: [spend],
+              reads: [read1, read1],
+              outputs: [out],
+            ),
+            throwsA(isA<V2FormatException>()),
+          );
+
+          // duplicate spend + read
+          expect(
+            () => prepareContractTransaction(
+              chainId: chainId,
+              inputs: [spend],
+              reads: [LotusReadInput(txid: _hex('10' * 32), index: 0)],
+              outputs: [out],
+            ),
+            throwsA(isA<V2FormatException>()),
+          );
+        },
+      );
+    },
+  );
+
+  group('LotusContractParam encoding and signs metadata', () {
+    test(
+      'parses encoding and signs metadata on LotusContractParam and artifacts',
+      () {
+        final single = LotusContractParam.fromJson({
+          'name': 'signature',
+          'type': 'Bytes(2420)',
+          'encoding': 'ml-dsa-44-signature',
+          'signs': {'sighash': 0, 'key': 'owner'},
+        });
+        expect(single.encoding, equals('ml-dsa-44-signature'));
+        expect(
+          single.signs,
+          equals(const ContractParamSigns(sighash: 0, key: 'owner')),
+        );
+        expect(
+          single.toJson(),
+          equals({
+            'name': 'signature',
+            'type': 'Bytes(2420)',
+            'encoding': 'ml-dsa-44-signature',
+            'signs': {'sighash': 0, 'key': 'owner'},
+          }),
+        );
+
+        final multi = LotusContractParam.fromJson({
+          'name': 'sig2',
+          'type': 'Bytes(64)',
+          'encoding': 'p256-signature',
+          'signs': {
+            'sighash': 2,
+            'keys': ['k1', 'k2', 'k3'],
+            'bitfield': 'signers',
+            'index': 1,
+          },
+        });
+        expect(multi.encoding, equals('p256-signature'));
+        expect(
+          multi.signs,
+          equals(
+            const ContractParamSigns(
+              sighash: 2,
+              keys: ['k1', 'k2', 'k3'],
+              bitfield: 'signers',
+              index: 1,
+            ),
+          ),
+        );
+
+        final plain = LotusContractParam.fromJson({
+          'name': 'sig',
+          'type': 'Signature',
+        });
+        expect(plain.encoding, isNull);
+        expect(plain.signs, isNull);
+        expect(plain.toJson(), equals({'name': 'sig', 'type': 'Signature'}));
+
+        // Full LotusContractArtifact parsing retains method param metadata.
+        final script = Uint8List.fromList(const [0x4e]);
+        final leafHex = HEX.encode(branchLeaf(script));
+        final artifact = LotusContractArtifact.fromJson({
+          'schema': lotusContractArtifactSchema,
+          'target': lotusContractArtifactTarget,
+          'contract': 'P256Multisig',
+          'kind': 'contract',
+          'constructor': [
+            {'name': 'k1', 'type': 'Bytes(33)'},
+            {'name': 'k2', 'type': 'Bytes(33)'},
+          ],
+          'bindings': [
+            {'name': 'k1', 'type': 'Bytes(33)', 'value': '02${'11' * 32}'},
+            {'name': 'k2', 'type': 'Bytes(33)', 'value': '02${'22' * 32}'},
+          ],
+          'methods': [
+            {
+              'name': 'spend',
+              'invocation': 'spend',
+              'args': [
+                {'name': 'signers', 'type': 'Bytes(1)'},
+                {
+                  'name': 'sig1',
+                  'type': 'Bytes(64)',
+                  'encoding': 'p256-signature',
+                  'signs': {
+                    'sighash': 0,
+                    'keys': ['k1', 'k2'],
+                    'bitfield': 'signers',
+                    'index': 0,
+                  },
+                },
+              ],
+              'scriptHex': '4e',
+              'leaf': leafHex,
+              'proof': const <String>[],
+              'root': leafHex,
+            },
+          ],
+          'policy': {
+            'branches': [leafHex],
+            'paths': const [
+              [0],
+            ],
+            'root': leafHex,
+            'treeRecipe': lotusContractTreeRecipe,
+          },
+        });
+        final args = artifact.method('spend').args;
+        expect(args[0].encoding, isNull);
+        expect(args[0].signs, isNull);
+        expect(args[1].encoding, equals('p256-signature'));
+        expect(
+          args[1].signs,
+          equals(
+            const ContractParamSigns(
+              sighash: 0,
+              keys: ['k1', 'k2'],
+              bitfield: 'signers',
+              index: 0,
+            ),
+          ),
+        );
+      },
+    );
+
+    test('rejects malformed encoding and signs with V2FormatException', () {
+      for (final bad in [
+        {'name': 's', 'type': 'Bytes(64)', 'encoding': ''},
+        {'name': 's', 'type': 'Bytes(64)', 'encoding': 123},
+        {'name': 's', 'type': 'Bytes(64)', 'signs': 'invalid'},
+        {'name': 's', 'type': 'Bytes(64)', 'signs': <String, dynamic>{}},
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 256},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'key': '9bad'},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'keys': <String>[]},
+        },
+        {
+          'name': 's',
+          'type': 'Bytes(64)',
+          'signs': {'sighash': 0, 'index': 64},
+        },
+      ]) {
+        expect(
+          () => LotusContractParam.fromJson(bad),
+          throwsA(isA<V2FormatException>()),
+          reason: '$bad',
+        );
+      }
+    });
+  });
 }
