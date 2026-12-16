@@ -143,7 +143,7 @@ pragma optimizer "v2";
 
 /// @entity lotus:gallery/passkey-guard
 /// @intent Authorize spends using a WebAuthn or Apple Secure Enclave P-256 hardware key.
-/// @assumption curve_profile = secp256r1_alg_1 (620 cu CHECKDATASIG over SHA-256 of FULL sighash)
+/// @assumption curve_profile = secp256r1_alg_1 (720 cu CHECKDATASIG over SHA-256 of FULL sighash)
 /// @notice P-256 passkey guard verifying 64-byte compact low-S ECDSA signatures against sighash(0).
 contract PasskeyGuard<p256_pk: Bytes(33)> {
     wallet invariant {
