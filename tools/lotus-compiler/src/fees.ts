@@ -5,6 +5,12 @@ export { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 const U64_MAX = (1n << 64n) - 1n;
 export const WIRE_BYTE_COST = 2n;
 export const DEFAULT_MAX_FEE_MULTIPLE = 100n;
+/**
+ * Wire bytes of one read input (input kind 05). A read pays for itself by these
+ * bytes (2 cu each, 82 cu) and nothing else: it runs no script, so it adds no
+ * script charge, and it spends nothing, so it earns no dust discount.
+ */
+export const READ_INPUT_WIRE_BYTES = 41;
 
 export type FeeParameters = Readonly<{
   relayAtomsPerKcu: bigint;
@@ -25,7 +31,9 @@ export type CostShapeInput = Readonly<{
 }>;
 
 export type CostShape = Readonly<{
+  /** The whole wire, read inputs' 41 bytes each included. */
   wireBytes: number;
+  /** The consuming inputs. Read inputs have no entry: no script charge, nothing spent. */
   inputs: readonly CostShapeInput[];
   outputs: readonly { readonly burn: boolean }[];
 }>;

@@ -22,7 +22,8 @@ export type ValueType =
   | 'MethodLeafHash'
   | 'ContractRootHash'
   | 'InputIndex'
-  | 'OutputIndex';
+  | 'OutputIndex'
+  | 'ReadIndex';
 
 export const TAGGED_HASH_TYPES = [
   'TxId',

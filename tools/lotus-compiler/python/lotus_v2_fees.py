@@ -2,6 +2,11 @@
 
 from lotus_v2_vm_cost import static_invocation_cu  # noqa: F401  (re-exported)
 
+# Wire bytes of one read input (input kind 05). A read pays for itself by these
+# bytes and nothing else: no script charge, and no dust discount. The shape's
+# wireBytes includes them; its inputs list only the consuming inputs.
+READ_INPUT_WIRE_BYTES = 41
+
 
 def _int(value, name: str) -> int:
     if isinstance(value, str) and value.isdigit():

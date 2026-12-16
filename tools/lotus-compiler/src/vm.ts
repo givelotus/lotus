@@ -3,7 +3,7 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 232 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 234 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
  * BIP-340 CHECKSIG/CHECKMULTISIG, 4-algorithm CHECKDATASIG, full transaction
@@ -53,6 +53,7 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x60, 0x66],
   [0x69, 0x6d],
   [0x70, 0x81],
+  [0x85, 0x86],
   [0x88, 0x96],
   [0x98, 0xb4],
   [0xb8, 0xc7],
@@ -150,10 +151,25 @@ export type VmInput = {
   coinbaseData?: Uint8Array | null;
 };
 
+/**
+ * A read input (flags 05): a coin the transaction reads without spending it.
+ * On the wire it is 41 bytes, prev_txid || prev_index u32 || sequence
+ * ffffffff || 05, after every other input. Only TXREADCOUNT and READCOIN see it.
+ */
+export type VmReadInput = {
+  prevTxid: Uint8Array;
+  prevIndex: number;
+};
+
+export const READ_INPUT_FLAGS = 5;
+export const READ_INPUT_BYTES = 41;
+
 export type VmTransaction = {
   lock: bigint;
   inputs: readonly VmInput[];
   outputs: readonly VmOutput[];
+  /** Read inputs in wire order, after all of `inputs`. Absent or empty: none. */
+  reads?: readonly VmReadInput[];
 };
 
 export type VmInputView = {
@@ -174,6 +190,11 @@ export type InvocationContext = {
   transaction?: VmTransaction;
   chainId?: Uint8Array;
   txid?: Uint8Array;
+  /**
+   * The coins of the transaction's read inputs, in order, as they stand in the
+   * coin set. Only READCOIN reads them; absent, READCOIN cannot run.
+   */
+  reads?: readonly VmOutput[];
 };
 
 export type SigningContext = {
@@ -1424,12 +1445,54 @@ function encodeInputWire(inp: VmInput, core: boolean): Uint8Array {
   return concat(prefix, encodeWitnessWire(w, core));
 }
 
+/** The 41 wire bytes of a read input, which are also its core. */
+export function encodeReadInput(read: VmReadInput): Uint8Array {
+  if (read.prevTxid.length !== 32) throw new VMError('read input txid must be 32 bytes');
+  return concat(
+    read.prevTxid,
+    uint(BigInt(read.prevIndex), 4),
+    uint(0xffffffffn, 4),
+    Uint8Array.of(READ_INPUT_FLAGS),
+  );
+}
+
+function txReads(tx: VmTransaction): readonly VmReadInput[] {
+  return tx.reads ?? [];
+}
+
 function encodeTxHeader(tx: VmTransaction): Uint8Array {
   return concat(
     uint(7n, 4),
     uint(tx.lock, 8),
-    uint(BigInt(tx.inputs.length), 2),
+    uint(BigInt(tx.inputs.length + txReads(tx).length), 2),
     uint(BigInt(tx.outputs.length), 2),
+  );
+}
+
+/**
+ * The transaction's wire bytes: header, inputs, read inputs, outputs. A
+ * transaction without reads has the bytes it had before read inputs existed.
+ */
+export function encodeTransaction(tx: VmTransaction): Uint8Array {
+  const reads = txReads(tx);
+  if (tx.inputs.length === 0) throw new VMError('empty transaction inputs');
+  if (tx.inputs.length + reads.length > 0xffff || tx.outputs.length > 0xffff) {
+    throw new VMError('transaction header');
+  }
+  const seen = new Set<string>();
+  for (const item of [...tx.inputs, ...reads]) {
+    const key = `${hex(item.prevTxid)}:${item.prevIndex}`;
+    if (seen.has(key)) throw new VMError('repeated outpoint');
+    seen.add(key);
+  }
+  if (reads.length && tx.inputs.some((inp) => inp.flags === 2)) {
+    throw new VMError('a coinbase has no read inputs');
+  }
+  return concat(
+    encodeTxHeader(tx),
+    ...tx.inputs.map((inp) => encodeInputWire(inp, false)),
+    ...reads.map(encodeReadInput),
+    ...tx.outputs.map((o) => encodeVmOutput(o)),
   );
 }
 
@@ -1460,11 +1523,20 @@ export function decodeTransaction(
   };
 
   const inputs: VmInput[] = [];
+  const reads: VmReadInput[] = [];
   for (let i = 0; i < inputCount; i++) {
     const prevTxid = reader.take(32);
     const prevIndex = reader.u32();
     const sequence = reader.u32();
     const flags = reader.u8();
+    if (flags === READ_INPUT_FLAGS) {
+      // Nothing follows the flags byte of a read input.
+      if (sequence !== 0xffffffff) throw new VMError('read input sequence');
+      reads.push({ prevTxid, prevIndex });
+      continue;
+    }
+    // Every read input follows every other input.
+    if (reads.length) throw new VMError('read input order');
     if (flags === 1) {
       const pathIndex = reader.compactSize(MAX_OUTPUT_PATHS - 1);
       const witCount = reader.compactSize(MAX_OUTPUT_BRANCHES);
@@ -1507,7 +1579,17 @@ export function decodeTransaction(
     outputs.push(out);
   }
   reader.finish();
-  return { lock, inputs, outputs };
+  const seen = new Set<string>();
+  for (const item of [...inputs, ...reads]) {
+    const key = `${hex(item.prevTxid)}:${item.prevIndex}`;
+    if (reads.length && seen.has(key)) throw new VMError('repeated outpoint');
+    seen.add(key);
+  }
+  if (reads.length && inputs.some((inp) => inp.flags === 2)) {
+    throw new VMError('a coinbase has no read inputs');
+  }
+  if (inputs.length === 0) throw new VMError('a transaction needs a consuming input');
+  return reads.length ? { lock, inputs, outputs, reads } : { lock, inputs, outputs };
 }
 
 export type TxIdentityDigests = {
@@ -1517,12 +1599,17 @@ export type TxIdentityDigests = {
   fullInputsRoot: Uint8Array;
   outputsRoot: Uint8Array;
   outputLeaves: Uint8Array[];
+  /** IndexedTreeRoot of the read inputs' core leaves; only when the transaction reads. */
+  readsRoot?: Uint8Array;
 };
 
 export function identityDigests(tx: VmTransaction, chainId: Uint8Array): TxIdentityDigests {
   if (chainId.length !== 32) throw new VMError('chainId must be 32 bytes');
-  const cores = tx.inputs.map((inp) => encodeInputWire(inp, true));
-  const fulls = tx.inputs.map((inp) => encodeInputWire(inp, false));
+  // A read input has no witness: its core and full encodings are its 41 bytes,
+  // and its leaves follow the other inputs' leaves in wire order.
+  const readWires = txReads(tx).map(encodeReadInput);
+  const cores = [...tx.inputs.map((inp) => encodeInputWire(inp, true)), ...readWires];
+  const fulls = [...tx.inputs.map((inp) => encodeInputWire(inp, false)), ...readWires];
   const outputWires = tx.outputs.map((o) => encodeVmOutput(o));
   const outputLeaves = outputWires.map((w) => tagged('output', bytes(w)));
   const inputsRoot = indexedRoot(cores.map((c) => tagged('inputcore', c)));
@@ -1531,11 +1618,40 @@ export function identityDigests(tx: VmTransaction, chainId: Uint8Array): TxIdent
   const header = encodeTxHeader(tx);
   const txid = tagged('txid', concat(chainId, header, inputsRoot, outputsRoot));
   const txhash = tagged('txhash', concat(chainId, header, fullInputsRoot, outputsRoot));
-  return { txid, txhash, inputsRoot, fullInputsRoot, outputsRoot, outputLeaves };
+  const ids: TxIdentityDigests = { txid, txhash, inputsRoot, fullInputsRoot, outputsRoot, outputLeaves };
+  if (readWires.length) ids.readsRoot = readsRoot(tx);
+  return ids;
 }
 
-export function coinsRoot(tx: VmTransaction, resolved: readonly (VmOutput | null)[]): Uint8Array {
-  if (resolved.length !== tx.inputs.length) throw new VMError('resolved coin count mismatch');
+/** ReadsRoot: IndexedTreeRoot of InputCoreLeaf(read_j); defined when the transaction reads. */
+export function readsRoot(tx: VmTransaction): Uint8Array {
+  const reads = txReads(tx);
+  if (!reads.length) throw new VMError('transaction has no read inputs');
+  return indexedRoot(reads.map((read) => tagged('inputcore', encodeReadInput(read))));
+}
+
+/**
+ * The resolved coins list the inputs' coins, then (when the transaction reads)
+ * the read coins: the wire order of its inputs. Split them.
+ */
+export function splitResolvedCoins(
+  tx: VmTransaction,
+  resolved: readonly (VmOutput | null)[],
+): { inputs: readonly (VmOutput | null)[]; reads?: readonly VmOutput[] } {
+  const n = tx.inputs.length;
+  const reads = txReads(tx);
+  if (resolved.length === n) return { inputs: resolved };
+  if (reads.length && resolved.length === n + reads.length) {
+    const readCoins = resolved.slice(n);
+    if (readCoins.some((coin) => !coin)) throw new VMError('missing resolved coin for read input');
+    return { inputs: resolved.slice(0, n), reads: readCoins as VmOutput[] };
+  }
+  throw new VMError('resolved coin count mismatch');
+}
+
+/** CoinsRoot covers only the consuming inputs' coins; read coins are not in it. */
+export function coinsRoot(tx: VmTransaction, resolvedAll: readonly (VmOutput | null)[]): Uint8Array {
+  const resolved = splitResolvedCoins(tx, resolvedAll).inputs;
   const leaves = tx.inputs.map((inp, i) => {
     if (inp.flags === 3) return tagged('coinentry', bytes(new Uint8Array(0)));
     const coin = resolved[i];
@@ -1589,9 +1705,12 @@ export function signingMessage(
     const coinWire = encodeVmOutput(coin);
     const ownHash = tagged('owninput', concat(core, cs(coinWire.length), coinWire));
     const commitment = mode === 1 ? ids.outputsRoot : ids.outputLeaves[inputIndex]!;
+    // Modes 01 and 02 commit to the read inputs when there are any, so that
+    // nobody can add, remove or swap a read after a partial signature.
+    const reads = ids.readsRoot ?? new Uint8Array(0);
     return tagged(
       'sighash',
-      concat(chainId, Uint8Array.of(mode), uint(7n, 4), uint(tx.lock, 8), ownHash, commitment, selector),
+      concat(chainId, Uint8Array.of(mode), uint(7n, 4), uint(tx.lock, 8), ownHash, commitment, reads, selector),
     );
   }
   if (inp.flags === 3) {
@@ -1610,10 +1729,12 @@ export function signingMessage(
 export function authenticatedContext(
   tx: VmTransaction,
   chainId: Uint8Array,
-  resolved: readonly (VmOutput | null)[],
+  resolvedAll: readonly (VmOutput | null)[],
   inputIndex: number,
   witnessIndex: number,
 ): { invocation: InvocationContext; signing: SigningContext } {
+  const split = splitResolvedCoins(tx, resolvedAll);
+  const resolved = split.inputs;
   const inp = tx.inputs[inputIndex];
   if (!inp) throw new VMError('invocation input index out of range');
   const witnesses = inp.witnesses ?? [];
@@ -1670,12 +1791,13 @@ export function authenticatedContext(
     transaction: tx,
     chainId,
     txid: ids.txid,
+    ...(split.reads ? { reads: split.reads } : {}),
   };
   const modes: (0 | 1 | 2)[] = isMint ? [0] : inputIndex < tx.outputs.length ? [0, 1, 2] : [0, 1];
   const deltaBytes = mintDelta !== undefined ? unsignedBytes(mintDelta, 16) : undefined;
   const messages: Partial<Record<0 | 1 | 2, Uint8Array>> = {};
   for (const m of modes) {
-    messages[m] = signingMessage(tx, chainId, resolved, inputIndex, witnessIndex, m, deltaBytes);
+    messages[m] = signingMessage(tx, chainId, resolvedAll, inputIndex, witnessIndex, m, deltaBytes);
   }
   const signing: SigningContext = {
     selectedLeafHash: branchLeafHash(witness.script),
@@ -1844,6 +1966,39 @@ export function evaluateScript(
       fail('UTXO read at mint or coinbase input');
     }
     return item.coin!;
+  };
+
+  // READCOIN: field `field` of read coin `index` (lotusd ReadCoinField).
+  const readCoinField = (index: bigint, field: bigint): Uint8Array => {
+    const c = ctx();
+    const reads = c.transaction?.reads ?? [];
+    if (index < 0n || index >= BigInt(reads.length)) fail('read index out of range');
+    const j = Number(index);
+    const coin = c.reads?.length === reads.length ? c.reads[j] : undefined;
+    if (!coin) {
+      throw new UnsupportedFeature('read coin unavailable', {
+        byteOffset: currentOffset,
+        opcode: currentOpcode,
+      });
+    }
+    const read = reads[j]!;
+    switch (field) {
+      case 0n: return vmNumber(BigInt(coin.flags));
+      case 1n: return vmNumber(coin.value);
+      case 2n: return (coin.flags & 1) !== 0 && coin.tokenId ? coin.tokenId : ZERO32;
+      case 3n: return (coin.flags & 4) !== 0 && coin.stateRoot ? coin.stateRoot : ZERO32;
+      case 4n: return vmNumber(BigInt(coin.branches.length));
+      case 5n: case 6n: case 7n: case 8n: {
+        const k = Number(field - 5n);
+        if (k >= coin.branches.length) fail('read coin branch out of range');
+        return coin.branches[k]!;
+      }
+      case 9n: return vmNumber(BigInt(coin.paths.length));
+      case 10n: return encodeVmOutput(coin);
+      case 11n: return read.prevTxid;
+      case 12n: return vmNumber(BigInt(read.prevIndex));
+      default: return fail('read coin field');
+    }
   };
 
   const outputView = (index: bigint): VmOutput => {
@@ -2421,6 +2576,13 @@ export function evaluateScript(
             if (!c.chainId) fail('chainId unavailable');
             push(c.chainId!);
           }
+        } else if (op === 0x85) {
+          const c = ctx();
+          push(vmNumber(BigInt((c.transaction?.reads ?? []).length)));
+        } else if (op === 0x86) {
+          const field = vmNumeric(pop());
+          const index = vmNumeric(pop());
+          push(readCoinField(index, field));
         } else if (op === 0xd0) {
           push(vmNumber(BigInt(ctx().inputIndex)));
         } else if (op === 0xd1) {

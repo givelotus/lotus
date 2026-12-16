@@ -173,9 +173,12 @@ function templateStackOperands(t: Uint8Array): number | undefined {
 }
 
 const NUMERIC = new Set([0x78, 0x8b, 0x8c, ...range(0x98, 0xb5), 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
-  0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6]);
+  0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6, 0x85]);
 const HASHES = new Set([...range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
 const FIELD_READS = new Set([0xdb, 0xdc, 0xe6, 0xe7, 0xf0]);
+// READCOIN fields that push a number, and those that push a 32-byte hash.
+const READCOIN_NUMBER_FIELDS = new Set([0, 1, 4, 9, 12]);
+const READCOIN_HASH_FIELDS = new Set([2, 3, 5, 6, 7, 8, 11]);
 function range(a: number, b: number): number[] { return Array.from({ length: b - a }, (_, i) => a + i); }
 
 type State = { main: number[]; alt: number[] } | null; // null: unknown
@@ -338,6 +341,13 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
       else if (op === 0xf3 || op === 0xf4) { pop(); pop(); }
       else if (op === 0xdf) { pop(); pop(); pop(); push(LIMIT); }
+      else if (op === 0x86) {
+        // READCOIN: j field -> item. A literal field just before fixes the
+        // item's size; any other field is bounded by the element limit.
+        const field = literal(previous); pop(); pop();
+        push(field !== undefined && READCOIN_NUMBER_FIELDS.has(field) ? 16
+          : field !== undefined && READCOIN_HASH_FIELDS.has(field) ? 32 : LIMIT);
+      }
       else if (NUMERIC.has(op)) {
         if ([0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5].includes(op)) pop();
         if (op === 0xe8 || op === 0xe9 || op === 0xea) { pop(); pop(); }

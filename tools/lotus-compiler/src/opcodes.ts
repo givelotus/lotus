@@ -76,6 +76,10 @@ export const P03_OPCODES = {
   SWAP: op(0x80, 'stack', 2, 2),
   TUCK: op(0x81, 'stack', 2, 3),
 
+  // Read inputs (input kind 05)
+  TXREADCOUNT: op(0x85, 'input', 0, 1),
+  READCOIN: op(0x86, 'input', 2, 1),
+
   // Bytes & bitwise
   CAT: op(0x88, 'bytes', 2, 1),
   SPLIT: op(0x89, 'bytes', 2, 2),
