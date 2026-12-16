@@ -622,6 +622,16 @@
       "group": "stack"
     },
     {
+      "name": "TXREADCOUNT",
+      "byte": "85",
+      "group": "input"
+    },
+    {
+      "name": "READCOIN",
+      "byte": "86",
+      "group": "input"
+    },
+    {
       "name": "CAT",
       "byte": "88",
       "group": "bytes"
