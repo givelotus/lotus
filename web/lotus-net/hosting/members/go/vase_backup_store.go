@@ -445,7 +445,9 @@ func migrateBackupStorageWithRuntimeRole(ctx context.Context, pool *pgxpool.Pool
 		runtimeRole != "vase_backup_stage_api" &&
 		runtimeRole != "vase_backup_prod_api" &&
 		runtimeRole != "citizens_stage_api" &&
-		runtimeRole != "citizens_prod_api" {
+		runtimeRole != "citizens_prod_api" &&
+		runtimeRole != "lotus_citizens_stage_api" &&
+		runtimeRole != "lotus_citizens_prod_api" {
 		return errors.New("invalid backup runtime role")
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
