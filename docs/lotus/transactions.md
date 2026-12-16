@@ -35,7 +35,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 
 | Limit | Value | Reject reason |
 | --- | --- | --- |
-| Inputs per transaction (`MAX_TX_INPUTS`), spends and mints together | 1 to 256 | `bad-txns-vin-empty`, `bad-txns-too-many-inputs` |
+| Inputs per transaction (`MAX_TX_INPUTS`), spends, mints and reads together | 1 to 256 | `bad-txns-vin-empty`, `bad-txns-too-many-inputs` |
 | Mint inputs per transaction | counted in the 256 inputs; the node's encoder also caps mints at 256 (`max_mints`) | `bad-txns-too-many-inputs` |
 | Outputs per transaction (`MAX_TX_OUTPUTS`) | 1 to 256 | `bad-txns-vout-empty`, `bad-txns-too-many-outputs` |
 | Smallest serialized transaction (`MIN_TX_SIZE`) | 100 bytes | `bad-txns-undersize` |
@@ -51,7 +51,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 - Node: `src/lotus_v2/transaction.h` (input and output counts), `src/consensus/consensus.h` (`MAX_TX_SIZE`), `src/lotus_v2/output.h` (output bounds), `src/lotus_v2/transaction.cpp` (coinbase data).
 - The `u16` count fields could encode 65,535, but a transaction has at most 256 inputs and 256 outputs. That is also the largest bound one `ENUMERATE` loop takes ([Scripts](scripts.md)), so one loop always covers a whole transaction.
 - A larger payment set is expressed as chained transactions.
-- The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when `input_count` is more than the remaining bytes divided by 42 ("transaction count", `src/lotus_v2/transaction.cpp`). An expired-spend input and a read input are 41 bytes, so a transaction of many of them and few outputs can be valid in a block and still fail that decoder.
+- The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when `input_count` is more than the remaining bytes divided by 41, the size of the smallest input (an expired spend or a read) ("transaction count", `src/lotus_v2/transaction.cpp`).
 - Inputs and outputs are indexed from zero.
 - The per-block limits are in [Blocks](blocks.md).
 
@@ -411,9 +411,11 @@ Tokens follow the same sums; [Token conservation](tokens.md#token-conservation) 
 This is mempool policy, not consensus.
 
 - A waiting transaction may read only a confirmed coin: one in the coin set of the current tip. A coin created by another waiting transaction cannot be read until it is mined (`bad-txns-read-missing`). This is the consensus rule applied at the next block, since a read coin must predate the block that holds its reader.
-- A reader and a spender of the same coin do not conflict. Both may wait, both are relayed, and Snowstorm votes on them independently.
+- A refused read is not an orphan: the reader waits on no parent, so it is refused outright (premature) and may be sent again after a block.
+- At most 1000 waiting transactions may read one coin (`too-many-readers`). A block that spends the coin removes them all, and none of them paid, so the cap bounds the work and the free relay one spend can cause.
+- A reader and a spender of the same coin do not conflict. Both may wait, both are relayed, and Snowstorm votes on them independently. Snowstorm refuses a new reader of a coin that a frozen batch spends, since the block that mines the batch leaves nothing to read.
 - When a block spends a coin, every waiting transaction that reads it, and its descendants, are removed. A reader that the block itself includes is mined, not removed.
-- A miner's block that spends a coin read by a transaction Snowstorm has finalized must include that reader; otherwise the block conflicts with a finalized transaction and is refused by block policy (`finalized-tx-conflict`).
+- A miner's block that spends a coin read by a transaction Snowstorm has finalized must include that reader; otherwise the block conflicts with a finalized transaction and is refused by block policy (`finalized-tx-conflict`). A block that matches a finalized batch is exempt: the batch is already decided. Readers mined into a disconnected block count while a reorganization runs. A reader is finalized only once the block holding its read coin is.
 - On a reorganization every waiting transaction is checked again, reads included.
 
 ## Witness variants in the mempool

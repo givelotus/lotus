@@ -59,7 +59,7 @@ A read input (flags `05`, [Transactions](transactions.md#read-inputs)) lets a tr
 
 ### Mempool and Snowstorm
 
-A waiting transaction may read confirmed coins only, so the parent rule holds for the next block whatever it contains. Reads are not conflicts: a reader and a spender of one coin are relayed, voted and mined independently. A block that spends a read coin removes the coin's waiting readers and their descendants. A block that spends a coin read by a transaction Snowstorm has finalized must include that reader, otherwise block policy refuses it as a conflict with a finalized transaction. A reorganization re-checks every waiting transaction, reads included.
+A waiting transaction may read confirmed coins only, so the parent rule holds for the next block whatever it contains. Reads are not conflicts: a reader and a spender of one coin are relayed, voted and mined independently. A block that spends a read coin removes the coin's waiting readers and their descendants. A block that spends a coin read by a transaction Snowstorm has finalized must include that reader, otherwise block policy refuses it as a conflict with a finalized transaction. A reorganization re-checks every waiting transaction, reads included. Two limits keep the free eviction bounded: at most 1000 waiting readers per coin, removed in one staged removal; and Snowstorm refuses a reader of a coin a frozen batch spends, so a later layer is never voided by it.
 
 ### Throughput
 
