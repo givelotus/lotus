@@ -18,6 +18,7 @@ import 'fees.dart';
 import 'hash.dart';
 import 'network.dart';
 import 'sighash.dart';
+import 'signature_schemes.dart';
 import 'transaction.dart';
 import 'units.dart';
 import 'vm_cost.dart';
@@ -62,9 +63,10 @@ final _keyHashSpendCu = staticInvocationCu(
 class V2KeyPair {
   final Uint8List _secret;
   final Uint8List xOnlyPublicKey;
+  final Uint8List compressedPublicKey;
   final Uint8List keyHash;
 
-  V2KeyPair._(this._secret, this.xOnlyPublicKey)
+  V2KeyPair._(this._secret, this.xOnlyPublicKey, this.compressedPublicKey)
     : keyHash = nativeKeyHash(xOnlyPublicKey);
 
   /// From a 32-byte secret scalar in [1, n). The parity of the public point
@@ -80,13 +82,17 @@ class V2KeyPair {
     }
     final point = (_curve.G * d)!;
     final x = point.x!.toBigInteger()!;
+    final y = point.y!.toBigInteger()!;
     final xOnly = Uint8List(32);
     var t = x;
     for (var i = 31; i >= 0; i--) {
       xOnly[i] = (t & BigInt.from(255)).toInt();
       t >>= 8;
     }
-    return V2KeyPair._(Uint8List.fromList(secret), xOnly);
+    final compressed = Uint8List(33);
+    compressed[0] = y.isOdd ? 0x03 : 0x02;
+    compressed.setRange(1, 33, xOnly);
+    return V2KeyPair._(Uint8List.fromList(secret), xOnly, compressed);
   }
 
   /// `7a ba 20 <keyhash> 92 bb`.
@@ -108,12 +114,18 @@ class V2KeyPair {
   V2Witness unsignedWitness() =>
       V2Witness(script: program, arguments: [Uint8List(0), xOnlyPublicKey]);
 
-  /// Signs a 32-byte V2 signature message.
+  /// Signs a 32-byte Lotus signature message with BIP340 Schnorr.
   Uint8List sign(
     Uint8List message, {
     required Uint8List auxRand,
     V2SigMode mode = V2SigMode.full,
   }) => signV2Message(message, _secret, auxRand: auxRand, mode: mode);
+
+  /// Deterministic RFC 6979 low-S secp256k1 ECDSA (`CHECKDATASIG` profile 3):
+  /// signs a 32-byte digest directly and returns 64 raw bytes (`r || s`, no
+  /// mode suffix).
+  Uint8List signSecp256k1Ecdsa(Uint8List message) =>
+      signSecp256k1EcdsaRaw(message, _secret);
 
   /// Overwrites this object's copy of the secret. Dart cannot guarantee no
   /// other copy exists (the garbage collector may have moved it).
@@ -196,6 +208,9 @@ class V2FeePolicy {
   static const publicTestnet = V2FeePolicy(feePerKb: 1000);
 
   BigInt get feePerKb => BigInt.from(_feePerKb);
+
+  /// The indexed fee parameters when constructed via [V2FeePolicy.indexed].
+  FeeParameters? get feeParameters => _rates;
 
   /// The smallest native output or change this policy creates. With the
   /// node's rates it is the dust limit plus a one-percent margin, rounded up,

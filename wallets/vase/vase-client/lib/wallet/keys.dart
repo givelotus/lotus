@@ -147,6 +147,14 @@ class Keys {
     return null;
   }
 
+  KeyInfo? byCompressedPublicKey(List<int> compressedPublicKey) {
+    final hex = HEX.encode(compressedPublicKey);
+    for (final k in keys) {
+      if (HEX.encode(k.key.compressedPublicKey) == hex) return k;
+    }
+    return null;
+  }
+
   List<Uint8List> get branchRoots => [for (final k in keys) k.branchRoot];
 
   static Future<Keys> construct(String? seed, [String? password = '']) =>
@@ -158,18 +166,22 @@ class Keys {
     V2Network network,
   ) {
     if (seed == null) throw StateError('Key derivation failed');
-    return compute(
-      _constructKeys,
-      (seed, password, network, LotusCommitmentDomain.reset),
-    );
+    return compute(_constructKeys, (
+      seed,
+      password,
+      network,
+      LotusCommitmentDomain.reset,
+    ));
   }
 
   static Future<Keys> constructForProfile(
     String seed,
     String? password,
     LotusWalletProfile profile,
-  ) => compute(
-    _constructKeys,
-    (seed, password, profile.network, profile.commitments),
-  );
+  ) => compute(_constructKeys, (
+    seed,
+    password,
+    profile.network,
+    profile.commitments,
+  ));
 }
