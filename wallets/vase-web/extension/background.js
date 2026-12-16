@@ -45,7 +45,150 @@ export const ACCOUNT_SESSION_STORAGE_KEY = 'vase.ext.accountSession';
 export const ACCOUNT_NONCE_STORAGE_KEY = 'vase.ext.pendingLoginNonce';
 export const ACCOUNT_NONCE_TTL_MS = 5 * 60 * 1000;
 export const VAULT_SESSION_STORAGE_KEY = 'vase.ext.unlockedVaultSession.v1';
+export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
+export const SILENT_OFFSCREEN_PATH = 'index.html?extMode=silent';
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
+const VAULT_SEED_HEX_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * Fail-closed pre-check in the MV3 Service Worker before routing a
+ * `wallet_fulfillIntent` request to an invisible Chromium offscreen document.
+ * Requires BOTH (a) an active non-expired unlocked vault session and (b) an
+ * active non-expired session allowance matching `(origin, kind, branchRoot, method)`.
+ */
+export function canAttemptSilentFulfill(request, verifiedOrigin, sessionData, currentNow = Date.now()) {
+  if (!request || typeof request !== 'object' || request.method !== 'wallet_fulfillIntent') {
+    return false;
+  }
+  const intent = request.intent;
+  if (!intent || typeof intent !== 'object') {
+    return false;
+  }
+  if (Array.isArray(request.requestedCustomerInfo?.fields) && request.requestedCustomerInfo.fields.length > 0) {
+    return false;
+  }
+
+  const vault = sessionData?.[VAULT_SESSION_STORAGE_KEY];
+  if (
+    !vault ||
+    typeof vault !== 'object' ||
+    Array.isArray(vault) ||
+    vault.version !== 1 ||
+    typeof vault.seedHex !== 'string' ||
+    !VAULT_SEED_HEX_RE.test(vault.seedHex) ||
+    typeof vault.checkpoint !== 'string' ||
+    vault.checkpoint.length === 0 ||
+    typeof vault.expiresAt !== 'number' ||
+    !Number.isFinite(vault.expiresAt) ||
+    currentNow >= vault.expiresAt
+  ) {
+    return false;
+  }
+
+  let origin;
+  try {
+    origin = normalizeOrigin(verifiedOrigin);
+  } catch {
+    return false;
+  }
+
+  const allowances = sessionData?.[SESSION_ALLOWANCE_STORAGE_KEY];
+  const rec = allowances && typeof allowances === 'object' ? allowances[origin] : null;
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
+    return false;
+  }
+  if (typeof rec.expiresAt !== 'number' || !Number.isFinite(rec.expiresAt) || currentNow >= rec.expiresAt) {
+    return false;
+  }
+  if (rec.caip2 && request.caip2 && rec.caip2 !== request.caip2) {
+    return false;
+  }
+  if (!Array.isArray(rec.allowedKinds) || !rec.allowedKinds.includes(intent.kind)) {
+    return false;
+  }
+
+  let maxPerTxAtoms;
+  let maxTotalAtoms;
+  let spentTotalAtoms;
+  try {
+    maxPerTxAtoms = BigInt(rec.maxPerTxAtoms);
+    maxTotalAtoms = BigInt(rec.maxTotalAtoms);
+    spentTotalAtoms = BigInt(rec.spentTotalAtoms ?? '0');
+  } catch {
+    return false;
+  }
+  if (
+    maxPerTxAtoms <= 0n ||
+    maxTotalAtoms <= 0n ||
+    maxPerTxAtoms > maxTotalAtoms ||
+    spentTotalAtoms < 0n ||
+    spentTotalAtoms >= maxTotalAtoms
+  ) {
+    return false;
+  }
+
+  if (intent.kind === 'payment' || intent.kind === 'burn') {
+    if (intent.asset || intent.tokenId) {
+      return false;
+    }
+    if (intent.amountAtoms !== undefined) {
+      try {
+        const amt = BigInt(intent.amountAtoms);
+        if (amt < 0n || amt > maxPerTxAtoms || spentTotalAtoms + amt > maxTotalAtoms) {
+          return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (intent.kind === 'contractCall') {
+    if (Array.isArray(rec.allowedMethods) && rec.allowedMethods.length > 0) {
+      if (typeof intent.method !== 'string' || !rec.allowedMethods.includes(intent.method)) {
+        return false;
+      }
+    }
+    if (Array.isArray(rec.allowedBranchRoots) && rec.allowedBranchRoots.length > 0) {
+      const roots = new Set();
+      if (typeof intent.artifact?.policy?.root === 'string' && intent.artifact.policy.root) {
+        roots.add(intent.artifact.policy.root.toLowerCase());
+      }
+      if (Array.isArray(intent.contractInputs)) {
+        for (const ci of intent.contractInputs) {
+          if (Array.isArray(ci?.coin?.branches)) {
+            for (const b of ci.coin.branches) {
+              if (typeof b === 'string' && b) roots.add(b.toLowerCase());
+            }
+          }
+        }
+      }
+      if (roots.size === 0) {
+        return false;
+      }
+      const allowSet = new Set(rec.allowedBranchRoots.map((r) => String(r).toLowerCase()));
+      for (const root of roots) {
+        if (!allowSet.has(root)) {
+          return false;
+        }
+      }
+    }
+    if (intent.maxFeeAtoms !== undefined) {
+      try {
+        const maxFee = BigInt(intent.maxFeeAtoms);
+        if (maxFee < 0n || maxFee > maxPerTxAtoms || spentTotalAtoms + maxFee > maxTotalAtoms) {
+          return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return false;
+}
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
 
@@ -186,6 +329,8 @@ export function createBackgroundController(api, options = {}) {
   const activeByTab = new Map();
   const pendingById = new Map();
   let approvalPort = null;
+  let silentPort = null;
+  let offscreenOpen = false;
   let pendingLoginNonce = null;
 
   function enforceTrustedSessionStorageAccess() {
@@ -287,8 +432,11 @@ export function createBackgroundController(api, options = {}) {
     void persistPending();
     // C5/C6/C8: on 'account_unsupported' (keepWindowOpen: true), resolve the RP port
     // immediately while leaving the approval window open until the user closes it.
-    if (pendingById.size === 0 && !keepWindowOpen) {
-      void approvalWindow.close();
+    if (pendingById.size === 0) {
+      void closeSilentOffscreen();
+      if (!keepWindowOpen) {
+        void approvalWindow.close();
+      }
     }
   }
 
@@ -329,19 +477,112 @@ export function createBackgroundController(api, options = {}) {
     void sweepExpiredVaultSession();
   }
 
+  async function closeSilentOffscreen() {
+    if (!offscreenOpen) return;
+    offscreenOpen = false;
+    try {
+      await api?.offscreen?.closeDocument?.();
+    } catch {
+      // Offscreen document already closed or unsupported.
+    }
+  }
+
   function notifyApprovalPort() {
     if (!approvalPort) return;
-    const requests = [...pendingById.values()].map((item) => ({
-      id: item.id,
-      origin: item.origin,
-      request: item.request,
-      createdAt: item.createdAt,
-    }));
+    const requests = [...pendingById.values()]
+      .filter((item) => item.mode === 'interactive')
+      .map((item) => ({
+        id: item.id,
+        origin: item.origin,
+        request: item.request,
+        createdAt: item.createdAt,
+      }));
     try {
       approvalPort.postMessage(serializeRuntimePayload({ type: 'pending-requests', requests }));
     } catch {
       approvalPort = null;
     }
+  }
+
+  function notifySilentPort() {
+    if (!silentPort) return;
+    const requests = [...pendingById.values()]
+      .filter((item) => item.mode === 'silent')
+      .map((item) => ({
+        id: item.id,
+        origin: item.origin,
+        request: item.request,
+        createdAt: item.createdAt,
+      }));
+    if (requests.length === 0) return;
+    try {
+      silentPort.postMessage(serializeRuntimePayload({ type: 'pending-requests', requests }));
+    } catch {
+      silentPort = null;
+    }
+  }
+
+  function openInteractiveApproval(item) {
+    if (!item || item.session.finished) return;
+    item.mode = 'interactive';
+    notifyApprovalPort();
+    approvalWindow.show().catch(() =>
+      finishSession(item.session, { code: 'unavailable', message: 'Could not open the approval window.' }),
+    );
+  }
+
+  async function fallbackToInteractive(item) {
+    if (!item || item.session.finished) return;
+    item.mode = 'interactive';
+    await closeSilentOffscreen();
+    if (item.session.finished) return;
+    openInteractiveApproval(item);
+  }
+
+  async function dispatchPendingRequest(item) {
+    if (
+      item.request.method === 'wallet_fulfillIntent' &&
+      typeof api?.offscreen?.createDocument === 'function' &&
+      typeof api?.storage?.session?.get === 'function'
+    ) {
+      try {
+        const sessionData = await api.storage.session.get([
+          VAULT_SESSION_STORAGE_KEY,
+          SESSION_ALLOWANCE_STORAGE_KEY,
+        ]);
+        if (item.session.finished) return;
+        if (canAttemptSilentFulfill(item.request, item.origin, sessionData, now())) {
+          item.mode = 'silent';
+          if (silentPort) {
+            notifySilentPort();
+            return;
+          }
+          const alreadyExists =
+            typeof api.offscreen.hasDocument === 'function'
+              ? await api.offscreen.hasDocument().catch(() => false)
+              : false;
+          if (!alreadyExists) {
+            await api.offscreen.createDocument({
+              url: SILENT_OFFSCREEN_PATH,
+              reasons: ['LOCAL_STORAGE'],
+              justification:
+                'Execute pre-authorized scoped session allowance transactions without opening a visible popup window.',
+            });
+          }
+          offscreenOpen = true;
+          if (item.session.finished) {
+            if (pendingById.size === 0) void closeSilentOffscreen();
+            return;
+          }
+          notifySilentPort();
+          return;
+        }
+      } catch {
+        // Fail closed: any offscreen or storage.session error falls back to interactive popup.
+        await closeSilentOffscreen();
+      }
+    }
+    openInteractiveApproval(item);
   }
 
   function bindPagePort(port) {
@@ -496,18 +737,17 @@ export function createBackgroundController(api, options = {}) {
           return;
         }
 
-        pendingById.set(validated.id, {
+        const pendingItem = {
           id: validated.id,
           origin: verifiedOrigin,
           request: validated,
           createdAt: now(),
           session,
-        });
+          mode: 'pending',
+        };
+        pendingById.set(validated.id, pendingItem);
         void persistPending();
-        notifyApprovalPort();
-        approvalWindow.show().catch(() =>
-          finishSession(session, { code: 'unavailable', message: 'Could not open the approval window.' }),
-        );
+        void dispatchPendingRequest(pendingItem);
       };
 
       handler = {
@@ -597,11 +837,101 @@ export function createBackgroundController(api, options = {}) {
     })();
   }
 
+  function bindSilentPort(port) {
+    const queuedDecisions = [];
+    let portDisconnected = false;
+    let handler = null;
+
+    port.onDisconnect.addListener(() => {
+      portDisconnected = true;
+      queuedDecisions.length = 0;
+      if (handler?.onDisconnect) {
+        handler.onDisconnect();
+      }
+    });
+
+    port.onMessage.addListener((rawDecision) => {
+      if (portDisconnected) return;
+      if (handler?.onMessage) {
+        handler.onMessage(rawDecision);
+      } else {
+        queuedDecisions.push(rawDecision);
+      }
+    });
+
+    void (async () => {
+      await restored;
+      if (portDisconnected) return;
+      const sender = port?.sender;
+      const runtimeId = api?.runtime?.id;
+      const expectedSilentUrl =
+        typeof api?.runtime?.getURL === 'function'
+          ? String(api.runtime.getURL(SILENT_OFFSCREEN_PATH))
+          : '';
+      const urlOk =
+        !expectedSilentUrl ||
+        typeof sender?.url !== 'string' ||
+        sender.url === expectedSilentUrl;
+      if (
+        !sender ||
+        (runtimeId && sender.id !== runtimeId) ||
+        sender.tab !== undefined ||
+        !urlOk
+      ) {
+        try {
+          port.disconnect();
+        } catch {}
+        return;
+      }
+      silentPort = port;
+      notifySilentPort();
+
+      const handleDecision = (rawDecision) => {
+        const decision = deserializeRuntimePayload(rawDecision);
+        const item = pendingById.get(decision?.id);
+        if (!item || item.session.finished || item.mode !== 'silent') return;
+        if (now() - item.createdAt >= lifetimeMs) {
+          finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
+          return;
+        }
+        if (decision.requiresInteractive === true) {
+          void fallbackToInteractive(item);
+          return;
+        }
+        if (decision.approved !== true) {
+          const structured = toStructuredError(decision.error, 'user_rejected');
+          finishSession(item.session, structured);
+          return;
+        }
+        finishSession(item.session, undefined, decision.result);
+      };
+
+      handler = {
+        onMessage: handleDecision,
+        onDisconnect: () => {
+          if (silentPort === port) silentPort = null;
+          // Fail closed: any silent item still pending when offscreen closes falls back to interactive popup.
+          for (const item of [...pendingById.values()]) {
+            if (item.mode === 'silent' && !item.session.finished) {
+              void fallbackToInteractive(item);
+            }
+          }
+        },
+      };
+
+      while (queuedDecisions.length > 0 && !portDisconnected) {
+        handleDecision(queuedDecisions.shift());
+      }
+    })();
+  }
+
   api?.runtime?.onConnect?.addListener?.((port) => {
     if (port.name === 'vase-browser-connect') {
       void bindPagePort(port);
     } else if (port.name === 'vase-approval') {
       void bindApprovalPort(port);
+    } else if (port.name === 'vase-silent') {
+      void bindSilentPort(port);
     } else {
       port.disconnect();
     }

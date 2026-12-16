@@ -210,6 +210,8 @@ export function startOpenerAuthSession({
  */
 export function startExtensionApprovalSession({
   api = getRawExtensionApi(),
+  portName = 'vase-approval',
+  silentOnly = false,
   getOptions,
   onOrigin,
   onState,
@@ -224,7 +226,7 @@ export function startExtensionApprovalSession({
     };
   }
   const controller = new AbortController();
-  const runtimePort = api.runtime.connect({ name: 'vase-approval' });
+  const runtimePort = api.runtime.connect({ name: portName });
   let closed = false;
   let pendingItem = null;
   let processing = false;
@@ -245,29 +247,42 @@ export function startExtensionApprovalSession({
     let keepWindowOpen = false;
     try {
       const options = getOptions();
-      const response =
-        SESSION_ALLOWANCE_METHODS.has(item.request?.method) && options.fulfillIntent
-          ? await handleSessionAllowanceRequest(
-              item.request,
-              { verifiedOrigin: item.origin, signal: controller.signal },
-              {
-                walletName: 'Vase',
-                assertLive: options.assertLive,
-                approveAllowance: options.fulfillIntent.approve,
-                ...options.fulfillIntent,
+      let interactiveRequired = false;
+      const fulfillOptions =
+        silentOnly && options.fulfillIntent
+          ? {
+              ...options.fulfillIntent,
+              approve: async () => {
+                interactiveRequired = true;
+                return { approved: false };
               },
-            )
-          : item.request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
-            ? await handleFulfillIntentRequest(
+            }
+          : options.fulfillIntent;
+      const response =
+        silentOnly && (item.request?.method !== 'wallet_fulfillIntent' || !fulfillOptions)
+          ? ((interactiveRequired = true), errorResponse(item.id, new WalletConnectError('user_rejected'), 'Vase'))
+          : SESSION_ALLOWANCE_METHODS.has(item.request?.method) && fulfillOptions
+            ? await handleSessionAllowanceRequest(
                 item.request,
                 { verifiedOrigin: item.origin, signal: controller.signal },
-                { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+                {
+                  walletName: 'Vase',
+                  assertLive: options.assertLive,
+                  approveAllowance: fulfillOptions.approve,
+                  ...fulfillOptions,
+                },
               )
-            : await handleAuthRequest(
-                item.request,
-                { verifiedOrigin: item.origin, signal: controller.signal },
-                { walletName: 'Vase', ...options },
-              );
+            : item.request?.method === 'wallet_fulfillIntent' && fulfillOptions
+              ? await handleFulfillIntentRequest(
+                  item.request,
+                  { verifiedOrigin: item.origin, signal: controller.signal },
+                  { walletName: 'Vase', assertLive: options.assertLive, ...fulfillOptions },
+                )
+              : await handleAuthRequest(
+                  item.request,
+                  { verifiedOrigin: item.origin, signal: controller.signal },
+                  { walletName: 'Vase', ...options },
+                );
       if (!closed) {
         if ('result' in response) {
           runtimePort.postMessage(
@@ -275,6 +290,17 @@ export function startExtensionApprovalSession({
               id: item.id,
               approved: true,
               result: response.result,
+            }),
+          );
+        } else if (
+          silentOnly &&
+          (interactiveRequired || response.error.code === 'wallet_locked')
+        ) {
+          runtimePort.postMessage(
+            serializeRuntimePayload({
+              id: item.id,
+              approved: false,
+              requiresInteractive: true,
             }),
           );
         } else {
@@ -335,6 +361,15 @@ export function startExtensionApprovalSession({
       next.request?.method === 'wallet_getSessionAllowanceStatus';
     if (next.request?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
       void processPending();
+    } else if (silentOnly) {
+      runtimePort.postMessage(
+        serializeRuntimePayload({
+          id: next.id,
+          approved: false,
+          requiresInteractive: true,
+        }),
+      );
+      pendingItem = null;
     } else {
       onState?.('locked');
     }

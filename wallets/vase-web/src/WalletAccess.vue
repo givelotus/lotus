@@ -109,11 +109,12 @@ const props = defineProps({
   claimEntry: Object,
   connectEntry: Boolean,
   extApproval: Boolean,
+  extSilent: Boolean,
 });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
-const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApproval));
+const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApproval || props.extSilent));
 const connectMissingOpener = ref(Boolean(props.connectEntry && !props.extApproval && !window.opener));
 const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
@@ -125,7 +126,7 @@ const accountUnsupportedMessage = ref('');
 const signedInSites = ref([]);
 let connectSession = null;
 let pendingApprovalResolve = null;
-const sessionLockName = props.extApproval ? 'vase-extension-approval' : 'vase-live-wallet-session';
+const sessionLockName = (props.extApproval || props.extSilent) ? 'vase-extension-approval' : 'vase-live-wallet-session';
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -582,6 +583,7 @@ function decideIntent(approved, extra = {}) {
   finish({
     approved,
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
+    ...(extra?.sessionAllowance ? { sessionAllowance: extra.sessionAllowance } : {}),
   });
 }
 function closeConnectWindow() {
@@ -591,7 +593,7 @@ function closeConnectWindow() {
   }
 }
 function startAuthBridge() {
-  if (connectSession || !checkpoint.value) return;
+  if (connectSession || (!checkpoint.value && !props.extSilent)) return;
   const getOptions = () => {
     const activeGen = generation;
     return {
@@ -641,14 +643,20 @@ function startAuthBridge() {
     },
     onClose: (info) => {
       connectSession = null;
-      if (!info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
+      if (!props.extSilent && !info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
         if (typeof window !== 'undefined' && typeof window.close === 'function') {
           window.close();
         }
       }
     },
   };
-  if (props.extApproval) {
+  if (props.extSilent) {
+    connectSession = startExtensionApprovalSession({
+      ...handlers,
+      portName: 'vase-silent',
+      silentOnly: true,
+    });
+  } else if (props.extApproval) {
     connectSession = startExtensionApprovalSession(handlers);
   } else if (props.connectEntry && !connectMissingOpener.value) {
     connectSession = startOpenerAuthSession({ win: window, ...handlers });
@@ -689,6 +697,9 @@ async function init() {
   } catch {
     mode.value = '';
     error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+    if (props.extSilent) {
+      startAuthBridge();
+    }
   } finally {
     restoringSession.value = false;
   }

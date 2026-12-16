@@ -7,13 +7,16 @@ import '@givelotus/ui/primitives.css';
 import './style.css';
 
 const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
-const extApproval = isExtensionOrigin && new URLSearchParams(location.search).get('extMode') === 'approval';
-const testnetStatus = !extApproval && import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE
+const extMode = isExtensionOrigin ? new URLSearchParams(location.search).get('extMode') : null;
+const extApproval = extMode === 'approval';
+const extSilent = extMode === 'silent';
+const extRequestFlow = extApproval || extSilent;
+const testnetStatus = !extRequestFlow && import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE
   && (!hostedPayments || location.pathname === '/testnet-status.html');
-const connectEntry = !testnetStatus && !extApproval && /^\/connect(?:\.html)?\/?$/.test(location.pathname);
+const connectEntry = !testnetStatus && !extRequestFlow && /^\/connect(?:\.html)?\/?$/.test(location.pathname);
 
 let paymentEntry;
-if (!testnetStatus && !extApproval && location.pathname === '/send') {
+if (!testnetStatus && !extRequestFlow && location.pathname === '/send') {
   const { search, href, hostname } = location;
   // Keep the handoff in memory only. Reloading this path requires a new checkout link.
   history.replaceState(null, '', '/send');
@@ -32,7 +35,7 @@ if (!testnetStatus && !extApproval && location.pathname === '/send') {
   }
 }
 let claimEntry;
-if (!testnetStatus && !extApproval && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
+if (!testnetStatus && !extRequestFlow && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
   try {
     const parsed = consumeClaimHashFromLocation(location, history);
     if (parsed) {
@@ -59,5 +62,6 @@ void screen.then(({ default: view }) => createApp(
         claimEntry,
         connectEntry,
         extApproval,
+        extSilent,
       },
 ).mount('#app'));

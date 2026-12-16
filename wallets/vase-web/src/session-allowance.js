@@ -5,6 +5,122 @@ import {
 
 export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
 const CONTRACT_METHOD_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/;
+const ATOMS_PER_XPI = 1_000_000n;
+
+/**
+ * Format an atom amount as a clean decimal XPI string suitable for an <input>.
+ */
+export function formatAtomsToXpiInput(atoms) {
+  const value = typeof atoms === 'bigint' ? atoms : BigInt(atoms);
+  if (value < 0n) return '0';
+  const whole = value / ATOMS_PER_XPI;
+  const frac = (value % ATOMS_PER_XPI).toString().padStart(6, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : whole.toString();
+}
+
+/**
+ * Strictly parse a user-entered XPI cap string into positive bigint atoms.
+ * Fails closed on empty, negative, zero, non-numeric, or >6 decimal place input.
+ */
+export function parseXpiInputToAtoms(raw) {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Enter a positive cap in XPI.' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Enter a positive cap in XPI.' };
+  }
+  if (trimmed.startsWith('-')) {
+    return { ok: false, error: 'Cap must be greater than 0 XPI.' };
+  }
+  if (/^(?:\d+\.\d{7,}|\.\d{7,})$/.test(trimmed)) {
+    return { ok: false, error: 'Use up to 6 decimal places (0.000001 XPI minimum).' };
+  }
+  if (!/^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(trimmed)) {
+    return { ok: false, error: 'Enter a valid number in XPI.' };
+  }
+  const [wholePart, fracPart = ''] = trimmed.split('.');
+  const whole = wholePart ? BigInt(wholePart) : 0n;
+  const frac = BigInt(fracPart.padEnd(6, '0'));
+  const atoms = whole * ATOMS_PER_XPI + frac;
+  if (atoms <= 0n) {
+    return { ok: false, error: 'Cap must be greater than 0 XPI.' };
+  }
+  return { ok: true, atoms };
+}
+
+/**
+ * Validate user-edited session allowance caps against the site's requested caps.
+ * Users may lower either cap, but may never raise caps above the request, set
+ * per-tx above total, or approve zero/negative/malformed values.
+ */
+export function resolveSessionAllowanceCaps(requested, override = null) {
+  if (
+    !requested ||
+    typeof requested !== 'object' ||
+    typeof requested.maxPerTxAtoms !== 'bigint' ||
+    typeof requested.maxTotalAtoms !== 'bigint' ||
+    requested.maxPerTxAtoms <= 0n ||
+    requested.maxTotalAtoms <= 0n ||
+    requested.maxPerTxAtoms > requested.maxTotalAtoms
+  ) {
+    return { valid: false, error: 'Invalid requested session budget.' };
+  }
+  if (override === undefined || override === null) {
+    return {
+      valid: true,
+      maxPerTxAtoms: requested.maxPerTxAtoms,
+      maxTotalAtoms: requested.maxTotalAtoms,
+    };
+  }
+  if (typeof override !== 'object' || Array.isArray(override)) {
+    return { valid: false, error: 'Invalid session budget override.' };
+  }
+
+  const hasPerTx =
+    Object.prototype.hasOwnProperty.call(override, 'maxPerTxAtoms') &&
+    override.maxPerTxAtoms !== undefined;
+  const hasTotal =
+    Object.prototype.hasOwnProperty.call(override, 'maxTotalAtoms') &&
+    override.maxTotalAtoms !== undefined;
+
+  if (hasPerTx && typeof override.maxPerTxAtoms !== 'bigint') {
+    return { valid: false, error: 'Per-transaction cap must be a valid positive XPI amount.' };
+  }
+  if (hasTotal && typeof override.maxTotalAtoms !== 'bigint') {
+    return { valid: false, error: 'Total session cap must be a valid positive XPI amount.' };
+  }
+
+  const maxPerTxAtoms = hasPerTx ? override.maxPerTxAtoms : requested.maxPerTxAtoms;
+  const maxTotalAtoms = hasTotal ? override.maxTotalAtoms : requested.maxTotalAtoms;
+
+  if (maxPerTxAtoms <= 0n) {
+    return { valid: false, error: 'Per-transaction cap must be greater than 0 XPI.' };
+  }
+  if (maxTotalAtoms <= 0n) {
+    return { valid: false, error: 'Total session cap must be greater than 0 XPI.' };
+  }
+  if (maxPerTxAtoms > requested.maxPerTxAtoms) {
+    return {
+      valid: false,
+      error: 'Per-transaction cap cannot exceed the site’s requested limit.',
+    };
+  }
+  if (maxTotalAtoms > requested.maxTotalAtoms) {
+    return {
+      valid: false,
+      error: 'Total session cap cannot exceed the site’s requested limit.',
+    };
+  }
+  if (maxPerTxAtoms > maxTotalAtoms) {
+    return {
+      valid: false,
+      error: 'Per-transaction cap cannot exceed the total session cap.',
+    };
+  }
+
+  return { valid: true, maxPerTxAtoms, maxTotalAtoms };
+}
 
 function getDefaultSessionStorage() {
   try {
