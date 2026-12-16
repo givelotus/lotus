@@ -3982,5 +3982,101 @@
     "more": "Plus",
     "moreTitle": "Autres sections",
     "sponsorPlaceholder": "Montant mensuel"
+  },
+  "genesisPage": {
+    "entryLink": "Aidez à lancer Lotus",
+    "metaTitle": "Aidez à lancer Lotus · Citizens",
+    "metaDescription": "Rejoignez Citizens et laissez votre ordinateur aider à trouver le premier bloc de Lotus avant le lancement.",
+    "backAria": "Retour à Citizens",
+    "backToCitizens": "Retour à Citizens",
+    "eyebrow": "Lotusia Citizens · Événement de lancement",
+    "title": "Aidez à lancer Lotus",
+    "subtitle": "Votre ordinateur aide à trouver le premier bloc de Lotus avant le lancement. Chaque contribution vérifiée est enregistrée sous votre nom d’affichage Citizens, et le meilleur résultat trouvé avant l’échéance lance le réseau.",
+    "loading": "Chargement de la recherche de lancement…",
+    "summaryAria": "Résumé de la recherche de lancement",
+    "status": {
+      "ready": "Prêt",
+      "starting": "Démarrage…",
+      "running": "En cours",
+      "pausedTab": "En pause en arrière-plan",
+      "reconnecting": "Reconnexion…",
+      "closed": "Terminé",
+      "waiting": "Bientôt ouvert",
+      "error": "Arrêté"
+    },
+    "mode": {
+      "gpu": "Mode rapide (GPU)",
+      "cpu": "Mode standard (CPU)",
+      "idle": "À l’arrêt"
+    },
+    "countdown": {
+      "label": "Temps restant",
+      "notScheduled": "Ouverture prochaine",
+      "ended": "Terminé",
+      "daysFormat": "{days}j {hours}:{minutes}:{seconds}",
+      "closesAt": "Clôture le {time}"
+    },
+    "best": {
+      "overallLabel": "Meilleur résultat actuel",
+      "foundBy": "Trouvé par {name}",
+      "waitingForFirst": "En attente du premier résultat"
+    },
+    "community": {
+      "contributorsLabel": "Participants Citizens",
+      "totalContributions": "{count} contributions acceptées"
+    },
+    "waiting": {
+      "title": "En attente de l’ouverture",
+      "body": "La recherche communautaire du premier bloc de Lotus n’a pas encore commencé. Ajoutez cette page à vos favoris ou créez votre compte Citizens dès maintenant pour être prêt."
+    },
+    "closed": {
+      "title": "Recherche de lancement terminée",
+      "body": "L’échéance est passée et le travail dans le navigateur s’est arrêté. Merci à chaque membre Citizens qui a aidé à lancer Lotus.",
+      "winningResult": "ID gagnant du premier bloc",
+      "foundBy": "Trouvé par {name}"
+    },
+    "auth": {
+      "title": "Connectez-vous pour contribuer",
+      "body": "Connectez-vous ou créez un compte Citizens gratuit pour que votre ordinateur aide à trouver le premier bloc de Lotus. Seul votre nom d’affichage public apparaît au classement.",
+      "signIn": "Se connecter",
+      "createAccount": "Créer un compte Citizens"
+    },
+    "controls": {
+      "title": "Contribution de votre navigateur",
+      "signedInAs": "Connecté en tant que {name}",
+      "start": "Commencer à aider",
+      "stop": "Arrêter",
+      "pausedNotice": "En pause tant que cet onglet est masqué. Le travail reprend automatiquement à votre retour.",
+      "pauseHiddenLabel": "Mettre en pause quand cet onglet est masqué",
+      "pauseHiddenDesc": "Cesse d’utiliser votre ordinateur lorsque vous passez à un autre onglet ou une autre fenêtre."
+    },
+    "metrics": {
+      "deviceSpeed": "Vitesse de cet appareil",
+      "speedValue": "{rate} essais/s",
+      "stopped": "Arrêté",
+      "yourWork": "Votre travail total",
+      "workValue": "{count} essais",
+      "yourContributions": "Contributions acceptées",
+      "yourBest": "Votre meilleur résultat",
+      "noneYet": "Aucun pour l’instant"
+    },
+    "howItWorks": {
+      "title": "Comment ça fonctionne",
+      "body": "Lorsque vous cliquez sur Commencer, cette page vérifie des blocs candidats uniques attribués à votre navigateur. Dès que votre ordinateur trouve un bon résultat, il est vérifié et crédité sur votre compte. Vous pouvez arrêter à tout moment et la page s’arrête automatiquement à la fin du compte à rebours."
+    },
+    "leaderboard": {
+      "title": "Classement de la communauté",
+      "totalWork": "{count} essais au total",
+      "empty": "Aucune contribution acceptée pour le moment. Soyez le premier à aider à lancer Lotus.",
+      "colRank": "Rang",
+      "colCitizen": "Participant",
+      "colContributions": "Contributions",
+      "colWork": "Travail total",
+      "colBest": "Meilleur résultat"
+    },
+    "errors": {
+      "startFailed": "Impossible de démarrer le travail pour le moment. Veuillez réessayer dans un instant.",
+      "workerFailed": "Le travail dans le navigateur s’est arrêté de manière inattendue. Cliquez sur Commencer pour réessayer."
+    }
   }
 }

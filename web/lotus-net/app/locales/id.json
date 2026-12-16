@@ -3982,5 +3982,101 @@
     "more": "Lainnya",
     "moreTitle": "Bagian lainnya",
     "sponsorPlaceholder": "Jumlah bulanan"
+  },
+  "genesisPage": {
+    "entryLink": "Bantu mulai Lotus",
+    "metaTitle": "Bantu mulai Lotus · Citizens",
+    "metaDescription": "Bergabunglah dengan Citizens dan biarkan komputermu membantu menemukan blok pertama Lotus sebelum peluncuran.",
+    "backAria": "Kembali ke Citizens",
+    "backToCitizens": "Kembali ke Citizens",
+    "eyebrow": "Lotusia Citizens · Acara Peluncuran",
+    "title": "Bantu mulai Lotus",
+    "subtitle": "Komputermu membantu menemukan blok pertama Lotus sebelum peluncuran. Setiap kontribusi terverifikasi dicatat atas nama tampilan Citizens milikmu, dan hasil terbaik sebelum tenggat waktu akan memulai jaringan.",
+    "loading": "Memuat pencarian peluncuran…",
+    "summaryAria": "Ringkasan pencarian peluncuran",
+    "status": {
+      "ready": "Siap",
+      "starting": "Memulai…",
+      "running": "Berjalan",
+      "pausedTab": "Dijeda di latar belakang",
+      "reconnecting": "Menyambung ulang…",
+      "closed": "Ditutup",
+      "waiting": "Segera hadir",
+      "error": "Berhenti"
+    },
+    "mode": {
+      "gpu": "Mode cepat (GPU)",
+      "cpu": "Mode standar (CPU)",
+      "idle": "Tidak berjalan"
+    },
+    "countdown": {
+      "label": "Sisa waktu",
+      "notScheduled": "Segera dibuka",
+      "ended": "Berakhir",
+      "daysFormat": "{days}h {hours}:{minutes}:{seconds}",
+      "closesAt": "Ditutup {time}"
+    },
+    "best": {
+      "overallLabel": "Hasil terbaik sejauh ini",
+      "foundBy": "Ditemukan oleh {name}",
+      "waitingForFirst": "Menunggu hasil pertama"
+    },
+    "community": {
+      "contributorsLabel": "Citizens yang berpartisipasi",
+      "totalContributions": "{count} kontribusi diterima"
+    },
+    "waiting": {
+      "title": "Menunggu pencarian peluncuran dibuka",
+      "body": "Pencarian komunitas untuk blok pertama Lotus belum dibuka. Tandai halaman ini atau buat akun Citizens sekarang agar siap begitu dimulai."
+    },
+    "closed": {
+      "title": "Pencarian peluncuran selesai",
+      "body": "Tenggat waktu telah berlalu dan pekerjaan browser telah berhenti. Terima kasih kepada setiap anggota Citizens yang membantu memulai Lotus.",
+      "winningResult": "ID blok pertama pemenang",
+      "foundBy": "Ditemukan oleh {name}"
+    },
+    "auth": {
+      "title": "Masuk untuk berkontribusi",
+      "body": "Masuk atau buat akun Citizens gratis agar komputermu dapat membantu menemukan blok pertama Lotus. Hanya nama tampilan publikmu yang muncul di papan peringkat.",
+      "signIn": "Masuk",
+      "createAccount": "Buat akun Citizens"
+    },
+    "controls": {
+      "title": "Kontribusi browser kamu",
+      "signedInAs": "Masuk sebagai {name}",
+      "start": "Mulai membantu",
+      "stop": "Berhenti",
+      "pausedNotice": "Dijeda saat tab ini tersembunyi. Pekerjaan dilanjutkan otomatis saat kamu kembali.",
+      "pauseHiddenLabel": "Jeda saat tab ini disembunyikan",
+      "pauseHiddenDesc": "Berhenti memakai komputermu saat beralih ke tab atau jendela lain."
+    },
+    "metrics": {
+      "deviceSpeed": "Kecepatan perangkat ini",
+      "speedValue": "{rate} pemeriksaan/dtk",
+      "stopped": "Berhenti",
+      "yourWork": "Total pekerjaanmu",
+      "workValue": "{count} pemeriksaan",
+      "yourContributions": "Kontribusi diterima",
+      "yourBest": "Hasil terbaikmu",
+      "noneYet": "Belum ada"
+    },
+    "howItWorks": {
+      "title": "Cara kerjanya",
+      "body": "Saat kamu menekan Mulai, halaman ini memeriksa kandidat blok unik yang diberikan ke browsermu. Setiap kali komputermu menemukan hasil kuat, hasil itu diverifikasi dan dicatat ke akunmu. Kamu bisa berhenti kapan saja, dan halaman ini berhenti otomatis saat hitung mundur berakhir."
+    },
+    "leaderboard": {
+      "title": "Papan peringkat komunitas",
+      "totalWork": "Total {count} pemeriksaan",
+      "empty": "Belum ada kontribusi yang diterima. Jadilah yang pertama membantu memulai Lotus.",
+      "colRank": "Peringkat",
+      "colCitizen": "Peserta",
+      "colContributions": "Kontribusi",
+      "colWork": "Total pekerjaan",
+      "colBest": "Hasil terbaik"
+    },
+    "errors": {
+      "startFailed": "Tidak dapat memulai pekerjaan saat ini. Silakan coba lagi sebentar lagi.",
+      "workerFailed": "Pekerjaan browser berhenti tak terduga. Tekan Mulai untuk mencoba lagi."
+    }
   }
 }

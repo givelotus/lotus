@@ -96,8 +96,10 @@ func main() {
 			err = runBackupMigration(ctx)
 		case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 			err = runNewsletterWorker(ctx)
+		case len(os.Args) >= 2 && os.Args[1] == "genesis-open":
+			err = runGenesisOpen(ctx, os.Args[2:])
 		default:
-			err = errors.New("usage: citizens [--mode=all|public|account|backup|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|generate-opaque-setup <new-file>]")
+			err = errors.New("usage: citizens [--mode=all|public|account|backup|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|genesis-open|generate-opaque-setup <new-file>]")
 		}
 	}
 	if err != nil {
@@ -167,6 +169,7 @@ func runMigrations(ctx context.Context) error {
 		{"card orders", cardOrdersMigration},
 		{"profile v2", citizenProfileV2Migration},
 		{"vase auth", vaseAuthMigration},
+		{"genesis grind", genesisGrindMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
@@ -184,6 +187,9 @@ func runMigrations(ctx context.Context) error {
 		for _, tbl := range []pgx.Identifier{
 			{"citizens", "vase_auth_challenges"},
 			{"citizens", "vase_identities"},
+			{"citizens", "genesis_jobs"},
+			{"citizens", "genesis_assignments"},
+			{"citizens", "genesis_shares"},
 			{"public", "push_subscriptions"},
 			{"public", "push_device_locations"},
 			{"public", "payreq_inbox"},
@@ -200,6 +206,38 @@ func runMigrations(ctx context.Context) error {
 			}
 			if _, err := pool.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+tbl.Sanitize()+" TO "+roleIdent); err != nil {
 				return errors.New("Citizens runtime role grant failed")
+			}
+		}
+		for _, seq := range []pgx.Identifier{
+			{"citizens", "genesis_jobs_id_seq"},
+			{"citizens", "genesis_assignments_id_seq"},
+			{"citizens", "genesis_shares_id_seq"},
+		} {
+			var exists bool
+			regName := seq[0] + "." + seq[1]
+			if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, regName).Scan(&exists); err != nil {
+				return errors.New("Citizens runtime role sequence check failed")
+			}
+			if !exists {
+				continue
+			}
+			if _, err := pool.Exec(ctx, "GRANT USAGE, SELECT, UPDATE ON SEQUENCE "+seq.Sanitize()+" TO "+roleIdent); err != nil {
+				return errors.New("Citizens runtime role sequence grant failed")
+			}
+		}
+		for _, view := range []pgx.Identifier{
+			{"citizens", "genesis_best"},
+		} {
+			var exists bool
+			regName := view[0] + "." + view[1]
+			if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, regName).Scan(&exists); err != nil {
+				return errors.New("Citizens runtime role view check failed")
+			}
+			if !exists {
+				continue
+			}
+			if _, err := pool.Exec(ctx, "GRANT SELECT ON "+view.Sanitize()+" TO "+roleIdent); err != nil {
+				return errors.New("Citizens runtime role view grant failed")
 			}
 		}
 	}
@@ -358,6 +396,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 		}
 		privateSignup.register(routes)
 		privateSignup.registerSessions(routes)
+		privateSignup.registerGenesisGrind(routes)
 		privateSignup.registerRecovery(routes, func(_ context.Context, entry outboxEntry) error {
 			return writeOutbox(privateSignup.outbox, entry)
 		})

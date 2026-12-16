@@ -197,12 +197,13 @@ export default defineNuxtConfig({
       "/api/auth": { target: memberBackend + "/api/auth" },
       "/api/member": { target: memberBackend + "/api/member" },
       "/api/citizens": { target: memberBackend + "/api/citizens" },
+      "/api/v1/citizens": { target: memberBackend + "/api/v1/citizens" },
     } : {},
     prerender: {
       routes: [
         ...(publicCitizens
-          ? ["/citizens/", "/citizens/profile/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
-          : hostedReview ? ["/citizens/", "/citizens/profile/", "/review/", "/review/reset-password/"] : []),
+          ? ["/citizens/", "/citizens/profile/", "/citizens/start-lotus/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
+          : hostedReview ? ["/citizens/", "/citizens/profile/", "/citizens/start-lotus/", "/review/", "/review/reset-password/"] : []),
         ...localizedPrerenderRoutes,
         ...specRoutes,
       ],

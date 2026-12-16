@@ -3982,5 +3982,101 @@
     "more": "Higit pa",
     "moreTitle": "Higit pang seksyon",
     "sponsorPlaceholder": "Buwanang halaga"
+  },
+  "genesisPage": {
+    "entryLink": "Tumulong simulan ang Lotus",
+    "metaTitle": "Tumulong simulan ang Lotus · Citizens",
+    "metaDescription": "Sumali sa Citizens at hayaang tumulong ang iyong computer na hanapin ang unang block ng Lotus bago ang paglulunsad.",
+    "backAria": "Bumalik sa Citizens",
+    "backToCitizens": "Bumalik sa Citizens",
+    "eyebrow": "Lotusia Citizens · Kaganapan sa Paglulunsad",
+    "title": "Tumulong simulan ang Lotus",
+    "subtitle": "Tumutulong ang iyong computer na hanapin ang unang block ng Lotus bago ang paglulunsad. Bawat napatunayang ambag ay nakatala sa iyong display name sa Citizens, at ang pinakamagandang resulta bago ang deadline ang magsisimula ng network.",
+    "loading": "Nilo-load ang paghahanap sa paglulunsad…",
+    "summaryAria": "Buod ng paghahanap sa paglulunsad",
+    "status": {
+      "ready": "Handa",
+      "starting": "Nagsisimula…",
+      "running": "Tumatakbo",
+      "pausedTab": "Naka-pause sa background",
+      "reconnecting": "Kumokonekta muli…",
+      "closed": "Sarado na",
+      "waiting": "Malapit na",
+      "error": "Huminto"
+    },
+    "mode": {
+      "gpu": "Mabilis na mode (GPU)",
+      "cpu": "Karaniwang mode (CPU)",
+      "idle": "Hindi tumatakbo"
+    },
+    "countdown": {
+      "label": "Natitirang oras",
+      "notScheduled": "Magbubukas na",
+      "ended": "Tapos na",
+      "daysFormat": "{days}a {hours}:{minutes}:{seconds}",
+      "closesAt": "Magsasara {time}"
+    },
+    "best": {
+      "overallLabel": "Pinakamagandang resulta sa ngayon",
+      "foundBy": "Natagpuan ni {name}",
+      "waitingForFirst": "Naghihintay sa unang resulta"
+    },
+    "community": {
+      "contributorsLabel": "Mga lumalahok sa Citizens",
+      "totalContributions": "{count} tinanggap na ambag"
+    },
+    "waiting": {
+      "title": "Naghihintay na magbukas ang paghahanap",
+      "body": "Hindi pa bukas ang paghahanap ng komunidad para sa unang block ng Lotus. I-bookmark ang pahinang ito o gumawa ng Citizens account ngayon para handa ka agad kapag nagsimula ito."
+    },
+    "closed": {
+      "title": "Tapos na ang paghahanap sa paglulunsad",
+      "body": "Lumipas na ang deadline at huminto na ang trabaho sa browser. Salamat sa bawat miyembro ng Citizens na tumulong simulan ang Lotus.",
+      "winningResult": "Nanalong ID ng unang block",
+      "foundBy": "Natagpuan ni {name}"
+    },
+    "auth": {
+      "title": "Mag-sign in upang mag-ambag",
+      "body": "Mag-sign in o gumawa ng libreng Citizens account upang makatulong ang iyong computer sa paghahanap ng unang block ng Lotus. Ang iyong pampublikong display name lang ang makikita sa leaderboard.",
+      "signIn": "Mag-sign in",
+      "createAccount": "Gumawa ng Citizens account"
+    },
+    "controls": {
+      "title": "Ambag ng iyong browser",
+      "signedInAs": "Naka-sign in bilang {name}",
+      "start": "Simulang tumulong",
+      "stop": "Ihinto",
+      "pausedNotice": "Naka-pause habang nakatago ang tab na ito. Awtomatikong magpapatuloy ang trabaho kapag bumalik ka.",
+      "pauseHiddenLabel": "I-pause kapag nakatago ang tab na ito",
+      "pauseHiddenDesc": "Humihinto sa paggamit ng iyong computer kapag lumipat ka sa ibang tab o window."
+    },
+    "metrics": {
+      "deviceSpeed": "Bilis ng device na ito",
+      "speedValue": "{rate} pagsusuri/seg",
+      "stopped": "Huminto",
+      "yourWork": "Kabuuang trabaho mo",
+      "workValue": "{count} pagsusuri",
+      "yourContributions": "Tinanggap na ambag",
+      "yourBest": "Pinakamagandang resulta mo",
+      "noneYet": "Wala pa"
+    },
+    "howItWorks": {
+      "title": "Paano ito gumagana",
+      "body": "Kapag pinindot mo ang Simulan, sinusuri ng pahinang ito ang mga natatanging kandidatong block na nakatalaga sa iyong browser. Tuwing makakahanap ng malakas na resulta ang iyong computer, bini-verify ito at inilalagay sa iyong account. Maaari kang huminto anumang oras, at kusang hihinto ang pahina kapag naubos ang oras."
+    },
+    "leaderboard": {
+      "title": "Leaderboard ng komunidad",
+      "totalWork": "{count} kabuuang pagsusuri",
+      "empty": "Wala pang tinanggap na ambag. Maging una sa pagtulong na simulan ang Lotus.",
+      "colRank": "Ranggo",
+      "colCitizen": "Miyembro",
+      "colContributions": "Mga ambag",
+      "colWork": "Kabuuang trabaho",
+      "colBest": "Pinakamagandang resulta"
+    },
+    "errors": {
+      "startFailed": "Hindi masimulan ang trabaho ngayon. Pakisubukan muli maya-maya.",
+      "workerFailed": "Biglang huminto ang trabaho sa browser. Pindutin ang Simulan upang subukang muli."
+    }
   }
 }

@@ -3982,5 +3982,101 @@
     "more": "更多",
     "moreTitle": "更多栏目",
     "sponsorPlaceholder": "每月金额"
+  },
+  "genesisPage": {
+    "entryLink": "助力启动 Lotus",
+    "metaTitle": "助力启动 Lotus · Citizens",
+    "metaDescription": "加入 Citizens，让你的电脑在上线前一起寻找 Lotus 的第一个区块。",
+    "backAria": "返回 Citizens",
+    "backToCitizens": "返回 Citizens",
+    "eyebrow": "Lotusia Citizens · 启动活动",
+    "title": "助力启动 Lotus",
+    "subtitle": "你的电脑可以帮助在上线前寻找 Lotus 的第一个区块。每一份通过验证的贡献都会记录在你的 Citizens 显示名称下，截止前找到的最佳结果将用来启动网络。",
+    "loading": "正在加载启动搜索…",
+    "summaryAria": "启动搜索摘要",
+    "status": {
+      "ready": "就绪",
+      "starting": "正在启动…",
+      "running": "运行中",
+      "pausedTab": "后台已暂停",
+      "reconnecting": "正在重新连接…",
+      "closed": "已结束",
+      "waiting": "即将开启",
+      "error": "已停止"
+    },
+    "mode": {
+      "gpu": "高速模式 (GPU)",
+      "cpu": "标准模式 (CPU)",
+      "idle": "未运行"
+    },
+    "countdown": {
+      "label": "剩余时间",
+      "notScheduled": "即将开启",
+      "ended": "已结束",
+      "daysFormat": "{days}天 {hours}:{minutes}:{seconds}",
+      "closesAt": "截止时间 {time}"
+    },
+    "best": {
+      "overallLabel": "当前最佳结果",
+      "foundBy": "由 {name} 找到",
+      "waitingForFirst": "等待首个结果"
+    },
+    "community": {
+      "contributorsLabel": "参与的 Citizens",
+      "totalContributions": "已采纳 {count} 份贡献"
+    },
+    "waiting": {
+      "title": "等待启动搜索开启",
+      "body": "寻找 Lotus 第一个区块的社区活动尚未开启。你可以先收藏此页面或创建 Citizens 账号，开启后即可立即参与。"
+    },
+    "closed": {
+      "title": "启动搜索已完成",
+      "body": "截止时间已到，浏览器计算已停止。感谢每一位帮助启动 Lotus 的 Citizens 成员。",
+      "winningResult": "最终胜出的首个区块 ID",
+      "foundBy": "由 {name} 找到"
+    },
+    "auth": {
+      "title": "登录即可参与贡献",
+      "body": "登录或免费创建 Citizens 账号，让你的电脑一起寻找 Lotus 的第一个区块。排行榜仅显示你的公开显示名称。",
+      "signIn": "登录",
+      "createAccount": "创建 Citizens 账号"
+    },
+    "controls": {
+      "title": "你的浏览器贡献",
+      "signedInAs": "当前登录：{name}",
+      "start": "开始助力",
+      "stop": "停止",
+      "pausedNotice": "当前标签页在后台时已暂停，切回后会自动继续。",
+      "pauseHiddenLabel": "隐藏此标签页时暂停",
+      "pauseHiddenDesc": "切换到其他标签页或窗口时停止占用电脑资源。"
+    },
+    "metrics": {
+      "deviceSpeed": "当前设备速度",
+      "speedValue": "{rate} 次/秒",
+      "stopped": "已停止",
+      "yourWork": "你的总工作量",
+      "workValue": "{count} 次检查",
+      "yourContributions": "已采纳贡献",
+      "yourBest": "你的最佳结果",
+      "noneYet": "暂无"
+    },
+    "howItWorks": {
+      "title": "工作原理",
+      "body": "点击“开始助力”后，本页会检查分配给你的浏览器的独立候选区块。每当电脑找到优秀结果时，系统会验证并计入你的账号。你可以随时停止，倒计时结束时页面也会自动停止。"
+    },
+    "leaderboard": {
+      "title": "社区排行榜",
+      "totalWork": "总计 {count} 次检查",
+      "empty": "暂时还没有已采纳的贡献。成为第一位助力启动 Lotus 的人吧。",
+      "colRank": "排名",
+      "colCitizen": "成员",
+      "colContributions": "贡献数",
+      "colWork": "总工作量",
+      "colBest": "最佳结果"
+    },
+    "errors": {
+      "startFailed": "暂时无法启动任务，请稍后再试。",
+      "workerFailed": "浏览器任务意外停止，请点击开始重试。"
+    }
   }
 }
