@@ -29,6 +29,7 @@ fn transaction() -> Transaction {
         args: vec![],
     };
     Transaction {
+        reads: Vec::new(),
         version: TX_VERSION_V7,
         lock: 0,
         inputs: vec![Input {
