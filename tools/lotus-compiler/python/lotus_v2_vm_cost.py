@@ -25,6 +25,9 @@ MERKLE_STEP_PRICES = (2, 2, 2, 4)
 SIGNATURE_PRICE = 210
 VERIFY_SIGNATURE_PRICE = 210
 MAX_CHECKMULTISIG_KEYS = 64
+# BLS_G1_MSM and BLS_PAIRING_CHECK: (base, per term or pair, most terms or
+# pairs); the count is the constant just before the opcode, else the most.
+BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_500, 2_500, 16)}
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
 for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
@@ -259,6 +262,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
             return price * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+        if op in BLS_PRICES:
+            base, each, cap = BLS_PRICES[op]
+            k = _literal(previous)
+            return base + each * (k if k is not None and 1 <= k <= cap else cap)
         if op in (0xC0, 0xC1):
             cap = 64 if op == 0xC0 else 256
             steps = min(cap, (LIMIT if proof_bound is None else proof_bound) // 32)
@@ -472,6 +479,14 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop(); pop(); pop()
                 if op == 0xBD:
                     push(16)
+            elif op in BLS_PRICES:
+                # p_1 s_1 .. p_k s_k N(k) -> G1 point (F7); g1_1 g2_1 .. N(k) -> Boolean (F8)
+                k = _literal(previous)
+                if k is None or not 1 <= k <= BLS_PRICES[op][2]:
+                    return None, worst(op, previous)
+                for _ in range(2 * k + 1):
+                    pop()
+                push(48 if op == 0xF7 else 16)
             elif op == 0xDD:
                 pop(); pop(); push(16)
             elif op == 0xEC:

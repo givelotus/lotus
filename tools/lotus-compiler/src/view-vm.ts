@@ -210,6 +210,10 @@ function log2Q64(x: bigint): bigint {
 export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array[]): Uint8Array {
   const instructions = decodeScript(script);
   for (const ins of instructions) {
+    if (ins.op === 0xf7 || ins.op === 0xf8) {
+      // The view evaluator carries no curve arithmetic; run BLS checks in the full VM (vm.ts).
+      throw new ViewError(`${ins.op === 0xf7 ? 'BLS_G1_MSM' : 'BLS_PAIRING_CHECK'} (0x${ins.op.toString(16)}) is not available to a view`);
+    }
     if (!isViewOpcode(ins.op)) throw new ViewError(`opcode 0x${ins.op.toString(16).padStart(2, '0')} is not available to a view`);
   }
   if (args.length > MAX_ARGS || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');

@@ -3,7 +3,7 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 232 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 236 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
  * BIP-340 CHECKSIG/CHECKMULTISIG, 4-algorithm CHECKDATASIG, full transaction
@@ -18,6 +18,7 @@ import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
+import { BlsError, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS, blsG1Msm, blsPairingCheck } from './bls12-381.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
 
@@ -59,7 +60,7 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0xb7, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
-  [0xf0, 0xf6],
+  [0xf0, 0xf8],
   [0xff, 0xff],
 ];
 
@@ -2374,6 +2375,22 @@ export function evaluateScript(
           const digest = stateHash(items);
           stateHashPreimages[hex(digest)] = items.map((item) => Uint8Array.from(item));
           push(digest);
+        } else if (op === 0xf7 || op === 0xf8) {
+          // BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
+          // BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.
+          const name = op === 0xf7 ? 'BLS_G1_MSM' : 'BLS_PAIRING_CHECK';
+          const cap = op === 0xf7 ? BLS_MSM_MAX_TERMS : BLS_PAIRING_MAX_PAIRS;
+          const k = vmNumeric(pop());
+          if (k < 1n || k > BigInt(cap)) fail(`${name} count`);
+          requireStack(2 * Number(k));
+          const items = stack.splice(stack.length - 2 * Number(k));
+          const terms = Array.from({ length: Number(k) }, (_, j) => [items[2 * j]!, items[2 * j + 1]!] as const);
+          try {
+            push(op === 0xf7 ? blsG1Msm(terms) : vmNumber(blsPairingCheck(terms) ? 1n : 0n));
+          } catch (error) {
+            if (error instanceof BlsError) fail(error.message);
+            throw error;
+          }
         } else if (op === 0xc4 || op === 0xc5) {
           const nBig = vmNumeric(pop());
           const mBig = vmNumeric(pop());
