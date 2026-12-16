@@ -622,6 +622,11 @@
       "group": "stack"
     },
     {
+      "name": "MULMOD",
+      "byte": "83",
+      "group": "arithmetic"
+    },
+    {
       "name": "CAT",
       "byte": "88",
       "group": "bytes"
@@ -1185,6 +1190,16 @@
       "name": "BLS_PAIRING_CHECK",
       "byte": "f8",
       "group": "cryptography"
+    },
+    {
+      "name": "MODEXP",
+      "byte": "f9",
+      "group": "arithmetic"
+    },
+    {
+      "name": "MODINV",
+      "byte": "fa",
+      "group": "arithmetic"
     },
     {
       "name": "EXT2",

@@ -545,6 +545,7 @@ class Compiler {
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
       'bls_g1_msm', 'bls_pairing_check',
+      'mul_mod', 'mod_exp', 'mod_inv',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -1306,6 +1307,21 @@ class Compiler {
           if (a === 'Error' || b === 'Error') return 'Error';
           if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'mulpow2 expects Int/Amount and Int', expr.span, frames);
           return a;
+        }
+        if ((name === 'mul_mod' || name === 'mod_exp' || name === 'mod_inv') && this.hasBuiltin(name)) {
+          const arity = name === 'mod_inv' ? 2 : 3;
+          const shape = name === 'mul_mod' ? 'a, b, modulus' : name === 'mod_exp' ? 'base, exponent, modulus' : 'a, modulus';
+          if (args.length !== arity) return this.problem('E0502', `${name} expects ${shape}`, expr.span, frames);
+          // Int operands, or byte strings holding a 16- to 1,024-byte N for
+          // wide numbers. The result has the modulus's width and type.
+          let result: ValueType = 'Int';
+          for (const [i, arg] of args.entries()) {
+            const t = infer(arg, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t) && !acceptsBytes(t)) return this.problem('E0405', `${name} expects Int or byte-string numbers, got ${t}`, arg.span, frames);
+            if (i === args.length - 1 && !isNumeric(t)) result = 'Bytes(8192)';
+          }
+          return result;
         }
         if (name === 'within') {
           if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);
@@ -2320,6 +2336,23 @@ class Compiler {
           if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'mulpow2 expects Int/Amount and Int', expr.span, frames);
           emitter.op('MULPOW2', expr.span, origin, -1);
           return a;
+        }
+        if ((name === 'mul_mod' || name === 'mod_exp' || name === 'mod_inv') && this.hasBuiltin(name)) {
+          const arity = name === 'mod_inv' ? 2 : 3;
+          const shape = name === 'mul_mod' ? 'a, b, modulus' : name === 'mod_exp' ? 'base, exponent, modulus' : 'a, modulus';
+          if (args.length !== arity) return this.problem('E0502', `${name} expects ${shape}`, expr.span, frames);
+          // MODEXP takes base, modulus, exponent, so that a constant exponent
+          // sits just before the opcode and is priced at its bit length.
+          const order = name === 'mod_exp' ? [args[0]!, args[2]!, args[1]!] : args;
+          let result: ValueType = 'Int';
+          for (const arg of order) {
+            const t = expression(arg, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t) && !acceptsBytes(t)) return this.problem('E0405', `${name} expects Int or byte-string numbers, got ${t}`, arg.span, frames);
+            if (arg === args[args.length - 1] && !isNumeric(t)) result = 'Bytes(8192)';
+          }
+          emitter.op(name === 'mul_mod' ? 'MULMOD' : name === 'mod_exp' ? 'MODEXP' : 'MODINV', expr.span, origin, 1 - arity);
+          return result;
         }
         if (name === 'within') {
           if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);

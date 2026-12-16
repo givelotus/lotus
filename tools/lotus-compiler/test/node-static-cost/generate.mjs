@@ -16,10 +16,11 @@
 //     -Isrc/blst/bindings \
 //     PATH/TO/harness.cpp src/lotus_v2/{field_size,commitment,tagged_hash,signing,transaction,output,bls12_381}.cpp \
 //     src/support/cleanse.cpp src/crypto/sha256.cpp src/crypto/sha3.cpp src/crypto/hmac_sha256.cpp blake3*.o \
-//     blst.o LIBLOTUS_MLDSA.a LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
+//     blst.a LIBLOTUS_MLDSA.a LIBSECP256K1.a -L$OPENSSL/lib -lcrypto -o harness
 //
-// where blst.o is `cc -c -D__BLST_NO_ASM__ -w src/blst/src/server.c -o blst.o`
-// and LIBLOTUS_MLDSA.a is liblotus_mldsa.a of a node build of that commit
+// where blst.a is liblotus_v2_blst.a of a node build of that commit (blst with
+// its assembly; the portable C does not build on arm64), and LIBLOTUS_MLDSA.a
+// is liblotus_mldsa.a of the same build
 // (src/lotus_v2/mldsa.cmake), which vm.cpp needs for profiles 4 and 5.
 //
 // Scripts the node does not size (AUTO or ERR) are left out.
@@ -164,12 +165,31 @@ for (const op of ['f7', 'f8'])
     for (const after of ['', 'b8', '7a88b8', '79'])
       for (const gap of ['', '60']) add(count + gap + op + after, sizes);
   }
+// MULMOD (0x83), MODEXP (0xf9) and MODINV (0xfa) charge a limb surcharge
+// from their operand bounds; the result is the modulus's width. MODEXP after
+// a constant exponent is priced at that exponent's bit length.
+const lit16 = (n) => '10' + BigInt.asUintN(128, BigInt(n)).toString(16).padStart(32, '0').match(/../g).reverse().join('');
+for (const w of [1, 16, 17, 32, 33, 48, 64, 100, 128, 256, 512, 1024, 1025, 2000])
+  for (const after of ['', 'b3', '9e', '83']) {
+    add('83' + after, [w, w, w]);
+    add('83' + after, [16, w, 33]);
+    add('f9' + after, [w, w, w]);
+    add('f9' + after, [33, w, 16]);
+    add('fa' + after, [w, w]);
+    add('fa' + after, [w, 33]);
+  }
+for (const e of [0, 1, 2, 3, 17, 65537, -1, -(2 ** 40), 2 ** 52, '170141183460469231731687303715884105727'])
+  for (const w of [16, 33, 48, 256, 1024]) add(lit16(e) + 'f9', [w, w]);
+for (const lit of ['00', '4d', '4e', '50', '5d']) for (const w of [33, 256]) add(lit + 'f9', [w, w]);
+add('4f6979836a83', [64, 64, 64]);
+add('4f6979f96af9', [64, 64, 64]);
+add('4f6979fa6afa', [64, 64]);
 
 // Random programs: stack and numeric operations over a deep stack, with
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
   0x7f, 0x80, 0x81, 0x88, 0x89, 0x8b, 0x8c, 0x8d, 0x8e, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f, 0xa0, 0xa0,
-  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb7, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
+  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0x83, 0xf9, 0xfa, 0xb7, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
 const program = (len, depth, ops) => {
   let s = '';
   for (let i = 0; i < len; i++) {

@@ -33,8 +33,8 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf8), (0xff, 0xff))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x88, 0x97),
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1084,6 +1084,32 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     value >>= -shift
                 push(value.to_bytes(len(data), "little"))
+            elif op in (0x83, 0xf9, 0xfa):  # MULMOD, MODEXP, MODINV
+                # Signed N operands; the result is the residue in [0, m),
+                # at the modulus's width.
+                if op == 0xfa:    # a m
+                    raw_m, raw_a = pop(), pop()
+                elif op == 0x83:  # a b m
+                    raw_m, raw_top, raw_a = pop(), pop(), pop()
+                else:             # base m e
+                    raw_top, raw_m, raw_a = pop(), pop(), pop()
+                m = _numeric(raw_m)
+                if m <= 0:
+                    raise VMError("modulus must be positive")
+                a = _numeric(raw_a)
+                if op == 0x83:
+                    result = a * _numeric(raw_top) % m
+                elif op == 0xf9:
+                    e = _numeric(raw_top)
+                    if e < 0:
+                        raise VMError("negative exponent")
+                    result = pow(a, e, m)
+                else:
+                    try:
+                        result = pow(a, -1, m)
+                    except ValueError as exc:
+                        raise VMError("no modular inverse") from exc
+                push(result.to_bytes(len(raw_m), "little", signed=True))
             elif op == 0x97:  # POPCOUNT
                 data = pop()
                 push(number(sum(bin(byte).count("1") for byte in data)))
