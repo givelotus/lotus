@@ -9,8 +9,17 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
   const activeRegtest = id === registry.active_profiles.regtest
   // A hosted pool beside its node passes the identity that node reports, so a
   // testnet reset needs no new registry row. The registry still names the network.
+  const identityOrder = identity?.rpcGenesisByteOrder
+    ?? (identity?.genesisRpc && identity?.genesisChronik
+      ? (identity.genesisRpc === identity.genesisChronik ? 'native' : 'reverse-native')
+      : undefined)
   const selected = hosted
-    ? identity ? withChainIdentity(hostedVaseNetworkProfile(profiles, id), { ...identity, checkpoint })
+    ? identity
+      ? withChainIdentity(hostedVaseNetworkProfile(profiles, id), {
+          ...identity,
+          checkpoint,
+          ...(identityOrder && { rpcGenesisByteOrder: identityOrder }),
+        })
       : qualifiedHostedVaseProfile(profiles, id, checkpoint)
     : activeRegtest ? profiles.profiles[id] : reviewRegistry.profiles[id]
   if (!selected || (!hosted && (activeRegtest ? selected.rpc_network !== 'regtest'
@@ -27,9 +36,7 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
     addressHrp: selected.native_address_hrp,
     chronikGenesis: selected.genesis_chronik_hex,
     chronikProfileId: selected.chronik_index_profile_id,
-    rpcHashOrder: identity
-      ? identity.genesisRpc === identity.genesisChronik ? 'native' : 'reverse-native'
-      : selected.rpc_genesis_byte_order,
+    rpcHashOrder: selected.rpc_genesis_byte_order,
     coinbaseMaturityBlocks: selected.coinbase_maturity_blocks ?? null,
   })
 }

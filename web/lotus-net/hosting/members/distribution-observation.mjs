@@ -14,14 +14,14 @@ function isCheckpointToken(token) {
   return finality.startsWith('01') || finality === '000000000000000000'
 }
 
-function normalizeProtoSnapshot(raw) {
+function normalizeProtoSnapshot(raw, rpcHash) {
   if (!raw || typeof raw !== 'object') return null
   return {
     chain_id: b64ToHex(raw.chain_id),
     profile_id: b64ToHex(raw.profile_id),
-    genesis: b64ToHex(raw.genesis),
+    genesis: rpcHash(b64ToHex(raw.genesis)),
     height: raw.height,
-    tip: b64ToHex(raw.tip),
+    tip: rpcHash(b64ToHex(raw.tip)),
     generation: raw.generation,
     service_epoch: b64ToHex(raw.service_epoch),
   }
@@ -63,7 +63,7 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   if (!isCheckpointToken(token)) {
     throw new Error('Chronik did not supply the pinned checkpoint token.')
   }
-  const url = chronikUrl + '/explorer/transactions/by-id/' + txid
+  const url = chronikUrl + '/explorer/transactions/by-id/' + rpcTxid
     + '?' + new URLSearchParams({ snapshot_token: token })
   const response = await fetchRequest(url, {
     headers: { Accept: 'application/json' },
@@ -74,7 +74,7 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   }
   const result = await response.json()
   const coverage = result.coverage
-  const observedSnapshot = normalizeProtoSnapshot(result.snapshot)
+  const observedSnapshot = normalizeProtoSnapshot(result.snapshot, rpcHash)
   if (!sameSnapshot(snapshot, observedSnapshot)
       || (response.status === 200 && result.snapshot_token !== token)
       || coverage?.complete !== true || coverage.scope !== 'canonical_confirmed'
@@ -86,8 +86,8 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   if (response.status === 200) {
     const summary = result.tx?.summary
     const height = Number(summary?.location?.height)
-    const blockId = b64ToHex(summary?.location?.block_id)
-    if (b64ToHex(summary?.txid) !== txid || summary.status !== 'confirmed' || !isHash(blockId)
+    const blockId = rpcHash(b64ToHex(summary?.location?.block_id))
+    if (rpcHash(b64ToHex(summary?.txid)) !== txid || summary.status !== 'confirmed' || !isHash(blockId)
         || !Number.isSafeInteger(height) || height < 1 || height > before.rpcAfter.blocks
         || String(height) !== summary.location.height) {
       throw new Error('Chronik did not identify the prepared transaction in a canonical block.')

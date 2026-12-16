@@ -38,7 +38,7 @@ function convertRpcHash(hash, rpcHashOrder) {
   return rpcHashOrder === 'reverse-native' ? Buffer.from(hash, 'hex').reverse().toString('hex') : hash
 }
 
-async function assertCanonicalPayout(rpc, reward, address, rpcHashOrder) {
+async function assertCanonicalPayout(rpc, reward, address) {
   assert.ok(reward, 'Expected to find the member payout in the indexed history')
   const height = Number(reward.height)
   const [blockHash, destination] = await Promise.all([
@@ -48,7 +48,7 @@ async function assertCanonicalPayout(rpc, reward, address, rpcHashOrder) {
   const block = await rpc('getblock', [blockHash, 2])
   assert.equal(block.height, height)
   const coinbase = block.tx[0]
-  assert.equal(convertRpcHash(coinbase.txid, rpcHashOrder), reward.txid)
+  assert.equal(coinbase.txid, reward.txid)
   const output = coinbase.vout.find(({ n }) => String(n) === reward.output)
   assert.ok(output, 'The canonical coinbase must contain the claimed output index')
   const wire = output.scriptPubKey.hex
@@ -94,7 +94,8 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
     operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2, pool_hashrate: 3 }
-  const policy = '01' + 'e6'.repeat(32) + '010100'
+  const policy = '01' + ('e6'.repeat(31) + '19') + '010100'
+  const branchRoot = policy.slice(2, 66)
   const header = Buffer.alloc(134)
   header.write(checkpoint, 'hex')
   header.writeUInt32LE(0x207fffff, 32)
@@ -141,7 +142,7 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
       getminingjob: () => ({ ...terms, protocol: reset ? 1 : 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
-        coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
+        coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: rpcHash(branchRoot) }],
         worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: rpcHash(jobParent) }),
       submitminingshare: () => {
         submissions++
@@ -168,13 +169,42 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
     const json = JSON.stringify({ id, result })
     response.end(json.replaceAll('"9007199254740993"', '9007199254740993'))
   }).listen(0, '127.0.0.1')
-  const chronik = createServer((_request, response) => {
+  const chronik = createServer(async (request, response) => {
     const base64 = hex => Buffer.from(hex, 'hex').toString('base64')
-    response.end(JSON.stringify({ snapshot_token: 'token',
-      snapshot: { genesis: base64(genesis), chain_id: base64(chainId), profile_id: base64(indexId),
-        height: '1', tip: base64(indexedTip) },
-      coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' },
-      block: { summary: { status: 'confirmed', block_id: base64(checkpoint), height: '1' } },
+    const snapshot = {
+      genesis: base64(rpcHash(genesis)), chain_id: base64(chainId), profile_id: base64(indexId),
+      height: '1', tip: base64(rpcHash(indexedTip)),
+    }
+    const coverage = { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' }
+    if (request.url.startsWith('/branches/outputs')) {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = JSON.parse(Buffer.concat(chunks))
+      assert.deepEqual(body.any_branch, [base64(rpcHash(branchRoot))])
+      response.end(JSON.stringify({
+        snapshot_token: 'token',
+        snapshot,
+        coverage,
+        exhausted: true,
+        items: [{
+          record: {
+            txid: base64(rpcHash(receipt)),
+            out_idx: 0,
+            value: '1',
+            flags: 0,
+            branches: [base64(rpcHash(branchRoot))],
+            paths: [{ indices: [0] }],
+            creation: { txid: base64(rpcHash(receipt)), height: '1', tx_index: 0 },
+          },
+        }],
+      }))
+      return
+    }
+    response.end(JSON.stringify({
+      snapshot_token: 'token',
+      snapshot,
+      coverage,
+      block: { summary: { status: 'confirmed', block_id: base64(rpcHash(checkpoint)), height: '1' } },
     }))
   }).listen(0, '127.0.0.1')
   t.after(() => { rpc.close(); chronik.close() })
@@ -300,7 +330,12 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
       if (action === 'getminingjob') browserJob = response
       return response
     } },
-    createWorker() { return (gpu = { terminate() {}, postMessage() {} }) },
+    createWorker() {
+      return (gpu = {
+        terminate() {},
+        postMessage(message) { if (message?.work) this.work = message.work },
+      })
+    },
     onState(state) {
       result = state.shareResult ?? result
       finalStatus = state.status ?? finalStatus
@@ -312,16 +347,22 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   const browserWork = poolWork(browserJob)
   const nonce = blockNonce(browserWork)
   const candidate = validatePoolCandidate(browserWork, BigInt(nonce))
-  await gpu.onmessage({ data: { type: 'candidate', nonce, hashes: 1024 } })
+  await gpu.onmessage({
+    data: { type: 'candidate', dispatchId: gpu.work.dispatchId, nonceStart: gpu.work.nonceStart, nonce, hashes: 1024 },
+  })
   assert.ok(result?.block_found, finalStatus)
   assert.equal(submissions, 3)
   assert.equal(headerReads, 2)
   assert.equal(payoutReads, 1)
   assert.equal(result.block_hash, encodeLotusRpcHash(candidate.digest, session.descriptor.algorithm))
   assert.equal(result.payout.blockHash, reportedBlock.hash)
-  assert.equal(result.payout.txid, receipt)
+  assert.equal(result.payout.txid, rpcHash(receipt))
   assert.equal(result.payout.rpcTxid, rpcHash(receipt))
   assert.equal(result.payout.atoms, '1')
+  const history = await pool.payoutHistory('member', null)
+  assert.deepEqual(history.payouts, [{
+    txid: rpcHash(receipt), output: '0', height: '1', atoms: '1', blocksToMaturity: null,
+  }])
 }
 
 test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node', { skip: !binary }, async (t) => {
@@ -345,12 +386,18 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
     return response.json()
   }
   const genesis = await node.rpc('getblockhash', [0])
+  const genesisHeader = await node.rpc('getblockheader', [genesis, false])
+  const chainConfig = await node.rpc('getchainconfig')
   const { snapshot } = await indexedBlock(chronik)
   const hex = value => Buffer.from(value, 'base64').toString('hex')
-  const indexedGenesis = hex(snapshot.genesis)
-  assert.equal(hex(snapshot.chain_id), (await node.rpc('getchainconfig')).chain.chainid)
-  assert.ok([genesis, convertRpcHash(genesis, 'reverse-native')].includes(indexedGenesis))
-  const localGenesisOrder = indexedGenesis === genesis ? 'native' : 'reverse-native'
+  const computedGenesisDigest = Buffer.from(
+    v2BlockHash(Buffer.from(genesisHeader, 'hex'), Buffer.from(chainConfig.chain.chainid, 'hex'), chainConfig.mining.pow.algorithm),
+  ).toString('hex')
+  assert.equal(hex(snapshot.chain_id), chainConfig.chain.chainid)
+  assert.ok([computedGenesisDigest, convertRpcHash(computedGenesisDigest, 'reverse-native')].includes(genesis))
+  const localGenesisOrder = computedGenesisDigest === genesis ? 'native' : 'reverse-native'
+  const indexedGenesis = computedGenesisDigest
+  assert.equal(hex(snapshot.genesis), genesis)
   const rpcBlockHash = browserHash => localGenesisOrder === 'native'
     ? convertRpcHash(browserHash, 'reverse-native') : browserHash
   const localProfile = { ...profile, genesis, signingChainId: hex(snapshot.chain_id) }
@@ -397,7 +444,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const block = await node.rpc('getblock', [result.payout.blockHash, 2])
   const script = (await node.rpc('validateaddress', [address])).scriptPubKey
   assert.equal(result.payout.rpcTxid, block.tx[0].txid)
-  assert.equal(result.payout.txid, convertRpcHash(block.tx[0].txid, localGenesisOrder))
+  assert.equal(result.payout.txid, block.tx[0].txid)
   const [index] = result.payout.outputIndexes
   const output = block.tx[0].vout[index].scriptPubKey.hex
   assert.equal(output.slice(18), script.slice(18))
@@ -424,11 +471,10 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const firstPayout = firstHistory.payouts.find((payout) => payout.height === '2')
   assert.deepEqual(firstPayout, { txid: result.payout.txid, output: String(index),
     height: '2', atoms: result.payout.atoms, blocksToMaturity: 98 })
-  await assertCanonicalPayout(node.rpc, firstPayout, address, localGenesisOrder)
+  await assertCanonicalPayout(node.rpc, firstPayout, address)
   const secondBlockHash = rpcBlockHash(secondResult.block_hash)
   const paidBySecond = await node.rpc('getblock', [secondBlockHash, 2])
-  assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid,
-    convertRpcHash(paidBySecond.tx[0].txid, localGenesisOrder))
+  assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid, paidBySecond.tx[0].txid)
   assert.deepEqual((await pool.payoutHistory('different', null)).payouts, [])
   await assert.rejects(pool.payoutHistory('unlinked', null), /key-hash/)
 
@@ -592,7 +638,7 @@ test('peer testnet admits the pinned mining node and rejects an index on another
       assert.ok(response.ok && reply.id === 'peer-payout-proof' && !reply.error, method + ' failed')
       return reply.result
     }
-    await assertCanonicalPayout(rpc, reward, address, selected.rpcHashOrder)
+    await assertCanonicalPayout(rpc, reward, address)
     const height = Number(reward.height)
     const tip = Number(history.throughHeight)
     assert.ok(tip >= height && tip <= await rpc('getblockcount'))

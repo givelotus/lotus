@@ -168,6 +168,17 @@ func (index *miningPayoutIndex) readProto(ctx context.Context, path, token strin
 	return nil
 }
 
+func formatMiningTxID(txid []byte, order string) string {
+	if order == "reverse-native" {
+		reversed := make([]byte, len(txid))
+		for i, b := range txid {
+			reversed[len(txid)-1-i] = b
+		}
+		return hex.EncodeToString(reversed)
+	}
+	return hex.EncodeToString(txid)
+}
+
 type miningPayout struct {
 	TxID   string  `json:"txid"`
 	Output string  `json:"output"`
@@ -254,7 +265,7 @@ func (index *miningPayoutIndex) page(ctx context.Context, p walletLinkProfile, a
 			wait = &remaining
 		}
 		result.Payouts = append(result.Payouts, miningPayout{
-			TxID:   hex.EncodeToString(record.Txid),
+			TxID:   formatMiningTxID(record.Txid, p.rpcHashOrder),
 			Output: strconv.FormatUint(uint64(record.OutIdx), 10),
 			Height: strconv.FormatUint(record.Creation.Height, 10),
 			Atoms:  strconv.FormatUint(record.Value, 10),

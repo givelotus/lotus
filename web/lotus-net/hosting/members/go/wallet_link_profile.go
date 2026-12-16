@@ -17,6 +17,7 @@ type walletLinkProfile struct {
 	AddressHRP       string `json:"addressHrp"`
 	Network          string `json:"network"`
 	coinbaseMaturity uint64
+	rpcHashOrder     string
 }
 
 const walletAddressAlphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -101,6 +102,12 @@ func walletNetworkFromEnvironment() (*walletLinkProfile, error) {
 	network, known := walletNetworks[name]
 	if !known {
 		return nil, errors.New("LOTUS_CITIZENS_NETWORK must be testnet or mainnet")
+	}
+	if order := os.Getenv("LOTUS_CITIZENS_RPC_HASH_ORDER"); order != "" {
+		if order != "native" && order != "reverse-native" {
+			return nil, errors.New("LOTUS_CITIZENS_RPC_HASH_ORDER must be native or reverse-native")
+		}
+		network.rpcHashOrder = order
 	}
 	return &network, nil
 }

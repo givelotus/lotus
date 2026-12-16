@@ -164,8 +164,8 @@ async function payoutOperator(t, { captured, order, finalized }) {
   const anchor = { height: 1n, blockId: bytes(blockOne) }
   const protoView = { ...binding, tip: anchor.blockId, height: 1n, serviceEpoch, generation: 1n }
   const jsonView = Object.fromEntries(Object.entries({
-    chain_id: binding.chainId, genesis: binding.genesis, profile_id: binding.profileId,
-    height: '1', tip: anchor.blockId, service_epoch: serviceEpoch, generation: '1',
+    chain_id: binding.chainId, genesis: bytes(rpcHash(genesis)), profile_id: binding.profileId,
+    height: '1', tip: bytes(rpcHash(blockOne)), service_epoch: serviceEpoch, generation: '1',
   }).map(([key, value]) => [key, Buffer.isBuffer(value) ? value.toString('base64') : value]))
   const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' }
   const tip = { chain: 'regtest', blocks: 1, bestblockhash: checkpoint }
@@ -238,13 +238,13 @@ async function payoutOperator(t, { captured, order, finalized }) {
           summary: { blockId, prevId: bytes('00'.repeat(32)), height: BigInt(height), time: 1n, size: 134n,
             txCount: 1, confirmations: 1n, status: 'confirmed' } } })
     }
-    const payment = payments.find(({ id }) => route.pathname === '/explorer/transactions/by-id/' + id)
+    const payment = payments.find(({ rpcID }) => route.pathname === '/explorer/transactions/by-id/' + rpcID)
     if (!payment || route.searchParams.get('snapshot_token') !== token) return json({}, 409)
     const envelope = { snapshot: jsonView,
       coverage: { from_height: '0', through_height: '1', scope: 'canonical_confirmed', complete: true } }
     if (!faults.confirmed) return json({ ...envelope, code: 'not_in_covered_chain' }, 404)
-    return json({ ...envelope, snapshot_token: token, tx: { summary: { txid: bytes(payment.id).toString('base64'),
-      status: 'confirmed', location: { block_id: anchor.blockId.toString('base64'), height: '1', tx_index: 1 } } } })
+    return json({ ...envelope, snapshot_token: token, tx: { summary: { txid: bytes(payment.rpcID).toString('base64'),
+      status: 'confirmed', location: { block_id: bytes(rpcHash(blockOne)).toString('base64'), height: '1', tx_index: 1 } } } })
   })
   node.listen(0, '127.0.0.1')
   await once(node, 'listening')
@@ -305,7 +305,7 @@ for (const profile of [
     assert.equal((await fundsCmd('--reconcile', requestId, funds.id)).state, 'confirmed')
     assert.ok(calls.includes('/explorer/blocks/by-height/1?snapshot_token=' + token))
     for (const payment of [issue, funds]) {
-      assert.ok(calls.includes('/explorer/transactions/by-id/' + payment.id + '?snapshot_token=' + token))
+      assert.ok(calls.includes('/explorer/transactions/by-id/' + payment.rpcID + '?snapshot_token=' + token))
       assert.ok(calls.some(call => Array.isArray(call) && call[0] === 'getrawtransaction'
         && call[1][0] === payment.rpcID && call[1][1] === false && call[1][2] === checkpoint))
     }
