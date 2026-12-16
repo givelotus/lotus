@@ -20,6 +20,14 @@ import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
+import type { ArtifactTypeDescriptor } from './ast.js';
+import {
+  bytesBound,
+  isMerkleMapType,
+  isStringType,
+  parseSmallMapType,
+  stringBound,
+} from './types-2026-4.js';
 
 export const MIN_NUMERIC_BYTES = 16;
 export const MAX_NUMERIC_BYTES = 1024;
@@ -417,6 +425,8 @@ export const EMPTY_SMT_NODE: readonly Uint8Array[] = (() => {
   }
   return table;
 })();
+
+export const EMPTY_SMT_ROOT: Uint8Array = smtNodeHash(255, EMPTY_SMT_NODE[255]!, EMPTY_SMT_NODE[255]!);
 
 export function smtRoot(
   leaf: Uint8Array,
@@ -2860,10 +2870,54 @@ export type ArtifactStateSchema = {
 
 export type StateRecoverableArtifact = {
   state?: { name?: string; fields: readonly StateFieldSchema[] };
+  types?: Record<string, ArtifactTypeDescriptor>;
   source?:
     | { text: string; file?: string }
     | { program: { states?: readonly { name: string; fields: readonly StateFieldSchema[] }[] } };
 };
+
+export type DecodedStringValue = {
+  text: string;
+  raw: Uint8Array;
+  validUtf8: boolean;
+};
+
+export type DecodedEnumValue = {
+  tag: number;
+  variant: string;
+};
+
+export type DecodedSmallMapEntry = {
+  key: DecodedStateValue;
+  value: DecodedStateValue;
+  rawKey: Uint8Array;
+  rawValue: Uint8Array;
+};
+
+export type DecodedSmallMapValue = {
+  kind: 'small_map';
+  entries: DecodedSmallMapEntry[];
+};
+
+export type DecodedMerkleMapValue = {
+  kind: 'merkle_map';
+  root: Uint8Array;
+  rootHex: string;
+};
+
+export interface DecodedStructValue {
+  [field: string]: DecodedStateValue;
+}
+
+export type DecodedStateValue =
+  | Uint8Array
+  | bigint
+  | boolean
+  | DecodedStringValue
+  | DecodedEnumValue
+  | DecodedSmallMapValue
+  | DecodedMerkleMapValue
+  | DecodedStructValue;
 
 export type RecoveredOutputState =
   | {
@@ -2871,8 +2925,8 @@ export type RecoveredOutputState =
       outputIndex: number;
       stateRoot: string;
       rawItems: Uint8Array[];
-      fields: Record<string, Uint8Array | bigint | boolean>;
-      state: Record<string, Uint8Array | bigint | boolean>;
+      fields: Record<string, DecodedStateValue>;
+      state: Record<string, DecodedStateValue>;
       stateName?: string;
       authorizedBy: OutputStateAuthorization[];
     }
@@ -2883,9 +2937,477 @@ export type RecoveredOutputState =
       authorizedBy: OutputStateAuthorization[];
     };
 
-export function decodeStateFieldValue(type: string, raw: Uint8Array): Uint8Array | bigint | boolean {
+const utf8TextEncoder = new TextEncoder();
+const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true });
+const utf8LossyDecoder = new TextDecoder('utf-8', { fatal: false });
+
+/** Non-fatal UTF-8 decoding for `String(N)` preserving raw bytes and validity flag. */
+export function decodeUtf8NonFatal(raw: Uint8Array): DecodedStringValue {
+  const copy = Uint8Array.from(raw);
+  try {
+    return { text: utf8StrictDecoder.decode(copy), raw: copy, validUtf8: true };
+  } catch {
+    return { text: utf8LossyDecoder.decode(copy), raw: copy, validUtf8: false };
+  }
+}
+
+/** Exact unsigned-LE ordering matching VM `LESSSWAP` (0x93). */
+export function compareSmallMapKeys(a: Uint8Array, b: Uint8Array): number {
+  const len = Math.max(a.length, b.length);
+  for (let i = len - 1; i >= 0; i--) {
+    const av = i < a.length ? a[i]! : 0;
+    const bv = i < b.length ? b[i]! : 0;
+    if (av !== bv) return av - bv;
+  }
+  return a.length - b.length;
+}
+
+function encodeU16LE(n: number): Uint8Array {
+  if (!Number.isInteger(n) || n < 0 || n > 0xffff) throw new VMError(`u16 out of range: ${n}`);
+  return Uint8Array.of(n & 0xff, (n >> 8) & 0xff);
+}
+
+function decodeU16LE(raw: Uint8Array, offset: number): number {
+  if (offset + 2 > raw.length) throw new VMError('truncated u16 length prefix');
+  return raw[offset]! | (raw[offset + 1]! << 8);
+}
+
+function encodePackedFieldValue(
+  type: string,
+  val: unknown,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): { fixed: boolean; bytes: Uint8Array } {
+  if (type === 'Bool') {
+    if (typeof val !== 'boolean') throw new VMError(`expected boolean for Bool`);
+    return { fixed: true, bytes: Uint8Array.of(val ? 1 : 0) };
+  }
+  const desc = types?.[type];
+  if (desc?.kind === 'enum') {
+    let tag: number;
+    if (typeof val === 'number') tag = val;
+    else if (typeof val === 'bigint') tag = Number(val);
+    else if (typeof val === 'string') tag = desc.variants.indexOf(val);
+    else if (val && typeof val === 'object' && 'tag' in val && typeof (val as { tag: unknown }).tag === 'number') tag = (val as { tag: number }).tag;
+    else tag = -1;
+    if (!Number.isInteger(tag) || tag < 0 || tag >= desc.variants.length) {
+      throw new VMError(`invalid enum value for ${type}`);
+    }
+    return { fixed: true, bytes: Uint8Array.of(tag) };
+  }
+  if (type === 'Int' || type === 'Amount') {
+    const n = typeof val === 'bigint' ? val : typeof val === 'number' ? BigInt(val) : undefined;
+    if (n === undefined) throw new VMError(`expected bigint for ${type}`);
+    return { fixed: true, bytes: vmNumber(n, 16) };
+  }
+  if (isMerkleMapType(type)) {
+    const b = typeof val === 'string'
+      ? unhex(val, 32)
+      : val instanceof Uint8Array
+        ? val
+        : val && typeof val === 'object' && 'root' in val && (val as { root: unknown }).root instanceof Uint8Array
+          ? (val as { root: Uint8Array }).root
+          : undefined;
+    if (!b || b.length !== 32) throw new VMError(`expected 32-byte root for ${type}`);
+    return { fixed: true, bytes: Uint8Array.from(b) };
+  }
+  const sb = stringBound(type);
+  if (sb !== undefined) {
+    const b = typeof val === 'string'
+      ? utf8TextEncoder.encode(val)
+      : val instanceof Uint8Array
+        ? val
+        : val && typeof val === 'object' && 'raw' in val && (val as { raw: unknown }).raw instanceof Uint8Array
+          ? (val as { raw: Uint8Array }).raw
+          : undefined;
+    if (!b) throw new VMError(`expected string or Uint8Array for ${type}`);
+    if (b.length > sb) throw new VMError(`${type} exceeds ${sb} bytes`);
+    return { fixed: false, bytes: Uint8Array.from(b) };
+  }
+  const bb = bytesBound(type);
+  if (bb !== undefined) {
+    const b = typeof val === 'string' ? unhex(val) : val instanceof Uint8Array ? val : undefined;
+    if (!b) throw new VMError(`expected Uint8Array or hex for ${type}`);
+    if (b.length > bb) throw new VMError(`${type} exceeds ${bb} bytes`);
+    return { fixed: false, bytes: Uint8Array.from(b) };
+  }
+  const sm = parseSmallMapType(type);
+  if (sm) {
+    const b = val instanceof Uint8Array
+      ? val
+      : typeof val === 'string'
+        ? unhex(val)
+        : encodeSmallMap(type, Array.isArray(val) ? val : [], types);
+    return { fixed: false, bytes: b };
+  }
+  if (desc?.kind === 'struct') {
+    const b = val instanceof Uint8Array
+      ? val
+      : encodePackedStruct(type, val as Record<string, unknown>, types!);
+    const isFixed = desc.fields.every(f => f.section === 'fixed');
+    return { fixed: isFixed, bytes: b };
+  }
+  // 32B / 64B fixed byte types
+  const exactLen = type === 'Signature' ? 64 : 32;
+  const b = typeof val === 'string' ? unhex(val, exactLen) : val instanceof Uint8Array ? val : undefined;
+  if (!b || b.length !== exactLen) throw new VMError(`expected ${exactLen}-byte value for ${type}`);
+  return { fixed: true, bytes: Uint8Array.from(b) };
+}
+
+function decodePackedFieldValue(
+  type: string,
+  raw: Uint8Array,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): DecodedStateValue {
+  if (type === 'Bool') {
+    if (raw.length !== 1 || raw[0]! >= 2) throw new VMError(`invalid packed Bool byte`);
+    return raw[0] === 1;
+  }
+  const desc = types?.[type];
+  if (desc?.kind === 'enum') {
+    if (raw.length !== 1 || raw[0]! >= desc.variants.length) throw new VMError(`invalid packed enum tag for ${type}`);
+    return { tag: raw[0]!, variant: desc.variants[raw[0]!]! };
+  }
+  if (type === 'Int' || type === 'Amount') {
+    if (raw.length !== 16) throw new VMError(`invalid packed ${type} width ${raw.length}`);
+    return vmNumeric(raw);
+  }
+  const sb = stringBound(type);
+  if (sb !== undefined) {
+    if (raw.length > sb) throw new VMError(`${type} exceeds ${sb} bytes`);
+    return decodeUtf8NonFatal(raw);
+  }
+  const bb = bytesBound(type);
+  if (bb !== undefined) {
+    if (raw.length > bb) throw new VMError(`${type} exceeds ${bb} bytes`);
+    return Uint8Array.from(raw);
+  }
+  if (isMerkleMapType(type)) {
+    if (raw.length !== 32) throw new VMError(`invalid MerkleMap root width ${raw.length}`);
+    return { kind: 'merkle_map', root: Uint8Array.from(raw), rootHex: hex(raw) };
+  }
+  if (parseSmallMapType(type)) {
+    return decodeSmallMap(type, raw, types);
+  }
+  if (desc?.kind === 'struct') {
+    return decodePackedStruct(type, raw, types!);
+  }
+  return Uint8Array.from(raw);
+}
+
+/** Encode a struct value into canonical Edition 2026.4 packed wire bytes `[fixed_fields] || [var_fields]`. */
+export function encodePackedStruct(
+  structName: string,
+  values: Readonly<Record<string, unknown>>,
+  types: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): Uint8Array {
+  const desc = types[structName];
+  if (!desc || desc.kind !== 'struct') throw new VMError(`unknown struct descriptor "${structName}"`);
+  const fixedParts: Uint8Array[] = [];
+  const varParts: Uint8Array[] = [];
+  for (const field of desc.fields) {
+    if (!Object.hasOwn(values, field.name)) throw new VMError(`missing struct field "${structName}.${field.name}"`);
+    const enc = encodePackedFieldValue(field.type, values[field.name], types);
+    if (field.section === 'fixed') {
+      if (enc.bytes.length !== field.size) throw new VMError(`struct field "${structName}.${field.name}" width mismatch`);
+      fixedParts.push(enc.bytes);
+    } else {
+      if (enc.bytes.length > field.maxSize) throw new VMError(`struct field "${structName}.${field.name}" exceeds ${field.maxSize} bytes`);
+      varParts.push(encodeU16LE(enc.bytes.length), enc.bytes);
+    }
+  }
+  return concat(...fixedParts, ...varParts);
+}
+
+/** Decode canonical Edition 2026.4 packed struct bytes, enforcing all width, enum/Bool, and trailing-byte checks. */
+export function decodePackedStruct(
+  structName: string,
+  raw: Uint8Array,
+  types: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): DecodedStructValue {
+  const desc = types[structName];
+  if (!desc || desc.kind !== 'struct') throw new VMError(`unknown struct descriptor "${structName}"`);
+  const hasVar = desc.fields.some(f => f.section === 'var');
+  if (hasVar ? raw.length < desc.fixedSize : raw.length !== desc.fixedSize) {
+    throw new VMError(`packed struct "${structName}" length ${raw.length} invalid (expected ${hasVar ? `>= ${desc.fixedSize}` : desc.fixedSize})`);
+  }
+  const out: DecodedStructValue = {};
+  let varOff = desc.fixedSize;
+  for (const field of desc.fields) {
+    if (field.section === 'fixed') {
+      const slice = raw.subarray(field.offset, field.offset + field.size);
+      out[field.name] = decodePackedFieldValue(field.type, slice, types);
+    } else {
+      const len = decodeU16LE(raw, varOff);
+      varOff += 2;
+      if (len > field.maxSize || varOff + len > raw.length) {
+        throw new VMError(`packed struct "${structName}.${field.name}" length ${len} out of bounds`);
+      }
+      const slice = raw.subarray(varOff, varOff + len);
+      varOff += len;
+      out[field.name] = decodePackedFieldValue(field.type, slice, types);
+    }
+  }
+  if (varOff !== raw.length) {
+    throw new VMError(`packed struct "${structName}" has ${raw.length - varOff} trailing byte(s)`);
+  }
+  return out;
+}
+
+/** Encode entries into a canonical Edition 2026.4 `SmallMap<K, V, MAX_N>` blob (sorted ascending by `LESSSWAP` order). */
+export function encodeSmallMap(
+  mapType: string,
+  entries: readonly { key: unknown; value: unknown }[],
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): Uint8Array {
+  const sm = parseSmallMapType(mapType);
+  if (!sm) throw new VMError(`invalid SmallMap type "${mapType}"`);
+  if (entries.length > sm.maxEntries) {
+    throw new VMError(`SmallMap entry count ${entries.length} exceeds maxEntries ${sm.maxEntries}`);
+  }
+  const encoded = entries.map(({ key, value }) => {
+    const kEnc = encodePackedFieldValue(sm.keyType, key, types);
+    const vEnc = encodePackedFieldValue(sm.valueType, value, types);
+    return { kEnc, vEnc };
+  });
+  encoded.sort((a, b) => compareSmallMapKeys(a.kEnc.bytes, b.kEnc.bytes));
+  const parts: Uint8Array[] = [Uint8Array.of(encoded.length)];
+  for (let i = 0; i < encoded.length; i++) {
+    const { kEnc, vEnc } = encoded[i]!;
+    if (i > 0 && compareSmallMapKeys(encoded[i - 1]!.kEnc.bytes, kEnc.bytes) === 0) {
+      throw new VMError('SmallMap contains duplicate key');
+    }
+    if (!kEnc.fixed) parts.push(encodeU16LE(kEnc.bytes.length));
+    parts.push(kEnc.bytes);
+    if (!vEnc.fixed) parts.push(encodeU16LE(vEnc.bytes.length));
+    parts.push(vEnc.bytes);
+  }
+  const blob = concat(...parts);
+  if (blob.length > MAX_ELEMENT_BYTES) throw new VMError(`SmallMap exceeds ${MAX_ELEMENT_BYTES} bytes`);
+  return blob;
+}
+
+function fixedFieldWidthForSmallMap(
+  type: string,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): number | undefined {
+  if (type === 'Bool') return 1;
+  const desc = types?.[type];
+  if (desc?.kind === 'enum') return 1;
+  if (type === 'Int' || type === 'Amount') return 16;
+  if (type === 'Signature') return 64;
+  if (isStringType(type) || bytesBound(type) !== undefined || parseSmallMapType(type)) return undefined;
+  if (desc?.kind === 'struct') {
+    return desc.fields.every(f => f.section === 'fixed') ? desc.fixedSize : undefined;
+  }
+  return 32;
+}
+
+/** Decode and strictly validate a canonical Edition 2026.4 `SmallMap<K, V, MAX_N>` blob. */
+export function decodeSmallMap(
+  mapType: string,
+  raw: Uint8Array,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): DecodedSmallMapValue {
+  const sm = parseSmallMapType(mapType);
+  if (!sm) throw new VMError(`invalid SmallMap type "${mapType}"`);
+  if (raw.length < 1) throw new VMError('SmallMap blob is empty');
+  const count = raw[0]!;
+  if (count > sm.maxEntries) throw new VMError(`SmallMap count ${count} exceeds maxEntries ${sm.maxEntries}`);
+  const kFixed = fixedFieldWidthForSmallMap(sm.keyType, types);
+  const vFixed = fixedFieldWidthForSmallMap(sm.valueType, types);
+  const entries: DecodedSmallMapEntry[] = [];
+  let off = 1;
+  let prevKey: Uint8Array | undefined;
+  for (let i = 0; i < count; i++) {
+    let rawKey: Uint8Array;
+    if (kFixed !== undefined) {
+      if (off + kFixed > raw.length) throw new VMError('SmallMap truncated fixed key');
+      rawKey = raw.slice(off, off + kFixed);
+      off += kFixed;
+    } else {
+      const kLen = decodeU16LE(raw, off);
+      off += 2;
+      if (off + kLen > raw.length) throw new VMError('SmallMap truncated variable key');
+      rawKey = raw.slice(off, off + kLen);
+      off += kLen;
+    }
+    if (prevKey !== undefined && compareSmallMapKeys(prevKey, rawKey) >= 0) {
+      throw new VMError('SmallMap keys are not in strictly ascending LESSSWAP order');
+    }
+    prevKey = rawKey;
+    let rawValue: Uint8Array;
+    if (vFixed !== undefined) {
+      if (off + vFixed > raw.length) throw new VMError('SmallMap truncated fixed value');
+      rawValue = raw.slice(off, off + vFixed);
+      off += vFixed;
+    } else {
+      const vLen = decodeU16LE(raw, off);
+      off += 2;
+      if (off + vLen > raw.length) throw new VMError('SmallMap truncated variable value');
+      rawValue = raw.slice(off, off + vLen);
+      off += vLen;
+    }
+    entries.push({
+      key: decodePackedFieldValue(sm.keyType, rawKey, types),
+      value: decodePackedFieldValue(sm.valueType, rawValue, types),
+      rawKey,
+      rawValue,
+    });
+  }
+  if (off !== raw.length) {
+    throw new VMError(`SmallMap has ${raw.length - off} trailing byte(s)`);
+  }
+  return { kind: 'small_map', entries };
+}
+
+export type SmtProof = {
+  root: Uint8Array;
+  rootHex: string;
+  mask: Uint8Array;
+  siblings: Uint8Array;
+  leafHash: Uint8Array;
+  present: boolean;
+};
+
+/**
+ * Build a canonical 256-level SMT inclusion or non-inclusion proof (`mask`, `siblings`, `root`)
+ * for `targetKeyHash` over a set of present `(keyHash, leafHash)` pairs.
+ */
+export function buildSmtProof(
+  entries: readonly { keyHash: Uint8Array; leafHash: Uint8Array }[],
+  targetKeyHash: Uint8Array,
+): SmtProof {
+  if (targetKeyHash.length !== 32) throw new VMError('SMT targetKeyHash must be 32 bytes');
+  // Map of active nodes at current level s: bit-prefix string -> 32-byte hash.
+  // Level 0 = leaves (256-bit key paths, LSB-first: bit s is `(key[s >> 3] >> (s & 7)) & 1`).
+  // At level s, a node is addressed by its top (256 - s) bits (bits s..255).
+  const keyBits = (k: Uint8Array): number[] => {
+    const bits = new Array<number>(256);
+    for (let s = 0; s < 256; s++) bits[s] = (k[s >> 3]! >> (s & 7)) & 1;
+    return bits;
+  };
+  const targetBits = keyBits(targetKeyHash);
+  const pathFrom = (bits: readonly number[], fromLevel: number): string => {
+    let out = '';
+    for (let s = fromLevel; s < 256; s++) out += bits[s] === 1 ? '1' : '0';
+    return out;
+  };
+
+  let levelNodes = new Map<string, Uint8Array>();
+  for (const e of entries) {
+    if (e.keyHash.length !== 32 || e.leafHash.length !== 32) {
+      throw new VMError('SMT entry keyHash and leafHash must be 32 bytes');
+    }
+    if (equalBytes(e.leafHash, ZERO32)) continue;
+    levelNodes.set(pathFrom(keyBits(e.keyHash), 0), e.leafHash);
+  }
+
+  const targetLeafKey = pathFrom(targetBits, 0);
+  const existingLeaf = levelNodes.get(targetLeafKey);
+  const leafHash = existingLeaf ?? ZERO32;
+  const present = existingLeaf !== undefined;
+
+  const mask = new Uint8Array(32);
+  const siblingList: Uint8Array[] = [];
+
+  for (let s = 0; s < 256; s++) {
+    const parentTargetPath = pathFrom(targetBits, s + 1);
+    const sibBit = targetBits[s]! ^ 1;
+    const sibPath = (sibBit === 1 ? '1' : '0') + parentTargetPath;
+    const sibHash = levelNodes.get(sibPath);
+    if (sibHash && !equalBytes(sibHash, EMPTY_SMT_NODE[s]!)) {
+      mask[s >> 3] = mask[s >> 3]! | (1 << (s & 7));
+      siblingList.push(sibHash);
+    }
+
+    // Compute parent level s + 1
+    const nextLevel = new Map<string, Uint8Array>();
+    const parents = new Set<string>();
+    for (const p of levelNodes.keys()) parents.add(p.slice(1));
+    for (const parent of parents) {
+      const left = levelNodes.get('0' + parent) ?? EMPTY_SMT_NODE[s]!;
+      const right = levelNodes.get('1' + parent) ?? EMPTY_SMT_NODE[s]!;
+      const h = smtNodeHash(s, left, right);
+      if (s < 255 && equalBytes(h, EMPTY_SMT_NODE[s + 1]!)) continue;
+      nextLevel.set(parent, h);
+    }
+    levelNodes = nextLevel;
+  }
+
+  const root = levelNodes.get('') ?? EMPTY_SMT_ROOT;
+  return {
+    root,
+    rootHex: hex(root),
+    mask,
+    siblings: concat(...siblingList),
+    leafHash,
+    present,
+  };
+}
+
+export type ReconstructedMerkleMap = {
+  root: Uint8Array;
+  rootHex: string;
+  entries: { key: Uint8Array; value: Uint8Array; keyHash: Uint8Array; leafHash: Uint8Array }[];
+  getProof: (key: Uint8Array) => SmtProof;
+};
+
+/**
+ * Reconstruct a `MerkleMap<K, V>` off-chain from raw `(key, value)` entries,
+ * optionally verifying the resulting 32-byte SMT root against `expectedRoot`,
+ * and returning an object with `getProof(key)` for inclusion/non-inclusion/mutation proofs.
+ */
+export function reconstructMerkleMap(
+  entries: readonly { key: Uint8Array; value: Uint8Array }[],
+  expectedRoot?: Uint8Array | string,
+): ReconstructedMerkleMap {
+  const hashed = entries.map(({ key, value }) => ({
+    key: Uint8Array.from(key),
+    value: Uint8Array.from(value),
+    keyHash: smtKeyHash(key),
+    leafHash: smtLeafHash(value),
+  }));
+  const probe = buildSmtProof(hashed, ZERO32);
+  if (expectedRoot !== undefined) {
+    const exp = typeof expectedRoot === 'string' ? unhex(expectedRoot, 32) : expectedRoot;
+    if (!equalBytes(probe.root, exp)) {
+      throw new VMError(`reconstructMerkleMap root mismatch: expected ${hex(exp)}, got ${probe.rootHex}`);
+    }
+  }
+  return {
+    root: probe.root,
+    rootHex: probe.rootHex,
+    entries: hashed,
+    getProof: (key: Uint8Array) => buildSmtProof(hashed, smtKeyHash(key)),
+  };
+}
+
+export function decodeStateFieldValue(
+  type: string,
+  raw: Uint8Array,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): DecodedStateValue {
   if (type === 'Int' || type === 'Amount') return vmNumeric(raw);
   if (type === 'Bool') return vmBoolean(raw);
+  if (isStringType(type)) return decodeUtf8NonFatal(raw);
+  if (isMerkleMapType(type)) {
+    if (raw.length !== 32) throw new VMError(`MerkleMap state field must be 32 bytes, got ${raw.length}`);
+    return { kind: 'merkle_map', root: Uint8Array.from(raw), rootHex: hex(raw) };
+  }
+  if (parseSmallMapType(type)) {
+    return decodeSmallMap(type, raw, types);
+  }
+  const desc = types?.[type];
+  if (desc?.kind === 'enum') {
+    const tag = Number(vmNumeric(raw));
+    if (!Number.isInteger(tag) || tag < 0 || tag >= desc.variants.length) {
+      throw new VMError(`enum state field ${type} tag ${tag} out of range`);
+    }
+    return { tag, variant: desc.variants[tag]! };
+  }
+  if (desc?.kind === 'struct') {
+    return decodePackedStruct(type, raw, types!);
+  }
   return Uint8Array.from(raw);
 }
 
@@ -3001,10 +3523,10 @@ export function recoverOutputState(
     );
   }
 
-  const fields: Record<string, Uint8Array | bigint | boolean> = {};
+  const fields: Record<string, DecodedStateValue> = {};
   for (let i = 0; i < chosenSchema.fields.length; i++) {
     const spec = chosenSchema.fields[i]!;
-    fields[spec.name] = decodeStateFieldValue(spec.type, rawItems[i]!);
+    fields[spec.name] = decodeStateFieldValue(spec.type, rawItems[i]!, artifact.types);
   }
 
   return {

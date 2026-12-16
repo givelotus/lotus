@@ -40,6 +40,8 @@ import {
   tree,
   type ArtifactCompiler,
   type ArtifactSource,
+  type ArtifactStructFieldLayout,
+  type ArtifactTypeDescriptor,
   type AssumptionDecl,
   type Binding,
   type BoundValue,
@@ -49,6 +51,7 @@ import {
   type ContractArtifact,
   type DocMetadata,
   type Enforcement,
+  type EnumDecl,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -69,6 +72,7 @@ import {
   type StateDecl,
   type StateMode,
   type Stmt,
+  type StructDecl,
   type TaggedHashType,
   type TemplateSlot,
   type Tree,
@@ -77,6 +81,44 @@ import {
   type ViewDecl,
   type Visibility,
 } from './ast.js';
+import {
+  MAX_ELEMENT_BYTES_2026_4,
+  buildArtifactTypesTable,
+  computeStructLayout,
+  isBuiltinTypeName,
+  isEdition20264Type,
+  isMerkleMapType,
+  isSmallMapKeyType,
+  isSmallMapType,
+  isStringType,
+  packedTypeLayout,
+  parseMerkleMapType,
+  parseSmallMapType,
+  smallMapWorstCaseBytes,
+  stringBound,
+  type StructLayout,
+} from './types-2026-4.js';
+import {
+  EMPTY_SMT_ROOT,
+  ZERO32,
+  emitDecodeFixedValue,
+  emitMerkleTransitionFromHashes,
+  emitMerkleVerifyFromHashes,
+  emitPackStruct,
+  emitPick,
+  emitReadSmallMapEntry,
+  emitReplaceAt,
+  emitSmallMapDelete,
+  emitSmallMapLen,
+  emitSmallMapLookup,
+  emitSmallMapSet,
+  emitSmtKeyHash,
+  emitSmtLeafHash,
+  emitUnpackStruct,
+  emitUnsignedLELess,
+} from './lowering-2026-4.js';
+import { encodedInt } from './ast.js';
+import { unhex } from './compiler.js';
 import { decodeScript, isViewOpcode } from './view-vm.js';
 import { instantiateContractArtifact } from './template.js';
 import { lex, Parser } from './parser.js';
@@ -127,6 +169,8 @@ export {
   sourceBindings,
   type ArtifactCompiler,
   type ArtifactSource,
+  type ArtifactStructFieldLayout,
+  type ArtifactTypeDescriptor,
   type AssumptionDecl,
   type BoundValue,
   type ClauseDecl,
@@ -135,6 +179,7 @@ export {
   type ContractArtifact,
   type DocMetadata,
   type Enforcement,
+  type EnumDecl,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -155,6 +200,7 @@ export {
   type StateDecl,
   type StateMode,
   type Stmt,
+  type StructDecl,
   type TaggedHashType,
   type TemplateSlot,
   type ValueType,
@@ -189,12 +235,23 @@ export { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
 type Checked = ValueType | 'Error';
+const utf8Encoder = new TextEncoder();
+const SMALL_MAP_EMPTY_SENTINEL: ValueType = 'SmallMap<_, _, 0>';
+const MERKLE_MAP_EMPTY_SENTINEL: ValueType = 'MerkleMap<_, _>';
 const isRawBytes = (t: ValueType): boolean =>
-  t === 'PublicKey' || t === 'Signature' || t === 'Bytes32' || t.startsWith('Bytes(');
+  t === 'PublicKey' || t === 'Signature' || t === 'Bytes32' || t.startsWith('Bytes(') || isStringType(t);
 const isBytesLike = (t: ValueType): boolean => isRawBytes(t) || isTaggedHashType(t);
 const isNumeric = (t: ValueType): boolean => t === 'Int' || t === 'Amount';
-const typeMatches = (actual: ValueType, expected: ValueType): boolean =>
-  actual === expected || (isBranchRootType(actual) && isBranchRootType(expected));
+const typeMatches = (actual: ValueType, expected: ValueType): boolean => {
+  if (actual === expected) return true;
+  if (isBranchRootType(actual) && isBranchRootType(expected)) return true;
+  const sa = stringBound(actual);
+  const se = stringBound(expected);
+  if (sa !== undefined && se !== undefined && sa <= se) return true;
+  if (actual === SMALL_MAP_EMPTY_SENTINEL && isSmallMapType(expected)) return true;
+  if (actual === MERKLE_MAP_EMPTY_SENTINEL && isMerkleMapType(expected)) return true;
+  return false;
+};
 
 const TAGGED_HASH_CONSTRUCTORS = new Set<ValueType>([
   'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -239,9 +296,12 @@ function taggedHashCompareHelp(a: ValueType, b: ValueType): DiagnosticExtra {
   return {};
 }
 
-type EVar = { kind: 'argument'; type: ValueType; index: number } | { kind: 'local'; type: ValueType; index: number } |
-  { kind: 'constant'; type: ValueType; data: Uint8Array; templateParam?: { name: string; type: ValueType } } |
-  { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
+type EVar =
+  | { kind: 'argument'; type: ValueType; index: number }
+  | { kind: 'local'; type: ValueType; index: number }
+  | { kind: 'struct_local'; type: string; slots: number[]; fieldTypes: ValueType[] }
+  | { kind: 'constant'; type: ValueType; data: Uint8Array; templateParam?: { name: string; type: ValueType } }
+  | { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
 type Env = Map<string, EVar>;
 type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; templateSlots: TemplateSlot[]; resources: MethodArtifact['staticResources'] };
 
@@ -304,6 +364,118 @@ class Compiler {
             });
           }
         }
+      }
+    }
+    this.validateEdition20264Declarations();
+  }
+
+  private validateTypeRef(type: ValueType, span: Span): void {
+    const sm = parseSmallMapType(type);
+    if (sm) {
+      if (this.resolvedEdition !== '2026.4') {
+        this.fatal('E0145', 'SmallMap types require compiler edition "2026.4"', span, [], {
+          help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+        });
+      }
+      this.validateTypeRef(sm.keyType, span);
+      this.validateTypeRef(sm.valueType, span);
+      if (!isSmallMapKeyType(sm.keyType)) {
+        this.fatal('E0405', `unsupported SmallMap key type ${sm.keyType}; expected Bytes32, PublicKey, TokenId, Amount, String(N), or Bytes(N)`, span);
+      }
+      const worstBytes = smallMapWorstCaseBytes(sm, this.program.enums, this.program.structs);
+      if (worstBytes > MAX_ELEMENT_BYTES_2026_4) {
+        this.fatal('E0707', `SmallMap ${type} worst-case packed size (${worstBytes} bytes) exceeds ${MAX_ELEMENT_BYTES_2026_4}-byte limit`, span);
+      }
+      return;
+    }
+    const mm = parseMerkleMapType(type);
+    if (mm) {
+      if (this.resolvedEdition !== '2026.4') {
+        this.fatal('E0145', 'MerkleMap types require compiler edition "2026.4"', span, [], {
+          help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+        });
+      }
+      this.validateTypeRef(mm.keyType, span);
+      this.validateTypeRef(mm.valueType, span);
+      return;
+    }
+    if (isStringType(type)) {
+      if (this.resolvedEdition !== '2026.4') {
+        this.fatal('E0145', 'String(N) types require compiler edition "2026.4"', span, [], {
+          help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+        });
+      }
+      return;
+    }
+    if (isBuiltinTypeName(type)) return;
+    if (this.program.enums?.has(type) || this.program.structs?.has(type)) {
+      if (this.resolvedEdition !== '2026.4') {
+        this.fatal('E0145', `type ${type} requires compiler edition "2026.4"`, span, [], {
+          help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+        });
+      }
+      return;
+    }
+    this.fatal('E0103', `unsupported type ${type}`, span);
+  }
+
+  private validateEdition20264Declarations(): void {
+    const editionHelp = { help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`' };
+    if (this.resolvedEdition !== '2026.4') {
+      const firstEnum = this.program.enums?.values().next().value;
+      if (firstEnum) this.fatal('E0145', 'enum declarations require compiler edition "2026.4"', firstEnum.span, [], editionHelp);
+      const firstStruct = this.program.structs?.values().next().value;
+      if (firstStruct) this.fatal('E0145', 'struct declarations require compiler edition "2026.4"', firstStruct.span, [], editionHelp);
+    }
+    for (const st of this.program.structs?.values() ?? []) {
+      for (const f of st.fields) this.validateTypeRef(f.type, f.span);
+      let layout: StructLayout;
+      try {
+        layout = computeStructLayout(st, this.program.enums, this.program.structs);
+      } catch (err) {
+        this.fatal('E0405', (err as Error).message, st.span);
+      }
+      if (layout.maxSize > MAX_ELEMENT_BYTES_2026_4) {
+        this.fatal('E0707', `struct ${st.name} worst-case packed size (${layout.maxSize} bytes) exceeds ${MAX_ELEMENT_BYTES_2026_4}-byte limit`, st.span);
+      }
+    }
+    for (const st of this.program.states?.values() ?? []) {
+      for (const f of st.fields) this.validateTypeRef(f.type, f.span);
+    }
+    for (const h of this.program.helpers.values()) {
+      for (const p of h.params) this.validateTypeRef(p.type, p.span);
+      this.validateTypeRef(h.result, h.span);
+      const checkHStmts = (stmts: readonly HelperStmt[]): void => {
+        for (const s of stmts) {
+          if (s.kind === 'let') this.validateTypeRef(s.type, s.span);
+          else if (s.kind === 'if') { checkHStmts(s.then); checkHStmts(s.otherwise); }
+        }
+      };
+      checkHStmts(h.body);
+    }
+    for (const c of this.program.contracts.values()) {
+      for (const p of c.params) this.validateTypeRef(p.type, p.span);
+      for (const m of c.methods) {
+        for (const p of m.params) this.validateTypeRef(p.type, p.span);
+        const checkStmts = (stmts: readonly Stmt[]): void => {
+          for (const s of stmts) {
+            if (s.kind === 'let' && s.type) this.validateTypeRef(s.type, s.span);
+            else if (s.kind === 'if') { checkStmts(s.then ?? []); checkStmts(s.otherwise ?? []); }
+            else if (s.kind === 'for') {
+              if ((s.collection === 'map.keys' || s.collection === 'map.entries') && this.resolvedEdition !== '2026.4') {
+                this.fatal('E0145', 'SmallMap iteration requires compiler edition "2026.4"', s.span, [], editionHelp);
+              }
+              checkStmts(s.then ?? []);
+            }
+          }
+        };
+        checkStmts(m.body);
+        for (const cl of m.inClauses ?? []) checkStmts(cl.body);
+        for (const cl of m.outClauses ?? []) checkStmts(cl.body);
+      }
+      for (const v of c.views ?? []) {
+        for (const p of v.params) this.validateTypeRef(p.type, p.span);
+        this.validateTypeRef(v.result, v.span);
       }
     }
   }
@@ -377,7 +549,34 @@ class Compiler {
     const out = new Map<string, { bytes: Uint8Array; binding: Binding }>();
     for (const p of c.params) {
       if (!Object.hasOwn(input, p.name)) this.fatal('E0603', `missing constructor binding ${name}.${p.name}`, p.span);
-      try { out.set(p.name, literal(input[p.name]!, p.type)); }
+      try {
+        const val = input[p.name]!;
+        const enumDecl = this.program.enums?.get(p.type);
+        const structDecl = this.program.structs?.get(p.type);
+        if (enumDecl) {
+          let tag: number;
+          if (typeof val === 'string' && enumDecl.variants.some(v => v.name === val)) {
+            tag = enumDecl.variants.findIndex(v => v.name === val);
+            out.set(p.name, { bytes: encodedInt(BigInt(tag)), binding: { type: p.type, value: val } });
+          } else {
+            const n = typeof val === 'bigint' ? Number(val) : (typeof val === 'string' && /^[0-9]+$/.test(val) ? Number(val) : -1);
+            if (!Number.isInteger(n) || n < 0 || n >= enumDecl.variants.length) {
+              throw new Error(`enum ${p.type} binding must be a variant name or tag 0..${enumDecl.variants.length - 1}`);
+            }
+            out.set(p.name, { bytes: encodedInt(BigInt(n)), binding: { type: p.type, value: enumDecl.variants[n]!.name } });
+          }
+        } else if (structDecl) {
+          if (typeof val !== 'string') throw new Error(`struct ${p.type} binding requires lowercase packed hex`);
+          const raw = unhex(val);
+          const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+          if (raw.length < layout.fixedSize || raw.length > layout.maxSize) {
+            throw new Error(`struct ${p.type} packed binding length ${raw.length} outside ${layout.fixedSize}..${layout.maxSize}`);
+          }
+          out.set(p.name, { bytes: raw, binding: { type: p.type, value: val } });
+        } else {
+          out.set(p.name, literal(val, p.type));
+        }
+      }
       catch (error) { this.fatal('E0604', `invalid constructor binding ${name}.${p.name} (${p.type}): ${(error as Error).message}`, p.span); }
     }
     const extra = Object.keys(input).find(key => !out.has(key));
@@ -549,8 +748,35 @@ class Compiler {
       const chainIdType: ValueType = 'ChainId';
       const sigHashType: ValueType = 'SigHash';
       const inferTupleCall = (expr: Expr, scope: Env, active: string[], frames: Frame[]): [ValueType, ValueType] | 'Error' => {
+        // Edition 2026.4: `map.try_get(k)` returns `(Bool, V)`
+        if (expr.kind === 'member_call' && expr.value === 'try_get' && expr.left) {
+          const base = infer(expr.left, scope, active, frames);
+          if (base === 'Error') return 'Error';
+          const sm = parseSmallMapType(base);
+          if (!sm) { this.problem('E0412', `try_get requires SmallMap, got ${base}`, expr.span, frames); return 'Error'; }
+          const args = expr.args ?? [];
+          if (args.length !== 1) { this.problem('E0502', 'SmallMap.try_get expects 1 key argument', expr.span, frames); return 'Error'; }
+          const kt = infer(args[0]!, scope, active, frames);
+          if (kt === 'Error') return 'Error';
+          if (!typeMatches(kt, sm.keyType)) { this.problem('E0405', `SmallMap.try_get expects key ${sm.keyType}, got ${kt}`, args[0]!.span, frames); return 'Error'; }
+          return ['Bool', sm.valueType];
+        }
+        if (expr.kind === 'call' && expr.value?.endsWith('.try_get')) {
+          const recvName = expr.value.slice(0, -8);
+          const recvExpr: Expr = { kind: 'name', value: recvName, span: expr.span };
+          const base = infer(recvExpr, scope, active, frames);
+          if (base === 'Error') return 'Error';
+          const sm = parseSmallMapType(base);
+          if (!sm) { this.problem('E0412', `try_get requires SmallMap, got ${base}`, expr.span, frames); return 'Error'; }
+          const args = expr.args ?? [];
+          if (args.length !== 1) { this.problem('E0502', 'SmallMap.try_get expects 1 key argument', expr.span, frames); return 'Error'; }
+          const kt = infer(args[0]!, scope, active, frames);
+          if (kt === 'Error') return 'Error';
+          if (!typeMatches(kt, sm.keyType)) { this.problem('E0405', `SmallMap.try_get expects key ${sm.keyType}, got ${kt}`, args[0]!.span, frames); return 'Error'; }
+          return ['Bool', sm.valueType];
+        }
         if (expr.kind !== 'call') {
-          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
+          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance, map.try_get)', expr.span, frames);
           return 'Error';
         }
         const name = expr.value!, args = expr.args ?? [];
@@ -646,7 +872,76 @@ class Compiler {
         if (++inferenceVisits > MAX_INFERENCE_VISITS) this.fatal('E0704', 'type inference visit budget exceeded', expr.span, frames);
         if (expr.kind === 'number') { const n = BigInt(expr.value!); if (n < INT_MIN || n >= INT_MAX) return this.problem('E0413', INT_RANGE, expr.span, frames); return 'Int'; }
         if (expr.kind === 'bool') return 'Bool';
+        if (expr.kind === 'string') {
+          if (this.resolvedEdition !== '2026.4') {
+            return this.problem('E0145', 'string literals require compiler edition "2026.4"', expr.span, frames, {
+              help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+            });
+          }
+          const len = utf8Encoder.encode(expr.value!).length;
+          if (len > MAX_ELEMENT_BYTES_2026_4) return this.problem('E0707', `string literal exceeds ${MAX_ELEMENT_BYTES_2026_4} UTF-8 bytes`, expr.span, frames);
+          return `String(${Math.max(1, len)})`;
+        }
+        if (expr.kind === 'struct_lit') {
+          if (this.resolvedEdition !== '2026.4') {
+            return this.problem('E0145', 'struct literals require compiler edition "2026.4"', expr.span, frames, {
+              help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+            });
+          }
+          const structDecl = this.program.structs?.get(expr.value!);
+          if (!structDecl) return this.problem('E0103', `unknown struct ${expr.value}`, expr.span, frames);
+          if (expr.base) {
+            const bt = infer(expr.base, scope, active, frames);
+            if (bt === 'Error') return 'Error';
+            if (bt !== structDecl.name) return this.problem('E0405', `struct update base expects ${structDecl.name}, got ${bt}`, expr.base.span, frames);
+          }
+          const seen = new Set<string>();
+          for (const f of expr.fields ?? []) {
+            if (seen.has(f.name)) return this.problem('E0201', `duplicate field ${f.name} in ${structDecl.name} literal`, f.span, frames);
+            seen.add(f.name);
+            const declField = structDecl.fields.find(df => df.name === f.name);
+            if (!declField) return this.problem('E0412', `unknown field ${f.name} on struct ${structDecl.name}`, f.span, frames);
+            const ft = infer(f.expr, scope, active, frames);
+            if (ft === 'Error') return 'Error';
+            if (!typeMatches(ft, declField.type)) {
+              return this.problem('E0405', `${structDecl.name}.${f.name} expects ${declField.type}, got ${ft}`, f.expr.span, frames, taggedHashHelp(ft, declField.type));
+            }
+          }
+          if (!expr.base) {
+            for (const df of structDecl.fields) {
+              if (!seen.has(df.name)) return this.problem('E0502', `missing field ${df.name} in ${structDecl.name} literal`, expr.span, frames);
+            }
+          }
+          return structDecl.name;
+        }
         if (expr.kind === 'name') {
+          // Edition 2026.4: Enum variant `Role.Admin` or `m::Role.Admin`
+          if (expr.value!.includes('.')) {
+            const dotParts = expr.value!.split('.');
+            const enumDecl = dotParts.length === 2 ? this.program.enums?.get(dotParts[0]!) : undefined;
+            if (enumDecl) {
+              if (!enumDecl.variants.some(v => v.name === dotParts[1])) {
+                return this.problem('E0412', `unknown variant ${dotParts[1]} on enum ${enumDecl.name}`, expr.span, frames);
+              }
+              return enumDecl.name;
+            }
+            // Edition 2026.4: Struct field chain `x.field` or `x.a.b`
+            const head = scope.get(dotParts[0]!);
+            if (head) {
+              let curType: ValueType | 'Error' = head.kind === 'substitute' ? infer(head.expr, head.env, active, head.frames) : head.type;
+              if (curType === 'Error') return 'Error';
+              if (this.program.structs?.has(curType)) {
+                for (let di = 1; di < dotParts.length; di++) {
+                  const stDecl = this.program.structs?.get(curType);
+                  if (!stDecl) return this.problem('E0412', `cannot access .${dotParts[di]} on ${curType}`, expr.span, frames);
+                  const field = stDecl.fields.find(f => f.name === dotParts[di]);
+                  if (!field) return this.problem('E0412', `unknown field .${dotParts[di]} on struct ${stDecl.name}`, expr.span, frames);
+                  curType = field.type;
+                }
+                return curType;
+              }
+            }
+          }
           if (expr.value === 'this.root') return c.kind === 'token' ? 'TokenId' : 'ContractRootHash';
           if (expr.value === 'this.input_index') return 'Int';
           if (expr.value === 'this.active_branch_index') return 'Int';
@@ -712,6 +1007,12 @@ class Compiler {
         if (expr.kind === 'member') {
           const base = infer(expr.left!, scope, active, frames);
           if (base === 'Error') return 'Error';
+          const stDecl = this.program.structs?.get(base);
+          if (stDecl) {
+            const field = stDecl.fields.find(f => f.name === expr.value);
+            if (!field) return this.problem('E0412', `unknown field .${expr.value} on struct ${stDecl.name}`, expr.span, frames);
+            return field.type;
+          }
           if (base !== 'InputIndex' && base !== 'OutputIndex') {
             return this.problem('E0412', `cannot access .${expr.value} on ${base}`, expr.span, frames, {
               labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
@@ -740,12 +1041,92 @@ class Compiler {
         if (expr.kind === 'member_call') {
           const base = infer(expr.left!, scope, active, frames);
           if (base === 'Error') return 'Error';
+          const mname = expr.value!, margs = expr.args ?? [];
+          // Edition 2026.4: struct `.pack()`, SmallMap methods, MerkleMap methods
+          const stDecl = this.program.structs?.get(base);
+          if (stDecl) {
+            if (mname === 'pack') {
+              if (margs.length !== 0) return this.problem('E0502', `${stDecl.name}.pack() takes no arguments`, expr.span, frames);
+              const layout = computeStructLayout(stDecl, this.program.enums, this.program.structs);
+              return `Bytes(${Math.max(1, layout.maxSize)})`;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on struct ${stDecl.name}`, expr.span, frames);
+          }
+          const sm = parseSmallMapType(base);
+          if (sm) {
+            if (mname === 'len') {
+              if (margs.length !== 0) return this.problem('E0502', 'SmallMap.len() takes no arguments', expr.span, frames);
+              return 'Int';
+            }
+            if (mname === 'has' || mname === 'get' || mname === 'delete') {
+              if (margs.length !== 1) return this.problem('E0502', `SmallMap.${mname} expects 1 key argument`, expr.span, frames);
+              const kt = infer(margs[0]!, scope, active, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, sm.keyType)) return this.problem('E0405', `SmallMap.${mname} expects key ${sm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              return mname === 'has' ? 'Bool' : mname === 'get' ? sm.valueType : base;
+            }
+            if (mname === 'try_get') {
+              return this.problem('E0125', 'SmallMap.try_get returns a 2-tuple; bind it with `let (ok, v) = map.try_get(k);`', expr.span, frames);
+            }
+            if (mname === 'set') {
+              if (margs.length !== 2) return this.problem('E0502', 'SmallMap.set expects key and value arguments', expr.span, frames);
+              const kt = infer(margs[0]!, scope, active, frames);
+              const vt = infer(margs[1]!, scope, active, frames);
+              if (kt === 'Error' || vt === 'Error') return 'Error';
+              if (!typeMatches(kt, sm.keyType)) return this.problem('E0405', `SmallMap.set expects key ${sm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (!typeMatches(vt, sm.valueType)) return this.problem('E0405', `SmallMap.set expects value ${sm.valueType}, got ${vt}`, margs[1]!.span, frames);
+              return base;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+          }
+          const mm = parseMerkleMapType(base);
+          if (mm) {
+            if (mname === 'verify' || mname === 'insert' || mname === 'delete') {
+              if (margs.length !== 4) return this.problem('E0502', `MerkleMap.${mname} expects (key, value, mask, siblings)`, expr.span, frames);
+              const kt = infer(margs[0]!, scope, active, frames);
+              const vt = infer(margs[1]!, scope, active, frames);
+              const mt = infer(margs[2]!, scope, active, frames);
+              const st = infer(margs[3]!, scope, active, frames);
+              if (kt === 'Error' || vt === 'Error' || mt === 'Error' || st === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.${mname} expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (!typeMatches(vt, mm.valueType)) return this.problem('E0405', `MerkleMap.${mname} expects value ${mm.valueType}, got ${vt}`, margs[1]!.span, frames);
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.${mname} expects Bytes32 mask, got ${mt}`, margs[2]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.${mname} expects bytes siblings, got ${st}`, margs[3]!.span, frames);
+              return mname === 'verify' ? 'Bool' : base;
+            }
+            if (mname === 'is_absent') {
+              if (margs.length !== 3) return this.problem('E0502', 'MerkleMap.is_absent expects (key, mask, siblings)', expr.span, frames);
+              const kt = infer(margs[0]!, scope, active, frames);
+              const mt = infer(margs[1]!, scope, active, frames);
+              const st = infer(margs[2]!, scope, active, frames);
+              if (kt === 'Error' || mt === 'Error' || st === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.is_absent expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.is_absent expects Bytes32 mask, got ${mt}`, margs[1]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.is_absent expects bytes siblings, got ${st}`, margs[2]!.span, frames);
+              return 'Bool';
+            }
+            if (mname === 'update') {
+              if (margs.length !== 5) return this.problem('E0502', 'MerkleMap.update expects (key, old_v, new_v, mask, siblings)', expr.span, frames);
+              const kt = infer(margs[0]!, scope, active, frames);
+              const ovt = infer(margs[1]!, scope, active, frames);
+              const nvt = infer(margs[2]!, scope, active, frames);
+              const mt = infer(margs[3]!, scope, active, frames);
+              const st = infer(margs[4]!, scope, active, frames);
+              if (kt === 'Error' || ovt === 'Error' || nvt === 'Error' || mt === 'Error' || st === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.update expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (!typeMatches(ovt, mm.valueType)) return this.problem('E0405', `MerkleMap.update expects old_v ${mm.valueType}, got ${ovt}`, margs[1]!.span, frames);
+              if (!typeMatches(nvt, mm.valueType)) return this.problem('E0405', `MerkleMap.update expects new_v ${mm.valueType}, got ${nvt}`, margs[2]!.span, frames);
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.update expects Bytes32 mask, got ${mt}`, margs[3]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.update expects bytes siblings, got ${st}`, margs[4]!.span, frames);
+              return base;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+          }
           if (base !== 'InputIndex' && base !== 'OutputIndex') {
             return this.problem('E0412', `cannot call .${expr.value}(...) on ${base}`, expr.span, frames, {
               labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
             });
           }
-          const mname = expr.value!, margs = expr.args ?? [];
           if (['branch', 'branch_count', 'path', 'path_count'].includes(mname)) {
             const indexed = mname === 'branch' || mname === 'path';
             const pathRead = mname === 'path' || mname === 'path_count';
@@ -795,6 +1176,41 @@ class Compiler {
         }
         if (expr.kind !== 'call') return this.problem('E9001', 'unknown expression', expr.span, frames);
         const name = expr.value!, args = expr.args ?? [];
+        // Edition 2026.4 static & dotted receiver calls:
+        // SmallMap.empty(), MerkleMap.empty(), Struct.unpack(bytes), x.pack(), map.len()/has()/get()/set()/delete(), merkle.*
+        if (name === 'SmallMap.empty') {
+          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (args.length !== 0) return this.problem('E0502', 'SmallMap.empty() takes no arguments', expr.span, frames);
+          if (expr.typeName) { this.validateTypeRef(expr.typeName, expr.span); return expr.typeName; }
+          return SMALL_MAP_EMPTY_SENTINEL;
+        }
+        if (name === 'MerkleMap.empty') {
+          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (args.length !== 0) return this.problem('E0502', 'MerkleMap.empty() takes no arguments', expr.span, frames);
+          if (expr.typeName) { this.validateTypeRef(expr.typeName, expr.span); return expr.typeName; }
+          return MERKLE_MAP_EMPTY_SENTINEL;
+        }
+        if (name.includes('.')) {
+          const lastDot = name.lastIndexOf('.');
+          const recv = name.slice(0, lastDot);
+          const method = name.slice(lastDot + 1);
+          const structDecl = this.program.structs?.get(recv);
+          if (structDecl && method === 'unpack') {
+            if (args.length !== 1) return this.problem('E0502', `${structDecl.name}.unpack expects 1 bytes argument`, expr.span, frames);
+            const at = infer(args[0]!, scope, active, frames);
+            if (at === 'Error') return 'Error';
+            if (!acceptsBytes(at)) return this.problem('E0405', `${structDecl.name}.unpack expects bytes, got ${at}`, args[0]!.span, frames);
+            return structDecl.name;
+          }
+          // Delegate `x.pack()`, `map.len()`, `merkle.verify(...)`, etc. to `member_call` inference!
+          if (!this.program.states?.has(recv) && !['this', 'this.coin'].includes(recv) && !['branch', 'branch_count', 'path', 'path_count', 'requires_branch', 'exclusive_branch', 'continues_branch'].includes(method)) {
+            const rootName = recv.split('.')[0]!;
+            const rootVar = scope.get(rootName);
+            if (rootVar && rootVar.type !== 'InputIndex' && rootVar.type !== 'OutputIndex') {
+              return infer({ kind: 'member_call', left: { kind: 'name', value: recv, span: expr.span }, value: method, args, span: expr.span }, scope, active, frames);
+            }
+          }
+        }
         if (name === 'bytes32') {
           if (args.length !== 1) return this.problem('E0502', 'bytes32 expects one 32-byte hash argument', expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
@@ -1154,6 +1570,102 @@ class Compiler {
         return true;
       };
       let emitBlock!: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked;
+      let currentLoopDepth = 0;
+
+      /**
+       * Evaluate a struct expression into `F` unpacked stack slots `[f_0, ..., f_{F-1}]`
+       * in declaration order (zero-cost multi-slot stack variables).
+       */
+      const emitStructUnpacked = (expr: Expr, scope: Env, origin: Span | undefined, frames: Frame[]): string | 'Error' => {
+        if (expr.kind === 'struct_lit') {
+          if (this.resolvedEdition !== '2026.4') {
+            return this.problem('E0145', 'struct literals require compiler edition "2026.4"', expr.span, frames);
+          }
+          const structDecl = this.program.structs?.get(expr.value!);
+          if (!structDecl) return this.problem('E0103', `unknown struct ${expr.value}`, expr.span, frames);
+          const fieldInitMap = new Map<string, Expr>();
+          for (const f of expr.fields ?? []) {
+            if (fieldInitMap.has(f.name)) return this.problem('E0201', `duplicate field ${f.name} in ${structDecl.name} literal`, f.span, frames);
+            if (!structDecl.fields.some(df => df.name === f.name)) return this.problem('E0412', `unknown field ${f.name} on struct ${structDecl.name}`, f.span, frames);
+            fieldInitMap.set(f.name, f.expr);
+          }
+          let baseSlots: number[] | undefined;
+          let tempBaseCount = 0;
+          if (expr.base) {
+            // Fast path: `..base` where `base` is an unpacked `struct_local` -> zero-cost PICK!
+            const directBase = expr.base.kind === 'name' ? scope.get(expr.base.value!) : undefined;
+            if (directBase?.kind === 'struct_local' && directBase.type === structDecl.name) {
+              baseSlots = directBase.slots;
+            } else {
+              const bt = emitStructUnpacked(expr.base, scope, origin, frames);
+              if (bt === 'Error') return 'Error';
+              if (bt !== structDecl.name) return this.problem('E0405', `struct update base expects ${structDecl.name}, got ${bt}`, expr.base.span, frames);
+              tempBaseCount = structDecl.fields.length;
+              baseSlots = [];
+              for (let i = 0; i < tempBaseCount; i++) baseSlots.push(emitter.height - tempBaseCount + i);
+            }
+          }
+          for (let i = 0; i < structDecl.fields.length; i++) {
+            const df = structDecl.fields[i]!;
+            const initExpr = fieldInitMap.get(df.name);
+            if (initExpr) {
+              const ft = expression(initExpr, scope, origin, frames);
+              if (ft === 'Error') return 'Error';
+              if (!typeMatches(ft, df.type)) {
+                return this.problem('E0405', `${structDecl.name}.${df.name} expects ${df.type}, got ${ft}`, initExpr.span, frames, taggedHashHelp(ft, df.type));
+              }
+            } else if (baseSlots) {
+              emitPick(emitter, emitter.height - 1 - baseSlots[i]!, expr.span, origin);
+            } else {
+              return this.problem('E0502', `missing field ${df.name} in ${structDecl.name} literal`, expr.span, frames);
+            }
+          }
+          // If we unpacked a temporary `..base`, remove those `tempBaseCount` slots from below the `F` new slots.
+          if (tempBaseCount > 0) {
+            const F = structDecl.fields.length;
+            for (let k = 0; k < tempBaseCount; k++) {
+              emitter.number(BigInt(F), expr.span, origin);
+              emitter.op('ROLL', expr.span, origin, -1);
+              emitter.op('DROP', expr.span, origin, -1);
+            }
+          }
+          return structDecl.name;
+        }
+        if (expr.kind === 'call' && expr.value?.endsWith('.unpack')) {
+          const sName = expr.value.slice(0, -7);
+          const structDecl = this.program.structs?.get(sName);
+          if (structDecl) {
+            const args = expr.args ?? [];
+            if (args.length !== 1) return this.problem('E0502', `${structDecl.name}.unpack expects 1 bytes argument`, expr.span, frames);
+            const at = expression(args[0]!, scope, origin, frames);
+            if (at === 'Error') return 'Error';
+            if (!acceptsBytes(at)) return this.problem('E0405', `${structDecl.name}.unpack expects bytes, got ${at}`, args[0]!.span, frames);
+            const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+            emitUnpackStruct(emitter, layout, this.program.enums, expr.span, origin);
+            return structDecl.name;
+          }
+        }
+        if (expr.kind === 'name') {
+          const v = scope.get(expr.value!);
+          if (v?.kind === 'struct_local') {
+            for (const slot of v.slots) {
+              emitPick(emitter, emitter.height - 1 - slot, expr.span, origin);
+            }
+            return v.type;
+          }
+          if (v?.kind === 'substitute' && this.program.structs?.has(v.type)) {
+            return emitStructUnpacked(v.expr, v.env, v.origin, v.frames);
+          }
+        }
+        const t = expression(expr, scope, origin, frames);
+        if (t === 'Error') return 'Error';
+        const structDecl = this.program.structs?.get(t);
+        if (!structDecl) return this.problem('E0405', `expected struct, got ${t}`, expr.span, frames);
+        const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+        emitUnpackStruct(emitter, layout, this.program.enums, expr.span, origin);
+        return structDecl.name;
+      };
+
       const expression = (expr: Expr, scope: Env, origin?: Span, frames: Frame[] = []): Checked => {
         emitter.frames = frames;
         if (expr.kind === 'number') {
@@ -1161,7 +1673,57 @@ class Compiler {
           emitter.number(n, expr.span, origin); return 'Int';
         }
         if (expr.kind === 'bool') { emitter.number(expr.value === 'true' ? 1n : 0n, expr.span, origin); return 'Bool'; }
+        if (expr.kind === 'string') {
+          if (this.resolvedEdition !== '2026.4') {
+            return this.problem('E0145', 'string literals require compiler edition "2026.4"', expr.span, frames, {
+              help: 'add `pragma edition "2026.4";` at the top of the file or pass `edition: "2026.4"`',
+            });
+          }
+          const raw = utf8Encoder.encode(expr.value!);
+          if (raw.length > MAX_ELEMENT_BYTES_2026_4) return this.problem('E0707', `string literal exceeds ${MAX_ELEMENT_BYTES_2026_4} UTF-8 bytes`, expr.span, frames);
+          emitter.push(raw, expr.span, origin, true);
+          return `String(${Math.max(1, raw.length)})`;
+        }
+        if (expr.kind === 'struct_lit') {
+          const sName = emitStructUnpacked(expr, scope, origin, frames);
+          if (sName === 'Error') return 'Error';
+          const structDecl = this.program.structs!.get(sName)!;
+          const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+          emitPackStruct(emitter, layout, this.program.enums, expr.span, origin);
+          return sName;
+        }
         if (expr.kind === 'name') {
+          // Edition 2026.4: Enum variant `Role.Admin` or struct field chain `x.field`
+          if (expr.value!.includes('.')) {
+            const dotParts = expr.value!.split('.');
+            const enumDecl = dotParts.length === 2 ? this.program.enums?.get(dotParts[0]!) : undefined;
+            if (enumDecl) {
+              const vIdx = enumDecl.variants.findIndex(v => v.name === dotParts[1]);
+              if (vIdx < 0) return this.problem('E0412', `unknown variant ${dotParts[1]} on enum ${enumDecl.name}`, expr.span, frames);
+              emitter.number(BigInt(vIdx), expr.span, origin);
+              return enumDecl.name;
+            }
+            const head = scope.get(dotParts[0]!);
+            if (head) {
+              const headType = head.kind === 'substitute' ? infer(head.expr, head.env, helperStack, head.frames) : head.type;
+              if (headType !== 'Error' && this.program.structs?.has(headType)) {
+                // Fast path: 1-level field access on an unpacked `struct_local` -> single PICK!
+                if (dotParts.length === 2 && head.kind === 'struct_local') {
+                  const stDecl = this.program.structs.get(head.type)!;
+                  const fIdx = stDecl.fields.findIndex(f => f.name === dotParts[1]);
+                  if (fIdx < 0) return this.problem('E0412', `unknown field .${dotParts[1]} on struct ${stDecl.name}`, expr.span, frames);
+                  emitPick(emitter, emitter.height - 1 - head.slots[fIdx]!, expr.span, origin);
+                  return stDecl.fields[fIdx]!.type;
+                }
+                // General path (nested fields, substitute, or packed struct arg/local)
+                let curExpr: Expr = { kind: 'name', value: dotParts[0]!, span: expr.span };
+                for (let di = 1; di < dotParts.length; di++) {
+                  curExpr = { kind: 'member', left: curExpr, value: dotParts[di]!, span: expr.span };
+                }
+                return expression(curExpr, scope, origin, frames);
+              }
+            }
+          }
           if (expr.value === 'this.root') { emitter.op('BRANCHROOT', expr.span, origin, 1); return c.kind === 'token' ? 'TokenId' : 'ContractRootHash'; }
           if (expr.value === 'this.input_index') { emitter.op('INPUTINDEX', expr.span, origin, 1); return 'Int'; }
           if (expr.value === 'this.active_branch_index') { emitter.op('ACTIVEBRANCHINDEX', expr.span, origin, 1); return 'Int'; }
@@ -1215,6 +1777,12 @@ class Compiler {
           }
           if (v.kind === 'constant') emitter.push(v.data, expr.span, origin, false, v.templateParam);
           else if (v.kind === 'argument' || v.kind === 'local') { emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin); }
+          else if (v.kind === 'struct_local') {
+            for (const slot of v.slots) emitPick(emitter, emitter.height - 1 - slot, expr.span, origin);
+            const structDecl = this.program.structs!.get(v.type)!;
+            const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+            emitPackStruct(emitter, layout, this.program.enums, expr.span, origin);
+          }
           else {
             const actual = expression(v.expr, v.env, v.origin, v.frames);
             if (actual === 'Error') return 'Error';
@@ -1251,6 +1819,26 @@ class Compiler {
           return target.value === 'tx.inputs' ? 'InputIndex' : 'OutputIndex';
         }
         if (expr.kind === 'member') {
+          // Edition 2026.4: struct field access on expression
+          const baseTypePeek = infer(expr.left!, scope, helperStack, frames);
+          if (baseTypePeek !== 'Error' && this.program.structs?.has(baseTypePeek)) {
+            // Fast path: direct `struct_local`
+            const directVar = expr.left!.kind === 'name' ? scope.get(expr.left!.value!) : undefined;
+            const stDecl = this.program.structs.get(baseTypePeek)!;
+            const fIdx = stDecl.fields.findIndex(f => f.name === expr.value);
+            if (fIdx < 0) return this.problem('E0412', `unknown field .${expr.value} on struct ${stDecl.name}`, expr.span, frames);
+            if (directVar?.kind === 'struct_local') {
+              emitPick(emitter, emitter.height - 1 - directVar.slots[fIdx]!, expr.span, origin);
+              return stDecl.fields[fIdx]!.type;
+            }
+            const sName = emitStructUnpacked(expr.left!, scope, origin, frames);
+            if (sName === 'Error') return 'Error';
+            const F = stDecl.fields.length;
+            // Stack has [f_0, ..., f_{F-1}]. Keep f_{fIdx}, drop the other F - 1 slots.
+            emitPick(emitter, F - 1 - fIdx, expr.span, origin);
+            for (let k = 0; k < F; k++) emitter.op('NIP', expr.span, origin, -1);
+            return stDecl.fields[fIdx]!.type;
+          }
           const base = expression(expr.left!, scope, origin, frames);
           if (base === 'Error') return 'Error';
           if (base !== 'InputIndex' && base !== 'OutputIndex') {
@@ -1295,12 +1883,158 @@ class Compiler {
         if (expr.kind === 'member_call') {
           const base = expression(expr.left!, scope, origin, frames);
           if (base === 'Error') return 'Error';
+          const mname = expr.value!, margs = expr.args ?? [];
+          // Edition 2026.4: struct `.pack()`, SmallMap methods, MerkleMap methods
+          const stDecl = this.program.structs?.get(base);
+          if (stDecl) {
+            if (mname === 'pack') {
+              if (margs.length !== 0) return this.problem('E0502', `${stDecl.name}.pack() takes no arguments`, expr.span, frames);
+              // `expression(expr.left!)` already pushed the canonical packed bytes for `struct`!
+              const layout = computeStructLayout(stDecl, this.program.enums, this.program.structs);
+              return `Bytes(${Math.max(1, layout.maxSize)})`;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on struct ${stDecl.name}`, expr.span, frames);
+          }
+          const sm = parseSmallMapType(base);
+          if (sm) {
+            if (mname === 'len') {
+              if (margs.length !== 0) return this.problem('E0502', 'SmallMap.len() takes no arguments', expr.span, frames);
+              emitSmallMapLen(emitter, sm.maxEntries, expr.span, origin);
+              return 'Int';
+            }
+            if (mname === 'has' || mname === 'get' || mname === 'delete') {
+              if (currentLoopDepth + 1 > 2) return this.problem('E0108', 'loop nesting exceeds two (SmallMap operation uses an ENUMERATE loop)', expr.span, frames);
+              if (margs.length !== 1) return this.problem('E0502', `SmallMap.${mname} expects 1 key argument`, expr.span, frames);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, sm.keyType)) return this.problem('E0405', `SmallMap.${mname} expects key ${sm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (mname === 'delete') {
+                emitSmallMapDelete(emitter, sm, this.program.enums, this.program.structs, expr.span, origin);
+                return base;
+              }
+              emitSmallMapLookup(emitter, sm, this.program.enums, this.program.structs, mname, expr.span, origin);
+              return mname === 'has' ? 'Bool' : sm.valueType;
+            }
+            if (mname === 'try_get') {
+              return this.problem('E0125', 'SmallMap.try_get returns a 2-tuple; bind it with `let (ok, v) = map.try_get(k);`', expr.span, frames);
+            }
+            if (mname === 'set') {
+              if (currentLoopDepth + 1 > 2) return this.problem('E0108', 'loop nesting exceeds two (SmallMap.set uses an ENUMERATE loop)', expr.span, frames);
+              if (margs.length !== 2) return this.problem('E0502', 'SmallMap.set expects key and value arguments', expr.span, frames);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              const vt = expression(margs[1]!, scope, origin, frames);
+              if (kt === 'Error' || vt === 'Error') return 'Error';
+              if (!typeMatches(kt, sm.keyType)) return this.problem('E0405', `SmallMap.set expects key ${sm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              if (!typeMatches(vt, sm.valueType)) return this.problem('E0405', `SmallMap.set expects value ${sm.valueType}, got ${vt}`, margs[1]!.span, frames);
+              emitSmallMapSet(emitter, sm, this.program.enums, this.program.structs, expr.span, origin);
+              return base;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+          }
+          const mm = parseMerkleMapType(base);
+          if (mm) {
+            if (mname === 'verify') {
+              if (margs.length !== 4) return this.problem('E0502', 'MerkleMap.verify expects (key, value, mask, siblings)', expr.span, frames);
+              // Push [root, leafHash, keyHash, mask, siblings]
+              const vt = expression(margs[1]!, scope, origin, frames);
+              if (vt === 'Error') return 'Error';
+              if (!typeMatches(vt, mm.valueType)) return this.problem('E0405', `MerkleMap.verify expects value ${mm.valueType}, got ${vt}`, margs[1]!.span, frames);
+              emitSmtLeafHash(emitter, mm.valueType, this.program.enums, this.program.structs, margs[1]!.span, origin);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.verify expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              emitSmtKeyHash(emitter, mm.keyType, this.program.enums, this.program.structs, margs[0]!.span, origin);
+              const mt = expression(margs[2]!, scope, origin, frames);
+              const st = expression(margs[3]!, scope, origin, frames);
+              if (mt === 'Error' || st === 'Error') return 'Error';
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.verify expects Bytes32 mask, got ${mt}`, margs[2]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.verify expects bytes siblings, got ${st}`, margs[3]!.span, frames);
+              emitMerkleVerifyFromHashes(emitter, expr.span, origin);
+              return 'Bool';
+            }
+            if (mname === 'is_absent') {
+              if (margs.length !== 3) return this.problem('E0502', 'MerkleMap.is_absent expects (key, mask, siblings)', expr.span, frames);
+              emitter.push(ZERO32, expr.span, origin, false);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.is_absent expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              emitSmtKeyHash(emitter, mm.keyType, this.program.enums, this.program.structs, margs[0]!.span, origin);
+              const mt = expression(margs[1]!, scope, origin, frames);
+              const st = expression(margs[2]!, scope, origin, frames);
+              if (mt === 'Error' || st === 'Error') return 'Error';
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.is_absent expects Bytes32 mask, got ${mt}`, margs[1]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.is_absent expects bytes siblings, got ${st}`, margs[2]!.span, frames);
+              emitMerkleVerifyFromHashes(emitter, expr.span, origin);
+              return 'Bool';
+            }
+            if (mname === 'insert') {
+              if (margs.length !== 4) return this.problem('E0502', 'MerkleMap.insert expects (key, value, mask, siblings)', expr.span, frames);
+              // Push [root, oldLeaf=ZERO32, newLeaf=smtLeaf(v), keyHash=smtKey(k), mask, siblings]
+              emitter.push(ZERO32, expr.span, origin, false);
+              const vt = expression(margs[1]!, scope, origin, frames);
+              if (vt === 'Error') return 'Error';
+              if (!typeMatches(vt, mm.valueType)) return this.problem('E0405', `MerkleMap.insert expects value ${mm.valueType}, got ${vt}`, margs[1]!.span, frames);
+              emitSmtLeafHash(emitter, mm.valueType, this.program.enums, this.program.structs, margs[1]!.span, origin);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.insert expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              emitSmtKeyHash(emitter, mm.keyType, this.program.enums, this.program.structs, margs[0]!.span, origin);
+              const mt = expression(margs[2]!, scope, origin, frames);
+              const st = expression(margs[3]!, scope, origin, frames);
+              if (mt === 'Error' || st === 'Error') return 'Error';
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.insert expects Bytes32 mask, got ${mt}`, margs[2]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.insert expects bytes siblings, got ${st}`, margs[3]!.span, frames);
+              emitMerkleTransitionFromHashes(emitter, expr.span, origin);
+              return base;
+            }
+            if (mname === 'update') {
+              if (margs.length !== 5) return this.problem('E0502', 'MerkleMap.update expects (key, old_v, new_v, mask, siblings)', expr.span, frames);
+              const ovt = expression(margs[1]!, scope, origin, frames);
+              if (ovt === 'Error') return 'Error';
+              if (!typeMatches(ovt, mm.valueType)) return this.problem('E0405', `MerkleMap.update expects old_v ${mm.valueType}, got ${ovt}`, margs[1]!.span, frames);
+              emitSmtLeafHash(emitter, mm.valueType, this.program.enums, this.program.structs, margs[1]!.span, origin);
+              const nvt = expression(margs[2]!, scope, origin, frames);
+              if (nvt === 'Error') return 'Error';
+              if (!typeMatches(nvt, mm.valueType)) return this.problem('E0405', `MerkleMap.update expects new_v ${mm.valueType}, got ${nvt}`, margs[2]!.span, frames);
+              emitSmtLeafHash(emitter, mm.valueType, this.program.enums, this.program.structs, margs[2]!.span, origin);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.update expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              emitSmtKeyHash(emitter, mm.keyType, this.program.enums, this.program.structs, margs[0]!.span, origin);
+              const mt = expression(margs[3]!, scope, origin, frames);
+              const st = expression(margs[4]!, scope, origin, frames);
+              if (mt === 'Error' || st === 'Error') return 'Error';
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.update expects Bytes32 mask, got ${mt}`, margs[3]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.update expects bytes siblings, got ${st}`, margs[4]!.span, frames);
+              emitMerkleTransitionFromHashes(emitter, expr.span, origin);
+              return base;
+            }
+            if (mname === 'delete') {
+              if (margs.length !== 4) return this.problem('E0502', 'MerkleMap.delete expects (key, old_v, mask, siblings)', expr.span, frames);
+              const ovt = expression(margs[1]!, scope, origin, frames);
+              if (ovt === 'Error') return 'Error';
+              if (!typeMatches(ovt, mm.valueType)) return this.problem('E0405', `MerkleMap.delete expects old_v ${mm.valueType}, got ${ovt}`, margs[1]!.span, frames);
+              emitSmtLeafHash(emitter, mm.valueType, this.program.enums, this.program.structs, margs[1]!.span, origin);
+              emitter.push(ZERO32, expr.span, origin, false);
+              const kt = expression(margs[0]!, scope, origin, frames);
+              if (kt === 'Error') return 'Error';
+              if (!typeMatches(kt, mm.keyType)) return this.problem('E0405', `MerkleMap.delete expects key ${mm.keyType}, got ${kt}`, margs[0]!.span, frames);
+              emitSmtKeyHash(emitter, mm.keyType, this.program.enums, this.program.structs, margs[0]!.span, origin);
+              const mt = expression(margs[2]!, scope, origin, frames);
+              const st = expression(margs[3]!, scope, origin, frames);
+              if (mt === 'Error' || st === 'Error') return 'Error';
+              if (mt !== 'Bytes32') return this.problem('E0405', `MerkleMap.delete expects Bytes32 mask, got ${mt}`, margs[2]!.span, frames);
+              if (!acceptsBytes(st)) return this.problem('E0405', `MerkleMap.delete expects bytes siblings, got ${st}`, margs[3]!.span, frames);
+              emitMerkleTransitionFromHashes(emitter, expr.span, origin);
+              return base;
+            }
+            return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+          }
           if (base !== 'InputIndex' && base !== 'OutputIndex') {
             return this.problem('E0412', `cannot call .${expr.value}(...) on ${base}`, expr.span, frames, {
               labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
             });
           }
-          const mname = expr.value!, margs = expr.args ?? [];
           if (['branch', 'branch_count', 'path', 'path_count'].includes(mname)) {
             const indexed = mname === 'branch' || mname === 'path';
             const pathRead = mname === 'path' || mname === 'path_count';
@@ -1389,6 +2123,44 @@ class Compiler {
         if (expr.kind !== 'call') return this.problem('E9001', 'unknown expression', expr.span, frames);
         const args = expr.args ?? [];
         const name = expr.value!;
+        // Edition 2026.4 static & dotted receiver calls
+        if (name === 'SmallMap.empty') {
+          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'SmallMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (args.length !== 0) return this.problem('E0502', 'SmallMap.empty() takes no arguments', expr.span, frames);
+          if (expr.typeName) this.validateTypeRef(expr.typeName, expr.span);
+          emitter.push(Uint8Array.of(0), expr.span, origin, false);
+          return expr.typeName ?? SMALL_MAP_EMPTY_SENTINEL;
+        }
+        if (name === 'MerkleMap.empty') {
+          if (this.resolvedEdition !== '2026.4') return this.problem('E0145', 'MerkleMap.empty() requires compiler edition "2026.4"', expr.span, frames);
+          if (args.length !== 0) return this.problem('E0502', 'MerkleMap.empty() takes no arguments', expr.span, frames);
+          if (expr.typeName) this.validateTypeRef(expr.typeName, expr.span);
+          emitter.push(EMPTY_SMT_ROOT, expr.span, origin, false);
+          return expr.typeName ?? MERKLE_MAP_EMPTY_SENTINEL;
+        }
+        if (name.includes('.')) {
+          const lastDot = name.lastIndexOf('.');
+          const recv = name.slice(0, lastDot);
+          const method = name.slice(lastDot + 1);
+          const structDecl = this.program.structs?.get(recv);
+          if (structDecl && method === 'unpack') {
+            if (args.length !== 1) return this.problem('E0502', `${structDecl.name}.unpack expects 1 bytes argument`, expr.span, frames);
+            const at = expression(args[0]!, scope, origin, frames);
+            if (at === 'Error') return 'Error';
+            if (!acceptsBytes(at)) return this.problem('E0405', `${structDecl.name}.unpack expects bytes, got ${at}`, args[0]!.span, frames);
+            const layout = computeStructLayout(structDecl, this.program.enums, this.program.structs);
+            emitUnpackStruct(emitter, layout, this.program.enums, expr.span, origin);
+            emitPackStruct(emitter, layout, this.program.enums, expr.span, origin);
+            return structDecl.name;
+          }
+          if (!this.program.states?.has(recv) && !['this', 'this.coin'].includes(recv) && !['branch', 'branch_count', 'path', 'path_count', 'requires_branch', 'exclusive_branch', 'continues_branch'].includes(method)) {
+            const rootName = recv.split('.')[0]!;
+            const rootVar = scope.get(rootName);
+            if (rootVar && rootVar.type !== 'InputIndex' && rootVar.type !== 'OutputIndex') {
+              return expression({ kind: 'member_call', left: { kind: 'name', value: recv, span: expr.span }, value: method, args, span: expr.span }, scope, origin, frames);
+            }
+          }
+        }
         if (name === 'bytes32') {
           if (args.length !== 1) return this.problem('E0502', 'bytes32 expects one 32-byte hash argument', expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
@@ -1887,8 +2659,31 @@ class Compiler {
           while (emitter.height > startHeight) emitter.op('DROP', expr.span, origin, -1);
           return 'Error';
         };
+        // Edition 2026.4: `map.try_get(k)` -> `(Bool, V)`
+        const tryGetRecv = expr.kind === 'member_call' && expr.value === 'try_get' && expr.left
+          ? expr.left
+          : expr.kind === 'call' && expr.value?.endsWith('.try_get')
+            ? ({ kind: 'name', value: expr.value.slice(0, -8), span: expr.span } as Expr)
+            : undefined;
+        if (tryGetRecv) {
+          if (currentLoopDepth + 1 > 2) {
+            this.problem('E0108', 'loop nesting exceeds two (SmallMap.try_get uses an ENUMERATE loop)', expr.span, frames);
+            return unwind();
+          }
+          const base = expression(tryGetRecv, scope, origin, frames);
+          if (base === 'Error') return unwind();
+          const sm = parseSmallMapType(base);
+          if (!sm) { this.problem('E0412', `try_get requires SmallMap, got ${base}`, expr.span, frames); return unwind(); }
+          const args = expr.args ?? [];
+          if (args.length !== 1) { this.problem('E0502', 'SmallMap.try_get expects 1 key argument', expr.span, frames); return unwind(); }
+          const kt = expression(args[0]!, scope, origin, frames);
+          if (kt === 'Error') return unwind();
+          if (!typeMatches(kt, sm.keyType)) { this.problem('E0405', `SmallMap.try_get expects key ${sm.keyType}, got ${kt}`, args[0]!.span, frames); return unwind(); }
+          emitSmallMapLookup(emitter, sm, this.program.enums, this.program.structs, 'try_get', expr.span, origin);
+          return ['Bool', sm.valueType];
+        }
         if (expr.kind !== 'call') {
-          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
+          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance, map.try_get)', expr.span, frames);
           return unwind();
         }
         const name = expr.value!, args = expr.args ?? [];
@@ -1951,14 +2746,15 @@ class Compiler {
       };
       emitBlock = (body, scope, origin, frames, returning) => {
         const introduced: string[] = [];
-        const forget = (): void => { for (const name of introduced) scope.delete(name); introduced.length = 0; };
+        let introducedSlots = 0;
+        const forget = (): void => { for (const name of introduced) scope.delete(name); introduced.length = 0; introducedSlots = 0; };
         const dropTop = (span: Span): void => {
-          for (let n = introduced.length; n > 0; n--) emitter.op('DROP', span, origin, -1);
+          for (let n = introducedSlots; n > 0; n--) emitter.op('DROP', span, origin, -1);
           forget();
         };
         // Locals sit under the return value. ROLL 1 brings each one to the top.
         const buryReturn = (span: Span): void => {
-          for (let n = introduced.length; n > 0; n--) {
+          for (let n = introducedSlots; n > 0; n--) {
             emitter.number(1n, span, origin); emitter.op('ROLL', span, origin, -1); emitter.op('DROP', span, origin, -1);
           }
           forget();
@@ -1967,6 +2763,22 @@ class Compiler {
           for (const stmt of body) {
             if (stmt.kind === 'let') {
               if (scope.has(stmt.name)) { this.problem('E0208', `let ${stmt.name} shadows a binding`, stmt.nameSpan, frames); continue; }
+              const stDecl = this.program.structs?.get(stmt.type);
+              if (stDecl) {
+                const sName = emitStructUnpacked(stmt.expr, scope, origin, frames);
+                if (sName === 'Error') continue;
+                if (sName !== stmt.type) {
+                  this.problem('E0414', `let ${stmt.name} expects ${stmt.type}, got ${sName}`, stmt.expr.span, frames);
+                  for (let k = 0; k < stDecl.fields.length; k++) emitter.op('DROP', stmt.span, origin, -1);
+                  continue;
+                }
+                const F = stDecl.fields.length;
+                const slots = Array.from({ length: F }, (_, i) => emitter.height - F + i);
+                scope.set(stmt.name, { kind: 'struct_local', type: stmt.type, slots, fieldTypes: stDecl.fields.map(f => f.type) });
+                introduced.push(stmt.name);
+                introducedSlots += F;
+                continue;
+              }
               const t = expression(stmt.expr, scope, origin, frames);
               if (t === 'Error') continue;
               if (!typeMatches(t, stmt.type)) {
@@ -1975,6 +2787,7 @@ class Compiler {
               }
               scope.set(stmt.name, { kind: 'local', type: stmt.type, index: emitter.height - 1 });
               introduced.push(stmt.name);
+              introducedSlots += 1;
             } else if (stmt.kind === 'let_tuple') {
               const [va, vb] = stmt.variables;
               if (scope.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span, frames); continue; }
@@ -1984,6 +2797,7 @@ class Compiler {
               scope.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
               scope.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
               introduced.push(va!.name, vb!.name);
+              introducedSlots += 2;
             } else if (stmt.kind === 'require') emitRequire(stmt.expr, scope, origin, frames, stmt.span);
             else if (stmt.kind === 'if') {
               const t = expression(stmt.expr, scope, origin, frames);
@@ -2012,6 +2826,7 @@ class Compiler {
       };
       const statements = (body: Stmt[], targetEnv: Env, nested = false, loopBaseHeight?: number): void => {
         const introduced: string[] = [];
+        let introducedSlots = 0;
         try {
           for (let idx = 0; idx < body.length; idx++) {
             const stmt = body[idx]!;
@@ -2026,6 +2841,43 @@ class Compiler {
               emitter.height = savedHeight;
               continue;
             }
+            if (stmt.kind === 'let') {
+              const name = stmt.variable!;
+              if (targetEnv.has(name)) { this.problem('E0208', `let ${name} shadows a binding`, stmt.nameSpan ?? stmt.span); continue; }
+              const inferredType = stmt.type ?? infer(stmt.expr!, targetEnv, helperStack, []);
+              if (inferredType === 'Error') continue;
+              const stDecl = this.program.structs?.get(inferredType);
+              if (stDecl) {
+                const sName = emitStructUnpacked(stmt.expr!, targetEnv, undefined, []);
+                if (sName === 'Error') continue;
+                if (sName !== inferredType) {
+                  this.problem('E0414', `let ${name} expects ${inferredType}, got ${sName}`, stmt.expr!.span);
+                  for (let k = 0; k < stDecl.fields.length; k++) emitter.op('DROP', stmt.span, undefined, -1);
+                  continue;
+                }
+                const F = stDecl.fields.length;
+                const slots = Array.from({ length: F }, (_, i) => emitter.height - F + i);
+                targetEnv.set(name, { kind: 'struct_local', type: inferredType, slots, fieldTypes: stDecl.fields.map(f => f.type) });
+                if (nested) { introduced.push(name); introducedSlots += F; }
+                continue;
+              }
+              const t = expression(stmt.expr!, targetEnv);
+              if (t === 'Error') continue;
+              if (stmt.type && !typeMatches(t, stmt.type)) {
+                this.problem('E0414', `let ${name} expects ${stmt.type}, got ${t}`, stmt.expr!.span, [], taggedHashHelp(t, stmt.type));
+                emitter.op('DROP', stmt.span, undefined, -1);
+                continue;
+              }
+              const boundType = stmt.type ?? t;
+              if (boundType === SMALL_MAP_EMPTY_SENTINEL || boundType === MERKLE_MAP_EMPTY_SENTINEL) {
+                this.problem('E0414', `let ${name} requires an explicit map type annotation`, stmt.span);
+                emitter.op('DROP', stmt.span, undefined, -1);
+                continue;
+              }
+              targetEnv.set(name, { kind: 'local', type: boundType, index: emitter.height - 1 });
+              if (nested) { introduced.push(name); introducedSlots += 1; }
+              continue;
+            }
             if (stmt.kind === 'let_tuple') {
               const [va, vb] = stmt.variables!;
               if (targetEnv.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span); continue; }
@@ -2034,19 +2886,128 @@ class Compiler {
               if (pair === 'Error') continue;
               targetEnv.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
               targetEnv.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
-              if (nested) introduced.push(va!.name, vb!.name);
+              if (nested) { introduced.push(va!.name, vb!.name); introducedSlots += 2; }
               continue;
             }
             if (stmt.kind === 'for') {
+              if (stmt.collection === 'map.keys' || stmt.collection === 'map.entries') {
+                if (currentLoopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', stmt.span);
+                const mapType = expression(stmt.mapExpr!, targetEnv);
+                if (mapType === 'Error') continue;
+                const sm = parseSmallMapType(mapType);
+                if (!sm) { this.problem('E0109', `for loop requires SmallMap, got ${mapType}`, stmt.mapExpr!.span); emitter.op('DROP', stmt.span, undefined, -1); continue; }
+                const isEntries = stmt.collection === 'map.entries';
+                const kName = isEntries ? stmt.variables![0]!.name : stmt.variable!;
+                const vName = isEntries ? stmt.variables![1]!.name : undefined;
+                if (targetEnv.has(kName)) this.fatal('E0206', `loop variable ${kName} shadows binding`, stmt.span);
+                if (vName && targetEnv.has(vName)) this.fatal('E0206', `loop variable ${vName} shadows binding`, stmt.span);
+
+                // Frame: [blob, count, off=1, prevKey=""]
+                emitPick(emitter, 0, stmt.span); // blob
+                emitSmallMapLen(emitter, sm.maxEntries, stmt.span); // count
+                emitter.number(1n, stmt.span); // off = 1
+                emitter.push(new Uint8Array(0), stmt.span, undefined, false); // prevKey = ""
+                const beforeLoop = emitter.height;
+                emitter.number(BigInt(sm.maxEntries), stmt.span);
+                emitter.op('ENUMERATE', stmt.span); // pushes `i`: depths i=0, prevKey=1, off=2, count=3, blob=4
+                currentLoopDepth++;
+                try {
+                  emitPick(emitter, 0, stmt.span); // i
+                  emitPick(emitter, 4, stmt.span); // count (was 3, +1)
+                  emitter.op('LESSTHAN', stmt.span, undefined, -1);
+                  emitter.control('IF', stmt.span);
+                  {
+                    // Read (entryKey, entryVal, nextOff) from (blob, off)
+                    emitPick(emitter, 4, stmt.span); // blob
+                    emitPick(emitter, 3, stmt.span); // off (was 2, +1)
+                    emitReadSmallMapEntry(emitter, sm, this.program.enums, this.program.structs, stmt.span);
+                    // Stack: [blob, count, off, prevKey, i, entryKey, entryVal, nextOff]
+                    // Depths: nextOff=0, entryVal=1, entryKey=2, i=3, prevKey=4, off=5, count=6, blob=7
+
+                    // Verify strict ascending order for i > 0
+                    emitPick(emitter, 3, stmt.span); // i
+                    emitter.number(0n, stmt.span);
+                    emitter.op('GREATERTHAN', stmt.span, undefined, -1);
+                    emitter.control('IF', stmt.span);
+                    {
+                      emitPick(emitter, 4, stmt.span); // prevKey
+                      emitPick(emitter, 3, stmt.span); // entryKey (was 2, +1)
+                      emitUnsignedLELess(emitter, stmt.span);
+                      emitter.op('VERIFY', stmt.span, undefined, -1);
+                    }
+                    emitter.control('ENDIF', stmt.span);
+
+                    // Update off = nextOff (depth 5)
+                    emitReplaceAt(emitter, 5, stmt.span);
+                    // Stack: [blob, count, off, prevKey, i, entryKey, entryVal]
+                    // Update prevKey = copy of entryKey (depth 3 -> 4 with copy)
+                    emitPick(emitter, 1, stmt.span); // entryKey copy
+                    emitReplaceAt(emitter, 4, stmt.span);
+
+                    const kl = packedTypeLayout(sm.keyType, this.program.enums, this.program.structs);
+                    const vl = packedTypeLayout(sm.valueType, this.program.enums, this.program.structs);
+                    if (isEntries) {
+                      // Decode entryVal on top if fixed
+                      if (vl.kind === 'fixed') emitDecodeFixedValue(emitter, sm.valueType, this.program.enums, stmt.span);
+                      // Decode entryKey at depth 1 if fixed
+                      if (kl.kind === 'fixed') {
+                        emitter.op('SWAP', stmt.span);
+                        emitDecodeFixedValue(emitter, sm.keyType, this.program.enums, stmt.span);
+                        emitter.op('SWAP', stmt.span);
+                      }
+                      const kIdx = emitter.height - 2;
+                      const vIdx = emitter.height - 1;
+                      targetEnv.set(kName, { kind: 'local', type: sm.keyType, index: kIdx });
+                      targetEnv.set(vName!, { kind: 'local', type: sm.valueType, index: vIdx });
+                      statements(stmt.then!, targetEnv, true, beforeLoop);
+                      targetEnv.delete(kName);
+                      targetEnv.delete(vName!);
+                      emitter.op('DROP', stmt.span, undefined, -1);
+                      emitter.op('DROP', stmt.span, undefined, -1);
+                    } else {
+                      emitter.op('DROP', stmt.span, undefined, -1); // drop entryVal
+                      if (kl.kind === 'fixed') emitDecodeFixedValue(emitter, sm.keyType, this.program.enums, stmt.span);
+                      const kIdx = emitter.height - 1;
+                      targetEnv.set(kName, { kind: 'local', type: sm.keyType, index: kIdx });
+                      statements(stmt.then!, targetEnv, true, beforeLoop);
+                      targetEnv.delete(kName);
+                      emitter.op('DROP', stmt.span, undefined, -1);
+                    }
+                  }
+                  emitter.control('ENDIF', stmt.span);
+                } finally {
+                  currentLoopDepth--;
+                }
+                if (emitter.height !== beforeLoop + 1) this.fatal('E9001', 'SmallMap loop body stack mismatch', stmt.span);
+                emitter.op('DROP', stmt.span, undefined, -1); // drop i
+                emitter.op('ENDENUMERATE', stmt.span);
+                // Verify exact end of blob (off == blob.length) and drop [blob, count, off, prevKey]
+                // Stack: [blob, count, off, prevKey] -> depths: prevKey=0, off=1, count=2, blob=3
+                emitter.op('DROP', stmt.span, undefined, -1); // drop prevKey -> [blob, count, off]
+                emitPick(emitter, 2, stmt.span); // blob
+                emitter.op('SIZE', stmt.span, undefined, 1);
+                emitter.op('NIP', stmt.span, undefined, -1); // blob.length
+                emitter.op('NUMEQUAL', stmt.span, undefined, -1); // off == blob.length
+                emitter.op('VERIFY', stmt.span, undefined, -1); // [blob, count]
+                emitter.op('DROP', stmt.span, undefined, -1);
+                emitter.op('DROP', stmt.span, undefined, -1);
+                continue;
+              }
               const name = stmt.variable!;
               if (targetEnv.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
+              if (currentLoopDepth + 1 > 2) this.fatal('E0108', 'loop nesting exceeds two', stmt.span);
               const before = emitter.height;
               // P03: a loop over inputs or outputs is the count followed by
               // ENUMERATE, which pops it as the bound and pushes each index.
               emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT', stmt.span, undefined, 1);
               emitter.op('ENUMERATE', stmt.span);
               targetEnv.set(name, { kind: 'local', type: stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: before });
-              statements(stmt.then!, targetEnv, true, before);
+              currentLoopDepth++;
+              try {
+                statements(stmt.then!, targetEnv, true, before);
+              } finally {
+                currentLoopDepth--;
+              }
               if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
               emitter.op('DROP', stmt.span, undefined, -1);
               emitter.op('ENDENUMERATE', stmt.span);
@@ -2058,12 +3019,52 @@ class Compiler {
                 this.fatal('E0421', `wallet clause cannot reference body-local variable "${name}"`, stmt.span);
               }
               if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
+              if (this.resolvedEdition === '2026.4' && stmt.assignOp === '=') {
+                if (existing && existing.kind === 'struct_local') {
+                  const sName = emitStructUnpacked(stmt.expr!, targetEnv, undefined, []);
+                  if (sName === 'Error') continue;
+                  if (sName !== existing.type) this.fatal('E0409', `cannot assign ${sName} to ${existing.type}`, stmt.expr?.span ?? stmt.span);
+                  // Stack has new [f_0..f_{F-1}] on top; replace each slot from F-1 down to 0.
+                  for (let si = existing.slots.length - 1; si >= 0; si--) {
+                    const depth = emitter.height - 1 - existing.slots[si]!;
+                    emitReplaceAt(emitter, depth, stmt.span);
+                  }
+                  continue;
+                }
+                if (!existing) {
+                  const peekT = infer(stmt.expr!, targetEnv, helperStack, []);
+                  if (peekT !== 'Error' && this.program.structs?.has(peekT)) {
+                    const sName = emitStructUnpacked(stmt.expr!, targetEnv, undefined, []);
+                    if (sName === 'Error') continue;
+                    const stDecl = this.program.structs.get(sName)!;
+                    const F = stDecl.fields.length;
+                    const slots = Array.from({ length: F }, (_, i) => emitter.height - F + i);
+                    targetEnv.set(name, { kind: 'struct_local', type: sName, slots, fieldTypes: stDecl.fields.map(f => f.type) });
+                    continue;
+                  }
+                }
+                if (existing && existing.kind === 'local' && !isNumeric(existing.type)) {
+                  const t = expression(stmt.expr!, targetEnv);
+                  if (t === 'Error') continue;
+                  if (!typeMatches(t, existing.type)) this.fatal('E0409', `cannot assign ${t} to ${existing.type}`, stmt.expr?.span ?? stmt.span);
+                  const depth = emitter.height - 1 - existing.index;
+                  emitReplaceAt(emitter, depth, stmt.span);
+                  continue;
+                }
+              }
               if (existing && (existing.kind !== 'local' || (existing.type !== 'Int' && existing.type !== 'Amount'))) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
               if (stmt.assignOp !== '=') {
                 emitter.number(BigInt(emitter.height - 1 - existing!.index), stmt.span); emitter.op('PICK', stmt.span);
               }
               const t = expression(stmt.expr!, targetEnv);
               if (t === 'Error') continue;
+              if (this.resolvedEdition === '2026.4' && !existing && stmt.assignOp === '=' && !isNumeric(t)) {
+                if (t === SMALL_MAP_EMPTY_SENTINEL || t === MERKLE_MAP_EMPTY_SENTINEL) {
+                  this.fatal('E0414', `assignment to ${name} requires an explicit map type annotation (use \`let ${name}: SmallMap<...> = ...\`)`, stmt.span);
+                }
+                targetEnv.set(name, { kind: 'local', type: t, index: emitter.height - 1 });
+                continue;
+              }
               if (t !== 'Int' && t !== 'Amount') this.fatal('E0408', 'numeric local required', stmt.expr?.span ?? stmt.span);
               if (stmt.assignOp !== '=') emitter.op(stmt.assignOp === '+=' ? 'ADD' : 'SUB', stmt.span, undefined, -1);
               if (!existing) targetEnv.set(name, { kind: 'local', type: t, index: emitter.height - 1 });
@@ -2091,7 +3092,7 @@ class Compiler {
               emitter.control('ENDIF', stmt.span);
             }
           }
-          for (let n = introduced.length; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? unitSpan, undefined, -1);
+          for (let n = introducedSlots; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? unitSpan, undefined, -1);
         } finally {
           for (const name of introduced) targetEnv.delete(name);
         }
@@ -2173,6 +3174,10 @@ class Compiler {
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
     if (implementsEntries && implementsEntries.length > 0) {
       artifact.implements = implementsEntries;
+    }
+    const typesTable = buildArtifactTypesTable(this.program);
+    if (typesTable) {
+      artifact.types = typesTable;
     }
     if (hasContractSemantics(c)) {
       const walletScripts = new Map<string, string>();
@@ -2455,6 +3460,8 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
         ...(s.program.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
         ...(s.program.edition !== undefined ? { edition: s.program.edition } : {}),
         ...(s.program.optimizerVersion !== undefined ? { optimizerVersion: s.program.optimizerVersion } : {}),
+        ...(s.program.enums?.length ? { enums: new Map(s.program.enums.map(e => [e.name, e])) } : {}),
+        ...(s.program.structs?.length ? { structs: new Map(s.program.structs.map(st => [st.name, st])) } : {}),
         ...(s.program.states?.length ? { states: new Map(s.program.states.map(st => [st.name, st])) } : {}),
         ...(s.program.interfaces?.length ? { interfaces: new Map(s.program.interfaces.map(i => [i.canonicalKey ?? i.name, i])) } : {}),
         helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],

@@ -24,7 +24,7 @@ State is not a separate output field apart from the optional `state_root` of a `
 2. A dedicated unexecuted data branch on a spendable coin (`branches=[CodeRoot, StateMerkleRoot]`, `paths=[[0]]`), read with `UTXOBRANCH`/`OUTPUTBRANCH`.
 3. A pruneable `IS_BURN` (`0x02`/`0x03`) output with `paths=[]` and 1 to 4 32-byte commitment words/roots (the output branch limit; a burn output cannot also set `HAS_STATE`).
 
-Internal sets and maps use `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED`.
+Internal sets and maps use `MERKLEROOT_SORTED`, `MERKLEROOT_INDEXED`, and `SMT_ROOT` (`0xc7`).
 
 ### Opcode ownership
 
@@ -199,6 +199,67 @@ Rules for a reader:
 - Outside data, such as an oracle's signed price, is a view parameter, as it is a method parameter. The artifact gives the parameter's name and type; fetching it is the application's job.
 - `verifyArtifactSource` recompiles the source and compares `views` with every other field, so a changed view script rejects the artifact. A runtime from another compiler version rejects any artifact, as before. A reader that does not know `views` can ignore it: it changes no script, leaf or root. The Dart artifact parsers read only the fields they know and accept artifacts with views.
 
+### `types` layout table in `lotus/contract-artifact/2`
+
+When a contract compiled under Edition `"2026.4"` declares or references user-defined `enum` or `struct` types, `SmallMap<K, V, MAX_N>`, or `MerkleMap<K, V>` ([Lotus language](lotus-language.md#33-stringn--runtime-string-literals-edition-20264)), `lotus/contract-artifact/2` includes an optional top-level `types` map (`Record<string, ArtifactTypeDescriptor>`). Artifacts that do not use these types—including all `"2026.2"` and `"2026.3"` artifacts—omit `types` completely so their serialized JSON remains byte-identical.
+
+Entries are keyed by type name (for `enum` and `struct`) or canonical type string (`SmallMap<K, V, MAX_N>`, `MerkleMap<K, V>`):
+
+```json
+{
+  "types": {
+    "Role": {
+      "kind": "enum",
+      "variants": ["Member", "Moderator", "Admin"]
+    },
+    "MemberRecord": {
+      "kind": "struct",
+      "fixedSize": 18,
+      "maxSize": 52,
+      "fields": [
+        { "name": "role", "type": "Role", "section": "fixed", "offset": 0, "size": 1 },
+        { "name": "active", "type": "Bool", "section": "fixed", "offset": 1, "size": 1 },
+        { "name": "deposit", "type": "Amount", "section": "fixed", "offset": 2, "size": 16 },
+        { "name": "handle", "type": "String(32)", "section": "var", "maxSize": 32 }
+      ]
+    },
+    "SmallMap<PublicKey, Role, 32>": {
+      "kind": "small_map",
+      "keyType": "PublicKey",
+      "valueType": "Role",
+      "maxEntries": 32,
+      "maxSize": 1057
+    },
+    "MerkleMap<PublicKey, Amount>": {
+      "kind": "merkle_map",
+      "keyType": "PublicKey",
+      "valueType": "Amount"
+    }
+  }
+}
+```
+
+| `kind` | Fields | Wire & ABI Rules |
+| --- | --- | --- |
+| `"enum"` | `variants: string[]` | `1..256` unit variants; tag is the 0-based index (`0 .. K - 1`), encoded as 1 byte (`u8`) when packed. Unpacking rejects any tag `>= K`. |
+| `"struct"` | `fixedSize: number`, `maxSize: number`, `fields[]` | `fields` lists every field in declaration order as either `{ name, type, section: "fixed", offset, size }` or `{ name, type, section: "var", maxSize }`. Packed bytes are `[fixed_fields (declaration order)] \|\| [var_fields (declaration order)]`, where fixed widths are `Bool` = `1` B (`0x00`/`0x01`, reject `>= 2`), `enum` = `1` B, `Int`/`Amount` = `16` B signed LE, `Bytes32`/`PublicKey`/tagged hashes = `32` B, and each variable field (`String(N)`/`Bytes(N)`) is `u16` LE length + raw bytes (`len <= N`), ending with `SIZE == 0` to reject trailing bytes. |
+| `"small_map"` | `keyType`, `valueType`, `maxEntries`, `maxSize` | Canonical `Bytes` blob: `count: u8` (`0 .. maxEntries`, `1 <= maxEntries <= 64`) at byte `0` followed by `count` entries strictly sorted ascending by unsigned LE `LESSSWAP` order; worst-case `maxSize <= 8,192` bytes. |
+| `"merkle_map"` | `keyType`, `valueType` | 32-byte SMT root (`SMT_ROOT` `0xc7`). Keys hash with `TaggedHash("Lotus/smt-key", encode(k))`, present leaves with `TaggedHash("Lotus/smt-leaf", encode(v))`, absent leaves are `0x00..00`. Methods accept explicit `(mask: Bytes32, siblings: Bytes(8192))` witness parameters that SDKs populate from this metadata. |
+
+`verifyArtifactSource` deterministically recompiles `artifact.source` and verifies `artifact.types` byte-for-byte alongside `methods`, `policy`, `implements`, `semantics`, and `views`.
+
+### State recovery and `MerkleMap` reconstruction
+
+SDKs (`@givelotus/compiler/vm`, re-exported from `@givelotus/compiler`) use `artifact.types` to decode on-chain state and build witness proofs without custom per-contract parsers:
+
+- **`recoverOutputState`:** Re-executes the creating transaction's verified `STATEHASH` preimage tuple against `output.stateRoot` and decodes every declared `state` field using `artifact.types`:
+  - Packed `struct`s are decoded via `decodePackedStruct` (validating fixed bounds, `u16` LE variable lengths, and zero trailing bytes).
+  - `String(N)` values are encoded as valid UTF-8 on write and decoded **non-fatally** (with a lossless fallback on invalid UTF-8 byte sequences) so malformed witness bytes committed by an untrusted spender can never DoS state recovery or wallet display.
+  - `SmallMap<K, V, MAX_N>` blobs are decoded via `decodeSmallMap` into ordered key-value entries.
+  - `MerkleMap<K, V>` fields recover their authenticated 32-byte SMT root directly from the state commitment.
+- **`reconstructMerkleMap`:** Because a `MerkleMap<K, V>` stores only a 32-byte SMT root on-chain, off-chain key enumeration and proof generation replay the contract UTXO's Chronik spend lineage from genesis/creation (`EMPTY_SMT_ROOT` or initial root) to the current unspent tip. For each transaction in the lineage, `reconstructMerkleMap` extracts the witness arguments for `insert`, `update`, and `delete` transitions, applies them to the local sparse Merkle tree using `smtKeyHash` and `smtLeafHash`, asserts that every step's computed root equals the corresponding output's committed `state_root` (failing closed on any lineage gap or root mismatch), and returns the reconstructed key-value map together with its SMT structure for `buildSmtProof`.
+- **Encoding & proof helpers:** `encodePackedStruct`, `decodePackedStruct`, `encodeSmallMap`, `decodeSmallMap`, `buildSmtProof`, `smtKeyHash`, `smtLeafHash`, and `EMPTY_SMT_ROOT` mirror the exact consensus byte layouts and `SMT_ROOT` (`0xc7`) hashing rules so off-chain witnesses and on-chain verification agree byte-for-byte.
+
 ## Language version 1: entries and policies
 
 Language version 1 (`languageVersion: 1`) adds explicit entrypoints and a companion policy artifact. Language version 0 source keeps precisely its existing meaning, and so does the explicit eCash target. No `OP_DEFINE` or `OP_INVOKE` exists: bytes `89` and `8a` mean SPLIT and NUM2BIN.
@@ -338,6 +399,7 @@ These are specified in [Scripts and opcodes](scripts.md).
 - **State outputs.** When `HAS_STATE` (`0x04`) is set on an `Output`, a single 32-byte `state_root` is stored in the `Output`, leaving all four branch slots for executable contracts. `<state_hash> STATEVERIFY` (`0xed`) checks `(coin[INPUTINDEX].flags & 0x04) != 0` and `state_hash == coin[INPUTINDEX].state_root` in $O(1)$. `ENFORCEOUTPUT` with `state_mode != 0` (`EXACT_STATE` or `FROM_STACK`) checks `output[j].state_root == expected_state` and authorizes output `j`; the validator rejects any `HAS_STATE` output that was not authorized by an executing script in the transaction, preventing forged initial state.
 - **Simulation.** Because `.simulate()` runs *before* the transaction's outputs exist in order to discover them, strict `ENFORCEOUTPUT` would fail during it. During `.simulate()`, `enforce_output(role, template, claim_amount)` **implicitly emits a `"lotus.output.draft"` `EMITLOG` (`0x6c`)** with the role metadata, and the simulator appends a matching draft output to the simulated transaction and records the claim against it. When `.sign()` is called after the wallet materializes the outputs, it compiles the original contract source in production mode (eliding all `emit` / `wallet::*` statements) through the **pinned versioned optimizer (`edition`, `optimizer_version`)**—the exact pipeline that generated the Merkle roots—and runs strict `ENFORCEOUTPUT` verification before signing.
 - **`EMITLOG` (`0x6c`).** Contracts may declare structured events (`emit("required_output_template", x, y, z)`). In simulation mode, the compiler lowers the `emit` statement to standard stack instructions—e.g. `PICK(x) PICK(y) PICK(z) PUSH("required_output_template") 4 EMITLOG`—where arguments can be stack element references (`PICK`), constants (`PUSH`), or expressions pushed in the canonical order expected by wallet event handlers, and `EMITLOG` pops `N(k)` (`4`) and those `k` items (`+(k+1) - (k+1) = 0` net stack effect for the statement). In production mode (used to generate the on-chain `BranchRoot` / `token_id` Merkle roots and witness scripts during `.sign()`), the compiler omits the entire `emit` statement before running the versioned optimizer, so `PICK`/`PUSH` operands for `EMITLOG` never block peephole/stack optimizations and add zero wire overhead. In the node validator `0x6c` is permanently **`OP_INVALID`** (never `OP_SUCCESS_N`), so any attempt to broadcast simulation bytecode is deterministically rejected.
+- **Byte slicing and sparse Merkle trees.** `SLICE` (`0x95`) extracts `bytes[off : off+len]` in $O(1)$ without destructive `SPLIT` chains, and `SPLICE` (`0x96`) replaces a sub-range `bytes[0:off] || repl || bytes[off+len:]` with constant static size bounds on fixed-width updates inside loops. `SMT_ROOT` (`0xc7`) computes a 256-level tagged BLAKE3 (`Lotus/smt-node`) sparse Merkle tree root from `(leaf32, key32, mask32, siblings)` in a fixed `515 cu` with bitmask-compressed empty subtrees. Edition `"2026.4"` packed `struct`s, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>` lower directly to these three opcodes.
 - **Two-byte opcodes.** The compiler IR, assembler, disassembler, and cost tables represent all opcodes as 16-bit unsigned integers (`uint16_t`). On chain, the escape prefix byte `EXT2` `0xff` followed by a selector forms the 256 two-byte instructions `0xff00`–`0xffff`; the single-byte table is `0x00`–`0xfe`. Unassigned two-byte opcodes follow the same `OP_SUCCESS` scan and upgrade contract as single-byte unassigned opcodes, while `EMITLOG` remains permanently `OP_INVALID` on-chain.
 
 ### Patterns built from these features
