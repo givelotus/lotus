@@ -46,6 +46,7 @@ export {
 export {
   assertHexBytes,
   coreHashHex,
+  DEFAULT_CORE_HASH_ORDER,
   type ChronikCoreHashOrder,
   fromHex,
   fromReversedHex,

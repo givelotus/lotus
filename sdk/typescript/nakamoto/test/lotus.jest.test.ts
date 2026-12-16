@@ -175,6 +175,12 @@ describe('Lotus descriptor', () => {
       expect(LOTUS_SIGNING_PROFILES[network].chainId).toBe(
         profile.signing_chain_id_hex,
       )
+      expect(LOTUS_SIGNING_PROFILES[network].rpcGenesisByteOrder).toBe(
+        profile.rpc_genesis_byte_order,
+      )
+      expect(LOTUS_SIGNING_PROFILES[network].reversesRpcHashes).toBe(
+        profile.rpc_genesis_byte_order === 'reverse-native',
+      )
     }
     const testnet = registry.profiles[registry.signing_profiles.testnet]
     const regtest = registry.profiles[registry.signing_profiles.regtest]
@@ -203,11 +209,17 @@ describe('Lotus descriptor', () => {
     // admitted by the registry's own block one, in either node hash order.
     expect(LOTUS_TESTNET.identityProbes).toEqual([])
     expect(testnet.block_1_rpc_hex).toMatch(/^[0-9a-f]{64}$/)
-    const blockOne: string = testnet.block_1_rpc_hex
-    const reversed = Buffer.from(blockOne, 'hex').reverse().toString('hex')
+    const blockOneRpc: string = testnet.block_1_rpc_hex
+    const blockOneDigest =
+      testnet.rpc_genesis_byte_order === 'native'
+        ? blockOneRpc
+        : Buffer.from(blockOneRpc, 'hex').reverse().toString('hex')
+    const blockOneReversed = Buffer.from(blockOneDigest, 'hex')
+      .reverse()
+      .toString('hex')
     for (const [order, expected] of [
-      ['native', blockOne],
-      ['reverse-native', reversed],
+      ['native', blockOneDigest],
+      ['reverse-native', blockOneReversed],
     ] as const) {
       expect(lotusPublicTestnetDescriptor(order)).toMatchObject({
         chainId: testnet.signing_chain_id_hex,
@@ -219,7 +231,7 @@ describe('Lotus descriptor', () => {
       })
     }
     expect(lotusPublicTestnetDescriptor()).toEqual(
-      lotusPublicTestnetDescriptor('native'),
+      lotusPublicTestnetDescriptor(testnet.rpc_genesis_byte_order),
     )
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })

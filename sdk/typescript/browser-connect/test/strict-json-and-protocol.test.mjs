@@ -6,8 +6,11 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
   LOTUS_MAINNET_CAIP2,
+  LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER,
   LOTUS_REGTEST_CAIP2,
+  LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER,
   LOTUS_TESTNET_CAIP2,
+  LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
   SESSION_ALLOWANCE_MAX_TTL_MS,
   StrictJsonError,
@@ -45,6 +48,7 @@ it('uses the network profile identifiers and omits mainnet until genesis is comm
   const registry = JSON.parse(readFileSync(new URL(
     '../../../../docs/lotus/network-profiles/v1.json', import.meta.url,
   ), 'utf8'))
+  const mainnet = registry.profiles[registry.signing_profiles.mainnet]
   const testnet = registry.profiles[registry.signing_profiles.testnet]
   const regtest = registry.profiles[registry.signing_profiles.regtest]
   assert.equal(LOTUS_TESTNET_CAIP2, testnet.caip2)
@@ -53,6 +57,9 @@ it('uses the network profile identifiers and omits mainnet until genesis is comm
   assert.equal(CAIP2_CHAINS.LOTUS_REGTEST, LOTUS_REGTEST_CAIP2)
   assert.equal(LOTUS_MAINNET_CAIP2, null)
   assert.equal(Object.hasOwn(CAIP2_CHAINS, 'LOTUS_MAINNET'), false)
+  assert.equal(LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER, mainnet.rpc_genesis_byte_order)
+  assert.equal(LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER, testnet.rpc_genesis_byte_order)
+  assert.equal(LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER, regtest.rpc_genesis_byte_order)
   assert.throws(() => validateCaip2ChainId(LOTUS_MAINNET_CAIP2), WalletConnectError)
 })
 

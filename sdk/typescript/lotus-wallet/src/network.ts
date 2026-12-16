@@ -26,6 +26,7 @@ import {
   signLotusTransaction,
   type LotusChainDescriptor as NakamotoLotusChain,
   type LotusOutput,
+  type LotusRpcGenesisByteOrder,
 } from '@givelotus/nakamoto/lotus';
 
 import {
@@ -45,6 +46,8 @@ export interface LotusChainDescriptor {
   readonly chainId: string;
   /** Genesis block hash in the digest order returned by Chronik's confirmed index. */
   readonly genesisHash: string;
+  /** Standalone hash text byte order used by JSON-RPC and Chronik URLs/JSON on this network. */
+  readonly rpcGenesisByteOrder?: LotusRpcGenesisByteOrder;
   /** Native commitment capability of a caller-qualified chain. Omit for existing profiles. */
   readonly hash?: NakamotoLotusChain['hash'];
   readonly transactionProfile?: NakamotoLotusChain['transactionProfile'];
@@ -57,6 +60,7 @@ export const LOTUS_MAINNET = Object.freeze({
   chainIdentifier: 'lotus-mainnet',
   hrp: 'xpi',
   chainId: LOTUS_SIGNING_PROFILES.mainnet.chainId,
+  rpcGenesisByteOrder: LOTUS_SIGNING_PROFILES.mainnet.rpcGenesisByteOrder,
   symbol: 'XPI',
   decimals: 6,
 } satisfies Omit<LotusChainDescriptor, 'genesisHash' | 'caip2'>);
@@ -68,6 +72,7 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   hrp: 'txpi',
   chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
+  rpcGenesisByteOrder: LOTUS_SIGNING_PROFILES.testnet.rpcGenesisByteOrder,
   hash: NAKAMOTO_TESTNET.hash,
   symbol: 'tXPI',
   decimals: 6,
@@ -80,6 +85,7 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   hrp: 'rxpi',
   chainId: LOTUS_SIGNING_PROFILES.regtest.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.regtest.genesisHash,
+  rpcGenesisByteOrder: LOTUS_SIGNING_PROFILES.regtest.rpcGenesisByteOrder,
   symbol: 'rXPI',
   decimals: 6,
 });

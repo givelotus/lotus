@@ -2,7 +2,10 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 import { reverseBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from './types.js'
-import { LOTUS_SIGNING_PROFILES } from './lotus-signing.generated.js'
+import {
+  LOTUS_SIGNING_PROFILES,
+  type LotusRpcGenesisByteOrder,
+} from './lotus-signing.generated.js'
 
 // Mainnet signing metadata is known before a genesis admits transactions.
 
@@ -82,7 +85,8 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 
 /** Require both admission pins before configuring a public Chronik endpoint. */
 export function lotusPublicTestnetDescriptor(
-  coreHashOrder: 'native' | 'reverse-native' = 'native',
+  coreHashOrder: LotusRpcGenesisByteOrder = LOTUS_SIGNING_PROFILES.testnet
+    .rpcGenesisByteOrder,
 ): LotusChainDescriptor {
   const profile: {
     readonly chainId: string

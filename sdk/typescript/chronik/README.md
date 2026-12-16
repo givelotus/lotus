@@ -26,7 +26,7 @@ const chronik = createLotusChronikClient({
     chainId: '...',
     genesis: '...',
     indexProfile: '...',
-    rpcOrder: 'native',
+    rpcOrder: 'reverse-native', // or 'native' for preview.7 testnet
   },
 })
 
@@ -50,11 +50,11 @@ import { createLotusChronikClient } from '@givelotus/chronik'
 import { ChronikClient } from '@givelotus/chronik-client'
 
 const url = 'http://127.0.0.1:19444'
-const nodeClient = new ChronikClient({ baseUrl: url, coreHashOrder: 'native' })
+const nodeClient = new ChronikClient({ baseUrl: url, coreHashOrder: 'reverse-native' })
 const chronik = createLotusChronikClient({
   url,
   nodeClient,
-  nativeRead: { chainId, genesis, indexProfile, rpcOrder: 'native' },
+  nativeRead: { chainId, genesis, indexProfile, rpcOrder: 'reverse-native' },
 })
 
 const snapshot = await chronik.readSnapshot!({ height: checkpointHeight, hash: checkpointDigest })

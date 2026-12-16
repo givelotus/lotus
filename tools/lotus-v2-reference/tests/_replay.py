@@ -52,8 +52,9 @@ NODE_VM = approved_cost.approved_vm_profile(
 
 @dataclass(frozen=True)
 class NodeBlock:
-    """What the node serves for one block. The roots are the bytes the node
-    hashes, which is also the hex `getblockheader` prints for a state root."""
+    """What the node serves for one block. The roots are raw digest bytes
+    (the hex `getblockheader` and `getblockmonetarystate` print is reversed on
+    `reverse-native` nodes and raw on `native` nodes)."""
     wire: bytes
     state_root: bytes
     monetary_record: bytes

@@ -71,7 +71,7 @@ type NativeRecord = Omit<LegacyOutputRecord, "out_idx" | "flags" | "paths" | "cr
   out_idx: string;
   flags: string;
   paths: string[][];
-  creation?: { height: string; tx_index: string } | null;
+  creation?: { block_id?: string; height: string; tx_index: string } | null;
   has_token: boolean;
   has_state: boolean;
   is_burn: boolean;
@@ -175,7 +175,8 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   const chronik: LotusChronikClientLike = injectedChronik ?? new ChronikClient([base]);
   const coreHashOrder = injectedChronik
     ? UPSTREAM_CORE_HASH_ORDER
-    : options.coreHashOrder ?? DEFAULT_CORE_HASH_ORDER;
+    : options.coreHashOrder ?? profile?.rpcOrder ?? DEFAULT_CORE_HASH_ORDER;
+  const nativeHashOrder = options.coreHashOrder ?? profile?.rpcOrder ?? DEFAULT_CORE_HASH_ORDER;
 
   const request = async (
     path: string,
@@ -624,8 +625,9 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         return false;
       }
     } else {
+      const urlTxid = convertCoreHashOrder(txid, "native", nativeHashOrder);
       const response = await request(
-        NATIVE_API + "/transactions/by-id/" + txid,
+        NATIVE_API + "/transactions/by-id/" + urlTxid,
         undefined,
         snapshot.token,
         snapshot.signal
@@ -672,6 +674,63 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     blockTimestamp: (height) => readBlockTimestamp(height),
   };
 
+  const formatPaymentCodeHash = (hex32: string) =>
+    convertCoreHashOrder(hex32, "native", profile?.rpcOrder ?? DEFAULT_CORE_HASH_ORDER);
+
+  const formatPaymentCodeMatch = (item: NativeBranchMatch): NativeBranchMatch => {
+    if ((profile?.rpcOrder ?? DEFAULT_CORE_HASH_ORDER) === "native") return item;
+    const { record } = item;
+    const spend = record.spend as
+      | { transaction?: { txid?: string; block_id?: string }; expired?: boolean }
+      | null
+      | undefined;
+    const unconfirmedSpend = record.unconfirmed_spend as
+      | { txid?: string; input_index?: unknown; tx_status?: unknown }
+      | undefined;
+    const creation = record.creation as
+      | { block_id?: string; height: string; tx_index: string }
+      | null
+      | undefined;
+    return {
+      ...item,
+      record: {
+        ...record,
+        txid: HASH_RE.test(record.txid) ? formatPaymentCodeHash(record.txid) : record.txid,
+        token_id: HASH_RE.test(record.token_id) ? formatPaymentCodeHash(record.token_id) : record.token_id,
+        branches: record.branches.map((branch) =>
+          HASH_RE.test(branch) ? formatPaymentCodeHash(branch) : branch
+        ),
+        ...(creation && HASH_RE.test(creation.block_id ?? "")
+          ? { creation: { ...creation, block_id: formatPaymentCodeHash(creation.block_id!) } }
+          : {}),
+        ...(spend?.transaction
+          ? {
+              spend: {
+                ...spend,
+                transaction: {
+                  ...spend.transaction,
+                  ...(HASH_RE.test(spend.transaction.txid ?? "")
+                    ? { txid: formatPaymentCodeHash(spend.transaction.txid!) }
+                    : {}),
+                  ...(HASH_RE.test(spend.transaction.block_id ?? "")
+                    ? { block_id: formatPaymentCodeHash(spend.transaction.block_id!) }
+                    : {}),
+                },
+              },
+            }
+          : {}),
+        ...(unconfirmedSpend && HASH_RE.test(unconfirmedSpend.txid ?? "")
+          ? {
+              unconfirmed_spend: {
+                ...unconfirmedSpend,
+                txid: formatPaymentCodeHash(unconfirmedSpend.txid!),
+              },
+            }
+          : {}),
+      },
+    };
+  };
+
   const paymentCodeFetcher: typeof doFetch = async (input, init) => {
     if (node) {
       const request = new Request(input, init);
@@ -681,7 +740,22 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
       if (path === `${base}/status` && request.method === "GET") {
         const status = nodeStatus(await readNode(node.status({ signal })));
         if (!bound(status.binding)) throw new Error("Lotus Chronik returned an unbound native status");
-        return Response.json(status);
+        const order = profile!.rpcOrder;
+        return Response.json({
+          ...status,
+          binding: status.binding && {
+            ...status.binding,
+            genesis: convertCoreHashOrder(status.binding.genesis, "native", order),
+          },
+          indexed_anchor: status.indexed_anchor && {
+            ...status.indexed_anchor,
+            block_id: convertCoreHashOrder(status.indexed_anchor.block_id, "native", order),
+          },
+          authoritative_anchor: status.authoritative_anchor && {
+            ...status.authoritative_anchor,
+            block_id: convertCoreHashOrder(status.authoritative_anchor.block_id, "native", order),
+          },
+        });
       }
       if (path === `${base}/branches/outputs` && request.method === "POST") {
         const body = (await request.json()) as {
@@ -689,13 +763,24 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         };
         const token = searchParams.get("snapshot_token") ?? undefined;
         const result = await readNode(node.branchOutputs({
-          anyBranch: body.any_branch.map(root => Uint8Array.from(atob(root), c => c.charCodeAt(0))),
+          anyBranch: body.any_branch.map(root => {
+            const bytes = Uint8Array.from(atob(root), c => c.charCodeAt(0));
+            if (profile!.rpcOrder === "reverse-native") bytes.reverse();
+            return bytes;
+          }),
           pageSize: body.page_size,
           includeBurn: body.include_burn,
           cursor: body.cursor,
         }, { snapshotToken: token, signal }));
         const page = decodeBranchPage(nodeEnvelope(result, nodePage(result)), token, body.cursor);
-        return Response.json({ snapshot_token: page.token, ...page.data });
+        return Response.json({
+          snapshot_token: page.token,
+          ...page.data,
+          items: page.data.items.map(formatPaymentCodeMatch),
+          ...(page.data.unconfirmed_items
+            ? { unconfirmed_items: page.data.unconfirmed_items.map(formatPaymentCodeMatch) }
+            : {}),
+        });
       }
       throw new Error("Unsupported Lotus payment-code request");
     }
