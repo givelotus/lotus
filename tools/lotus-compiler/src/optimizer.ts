@@ -308,6 +308,7 @@ export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
   bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
   mul_mod: '2026.5', mod_exp: '2026.5', mod_inv: '2026.5',
   checkshrincs: '2026.5',
+  checksig_with: '2026.5', checkmultisig_with: '2026.5', checkdatamultisig: '2026.5',
 };
 
 /** False for a builtin that an edition later than `edition` introduces. */
@@ -648,6 +649,8 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'CHECKSHRINCSVERIFY', opcodeByte('CHECKSHRINCSVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKDATAMULTISIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKDATAMULTISIGVERIFY', opcodeByte('CHECKDATAMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'EQUALVERIFY', opcodeByte('EQUALVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'NUMEQUAL' && b.map.op === 'VERIFY') {

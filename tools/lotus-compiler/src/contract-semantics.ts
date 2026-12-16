@@ -234,6 +234,8 @@ const INTROSPECTION_CALLS = new Set([
   'checksig',
   'checkmultisig',
   'checkdatasig',
+  'checksig_with',
+  'checkmultisig_with',
   'sighash',
   'check_lock',
   'check_sequence',

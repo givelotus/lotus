@@ -34,7 +34,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfc), (0xff, 0xff))))
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -641,6 +641,11 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
         return _verify_ed25519(signature, public_key, message)
     return (_P256 if algorithm == 1 else _SECP256K1).verify_digest(
         public_key, signature, message)
+
+
+# A profile's public key size, which is all CHECKDATAMULTISIG checks of a key
+# its bitfield does not select.
+DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952}
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
@@ -1468,6 +1473,47 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                     push(number(int(ok)))
                 elif not ok:
                     raise VMError("CHECKSHRINCSVERIFY false")
+            elif op in (0xfd, 0xfe):
+                # CHECKDATAMULTISIG(VERIFY): bitfield sig_1..sig_m message
+                # key_1..key_n N(m) N(n) N(algorithm). CHECKMULTISIG's key
+                # selection over one CHECKDATASIG profile.
+                algorithm = _numeric(pop())
+                n = _numeric(pop())
+                m = _numeric(pop())
+                if algorithm not in DATA_KEY_BYTES:
+                    raise VMError("CHECKDATAMULTISIG algorithm")
+                if not 1 <= n <= MAX_CHECKMULTISIG_KEYS or not 1 <= m <= n:
+                    raise VMError("CHECKDATAMULTISIG counts")
+                require(n + m + 2)
+                keys = [pop() for _ in range(n)][::-1]
+                message = pop()
+                signatures = [pop() for _ in range(m)][::-1]
+                bitfield = pop()
+                if len(message) != 32:
+                    raise VMError("CHECKDATAMULTISIG message width")
+                if any(len(key) != DATA_KEY_BYTES[algorithm] for key in keys):
+                    raise VMError("CHECKDATAMULTISIG key width")
+                if len(bitfield) != (n + 7) // 8:
+                    raise VMError("CHECKDATAMULTISIG bitfield width")
+                selected = [i for i in range(8 * len(bitfield))
+                            if bitfield[i // 8] >> (i % 8) & 1]
+                if any(i >= n for i in selected):
+                    raise VMError("CHECKDATAMULTISIG bitfield range")
+                if len(selected) != m:
+                    raise VMError("CHECKDATAMULTISIG bitfield count")
+                # Each signature answers the next selected key, lowest first,
+                # through CHECKDATASIG's own check; every pair is checked, so
+                # a malformed selected key is a script error even after a
+                # signature that does not verify.
+                outcome = True
+                for index, signature in zip(selected, signatures):
+                    if not _verify_datasig(signature, message, keys[index], algorithm):
+                        outcome = False
+                if op == 0xfe:
+                    if not outcome:
+                        raise VMError("CHECKDATAMULTISIGVERIFY false")
+                else:
+                    push(number(int(outcome)))
             elif op in (0xf7, 0xf8):
                 # BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
                 # BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.

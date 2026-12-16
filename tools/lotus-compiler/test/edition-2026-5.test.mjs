@@ -27,6 +27,9 @@ export const BUILTINS_2026_5 = {
   mod_exp: 'size(mod_exp(b, b, b)) == 32',
   mod_inv: 'size(mod_inv(b, b)) == 32',
   checkshrincs: 'checkshrincs(b, b, b, b, 0)',
+  checksig_with: 'checksig_with(b, b, 1)',
+  checkmultisig_with: 'checkmultisig_with(b, b, b, 1, 2)',
+  checkdatamultisig: 'checkdatamultisig(b, b, b, b, 1, 0)',
 };
 
 test('editions are ordered and 2026.5 is the newest', () => {

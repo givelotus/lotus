@@ -98,6 +98,7 @@ Each further keyhash input adds 618 `cu`.
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
 | ML-DSA-44 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 4) | **650** |
 | ML-DSA-65 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 5) | **1,150** |
+| `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, m signatures of one message against m of n keys of one profile | **the profile's price above, for its form, for each of the m signatures**, `price · m`; nothing for the n keys or the message beyond their pushes. 64 signatures when m is not a constant; 64 signatures of the form's Ed25519 price (3,161,600 plain, 2,624,000 VERIFY) when the algorithm is not a constant |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
 | `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
 | SHRINCS stateless verification, either form (`CHECKSHRINCS`, `CHECKSHRINCSVERIFY`) | **8,000**, plus the message charge below |
@@ -116,6 +117,7 @@ corresponding cost in the table. Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
 
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
+For `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, the counts and the algorithm are read from the three instructions before the opcode, m first and the algorithm last ([CHECKDATAMULTISIG](scripts.md#checkdatamultisig)). Each signature is priced as one `CHECKDATASIG` or `CHECKDATASIGVERIFY` check of the profile, and the node's timing rows (`test_vm_cost_work datamultisig`) time each profile and form at m of 1 and 16 (ML-DSA-44 also at 17 and ML-DSA-65 at 12, the most that fit the stack) against that charge.
 For `BLS_G1_MSM` and `BLS_PAIRING_CHECK`, k is a count literal in range (1 to 64 terms, 1 to 16 pairs) pushed by the immediately preceding instruction in the same sequence; otherwise the charge is for the most terms or pairs. The operand bytes are not charged beyond their pushes.
 A proven selector still applies when the operand sizes require their fallback.
 
