@@ -22,7 +22,7 @@ const FETCH_TIMEOUT_MS = 3_000
 const DEFAULT_PULSE: NetworkPulsePayload = {
   live: false,
   height: null,
-  finalityLabel: '<1s',
+  finalityLabel: '120 s',
   headerBytes: 134,
   updatedAt: null,
 }
@@ -37,7 +37,7 @@ function normalizePulsePayload(data: unknown): NetworkPulsePayload | null {
       : null,
     finalityLabel: typeof raw.finalityLabel === 'string' && raw.finalityLabel.trim()
       ? raw.finalityLabel.trim()
-      : '<1s',
+      : '120 s',
     headerBytes: typeof raw.headerBytes === 'number' && Number.isSafeInteger(raw.headerBytes) && raw.headerBytes > 0
       ? raw.headerBytes
       : 134,

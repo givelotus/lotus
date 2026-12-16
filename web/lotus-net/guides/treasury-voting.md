@@ -6,7 +6,7 @@ Miners and validators enforce the treasury split through soft block-parking (`Tr
 
 Before we cover the override flags, let us be direct about our recommendation: **keep the default treasury address**.
 
-The core team has spent years building Lotus from the ground up, writing the node, the Snowstorm finality engine, the Chronik indexer, the compiler, the SDKs, and the wallets. Funding that work through the protocol treasury is how Lotus stays independent of venture capital and corporate sponsors. Unless you have a concrete reason to redirect your vote, leave `-avalanchedefaulttreasury=1` enabled.
+The core team has spent years building Lotus from the ground up, writing the node, the Snowstorm engine, the Chronik indexer, the compiler, the SDKs, and the wallets. Funding that work through the protocol treasury is how Lotus stays independent of venture capital and corporate sponsors. Unless you have a concrete reason to redirect your vote, leave `-avalanchedefaulttreasury=1` enabled.
 
 ## Default treasury template for core development
 

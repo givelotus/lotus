@@ -49,7 +49,7 @@ var LotusFortunes = []LotusFortune{
 	{ID: 21, Text: "Small habits compound. Check your recovery shares once a season."},
 	{ID: 22, Text: "Privacy is not secrecy — it is ordinary dignity in everyday payments."},
 	{ID: 23, Text: "Lotus issuance follows real-world difficulty, not committee promises."},
-	{ID: 24, Text: "Sub-second finality, settled on Proof of Work: fast enough for coffee, strong enough for savings."},
+	{ID: 24, Text: "Two-minute blocks, settled on Proof of Work: quick enough for coffee, strong enough for savings."},
 	{ID: 25, Text: "The best time to verify your Recovery Code is long before you ever need it."},
 	{ID: 26, Text: "Open protocols outlast closed platforms. Build and save on open rails."},
 	{ID: 27, Text: "Resilient networks grow quietly from people who value reliability over noise."},

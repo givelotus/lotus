@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "√work tail against a two-year moving average + 50% fee & congestion burn",
       "lotusFee": "Sub-cent (minimum fee per {cu}, rising as a block fills)",
-      "lotusFinality": "2 min PoW blocks; Avalanche finality once enough stake takes part"
+      "lotusFinality": "2 min PoW blocks; Avalanche finality once enough stake takes part",
+      "lotusWalletSafety": "Multi-branch MAST + static {cu} VM; the wallet shows the amount, the recipient and what the contract will do before you sign; a spend that would fail is never mined and costs no fee"
     },
     "issuance": {
       "heading": "Where do new coins come from?",
@@ -543,7 +544,17 @@
         "quote": "However many transactions a block holds, its announcement does not grow.",
         "p4": "To put numbers on it, a block whose reward has a few payouts is announced in a few hundred bytes. No announcement can pass about ten kilobytes. For a mined coin, we think that is a real advance.",
         "p5": "Snowstorm is agreement, not finality. Blocks are still judged by the network's ordinary block rules, whatever the batches say. Snowstorm also runs only on a node that has itself connected out to at least 37 peers on the main network, or 15 on the test network. With fewer peers than that, the vote never opens. Final settlement comes from Avalanche voting, and only once enough people who stake coins to vote take part.",
-        "link": "Snowstorm specification"
+        "link": "Snowstorm specification",
+        "table": {
+          "caption": "What a SnapBlock sends, from the specification's own examples",
+          "colPayouts": "Block reward pays",
+          "colHeader": "Header",
+          "colReward": "Reward transaction",
+          "colTotal": "Whole announcement",
+          "rowOne": "One payout",
+          "rowFour": "Four payouts",
+          "bytes": "{n} bytes"
+        }
       },
       "net": {
         "heading": "Built for a censored internet",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "Coins that expire",
         "body": "Every coin gets an expiry when it is created. The shortest is about a year and the longest about eighty, and paying a larger fee buys a longer one. The owner can spend the coin at any time, before or after expiry. After expiry anyone may spend the coin and keep its value, although nothing removes it automatically. Spending or moving a coin gives the new coin a fresh expiry, so a coin you care about should move before its date.",
-        "link": "Coin expiry specification"
+        "link": "Coin expiry specification",
+        "why": "Why do it this way? Without expiry, the set of unspent coins every node must keep only grows, and that is a problem many chains have. Expiry lets coins nobody is using be cleaned up, since anyone may spend them once their date has passed. A wallet can keep track of the coins you do use and move them in time. It also helps with a later problem. Because every coin in use moves within its lifetime, the network has a way to retire old kinds of signature if quantum computers ever make them unsafe."
       },
       "rest": {
         "heading": "And the rest",
@@ -663,7 +675,7 @@
     "metaDescription": "Open Vase Web in your browser, mine XPI on your own computer, and send your first Lotus payment.",
     "status": "Open-source · self-custodial · zero buy-in",
     "heading": "Get started with Lotus",
-    "lead": "You don’t need savings, a bank account, or permission to start. Open Vase in any browser, receive a first gift or mine with spare compute, and test a payment in seconds.",
+    "lead": "You don’t need savings, a bank account, or permission to start. Open Vase in any browser, receive a first gift or mine with spare compute, and try a first payment within minutes.",
     "step1": {
       "title": "Open Vase Web in your browser",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "What people actually ask about using Lotus, mining on spare hardware, quantum resistance, and how the protocol holds together.",
       "whatIsLotus": {
         "question": "What is Lotus (XPI)?",
-        "body": "Lotus (XPI) is Proof-of-Work cash for everyday spending, native tokens, and safe smart contracts. Snowstorm settles payments in under a second, mining difficulty sets issuance instead of a committee, and your wallet verifies every spending rule before you sign."
+        "body": "Lotus (XPI) is Proof-of-Work cash for everyday spending, native tokens, and safe smart contracts. Snowstorm lets nodes agree on waiting payments between two-minute blocks, mining difficulty sets issuance instead of a committee, and your wallet verifies every spending rule before you sign."
       },
       "vsBitcoin": {
         "question": "How is Lotus different from Bitcoin?",
-        "body": "Lotus keeps Bitcoin’s Proof-of-Work UTXO foundation while solving its payment, security-budget, and programmability limits: sub-second Snowstorm finality instead of 10-minute waits, a decaying bootstrap reserve plus a moving-reference √work tail instead of abrupt halving cliffs, native UTXO tokens, and composable MAST smart contracts with deterministic compute-unit fees."
+        "body": "Lotus keeps Bitcoin’s Proof-of-Work UTXO foundation while solving its payment, security-budget, and programmability limits: two-minute blocks with Snowstorm agreement between them instead of 10-minute waits, a decaying bootstrap reserve plus a moving-reference √work tail instead of abrupt halving cliffs, native UTXO tokens, and composable MAST smart contracts with deterministic compute-unit fees."
       },
       "howToGetXpi": {
         "question": "How do I get or mine XPI?",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "Try your first payment",
-      "body": "Open Vase Web in any browser with nothing to install and no signup form. Your keys stay on your device, and payments settle in under a second.",
+      "body": "Open Vase Web in any browser with nothing to install and no signup form. Your keys stay on your device, and a new block confirms payments about every two minutes.",
       "vaseCta": "Try Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "Try the public testnet",
-      "body": "Open Vase Web in your browser to try a sub-second payment, or drop into Lotusia to follow upcoming releases and tell us what you want built next.",
+      "body": "Open Vase Web in your browser to try a payment, or drop into Lotusia to follow upcoming releases and tell us what you want built next.",
       "getStarted": "Get started",
       "joinLotusia": "Join Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "Fee-squeezed & de-banked independent merchants",
-          "body": "Small shops and online sellers fed up with 2 to 3% card fees, rolling reserves, and bogus chargebacks can run self-hosted Snowstorm settlement with sub-second finality and sub-cent fees."
+          "body": "Small shops and online sellers fed up with 2 to 3% card fees, rolling reserves, and bogus chargebacks can run their own node, with two-minute blocks, Snowstorm agreement between them, and sub-cent fees."
         }
       },
       "honestLimitsBody": "XPI’s buying power varies, test XPI has no cash value, and learning pools float with actual research or sponsor funding rather than promising a fixed wage. The apps listed above are independent ecosystem apps (some open source, some proprietary). Lotus.net never holds your keys and doesn't make price forecasts."
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Lotus explorer",
-    "metaDescription": "Inspect live Lotus transactions, executed MAST branches, native token balances, static cu costs, and Snowstorm finality through Chronik.",
+    "metaDescription": "Inspect live Lotus transactions, executed MAST branches, native token balances, static cu costs, and Snowstorm agreement through Chronik.",
     "backToDevelopers": "Developers",
     "heading": "Lotus explorer",
     "leadBefore": "Most block explorers dump raw hex and leave you guessing which script ran or what it cost. Lotus does not hide that work. Each input names the MAST branch it ran, while outputs separate native tokens from XPI. Execution cost is capped upfront in",
@@ -2476,7 +2488,7 @@
       "rule2Body": "Issuance ought to obey an open, auditable rule tied to real-world scarcity, rather than closed-door committees reacting a year late to massaged price indices.",
       "rule3Title": "3. Durable Purchasing Power for Long Horizons",
       "rule3Body": "A nurse or a mechanic ought to be able to park savings in cash for five years without groceries doubling or being forced into leveraged stocks just to tread water.",
-      "lotusNote": "We designed Lotus (XPI) straight around those three rules: debt-free Proof-of-Work issuance governed by mining difficulty, sub-second Snowstorm finality, and no central committee able to dilute savers.",
+      "lotusNote": "We designed Lotus (XPI) straight around those three rules: debt-free Proof-of-Work issuance governed by mining difficulty, two-minute blocks with Snowstorm agreement between them, and no central committee able to dilute savers.",
       "limitsHeading": "Honest Limitations of This Model",
       "limitsBody": "No browser simulation captures a whole global economy, and we won't pretend this one does. It leaves out international trade and FX reserves, along with bank capital ratios and tax rules. It also models Lotus as an already liquid monetary network rather than an early-stage asset still riding adoption volatility. We built this lab to isolate compounding debt-money and policy lag in clean math so you can poke at the assumptions yourself.",
       "ctaHeading": "Continue Exploring",
@@ -2897,7 +2909,7 @@
       "davidNote": "Stuck with USD through {inflation}%/yr inflation and {controls}% banking and control friction.",
       "alexMonthZero": "Starts at Month 0 holding and spending only BTC.",
       "alexNote": "Shielded savings from inflation in BTC, while absorbing {volatility}% price swings and L1 fee friction on daily purchases.",
-      "usabilityHighXpi": "High. {pct}% of nearby shops take XPI directly with sub-second finality.",
+      "usabilityHighXpi": "High. {pct}% of nearby shops take XPI directly, with a new block about every two minutes.",
       "usabilityGrowingXpi": "Growing. {pct}% of nearby shops take XPI, easy inside seed clusters and spotty outside them.",
       "usabilityThinXpi": "Thin. Only {pct}% of shops take XPI, so spending it outside a small circle gets awkward.",
       "usabilityUsdRestricted": "Constrained. Taken everywhere, yet wire freezes and bank tolls chew into daily trade.",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "Bitcoin (BTC): speculative savings",
       "pillarBtcBody": "High-conviction savers treat BTC as digital gold against debasement. Unfortunately, sharp price swings and L1 fees keep BTC sitting in cold storage rather than crossing the checkout counter.",
       "pillarXpiTitle": "Lotus (XPI): everyday peer-to-peer trade",
-      "pillarXpiBody": "Tiny fees, Snowstorm sub-second finality, and zero-capital grassroots onboarding let XPI compete for neighborhood shops and daily checkout once enough people nearby can both earn and spend it.",
+      "pillarXpiBody": "Tiny fees, two-minute blocks with Snowstorm agreement between them, and zero-capital grassroots onboarding let XPI compete for neighborhood shops and daily checkout once enough people nearby can both earn and spend it.",
       "limitsHeading": "Honest Model Limitations",
       "limitsBody": "Treat this lab as an educational model for testing monetary incentives rather than a price forecast. Real currency shifts also depend on tax rules, cross-border liquidity, and political shocks that we compress into ten sliders.",
       "ctaHeading": "Continue Exploring Lotus Economics",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "Grounded outcomes",
       "heading": "What actually changes if Lotus works",
-      "intro": "Lotus (XPI) offers a third path. It is peer-to-peer cash with Proof-of-Work issuance, sub-second Snowstorm finality, and no central committee or bailout desk. Nobody is promising utopia here, just honest accounting:",
+      "intro": "Lotus (XPI) offers a third path. It is peer-to-peer cash with Proof-of-Work issuance, Snowstorm agreement between two-minute blocks, and no central committee or bailout desk. Nobody is promising utopia here, just honest accounting:",
       "cards": {
         "plainCash": {
           "title": "Plain cash works again",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · The Architecture",
       "title": "How Lotus Fixes Everyday Digital Cash",
-      "lead": "Lotus pairs an open, work-anchored supply rule with sub-second Snowstorm finality. Everyday payments stay fast and predictable without handing control to a central-bank committee.",
+      "lead": "Lotus pairs an open, work-anchored supply rule with two-minute blocks and Snowstorm agreement between them. Everyday payments stay predictable without handing control to a central-bank committee.",
       "prompt": "Tap to compare the three monetary rules",
       "tabFiat": "Central Bank Guesswork",
       "tabBtc": "Fixed 21M Cap",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "Decaying Bootstrap + Moving-Reference √Work Tail − 50% Fee Burn",
-          "body": "Issuance adapts smoothly to real-world mining demand with zero human discretion. That damps the boom-bust supply shocks of fixed caps while Snowstorm finality confirms L1 payments in under a second.",
+          "body": "Issuance adapts smoothly to real-world mining demand with zero human discretion. That damps the boom-bust supply shocks of fixed caps while Snowstorm lets nodes agree on waiting payments between two-minute blocks.",
           "verdict": "Predictable, low-fee cash ordinary people can both save and spend."
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "Where Lotus fits in",
       "p1": "Bitcoin proved non-copyable digital money works and changed history. Over time, though, tiny block limits priced everyday people off the base layer and pushed payments back into custodial apps, while fixed-supply boom-and-bust cycles turned it into something people hoard instead of spend. The builders behind Lotus are longtime Bitcoin veterans who lived through those failures and spent a decade studying the whole field to keep Satoshi's vision of peer-to-peer cash alive. To see why we still love Bitcoin yet felt compelled to launch Lotus, read {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Why not Bitcoin?",
-      "p2": "Lotus is a direct descendant of Bitcoin, built on the Bitcoin codebase and pulling together a decade of battle-tested engineering from across crypto. It combines sub-second finality, on-chain scaling, fraction-of-a-cent fees, supply governed by mining work, native tokens, and programmable smart money that fixes Satoshi's early scripting gaps. Everyday payments stay on-chain rather than getting pushed back to custodians. We are building Bitcoin++, what we hope is the last cryptocurrency anyone needs.",
+      "p2": "Lotus is a direct descendant of Bitcoin, built on the Bitcoin codebase and pulling together a decade of battle-tested engineering from across crypto. It combines two-minute blocks, Snowstorm agreement between them, on-chain scaling, fraction-of-a-cent fees, supply governed by mining work, native tokens, and programmable smart money that fixes Satoshi's early scripting gaps. Everyday payments stay on-chain rather than getting pushed back to custodians. We are building Bitcoin++, what we hope is the last cryptocurrency anyone needs.",
       "p3": "Self-custody only succeeds when ordinary people can use it without fear. That is why Lotus wallets like Vase stay dead simple on the surface while enforcing strict security underneath. Your keys stay isolated on your own device, every line of code is open source, and clear transaction prompts help you spot scams, backed by passkey protection and split Recovery Shares.",
       "p4": "Lotus launched fairly through Proof-of-Work with no pre-mine or insider allocation. Open Vase in any browser, mine on your own computer, and audit every rule in the open-source code.",
       "historyCta": "Read the History of Money",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "One-sentence summary",
-          "body": "Lotus (XPI) is peer-to-peer Proof-of-Work money with sub-second Snowstorm finality, native tokens, and multi-branch MAST covenants."
+          "body": "Lotus (XPI) is peer-to-peer Proof-of-Work money with two-minute blocks, Snowstorm agreement between them, native tokens, and multi-branch MAST covenants."
         },
         "shortParagraph": {
           "title": "Short paragraph",
-          "body": "Lotus (XPI) is peer-to-peer digital cash built for everyday payments and programmable agreements. Instead of a fixed schedule or central committee, issuance responds directly to mining difficulty. Snowstorm adds sub-second finality on top of Proof-of-Work, alongside native tokens, Bech32m addresses (xpi1...), and the open-source Vase wallet."
+          "body": "Lotus (XPI) is peer-to-peer digital cash built for everyday payments and programmable agreements. Instead of a fixed schedule or central committee, issuance responds directly to mining difficulty. Snowstorm lets nodes agree on waiting transactions between two-minute Proof-of-Work blocks, alongside native tokens, Bech32m addresses (xpi1...), and the open-source Vase wallet."
         },
         "technicalSummary": {
           "title": "Technical summary",
-          "body": "Lotus (XPI) combines a 134-byte block header and prefix-compressed UTXO tree commitment (utxo_root) with Snowstorm sub-second finality, native tokens, and a static compute-unit (cu) multi-branch MAST covenant VM. Developers compile and verify contracts with {'@'}givelotus/compiler, inspect chain state via the in-process Rust/C++ Chronik indexer and NNG pub/sub interface, and build web or mobile apps with the Nakamoto TypeScript and Dart SDKs."
+          "body": "Lotus (XPI) combines a 134-byte block header and prefix-compressed UTXO tree commitment (utxo_root) with Snowstorm agreement between blocks, native tokens, and a static compute-unit (cu) multi-branch MAST covenant VM. Developers compile and verify contracts with {'@'}givelotus/compiler, inspect chain state via the in-process Rust/C++ Chronik indexer and NNG pub/sub interface, and build web or mobile apps with the Nakamoto TypeScript and Dart SDKs."
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "Block height",
     "heightValue": "#{height}",
     "heightFallback": "PoW chain",
-    "finalityLabel": "Snowstorm finality",
-    "finalityValue": "<1s",
+    "finalityLabel": "Block time",
+    "finalityValue": "120 s",
     "headerLabel": "Block headers",
     "headerValue": "{bytes} B",
     "explorerLink": "Open Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "Interactive walkthrough · Zero signup",
-    "heading": "Experience a 1-second Lotus payment",
-    "lead": "Try a real Lotus payment step by step right here. You don't need a wallet, an account, or test coins to see how it works.",
-    "simulateCta": "Run 1s finality timer",
-    "simulatingCta": "Finalizing…",
-    "replayCta": "Replay 1s timer",
-    "timerLabel": "Finality timer",
+    "heading": "Walk through a Lotus payment",
+    "lead": "Walk through a Lotus payment step by step right here. It is a demonstration that runs at demo speed, so you don't need a wallet, an account, or test coins to see how it works.",
+    "simulateCta": "Run the walkthrough",
+    "simulatingCta": "Running…",
+    "replayCta": "Replay the walkthrough",
+    "timerLabel": "Demo timer",
     "timerIdle": "Ready ({ms} ms)",
     "timerRunning": "{ms} ms · Polling Snowstorm",
-    "timerFinalized": "{ms} ms · Finalized (<1s)",
+    "timerFinalized": "{ms} ms · Done (demo speed; a real block takes about two minutes)",
     "progressAria": "Payment simulation progress",
     "tabsAria": "Lotus payment lifecycle steps",
     "explorerCta": "Inspect live blocks on Explorer ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "Bounded cu · verified before broadcast"
       },
       "snowstorm": {
-        "short": "3. Snowstorm <1s finality",
-        "title": "Lock sub-second finality via Snowstorm",
-        "badge": "Sub-second settlement",
-        "summary": "Validators poll peers in parallel Snowstorm rounds layered right over Proof-of-Work, locking in conflict-free settlement in under a second rather than making you wait ten minutes.",
+        "short": "3. Snowstorm agreement",
+        "title": "Nodes agree on the payment with Snowstorm",
+        "badge": "Agreement between blocks",
+        "summary": "Between blocks, nodes compare the transactions they are holding with a sample of their peers, vote, and freeze the set they agree on as a batch. That is agreement, not finality. The next block arrives about every two minutes.",
         "field1Label": "Consensus layer",
-        "field1Value": "Snowstorm finality polling over PoW",
-        "field2Label": "Observed settlement",
-        "field2Value": "{ms} ms (<1s target)",
-        "field3Label": "Double-spend resistance",
-        "field3Value": "Irreversible once finalized by peer quorum"
+        "field1Value": "Snowstorm polling over PoW",
+        "field2Label": "Demo step time",
+        "field2Value": "{ms} ms (demo speed)",
+        "field3Label": "Finality",
+        "field3Value": "From Avalanche voting, once enough stake takes part"
       },
       "confirmed": {
         "short": "4. Confirmed on Explorer",
         "title": "Committed in a 134-byte header & indexed on Explorer",
-        "badge": "Finalized",
-        "summary": "The settled transaction lands inside a 134-byte Proof-of-Work header with prefix-compressed UTXO state, ready to verify right away on Lotus Explorer.",
+        "badge": "In a block",
+        "summary": "About every two minutes a miner puts waiting transactions into a block. Its 134-byte Proof-of-Work header commits to the prefix-compressed UTXO state, and you can verify the payment right away on Lotus Explorer.",
         "field1Label": "Transaction ID",
         "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
         "field2Label": "Header commitment",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm & Governance",
         "title": "Staking & Treasury Voting",
-        "description": "Participate in sub-second Snowstorm finality using ordinary confirmed UTXOs, delegate offline master keys, and configure treasury policy."
+        "description": "Stake ordinary confirmed UTXOs to vote in Avalanche finality, delegate offline master keys, and configure treasury policy."
       },
       "mining": {
         "eyebrow": "Proof of Work",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "Node & Compiler",
       "heading": "Lotus Node (lotusd) & Compiler",
-      "body": "Verify consensus rules yourself by running lotusd with Snowstorm finality and the Chronik indexer, or write and compile multi-branch MAST covenants with the Lotus smart-contract compiler.",
+      "body": "Verify consensus rules yourself by running lotusd with Snowstorm and the Chronik indexer, or write and compile multi-branch MAST covenants with the Lotus smart-contract compiler.",
       "ctaDownloads": "Download lotusd",
       "ctaDevelopers": "Developer docs"
     }

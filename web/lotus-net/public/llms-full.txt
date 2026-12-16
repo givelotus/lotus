@@ -15,10 +15,10 @@ Lotus (XPI) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work digital
 
 Core protocol properties:
 - **134-byte block headers** and a **prefix-compressed UTXO tree** (`utxo_root` commitment) enabling lightweight verification.
-- **Snowstorm finality:** Sub-second pre-consensus finality layered over Proof-of-Work, eliminating 10-minute confirmation waits.
+- **Snowstorm agreement:** Between two-minute Proof-of-Work blocks, nodes vote on the transactions they are holding and freeze the set they agree on. This is agreement, not finality; finality comes from Avalanche voting once enough stake takes part.
 - **Difficulty-governed monetary policy:** Issuance is anchored directly to verifiable Proof-of-Work difficulty (a decaying bootstrap curve plus an adaptive square-root-of-work tail) combined with partial transaction fee burning—no monetary committee and no sudden 50% halving cliff.
 - **Native UTXO tokens:** First-class fungible and non-fungible tokens enforced by consensus without ERC-20 approval risks.
-- **Composable MAST covenants:** Multi-branch Merklized Abstract Syntax Tree smart contracts with static compute-unit (`cu`) bounds, nominal hash types, and human-readable wallet verification (zero blind signing).
+- **Composable MAST covenants:** Multi-branch Merklized Abstract Syntax Tree smart contracts with static compute-unit (`cu`) bounds, nominal hash types, and human-readable wallet verification (the wallet shows the amount, the recipient and what the contract will do before you sign).
 - **Bech32m addresses (`xpi1...`)** and **in-process Rust/C++ Chronik indexer** (`-chronik=1`) with NNG pub/sub.
 - **Quantum readiness:** Standard addresses commit to BLAKE3 hashes of public keys (keeping public keys off-chain until spent), Script supports 8,192-bit integers and 8,192-byte items, and reserved opcodes allow soft-forking post-quantum signatures.
 
@@ -28,11 +28,11 @@ Core protocol properties:
 
 | Property | Lotus (XPI) | Bitcoin | EVM / Account Chains |
 |---|---|---|---|
-| Consensus | Proof-of-Work + Snowstorm finality | Proof-of-Work | Proof-of-Stake |
-| Finality | Sub-second (Snowstorm) | ~10–60 minutes | Seconds (validator-dependent) |
+| Consensus | Proof-of-Work + Snowstorm agreement between blocks | Proof-of-Work | Proof-of-Stake |
+| Finality | 2-minute blocks; Avalanche voting once enough stake takes part | ~10–60 minutes | Seconds (validator-dependent) |
 | Monetary Policy | Adaptive difficulty-governed + fee burn | Fixed halving cliff | Committee / governance controlled |
 | Tokens | Native UTXO consensus tokens | External overlays | Contract-managed (approval drain risk) |
-| Smart Contracts | Composable MAST covenants, static `cu` VM | Limited Script | Stateful EVM (blind-signing / reentrancy risks) |
+| Smart Contracts | Composable MAST covenants, static `cu` VM | Limited Script | Stateful EVM (wallets often ask users to approve data they cannot read; reentrancy risks) |
 
 ---
 

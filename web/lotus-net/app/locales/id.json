@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya & biaya kepadatan",
       "lotusFee": "Di bawah satu sen (biaya minimum per {cu}, naik seiring blok terisi)",
-      "lotusFinality": "Blok PoW 2 menit; finalitas Avalanche setelah cukup banyak pemilik koin ikut serta"
+      "lotusFinality": "Blok PoW 2 menit; finalitas Avalanche setelah cukup banyak pemilik koin ikut serta",
+      "lotusWalletSafety": "MAST multi-cabang + VM {cu} statis; dompet menampilkan jumlah, penerima, dan apa yang akan dilakukan kontrak sebelum Anda menandatangani; pengeluaran yang akan gagal tidak pernah ditambang dan tidak dikenai biaya"
     },
     "issuance": {
       "heading": "Dari mana koin baru berasal?",
@@ -543,7 +544,17 @@
         "quote": "Berapa pun transaksi yang dimuat sebuah blok, pengumumannya tidak membesar.",
         "p4": "Agar jelas dengan angka: blok yang hadiahnya punya beberapa pembayaran diumumkan dalam beberapa ratus byte. Tidak ada pengumuman yang bisa melewati sekitar sepuluh kilobyte. Untuk koin hasil tambang, kami menganggap itu kemajuan yang nyata.",
         "p5": "Snowstorm adalah kesepakatan, bukan finalitas. Blok tetap dinilai menurut aturan blok biasa jaringan, apa pun kata kelompok-kelompok itu. Snowstorm juga hanya berjalan di simpul yang sendiri sudah tersambung keluar ke setidaknya 37 rekan di jaringan utama, atau 15 di jaringan uji. Dengan rekan lebih sedikit dari itu, pemungutan suara tidak pernah dibuka. Penyelesaian akhir datang dari pemungutan suara Avalanche, dan hanya setelah cukup banyak orang yang mempertaruhkan koin untuk memilih ikut serta.",
-        "link": "Spesifikasi Snowstorm"
+        "link": "Spesifikasi Snowstorm",
+        "table": {
+          "caption": "Apa yang dikirim sebuah SnapBlock™, dari contoh dalam spesifikasinya sendiri",
+          "colPayouts": "Hadiah blok dibayarkan ke",
+          "colHeader": "Header",
+          "colReward": "Transaksi hadiah",
+          "colTotal": "Seluruh pengumuman",
+          "rowOne": "Satu pembayaran",
+          "rowFour": "Empat pembayaran",
+          "bytes": "{n} byte"
+        }
       },
       "net": {
         "heading": "Dibuat untuk internet yang disensor",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "Koin yang kedaluwarsa",
         "body": "Setiap koin mendapat masa kedaluwarsa saat dibuat. Yang terpendek sekitar satu tahun dan yang terpanjang sekitar delapan puluh tahun, dan membayar biaya lebih besar membeli masa yang lebih panjang. Pemilik bisa membelanjakan koin kapan saja, sebelum maupun sesudah kedaluwarsa. Setelah kedaluwarsa, siapa pun boleh membelanjakan koin itu dan menyimpan nilainya, meski tidak ada yang menghapusnya secara otomatis. Membelanjakan atau memindahkan koin memberi koin baru masa kedaluwarsa yang segar, jadi koin yang Anda pedulikan sebaiknya dipindahkan sebelum tanggalnya.",
-        "link": "Spesifikasi kedaluwarsa koin"
+        "link": "Spesifikasi kedaluwarsa koin",
+        "why": "Mengapa dibuat begini? Tanpa kedaluwarsa, kumpulan koin yang belum dibelanjakan yang harus disimpan setiap node hanya akan terus bertambah, dan itu masalah yang dialami banyak rantai. Kedaluwarsa memungkinkan koin yang tidak dipakai siapa pun dibersihkan, karena siapa pun boleh membelanjakannya setelah tanggalnya lewat. Dompet dapat mencatat koin yang memang Anda pakai dan memindahkannya tepat waktu. Ini juga membantu mengatasi masalah di kemudian hari. Karena setiap koin yang dipakai dipindahkan dalam masa berlakunya, jaringan punya cara untuk menghentikan jenis tanda tangan lama jika suatu hari komputer kuantum membuatnya tidak aman."
       },
       "rest": {
         "heading": "Dan sisanya",
@@ -663,7 +675,7 @@
     "metaDescription": "Buka Vase Web di browser Anda, tambang XPI di komputer Anda sendiri, dan kirim pembayaran Lotus pertama Anda.",
     "status": "Sumber terbuka · kustodi mandiri · nol biaya masuk",
     "heading": "Mulai menggunakan Lotus",
-    "lead": "Anda tidak butuh tabungan, rekening bank, atau izin. Buka Vase di browser mana pun, terima hadiah pertama atau tambang dengan komputasi luang, lalu uji pembayaran dalam hitungan detik.",
+    "lead": "Anda tidak butuh tabungan, rekening bank, atau izin untuk memulai. Buka Vase di browser mana pun, terima hadiah pertama atau menambang dengan komputasi luang, lalu coba pembayaran pertama dalam hitungan menit.",
     "step1": {
       "title": "Buka Vase Web di peramban Anda",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "Hal-hal yang benar-benar ditanyakan orang tentang penggunaan Lotus, menambang di perangkat cadangan, ketahanan kuantum, dan cara kerja protokol ini.",
       "whatIsLotus": {
         "question": "Apa itu Lotus (XPI)?",
-        "body": "Lotus (XPI) adalah uang tunai Proof-of-Work untuk belanja sehari-hari, token asli, dan kontrak pintar yang aman. Snowstorm menyelesaikan pembayaran di bawah satu detik, tingkat kesulitan penambangan menentukan penerbitan alih-alih komite, dan dompet Anda memverifikasi setiap aturan pengeluaran sebelum Anda menandatangani."
+        "body": "Lotus (XPI) adalah uang tunai Proof-of-Work untuk belanja sehari-hari, token asli, dan kontrak pintar yang aman. Snowstorm membuat node sepakat soal pembayaran yang sedang menunggu di antara blok dua menit, tingkat kesulitan penambangan menentukan penerbitan alih-alih komite, dan dompet Anda memverifikasi setiap aturan pengeluaran sebelum Anda menandatangani."
       },
       "vsBitcoin": {
         "question": "Apa perbedaan Lotus dengan Bitcoin?",
-        "body": "Lotus mempertahankan fondasi UTXO Proof-of-Work Bitcoin sekaligus mengatasi batas pembayaran dan anggaran keamanan: finalitas Snowstorm sub-detik, cadangan bootstrap meluruh plus ekor √kerja referensi bergerak tanpa jurang halving, token UTXO asli, dan kontrak MAST."
+        "body": "Lotus mempertahankan fondasi UTXO Proof-of-Work Bitcoin sekaligus mengatasi batasannya dalam pembayaran, anggaran keamanan, dan kemampuan pemrograman: blok dua menit dengan kesepakatan Snowstorm di antaranya alih-alih menunggu 10 menit, cadangan awal yang meluruh plus ekor √work dengan acuan bergerak alih-alih jurang halving yang mendadak, token UTXO asli, dan kontrak pintar MAST yang dapat disusun dengan biaya unit komputasi yang pasti."
       },
       "howToGetXpi": {
         "question": "Bagaimana cara mendapatkan atau menambang XPI?",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "Coba pembayaran pertama Anda",
-      "body": "Buka Vase Web di peramban mana pun tanpa perlu memasang apa pun dan tanpa formulir pendaftaran. Kunci Anda tetap di perangkat Anda, dan pembayaran tuntas dalam kurang dari satu detik.",
+      "body": "Buka Vase Web di browser mana pun tanpa perlu memasang apa pun dan tanpa formulir pendaftaran. Kunci Anda tetap di perangkat Anda, dan blok baru mengonfirmasi pembayaran kira-kira setiap dua menit.",
       "vaseCta": "Coba Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "Coba testnet publik",
-      "body": "Buka Vase Web di peramban Anda untuk mencoba pembayaran di bawah satu detik, atau mampir ke Lotusia untuk mengikuti rilis mendatang dan memberi tahu kami apa yang ingin Anda bangun berikutnya.",
+      "body": "Buka Vase Web di browser Anda untuk mencoba pembayaran, atau mampir ke Lotusia untuk mengikuti rilis mendatang dan memberi tahu kami apa yang ingin Anda bangun berikutnya.",
       "getStarted": "Mulai",
       "joinLotusia": "Gabung Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "Pedagang independen yang tercekik biaya & diputus akses bank",
-          "body": "Toko kecil dan penjual daring yang muak dengan biaya kartu 2 hingga 3%, dana tahanan bergulir, dan chargeback palsu dapat menjalankan penyelesaian Snowstorm yang di-host sendiri dengan finalitas di bawah satu detik dan biaya di bawah satu sen."
+          "body": "Toko kecil dan penjual daring yang muak dengan biaya kartu 2 hingga 3%, dana tahanan bergulir, dan chargeback palsu dapat menjalankan node sendiri, dengan blok dua menit, kesepakatan Snowstorm di antaranya, dan biaya di bawah satu sen."
         }
       },
       "honestLimitsBody": "Daya beli XPI berubah-ubah, test XPI tidak memiliki nilai tunai, dan dana belajar mengikuti pendanaan riset atau sponsor nyata alih-alih menjanjikan upah tetap. Aplikasi yang tercantum di atas adalah aplikasi ekosistem independen (sebagian sumber terbuka, sebagian tertutup). Lotus.net tidak pernah memegang kunci Anda dan tidak membuat ramalan harga."
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Lotus explorer",
-    "metaDescription": "Periksa transaksi Lotus langsung, cabang MAST yang dijalankan, saldo token native, biaya cu statis, dan finalitas Snowstorm melalui Chronik.",
+    "metaDescription": "Periksa transaksi Lotus langsung, cabang MAST yang dijalankan, saldo token asli, biaya cu statis, dan kesepakatan Snowstorm melalui Chronik.",
     "backToDevelopers": "Pengembang",
     "heading": "Lotus explorer",
     "leadBefore": "Sebagian besar penjelajah blok hanya membuang hex mentah dan membiarkan Anda menebak skrip mana yang berjalan atau berapa biayanya. Lotus tidak menyembunyikan hal itu. Setiap input menyebutkan cabang MAST yang dijalankan, sementara output memisahkan token native dari XPI. Biaya eksekusi dibatasi sejak awal dalam",
@@ -2476,7 +2488,7 @@
       "rule2Body": "Penerbitan semestinya tunduk pada aturan terbuka yang dapat diaudit dan terikat kelangkaan dunia nyata, bukan komite tertutup yang bereaksi terlambat setahun terhadap indeks harga yang dipoles.",
       "rule3Title": "3. Daya Beli Tahan Lama untuk Horizon Panjang",
       "rule3Body": "Seorang perawat atau montir seharusnya bisa menyimpan tabungan tunai selama lima tahun tanpa harga bahan makanan berlipat ganda atau dipaksa masuk ke saham ber-leverage sekadar agar tidak tenggelam.",
-      "lotusNote": "Kami merancang Lotus (XPI) persis mengikuti tiga aturan tersebut: penerbitan Proof-of-Work bebas utang yang diatur tingkat kesulitan tambang, finalitas Snowstorm di bawah satu detik, dan tanpa komite pusat yang bisa mengencerkan penabung.",
+      "lotusNote": "Kami merancang Lotus (XPI) persis mengikuti tiga aturan tersebut: penerbitan Proof-of-Work bebas utang yang diatur tingkat kesulitan penambangan, blok dua menit dengan kesepakatan Snowstorm di antaranya, dan tanpa komite pusat yang bisa mengencerkan nilai tabungan.",
       "limitsHeading": "Batasan Jujur dari Model Ini",
       "limitsBody": "Tidak ada simulasi peramban yang menangkap seluruh ekonomi global, dan kami tidak berpura-pura model ini mampu melakukannya. Model ini tidak memasukkan perdagangan internasional dan cadangan devisa, rasio modal bank, maupun aturan pajak. Model ini juga memperlakukan Lotus sebagai jaringan moneter yang sudah likuid alih-alih aset tahap awal yang masih menghadapi volatilitas adopsi. Kami membangun lab ini untuk mengisolasi uang utang berbunga majemuk dan jeda kebijakan dalam matematika yang jernih agar Anda dapat menguji asumsinya sendiri.",
       "ctaHeading": "Lanjutkan Menjelajah",
@@ -2897,7 +2909,7 @@
       "davidNote": "Bertahan di USD melewati inflasi {inflation}%/tahun serta hambatan perbankan dan kontrol {controls}%.",
       "alexMonthZero": "Dimulai pada Bulan ke-0 dengan hanya menyimpan dan membelanjakan BTC.",
       "alexNote": "Melindungi tabungan dari inflasi dengan BTC, sembari menanggung ayunan harga {volatility}% dan hambatan biaya L1 pada belanja harian.",
-      "usabilityHighXpi": "Tinggi. {pct}% toko sekitar menerima XPI langsung dengan finalitas di bawah satu detik.",
+      "usabilityHighXpi": "Tinggi. {pct}% toko sekitar menerima XPI langsung, dengan blok baru kira-kira setiap dua menit.",
       "usabilityGrowingXpi": "Bertumbuh. {pct}% toko sekitar menerima XPI, mudah di dalam klaster benih dan masih jarang di luarnya.",
       "usabilityThinXpi": "Tipis. Hanya {pct}% toko yang menerima XPI, sehingga membelanjakannya di luar lingkaran kecil terasa canggung.",
       "usabilityUsdRestricted": "Terkekang. Diterima di mana-mana, namun pembekuan transfer dan pungutan bank menggerogoti perdagangan harian.",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "Bitcoin (BTC): tabungan spekulatif",
       "pillarBtcBody": "Penabung berkeyakinan tinggi memperlakukan BTC sebagai emas digital penangkal penggerusan nilai. Sayangnya, ayunan harga tajam dan biaya L1 menahan BTC di penyimpanan dingin alih-alih melintasi meja kasir.",
       "pillarXpiTitle": "Lotus (XPI): perdagangan peer-to-peer sehari-hari",
-      "pillarXpiBody": "Biaya mungil, finalitas Snowstorm di bawah satu detik, dan adopsi akar rumput tanpa modal membuat XPI mampu bersaing di toko lingkungan dan kasir harian begitu cukup banyak orang di sekitar bisa memperoleh sekaligus membelanjakannya.",
+      "pillarXpiBody": "Biaya mungil, blok dua menit dengan kesepakatan Snowstorm di antaranya, dan adopsi akar rumput tanpa modal membuat XPI mampu bersaing di toko lingkungan dan kasir harian begitu cukup banyak orang di sekitar bisa memperoleh sekaligus membelanjakannya.",
       "limitsHeading": "Keterbatasan Model yang Jujur",
       "limitsBody": "Perlakukan lab ini sebagai model edukasi untuk menguji insentif moneter, bukan ramalan harga. Pergeseran mata uang nyata juga bergantung pada aturan pajak, likuiditas lintas batas, dan guncangan politik yang kami padatkan ke sepuluh pengatur.",
       "ctaHeading": "Lanjutkan Menjelajahi Ekonomi Lotus",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "Hasil yang membumi",
       "heading": "Apa yang benar-benar berubah jika Lotus berhasil",
-      "intro": "Lotus (XPI) menawarkan jalan ketiga. Ini uang tunai peer-to-peer dengan penerbitan Proof-of-Work, finalitas Snowstorm di bawah satu detik, serta tanpa komite pusat atau meja dana talangan. Tidak ada yang menjanjikan utopia di sini, hanya pembukuan yang jujur:",
+      "intro": "Lotus (XPI) menawarkan jalan ketiga. Ini uang tunai peer-to-peer dengan penerbitan Proof-of-Work, kesepakatan Snowstorm di antara blok dua menit, serta tanpa komite pusat atau meja dana talangan. Tidak ada yang menjanjikan utopia di sini, hanya pembukuan yang jujur:",
       "cards": {
         "plainCash": {
           "title": "Uang tunai biasa kembali berfungsi",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · Arsitektur",
       "title": "Bagaimana Lotus Memperbaiki Uang Tunai Digital Harian",
-      "lead": "Lotus memadukan aturan suplai terbuka berbasis kerja dengan finalitas Snowstorm di bawah satu detik. Pembayaran harian tetap cepat dan dapat diprediksi tanpa menyerahkan kendali ke komite bank sentral.",
+      "lead": "Lotus memadukan aturan suplai terbuka berbasis kerja dengan blok dua menit dan kesepakatan Snowstorm di antaranya. Pembayaran harian tetap dapat diprediksi tanpa menyerahkan kendali ke komite bank sentral.",
       "prompt": "Ketuk untuk membandingkan tiga aturan moneter",
       "tabFiat": "Tebakan Bank Sentral",
       "tabBtc": "Batas Tetap 21M",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "Bootstrap Meluruh + Ekor Bergerak √Work − 50% Pembakaran Biaya",
-          "body": "Penerbitan beradaptasi mulus terhadap permintaan penambangan nyata tanpa diskresi manusia. Hal itu meredam guncangan suplai naik-turun ekstrem dari batas tetap sementara finalitas Snowstorm mengonfirmasi pembayaran L1 di bawah satu detik.",
+          "body": "Penerbitan beradaptasi mulus terhadap permintaan penambangan nyata tanpa diskresi manusia. Hal itu meredam guncangan suplai naik-turun ekstrem dari batas tetap, sementara Snowstorm membuat node sepakat soal pembayaran yang sedang menunggu di antara blok dua menit.",
           "verdict": "Uang tunai terprediksi berbiaya rendah yang bisa ditabung sekaligus dibelanjakan orang biasa."
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "Di mana posisi Lotus",
       "p1": "Bitcoin membuktikan uang digital yang tak bisa digandakan benar-benar bekerja dan mengubah sejarah. Namun seiring waktu, batas blok yang sangat kecil menyingkirkan orang biasa dari lapisan dasar dan mendorong pembayaran kembali ke aplikasi kustodian, sementara siklus naik-turun tajam dari suplai tetap mengubahnya menjadi barang timbunan alih-alih alat bayar. Para pembangun Lotus adalah veteran lama Bitcoin yang mengalami langsung kegagalan tersebut dan menghabiskan satu dekade mempelajari seluruh bidang ini demi menjaga visi uang tunai peer-to-peer Satoshi tetap hidup. Untuk melihat mengapa kami tetap mencintai Bitcoin namun merasa terdorong meluncurkan Lotus, baca {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Mengapa bukan Bitcoin?",
-      "p2": "Lotus adalah keturunan langsung Bitcoin, dibangun di atas basis kode Bitcoin dan menyatukan satu dekade rekayasa teruji dari seluruh dunia kripto. Ia memadukan finalitas di bawah satu detik, penskalaan on-chain, biaya sepersekian sen, suplai yang diatur kerja penambangan, token asli, serta uang pintar terprogram yang menambal celah skrip awal Satoshi. Pembayaran sehari-hari tetap berada on-chain alih-alih didorong kembali ke kustodian. Kami membangun Bitcoin++, yang kami harap menjadi mata uang kripto terakhir yang dibutuhkan siapa pun.",
+      "p2": "Lotus adalah keturunan langsung Bitcoin, dibangun di atas basis kode Bitcoin dan menyatukan satu dekade rekayasa teruji dari seluruh dunia kripto. Ia memadukan blok dua menit, kesepakatan Snowstorm di antaranya, penskalaan on-chain, biaya sepersekian sen, suplai yang diatur kerja penambangan, token asli, serta uang pintar terprogram yang menambal celah skrip awal Satoshi. Pembayaran sehari-hari tetap berada on-chain alih-alih didorong kembali ke kustodian. Kami membangun Bitcoin++, yang kami harap menjadi mata uang kripto terakhir yang dibutuhkan siapa pun.",
       "p3": "Penitipan mandiri hanya berhasil jika orang biasa bisa memakainya tanpa rasa takut. Itulah mengapa dompet Lotus seperti Vase tampil sangat sederhana di permukaan sembari menegakkan keamanan ketat di baliknya. Kunci Anda tetap terisolasi di perangkat sendiri, setiap baris kode bersifat sumber terbuka, dan layar konfirmasi transaksi yang jelas membantu Anda mengenali penipuan, didukung perlindungan passkey serta Recovery Shares yang terpecah.",
       "p4": "Lotus diluncurkan secara adil melalui Proof-of-Work tanpa pre-mine maupun alokasi orang dalam. Buka Vase di peramban mana saja, tambang di komputer Anda sendiri, dan audit setiap aturan dalam kode sumber terbukanya.",
       "historyCta": "Baca Sejarah Uang",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "Ringkasan satu kalimat",
-          "body": "Lotus (XPI) adalah uang Proof-of-Work peer-to-peer dengan finalitas Snowstorm di bawah satu detik, token native, dan covenant MAST multi-cabang."
+          "body": "Lotus (XPI) adalah uang Proof-of-Work peer-to-peer dengan blok dua menit, kesepakatan Snowstorm di antaranya, token asli, dan covenant MAST multi-cabang."
         },
         "shortParagraph": {
           "title": "Paragraf singkat",
-          "body": "Lotus (XPI) adalah uang tunai digital peer-to-peer yang dibangun untuk pembayaran harian dan perjanjian yang dapat diprogram. Alih-alih jadwal tetap atau komite pusat, penerbitan merespons langsung tingkat kesulitan penambangan. Snowstorm menambahkan finalitas di bawah satu detik di atas Proof-of-Work, bersama token native, alamat Bech32m (xpi1...), dan dompet open-source Vase."
+          "body": "Lotus (XPI) adalah uang tunai digital peer-to-peer yang dibangun untuk pembayaran harian dan perjanjian yang dapat diprogram. Alih-alih jadwal tetap atau komite pusat, penerbitan merespons langsung tingkat kesulitan penambangan. Snowstorm membuat node sepakat soal transaksi yang sedang menunggu di antara blok Proof-of-Work dua menit, bersama token asli, alamat Bech32m (xpi1...), dan dompet open-source Vase."
         },
         "technicalSummary": {
           "title": "Ringkasan teknis",
-          "body": "Lotus (XPI) menggabungkan header blok 134-byte dan komitmen pohon UTXO terkompresi prefiks (utxo_root) dengan finalitas Snowstorm sub-detik, token bawaan, serta VM kovenan MAST bercabang banyak beranggaran unit komputasi statis (cu). Pengembang mengompilasi dan memverifikasi kontrak dengan {'@'}givelotus/compiler, memeriksa status rantai lewat pengindeks Chronik Rust/C++ bawaan serta antarmuka NNG pub/sub, dan membangun aplikasi web atau seluler dengan SDK Nakamoto TypeScript dan Dart."
+          "body": "Lotus (XPI) menggabungkan header blok 134-byte dan komitmen pohon UTXO terkompresi prefiks (utxo_root) dengan kesepakatan Snowstorm di antara blok, token bawaan, serta VM kovenan MAST bercabang banyak beranggaran unit komputasi (cu) statis. Pengembang mengompilasi dan memverifikasi kontrak dengan {'@'}givelotus/compiler, memeriksa status rantai lewat pengindeks Chronik Rust/C++ bawaan serta antarmuka NNG pub/sub, dan membangun aplikasi web atau seluler dengan SDK Nakamoto TypeScript dan Dart."
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "Tinggi blok",
     "heightValue": "#{height}",
     "heightFallback": "Rantai PoW",
-    "finalityLabel": "Finalitas Snowstorm",
-    "finalityValue": "<1s",
+    "finalityLabel": "Waktu blok",
+    "finalityValue": "120 s",
     "headerLabel": "Header blok",
     "headerValue": "{bytes} B",
     "explorerLink": "Buka Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "Panduan interaktif · Tanpa daftar",
-    "heading": "Rasakan pembayaran Lotus 1 detik",
-    "lead": "Coba langsung pembayaran Lotus nyata langkah demi langkah di sini. Anda tidak perlu dompet, akun, atau koin uji coba untuk melihat cara kerjanya.",
-    "simulateCta": "Jalankan pengatur waktu finalitas 1d",
-    "simulatingCta": "Memfinalisasi…",
-    "replayCta": "Putar ulang pengatur waktu 1d",
-    "timerLabel": "Pengatur waktu finalitas",
+    "heading": "Telusuri sebuah pembayaran Lotus",
+    "lead": "Telusuri sebuah pembayaran Lotus langkah demi langkah langsung di sini. Ini demonstrasi yang berjalan dengan kecepatan demo, jadi Anda tidak perlu dompet, akun, atau koin uji coba untuk melihat cara kerjanya.",
+    "simulateCta": "Jalankan penelusuran",
+    "simulatingCta": "Berjalan…",
+    "replayCta": "Ulangi penelusuran",
+    "timerLabel": "Pengatur waktu demo",
     "timerIdle": "Siap ({ms} ms)",
     "timerRunning": "{ms} ms · Memantau Snowstorm",
-    "timerFinalized": "{ms} ms · Final (<1s)",
+    "timerFinalized": "{ms} ms · Selesai (kecepatan demo; blok sungguhan butuh sekitar dua menit)",
     "progressAria": "Progres simulasi pembayaran",
     "tabsAria": "Langkah siklus pembayaran Lotus",
     "explorerCta": "Lihat blok langsung di Explorer ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "cu terikat · diverifikasi sebelum siar"
       },
       "snowstorm": {
-        "short": "3. Finalitas Snowstorm <1s",
-        "title": "Kunci finalitas sub-detik lewat Snowstorm",
-        "badge": "Penyelesaian sub-detik",
-        "summary": "Validator menanyakan sesama node dalam putaran paralel Snowstorm yang berlapis tepat di atas Proof-of-Work, mengunci penyelesaian bebas konflik di bawah satu detik alih-alih membuat Anda menunggu sepuluh menit.",
+        "short": "3. Kesepakatan Snowstorm",
+        "title": "Node sepakat soal pembayaran lewat Snowstorm",
+        "badge": "Kesepakatan di antara blok",
+        "summary": "Di antara blok, node membandingkan transaksi yang mereka pegang dengan sampel rekan-rekannya, memberi suara, lalu membekukan himpunan yang disepakati sebagai satu kelompok. Itu kesepakatan, bukan finalitas. Blok berikutnya datang kira-kira setiap dua menit.",
         "field1Label": "Lapisan konsensus",
-        "field1Value": "Jajak finalitas Snowstorm di atas PoW",
-        "field2Label": "Waktu penyelesaian teramati",
-        "field2Value": "{ms} ms (target <1s)",
-        "field3Label": "Ketahanan belanja ganda",
-        "field3Value": "Tidak dapat dibatalkan setelah kuorum rekan final"
+        "field1Value": "Jajak Snowstorm di atas PoW",
+        "field2Label": "Waktu langkah demo",
+        "field2Value": "{ms} ms (kecepatan demo)",
+        "field3Label": "Finalitas",
+        "field3Value": "Berasal dari pemungutan suara Avalanche, begitu cukup banyak stake ikut serta"
       },
       "confirmed": {
         "short": "4. Terkonfirmasi di Explorer",
         "title": "Tercatat di header 134-byte & terindeks di Explorer",
-        "badge": "Final",
-        "summary": "Transaksi yang tuntas masuk ke dalam header Proof-of-Work 134-byte dengan status UTXO terkompresi prefiks, siap diverifikasi seketika di Lotus Explorer.",
+        "badge": "Di dalam blok",
+        "summary": "Kira-kira setiap dua menit, penambang memasukkan transaksi yang menunggu ke dalam sebuah blok. Header Proof-of-Work 134-byte milik blok itu mengikat status UTXO terkompresi prefiks, dan Anda bisa langsung memverifikasi pembayaran di Lotus Explorer.",
         "field1Label": "ID Transaksi",
         "field1Value": "1dbb9f9d…d1e151fc (TxId ter-Merkle)",
         "field2Label": "Komitmen header",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm & Tata Kelola",
         "title": "Staking & Pemungutan Suara Treasury",
-        "description": "Berpartisipasi dalam finalitas subdetik Snowstorm menggunakan UTXO terkonfirmasi biasa, mendelegasikan kunci master offline, dan mengatur kebijakan treasury."
+        "description": "Pertaruhkan UTXO terkonfirmasi biasa untuk ikut memberi suara dalam finalitas Avalanche, delegasikan kunci master offline, dan atur kebijakan treasury."
       },
       "mining": {
         "eyebrow": "Proof of Work",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "Node & Kompilator",
       "heading": "Node Lotus (lotusd) & Kompilator",
-      "body": "Verifikasi sendiri aturan konsensus dengan menjalankan lotusd lengkap dengan finalitas Snowstorm dan pengindeks Chronik, atau tulis dan kompilasi covenant MAST multi-cabang dengan kompilator kontrak pintar Lotus.",
+      "body": "Verifikasi sendiri aturan konsensus dengan menjalankan lotusd lengkap dengan Snowstorm dan pengindeks Chronik, atau tulis dan kompilasi covenant MAST multi-cabang dengan kompilator kontrak pintar Lotus.",
       "ctaDownloads": "Unduh lotusd",
       "ctaDevelopers": "Dokumentasi pengembang"
     }

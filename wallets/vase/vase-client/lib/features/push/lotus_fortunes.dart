@@ -120,7 +120,7 @@ const List<LotusFortune> lotusFortunes = <LotusFortune>[
   ),
   LotusFortune(
     id: 24,
-    text: 'Sub-second finality, settled on Proof of Work: fast enough for coffee, strong enough for savings.',
+    text: 'Two-minute blocks, settled on Proof of Work: quick enough for coffee, strong enough for savings.',
   ),
   LotusFortune(
     id: 25,

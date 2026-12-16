@@ -487,7 +487,8 @@
       },
       "lotusMonetaryPolicy": "Traîne en √travail par rapport à une moyenne mobile sur deux ans + 50 % des frais et de la congestion brûlés",
       "lotusFee": "Moins d’un centime (frais minimum par {cu}, en hausse à mesure que le bloc se remplit)",
-      "lotusFinality": "Blocs PoW de 2 min ; finalité Avalanche dès que assez de mises participent"
+      "lotusFinality": "Blocs PoW de 2 min ; finalité Avalanche dès que assez de mises participent",
+      "lotusWalletSafety": "MAST multibranche + VM à {cu} statique ; le portefeuille affiche le montant, le destinataire et ce que fera le contrat avant votre signature ; une dépense qui échouerait n’est jamais minée et ne coûte aucun frais"
     },
     "issuance": {
       "heading": "D’où viennent les nouvelles pièces ?",
@@ -543,7 +544,17 @@
         "quote": "Quel que soit le nombre de transactions d’un bloc, son annonce ne grossit pas.",
         "p4": "En chiffres : un bloc dont la récompense comporte quelques versements est annoncé en quelques centaines d’octets. Aucune annonce ne peut dépasser environ dix kilo-octets. Pour une monnaie minée, nous pensons que c’est une vraie avancée.",
         "p5": "Snowstorm, c’est l’accord, pas la finalité. Les blocs restent jugés selon les règles ordinaires du réseau, quoi que disent les lots. De plus, Snowstorm ne tourne que sur un nœud qui s’est lui-même connecté à au moins 37 pairs sur le réseau principal, ou 15 sur le réseau de test. Avec moins de pairs, le vote ne s’ouvre jamais. Le règlement définitif vient du vote Avalanche, et seulement quand assez de personnes qui mettent des pièces en jeu pour voter y participent.",
-        "link": "Spécification de Snowstorm"
+        "link": "Spécification de Snowstorm",
+        "table": {
+          "caption": "Ce qu’envoie un SnapBlock, d’après les exemples de la spécification elle-même",
+          "colPayouts": "La récompense de bloc paie",
+          "colHeader": "En-tête",
+          "colReward": "Transaction de récompense",
+          "colTotal": "Annonce complète",
+          "rowOne": "Un versement",
+          "rowFour": "Quatre versements",
+          "bytes": "{n} octets"
+        }
       },
       "net": {
         "heading": "Conçu pour un internet censuré",
@@ -560,7 +571,8 @@
       "expiry": {
         "heading": "Des pièces qui expirent",
         "body": "Chaque pièce reçoit une date d’expiration à sa création. La plus courte est d’environ un an et la plus longue d’environ quatre-vingts, et payer des frais plus élevés en achète une plus longue. Le propriétaire peut dépenser la pièce à tout moment, avant ou après l’expiration. Après l’expiration, n’importe qui peut dépenser la pièce et en garder la valeur, même si rien ne la supprime automatiquement. Dépenser ou déplacer une pièce donne à la nouvelle pièce une nouvelle date d’expiration : une pièce à laquelle vous tenez doit donc être déplacée avant sa date.",
-        "link": "Spécification de l’expiration des pièces"
+        "link": "Spécification de l’expiration des pièces",
+        "why": "Pourquoi faire ainsi ? Sans expiration, l’ensemble des pièces non dépensées que chaque nœud doit conserver ne fait que grossir, et c’est un problème que connaissent beaucoup de chaînes. L’expiration permet de nettoyer les pièces dont personne ne se sert, puisque n’importe qui peut les dépenser une fois leur date passée. Un portefeuille peut suivre les pièces que vous utilisez vraiment et les déplacer à temps. Cela aide aussi à régler un problème futur. Comme chaque pièce utilisée est déplacée pendant sa durée de vie, le réseau dispose d’un moyen de retirer les anciens types de signature si un jour les ordinateurs quantiques les rendent peu sûrs."
       },
       "rest": {
         "heading": "Et le reste",
@@ -663,7 +675,7 @@
     "metaDescription": "Ouvrez Vase Web dans votre navigateur, minez des XPI sur votre propre ordinateur et envoyez votre premier paiement Lotus.",
     "status": "Open source · auto-conservation · zéro mise de départ",
     "heading": "Démarrer avec Lotus",
-    "lead": "Aucun besoin d’épargne, de compte bancaire ni d’autorisation. Ouvrez Vase dans votre navigateur, recevez un premier don ou minez avec votre calcul libre, et testez un paiement en quelques secondes.",
+    "lead": "Vous n’avez besoin ni d’épargne, ni de compte bancaire, ni d’autorisation pour commencer. Ouvrez Vase dans n’importe quel navigateur, recevez un premier don ou minez avec votre calcul libre, et testez un premier paiement en quelques minutes.",
     "step1": {
       "title": "Ouvrez Vase Web dans votre navigateur",
       "bodyStrong": "Vase Web",
@@ -701,11 +713,11 @@
       "lead": "Ce que les gens demandent vraiment à propos de l’usage de Lotus, du minage sur matériel disponible, de la résistance quantique et de la solidité du protocole.",
       "whatIsLotus": {
         "question": "Qu’est-ce que Lotus (XPI) ?",
-        "body": "Lotus (XPI) est une monnaie Proof-of-Work pour les dépenses du quotidien, les jetons natifs et les contrats intelligents sûrs. Snowstorm règle les paiements en moins d’une seconde, la difficulté de minage fixe l’émission à la place d’un comité et votre portefeuille vérifie chaque règle de dépense avant votre signature."
+        "body": "Lotus (XPI) est une monnaie Proof-of-Work pour les dépenses du quotidien, les jetons natifs et les contrats intelligents sûrs. Snowstorm permet aux nœuds de s’accorder sur les paiements en attente entre deux blocs de deux minutes, la difficulté de minage fixe l’émission à la place d’un comité et votre portefeuille vérifie chaque règle de dépense avant votre signature."
       },
       "vsBitcoin": {
         "question": "En quoi Lotus est-il différent de Bitcoin ?",
-        "body": "Lotus conserve la base Proof-of-Work UTXO de Bitcoin tout en levant ses limites de paiement et de sécurité : finalité Snowstorm sous la seconde, réserve décroissante plus queue √travail à référence mobile sans falaises de halving, jetons natifs et contrats MAST."
+        "body": "Lotus conserve la base Proof-of-Work UTXO de Bitcoin tout en levant ses limites de paiement, de budget de sécurité et de programmabilité : des blocs de deux minutes avec un accord Snowstorm entre eux au lieu d’attentes de 10 minutes, une réserve de démarrage décroissante plus une queue √travail à référence mobile au lieu de falaises de halving brutales, des jetons UTXO natifs et des contrats intelligents MAST composables avec des frais en unités de calcul déterministes."
       },
       "howToGetXpi": {
         "question": "Comment obtenir ou miner des XPI ?",
@@ -1313,7 +1325,7 @@
     },
     "step4": {
       "heading": "Essayez votre premier paiement",
-      "body": "Ouvrez Vase Web dans n’importe quel navigateur, sans rien installer et sans formulaire d’inscription. Vos clés restent sur votre appareil et les paiements se règlent en moins d’une seconde.",
+      "body": "Ouvrez Vase Web dans n’importe quel navigateur, sans rien installer et sans formulaire d’inscription. Vos clés restent sur votre appareil, et un nouveau bloc confirme les paiements environ toutes les deux minutes.",
       "vaseCta": "Essayer Vase Web"
     },
     "furtherReading": {
@@ -1364,7 +1376,7 @@
     },
     "cta": {
       "heading": "Essayer le testnet public",
-      "body": "Ouvrez Vase Web dans votre navigateur pour essayer un paiement en moins d’une seconde, ou passez sur Lotusia pour suivre les prochaines versions et nous dire ce que vous voulez voir construit ensuite.",
+      "body": "Ouvrez Vase Web dans votre navigateur pour essayer un paiement, ou passez sur Lotusia pour suivre les prochaines versions et nous dire ce que vous voulez voir construit ensuite.",
       "getStarted": "Démarrer",
       "joinLotusia": "Rejoindre Lotusia"
     }
@@ -1578,7 +1590,7 @@
         },
         "merchants": {
           "title": "Commerçants indépendants étranglés par les frais ou débancarisés",
-          "body": "Les petits commerçants et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations abusives peuvent déployer un règlement Snowstorm auto-hébergé avec finalité sous la seconde et frais inférieurs au centime."
+          "body": "Les petits commerçants et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations abusives peuvent faire tourner leur propre nœud, avec des blocs de deux minutes, un accord Snowstorm entre eux et des frais inférieurs au centime."
         }
       },
       "honestLimitsBody": "Le pouvoir d’achat du XPI varie, les XPI de test n’ont aucune valeur monétaire et les enveloppes d’apprentissage suivent le financement réel de la recherche ou des sponsors sans promettre de salaire fixe. Les applis citées ci-dessus sont des applis indépendantes de l’écosystème (certaines open source, d’autres propriétaires). Lotus.net ne détient jamais vos clés et ne fait aucune prévision de prix."
@@ -1977,7 +1989,7 @@
   },
   "explorerPage": {
     "metaTitle": "Lotus Explorer",
-    "metaDescription": "Inspectez en direct les transactions Lotus, les branches MAST exécutées, les soldes de jetons natifs, les coûts statiques en cu et la finalité Snowstorm via Chronik.",
+    "metaDescription": "Inspectez en direct les transactions Lotus, les branches MAST exécutées, les soldes de jetons natifs, les coûts statiques en cu et l’accord Snowstorm via Chronik.",
     "backToDevelopers": "Développeurs",
     "heading": "Lotus Explorer",
     "leadBefore": "La plupart des explorateurs de blocs affichent de l’hexadécimal brut et vous laissent deviner quel script s’est exécuté ou combien il a coûté. Lotus ne cache pas ce travail. Chaque entrée nomme la branche MAST exécutée, tandis que les sorties séparent les jetons natifs du XPI. Le coût d’exécution est plafonné à l’avance en",
@@ -2476,7 +2488,7 @@
       "rule2Body": "L’émission doit obéir à une règle ouverte et vérifiable liée à la rareté du monde réel, plutôt qu’à des comités à huis clos réagissant avec un an de retard à des indices de prix retouchés.",
       "rule3Title": "3. Pouvoir d’achat durable sur le long terme",
       "rule3Body": "Une infirmière ou un mécanicien devrait pouvoir garer son épargne en liquide pendant cinq ans sans que les courses ne doublent ni être forcé de spéculer en actions à levier juste pour garder la tête hors de l’eau.",
-      "lotusNote": "Nous avons conçu Lotus (XPI) directement autour de ces trois règles : une émission Proof-of-Work sans dette gouvernée par la difficulté de minage, une finalité Snowstorm en moins d’une seconde et aucun comité central capable de diluer les épargnants.",
+      "lotusNote": "Nous avons conçu Lotus (XPI) directement autour de ces trois règles : une émission Proof-of-Work sans dette gouvernée par la difficulté de minage, des blocs de deux minutes avec un accord Snowstorm entre eux, et aucun comité central capable de diluer les épargnants.",
       "limitsHeading": "Limites assumées de ce modèle",
       "limitsBody": "Aucune simulation dans un navigateur ne saisit toute l’économie mondiale, et nous ne prétendons pas que celle-ci le fasse. Elle laisse de côté le commerce international et les réserves de change, ainsi que les ratios de fonds propres bancaires et la fiscalité. Elle modélise aussi Lotus comme un réseau monétaire déjà liquide plutôt que comme un actif naissant encore exposé à la volatilité d’adoption. Nous avons bâti ce laboratoire pour isoler la monnaie-dette composée et le délai politique dans des équations claires afin que vous puissiez tester les hypothèses vous-même.",
       "ctaHeading": "Poursuivre l’exploration",
@@ -2897,7 +2909,7 @@
       "davidNote": "Resté en USD à travers {inflation}%/an d’inflation et {controls}% de frictions bancaires et de contrôles.",
       "alexMonthZero": "Démarre au Mois 0 en détenant et dépensant uniquement du BTC.",
       "alexNote": "A protégé son épargne de l’inflation en BTC, tout en subissant {volatility}% de variations de prix et les frictions de frais L1 sur ses achats quotidiens.",
-      "usabilityHighXpi": "Élevée. {pct}% des commerces voisins acceptent directement le XPI avec une finalité en moins d’une seconde.",
+      "usabilityHighXpi": "Élevée. {pct}% des commerces voisins acceptent directement le XPI, avec un nouveau bloc environ toutes les deux minutes.",
       "usabilityGrowingXpi": "En hausse. {pct}% des commerces voisins acceptent le XPI : facile dans les grappes d’amorçage, inégal en dehors.",
       "usabilityThinXpi": "Faible. Seulement {pct}% des boutiques acceptent le XPI, si bien que le dépenser hors d’un petit cercle devient malaisé.",
       "usabilityUsdRestricted": "Contrainte. Accepté partout, mais les virements gelés et frais bancaires rongent le commerce quotidien.",
@@ -2929,7 +2941,7 @@
       "pillarBtcTitle": "Bitcoin (BTC) : épargne spéculative",
       "pillarBtcBody": "Les épargnants très convaincus traitent le BTC comme de l’or numérique contre la dévaluation. Hélas, les fortes variations de prix et les frais L1 laissent le BTC en stockage à froid plutôt que sur le comptoir.",
       "pillarXpiTitle": "Lotus (XPI) : commerce quotidien pair-à-pair",
-      "pillarXpiBody": "Des frais minuscules, la finalité Snowstorm en moins d’une seconde et une entrée locale sans capital permettent au XPI de rivaliser dans les commerces de quartier et en caisse dès qu’assez de voisins peuvent à la fois en gagner et en dépenser.",
+      "pillarXpiBody": "Des frais minuscules, des blocs de deux minutes avec un accord Snowstorm entre eux et une entrée locale sans capital permettent au XPI de rivaliser dans les commerces de quartier et en caisse au quotidien dès qu’assez de voisins peuvent à la fois en gagner et en dépenser.",
       "limitsHeading": "Limites honnêtes du modèle",
       "limitsBody": "Considérez ce laboratoire comme un modèle pédagogique pour tester les incitations monétaires, pas comme une prévision de prix. Les vraies bascules monétaires dépendent aussi des règles fiscales, de la liquidité transfrontalière et de chocs politiques que nous résumons ici en dix curseurs.",
       "ctaHeading": "Continuer à explorer l’économie Lotus",
@@ -3037,7 +3049,7 @@
     "outcomes": {
       "eyebrow": "Résultats concrets",
       "heading": "Ce qui change réellement si Lotus réussit",
-      "intro": "Lotus (XPI) ouvre une troisième voie. C’est une monnaie de pair à pair à émission Proof-of-Work, finalité Snowstorm en moins d’une seconde, sans comité central ni guichet de renflouement. Personne ne promet ici d’utopie, seulement une comptabilité honnête :",
+      "intro": "Lotus (XPI) ouvre une troisième voie. C’est une monnaie de pair à pair à émission Proof-of-Work, avec un accord Snowstorm entre des blocs de deux minutes, sans comité central ni guichet de renflouement. Personne ne promet ici d’utopie, seulement une comptabilité honnête :",
       "cards": {
         "plainCash": {
           "title": "L’argent liquide ordinaire fonctionne à nouveau",
@@ -3150,7 +3162,7 @@
     "s4": {
       "eyebrow": "3 · L’Architecture",
       "title": "Comment Lotus répare le cash numérique du quotidien",
-      "lead": "Lotus associe une règle d’offre ouverte ancrée sur le travail à la finalité Snowstorm en moins d’une seconde. Les paiements du quotidien restent rapides et prévisibles sans céder le contrôle à un comité de banque centrale.",
+      "lead": "Lotus associe une règle d’offre ouverte, ancrée sur le travail, à des blocs de deux minutes et à un accord Snowstorm entre eux. Les paiements du quotidien restent prévisibles sans céder le contrôle à un comité de banque centrale.",
       "prompt": "Appuyer pour comparer les trois règles monétaires",
       "tabFiat": "Tâtonnement des banques centrales",
       "tabBtc": "Plafond fixe 21M",
@@ -3169,7 +3181,7 @@
         },
         "lotus": {
           "title": "Bootstrap décroissant + queue mobile √Work − 50 % de brûlage des frais",
-          "body": "L’émission s’adapte en douceur à la demande réelle de minage avec zéro discrétion humaine. Cela amortit les chocs d’euphorie et de krach des plafonds fixes tandis que la finalité Snowstorm confirme les paiements L1 en moins d’une seconde.",
+          "body": "L’émission s’adapte en douceur à la demande réelle de minage avec zéro discrétion humaine. Cela amortit les chocs d’euphorie et de krach des plafonds fixes, tandis que Snowstorm permet aux nœuds de s’accorder sur les paiements en attente entre deux blocs de deux minutes.",
           "verdict": "Un cash prévisible et peu coûteux que les gens ordinaires peuvent épargner et dépenser."
         }
       },
@@ -3278,7 +3290,7 @@
       "heading": "La place de Lotus",
       "p1": "Bitcoin a prouvé qu’une monnaie numérique non copiable fonctionne et a changé l’histoire. Avec le temps, toutefois, des limites de bloc minuscules ont chassé les utilisateurs ordinaires de la couche de base et renvoyé les paiements vers des applications dépositaires, tandis que les cycles d’euphorie et de krach liés à l’offre fixe en ont fait un actif qu’on accumule au lieu de dépenser. Les bâtisseurs de Lotus sont des vétérans de longue date de Bitcoin qui ont vécu ces échecs et passé une décennie à étudier tout le domaine pour maintenir vivante la vision de Satoshi d’un argent pair-à-pair. Pour comprendre pourquoi nous aimons toujours Bitcoin tout en ayant ressenti la nécessité de lancer Lotus, lisez {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Pourquoi pas Bitcoin ?",
-      "p2": "Lotus est un descendant direct de Bitcoin, bâti sur sa base de code et rassemblant une décennie d’ingénierie éprouvée sur le terrain dans toute la crypto. Il réunit finalité en moins d’une seconde, mise à l’échelle sur chaîne, frais d’une fraction de centime, offre gouvernée par le travail de minage, jetons natifs et monnaie programmable qui comble les manques du scripting initial de Satoshi. Les paiements du quotidien restent sur la chaîne plutôt que de retourner chez des dépositaires. Nous construisons Bitcoin++, ce que nous espérons être la dernière cryptomonnaie dont quiconque aura besoin.",
+      "p2": "Lotus est un descendant direct de Bitcoin, bâti sur sa base de code et rassemblant une décennie d’ingénierie éprouvée sur le terrain dans toute la crypto. Il réunit des blocs de deux minutes, un accord Snowstorm entre eux, une mise à l’échelle sur chaîne, des frais d’une fraction de centime, une offre gouvernée par le travail de minage, des jetons natifs et une monnaie programmable qui comble les manques du scripting initial de Satoshi. Les paiements du quotidien restent sur la chaîne plutôt que de retourner chez des dépositaires. Nous construisons Bitcoin++, ce que nous espérons être la dernière cryptomonnaie dont quiconque aura besoin.",
       "p3": "L’auto-conservation ne réussit que si les gens ordinaires peuvent l’utiliser sans crainte. C’est pourquoi les portefeuilles Lotus comme Vase restent d’une simplicité limpide en surface tout en appliquant une sécurité stricte en dessous. Vos clés restent isolées sur votre propre appareil, chaque ligne de code est open source et des invites de transaction claires vous aident à repérer les arnaques, avec protection par passkey et parts de récupération divisées.",
       "p4": "Lotus a été lancé équitablement par Proof-of-Work, sans préminage ni allocation d’initiés. Ouvrez Vase dans n’importe quel navigateur, minez sur votre propre ordinateur et auditez chaque règle dans le code open source.",
       "historyCta": "Lire l’histoire de la monnaie",
@@ -3589,15 +3601,15 @@
       "items": {
         "oneSentence": {
           "title": "Résumé en une phrase",
-          "body": "Lotus (XPI) est une monnaie Proof-of-Work pair-à-pair dotée de la finalité Snowstorm en moins d’une seconde, de jetons natifs et de covenants MAST multibranches."
+          "body": "Lotus (XPI) est une monnaie Proof-of-Work pair-à-pair dotée de blocs de deux minutes, d’un accord Snowstorm entre eux, de jetons natifs et de covenants MAST multibranches."
         },
         "shortParagraph": {
           "title": "Paragraphe court",
-          "body": "Lotus (XPI) est une monnaie numérique pair-à-pair conçue pour les paiements quotidiens et les accords programmables. Plutôt qu’un calendrier fixe ou un comité central, l’émission répond directement à la difficulté de minage. Snowstorm ajoute une finalité en moins d’une seconde par-dessus le Proof-of-Work, aux côtés des jetons natifs, des adresses Bech32m (xpi1...) et du portefeuille open source Vase."
+          "body": "Lotus (XPI) est une monnaie numérique pair-à-pair conçue pour les paiements quotidiens et les accords programmables. Plutôt qu’un calendrier fixe ou un comité central, l’émission répond directement à la difficulté de minage. Snowstorm permet aux nœuds de s’accorder sur les transactions en attente entre deux blocs Proof-of-Work de deux minutes, aux côtés des jetons natifs, des adresses Bech32m (xpi1...) et du portefeuille open source Vase."
         },
         "technicalSummary": {
           "title": "Résumé technique",
-          "body": "Lotus (XPI) associe un en-tête de bloc de 134 octets et un engagement d'arbre UTXO compressé par préfixe (utxo_root) à la finalité Snowstorm sub-seconde, aux jetons natifs et à une VM de covenants MAST multibranches à coût statique en unités de calcul (cu). Les développeurs compilent et vérifient leurs contrats avec {'@'}givelotus/compiler, interrogent la chaîne via l'indexeur intégré Rust/C++ Chronik et l'interface NNG pub/sub, et développent des applications web ou mobiles avec les SDK Nakamoto TypeScript et Dart."
+          "body": "Lotus (XPI) associe un en-tête de bloc de 134 octets et un engagement d’arbre UTXO compressé par préfixe (utxo_root) à un accord Snowstorm entre les blocs, à des jetons natifs et à une VM de covenants MAST multibranches à coût statique en unités de calcul (cu). Les développeurs compilent et vérifient leurs contrats avec {'@'}givelotus/compiler, interrogent l’état de la chaîne via l’indexeur intégré Rust/C++ Chronik et l’interface NNG pub/sub, et développent des applications web ou mobiles avec les SDK Nakamoto TypeScript et Dart."
         }
       }
     },
@@ -3615,23 +3627,23 @@
     "heightLabel": "Hauteur de bloc",
     "heightValue": "#{height}",
     "heightFallback": "Chaîne PoW",
-    "finalityLabel": "Finalité Snowstorm",
-    "finalityValue": "<1s",
+    "finalityLabel": "Temps de bloc",
+    "finalityValue": "120 s",
     "headerLabel": "En-têtes de bloc",
     "headerValue": "{bytes} o",
     "explorerLink": "Ouvrir Explorer ↗"
   },
   "paymentWalkthrough": {
     "eyebrow": "Visite interactive · Sans inscription",
-    "heading": "Vivez un paiement Lotus en 1 seconde",
-    "lead": "Essayez un vrai paiement Lotus étape par étape ici même. Pas besoin de portefeuille, de compte ni de pièces de test pour voir comment cela fonctionne.",
-    "simulateCta": "Lancer le minuteur 1s",
-    "simulatingCta": "Finalisation…",
-    "replayCta": "Relancer le minuteur 1s",
-    "timerLabel": "Minuteur de finalité",
+    "heading": "Suivez un paiement Lotus pas à pas",
+    "lead": "Suivez un paiement Lotus pas à pas, ici même. C’est une démonstration à vitesse accélérée : pas besoin de portefeuille, de compte ni de pièces de test pour voir comment cela fonctionne.",
+    "simulateCta": "Lancer la démonstration",
+    "simulatingCta": "En cours…",
+    "replayCta": "Rejouer la démonstration",
+    "timerLabel": "Minuteur de démo",
     "timerIdle": "Prêt ({ms} ms)",
     "timerRunning": "{ms} ms · Sondage Snowstorm",
-    "timerFinalized": "{ms} ms · Finalisé (<1s)",
+    "timerFinalized": "{ms} ms · Terminé (vitesse de démo ; un vrai bloc prend environ deux minutes)",
     "progressAria": "Progression de la simulation de paiement",
     "tabsAria": "Étapes du cycle de paiement Lotus",
     "explorerCta": "Voir les blocs en direct sur Explorer ↗",
@@ -3662,22 +3674,22 @@
         "field3Value": "cu borné · vérifié avant diffusion"
       },
       "snowstorm": {
-        "short": "3. Finalité Snowstorm <1s",
-        "title": "Verrouiller la finalité sub-seconde via Snowstorm",
-        "badge": "Règlement sub-seconde",
-        "summary": "Les validateurs interrogent leurs pairs lors de tours Snowstorm parallèles superposés directement au Proof-of-Work, verrouillant un règlement sans conflit en moins d’une seconde au lieu de vous faire attendre dix minutes.",
+        "short": "3. Accord Snowstorm",
+        "title": "Les nœuds s’accordent sur le paiement avec Snowstorm",
+        "badge": "Accord entre les blocs",
+        "summary": "Entre deux blocs, les nœuds comparent les transactions qu’ils détiennent avec celles d’un échantillon de leurs pairs, votent, puis figent en lot l’ensemble sur lequel ils s’accordent. C’est un accord, pas la finalité. Le bloc suivant arrive environ toutes les deux minutes.",
         "field1Label": "Couche de consensus",
-        "field1Value": "Sondage de finalité Snowstorm sur PoW",
-        "field2Label": "Règlement observé",
-        "field2Value": "{ms} ms (cible <1s)",
-        "field3Label": "Protection double dépense",
-        "field3Value": "Irréversible dès finalisation par quorum"
+        "field1Value": "Sondage Snowstorm sur PoW",
+        "field2Label": "Durée de l’étape (démo)",
+        "field2Value": "{ms} ms (vitesse de démo)",
+        "field3Label": "Finalité",
+        "field3Value": "Issue du vote Avalanche, dès qu’assez de mise y participe"
       },
       "confirmed": {
         "short": "4. Confirmé sur Explorer",
         "title": "Inscrit dans un en-tête de 134 octets et indexé sur Explorer",
-        "badge": "Finalisé",
-        "summary": "La transaction réglée atterrit dans un en-tête Proof-of-Work de 134 octets avec état UTXO compressé par préfixe, prête à être vérifiée aussitôt sur Lotus Explorer.",
+        "badge": "Dans un bloc",
+        "summary": "Environ toutes les deux minutes, un mineur place les transactions en attente dans un bloc. Son en-tête Proof-of-Work de 134 octets s’engage sur l’état UTXO compressé par préfixe, et vous pouvez vérifier le paiement aussitôt sur Lotus Explorer.",
         "field1Label": "ID de transaction",
         "field1Value": "1dbb9f9d…d1e151fc (TxId merkleisé)",
         "field2Label": "Engagement d'en-tête",
@@ -3696,7 +3708,7 @@
       "staking": {
         "eyebrow": "Snowstorm et gouvernance",
         "title": "Staking et vote de trésorerie",
-        "description": "Participez à la finalité sub-seconde de Snowstorm avec des UTXO confirmés ordinaires, déléguez des clés maîtresses hors ligne et configurez la politique de trésorerie."
+        "description": "Mettez des UTXO confirmés ordinaires en jeu pour voter à la finalité Avalanche, déléguez des clés maîtresses hors ligne et configurez la politique de trésorerie."
       },
       "mining": {
         "eyebrow": "Preuve de travail",
@@ -3753,7 +3765,7 @@
     "node": {
       "badge": "Nœud et compilateur",
       "heading": "Nœud Lotus (lotusd) et compilateur",
-      "body": "Vérifiez vous-même les règles de consensus en exécutant lotusd avec la finalité Snowstorm et l'indexeur Chronik, ou écrivez et compilez des covenants MAST multibranches avec le compilateur de contrats intelligents Lotus.",
+      "body": "Vérifiez vous-même les règles de consensus en exécutant lotusd avec Snowstorm et l’indexeur Chronik, ou écrivez et compilez des covenants MAST multibranches avec le compilateur de contrats intelligents Lotus.",
       "ctaDownloads": "Télécharger lotusd",
       "ctaDevelopers": "Docs développeurs"
     }
