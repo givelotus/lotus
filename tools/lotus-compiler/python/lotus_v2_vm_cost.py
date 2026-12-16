@@ -34,7 +34,7 @@ for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0x
 _COSTS.update({
     0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0xA0: (2, 7, 7),
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
-    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
+    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0), 0xC7: 515,
     0xBB: SIGNATURE_PRICE, 0xBC: VERIFY_SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
@@ -114,6 +114,79 @@ def _literal(ins):
     if 0x4E <= op <= 0x5D:
         return op - 0x4D
     return None
+
+
+WOTS_PK_FALLBACK_CU = 17_380
+_WOTS_W_BITS = (2, 4, 8)
+
+
+def _decode_wots_pk_params(raw: int | None):
+    if raw is None or raw < 0 or raw > 0x1FFFFFF:
+        return None
+    hash_alg = raw & 3
+    if hash_alg not in (0, 1):
+        return None
+    n_code = (raw >> 2) & 1
+    n = 16 if n_code == 0 else 32
+    w_code = (raw >> 3) & 3
+    if w_code > 2:
+        return None
+    b = _WOTS_W_BITS[w_code]
+    w = 1 << b
+    mode = (raw >> 5) & 3
+    if mode > 2:
+        return None
+    adrs_mode = (raw >> 7) & 3
+    if adrs_mode > 1 or (adrs_mode == 0) != (mode == 2):
+        return None
+    if mode == 2 and n_code != 1:
+        return None
+    target_sum = (raw >> 9) & 0xFFFF
+    len1 = (8 * n) // b
+    if mode == 1:
+        max_sum = len1 * (w - 1)
+        if not 1 <= target_sum <= max_sum - 1:
+            return None
+        L = len1
+    else:
+        if target_sum != 0:
+            return None
+        max_cs = len1 * (w - 1)
+        len2 = (max_cs.bit_length() + b - 1) // b
+        L = len1 + len2
+    return (n, w, mode, target_sum, L)
+
+
+def _decode_tweak_merkle_params(raw: int | None):
+    if raw is None or raw < 0 or raw > 31:
+        return None
+    hash_alg = raw & 3
+    if hash_alg not in (0, 1):
+        return None
+    n = 16 if ((raw >> 2) & 1) == 0 else 32
+    hash_leaf = (raw >> 4) & 1
+    return (n, hash_leaf)
+
+
+def _wots_pk_cu(previous) -> int:
+    params = _decode_wots_pk_params(_literal(previous))
+    if params is None:
+        return WOTS_PK_FALLBACK_CU
+    n, w, mode, target_sum, L = params
+    c_t = (22 + L * n + 9 + 63) // 64
+    s_max = L * (w - 1) - target_sum if mode == 1 else L * (w - 1)
+    grind = 1 if mode == 1 else 0
+    return 4 + 2 * (s_max + c_t + grind)
+
+
+def _tweak_merkle_cu(previous, proof_bound: int | None) -> int:
+    pb = LIMIT if proof_bound is None else proof_bound
+    params = _decode_tweak_merkle_params(_literal(previous))
+    if params is None:
+        return 3 + 4 * (min(255, pb // 16) + 1)
+    n, hash_leaf = params
+    step_cost = 4 if n == 32 else 2
+    return 3 + step_cost * (min(255, pb // n) + hash_leaf)
 
 
 def _multisig_counts(previous, before):
@@ -251,6 +324,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         return prices[selector] if selector is not None and 0 <= selector < len(prices) else max(prices)
 
     def operation_cu(op, operands, results, previous, proof_bound=None, before=None):
+        if op == 0xB5:
+            return _wots_pk_cu(previous)
+        if op == 0xB6:
+            return _tweak_merkle_cu(previous, proof_bound)
         if op == 0xBD:
             return selector_price(CHECKDATASIG_PRICES, previous)
         if op == 0xC6:
@@ -425,6 +502,18 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 if limbs(a) * limbs(b) > 1:
                     operands.append((limbs(a) * limbs(b) - 1) * 16)
                 w = clamp(max(a, b)); push(w); push(w)
+            elif op == 0xB5:
+                for _ in range(5):
+                    pop()
+                params = _decode_wots_pk_params(_literal(previous))
+                push(params[0] if params is not None else 32)
+            elif op == 0xB6:
+                for i in range(5):
+                    s = pop()
+                    if i == 3:
+                        proof_bound = s
+                params = _decode_tweak_merkle_params(_literal(previous))
+                push(params[0] if params is not None else 32)
             elif op in HASHES:
                 arity = {0xBF: 2, 0xC0: 3, 0xC1: 4, 0xC2: 1, 0xC7: 4, 0xD9: 2, 0xE4: 2}.get(op, 0 if op in (0xCE, 0xCF, 0xF2) else 1)
                 for i in range(arity):
