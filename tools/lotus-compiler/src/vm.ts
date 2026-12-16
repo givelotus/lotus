@@ -17,6 +17,7 @@ import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
+import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
 
@@ -55,6 +56,7 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x70, 0x81],
   [0x88, 0x96],
   [0x98, 0xb4],
+  [0xb5, 0xb6],
   [0xb8, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
@@ -2246,6 +2248,20 @@ export function evaluateScript(
           const value = vmNumeric(raw);
           if (value < 0n) fail('SQRT requires x>=0');
           push(vmNumber(isqrt(value), raw.length));
+        } else if (op === 0xb5) {
+          const params = vmNumeric(pop());
+          const adrsBase = pop();
+          const pkSeed = pop();
+          const msg = pop();
+          const sig = pop();
+          push(evalWotsPk(sig, msg, pkSeed, adrsBase, params, fail));
+        } else if (op === 0xb6) {
+          const params = vmNumeric(pop());
+          const adrsBase = pop();
+          const pkSeed = pop();
+          const authPath = pop();
+          const leaf = pop();
+          push(evalTweakMerkle(leaf, authPath, pkSeed, adrsBase, params, fail));
         } else if (op === 0xb8) {
           push(sha256(pop()));
         } else if (op === 0xb9) {

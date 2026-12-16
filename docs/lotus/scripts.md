@@ -242,10 +242,12 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | b3 | LOG | N(x) → N(LOG2_Q64(x)), algorithm below |
 | b4 | SQRT | N(x) → N(floor(sqrt(x))); x≥0 |
 
-### Cryptography (`b8`–`c7`)
+### Cryptography (`b5`–`c7`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
+| b5 | WOTS_PK | `sig msg pk_seed adrs_base N(params) → pk_out`: generic Winternitz one-time signature public-key recovery (`n` ∈ `{16, 32}` B), covering BIP 363 WOTS+C, BIP 363/FIPS-205 WOTS-TW, and 32-byte plain WOTS ([below](#hash-based-signature-primitives)) |
+| b6 | TWEAK_MERKLE | `leaf auth_path pk_seed adrs_base N(params) → root`: bottom-up tweaked-node-hash indexed Merkle root recovery (`n` ∈ `{16, 32}` B, `0 ≤ k ≤ 255` siblings, optional leaf preimage hash) ([below](#hash-based-signature-primitives)) |
 | b8 | SHA256 | bytes → SHA256(bytes) |
 | b9 | HASH256 | bytes → SHA256(SHA256(bytes)) |
 | ba | BLAKE3 | bytes → unkeyed 32-byte BLAKE3(bytes), no application tag |
@@ -333,14 +335,15 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-232 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 24 single-byte success opcodes are:
+234 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 22 single-byte success opcodes are:
 
 ```text
 5e 5f 67 68 6e 6f 82 83 84 85 86 87 97
-b5 b6 b7 f7 f8 f9 fa fb fc fd fe
+b7 f7 f8 f9 fa fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
+- Bytes `fb` (`OP_SUCCESS_251`) and `fc` (`OP_SUCCESS_252`) are reserved in `docs/lotus/tools/opcodes.json` (`"reserved"`) for a future soft-forkable native BIP 363 (SHRINCS) verification pair (`CHECKSHRINCS` / `CHECKSHRINCSVERIFY`); they remain unassigned `OP_SUCCESS_N` bytes at genesis.
 - All 256 two-byte opcodes `ff00`–`ffff` are unassigned; two-byte sequence `ff 00` is `OP_SUCCESS_EXT_0` (`0xff00`).
 
 ## Arithmetic and byte semantics
@@ -688,6 +691,37 @@ For contracts that maintain large internal sets, allowlists, or key-value maps, 
 - **Rationale:** `MERKLEROOT_INDEXED` requires 8 KiB (~16,000 `cu` in wire bytes) for a 256-level sparse proof, whereas `SMT_ROOT` compresses empty subtrees via `mask32` to a few hundred bytes for a fixed `515 cu` (`3 + 2 * 256`). Atomic key-value updates call `SMT_ROOT` twice with the same `(key32, mask32, siblings)` — once with `old_leaf32` and once with `new_leaf32` — for ~1,030 `cu`.
 - Static cost is fixed at `515 cu`; the static size pass result bound is `32`.
 
+### Hash-based signature primitives
+
+Two generic opcodes support post-quantum hash-based signatures in Lotus Script—including both stateful and stateless BIP 363 (SHRINCS) paths and bare Winternitz one-time keys—without freezing a draft signature scheme into genesis consensus. Both take a compact `N(params)` bitfield on top of the stack (canonical VM `Numeric`, `16..1,024` B little-endian two's complement, non-negative; emit `PUSH_16` when `params > 16` so the static size pass recognizes it via `LiteralValue(previous)`). Any reserved bit, out-of-range field, or malformed operand length is a consensus script error.
+
+`WOTS_PK` (`0xb5`): stack `sig msg pk_seed adrs_base N(params) → pk_out`.
+
+- `params` (bits `0..24`; bits `25..127` must be `0`):
+  - `hash_alg` (bits `0..1`): `0` = SHA-256, `1` = BLAKE3, `2..3` = error.
+  - `n_code` (bit `2`): `0` = `n = 16` bytes, `1` = `n = 32` bytes.
+  - `w_code` (bits `3..4`): `0` = `b = 2` ($w = 4$), `1` = `b = 4` ($w = 16$), `2` = `b = 8` ($w = 256$), `3` = error (`b | 8` always holds).
+  - `mode` (bits `5..6`): `0` = tweaked WOTS-TW (checksum), `1` = tweaked WOTS+C (constant-sum), `2` = plain untweaked WOTS (checksum; requires `n_code == 1` to avoid $2^{64}$ untweaked 16-byte collision breaks), `3` = error.
+  - `adrs_mode` (bits `7..8`): `0` = untweaked (valid iff `mode == 2`), `1` = BIP 363 tweaked (`pk_type = hash_type + 1`, `grind_type = hash_type + 6`), `2..3` = error.
+  - `target_sum` (bits `9..24`): unsigned integer in `[1, L*(w-1) - 1]` when `mode == 1`, `0` otherwise.
+- Chain counts: `len1 = (8 * n) / b`; `L = len1` for `mode == 1`, or `L = len1 + ceil(bit_length(len1 * (w - 1)) / b)` for `mode ∈ {0, 2}`.
+- Operand lengths:
+  - `mode == 2` (untweaked): `len(pk_seed) == 0`, `len(adrs_base) == 0`, `len(msg) == 32`, `len(sig) == L * 32`.
+  - `mode == 0` (tweaked WOTS-TW): `len(pk_seed) == n`, `len(adrs_base) == 22`, `adrs_base[14..21] == 0^8`, `adrs_base[9] <= 254`, `len(msg) == n`, `len(sig) == L * n`.
+  - `mode == 1` (tweaked WOTS+C): `len(pk_seed) == n`, `len(adrs_base) == 22`, `adrs_base[14..21] == 0^8`, `adrs_base[9] <= 249`, `len(msg) == 32`, `len(sig) == 2 + L * n`.
+- `base_2b(x, b, out_len)` extracts `out_len` unsigned `b`-bit digits MSB-first from `x` (`out_len * b == 8 * len(x)` for all valid parameters). Let `H_n(x)` be `sha256(x)[:n]` or `blake3(x)[:n]`, and `seed_pad = pk_seed || 0^(64 - n)` (cached midstate for SHA-256; pre-compressed Block 0 for BLAKE3).
+  - For `mode ∈ {0, 2}`, compute `msg_idx = base_2b(msg, b, len1)`, `cs = len1*(w-1) - sum(msg_idx)`, `cs_idx[len2 - 1 - i] = (cs >> (b * i)) & (w - 1)`, `indexes = msg_idx + cs_idx`.
+  - For `mode == 1`, compute `hashed = H_n(seed_pad || adrs_base[0..8] || u8(adrs_base[9] + 6) || msg || 0^8 || sig[0:2])` and `indexes = base_2b(hashed, b, L)`; if `sum(indexes) != target_sum`, fail with script error.
+  - For each chain `i in 0..L-1`, iterate `j in indexes[i] .. w - 2` (`H_n(node)` if untweaked; `H_n(seed_pad || adrs || node)` with `adrs[14..17] = be32(i)`, `adrs[18..21] = be32(j)`, and `adrs[10..13]` preserved verbatim if tweaked), then compress all `L` tips (`H_n(tips)` if untweaked; `H_n(seed_pad || pk_adrs || tips)` with `pk_adrs[9] = adrs_base[9] + 1`, `pk_adrs[14..21] = 0^8`, `pk_adrs[10..13]` preserved if tweaked) and push the `n`-byte `pk_out`.
+
+`TWEAK_MERKLE` (`0xb6`): stack `leaf auth_path pk_seed adrs_base N(params) → root`.
+
+- `params` (bits `0..4`; bits `5..127` must be `0`): `hash_alg` (bits `0..1`: `0` = SHA-256, `1` = BLAKE3), `n_code` (bit `2`: `0` = 16 B, `1` = 32 B), `adrs_mode` (bit `3`: `0` = FXMSS prefix-update `start_height = u8(adrs_base[0])`, `start_index = be64(adrs_base[1..8])`; `1` = XMSS/FORS payload-update `start_height = be32(adrs_base[14..17])`, `start_index = be32(adrs_base[18..21])`), `hash_leaf` (bit `4`: `1` = first apply `H_n(seed_pad || adrs_base || leaf)`).
+- Require `len(leaf) == n`, `len(pk_seed) == n`, `len(adrs_base) == 22`, `len(auth_path) % n == 0`, `k = len(auth_path) / n <= 255`, and no height overflow (`start_height + k <= 255` for `adrs_mode == 0`; `uint64(start_height) + k <= UINT32_MAX` for `adrs_mode == 1`).
+- If `hash_leaf == 1`, set `node = H_n(seed_pad || adrs_base || leaf)`, else `node = leaf`. When `k == 0`, push `node` directly. Otherwise, for `j in 0..k-1`, let `right = ((start_index >> j) & 1) == 1`, update `adrs` height to `start_height + j + 1` and index to `start_index >> (j + 1)`, set `node = H_n(seed_pad || adrs || (right ? sibling || node : node || sibling))`, and push the `n`-byte `node`.
+
+**Stateful hash-based wallet hazards on Lotus:** Reusing a WOTS+C leaf (`w=16, L=32, S=240`) on two distinct messages reduces 2-signature `H_grind` forgery to a median of $2^{38.6}$ SHA-256 hashes (5th percentile $2^{31.7}$, seconds on a single GPU)—far faster than Lotus's 2-minute block interval—and the leak occurs on the wire regardless of which conflicting transaction wins a Snowstorm vote. Wallets MUST persist state increments before signing (store-then-sign), re-broadcast only persisted raw signed transaction bytes (never rebuild/re-sign with a changed lock height), verify UTXO inclusion proofs against PoW `utxo_root` when reading on-chain counters remotely, and default to the stateless fallback path on seed restore (or apply a skip-ahead margin $M \ge 16$). See `docs/lotus/research/pq-hash-signatures-design.md` for full wallet patterns and analysis.
+
 ### LESSSWAP
 
 LESSSWAP is a general ordering operation on byte strings. It reads each operand as an unsigned little-endian integer, so the last byte is the most significant, which is the byte order of every integer in this specification and the order branch-tree nodes use.
@@ -983,6 +1017,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | MUL128_WIDE | both limbs `clamp(max(bound(a), bound(b)), 16, 1024)` (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
 | RAWLEFTBITSHIFT | the shifted operand's bound |
 | hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, SMT_ROOT, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
+| WOTS_PK, TWEAK_MERKLE | `16` when the immediately preceding instruction pushes a valid constant `params` with `n_code == 0`; `32` otherwise (including absent or invalid constant `params`). `SizeState` stays `Known` |
 | CAT | sum of both operand bounds, capped at MAX_ELEMENT_BYTES |
 | SPLIT | each piece takes the source's bound |
 | SLICE | if `len` is a constant literal in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction, `min(len, bound(bytes))`; otherwise `bound(bytes)` |

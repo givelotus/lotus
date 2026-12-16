@@ -222,6 +222,8 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0xb2: OpCharge(2, 8, 8),  # MUL128_WIDE
         0xb3: OpCharge(3, 175, 1),  # LOG (64 rounds, quadratic in limbs)
         0xb4: OpCharge(4, 34, 1),  # SQRT (base 4: 16-byte SQRT needs 5)
+        0xb5: OpCharge(4, 0, 0),  # WOTS_PK (plus 2 cu per hash step)
+        0xb6: OpCharge(3, 0, 0),  # TWEAK_MERKLE (plus 2 or 4 cu per step)
         0xb8: OpCharge(3, 5, 0),  # SHA256
         0xb9: OpCharge(4, 5, 0),  # HASH256
         0xba: OpCharge(2, 11, 0),  # BLAKE3
@@ -261,6 +263,8 @@ SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
 SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
+WOTS_PK_BASE = 4
+TWEAK_MERKLE_BASE = 3
 INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns); counts toward MAX_INVOCATION_COST
 ENFORCE_PER_OUTPUT = 1  # ENFORCEOUTPUT template scan, per transaction output (~3 ns measured)
 STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)

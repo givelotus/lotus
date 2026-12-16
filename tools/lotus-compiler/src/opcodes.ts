@@ -125,6 +125,8 @@ export const P03_OPCODES = {
   SQRT: op(0xb4, 'arithmetic', 1, 1),
 
   // Cryptography & state hashing
+  WOTS_PK: op(0xb5, 'cryptography', 5, 1),
+  TWEAK_MERKLE: op(0xb6, 'cryptography', 5, 1),
   SHA256: op(0xb8, 'cryptography', 1, 1),
   HASH256: op(0xb9, 'cryptography', 1, 1),
   BLAKE3: op(0xba, 'cryptography', 1, 1),

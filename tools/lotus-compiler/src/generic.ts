@@ -352,7 +352,7 @@ class Compiler {
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl',
-      'merkle_root_sorted', 'merkle_root_indexed',
+      'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
     ]);
@@ -1025,6 +1025,30 @@ class Compiler {
           }
           return 'Bytes32';
         }
+        if (name === 'wots_pk') {
+          if (args.length !== 5) return this.problem('E0502', 'wots_pk expects sig, msg, pk_seed, adrs_base, params', expr.span, frames);
+          const sig = infer(args[0]!, scope, active, frames), msg = infer(args[1]!, scope, active, frames),
+            pkSeed = infer(args[2]!, scope, active, frames), adrsBase = infer(args[3]!, scope, active, frames),
+            params = infer(args[4]!, scope, active, frames);
+          if (sig === 'Error' || msg === 'Error' || pkSeed === 'Error' || adrsBase === 'Error' || params === 'Error') return 'Error';
+          if (!acceptsBytes(sig) || !acceptsBytes(msg) || !acceptsBytes(pkSeed) || !acceptsBytes(adrsBase) || params !== 'Int') {
+            const bad = !acceptsBytes(sig) ? sig : !acceptsBytes(msg) ? msg : !acceptsBytes(pkSeed) ? pkSeed : !acceptsBytes(adrsBase) ? adrsBase : params;
+            return this.problem('E0405', 'wots_pk expects bytes sig, bytes msg, bytes pk_seed, bytes adrs_base, Int params', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          return 'Bytes(8192)';
+        }
+        if (name === 'tweak_merkle') {
+          if (args.length !== 5) return this.problem('E0502', 'tweak_merkle expects leaf, auth_path, pk_seed, adrs_base, params', expr.span, frames);
+          const leaf = infer(args[0]!, scope, active, frames), authPath = infer(args[1]!, scope, active, frames),
+            pkSeed = infer(args[2]!, scope, active, frames), adrsBase = infer(args[3]!, scope, active, frames),
+            params = infer(args[4]!, scope, active, frames);
+          if (leaf === 'Error' || authPath === 'Error' || pkSeed === 'Error' || adrsBase === 'Error' || params === 'Error') return 'Error';
+          if (!acceptsBytes(leaf) || !acceptsBytes(authPath) || !acceptsBytes(pkSeed) || !acceptsBytes(adrsBase) || params !== 'Int') {
+            const bad = !acceptsBytes(leaf) ? leaf : !acceptsBytes(authPath) ? authPath : !acceptsBytes(pkSeed) ? pkSeed : !acceptsBytes(adrsBase) ? adrsBase : params;
+            return this.problem('E0405', 'tweak_merkle expects bytes leaf, bytes auth_path, bytes pk_seed, bytes adrs_base, Int params', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          return 'Bytes(8192)';
+        }
         if (name.includes('.')) {
           const dotParts = name.split('.');
           const stateDecl = dotParts.length === 2 ? this.program.states?.get(dotParts[0]!) : undefined;
@@ -1670,6 +1694,32 @@ class Compiler {
           }
           emitter.op('MERKLEROOT_INDEXED', expr.span, origin, -3);
           return 'Bytes32';
+        }
+        if (name === 'wots_pk') {
+          if (args.length !== 5) return this.problem('E0502', 'wots_pk expects sig, msg, pk_seed, adrs_base, params', expr.span, frames);
+          const sig = expression(args[0]!, scope, origin, frames), msg = expression(args[1]!, scope, origin, frames),
+            pkSeed = expression(args[2]!, scope, origin, frames), adrsBase = expression(args[3]!, scope, origin, frames),
+            params = expression(args[4]!, scope, origin, frames);
+          if (sig === 'Error' || msg === 'Error' || pkSeed === 'Error' || adrsBase === 'Error' || params === 'Error') return 'Error';
+          if (!acceptsBytes(sig) || !acceptsBytes(msg) || !acceptsBytes(pkSeed) || !acceptsBytes(adrsBase) || params !== 'Int') {
+            const bad = !acceptsBytes(sig) ? sig : !acceptsBytes(msg) ? msg : !acceptsBytes(pkSeed) ? pkSeed : !acceptsBytes(adrsBase) ? adrsBase : params;
+            return this.problem('E0405', 'wots_pk expects bytes sig, bytes msg, bytes pk_seed, bytes adrs_base, Int params', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          emitter.op('WOTS_PK', expr.span, origin, -4);
+          return 'Bytes(8192)';
+        }
+        if (name === 'tweak_merkle') {
+          if (args.length !== 5) return this.problem('E0502', 'tweak_merkle expects leaf, auth_path, pk_seed, adrs_base, params', expr.span, frames);
+          const leaf = expression(args[0]!, scope, origin, frames), authPath = expression(args[1]!, scope, origin, frames),
+            pkSeed = expression(args[2]!, scope, origin, frames), adrsBase = expression(args[3]!, scope, origin, frames),
+            params = expression(args[4]!, scope, origin, frames);
+          if (leaf === 'Error' || authPath === 'Error' || pkSeed === 'Error' || adrsBase === 'Error' || params === 'Error') return 'Error';
+          if (!acceptsBytes(leaf) || !acceptsBytes(authPath) || !acceptsBytes(pkSeed) || !acceptsBytes(adrsBase) || params !== 'Int') {
+            const bad = !acceptsBytes(leaf) ? leaf : !acceptsBytes(authPath) ? authPath : !acceptsBytes(pkSeed) ? pkSeed : !acceptsBytes(adrsBase) ? adrsBase : params;
+            return this.problem('E0405', 'tweak_merkle expects bytes leaf, bytes auth_path, bytes pk_seed, bytes adrs_base, Int params', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          emitter.op('TWEAK_MERKLE', expr.span, origin, -4);
+          return 'Bytes(8192)';
         }
         if (name.includes('.')) {
           const dotParts = name.split('.');

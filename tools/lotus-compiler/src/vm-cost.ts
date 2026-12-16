@@ -7,6 +7,15 @@
  * its dearer arm. Anything the pass cannot follow charges at MAX_ELEMENT_BYTES.
  */
 
+import {
+  WOTS_PK_FALLBACK_CU,
+  decodeTweakMerkleParams,
+  decodeWotsPkParams,
+  tweakMerkleFallbackCu,
+  tweakMerkleStaticCu,
+  wotsPkStaticCu,
+} from './pq-hash.js';
+
 const LIMIT = 8192; // MAX_ELEMENT_BYTES
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
@@ -31,7 +40,7 @@ const COSTS: Record<number, Formula> = (() => {
   Object.assign(ops, {
     0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0xa0: [2, 7, 7],
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
-    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
+    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0], 0xc7: 515,
     0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
     // CHECKMULTISIG(VERIFY), for each of its m signatures
@@ -202,6 +211,17 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
     BigInt(prices[literal(previous) ?? -1] ?? Math.max(...prices));
   const operationCu = (op: number, operands: number[], results: number[], previous: Ins | undefined,
     proofBound?: number, before?: Ins): bigint => {
+    if (op === 0xb5) {
+      const lit = literal(previous);
+      const params = lit !== undefined && Number.isSafeInteger(lit) ? decodeWotsPkParams(BigInt(lit)) : undefined;
+      return params ? wotsPkStaticCu(params) : WOTS_PK_FALLBACK_CU;
+    }
+    if (op === 0xb6) {
+      const lit = literal(previous);
+      const params = lit !== undefined && Number.isSafeInteger(lit) ? decodeTweakMerkleParams(BigInt(lit)) : undefined;
+      const pb = proofBound ?? LIMIT;
+      return params ? tweakMerkleStaticCu(params, pb) : tweakMerkleFallbackCu(pb);
+    }
     if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
     if (op === 0xc6) return selectorPrice(CHECKDATASIGVERIFY_PRICES, previous);
     if (op === 0xc4 || op === 0xc5) {
@@ -301,6 +321,19 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         const b = pop(), a = pop(), q = limbs(a) * limbs(b);
         if (q > 1) operands.push((q - 1) * 16);
         const w = clamp(Math.max(a, b)); push(w); push(w);
+      } else if (op === 0xb5) {
+        for (let i = 0; i < 5; i++) pop();
+        const lit = literal(previous);
+        const params = lit !== undefined && Number.isSafeInteger(lit) ? decodeWotsPkParams(BigInt(lit)) : undefined;
+        push(params ? params.n : 32);
+      } else if (op === 0xb6) {
+        for (let i = 0; i < 5; i++) {
+          const operand = pop();
+          if (i === 3) proofBound = operand;
+        }
+        const lit = literal(previous);
+        const params = lit !== undefined && Number.isSafeInteger(lit) ? decodeTweakMerkleParams(BigInt(lit)) : undefined;
+        push(params ? params.n : 32);
       } else if (HASHES.has(op)) {
         const arity = ({ 0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xc7: 4, 0xd9: 2, 0xe4: 2 } as Record<number, number>)[op] ?? ([0xce, 0xcf, 0xf2].includes(op) ? 0 : 1);
         for (let i = 0; i < arity; i++) {

@@ -17,6 +17,7 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
 import { concat, cs, tagged } from './compiler.js';
+import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 
 export class ViewError extends Error {
   constructor(message: string) { super(message); this.name = 'ViewError'; }
@@ -36,6 +37,7 @@ const PURE: Record<number, string> = {
   0xa6: 'NUMEQUAL', 0xa7: 'NUMEQUALVERIFY', 0xa8: 'NUMNOTEQUAL', 0xa9: 'LESSTHAN', 0xaa: 'GREATERTHAN',
   0xab: 'LESSTHANOREQUAL', 0xac: 'GREATERTHANOREQUAL', 0xad: 'MIN', 0xae: 'MAX', 0xaf: 'WITHIN',
   0xb0: 'ADDCARRY', 0xb1: 'SUBCARRY', 0xb2: 'MUL128_WIDE', 0xb3: 'LOG', 0xb4: 'SQRT',
+  0xb5: 'WOTS_PK', 0xb6: 'TWEAK_MERKLE',
   0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
 };
 
@@ -391,6 +393,14 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         const raw = pop(), value = viewNumeric(raw);
         if (value < 0n) throw new ViewError('SQRT requires x>=0');
         push(viewNumber(isqrt(value), raw.length));
+      }
+      else if (op === 0xb5) {
+        const params = viewNumeric(pop()), adrsBase = pop(), pkSeed = pop(), msg = pop(), sig = pop();
+        push(evalWotsPk(sig, msg, pkSeed, adrsBase, params, reason => { throw new ViewError(reason); }));
+      }
+      else if (op === 0xb6) {
+        const params = viewNumeric(pop()), adrsBase = pop(), pkSeed = pop(), authPath = pop(), leaf = pop();
+        push(evalTweakMerkle(leaf, authPath, pkSeed, adrsBase, params, reason => { throw new ViewError(reason); }));
       }
       else if (op === 0xb8) push(sha256(pop()));
       else if (op === 0xb9) push(sha256(sha256(pop())));

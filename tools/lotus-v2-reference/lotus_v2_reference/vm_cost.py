@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
-from .resources import MERKLE_BASE, MERKLE_STEP, SIG_ED25519, checkdatasig_charge
+from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519,
+                        TWEAK_MERKLE_BASE, WOTS_PK_BASE, checkdatasig_charge)
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
                  MAX_NUMERIC_BYTES, MAX_MUL_BYTES, MAX_CHECKMULTISIG_KEYS,
-                 _checked_cost)
+                 WOTS_PK_FALLBACK_STEPS, _checked_cost,
+                 parse_tweak_merkle_params, parse_wots_params)
 from .vm_context import InvocationContext
 
 
@@ -212,6 +214,10 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
+        elif profile.approved_dynamic_pricing and op == 0xb5:
+            amount = WOTS_PK_BASE
+        elif profile.approved_dynamic_pricing and op == 0xb6:
+            amount = TWEAK_MERKLE_BASE
         else:
             try:
                 formula = profile.opcode_costs[op]
@@ -268,6 +274,41 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             return base + extra
         return _checked_cost(base + extra, U128_MAX)
 
+    def add_pq_cost(op: int, base: int, literal_params: int | None,
+                    proof_bound: int | None, *, enforce: bool) -> int:
+        if op == 0xb5:
+            p = parse_wots_params(literal_params) if literal_params is not None else None
+            steps = p.total_steps if p is not None else WOTS_PK_FALLBACK_STEPS
+            if profile.approved_dynamic_pricing:
+                step_cost = 2
+            elif p is not None:
+                step_cost = charge(0xb8 if p.hash_alg == 0 else 0xba, (64,), (32,))
+            else:
+                step_cost = max(charge(0xb8, (64,), (32,)), charge(0xba, (64,), (32,)))
+            extra = step_cost * steps
+        elif op == 0xb6:
+            p = parse_tweak_merkle_params(literal_params) if literal_params is not None else None
+            bound = limit if proof_bound is None else proof_bound
+            if p is not None:
+                steps = min(255, bound // p.n) + p.hash_leaf
+                if profile.approved_dynamic_pricing:
+                    step_cost = 4 if p.n == 32 else 2
+                else:
+                    in_bytes = 128 if p.n == 32 else 64
+                    step_cost = charge(0xb8 if p.hash_alg == 0 else 0xba, (in_bytes,), (32,))
+            else:
+                steps = min(255, bound // 16) + 1
+                if profile.approved_dynamic_pricing:
+                    step_cost = 4
+                else:
+                    step_cost = max(charge(0xb8, (128,), (32,)), charge(0xba, (128,), (32,)))
+            extra = step_cost * steps
+        else:
+            return base
+        if not enforce:
+            return base + extra
+        return _checked_cost(base + extra, U128_MAX)
+
     def scan_cost(op: int) -> int:
         # ENFORCEOUTPUT: a flat charge per transaction output, also when exact.
         return profile.per_tx_output_cost * output_count if op == 0xeb else 0
@@ -302,7 +343,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         base = charge(op, ops, (limit,) * 4, enforce=enforce, selector=selector) + scan_cost(op)
         if enforce:
             base = _checked_cost(base, U128_MAX)
-        return add_merkle(op, base, selector, None, enforce=enforce)
+        base = add_merkle(op, base, selector, None, enforce=enforce)
+        return add_pq_cost(op, base, _literal(previous), None, enforce=enforce)
 
     def transfer(ins: Instruction, state: SizeState, previous: Instruction | None,
                  before: Instruction | None = None) -> tuple[SizeState, int]:
@@ -313,6 +355,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         operands: list[int] = []
         result: list[int] = []
         merkle_op: tuple[int, int | None, int] | None = None
+        pq_op: tuple[int, int | None, int | None] | None = None
 
         def pop() -> int:
             if not main:
@@ -484,6 +527,23 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     operands.append((quad - 1) * 16)
                 w = min(max(max(a, b), MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES)
                 push(w); push(w)
+            elif op == 0xb5:
+                for _ in range(5):
+                    pop()
+                lit = _literal(previous)
+                p = parse_wots_params(lit) if lit is not None else None
+                push(p.n if p is not None else 32)
+                pq_op = (0xb5, lit, None)
+            elif op == 0xb6:
+                pop()  # params
+                pop()  # adrs_base
+                pop()  # pk_seed
+                proof_bound = pop()  # auth_path
+                pop()  # leaf
+                lit = _literal(previous)
+                p = parse_tweak_merkle_params(lit) if lit is not None else None
+                push(p.n if p is not None else 32)
+                pq_op = (0xb6, lit, proof_bound)
             elif op in HASHES:
                 arity = {0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xc7: 4,
                          0xd9: 2, 0xe4: 2}.get(op, 0 if op in (0xce, 0xcf, 0xf2) else 1)
@@ -584,6 +644,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:
             base = add_merkle(merkle_op[0], base, merkle_op[1], merkle_op[2], enforce=True)
+        if pq_op is not None:
+            base = add_pq_cost(pq_op[0], base, pq_op[1], pq_op[2], enforce=True)
         return SizeState(tuple(main), tuple(alt)), base
 
     def sequence(nodes: tuple[Node, ...], state: SizeState, entries: tuple[SizeState, ...]) -> SizeCharge:

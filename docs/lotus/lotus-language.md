@@ -294,6 +294,8 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |
 | `merkle_root_sorted(leaf, proof, sel)` | `(Bytes32, Bytes, Int)` | `Bytes32` | `MERKLEROOT_SORTED` (`0xc0`) | Computes sorted Merkle root from `leaf`, concatenated 32-byte sibling `proof`, and domain `sel`. |
 | `merkle_root_indexed(leaf, key, proof, sel)` | `(Bytes32, Bytes, Bytes, Int)` | `Bytes32` | `MERKLEROOT_INDEXED` (`0xc1`) | Computes indexed/keyed Merkle root from `leaf`, `key`, `proof`, and domain `sel`. |
+| `wots_pk(sig, msg, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `WOTS_PK` (`0xb5`) | Generic Winternitz one-time signature public-key recovery (`16` B when `n_code == 0`, `32` B when `n_code == 1`), covering BIP 363 WOTS+C, WOTS-TW, and 32-byte plain WOTS ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). |
+| `tweak_merkle(leaf, auth_path, pk_seed, adrs_base, params)` | `(Bytes, Bytes, Bytes, Bytes, Int)` | `Bytes` | `TWEAK_MERKLE` (`0xb6`) | Bottom-up tweaked-node-hash indexed Merkle root recovery (`16` B or `32` B) for FXMSS, XMSS, and FORS trees ([Scripts and opcodes](scripts.md#hash-based-signature-primitives)). |
 | `contract_root(Tree)` / `merkle_root(Tree)` | Compile-time symbol | `ContractRootHash` / `TokenId` | `PUSH_32 <root>` | Compile-time MAST root of `contract` or `token` `Tree`. |
 
 #### `checkdatasig` algorithm profiles & hardware / passkey signers
