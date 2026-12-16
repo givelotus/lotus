@@ -390,8 +390,8 @@ class Wallet {
   final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
   final Map<String, _Pending> _pending = {};
   final Map<String, WalletTxRecord> _txHistory = {};
-  final StreamController<({String txid, TxStatus status})>
-  _txStatusController = StreamController.broadcast();
+  final StreamController<({String txid, TxStatus status})> _txStatusController =
+      StreamController.broadcast();
   int _tipHeight = 0;
   ({int height, String blockId})? _confirmedTip;
   int _changeCounter = 0;
@@ -1549,47 +1549,116 @@ class Wallet {
   }
 
   /// Prepares an ABI-driven contract transaction plan on this wallet's network
-  /// (or an explicit [chainId] override for deterministic offline testing).
+  /// (or an explicit [chainId] override for deterministic offline testing),
+  /// including optional read-only inputs ([reads]).
   LotusContractCallPlan prepareContractCall({
     required List<LotusTxInputSpec> inputs,
+    List<LotusReadInput> reads = const [],
     required List<V2Output> outputs,
     List<int>? chainId,
     BigInt? lock,
   }) => prepareContractTransaction(
     chainId: chainId ?? network.chainId,
     inputs: inputs,
+    reads: reads,
     outputs: outputs,
     lock: lock,
   );
 
+  /// Estimates the static VM compute cost and required fee for a prepared
+  /// contract call [plan], accounting for read-only inputs (+41 wire bytes
+  /// each, no dust removal credit) and exact scheme-specific signature
+  /// placeholder sizes.
+  FeeRequirement estimateContractCallFee(
+    LotusContractCallPlan plan, {
+    FeePolicy? feePolicy,
+  }) {
+    final rates = policy?.feeParameters;
+    final resolved =
+        feePolicy ?? (rates != null ? FeePolicy(parameters: rates) : null);
+    if (resolved == null) {
+      throw ArgumentError(
+        'A FeePolicy (or indexed wallet fee policy) is required to estimate '
+        'contract call fees',
+      );
+    }
+    return plan.estimateFee(resolved);
+  }
+
+  /// Prepares and prices an ABI-driven contract call without signing it,
+  /// accounting for read-only inputs ([reads]) and exact signature placeholder
+  /// sizes.
+  FeeRequirement quoteContractCall({
+    required List<LotusTxInputSpec> inputs,
+    List<LotusReadInput> reads = const [],
+    required List<V2Output> outputs,
+    FeePolicy? feePolicy,
+    List<int>? chainId,
+    BigInt? lock,
+  }) {
+    final plan = prepareContractCall(
+      inputs: inputs,
+      reads: reads,
+      outputs: outputs,
+      chainId: chainId,
+      lock: lock,
+    );
+    return estimateContractCallFee(plan, feePolicy: feePolicy);
+  }
+
   /// Signs every signature request in [plan] using the matching key from this
   /// wallet's derived HD keys (resolved by `expectedPublicKey` or spent coin
-  /// `branchRoot`), or from [extraKeys] (keyed by request key or 64-char hex
-  /// x-only public key).
+  /// `branchRoot`), [extraKeys] (secp256k1 keys keyed by request key or hex
+  /// public key), [schemeKeys] (`LotusSchemeKeyPair` keyed by request key or
+  /// hex public key, e.g. for `p256-signature` or `secp256k1-ecdsa-signature`),
+  /// or [signExternal] for externally signed schemes (`ed25519-signature`,
+  /// `ml-dsa-*`).
+  ///
+  /// Fails closed with [UnsupportedSignatureSchemeException] for
+  /// `shrincs-signature`, unknown schemes, or schemes without a local Dart
+  /// signer when [signExternal] is omitted.
   LotusFinalizedContractTx signContractCall(
     LotusContractCallPlan plan, {
     Map<String, V2KeyPair> extraKeys = const {},
+    Map<String, LotusSchemeKeyPair> schemeKeys = const {},
+    Uint8List? Function(LotusSignatureRequest request)? signExternal,
   }) => signContractTransaction(
     plan,
     auxRand: _auxRand,
+    signExternal: signExternal,
+    resolveSchemeKey: (req) {
+      if (schemeKeys.containsKey(req.key)) return schemeKeys[req.key]!;
+      final expectedPk = req.expectedPublicKey;
+      if (expectedPk != null) {
+        final pkHex = HEX.encode(expectedPk);
+        if (schemeKeys.containsKey(pkHex)) return schemeKeys[pkHex]!;
+      }
+      return null;
+    },
     resolveKey: (req) {
       if (extraKeys.containsKey(req.key)) return extraKeys[req.key]!;
       final expectedPk = req.expectedPublicKey;
       if (expectedPk != null) {
         final pkHex = HEX.encode(expectedPk);
         if (extraKeys.containsKey(pkHex)) return extraKeys[pkHex]!;
-        final walletKey = keys.byXOnlyPublicKey(expectedPk);
-        if (walletKey != null) return walletKey.key;
+        if (req.effectiveEncoding == secp256k1EcdsaSignatureEncoding) {
+          final walletKey = keys.byCompressedPublicKey(expectedPk);
+          if (walletKey != null) return walletKey.key;
+        } else {
+          final walletKey = keys.byXOnlyPublicKey(expectedPk);
+          if (walletKey != null) return walletKey.key;
+        }
       }
       final coin = plan.resolvedCoins[req.inputIndex];
-      if (coin != null) {
+      if (coin != null && req.effectiveEncoding == bip340SignatureEncoding) {
         final inp = plan.unsignedTx.inputs[req.inputIndex];
         final branchIdx = coin.paths[inp.pathIndex][req.witnessIndex];
         final walletKey = keys.byBranchRoot(coin.branches[branchIdx]);
         if (walletKey != null) return walletKey.key;
       }
       throw StateError(
-        'No signing key available in Vase wallet for request "${req.key}"',
+        'No signing key available in Vase wallet for request "${req.key}" '
+        '(${req.effectiveEncoding})',
       );
     },
   );

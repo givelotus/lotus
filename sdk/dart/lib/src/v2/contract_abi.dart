@@ -14,12 +14,16 @@ import 'package:hex/hex.dart';
 import 'address.dart';
 import 'bytes.dart';
 import 'contract_artifact.dart' show ContractParamSigns;
+import 'fees.dart';
 import 'hash.dart';
 import 'sighash.dart';
+import 'signature_schemes.dart';
 import 'transaction.dart';
+import 'vm_cost.dart';
 import 'wallet.dart';
 
 export 'contract_artifact.dart' show ContractParamSigns;
+export 'signature_schemes.dart';
 
 const String lotusContractArtifactSchema = 'lotus/contract-artifact/2';
 const String lotusContractArtifactTarget = 'P01-P02-P03-candidate-2026-10-14';
@@ -530,37 +534,39 @@ class LotusContractArtifact {
   }
 }
 
-/// Placeholder for a `Signature` argument in a contract witness call.
+/// Placeholder for a signature argument in a contract witness call.
 /// [LotusSignatureSlot.abstain] leaves the slot empty, which the plain
 /// signature forms read as false.
 class LotusSignatureSlot {
-  final V2SigMode mode;
+  final V2SigMode? _explicitMode;
   final bool abstain;
   final Uint8List? expectedPublicKey;
 
   const LotusSignatureSlot({
-    this.mode = V2SigMode.full,
+    V2SigMode? mode,
     this.abstain = false,
     this.expectedPublicKey,
-  });
+  }) : _explicitMode = mode;
+
+  V2SigMode get mode => _explicitMode ?? V2SigMode.full;
 
   const LotusSignatureSlot.full({Uint8List? publicKey})
-    : mode = V2SigMode.full,
+    : _explicitMode = V2SigMode.full,
       abstain = false,
       expectedPublicKey = publicKey;
 
   const LotusSignatureSlot.ownInputAllOutputs({Uint8List? publicKey})
-    : mode = V2SigMode.ownInputAllOutputs,
+    : _explicitMode = V2SigMode.ownInputAllOutputs,
       abstain = false,
       expectedPublicKey = publicKey;
 
   const LotusSignatureSlot.ownInputOneOutput({Uint8List? publicKey})
-    : mode = V2SigMode.ownInputOneOutput,
+    : _explicitMode = V2SigMode.ownInputOneOutput,
       abstain = false,
       expectedPublicKey = publicKey;
 
   const LotusSignatureSlot.abstain()
-    : mode = V2SigMode.full,
+    : _explicitMode = null,
       abstain = true,
       expectedPublicKey = null;
 }
@@ -660,6 +666,22 @@ class LotusSignatureRequest {
   final BigInt? positiveDelta;
   final Uint8List? expectedPublicKey;
 
+  /// Optional signature scheme encoding from the artifact parameter (null for
+  /// native `Signature` / `KeyHashWitnessSpec`, otherwise e.g.
+  /// `bip340-signature`, `p256-signature`, `secp256k1-ecdsa-signature`,
+  /// `ed25519-signature`, `ml-dsa-44-signature`, `ml-dsa-65-signature`,
+  /// `ml-dsa-87-signature`).
+  final String? encoding;
+
+  /// Optional `signs` metadata from the artifact parameter.
+  final ContractParamSigns? signs;
+
+  /// True for native `CHECKSIG` / `CHECKMULTISIG` parameters where partial
+  /// modes (`01` / `02`) append a 1-byte mode suffix on the wire.
+  /// False for `CHECKDATASIG` / `CHECKDATAMULTISIG` parameters where the raw
+  /// signature covers the 32-byte sighash message directly with no suffix byte.
+  final bool appendModeByte;
+
   const LotusSignatureRequest({
     required this.key,
     required this.inputIndex,
@@ -672,9 +694,31 @@ class LotusSignatureRequest {
     this.tokenId,
     this.positiveDelta,
     this.expectedPublicKey,
-  });
+    this.encoding,
+    this.signs,
+    bool? appendModeByte,
+  }) : appendModeByte = appendModeByte ?? (encoding == null);
 
   String get digestHex => HEX.encode(digest);
+
+  /// Effective signature encoding, defaulting to `bip340-signature` when
+  /// [encoding] is null (native `Signature` / keyhash spend).
+  String get effectiveEncoding => encoding ?? bip340SignatureEncoding;
+
+  /// True when this request targets a native `CHECKSIG` / `CHECKMULTISIG`
+  /// BIP340 slot (no scheme tag, appends mode byte for partial modes).
+  bool get isNativeSignature => encoding == null && appendModeByte;
+
+  /// Exact raw signature byte length (64 for BIP340/P-256/Ed25519/
+  /// secp256k1-ecdsa; 2420 / 3309 / 4627 for ML-DSA-44 / 65 / 87).
+  /// Fails closed on `shrincs-signature` or any unknown encoding.
+  int get rawSignatureLength =>
+      encoding == null ? 64 : signatureEncodingByteLength(encoding!);
+
+  /// Exact wire byte length placed into the witness argument slot (includes +1
+  /// mode suffix byte only for native `Signature` partial modes).
+  int get wireSignatureLength =>
+      rawSignatureLength + (appendModeByte && mode != V2SigMode.full ? 1 : 0);
 }
 
 /// An unsigned, validated contract transaction plan ready for signing.
@@ -686,6 +730,12 @@ class LotusContractCallPlan {
   final Map<String, BigInt> tokenDeltas;
   final List<LotusSignatureRequest> requests;
 
+  /// Exact projected full wire length of the finalized transaction, including
+  /// read-only inputs (+41 bytes each) and scheme-specific signature
+  /// placeholders (with CompactSize framing).
+  final int projectedWireBytes;
+  final List<List<List<int>>> _projectedArgLengths;
+
   LotusContractCallPlan._({
     required this.chainId,
     required this.unsignedTx,
@@ -693,9 +743,17 @@ class LotusContractCallPlan {
     required this.resolvedCoins,
     required this.tokenDeltas,
     required this.requests,
-  });
+    required this.projectedWireBytes,
+    required List<List<List<int>>> projectedArgLengths,
+  }) : _projectedArgLengths = projectedArgLengths;
 
   String get txidHex => HEX.encode(txid);
+
+  /// Estimates the static VM compute cost and required fee for this plan under
+  /// [policy], accounting for read-only inputs and exact signature placeholder
+  /// sizes.
+  FeeRequirement estimateFee(FeePolicy policy) =>
+      estimateContractCallFee(this, policy: policy);
 }
 
 /// A finalized, signed contract transaction with verified TxID/TxHash and wire bytes.
@@ -725,6 +783,9 @@ class _PendingSlot {
   final Uint8List leaf;
   final Uint8List? tokenId;
   final Uint8List? expectedPublicKey;
+  final String? encoding;
+  final ContractParamSigns? signs;
+  final bool appendModeByte;
 
   const _PendingSlot({
     required this.inputIndex,
@@ -735,6 +796,9 @@ class _PendingSlot {
     required this.leaf,
     this.tokenId,
     this.expectedPublicKey,
+    this.encoding,
+    this.signs,
+    this.appendModeByte = true,
   });
 }
 
@@ -854,6 +918,7 @@ LotusContractCallPlan prepareContractTransaction({
                 );
               }
               final encoded = _encodeMethodArgs(
+                artifact: wSpec.artifact,
                 m: m,
                 args: wSpec.args,
                 inputIndex: inputIndex,
@@ -861,9 +926,6 @@ LotusContractCallPlan prepareContractTransaction({
                 isMint: false,
                 tokenId: null,
                 pendingSlots: pendingSlots,
-                expectedPublicKeyFromBindings: _singlePublicKeyBinding(
-                  wSpec.artifact,
-                ),
               );
               witnesses.add(
                 V2Witness(
@@ -904,6 +966,7 @@ LotusContractCallPlan prepareContractTransaction({
           throw ArgumentError('duplicate mint input for token $tokenIdHex');
         }
         final encoded = _encodeMethodArgs(
+          artifact: spec.artifact,
           m: m,
           args: spec.args,
           inputIndex: inputIndex,
@@ -911,7 +974,6 @@ LotusContractCallPlan prepareContractTransaction({
           isMint: true,
           tokenId: tokenId,
           pendingSlots: pendingSlots,
-          expectedPublicKeyFromBindings: _singlePublicKeyBinding(spec.artifact),
         );
         txInputs.add(
           V2Input.mint(
@@ -987,9 +1049,70 @@ LotusContractCallPlan prepareContractTransaction({
         tokenId: slot.tokenId,
         positiveDelta: positiveDelta,
         expectedPublicKey: slot.expectedPublicKey,
+        encoding: slot.encoding,
+        signs: slot.signs,
+        appendModeByte: slot.appendModeByte,
       ),
     );
   }
+
+  final requestByPosition = <(int, int, int), LotusSignatureRequest>{
+    for (final r in requests)
+      (r.inputIndex, r.witnessIndex, r.argumentIndex): r,
+  };
+  final projectedInputs = <V2Input>[];
+  final projectedArgLengths = <List<List<int>>>[];
+  for (var i = 0; i < txInputs.length; i++) {
+    final inp = txInputs[i];
+    final projectedWitnesses = <V2Witness>[];
+    final inputArgLengths = <List<int>>[];
+    for (var j = 0; j < inp.witnesses.length; j++) {
+      final w = inp.witnesses[j];
+      final projectedArgs = <Uint8List>[];
+      final witnessArgLengths = <int>[];
+      for (var k = 0; k < w.arguments.length; k++) {
+        final req = requestByPosition[(i, j, k)];
+        if (req != null) {
+          final placeholderLen = req.wireSignatureLength;
+          projectedArgs.add(Uint8List(placeholderLen));
+          witnessArgLengths.add(placeholderLen);
+        } else {
+          projectedArgs.add(w.arguments[k]);
+          witnessArgLengths.add(w.arguments[k].length);
+        }
+      }
+      projectedWitnesses.add(
+        V2Witness(
+          script: w.script,
+          siblings: w.siblings,
+          arguments: projectedArgs,
+        ),
+      );
+      inputArgLengths.add(List<int>.unmodifiable(witnessArgLengths));
+    }
+    projectedArgLengths.add(List<List<int>>.unmodifiable(inputArgLengths));
+    if (inp.isMint) {
+      projectedInputs.add(
+        V2Input.mint(tokenId: inp.prevTxid, witness: projectedWitnesses.single),
+      );
+    } else {
+      projectedInputs.add(
+        V2Input.spend(
+          prevTxid: inp.prevTxid,
+          prevIndex: inp.prevIndex,
+          sequence: inp.sequence,
+          pathIndex: inp.pathIndex,
+          witnesses: projectedWitnesses,
+        ),
+      );
+    }
+  }
+  final projectedWireBytes = V2Transaction(
+    lock: lock,
+    inputs: projectedInputs,
+    reads: reads,
+    outputs: outputs,
+  ).encode().length;
 
   return LotusContractCallPlan._(
     chainId: chainIdBytes,
@@ -998,7 +1121,140 @@ LotusContractCallPlan prepareContractTransaction({
     resolvedCoins: List.unmodifiable(resolvedCoins),
     tokenDeltas: Map.unmodifiable(tokenDeltas),
     requests: List.unmodifiable(requests),
+    projectedWireBytes: projectedWireBytes,
+    projectedArgLengths: List<List<List<int>>>.unmodifiable(
+      projectedArgLengths,
+    ),
   );
+}
+
+/// Estimates the static VM compute cost and required fee for [plan],
+/// accounting for exact signature placeholder lengths (including ML-DSA sizes
+/// and CompactSize framing) and read-only inputs (+41 wire bytes each, zero
+/// script CU, no dust removal credit).
+FeeRequirement estimateContractCallFee(
+  LotusContractCallPlan plan, {
+  required FeePolicy policy,
+}) {
+  final tx = plan.unsignedTx;
+  final inputCount = tx.inputs.length;
+  final outputCount = tx.outputs.length;
+
+  final pathWidths = <int>[];
+  final outputByteLengths = <int>[];
+  var tokenOutputs = 0;
+  var coinsCreated = 0;
+  for (final out in tx.outputs) {
+    outputByteLengths.add(out.encode().length);
+    if (out.hasToken) tokenOutputs++;
+    if (!out.isBurn) coinsCreated++;
+    for (var slot = 0; slot < out.paths.length; slot++) {
+      final w = 1 + out.paths[slot].length;
+      while (pathWidths.length <= slot) {
+        pathWidths.add(0);
+      }
+      if (w > pathWidths[slot]) pathWidths[slot] = w;
+    }
+  }
+  final fields = <int, List<int>>{0xe6: pathWidths, 0xe7: outputByteLengths};
+
+  final scriptCosts = <BigInt>[];
+  var coinsSpent = 0;
+  for (var i = 0; i < tx.inputs.length; i++) {
+    final inp = tx.inputs[i];
+    if (!inp.isMint && !inp.isCoinbase) {
+      coinsSpent++;
+    }
+    for (var j = 0; j < inp.witnesses.length; j++) {
+      final w = inp.witnesses[j];
+      final argBytes = List<int>.of(plan._projectedArgLengths[i][j]);
+      if (inp.isMint) argBytes.add(16);
+      scriptCosts.add(
+        policy.invocationCu?['$i:$j'] ??
+            staticInvocationCu(
+              w.script,
+              argBytes,
+              inputCount,
+              outputCount,
+              fields,
+            ),
+      );
+    }
+  }
+
+  return feeRequirement(
+    wireBytes: plan.projectedWireBytes,
+    scriptCosts: scriptCosts,
+    tokenOutputs: tokenOutputs,
+    coinsSpent: coinsSpent,
+    coinsCreated: coinsCreated,
+    policy: policy,
+  );
+}
+
+V2SigMode _sigModeFromSighash(int sighash) => switch (sighash) {
+  0 => V2SigMode.full,
+  1 => V2SigMode.ownInputAllOutputs,
+  2 => V2SigMode.ownInputOneOutput,
+  _ => throw V2FormatException(
+    'unsupported signs.sighash mode $sighash (expected 0, 1, or 2)',
+  ),
+};
+
+Uint8List? _bindingBytesByName(LotusContractArtifact artifact, String name) {
+  for (final b in artifact.bindings) {
+    if (b.name == name && b.value is String) {
+      return _decodeHexAny(b.value as String, b.name);
+    }
+  }
+  return null;
+}
+
+Uint8List? _resolveExpectedPublicKey({
+  required LotusContractArtifact artifact,
+  required LotusContractMethod method,
+  required LotusContractParam param,
+  required Map<String, Object?> args,
+  required Uint8List? slotOverride,
+}) {
+  if (slotOverride != null) return Uint8List.fromList(slotOverride);
+  final signs = param.signs;
+  if (signs != null) {
+    if (signs.key != null) {
+      return _bindingBytesByName(artifact, signs.key!);
+    }
+    if (signs.keys != null && signs.bitfield != null && signs.index != null) {
+      LotusContractParam? bfParam;
+      for (final a in method.args) {
+        if (a.name == signs.bitfield) {
+          bfParam = a;
+          break;
+        }
+      }
+      if (bfParam != null) {
+        final rawBf = args[bfParam.name];
+        if (rawBf != null && rawBf is! LotusSignatureSlot) {
+          final bf = encodeLotusArg(bfParam.type, rawBf);
+          var seenSetBits = 0;
+          for (var i = 0; i < signs.keys!.length; i++) {
+            final byteIdx = i ~/ 8;
+            if (byteIdx >= bf.length) break;
+            if (((bf[byteIdx] >> (i % 8)) & 1) != 0) {
+              if (seenSetBits == signs.index) {
+                return _bindingBytesByName(artifact, signs.keys![i]);
+              }
+              seenSetBits++;
+            }
+          }
+        }
+      }
+      return null;
+    }
+  }
+  if (param.type == 'Signature' || param.encoding == bip340SignatureEncoding) {
+    return _singlePublicKeyBinding(artifact);
+  }
+  return null;
 }
 
 Uint8List? _singlePublicKeyBinding(LotusContractArtifact artifact) {
@@ -1011,6 +1267,7 @@ Uint8List? _singlePublicKeyBinding(LotusContractArtifact artifact) {
 }
 
 List<Uint8List> _encodeMethodArgs({
+  required LotusContractArtifact artifact,
   required LotusContractMethod m,
   required Map<String, Object?> args,
   required int inputIndex,
@@ -1018,7 +1275,6 @@ List<Uint8List> _encodeMethodArgs({
   required bool isMint,
   required Uint8List? tokenId,
   required List<_PendingSlot> pendingSlots,
-  required Uint8List? expectedPublicKeyFromBindings,
 }) {
   final expectedNames = {for (final a in m.args) a.name};
   final providedNames = args.keys.toSet();
@@ -1032,17 +1288,35 @@ List<Uint8List> _encodeMethodArgs({
   for (var argIdx = 0; argIdx < m.args.length; argIdx++) {
     final param = m.args[argIdx];
     final val = args[param.name];
+    final isSlot = val == null || val is LotusSignatureSlot;
+
     if (param.type == 'Signature') {
-      if (val == null || val is LotusSignatureSlot) {
+      if (param.encoding != null && param.encoding != bip340SignatureEncoding) {
+        throw UnsupportedSignatureSchemeException(
+          param.encoding,
+          'Native Signature parameter "${param.name}" cannot use encoding "${param.encoding}".',
+        );
+      }
+      final declaredMode = param.signs == null
+          ? null
+          : _sigModeFromSighash(param.signs!.sighash);
+      if (isSlot) {
         final slot = val is LotusSignatureSlot
             ? val
-            : const LotusSignatureSlot.full();
+            : const LotusSignatureSlot();
         if (slot.abstain) {
           // An empty signature: the plain forms push false, VERIFY forms fail.
           encoded.add(Uint8List(0));
           continue;
         }
-        if (isMint && slot.mode != V2SigMode.full) {
+        final mode = slot._explicitMode ?? declaredMode ?? V2SigMode.full;
+        if (declaredMode != null && mode != declaredMode) {
+          throw ArgumentError(
+            'signature slot "${param.name}" mode ${mode.byte} contradicts '
+            'artifact signs.sighash ${declaredMode.byte}',
+          );
+        }
+        if (isMint && mode != V2SigMode.full) {
           throw ArgumentError('mint inputs only support V2SigMode.full');
         }
         encoded.add(Uint8List(0));
@@ -1052,16 +1326,105 @@ List<Uint8List> _encodeMethodArgs({
             witnessIndex: witnessIndex,
             argumentIndex: argIdx,
             argumentName: param.name,
-            mode: slot.mode,
+            mode: mode,
             leaf: m.leaf,
             tokenId: tokenId,
-            expectedPublicKey:
-                slot.expectedPublicKey ?? expectedPublicKeyFromBindings,
+            expectedPublicKey: _resolveExpectedPublicKey(
+              artifact: artifact,
+              method: m,
+              param: param,
+              args: args,
+              slotOverride: slot.expectedPublicKey,
+            ),
+            encoding: param.encoding,
+            signs: param.signs,
+            appendModeByte: true,
           ),
         );
       } else {
         encoded.add(encodeLotusArg('Signature', val));
       }
+    } else if (param.signs != null) {
+      final enc = param.encoding;
+      if (enc == null) {
+        throw UnsupportedSignatureSchemeException(
+          null,
+          'Parameter "${param.name}" declares signs metadata without a signature encoding.',
+        );
+      }
+      final exactLen = signatureEncodingByteLength(enc);
+      final boundedMatch = _bytesBoundedPattern.firstMatch(param.type);
+      final maxLen = boundedMatch == null
+          ? null
+          : int.parse(boundedMatch.group(1)!);
+      if (maxLen == null || maxLen < exactLen) {
+        throw V2FormatException(
+          'parameter "${param.name}" ($enc) requires Bytes(N) with N >= $exactLen, got ${param.type}',
+        );
+      }
+      final declaredMode = _sigModeFromSighash(param.signs!.sighash);
+      if (isSlot) {
+        final slot = val is LotusSignatureSlot
+            ? val
+            : const LotusSignatureSlot();
+        if (slot.abstain) {
+          encoded.add(Uint8List(0));
+          continue;
+        }
+        final mode = slot._explicitMode ?? declaredMode;
+        if (mode != declaredMode) {
+          throw ArgumentError(
+            'signature slot "${param.name}" mode ${mode.byte} contradicts '
+            'artifact signs.sighash ${declaredMode.byte}',
+          );
+        }
+        if (isMint && mode != V2SigMode.full) {
+          throw ArgumentError('mint inputs only support V2SigMode.full');
+        }
+        encoded.add(Uint8List(0));
+        pendingSlots.add(
+          _PendingSlot(
+            inputIndex: inputIndex,
+            witnessIndex: witnessIndex,
+            argumentIndex: argIdx,
+            argumentName: param.name,
+            mode: mode,
+            leaf: m.leaf,
+            tokenId: tokenId,
+            expectedPublicKey: _resolveExpectedPublicKey(
+              artifact: artifact,
+              method: m,
+              param: param,
+              args: args,
+              slotOverride: slot.expectedPublicKey,
+            ),
+            encoding: enc,
+            signs: param.signs,
+            appendModeByte: false,
+          ),
+        );
+      } else {
+        final raw = encodeLotusArg(param.type, val);
+        if (raw.isNotEmpty && raw.length != exactLen) {
+          throw ArgumentError(
+            'parameter "${param.name}" ($enc) requires $exactLen raw signature bytes '
+            '(no mode suffix), got ${raw.length}',
+          );
+        }
+        encoded.add(raw);
+      }
+    } else if (isSlot) {
+      if (param.encoding == shrincsSignatureEncoding ||
+          (param.encoding != null && param.encoding!.endsWith('-signature'))) {
+        throw UnsupportedSignatureSchemeException(
+          param.encoding,
+          'Parameter "${param.name}" (${param.encoding}) cannot be signed automatically '
+          'without signs metadata or a supported signature scheme.',
+        );
+      }
+      throw ArgumentError(
+        'parameter "${param.name}" (${param.type}) is not a signable signature slot',
+      );
     } else {
       encoded.add(encodeLotusArg(param.type, val));
     }
@@ -1069,11 +1432,14 @@ List<Uint8List> _encodeMethodArgs({
   return encoded;
 }
 
-/// Attaches 64-byte BIP340 signatures (keyed by [LotusSignatureRequest.key])
-/// to [plan] and returns the finalized transaction.
+/// Attaches signatures (keyed by [LotusSignatureRequest.key]) to [plan] and
+/// returns the finalized transaction.
 ///
-/// For modes 1 and 2, the mode byte is appended automatically if a 64-byte raw
-/// signature is supplied.
+/// For native `CHECKSIG` / `CHECKMULTISIG` partial modes (`01` and `02`), the
+/// mode byte is appended automatically when a 64-byte raw signature is
+/// supplied. For scheme-tagged `CHECKDATASIG` / `CHECKDATAMULTISIG` requests
+/// ([LotusSignatureRequest.appendModeByte] is false), the exact raw signature
+/// bytes are placed directly with NO mode suffix byte.
 LotusFinalizedContractTx finalizeContractTransaction(
   LotusContractCallPlan plan,
   Map<String, List<int>> signatures,
@@ -1120,23 +1486,33 @@ LotusFinalizedContractTx finalizeContractTransaction(
     if (raw == null) {
       throw ArgumentError('missing signature for request "${req.key}"');
     }
+    final expectedRawLen = req.rawSignatureLength;
     Uint8List finalSig;
-    if (req.mode == V2SigMode.full) {
-      if (raw.length != 64) {
+    if (!req.appendModeByte) {
+      if (raw.length != expectedRawLen) {
         throw ArgumentError(
-          'request "${req.key}" (full mode) requires a 64-byte signature',
+          'request "${req.key}" (${req.effectiveEncoding}) requires '
+          '$expectedRawLen raw signature bytes (no mode suffix), got ${raw.length}',
+        );
+      }
+      finalSig = Uint8List.fromList(raw);
+    } else if (req.mode == V2SigMode.full) {
+      if (raw.length != expectedRawLen) {
+        throw ArgumentError(
+          'request "${req.key}" (full mode) requires a $expectedRawLen-byte signature',
         );
       }
       finalSig = Uint8List.fromList(raw);
     } else {
-      if (raw.length == 64) {
+      if (raw.length == expectedRawLen) {
         finalSig = Uint8List.fromList([...raw, req.mode.byte]);
-      } else if (raw.length == 65 && raw[64] == req.mode.byte) {
+      } else if (raw.length == expectedRawLen + 1 &&
+          raw[expectedRawLen] == req.mode.byte) {
         finalSig = Uint8List.fromList(raw);
       } else {
         throw ArgumentError(
-          'request "${req.key}" (mode ${req.mode.byte}) requires 64 bytes '
-          '(or 65 bytes ending with ${req.mode.byte})',
+          'request "${req.key}" (mode ${req.mode.byte}) requires $expectedRawLen bytes '
+          '(or ${expectedRawLen + 1} bytes ending with ${req.mode.byte})',
         );
       }
     }
@@ -1151,28 +1527,133 @@ LotusFinalizedContractTx finalizeContractTransaction(
     reads: plan.unsignedTx.reads,
     outputs: plan.unsignedTx.outputs,
   );
+  final wire = tx.encode();
+  if (wire.length != plan.projectedWireBytes) {
+    throw StateError(
+      'finalized wire length (${wire.length}) diverged from projected '
+      'wire bytes (${plan.projectedWireBytes})',
+    );
+  }
   final ids = tx.identities(plan.chainId);
   if (!_bytesEqual(ids.txid, plan.txid)) {
     throw StateError('finalized txid diverged from unsigned plan txid');
   }
-  return LotusFinalizedContractTx(tx: tx, wire: tx.encode(), identities: ids);
+  return LotusFinalizedContractTx(tx: tx, wire: wire, identities: ids);
 }
 
-/// Convenience helper that signs every [LotusSignatureRequest] in [plan] using
-/// [resolveKey] and fresh 32-byte randomness from [auxRand].
+/// Signs every [LotusSignatureRequest] in [plan] according to its signature
+/// scheme:
+/// - Native `Signature` / `bip340-signature`: signs with BIP340 Schnorr using
+///   [resolveSchemeKey] (when matching `bip340-signature`) or [resolveKey],
+///   appending the mode byte only when [LotusSignatureRequest.appendModeByte]
+///   is true.
+/// - `secp256k1-ecdsa-signature`: signs deterministically with RFC 6979 low-S
+///   raw `r||s` over secp256k1 using [resolveSchemeKey] or [resolveKey] (no
+///   mode suffix byte).
+/// - `p256-signature`: signs deterministically with RFC 6979 low-S raw `r||s`
+///   over NIST P-256 using [resolveSchemeKey] (never falls back to BIP340).
+/// - `ed25519-signature`, `ml-dsa-44-signature`, `ml-dsa-65-signature`,
+///   `ml-dsa-87-signature`: delegates to [signExternal] if supplied; otherwise
+///   fails closed with [UnsupportedSignatureSchemeException].
+/// - `shrincs-signature` and any unknown scheme: always fails closed with
+///   [UnsupportedSignatureSchemeException].
 LotusFinalizedContractTx signContractTransaction(
   LotusContractCallPlan plan, {
   required V2KeyPair Function(LotusSignatureRequest request) resolveKey,
   required Uint8List Function() auxRand,
+  LotusSchemeKeyPair? Function(LotusSignatureRequest request)? resolveSchemeKey,
+  Uint8List? Function(LotusSignatureRequest request)? signExternal,
 }) {
   final sigs = <String, Uint8List>{};
   for (final req in plan.requests) {
-    final key = resolveKey(req);
-    final rand = auxRand();
-    if (rand.length != 32) {
-      throw ArgumentError('auxRand must return 32 bytes');
+    final enc = req.encoding;
+    if (enc != null) {
+      // Fail closed immediately on shrincs-signature or any unknown scheme.
+      signatureEncodingByteLength(enc);
     }
-    sigs[req.key] = key.sign(req.digest, auxRand: rand, mode: req.mode);
+
+    if (signExternal != null) {
+      final externalSig = signExternal(req);
+      if (externalSig != null) {
+        sigs[req.key] = Uint8List.fromList(externalSig);
+        continue;
+      }
+    }
+
+    switch (req.effectiveEncoding) {
+      case bip340SignatureEncoding:
+        final rand = auxRand();
+        if (rand.length != 32) {
+          throw ArgumentError('auxRand must return 32 bytes');
+        }
+        final schemeKey = resolveSchemeKey?.call(req);
+        if (schemeKey != null) {
+          if (schemeKey.encoding != bip340SignatureEncoding) {
+            throw UnsupportedSignatureSchemeException(
+              schemeKey.encoding,
+              'Key for "${req.key}" has encoding "${schemeKey.encoding}", '
+              'expected "$bip340SignatureEncoding".',
+            );
+          }
+          sigs[req.key] = schemeKey.signDigest(req.digest, auxRand: rand);
+        } else {
+          final key = resolveKey(req);
+          sigs[req.key] = key.sign(
+            req.digest,
+            auxRand: rand,
+            mode: req.appendModeByte ? req.mode : V2SigMode.full,
+          );
+        }
+
+      case secp256k1EcdsaSignatureEncoding:
+        final schemeKey = resolveSchemeKey?.call(req);
+        if (schemeKey != null) {
+          if (schemeKey.encoding != secp256k1EcdsaSignatureEncoding) {
+            throw UnsupportedSignatureSchemeException(
+              schemeKey.encoding,
+              'Key for "${req.key}" has encoding "${schemeKey.encoding}", '
+              'expected "$secp256k1EcdsaSignatureEncoding".',
+            );
+          }
+          sigs[req.key] = schemeKey.signDigest(req.digest);
+        } else {
+          final key = resolveKey(req);
+          sigs[req.key] = key.signSecp256k1Ecdsa(req.digest);
+        }
+
+      case p256SignatureEncoding:
+        final schemeKey = resolveSchemeKey?.call(req);
+        if (schemeKey == null) {
+          throw StateError(
+            'No P-256 signing key available for request "${req.key}"',
+          );
+        }
+        if (schemeKey.encoding != p256SignatureEncoding) {
+          throw UnsupportedSignatureSchemeException(
+            schemeKey.encoding,
+            'Key for "${req.key}" has encoding "${schemeKey.encoding}", '
+            'expected "$p256SignatureEncoding".',
+          );
+        }
+        sigs[req.key] = schemeKey.signDigest(req.digest);
+
+      case ed25519SignatureEncoding:
+      case mlDsa44SignatureEncoding:
+      case mlDsa65SignatureEncoding:
+      case mlDsa87SignatureEncoding:
+        throw UnsupportedSignatureSchemeException(
+          req.effectiveEncoding,
+          'Signature scheme "${req.effectiveEncoding}" has no native local '
+          'Dart signer; provide signExternal or finalize with an externally '
+          'produced signature.',
+        );
+
+      default:
+        throw UnsupportedSignatureSchemeException(
+          req.effectiveEncoding,
+          'Unsupported signature scheme "${req.effectiveEncoding}".',
+        );
+    }
   }
   return finalizeContractTransaction(plan, sigs);
 }
