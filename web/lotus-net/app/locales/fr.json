@@ -488,7 +488,7 @@
         "walletSafety": "Sécurité du portefeuille et contrats",
         "monetaryPolicy": "Politique monétaire"
       },
-      "lotusMonetaryPolicy": "Traîne en √travail par rapport à une moyenne mobile sur deux ans + 50 % des frais et de la congestion brûlés",
+      "lotusMonetaryPolicy": "Traîne en √travail par rapport à une moyenne mobile sur deux ans + 50 % des frais brûlés",
       "lotusFee": "Moins d’un centime (frais minimum par {cu}, en hausse à mesure que le bloc se remplit)",
       "lotusFinality": "Blocs PoW de 2 min ; finalité Avalanche dès que assez de mises participent",
       "lotusWalletSafety": "MAST multibranche + VM à {cu} statique ; le portefeuille affiche le montant, le destinataire et ce que fera le contrat avant votre signature ; une dépense qui échouerait n’est jamais minée et ne coûte aucun frais"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Visite économique · Lotus",
-      "description": "Un parcours interactif en 6 étapes montrant comment la monnaie-dette étrangle les ménages actifs, pourquoi Bitcoin a calé en caisse et comment Lotus (XPI) répare la monnaie numérique du quotidien."
+      "description": "Un parcours interactif en 5 étapes montrant comment la monnaie-dette étrangle les ménages actifs, pourquoi Bitcoin a calé en caisse et comment Lotus (XPI) répare la monnaie numérique du quotidien."
     },
     "chrome": {
       "stepOf": "Étape {current} sur {total}",

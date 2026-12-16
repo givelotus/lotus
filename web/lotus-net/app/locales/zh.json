@@ -488,7 +488,7 @@
         "walletSafety": "钱包安全与合约",
         "monetaryPolicy": "货币政策"
       },
-      "lotusMonetaryPolicy": "√工作量尾部奖励（对照两年移动平均）+ 销毁 50% 手续费及拥堵费",
+      "lotusMonetaryPolicy": "√工作量尾部奖励（对照两年移动平均）+ 销毁 50% 手续费",
       "lotusFee": "不足一美分（每个 {cu} 有最低手续费，区块变满时上升）",
       "lotusFinality": "2 分钟 PoW 区块；足够多质押参与后，由 Avalanche 最终确定",
       "lotusWalletSafety": "多分支 MAST + 静态 {cu} VM；签名前，钱包会显示金额、收款方以及合约将执行的操作；注定失败的花费不会被挖出，也不收手续费"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "经济导览 · Lotus",
-      "description": "6 步互动导览：看清债务型货币如何挤压劳动家庭、比特币为何止步于收银台，以及 Lotus (XPI) 如何重塑日常数字现金。"
+      "description": "5 步互动导览：看清债务型货币如何挤压劳动家庭、比特币为何止步于收银台，以及 Lotus (XPI) 如何重塑日常数字现金。"
     },
     "chrome": {
       "stepOf": "第 {current} / {total} 步",

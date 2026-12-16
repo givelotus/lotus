@@ -488,7 +488,7 @@
         "walletSafety": "지갑 안전성 & 컨트랙트",
         "monetaryPolicy": "통화 정책"
       },
-      "lotusMonetaryPolicy": "2년 이동평균 대비 √작업량 테일 보상 + 수수료 50% 및 혼잡 요금 소각",
+      "lotusMonetaryPolicy": "2년 이동평균 대비 √작업량 테일 보상 + 수수료 50% 소각",
       "lotusFee": "1센트 미만 ({cu}당 최소 수수료, 블록이 차오를수록 상승)",
       "lotusFinality": "2분 PoW 블록, 충분한 스테이크가 참여하면 Avalanche 최종성",
       "lotusWalletSafety": "다중 분기 MAST + 정적 {cu} VM. 서명하기 전에 지갑이 금액, 받는 사람, 컨트랙트가 할 일을 보여 줍니다. 실패할 지출은 채굴되지 않으며 수수료도 들지 않습니다"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "경제 투어 · Lotus",
-      "description": "부채 기반 화폐가 일하는 가정을 어떻게 압박하는지, 왜 비트코인이 계산대에서 멈췄는지, 그리고 Lotus (XPI)가 일상 디지털 현금을 어떻게 바로잡는지 보여 주는 6단계 인터랙티브 가이드."
+      "description": "부채 기반 화폐가 일하는 가정을 어떻게 압박하는지, 왜 비트코인이 계산대에서 멈췄는지, 그리고 Lotus (XPI)가 일상 디지털 현금을 어떻게 바로잡는지 보여 주는 5단계 인터랙티브 가이드."
     },
     "chrome": {
       "stepOf": "{total}단계 중 {current}단계",

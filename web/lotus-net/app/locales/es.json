@@ -488,7 +488,7 @@
         "walletSafety": "Seguridad de cartera y contratos",
         "monetaryPolicy": "Política monetaria"
       },
-      "lotusMonetaryPolicy": "Cola según √trabajo frente a un promedio móvil de dos años + quema del 50% de comisiones y de la congestión",
+      "lotusMonetaryPolicy": "Cola según √trabajo frente a un promedio móvil de dos años + quema del 50% de las comisiones",
       "lotusFee": "Menos de un centavo (comisión mínima por {cu}, que sube a medida que el bloque se llena)",
       "lotusFinality": "Bloques PoW de 2 min; finalidad de Avalanche cuando participa suficiente stake",
       "lotusWalletSafety": "MAST multirrama + VM estática de {cu}; la cartera muestra el monto, el destinatario y lo que hará el contrato antes de que firmes; un gasto que fallaría nunca se mina y no cuesta comisión"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Recorrido económico · Lotus",
-      "description": "Un recorrido interactivo de 6 pasos que muestra cómo el dinero basado en deuda exprime a los hogares trabajadores, por qué Bitcoin se atascó en la caja y cómo Lotus (XPI) arregla el dinero digital cotidiano."
+      "description": "Un recorrido interactivo de 5 pasos que muestra cómo el dinero basado en deuda exprime a los hogares trabajadores, por qué Bitcoin se atascó en la caja y cómo Lotus (XPI) arregla el dinero digital cotidiano."
     },
     "chrome": {
       "stepOf": "Paso {current} de {total}",

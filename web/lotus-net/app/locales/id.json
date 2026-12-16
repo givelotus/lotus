@@ -488,7 +488,7 @@
         "walletSafety": "Keamanan dompet & kontrak",
         "monetaryPolicy": "Kebijakan moneter"
       },
-      "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya & biaya kepadatan",
+      "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya",
       "lotusFee": "Di bawah satu sen (biaya minimum per {cu}, naik seiring blok terisi)",
       "lotusFinality": "Blok PoW 2 menit; finalitas Avalanche setelah cukup banyak pemilik koin ikut serta",
       "lotusWalletSafety": "MAST multi-cabang + VM {cu} statis; dompet menampilkan jumlah, penerima, dan apa yang akan dilakukan kontrak sebelum Anda menandatangani; pengeluaran yang akan gagal tidak pernah ditambang dan tidak dikenai biaya"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Tur Ekonomi · Lotus",
-      "description": "Panduan interaktif 6 langkah yang menunjukkan bagaimana uang berbasis utang mencekik rumah tangga pekerja, mengapa Bitcoin mandek di kasir, dan bagaimana Lotus (XPI) memperbaiki uang tunai digital sehari-hari."
+      "description": "Panduan interaktif 5 langkah yang menunjukkan bagaimana uang berbasis utang mencekik rumah tangga pekerja, mengapa Bitcoin mandek di kasir, dan bagaimana Lotus (XPI) memperbaiki uang tunai digital sehari-hari."
     },
     "chrome": {
       "stepOf": "Langkah {current} dari {total}",

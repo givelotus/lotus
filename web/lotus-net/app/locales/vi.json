@@ -488,7 +488,7 @@
         "walletSafety": "An toàn ví & hợp đồng",
         "monetaryPolicy": "Chính sách tiền tệ"
       },
-      "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí và phụ phí tắc nghẽn",
+      "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí",
       "lotusFee": "Dưới một xu (phí tối thiểu cho mỗi {cu}, tăng khi khối đầy dần)",
       "lotusFinality": "Khối PoW 2 phút; tính chung cuộc Avalanche khi có đủ lượng cọc tham gia",
       "lotusWalletSafety": "MAST đa nhánh + máy ảo {cu} tĩnh; ví hiển thị số tiền, người nhận và việc hợp đồng sẽ làm trước khi bạn ký; một lần chi tiêu sẽ thất bại thì không bao giờ được đào và không mất phí"
@@ -3107,7 +3107,7 @@
   "tourPage": {
     "meta": {
       "title": "Tham quan Kinh tế · Lotus",
-      "description": "Hành trình tương tác 6 bước chỉ ra cách tiền tệ dựa trên nợ bóp nghẹt các hộ lao động, vì sao Bitcoin khựng lại ở quầy thanh toán, và cách Lotus (XPI) khắc phục tiền mặt kỹ thuật số hằng ngày."
+      "description": "Hành trình tương tác 5 bước chỉ ra cách tiền tệ dựa trên nợ bóp nghẹt các hộ lao động, vì sao Bitcoin khựng lại ở quầy thanh toán, và cách Lotus (XPI) khắc phục tiền mặt kỹ thuật số hằng ngày."
     },
     "chrome": {
       "stepOf": "Bước {current} / {total}",
