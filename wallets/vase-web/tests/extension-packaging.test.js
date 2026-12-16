@@ -27,6 +27,11 @@ import {
   validateBrowserConnectRequest,
 } from '../extension/background.js';
 import {
+  EXTENSION_RELOADED_MESSAGE,
+  EXTENSION_UNAVAILABLE_MESSAGE,
+  formatConnectUnavailableMessage,
+} from '../extension/content.js';
+import {
   assertNoMiningCode,
   decodeRgbaPng,
   packageExtensions,
@@ -453,6 +458,49 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
       },
       now,
     ),
+  );
+});
+
+test('content.js returns actionable reload error when extension context is invalidated or runtime.id is missing', () => {
+  const reloadedMsg = 'Vase extension was updated or reloaded — please refresh this page.';
+  const unavailableMsg = 'Vase extension background is unavailable.';
+  assert.equal(EXTENSION_RELOADED_MESSAGE, reloadedMsg);
+  assert.equal(EXTENSION_UNAVAILABLE_MESSAGE, unavailableMsg);
+
+  // Chrome/Firefox: Extension context invalidated error message
+  assert.equal(
+    formatConnectUnavailableMessage(new Error('Extension context invalidated.'), { runtime: { id: 'vase-ext' } }),
+    reloadedMsg,
+  );
+  assert.equal(
+    formatConnectUnavailableMessage('extension context invalidated', { runtime: { id: 'vase-ext' } }),
+    reloadedMsg,
+  );
+
+  // Missing or cleared api.runtime.id after extension reload/update
+  assert.equal(
+    formatConnectUnavailableMessage(new Error('Disconnected'), { runtime: {} }),
+    reloadedMsg,
+  );
+  assert.equal(
+    formatConnectUnavailableMessage(new Error('Disconnected'), { runtime: { id: '' } }),
+    reloadedMsg,
+  );
+  assert.equal(
+    formatConnectUnavailableMessage(null, {
+      runtime: {
+        get id() {
+          throw new Error('Extension context invalidated.');
+        },
+      },
+    }),
+    reloadedMsg,
+  );
+
+  // Genuine background-unavailable error while extension runtime is still alive
+  assert.equal(
+    formatConnectUnavailableMessage(new Error('Could not establish connection.'), { runtime: { id: 'vase-ext' } }),
+    unavailableMsg,
   );
 });
 
