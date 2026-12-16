@@ -12,7 +12,11 @@ import {
   validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
-import { getRawExtensionApi } from './runtime-adapter.js';
+import {
+  deserializeRuntimePayload,
+  getRawExtensionApi,
+  serializeRuntimePayload,
+} from './runtime-adapter.js';
 
 export const PROTOCOL = BROWSER_CONNECT_PROTOCOL;
 export const AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME;
@@ -223,11 +227,13 @@ export function createBackgroundController(api, options = {}) {
     if (session.timer) clearTimeout(session.timer);
     if (!session.disconnected && session.id) {
       try {
-        session.port.postMessage({
-          protocol: PROTOCOL,
-          id: session.id,
-          ...(error ? { error: toStructuredError(error) } : { result }),
-        });
+        session.port.postMessage(
+          serializeRuntimePayload({
+            protocol: PROTOCOL,
+            id: session.id,
+            ...(error ? { error: toStructuredError(error) } : { result }),
+          }),
+        );
       } catch {
         // Port already closed.
       }
@@ -292,7 +298,7 @@ export function createBackgroundController(api, options = {}) {
       createdAt: item.createdAt,
     }));
     try {
-      approvalPort.postMessage({ type: 'pending-requests', requests });
+      approvalPort.postMessage(serializeRuntimePayload({ type: 'pending-requests', requests }));
     } catch {
       approvalPort = null;
     }
@@ -338,7 +344,8 @@ export function createBackgroundController(api, options = {}) {
       finishSession(session);
     });
 
-    port.onMessage.addListener((message) => {
+    port.onMessage.addListener((rawMessage) => {
+      const message = deserializeRuntimePayload(rawMessage);
       if (session.finished) return;
       if (!session.ready) {
         if (
@@ -439,7 +446,8 @@ export function createBackgroundController(api, options = {}) {
       if (approvalPort === port) approvalPort = null;
     });
 
-    port.onMessage.addListener((decision) => {
+    port.onMessage.addListener((rawDecision) => {
+      const decision = deserializeRuntimePayload(rawDecision);
       const item = pendingById.get(decision?.id);
       if (!item || item.session.finished) return;
       if (now() - item.createdAt >= lifetimeMs) {

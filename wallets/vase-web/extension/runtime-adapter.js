@@ -77,3 +77,72 @@ export async function sendRuntimeMessage(message, scope = typeof globalThis !== 
   if (!api?.runtime?.sendMessage) return undefined;
   return api.runtime.sendMessage(message);
 }
+
+const RUNTIME_TYPE_KEY = '__vaseRuntimeType';
+
+function bytesToHex(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function hexToBytes(hex) {
+  const len = hex.length >> 1;
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+/**
+ * Losslessly encode `BigInt` and `Uint8Array` values into JSON-safe wrappers
+ * for `chrome.runtime.Port.postMessage()` (which uses JSON serialization in
+ * Chromium rather than Structured Clone).
+ */
+export function serializeRuntimePayload(value) {
+  if (typeof value === 'bigint') {
+    return { [RUNTIME_TYPE_KEY]: 'bigint', value: value.toString() };
+  }
+  if (value instanceof Uint8Array) {
+    return { [RUNTIME_TYPE_KEY]: 'u8', value: bytesToHex(value) };
+  }
+  if (Array.isArray(value)) {
+    return value.map(serializeRuntimePayload);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = serializeRuntimePayload(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Restore `BigInt` and `Uint8Array` values encoded by `serializeRuntimePayload`.
+ */
+export function deserializeRuntimePayload(value) {
+  if (Array.isArray(value)) {
+    return value.map(deserializeRuntimePayload);
+  }
+  if (value && typeof value === 'object') {
+    if (value[RUNTIME_TYPE_KEY] === 'bigint' && typeof value.value === 'string') {
+      return BigInt(value.value);
+    }
+    if (value[RUNTIME_TYPE_KEY] === 'u8' && typeof value.value === 'string') {
+      return hexToBytes(value.value);
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = deserializeRuntimePayload(v);
+    }
+    return out;
+  }
+  return value;
+}

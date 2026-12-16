@@ -5,6 +5,12 @@ const livePort = import.meta.env ? import.meta.env.VITE_VASE_LIVE_PORT : process
 export const liveConnectOrigin = `http://127.0.0.1:${Number(livePort ?? 4181)}`;
 export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
 export const regtestProfile = Object.freeze(profiles.profiles[profiles.active_profiles.regtest]);
+export const signingRegtestProfile = profiles.signing_profiles?.regtest
+  ? Object.freeze({
+      rpc_chain_kind: 'lotus',
+      ...profiles.profiles[profiles.signing_profiles.regtest],
+    })
+  : null;
 export const regtestCapture = typeof __VASE_REGTEST_CAPTURE__ === 'undefined' ? null : __VASE_REGTEST_CAPTURE__;
 
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
@@ -148,8 +154,23 @@ export function profileIdentityFailure(identity, profile, peerEnabled, { pinNati
   return undefined;
 }
 
+export function resolveRegtestProfile(identity, options) {
+  if (!profileIdentityFailure(identity, regtestProfile, false, options)) {
+    return regtestProfile;
+  }
+  if (signingRegtestProfile && !profileIdentityFailure(identity, signingRegtestProfile, false, options)) {
+    return signingRegtestProfile;
+  }
+  return null;
+}
+
 export function regtestIdentityFailure(identity, options) {
-  return profileIdentityFailure(identity, regtestProfile, false, options);
+  const historicalFailure = profileIdentityFailure(identity, regtestProfile, false, options);
+  if (!historicalFailure) return undefined;
+  if (signingRegtestProfile && !profileIdentityFailure(identity, signingRegtestProfile, false, options)) {
+    return undefined;
+  }
+  return historicalFailure;
 }
 
 export function pinnedRegtestIdentityFailure(identity, capture, options) {

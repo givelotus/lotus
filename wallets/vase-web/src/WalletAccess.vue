@@ -430,13 +430,33 @@ function requestAuthApproval(approval, signal) {
     signal.addEventListener('abort', onAbort, { once: true });
   });
 }
-function decideSignIn(approved, extra = {}) {
+async function decideSignIn(approved, extra = {}) {
   if (!pendingApprovalResolve) return;
   connectBusy.value = true;
   const finish = pendingApprovalResolve;
+  let chainAddresses;
+  const requestedChains = connectApproval.value?.requestedChains;
+  if (approved && Array.isArray(requestedChains) && requestedChains.length > 0 && seed.value) {
+    try {
+      const liveMod = await loadLiveWallet();
+      const wallet = await liveMod.openVaseWallet(seed.value);
+      let verifiedCaip2;
+      try { verifiedCaip2 = verifiedChainProfile()?.caip2; } catch {}
+      const activeCaip2 = wallet.caip2 || wallet.chain?.caip2 || verifiedCaip2 || liveMod.paymentChain?.caip2;
+      if (activeCaip2 && requestedChains.includes(activeCaip2)) {
+        const addr = wallet.localReceiveAddress?.()?.raw;
+        if (addr) {
+          chainAddresses = { [activeCaip2]: addr };
+        }
+      }
+    } catch {
+      // Best-effort chain address lookup; sign-in still proceeds without chainAddresses if unavailable.
+    }
+  }
   finish({
     approved,
     rememberOrigin: approved && canRememberApproval.value && connectRemember.value,
+    ...(chainAddresses ? { chainAddresses } : {}),
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
   });
 }
@@ -486,6 +506,29 @@ function startAuthBridge() {
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
         getWallet: async () => (seed.value ? (await loadLiveWallet()).openVaseWallet(seed.value) : null),
+        getOriginSigner: async (origin) => {
+          if (!seed.value || !origin) return undefined;
+          const [{ deriveSlip13Identity }, { schnorr }, { randomBytes }] = await Promise.all([
+            import('@givelotus/browser-connect/wallet'),
+            import('@noble/curves/secp256k1'),
+            import('@noble/hashes/utils'),
+          ]);
+          const identity = deriveSlip13Identity(seed.value, origin);
+          const pubkey = identity.pubkey;
+          identity.dispose();
+          return {
+            pubkey,
+            sign(digestBytes) {
+              if (!seed.value) throw new WalletConnectError('wallet_locked');
+              const fresh = deriveSlip13Identity(seed.value, origin);
+              try {
+                return schnorr.sign(digestBytes, fresh.secret, randomBytes(32));
+              } finally {
+                fresh.dispose();
+              }
+            },
+          };
+        },
         approve: requestIntentApproval,
       } }),
     };
