@@ -3,6 +3,12 @@ library;
 
 final BigInt maxMoney = BigInt.one << 62;
 final BigInt defaultMaxFeeMultiple = BigInt.from(100);
+
+/// Wire bytes of one read input (input kind 05). A read pays for itself by
+/// these bytes (2 cu each, 82 cu) and nothing else: it runs no script, so it
+/// adds no script charge, and it spends nothing, so it earns no dust discount.
+const int readInputBytes = 41;
+
 final BigInt _unitsPerRate = BigInt.from(1000);
 final BigInt _percent = BigInt.from(100);
 

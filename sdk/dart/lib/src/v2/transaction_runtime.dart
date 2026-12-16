@@ -144,6 +144,31 @@ final class MintInput extends PlannedInput {
   }) : args = Map<String, Object?>.unmodifiable(args);
 }
 
+/// A read input (input kind 05): a coin the transaction reads without spending
+/// it. Its 41 wire bytes follow every other input; it runs no script, adds no
+/// value, tokens or fee, and the coin stays in the coin set. Contracts see it
+/// through TXREADCOUNT and READCOIN (`tx.reads[j]`).
+class ReadInput {
+  final String prevTxid;
+  final int prevIndex;
+
+  const ReadInput({required this.prevTxid, required this.prevIndex});
+
+  Map<String, dynamic> toJson() => {
+    'prevTxid': prevTxid,
+    'prevIndex': prevIndex,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReadInput &&
+      other.prevTxid == prevTxid &&
+      other.prevIndex == prevIndex;
+
+  @override
+  int get hashCode => Object.hash(prevTxid, prevIndex);
+}
+
 class TransactionChange {
   /// Native spendable output policy (`flags == 0`); its value is computed.
   final AssetOutput output;
@@ -161,6 +186,9 @@ class TransactionIntent {
   final BigInt lock;
   final FeePolicy fee;
   final List<PlannedInput> inputs;
+
+  /// Read inputs, in wire order after [inputs]. They count in the 256-input cap.
+  final List<ReadInput> reads;
   final List<AssetOutput> outputs;
   final TransactionChange? change;
 
@@ -171,10 +199,12 @@ class TransactionIntent {
     BigInt? lock,
     required this.fee,
     required List<PlannedInput> inputs,
+    List<ReadInput> reads = const [],
     required List<AssetOutput> outputs,
     this.change,
   }) : lock = lock ?? BigInt.zero,
        inputs = List<PlannedInput>.unmodifiable(inputs),
+       reads = List<ReadInput>.unmodifiable(reads),
        outputs = List<AssetOutput>.unmodifiable(outputs);
 }
 
@@ -393,6 +423,8 @@ String _snapshotIntent(TransactionIntent intent) {
     'lock': intent.lock.toString(),
     'fee': feeJson(intent.fee),
     'inputs': [for (final i in intent.inputs) inputJson(i)],
+    if (intent.reads.isNotEmpty)
+      'reads': [for (final r in intent.reads) r.toJson()],
     'outputs': [for (final o in intent.outputs) o.toJson()],
     if (intent.change != null)
       'change': {
@@ -646,6 +678,18 @@ Uint8List _inputBytes(
   return writer.toBytes();
 }
 
+/// The 41 wire bytes of a read input (input kind 05), which are also its core.
+Uint8List encodeReadInput(ReadInput read) {
+  final prev = unhexLower(read.prevTxid, 32);
+  _checkU32(read.prevIndex);
+  return (V2Writer()
+        ..raw(prev)
+        ..u32(read.prevIndex)
+        ..u32(0xffffffff)
+        ..u8(5))
+      .toBytes();
+}
+
 class _HashParts {
   final Uint8List wire;
   final List<Uint8List> core;
@@ -655,6 +699,7 @@ class _HashParts {
   final String txid;
   final String txhash;
   final Uint8List coinsRoot;
+  final Uint8List readsRoot;
 
   const _HashParts({
     required this.wire,
@@ -665,6 +710,7 @@ class _HashParts {
     required this.txid,
     required this.txhash,
     required this.coinsRoot,
+    required this.readsRoot,
   });
 }
 
@@ -674,20 +720,25 @@ _HashParts _hashParts(
 ) {
   final commitments = intent.commitments;
   final hash = commitments.hash;
+  final reads = [for (final r in intent.reads) encodeReadInput(r)];
   final header =
       (V2Writer()
             ..u32(7)
             ..u64(intent.lock)
-            ..u16(intent.inputs.length)
+            ..u16(intent.inputs.length + reads.length)
             ..u16(intent.outputs.length))
           .toBytes();
+  // A read input's core and full encodings are both its 41 bytes; its leaves
+  // follow the other inputs' leaves in wire order.
   final core = [
     for (var i = 0; i < intent.inputs.length; i++)
       _inputBytes(intent.inputs[i], values[i], full: false),
+    ...reads,
   ];
   final full = [
     for (var i = 0; i < intent.inputs.length; i++)
       _inputBytes(intent.inputs[i], values[i], full: true),
+    ...reads,
   ];
   final outputs = [for (final o in intent.outputs) encodeAssetOutput(o)];
   final outRoot = indexedTreeRoot([
@@ -721,6 +772,12 @@ _HashParts _hashParts(
                   .toBytes(),
       ),
   ], commitments: commitments);
+  // ReadsRoot, committed by signature modes 01 and 02 when the transaction reads.
+  final readsRoot = reads.isEmpty
+      ? Uint8List(0)
+      : indexedTreeRoot([
+          for (final x in reads) hash(V2Tag.inputCore, x),
+        ], commitments: commitments);
   final wireWriter = V2Writer()..raw(header);
   for (final x in full) {
     wireWriter.raw(x);
@@ -737,6 +794,7 @@ _HashParts _hashParts(
     txid: hexLower(id),
     txhash: hexLower(txhash),
     coinsRoot: coinsRoot,
+    readsRoot: readsRoot,
   );
 }
 
@@ -873,7 +931,7 @@ TransactionPlan _prepareExact(
     );
   }
   if (intent.inputs.isEmpty ||
-      intent.inputs.length > 256 ||
+      intent.inputs.length + intent.reads.length > 256 ||
       intent.outputs.length > 256) {
     throw ArgumentError('input/output count exceeds the C06 cap of 256');
   }
@@ -955,6 +1013,13 @@ TransactionPlan _prepareExact(
   }
   if (spends == 0) {
     throw ArgumentError('ordinary transaction needs consuming input');
+  }
+  // An outpoint appears once across all inputs and reads.
+  for (final read in intent.reads) {
+    unhexLower(read.prevTxid, 32);
+    _checkU32(read.prevIndex);
+    final key = '${read.prevTxid}:${read.prevIndex}';
+    if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
   }
 
   final totals = _accounting(intent);
@@ -1062,6 +1127,7 @@ TransactionPlan _prepareExact(
                 V2Tag.output,
                 (V2Writer()..bytes(initial.outputs[i])).toBytes(),
               );
+        // With read inputs, ReadsRoot follows the output commitment.
         final pre =
             (V2Writer()
                   ..raw(chainBytes)
@@ -1070,6 +1136,7 @@ TransactionPlan _prepareExact(
                   ..u64(lock)
                   ..raw(own)
                   ..raw(outputsCommit)
+                  ..raw(initial.readsRoot)
                   ..raw(selector))
                 .toBytes();
         return hexLower(intent.commitments.hash(V2Tag.sighash, pre));
@@ -1147,6 +1214,7 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
     lock: intent.lock,
     fee: intent.fee,
     inputs: intent.inputs,
+    reads: intent.reads,
     outputs: intent.outputs,
   );
 
@@ -1167,6 +1235,7 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
     lock: rest.lock,
     fee: rest.fee,
     inputs: rest.inputs,
+    reads: rest.reads,
     outputs: [
       ...rest.outputs.sublist(0, at),
       output.copyWith(value: value),
@@ -1218,6 +1287,7 @@ FeeRequirement estimateTransactionCuAndFee(TransactionIntent intent) {
       lock: intent.lock,
       fee: intent.fee,
       inputs: intent.inputs,
+      reads: intent.reads,
       outputs: outputs,
     ),
     probe: at,
@@ -1262,6 +1332,7 @@ FeeSimulationResult simulateFeeAndAdjustChange(
     lock: intent.lock,
     fee: intent.fee,
     inputs: intent.inputs,
+    reads: intent.reads,
     outputs: others,
     change: TransactionChange(output: intent.outputs[at], index: at),
   );
@@ -1359,6 +1430,7 @@ class ContractSpendContext {
   final List<SelectedWitness> companions;
   final List<PlannedInput> otherInputs;
   final int inputIndex;
+  final List<ReadInput> reads;
   final List<AssetOutput> outputs;
   final TransactionChange? change;
   final BigInt? lock;
@@ -1375,6 +1447,7 @@ class ContractSpendContext {
     this.companions = const [],
     this.otherInputs = const [],
     this.inputIndex = 0,
+    this.reads = const [],
     required this.outputs,
     this.change,
     this.lock,
@@ -1387,6 +1460,7 @@ class ContractMintContext {
   final String chainId;
   final List<PlannedInput> inputs;
   final int? inputIndex;
+  final List<ReadInput> reads;
   final List<AssetOutput> outputs;
   final TransactionChange? change;
   final BigInt? lock;
@@ -1397,6 +1471,7 @@ class ContractMintContext {
     required this.chainId,
     required this.inputs,
     this.inputIndex,
+    this.reads = const [],
     required this.outputs,
     this.change,
     this.lock,
@@ -1467,6 +1542,7 @@ TransactionIntent contractSpendIntent(
     lock: context.lock,
     fee: context.fee,
     inputs: _placeInput(context.otherInputs, input, context.inputIndex),
+    reads: context.reads,
     outputs: context.outputs,
     change: context.change,
   );
@@ -1494,6 +1570,7 @@ TransactionIntent contractMintIntent(
       input,
       context.inputIndex ?? context.inputs.length,
     ),
+    reads: context.reads,
     outputs: context.outputs,
     change: context.change,
   );
