@@ -30,6 +30,7 @@ Internal sets and maps use `MERKLEROOT_SORTED`, `MERKLEROOT_INDEXED`, and `SMT_R
 
 - [Scripts and opcodes](scripts.md) owns exact opcode bytes, stack effects, integer/limb conversions, shifts, LOG/SQRT algorithms, structured control flow, Merkle-root opcodes and crypto profiles.
 - CHECKSIG is BIP340 over the exact transaction message of [signature messages](scripts.md#signature-messages).
+- Post-quantum hash-based signatures (including stateful and stateless BIP 363 SHRINCS and bare Winternitz one-time keys) are verified in script via `WOTS_PK` (`0xb5`) and `TWEAK_MERKLE` (`0xb6`) over `SIGHASH(mode)` (default `ctx = ""`), with `0xfb`/`0xfc` reserved as unassigned `OP_SUCCESS_N` bytes for a future soft-forkable native verifier.
 - CHECKDATASIG has only selectors 0..3; unknown selectors error.
 - Every otherwise unassigned opcode byte is a generic OP_SUCCESS_N, not an algorithm-specific fallback.
 - Do not infer 33-byte keys for BIP340 or silently substitute a library's Ed25519 acceptance rules.

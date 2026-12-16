@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus/tools/opcodes.json: 232 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 234 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
@@ -32,7 +32,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x96),
-    (0x98, 0xb4), (0xb8, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb6), (0xb8, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -243,6 +243,111 @@ MAX_CHECKMULTISIG_KEYS = 64
 MAX_MUL_BYTES = 2048
 BIGINT_MIN = -(1 << (8 * MAX_NUMERIC_BYTES - 1))
 BIGINT_MAX = (1 << (8 * MAX_NUMERIC_BYTES - 1)) - 1
+
+WOTS_PK_FALLBACK_STEPS = 34 * 255 + 18  # 8688 (n=32, b=8, mode=0/2)
+
+
+@dataclass(frozen=True)
+class WotsParams:
+    hash_alg: int
+    n: int
+    b: int
+    w: int
+    mode: int
+    adrs_mode: int
+    target_sum: int
+    len1: int
+    len2: int
+    chains: int
+    c_t: int
+    s_max: int
+    grind: int
+
+    @property
+    def total_steps(self) -> int:
+        return self.s_max + self.c_t + self.grind
+
+
+@dataclass(frozen=True)
+class TweakMerkleParams:
+    hash_alg: int
+    n: int
+    adrs_mode: int
+    hash_leaf: int
+
+
+def parse_wots_params(val: int) -> WotsParams | None:
+    if type(val) is not int or val < 0 or val >= (1 << 25):
+        return None
+    hash_alg = val & 0x3
+    n_code = (val >> 2) & 0x1
+    w_code = (val >> 3) & 0x3
+    mode = (val >> 5) & 0x3
+    adrs_mode = (val >> 7) & 0x3
+    target_sum = (val >> 9) & 0xFFFF
+    if hash_alg not in (0, 1) or w_code not in (0, 1, 2) or mode not in (0, 1, 2) or adrs_mode not in (0, 1):
+        return None
+    if (adrs_mode == 0) != (mode == 2):
+        return None
+    if mode == 2 and n_code != 1:
+        return None
+    n = 16 if n_code == 0 else 32
+    b = (2, 4, 8)[w_code]
+    w = 1 << b
+    len1 = (8 * n) // b
+    if mode == 1:
+        len2 = 0
+        chains = len1
+        if not 1 <= target_sum <= chains * (w - 1) - 1:
+            return None
+        s_max = chains * (w - 1) - target_sum
+        grind = 1
+    else:
+        if target_sum != 0:
+            return None
+        max_cs = len1 * (w - 1)
+        len2 = (max_cs.bit_length() + b - 1) // b
+        chains = len1 + len2
+        s_max = chains * (w - 1)
+        grind = 0
+    c_t = (22 + chains * n + 9 + 63) // 64
+    return WotsParams(hash_alg, n, b, w, mode, adrs_mode, target_sum,
+                      len1, len2, chains, c_t, s_max, grind)
+
+
+def parse_tweak_merkle_params(val: int) -> TweakMerkleParams | None:
+    if type(val) is not int or val < 0 or val > 31:
+        return None
+    hash_alg = val & 0x3
+    if hash_alg not in (0, 1):
+        return None
+    n = 16 if ((val >> 2) & 0x1) == 0 else 32
+    adrs_mode = (val >> 3) & 0x1
+    hash_leaf = (val >> 4) & 0x1
+    return TweakMerkleParams(hash_alg, n, adrs_mode, hash_leaf)
+
+
+def _base_2b(data: bytes, b: int, out_len: int) -> list[int]:
+    if b == 8:
+        res = list(data)
+    elif b == 4:
+        res = [nibble for byte in data for nibble in (byte >> 4, byte & 0xF)]
+    elif b == 2:
+        res = [(byte >> shift) & 0x3 for byte in data for shift in (6, 4, 2, 0)]
+    else:
+        raise VMError("invalid base_2b width")
+    assert len(res) == out_len
+    return res
+
+
+def _hash_n(hash_alg: int, n: int, data: bytes) -> bytes:
+    if hash_alg == 0:
+        return sha256(data).digest()[:n]
+    try:
+        from blake3 import blake3
+    except ImportError as exc:
+        raise UnsupportedFeature("blake3 dependency is required for BLAKE3") from exc
+    return blake3(data).digest()[:n]
 
 
 def _minimal_signed_width(value: int) -> int:
@@ -1091,6 +1196,108 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if value < 0:
                     raise VMError("SQRT requires x>=0")
                 push(number(math.isqrt(value), len(raw_a)))
+            elif op == 0xb5:
+                raw_params = pop()
+                adrs_base = pop()
+                pk_seed = pop()
+                msg = pop()
+                sig = pop()
+                params = parse_wots_params(_numeric(raw_params))
+                if params is None:
+                    raise VMError("WOTS_PK invalid params")
+                if params.mode == 2:
+                    if pk_seed or adrs_base or len(msg) != 32 or len(sig) != params.chains * 32:
+                        raise VMError("WOTS_PK invalid untweaked operands")
+                elif params.mode == 0:
+                    if (len(pk_seed) != params.n or len(adrs_base) != 22
+                            or adrs_base[14:22] != bytes(8) or adrs_base[9] > 254
+                            or len(msg) != params.n or len(sig) != params.chains * params.n):
+                        raise VMError("WOTS_PK invalid WOTS-TW operands")
+                else:
+                    if (len(pk_seed) != params.n or len(adrs_base) != 22
+                            or adrs_base[14:22] != bytes(8) or adrs_base[9] > 249
+                            or len(msg) != 32 or len(sig) != 2 + params.chains * params.n):
+                        raise VMError("WOTS_PK invalid WOTS+C operands")
+                seed_pad = pk_seed + bytes(64 - params.n) if params.mode != 2 else b""
+                if params.mode in (0, 2):
+                    msg_idx = _base_2b(msg, params.b, params.len1)
+                    cs = params.len1 * (params.w - 1) - sum(msg_idx)
+                    cs_idx = [(cs >> (params.b * (params.len2 - 1 - i))) & (params.w - 1)
+                              for i in range(params.len2)]
+                    indexes = msg_idx + cs_idx
+                    sig_offset = 0
+                else:
+                    ctr_bytes = sig[:2]
+                    grind_adrs_prefix = adrs_base[:9] + bytes([adrs_base[9] + 6])
+                    hashed = _hash_n(params.hash_alg, params.n,
+                                     seed_pad + grind_adrs_prefix + msg + bytes(8) + ctr_bytes)
+                    indexes = _base_2b(hashed, params.b, params.chains)
+                    if sum(indexes) != params.target_sum:
+                        raise VMError("WOTS_PK constant sum mismatch")
+                    sig_offset = 2
+                tips = bytearray()
+                for i in range(params.chains):
+                    node = sig[sig_offset + i * params.n : sig_offset + (i + 1) * params.n]
+                    if params.mode == 2:
+                        for _ in range(indexes[i], params.w - 1):
+                            node = _hash_n(params.hash_alg, params.n, node)
+                    else:
+                        adrs = bytearray(adrs_base)
+                        adrs[14:18] = i.to_bytes(4, "big")
+                        for j in range(indexes[i], params.w - 1):
+                            adrs[18:22] = j.to_bytes(4, "big")
+                            node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + node)
+                    tips.extend(node)
+                if params.mode == 2:
+                    pk_out = _hash_n(params.hash_alg, params.n, bytes(tips))
+                else:
+                    pk_adrs = bytearray(adrs_base)
+                    pk_adrs[9] = adrs_base[9] + 1
+                    pk_adrs[14:22] = bytes(8)
+                    pk_out = _hash_n(params.hash_alg, params.n, seed_pad + bytes(pk_adrs) + bytes(tips))
+                push(pk_out)
+            elif op == 0xb6:
+                raw_params = pop()
+                adrs_base = pop()
+                pk_seed = pop()
+                auth_path = pop()
+                leaf = pop()
+                params = parse_tweak_merkle_params(_numeric(raw_params))
+                if params is None:
+                    raise VMError("TWEAK_MERKLE invalid params")
+                if (len(leaf) != params.n or len(pk_seed) != params.n
+                        or len(adrs_base) != 22 or len(auth_path) % params.n != 0):
+                    raise VMError("TWEAK_MERKLE invalid operand lengths")
+                k = len(auth_path) // params.n
+                if k > 255:
+                    raise VMError("TWEAK_MERKLE auth_path exceeds 255 steps")
+                if params.adrs_mode == 0:
+                    start_height = adrs_base[0]
+                    start_index = int.from_bytes(adrs_base[1:9], "big")
+                    if start_height + k > 255:
+                        raise VMError("TWEAK_MERKLE height overflow")
+                else:
+                    start_height = int.from_bytes(adrs_base[14:18], "big")
+                    start_index = int.from_bytes(adrs_base[18:22], "big")
+                    if start_height + k > 0xFFFFFFFF:
+                        raise VMError("TWEAK_MERKLE height overflow")
+                seed_pad = pk_seed + bytes(64 - params.n)
+                node = leaf
+                adrs = bytearray(adrs_base)
+                if params.hash_leaf == 1:
+                    node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + node)
+                for j in range(k):
+                    sibling = auth_path[j * params.n : (j + 1) * params.n]
+                    right = ((start_index >> j) & 1) == 1
+                    if params.adrs_mode == 0:
+                        adrs[0] = start_height + j + 1
+                        adrs[1:9] = (start_index >> (j + 1)).to_bytes(8, "big")
+                    else:
+                        adrs[14:18] = (start_height + j + 1).to_bytes(4, "big")
+                        adrs[18:22] = (start_index >> (j + 1)).to_bytes(4, "big")
+                    pair = (sibling + node) if right else (node + sibling)
+                    node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + pair)
+                push(node)
             elif op in (0xbd, 0xc6):
                 # CHECKDATASIG pushes the result; CHECKDATASIGVERIFY pushes
                 # nothing and fails when it is false.
