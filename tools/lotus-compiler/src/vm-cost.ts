@@ -47,7 +47,7 @@ const COSTS: Record<number, Formula> = (() => {
   Object.assign(ops, {
     0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0xa0: [2, 7, 7],
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
-    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0xb7: [3, 16, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
+    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0x83: [3, 3, 1], 0xf9: [3, 3, 1], 0xfa: [3, 4, 1], 0xb7: [3, 16, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0], 0xc7: 515,
     0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
     // CHECKMULTISIG(VERIFY), for each of its m signatures
@@ -101,6 +101,29 @@ function decode(script: Uint8Array): Node[] {
     return { nodes };
   };
   return sequence([]).nodes;
+}
+/** Bit length of a constant MODEXP exponent (negative counts as 0), or undefined. */
+function literalBits(ins: Ins | undefined): number | undefined {
+  if (!ins) return undefined;
+  if (ins.data) {
+    if (ins.data.length !== 16) return undefined;
+    let n = 0n;
+    for (let i = 15; i >= 0; i--) n = (n << 8n) | BigInt(ins.data[i]!);
+    return n >= 1n << 127n ? 0 : n.toString(2).length - (n === 0n ? 1 : 0);
+  }
+  const v = literal(ins);
+  return v === undefined ? undefined : v <= 0 ? 0 : Math.floor(Math.log2(v)) + 1;
+}
+/** The limb surcharge MULMOD (83), MODEXP (f9) and MODINV (fa) add to their operands. */
+export function modularSurcharge(op: number, a: number, m: number, bits = 0, b = 0): number {
+  const lim = (n: number) => Math.max(1, Math.floor((Math.min(n, 1024) + 15) / 16));
+  const la = lim(a), lm = lim(m);
+  // Quotient limbs of dividing an lx-limb operand by m. MODEXP's base pays
+  // for all its limbs: the price cannot see how much of m's width its value fills.
+  const q = (lx: number) => (lx >= lm ? lx - lm + 1 : 1);
+  if (op === 0x83) { const lb = lim(b); return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16; }
+  if (op === 0xf9) return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16;
+  return (la * lm + 4800 * lm + 320 * lm * lm) * 16;
 }
 function literal(ins: Ins | undefined): number | undefined {
   if (!ins) return undefined;
@@ -255,6 +278,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       const limbs = Math.max(1, Math.floor((Math.min(LIMIT, 1024) + 15) / 16)), quad = limbs * limbs;
       if (quad > 1) ops = [...ops, (quad - 1) * 16];
     }
+    if (op === 0x83 || op === 0xf9 || op === 0xfa) ops = [...ops, modularSurcharge(op, LIMIT, LIMIT, 8 * Math.min(LIMIT, 1024), LIMIT)];
     return operationCu(op, ops, Array(4).fill(LIMIT), previous, undefined, before);
   };
   const clamp = (n: number) => Math.min(Math.max(n, MIN_NUMERIC), MAX_NUMERIC);
@@ -311,6 +335,14 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       else if ([0x8e, 0x8f, 0x90, 0x93].includes(op)) { const b = pop(), a = pop(); push(Math.max(a, b)); if (op === 0x93) push(Math.max(a, b)); }
       else if (op === 0x91 || op === 0x92) { pop(); pop(); if (op === 0x91) push(16); }
       else if (op === 0x94) { pop(); push(pop()); }
+      else if (op === 0x83) { const m = pop(), b = pop(), a = pop(); operands.push(modularSurcharge(op, a, m, 0, b)); push(clamp(m)); }
+      else if (op === 0xf9) {
+        // A constant exponent just before is priced at its bit length.
+        const e = pop(), m = pop(), a = pop();
+        operands.push(modularSurcharge(op, a, m, literalBits(previous) ?? 8 * Math.min(e, MAX_NUMERIC)));
+        push(clamp(m));
+      }
+      else if (op === 0xfa) { const m = pop(), a = pop(); operands.push(modularSurcharge(op, a, m)); push(clamp(m)); }
       else if (op === 0x97) { pop(); push(16); }
       else if (op === 0x95) { pop(); pop(); const s = pop(); const n = literal(previous); push(n !== undefined && n >= 0 && n <= LIMIT ? Math.min(n, s) : s); }
       else if (op === 0x96) { pop(); pop(); const repl = pop(); const s = pop(); const n = literal(previous); push(n !== undefined && n >= 0 && n <= LIMIT ? Math.max(0, s - n) + repl : s + repl); }

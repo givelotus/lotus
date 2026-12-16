@@ -39,7 +39,7 @@ class SliceSpliceSmtTests(unittest.TestCase):
         data = json.loads(opcodes_path.read_text(encoding="utf-8"))
         by_byte = {int(entry["byte"], 16): entry["name"] for entry in data["opcodes"]}
         self.assertEqual(set(by_byte), ASSIGNED)
-        self.assertEqual(len(by_byte), 238)
+        self.assertEqual(len(by_byte), 241)
         self.assertEqual(by_byte[0x95], "SLICE")
         self.assertEqual(by_byte[0x96], "SPLICE")
         self.assertEqual(by_byte[0xC7], "SMT_ROOT")

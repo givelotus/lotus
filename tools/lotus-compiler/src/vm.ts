@@ -65,12 +65,13 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0x60, 0x66],
   [0x69, 0x6d],
   [0x70, 0x81],
+  [0x83, 0x83],
   [0x88, 0x97],
   [0x98, 0xb4],
   [0xb5, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
-  [0xf0, 0xf8],
+  [0xf0, 0xfa],
   [0xff, 0xff],
 ];
 
@@ -300,6 +301,35 @@ function fromBigEndian(data: Uint8Array): bigint {
 function fromUnsigned(data: Uint8Array): bigint {
   if (data.length > MAX_NUMERIC_BYTES) throw new VMError('operand is not U');
   return littleEndian(data);
+}
+
+/**
+ * MULMOD (0x83), MODEXP (0xf9) and MODINV (0xfa) over signed operands: the
+ * result is the residue in [0, m). Returns an error message instead of
+ * throwing so both VMs can raise their own error class.
+ */
+export function modular(op: number, a: bigint, m: bigint, top = 0n): bigint | string {
+  if (m <= 0n) return 'modulus must be positive';
+  const mod = (x: bigint) => ((x % m) + m) % m;
+  if (op === 0x83) return mod(a * top);
+  if (op === 0xf9) {
+    if (top < 0n) return 'negative exponent';
+    let result = 1n % m, base = mod(a), e = top;
+    while (e > 0n) {
+      if (e & 1n) result = (result * base) % m;
+      base = (base * base) % m;
+      e >>= 1n;
+    }
+    return result;
+  }
+  let [r, nextR, t, nextT] = [m, mod(a), 0n, 1n];
+  while (nextR !== 0n) {
+    const q = r / nextR;
+    [r, nextR] = [nextR, r - q * nextR];
+    [t, nextT] = [nextT, t - q * nextT];
+  }
+  if (r !== 1n) return 'no modular inverse';
+  return mod(t);
 }
 
 /** Number of set bits in a byte string (POPCOUNT, 0x97). */
@@ -2150,6 +2180,16 @@ export function evaluateScript(
           else if (shift >= 0n) value = (value << shift) & ((1n << width) - 1n);
           else value >>= -shift;
           push(unsignedBytes(value, data.length));
+        } else if (op === 0x83 || op === 0xf9 || op === 0xfa) {
+          // a b m (MULMOD), base m e (MODEXP), a m (MODINV); the result has m's width.
+          let rawM: Uint8Array, top = 0n;
+          if (op === 0xfa) rawM = pop();
+          else if (op === 0x83) { rawM = pop(); top = vmNumeric(pop()); }
+          else { top = vmNumeric(pop()); rawM = pop(); }
+          const m = vmNumeric(rawM), a = vmNumeric(pop());
+          const r = modular(op, a, m, top);
+          if (typeof r === 'string') fail(r);
+          push(vmNumber(r as bigint, rawM.length));
         } else if (op === 0x97) {
           push(vmNumber(BigInt(popcount(pop()))));
         } else if (op === 0x95) {
