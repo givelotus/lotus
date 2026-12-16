@@ -188,7 +188,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 80 | SWAP | a b → b a |
 | 81 | TUCK | a b → b a b |
 
-### Bytes (`88`–`94`)
+### Bytes (`88`–`96`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -205,6 +205,8 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 92 | EQUALVERIFY | EQUAL then VERIFY |
 | 93 | LESSSWAP | a b → the same two items with the smaller one deeper and the larger on top, compared as unsigned little-endian integers |
 | 94 | RAWLEFTBITSHIFT | bytes N(k) → fixed-width logical shift defined below |
+| 95 | SLICE | bytes N(off) N(len) → bytes[off : off+len]; rejects if off < 0, len < 0, or off + len > len(bytes) |
+| 96 | SPLICE | bytes repl N(off) N(len) → bytes[0:off] \|\| repl \|\| bytes[off+len:]; rejects if off < 0, len < 0, off + len > len(bytes), or len(bytes) − len + len(repl) > MAX_ELEMENT_BYTES |
 
 ### Arithmetic (`98`–`b4`)
 
@@ -240,7 +242,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | b3 | LOG | N(x) → N(LOG2_Q64(x)), algorithm below |
 | b4 | SQRT | N(x) → N(floor(sqrt(x))); x≥0 |
 
-### Cryptography (`b8`–`c6`)
+### Cryptography (`b8`–`c7`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -259,6 +261,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | c4 | CHECKMULTISIG | bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → Boolean (`1 ≤ m ≤ n ≤ 64`): m signatures checked against the m keys the bitfield selects, in key order, each as CHECKSIG checks one; rule [below](#checkmultisig) |
 | c5 | CHECKMULTISIGVERIFY | bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → empty: CHECKMULTISIG's checks, and a signature that does not verify fails the script; may be checked in a batch |
 | c6 | CHECKDATASIGVERIFY | signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1 and 3 later in parallel |
+| c7 | SMT_ROOT | leaf32 key32 mask32 siblings → root32: 256-level sparse Merkle tree root using tagged BLAKE3 (`Lotus/smt-node`) with canonical empty-sibling rejection; fixed 515 `cu` |
 
 ### Transaction (`c8`–`cf`)
 
@@ -330,11 +333,11 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-229 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 27 single-byte success opcodes are:
+232 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 24 single-byte success opcodes are:
 
 ```text
-5e 5f 67 68 6e 6f 82 83 84 85 86 87 95 96 97
-b5 b6 b7 c7 f7 f8 f9 fa fb fc fd fe
+5e 5f 67 68 6e 6f 82 83 84 85 86 87 97
+b5 b6 b7 f7 f8 f9 fa fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
@@ -347,6 +350,8 @@ Arithmetic is checked: an operation that cannot produce its exact result at the 
 ### Index and width checks
 
 - PICK/ROLL require `0≤n<remaining_stack_size`; SPLIT requires `0≤i≤len(bytes)`.
+- SLICE requires `off >= 0`, `len >= 0`, and `off + len <= len(bytes)`, returning `bytes[off : off+len]`.
+- SPLICE requires `off >= 0`, `len >= 0`, `off + len <= len(bytes)`, and `len(bytes) - len + len(repl) <= MAX_ELEMENT_BYTES`, returning `bytes[0:off] || repl || bytes[off+len:]`.
 - NUM2BIN width must be 0..MAX_ELEMENT_BYTES and x must fit its signed width; zero width accepts only zero. Larger widths sign-extend.
 - BIN2NUM accepts `0..1024` bytes (`MAX_NUMERIC_BYTES = 1024`), sign-extending or compacting redundant sign bytes to width `max(16, minimal_signed_width(x))` and never silently truncating input.
 - Decode an unsigned byte string as a nonnegative N by appending a zero sign byte before BIN2NUM where needed.
@@ -438,7 +443,7 @@ Lotus provides covenant and state primitives directly in the VM, so scripts do n
 - Returned serialized outputs/paths and active bytecode must fit the element limit; using such an opcode on a larger object errors. This does not make the underlying output invalid by itself.
 - Length-aware costs charge bounded serialization/copy work.
 - There is no introspection of other invocations' successful execution, mutable VM state, signature arguments or TxHash. The core witness binding in the TxID is not such an opcode.
-- Proofs against the coin tree are not available in script: proving against a moving global `UtxoRoot` inside script would create TOCTOU races, letting a valid transaction become invalid as blocks arrive ([Monotone script validity](#monotone-script-validity)). Contracts authenticate their own internal sets and key-value maps with `MERKLEROOT_SORTED` (`0xc0`) and `MERKLEROOT_INDEXED` (`0xc1`).
+- Proofs against the coin tree are not available in script: proving against a moving global `UtxoRoot` inside script would create TOCTOU races, letting a valid transaction become invalid as blocks arrive ([Monotone script validity](#monotone-script-validity)). Contracts authenticate their own internal sets and key-value maps with `MERKLEROOT_SORTED` (`0xc0`), `MERKLEROOT_INDEXED` (`0xc1`), and `SMT_ROOT` (`0xc7`).
 
 ### Mint invocations
 
@@ -634,7 +639,7 @@ LEAFHASH and NODEHASH compute the branch-tree leaf and node hashes exactly as co
 
 ### Merkle root opcodes
 
-For contracts that maintain large internal sets, allowlists, or key-value maps, prove inputs or outputs of parent/injected transactions (`OUTPOINTTXID(i)`), or verify cross-chain SPV proofs, two opcodes fold a multi-level Merkle path in one instruction. Each takes an explicit `N(hash_alg)` selector (`0..3`, matching `CHECKDATASIG`'s selector convention).
+For contracts that maintain large internal sets, allowlists, or key-value maps, prove inputs or outputs of parent/injected transactions (`OUTPOINTTXID(i)`), or verify cross-chain SPV proofs, three opcodes fold a multi-level Merkle path in one instruction. `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED` take an explicit `N(hash_alg)` selector (`0..3`, matching `CHECKDATASIG`'s selector convention); `SMT_ROOT` fixes tagged BLAKE3 (`Lotus/smt-node`) over 256 levels with a bitmask compressing empty subtrees.
 
 `MERKLEROOT_SORTED` (`0xc0`): stack `leaf_hash proof_bytes N(hash_alg) → root_hash`.
 
@@ -660,6 +665,28 @@ For contracts that maintain large internal sets, allowlists, or key-value maps, 
 - Push the 32-byte `acc`. When `k == 0`, returns `leaf_hash` unchanged.
 - Because step `s` uses bit `s` of `key_bytes` (`(index >> s) & 1`), `hash_alg == 0` directly matches `IndexedTreeRoot` (`InputsRoot`, `OutputsRoot`, `CoinsRoot`). This enables $O(\log N)$ verification of any input or output of an injected/parent transaction (`OUTPOINTTXID(i)`), while `hash_alg == 3` directly matches Bitcoin, BCH and Lotus Legacy bottom-up `HASH256` Merkle trees.
 - Because `MERKLEROOT_INDEXED` returns the computed root rather than asserting equality, a single `proof_bytes` witness argument supports both membership/non-membership checks and atomic in-place updates. The contract calls it with `(old_leaf_hash, key_bytes, proof_bytes, hash_alg)` to verify against the current map root, and with `(new_leaf_hash, key_bytes, proof_bytes, hash_alg)` to compute the updated map root for `OUTPUTCONTINUESBRANCH` (`ea`) or `ENFORCEOUTPUT` (`eb`).
+
+`SMT_ROOT` (`0xc7`): stack `leaf32 key32 mask32 siblings → root32`.
+
+- Require `len(leaf32) == 32`, `len(key32) == 32`, `len(mask32) == 32`, and `len(siblings) == 32 * popcount(mask32)`; any other operand length is a script error. There is no popcount cap: all 256 siblings occupy 8,192 bytes, which equals `MAX_ELEMENT_BYTES`.
+- Tagged hashes use the standard Lotus tagged-hash framing `TaggedHash(tag, payload) = BLAKE3(ASCII(tag) || 0x00 || payload)` (the same framing as `Lotus/contractstate`), with domain labels:
+  - `Lotus/smt-node` — internal SMT nodes computed by `SMT_ROOT`.
+  - `Lotus/smt-key` — recommended domain-separation tag for contracts deriving 32-byte SMT keys.
+  - `Lotus/smt-leaf` — recommended domain-separation tag for contracts hashing present leaf payloads into 32-byte leaves.
+- Define the 256-entry empty-subtree table `EMPTY_SMT_NODE[0..255]`:
+  - `EMPTY_SMT_NODE[0] = 0x00..00` (32 zero bytes).
+  - For `s = 0 .. 254`: `EMPTY_SMT_NODE[s + 1] = TaggedHash("Lotus/smt-node", 0x01 || u8(s) || EMPTY_SMT_NODE[s] || EMPTY_SMT_NODE[s])`.
+- Initialize `acc = leaf32` and sibling cursor `i = 0`. For level `s = 0 .. 255` (bottom-up from leaf `s = 0` to root `s = 255`, matching `MERKLEROOT_INDEXED`):
+  - Let `key_bit(s) = (key32[s // 8] >> (s % 8)) & 1` (`0` = `acc` left, `1` = `acc` right) and `mask_bit(s) = (mask32[s // 8] >> (s % 8)) & 1`.
+  - Siblings in `siblings` are ordered in ascending level order of set bits in `mask32`:
+    - If `mask_bit(s) == 0`, let `sib = EMPTY_SMT_NODE[s]`.
+    - If `mask_bit(s) == 1`, let `sib = siblings[32*i : 32*(i+1)]` and increment `i`. **Canonicality check:** if `sib == EMPTY_SMT_NODE[s]`, reject as a script error.
+  - Let `(l, r) = (acc, sib)` if `key_bit(s) == 0` else `(sib, acc)`.
+  - `acc = TaggedHash("Lotus/smt-node", 0x01 || u8(s) || l || r)`.
+- Push the 32-byte `acc`.
+- **Leaf convention and domain separation:** Leaves are 32 bytes, where `0x00..00` represents an absent entry. Contracts must domain-separate present leaves (for example with `TaggedHash("Lotus/smt-leaf", payload)` or `LEAFHASH`) so no present leaf can collide with the absent sentinel or internal nodes.
+- **Rationale:** `MERKLEROOT_INDEXED` requires 8 KiB (~16,000 `cu` in wire bytes) for a 256-level sparse proof, whereas `SMT_ROOT` compresses empty subtrees via `mask32` to a few hundred bytes for a fixed `515 cu` (`3 + 2 * 256`). Atomic key-value updates call `SMT_ROOT` twice with the same `(key32, mask32, siblings)` — once with `old_leaf32` and once with `new_leaf32` — for ~1,030 `cu`.
+- Static cost is fixed at `515 cu`; the static size pass result bound is `32`.
 
 ### LESSSWAP
 
@@ -955,9 +982,11 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | ADDCARRY, SUBCARRY | low limb `clamp(max(bound(a), bound(b)), 16, 1024)`, carry/borrow `16` |
 | MUL128_WIDE | both limbs `clamp(max(bound(a), bound(b)), 16, 1024)` (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
 | RAWLEFTBITSHIFT | the shifted operand's bound |
-| hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
+| hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, SMT_ROOT, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
 | CAT | sum of both operand bounds, capped at MAX_ELEMENT_BYTES |
 | SPLIT | each piece takes the source's bound |
+| SLICE | if `len` is a constant literal in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction, `min(len, bound(bytes))`; otherwise `bound(bytes)` |
+| SPLICE | if `len` is a constant literal (`0 <= len`) pushed by the immediately preceding instruction, `min(MAX_ELEMENT_BYTES, max(0, bound(bytes) - len) + bound(repl))` (keeping the bound constant on fixed-width updates inside loops); otherwise `min(MAX_ELEMENT_BYTES, bound(bytes) + bound(repl))` |
 | NUM2BIN | the width, if it is a constant in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction; otherwise MAX_ELEMENT_BYTES |
 | INVERT, AND, OR, XOR | the larger operand bound |
 | LESSSWAP | both results take the larger of the two operand bounds |

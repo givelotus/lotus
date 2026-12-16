@@ -21,12 +21,16 @@ ZERO = bytes(16)
 
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
-        # 0x67/0x68 are retired and 0x6d is COND_BREAK; the registry's 229/27.
-        self.assertEqual(len(ASSIGNED), 229)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 27)
+        # 0x67/0x68 are retired; 0x95/0x96 (SLICE/SPLICE) and 0xc7 (SMT_ROOT) are assigned: 232/24.
+        self.assertEqual(len(ASSIGNED), 232)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 24)
+        self.assertFalse(success_scan(bytes.fromhex("95"), PROFILE))
+        self.assertFalse(success_scan(bytes.fromhex("96"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("97"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("c5"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("c6"), PROFILE))
-        self.assertTrue(success_scan(bytes.fromhex("c7"), PROFILE))
+        self.assertFalse(success_scan(bytes.fromhex("c7"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("b5"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("6d"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("67"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("68"), PROFILE))

@@ -212,6 +212,8 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x91: OpCharge(1, 1, 1), 0x92: OpCharge(1, 1, 1),  # EQUAL(VERIFY)
         0x93: OpCharge(1, 1, 1),  # LESSSWAP
         0x94: OpCharge(1, 11, 1),  # RAWLEFTBITSHIFT
+        0x95: OpCharge(1, 0, 1),  # SLICE
+        0x96: OpCharge(1, 0, 1),  # SPLICE
         0xa0: OpCharge(2, 7, 7),  # MUL (operand includes limb surcharge)
         0xa1: OpCharge(2, 24, 24),  # DIV
         0xa2: OpCharge(2, 24, 24),  # MOD (result bounded by the divisor)
@@ -227,6 +229,7 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0xbf: OpCharge(3, 0, 0),  # NODEHASH
         0xc2: OpCharge(4, 0, 1),  # SIGHASH: at most 4 BLAKE3 blocks
         0xc3: OpCharge(2, 11, 0),  # STATEHASH (BLAKE3 rate over the items)
+        0xc7: OpCharge(515, 0, 0),  # SMT_ROOT (fixed 3 + 2 * 256 cu)
     })
     return ops
 
@@ -257,6 +260,7 @@ SIG_ED25519_VERIFY = 41_000
 SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
+SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
 INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns); counts toward MAX_INVOCATION_COST
 ENFORCE_PER_OUTPUT = 1  # ENFORCEOUTPUT template scan, per transaction output (~3 ns measured)
 STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)

@@ -88,7 +88,7 @@ NUMERIC = frozenset((0x78, 0x8b, 0x8c, *range(0x98, 0xb5),
                      0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
                      0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde,
                      0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6))
-HASHES = frozenset((*range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2,
+HASHES = frozenset((*range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7,
                     0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2))
 FIELD_READS = frozenset((0xdb, 0xdc, 0xe6, 0xe7, 0xf0))
 
@@ -419,6 +419,23 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 if op == 0x91: push(16)
             elif op == 0x94:
                 pop(); push(pop())
+            elif op == 0x95:
+                pop(); pop()
+                data_bound = pop()
+                length = _literal(previous)
+                if length is not None and 0 <= length <= limit:
+                    push(min(length, data_bound))
+                else:
+                    push(data_bound)
+            elif op == 0x96:
+                pop(); pop()
+                repl_bound = pop()
+                data_bound = pop()
+                length = _literal(previous)
+                if length is not None and length >= 0:
+                    push(min(limit, max(0, data_bound - length) + repl_bound))
+                else:
+                    push(min(limit, data_bound + repl_bound))
             elif op in (*range(0x98, 0x9e), 0xb3, 0xb4):
                 a = pop()
                 clamped_a = min(max(a, MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES)
@@ -468,7 +485,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 w = min(max(max(a, b), MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES)
                 push(w); push(w)
             elif op in HASHES:
-                arity = {0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1,
+                arity = {0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xc7: 4,
                          0xd9: 2, 0xe4: 2}.get(op, 0 if op in (0xce, 0xcf, 0xf2) else 1)
                 proof_bound = 0
                 for index in range(arity):

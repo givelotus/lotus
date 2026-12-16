@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus/tools/opcodes.json: 229 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 232 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
@@ -10,6 +10,7 @@ production limits or cost coefficients are selected here.
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256, sha512
 from types import MappingProxyType
 from typing import Callable, Mapping
@@ -30,8 +31,8 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc6), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x96),
+    (0x98, 0xb4), (0xb8, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -118,6 +119,46 @@ def branch_leaf_hash(script: bytes) -> bytes:
         raise UnsupportedFeature("blake3 dependency is required for branch leaves") from exc
     preimage = b"Lotus/branch\x00\x00" + encode_compact_size(len(script)) + script
     return blake3(preimage).digest()
+
+
+SMT_NODE_TAG = "Lotus/smt-node"
+SMT_KEY_TAG = "Lotus/smt-key"
+SMT_LEAF_TAG = "Lotus/smt-leaf"
+
+
+def smt_node_hash(level: int, left: bytes, right: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-node', 0x01 || u8(level) || left || right)."""
+    if type(level) is not int or not 0 <= level <= 255:
+        raise ValueError("SMT level must be 0..255")
+    if not isinstance(left, bytes) or not isinstance(right, bytes) or len(left) != 32 or len(right) != 32:
+        raise ValueError("SMT node children must be 32 bytes")
+    from .signing import _tagged
+    return _tagged(SMT_NODE_TAG, bytes((1, level)) + left + right)
+
+
+def smt_key_hash(payload: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-key', payload)."""
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    from .signing import _tagged
+    return _tagged(SMT_KEY_TAG, payload)
+
+
+def smt_leaf_hash(payload: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-leaf', payload)."""
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    from .signing import _tagged
+    return _tagged(SMT_LEAF_TAG, payload)
+
+
+@lru_cache(maxsize=1)
+def empty_smt_nodes() -> tuple[bytes, ...]:
+    """Precomputed 256-entry EMPTY_SMT_NODE[0..255] table."""
+    nodes = [b"\x00" * 32]
+    for level in range(255):
+        nodes.append(smt_node_hash(level, nodes[-1], nodes[-1]))
+    return tuple(nodes)
 
 
 @dataclass(frozen=True)
@@ -918,6 +959,25 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     value >>= -shift
                 push(value.to_bytes(len(data), "little"))
+            elif op == 0x95:
+                require(3)
+                length = _numeric(pop())
+                offset = _numeric(pop())
+                data = pop()
+                if offset < 0 or length < 0 or offset + length > len(data):
+                    raise VMError("SLICE out of range")
+                push(data[offset:offset + length])
+            elif op == 0x96:
+                require(4)
+                length = _numeric(pop())
+                offset = _numeric(pop())
+                repl = pop()
+                data = pop()
+                if offset < 0 or length < 0 or offset + length > len(data):
+                    raise VMError("SPLICE out of range")
+                if len(data) - length + len(repl) > profile.max_element_bytes:
+                    raise VMError("SPLICE result exceeds element limit")
+                push(data[:offset] + repl + data[offset + length:])
             elif op == 0x8c:
                 require(1)
                 push(number(len(stack[-1])))
@@ -1157,6 +1217,33 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                     encode_compact_size(len(item)) + item for item in items)
                 from .signing import _tagged
                 push(_tagged("Lotus/contractstate", preimage))
+            elif op == 0xc7:
+                require(4)
+                siblings = pop()
+                mask = pop()
+                key = pop()
+                acc = pop()
+                if len(acc) != 32 or len(key) != 32 or len(mask) != 32:
+                    raise VMError("SMT_ROOT operand width")
+                popcount = sum(byte.bit_count() for byte in mask)
+                if len(siblings) != 32 * popcount:
+                    raise VMError("SMT_ROOT siblings length")
+                empty_nodes = empty_smt_nodes()
+                cursor = 0
+                for level in range(256):
+                    if (mask[level >> 3] >> (level & 7)) & 1:
+                        sib = siblings[cursor:cursor + 32]
+                        cursor += 32
+                        if sib == empty_nodes[level]:
+                            raise VMError("SMT_ROOT non-canonical empty sibling")
+                    else:
+                        sib = empty_nodes[level]
+                    if (key[level >> 3] >> (level & 7)) & 1:
+                        left, right = sib, acc
+                    else:
+                        left, right = acc, sib
+                    acc = smt_node_hash(level, left, right)
+                push(acc)
             elif op == 0xc8:
                 context()
                 push(number(7))
