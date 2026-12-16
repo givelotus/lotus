@@ -6,16 +6,22 @@ import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/p
 
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
-const nodeHashOrder = 'native';
+export const DEFAULT_WORKBENCH_HASH_ORDER = 'reverse-native';
+
+export function workbenchNodeHashOrder(value = process.env.LOTUS_WORKBENCH_HASH_ORDER) {
+  if (value === undefined || value === '') return DEFAULT_WORKBENCH_HASH_ORDER;
+  if (value === 'native' || value === 'reverse-native') return value;
+  throw new Error(`Unsupported LOTUS_WORKBENCH_HASH_ORDER: ${value}`);
+}
 
 // The same conversion handles node strings and digests in either direction.
-export function convertNodeHash(value, order = nodeHashOrder) {
+export function convertNodeHash(value, order = workbenchNodeHashOrder()) {
   const bytes = typeof value === 'string' ? Buffer.from(value, 'hex') : Buffer.from(value);
   if (order === 'reverse-native') bytes.reverse();
   return bytes.toString('hex');
 }
 
-export function workbenchChronikClient(baseUrl, { coreHashOrder = nodeHashOrder, fetch } = {}) {
+export function workbenchChronikClient(baseUrl, { coreHashOrder = workbenchNodeHashOrder(), fetch } = {}) {
   return new ChronikClient({ baseUrl, coreHashOrder, fetch });
 }
 
@@ -149,7 +155,11 @@ export function transactionOutputAtoms(wireHex, native = inspectNativeTransactio
 }
 
 /** Derive native totals when the index page resolves every input in the requested block. */
-export function inspectNativeBlockTotals(response, { blockId, height, transactions }) {
+export function inspectNativeBlockTotals(
+  response,
+  { blockId, height, transactions },
+  order = workbenchNodeHashOrder(),
+) {
   if (response?.status !== 200 || transactions.length === 0) return null;
   let page;
   try {
@@ -163,7 +173,7 @@ export function inspectNativeBlockTotals(response, { blockId, height, transactio
   const indexedTransactions = new Map(page.txs.map(tx => [hex(tx.txid), tx]));
   const totals = { spent_atoms: 0n, reward_atoms: 0n, sent_atoms: 0n, burned_atoms: 0n };
   for (const tx of transactions) {
-    const txid = convertNodeHash(tx.txid);
+    const txid = convertNodeHash(tx.txid, order);
     const indexed = indexedTransactions.get(txid);
     const native = tx.v7Details;
     if (!indexed?.block || indexed.block.height !== height || hex(indexed.block.hash) !== blockId || !native ||
@@ -189,7 +199,7 @@ export function inspectNativeBlockTotals(response, { blockId, height, transactio
         const output = inspectNativeOutput(hex(coin.outputScript));
         if (!output) return null;
         if (output.has_token) {
-          if (coin.sats !== 0n || coin.token?.tokenId !== output.token_id ||
+          if (coin.sats !== 0n || coin.token?.tokenId !== convertNodeHash(output.token_id, order) ||
             coin.token.atoms !== BigInt(output.value)) return null;
         } else {
           if (coin.token || coin.sats !== BigInt(output.value)) return null;

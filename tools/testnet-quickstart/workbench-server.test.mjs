@@ -91,10 +91,11 @@ function watchEvents(response) {
   };
 }
 
-async function startWorkbench(t, node) {
+async function startWorkbench(t, node, env = {}) {
   const script = fileURLToPath(new URL('./workbench-server.mjs', import.meta.url));
   const nodes = [{ name: 'Test wallet', wallet: 'demo', ...node }];
   const child = spawn(process.execPath, [script, '--port', '0', '--bind', '127.0.0.1', '--nodes-json', JSON.stringify(nodes)], {
+    env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exit = once(child, 'exit');
@@ -244,7 +245,7 @@ test('workbench shows payment status and hides a funding coin spent in the mempo
     const block = id === fundingId || txStatus === TxStatus.TX_STATUS_CONFIRMED
       ? { ...BlockMetadata.decode(new Uint8Array()), height: 42, hash: Buffer.alloc(32, 1) }
       : undefined;
-    const tx = { ...Tx.decode(new Uint8Array()), txid: Buffer.from(id, 'hex'), txStatus, block };
+    const tx = { ...Tx.decode(new Uint8Array()), txid: Buffer.from(convertNodeHash(id), 'hex'), txStatus, block };
     res.end(Buffer.from(Tx.encode(tx).finish()));
   });
   const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
@@ -286,7 +287,7 @@ test('the live inspector relays status in wire order and qualifies again after d
   let upstreamWatches = 0;
   let bindingReads = 0;
   let txReads = 0;
-  let indexedGenesis = genesis;
+  let indexedGenesis = convertNodeHash(genesis);
   const rpcPort = await listen(t, async (req, res) => {
     const { method } = await readJsonBody(req);
     assert.ok(method === 'getchainconfig' || method === 'getblockhash');
@@ -334,14 +335,14 @@ test('the live inspector relays status in wire order and qualifies again after d
   const first = await open(paymentId);
   const changed = TxMsgType.TX_STATUS_CHANGED;
   const { TX_STATUS_FROZEN: frozen, TX_STATUS_UNCONFIRMED: unconfirmed } = TxStatus;
-  writeChronikTxEvent(first.socket, nextId, changed, frozen);
-  writeChronikTxEvent(first.socket, paymentId, changed, frozen);
+  writeChronikTxEvent(first.socket, convertNodeHash(nextId), changed, frozen);
+  writeChronikTxEvent(first.socket, convertNodeHash(paymentId), changed, frozen);
   assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'frozen' });
-  writeChronikTxEvent(first.socket, paymentId, 113, frozen);
-  writeChronikTxEvent(first.socket, paymentId, changed, unconfirmed);
+  writeChronikTxEvent(first.socket, convertNodeHash(paymentId), 113, frozen);
+  writeChronikTxEvent(first.socket, convertNodeHash(paymentId), changed, unconfirmed);
   assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'unconfirmed' });
-  writeChronikTxEvent(first.socket, paymentId, changed, frozen);
-  writeChronikTxEvent(first.socket, paymentId, TxMsgType.TX_CONFIRMED);
+  writeChronikTxEvent(first.socket, convertNodeHash(paymentId), changed, frozen);
+  writeChronikTxEvent(first.socket, convertNodeHash(paymentId), TxMsgType.TX_CONFIRMED);
   assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'frozen' });
   assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'confirmed' });
   assert.deepEqual(await first.events.next(), { event: 'reload' });
@@ -353,7 +354,7 @@ test('the live inspector relays status in wire order and qualifies again after d
   const invalid = watchEvents(await fetch(url(paymentId)));
   assert.equal(await invalid.next(), null);
   assert.equal(upstreamWatches, 1);
-  indexedGenesis = genesis;
+  indexedGenesis = convertNodeHash(genesis);
   const reconnected = await open(paymentId);
   const closed = once(reconnected.socket, 'close');
   await reconnected.events.close();
@@ -410,9 +411,9 @@ test('workbench can read confirmed token transactions when the verbose block fee
   const vectors = readFeeVectors();
   const mint = vectors.vectors.find(vector => vector.name === 'token-mint');
   assert.ok(mint);
-  const txid = mint.txid;
+  const txid = convertNodeHash(mint.txid);
   const blockHash = '12' + 'ab'.repeat(30) + '34';
-  const coinbaseId = 'ef'.repeat(32);
+  const coinbaseId = 'ef'.repeat(31) + '01';
   const coinbaseValue = (1n << 53n) + 1n;
   const coinbaseWire = encodeLotusTransaction(LOTUS_REGTEST, {
     lock: LOTUS_NO_LOCK,
@@ -444,7 +445,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   ), 'utf8'));
   const blockInfo = {
     ...BlockInfo.decode(new Uint8Array()),
-    hash: Buffer.from(blockHash, 'hex'),
+    hash: Buffer.from(convertNodeHash(blockHash), 'hex'),
     height: block.height,
     sumInputSats: totals.spent_atoms,
     sumCoinbaseOutputSats: totals.reward_atoms,
@@ -528,7 +529,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   const indexedMint = { ...emptyTx, txid: Buffer.from(mint.txid, 'hex'), block: metadata, inputs };
   transactionPage = {
     numTxs: 2, numPages: 1,
-    txs: [indexedMint, { ...emptyTx, txid: Buffer.from(coinbaseId, 'hex'), block: metadata }],
+    txs: [indexedMint, { ...emptyTx, txid: Buffer.from(convertNodeHash(coinbaseId), 'hex'), block: metadata }],
   };
   let qualified = (await (await read()).json()).block;
   const amountOut = BigInt(spent.value) - BigInt(mint.fee_paid_atoms);
@@ -835,9 +836,11 @@ test('the contract helper verifies the spend after giving it a second block', { 
   assert.equal(mined, 2);
 });
 
-test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {
+for (const hashOrder of ['reverse-native', 'native']) {
+test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})`, { timeout: 10_000 }, async (t) => {
   const reversedGenesis = '01' + 'ab'.repeat(30) + '02';
   const genesis = '02' + 'ab'.repeat(30) + '01';
+  const rpcGenesis = convertNodeHash(genesis, hashOrder);
   const binding = { chain_id: '23'.repeat(32), genesis, profile_id: '34'.repeat(32) };
   const anchor = { block_id: genesis, height: '0' };
   const ready = {
@@ -850,16 +853,24 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   let status = ready;
   let advanceDuringRead = false;
   const pendingId = 'ab'.repeat(31) + '42';
+  const pendingSelector = convertNodeHash(pendingId, hashOrder);
   let pendingStatus = TxStatus.TX_STATUS_FROZEN;
   let pendingReads = 0;
   let capturedHeaderWire;
   let requestedTxid;
   let requestedBlockId;
   const rpc = {
-    getblockchaininfo: { blocks: 0, bestblockhash: genesis },
-    getchainconfig: { chain: { genesis, chainid: binding.chain_id } },
-    getblockhash: genesis,
+    getblockchaininfo: { blocks: 0, bestblockhash: rpcGenesis },
+    getchainconfig: { chain: { genesis: rpcGenesis, chainid: binding.chain_id } },
+    getblockhash: rpcGenesis,
     getblockheader: { height: 0, time: 1, size: 200, nTx: 1, confirmations: 1 },
+  };
+  const expectedSnapshot = {
+    ...binding, tip: genesis, height: '0', service_epoch: ready.service_epoch, generation: ready.generation,
+  };
+  const missing = {
+    api_version: '1', error: { code: 'not_in_covered_chain', meaning: 'Absent' },
+    snapshot: expectedSnapshot, coverage: ready.coverage,
   };
   const rpcPort = await listen(t, async (req, res) => {
     const { method, params } = await readJsonBody(req);
@@ -870,16 +881,9 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
       ? capturedHeaderWire : rpc[method];
     res.end(JSON.stringify({ result }));
   });
-  const expectedSnapshot = {
-    ...binding, tip: genesis, height: '0', service_epoch: ready.service_epoch, generation: ready.generation,
-  };
-  const missing = {
-    api_version: '1', error: { code: 'not_in_covered_chain', meaning: 'Absent' },
-    snapshot: expectedSnapshot, coverage: ready.coverage,
-  };
   const chronikPort = await listen(t, (req, res) => {
     if (req.url.startsWith('/block/')) return res.writeHead(404).end();
-    if (req.url === `/tx/${pendingId}`) {
+    if (req.url === `/tx/${pendingSelector}`) {
       pendingReads++;
       if (advanceDuringRead) status = { ...ready, generation: '9007199254740994' };
       const tx = {
@@ -891,11 +895,15 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     }
     assert.equal(req.headers.accept, 'application/x-protobuf');
     res.setHeader('Content-Type', 'application/x-protobuf');
-    if (req.url === '/status' && status) return res.end(encodeLotusStatusResponse(status));
+    if (req.url === '/status' && status) return res.end(encodeLotusStatusResponse(status, 'native'));
     res.statusCode = 404;
-    res.end(req.url === '/explorer/blocks/absent' ? encodeLotusError(missing) : undefined);
+    res.end(req.url === '/explorer/blocks/absent' ? encodeLotusError(missing, 'native') : undefined);
   });
-  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const baseUrl = await startWorkbench(
+    t,
+    { rpcPort, chronikPort },
+    hashOrder === 'reverse-native' ? {} : { LOTUS_WORKBENCH_HASH_ORDER: hashOrder },
+  );
   const read = async (route) => {
     const response = await fetch(new URL('api/v1/explorer' + route, baseUrl));
     return { status: response.status, json: await response.json() };
@@ -952,8 +960,10 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   assert.equal((await read('/status')).status, 503);
 
   const tipDisplay = '12' + '21'.repeat(30) + '34';
+  const tipWire = convertNodeHash(tipDisplay, hashOrder);
   const txid = '45' + '43'.repeat(30) + '67';
-  const tipAnchor = { block_id: tipDisplay, height: '1' };
+  const txidWire = convertNodeHash(txid, hashOrder);
+  const tipAnchor = { block_id: tipWire, height: '1' };
   status = { ...ready, indexed_anchor: tipAnchor, authoritative_anchor: tipAnchor,
     coverage: { ...ready.coverage, through_height: '1' } };
   rpc.getblockchaininfo = { blocks: 1, bestblockhash: tipDisplay };
@@ -964,13 +974,13 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   rpc.getrawtransaction = { txid, hash: txid, version: 7, blockhash: tipDisplay,
     hex: coinbaseWire, vin: [{ coinbase: '5100' }], vout: [{}], size: coinbaseWire.length / 2 };
   rpc.getblock = { hash: tipDisplay, height: 1, confirmations: 1, tx: [rpc.getrawtransaction] };
-  const blockTransactions = await read(`/blocks/${tipDisplay}/transactions`);
+  const blockTransactions = await read(`/blocks/${tipWire}/transactions`);
   assert.equal(blockTransactions.status, 200);
   assert.equal(requestedBlockId, tipDisplay);
-  assert.equal(blockTransactions.json.data.items[0].txid, txid);
+  assert.equal(blockTransactions.json.data.items[0].txid, txidWire);
 
   rpc.getblock.tx = [txid];
-  const inputPath = `/transactions/by-id/${txid}/inputs`;
+  const inputPath = `/transactions/by-id/${txidWire}/inputs`;
   const nativeInputs = await read(inputPath);
   assert.equal(nativeInputs.status, 200);
   assert.equal(requestedTxid, txid);
@@ -984,7 +994,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   assert.equal(unavailableInputs.status, 503);
   assert.equal(unavailableInputs.json.error.code, 'index_unavailable');
   assert.match(unavailableInputs.json.error.meaning, /decode the native transaction/);
-  const overview = await read(`/transactions/by-id/${txid}`);
+  const overview = await read(`/transactions/by-id/${txidWire}`);
   assert.equal(overview.status, 200);
   assert.equal(overview.json.data.core_available, false);
   assert.equal(overview.json.data.witness_available, false);
@@ -998,7 +1008,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   capturedHeaderWire = wire.subarray(0, 134).toString('hex');
   rpc.getblockchaininfo = { blocks: captured.height, bestblockhash: tipDisplay };
   rpc.getblockhash = tipDisplay;
-  const archivedAnchor = { block_id: convertNodeHash(tipDisplay), height: String(captured.height) };
+  const archivedAnchor = { block_id: tipWire, height: String(captured.height) };
   status = { ...ready, indexed_anchor: archivedAnchor, authoritative_anchor: archivedAnchor,
     coverage: { ...ready.coverage, through_height: archivedAnchor.height } };
   for (const [count, expectedStatus] of [[capturedCount, 200], [33_554_432, 200], [33_554_433, 503]]) {
@@ -1014,10 +1024,11 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     }
   }
 
-  rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesis };
-  rpc.getblockhash = genesis;
+  rpc.getblockchaininfo = { blocks: 0, bestblockhash: rpcGenesis };
+  rpc.getblockhash = rpcGenesis;
   rpc.getblockheader.nTx = 1;
   status = ready;
   advanceDuringRead = true;
   assert.equal((await read('/blocks')).status, 503);
 });
+}

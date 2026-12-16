@@ -315,7 +315,7 @@ export async function captureRegtestCheckpoint(
   };
 }
 
-async function readChronikStatus(port) {
+export async function readChronikStatus(port) {
   const deadline = Date.now() + 30_000;
   const url = `http://127.0.0.1:${port}/status`;
   do {
@@ -324,7 +324,7 @@ async function readChronikStatus(port) {
       signal: AbortSignal.timeout(5_000),
     });
     if (response.ok) {
-      const status = decodeLotusStatusResponse(await response.arrayBuffer());
+      const status = decodeLotusStatusResponse(await response.arrayBuffer(), 'native');
       if (status.ready && status.indexed_anchor?.height === '1' && status.authoritative_anchor?.height === '1') return status;
     } else if (response.status !== 503) {
       throw new Error(`Chronik /status returned HTTP ${response.status}`);
@@ -343,7 +343,7 @@ export async function verifyChronikBlockSelector(port, block, order = 'reverse-n
     signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok) throw new Error(`Chronik ${order}-order block lookup returned HTTP ${response.status}`);
-  const { blockId, height } = decodeBlockTotals(await response.arrayBuffer());
+  const { blockId, height } = decodeBlockTotals(await response.arrayBuffer(), 'native');
   requireEqual(blockId, digest, 'Chronik block selector and raw header');
   requireEqual(height, String(block.height), 'Chronik block selector height');
 }
