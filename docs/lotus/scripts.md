@@ -986,7 +986,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | CAT | sum of both operand bounds, capped at MAX_ELEMENT_BYTES |
 | SPLIT | each piece takes the source's bound |
 | SLICE | if `len` is a constant literal in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction, `min(len, bound(bytes))`; otherwise `bound(bytes)` |
-| SPLICE | if `len` is a constant literal (`0 <= len`) pushed by the immediately preceding instruction, `min(MAX_ELEMENT_BYTES, max(0, bound(bytes) - len) + bound(repl))` (keeping the bound constant on fixed-width updates inside loops); otherwise `min(MAX_ELEMENT_BYTES, bound(bytes) + bound(repl))` |
+| SPLICE | if `len` is a constant literal in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction, `min(MAX_ELEMENT_BYTES, max(0, bound(bytes) - len) + bound(repl))` (keeping the bound constant on fixed-width updates inside loops); otherwise `min(MAX_ELEMENT_BYTES, bound(bytes) + bound(repl))` |
 | NUM2BIN | the width, if it is a constant in 0..MAX_ELEMENT_BYTES pushed by the immediately preceding instruction; otherwise MAX_ELEMENT_BYTES |
 | INVERT, AND, OR, XOR | the larger operand bound |
 | LESSSWAP | both results take the larger of the two operand bounds |

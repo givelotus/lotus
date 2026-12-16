@@ -1352,6 +1352,20 @@
       ]
     },
     {
+      "name": "splice_const_len_above_max_element_falls_back",
+      "script_hex": "001001200000000000000000000000000000967a88",
+      "initial_sizes": [
+        2000,
+        100
+      ],
+      "static_cost": 41,
+      "vm_cost": 20,
+      "structural_cost": 21,
+      "exit_bounds": [
+        4200
+      ]
+    },
+    {
       "name": "splice_loop_fixed_width_no_widening",
       "script_hex": "51697910aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa005d966a",
       "initial_sizes": [

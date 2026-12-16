@@ -432,7 +432,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 repl_bound = pop()
                 data_bound = pop()
                 length = _literal(previous)
-                if length is not None and length >= 0:
+                if length is not None and 0 <= length <= limit:
                     push(min(limit, max(0, data_bound - length) + repl_bound))
                 else:
                     push(min(limit, data_bound + repl_bound))

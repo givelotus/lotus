@@ -506,6 +506,13 @@ def build_static_cost_vectors() -> list[dict]:
                   b"\x96", (256, 16, 16, 16), [272],
                   expected_static_cost=1 + 2)
 
+    # SPLICE with constant len = MAX_ELEMENT_BYTES + 1 (8193): exceeds limit, falls back to data + repl
+    # Script: ZERO PUSH16(N(8193)) SPLICE DUP CAT on (2000, 100) -> bound 2100, DUP -> [2100, 2100], CAT -> [4200]
+    add_cost_case("splice_const_len_above_max_element_falls_back",
+                  b"\x00" + literal(MAX_ELEMENT_BYTES + 1) + b"\x96\x7a\x88",
+                  (2000, 100), [4200],
+                  expected_static_cost=41)
+
     # Loop with fixed-width SPLICE (const len=16, repl=16) on 256-byte buf: NO widening!
     # Initial stack: [buf(256)]
     # Script: FOUR (51) ENUMERATE (69) -> stack [buf(256), idx(16)]
