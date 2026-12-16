@@ -127,9 +127,10 @@ func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
 	profile.Checkpoint = strings.Repeat("d5", 31) + "34"
 	reversedCheckpoint := "34" + strings.Repeat("d5", 31)
 	branchBytes := mustDecodeHex(t, minedTestBranch)
-	for _, name := range []string{"valid", "chain-reset", "different-generation", "unsupported-chain", "redirect"} {
+	for _, name := range []string{"valid", "valid-reverse-native", "chain-reset", "different-generation", "unsupported-chain", "redirect"} {
 		t.Run(name, func(t *testing.T) {
-			txid := strings.Repeat("f", 64)
+			txid := "12" + strings.Repeat("34", 31)
+			reversedTxid := strings.Repeat("34", 31) + "12"
 			txidBytes := mustDecodeHex(t, txid)
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -228,13 +229,21 @@ func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
 				_, _ = w.Write(raw)
 			}))
 			defer server.Close()
+			runProfile := profile
+			if name == "valid-reverse-native" {
+				runProfile.rpcHashOrder = "reverse-native"
+			}
 			index, err := newMiningPayoutIndex(server.URL, &network)
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := index.page(t.Context(), profile, minedTestAddress, "")
-			if name == "valid" {
-				if err != nil || len(page.Payouts) != 1 || page.Payouts[0].TxID != txid ||
+			page, err := index.page(t.Context(), runProfile, minedTestAddress, "")
+			if name == "valid" || name == "valid-reverse-native" {
+				wantTxID := txid
+				if name == "valid-reverse-native" {
+					wantTxID = reversedTxid
+				}
+				if err != nil || len(page.Payouts) != 1 || page.Payouts[0].TxID != wantTxID ||
 					page.Payouts[0].Wait == nil || *page.Payouts[0].Wait != 99 {
 					t.Fatalf("wrong payout: %+v (%v)", page, err)
 				}

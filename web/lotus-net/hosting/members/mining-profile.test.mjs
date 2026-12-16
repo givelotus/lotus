@@ -108,3 +108,49 @@ test('an explicitly selected provisional testnet keeps links separate from regte
     db.close()
   }
 })
+
+test('selectMiningProfile derives rpcHashOrder from profile and hosted runtime identity for both orders', () => {
+  const regtest = selectMiningProfile()
+  assert.equal(regtest.rpcHashOrder, 'reverse-native')
+
+  const testnetId = registry.active_profiles.testnet
+  const testnetRow = registry.profiles[testnetId]
+  const nativeHosted = selectMiningProfile(testnetId, { hosted: true, checkpoint: testnetRow.block_1_rpc_hex })
+  assert.equal(nativeHosted.rpcHashOrder, testnetRow.rpc_genesis_byte_order)
+
+  const genesisChronik = '01' + '23'.repeat(31)
+  const genesisReversed = '23'.repeat(31) + '01'
+  const checkpoint = '45' + '67'.repeat(31)
+  const indexProfile = '89'.repeat(32)
+
+  const runtimeNative = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisChronik, genesisChronik, indexProfile, rpcGenesisByteOrder: 'native' },
+  })
+  assert.equal(runtimeNative.rpcHashOrder, 'native')
+  assert.equal(runtimeNative.genesis, genesisChronik)
+  assert.equal(runtimeNative.chronikGenesis, genesisChronik)
+
+  const runtimeReversed = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisReversed, genesisChronik, indexProfile, rpcGenesisByteOrder: 'reverse-native' },
+  })
+  assert.equal(runtimeReversed.rpcHashOrder, 'reverse-native')
+  assert.equal(runtimeReversed.genesis, genesisReversed)
+  assert.equal(runtimeReversed.chronikGenesis, genesisChronik)
+
+  const inferredReversed = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisReversed, genesisChronik, indexProfile },
+  })
+  assert.equal(inferredReversed.rpcHashOrder, 'reverse-native')
+
+  assert.throws(() => selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisChronik, genesisChronik, indexProfile, rpcGenesisByteOrder: 'reverse-native' },
+  }), /missing or malformed/)
+})

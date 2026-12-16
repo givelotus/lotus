@@ -166,11 +166,13 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
     const checkpointWire = toWireHash(checkpoint)
     const summary = anchor.block?.summary
     const snap = anchor.snapshot
-    const tipHex = b64ToHex(snap?.tip)
-    if (b64ToHex(snap?.genesis) !== selected.chronikGenesis
+    const genesisHex = toWireHash(b64ToHex(snap?.genesis))
+    const blockIdHex = toWireHash(b64ToHex(summary?.block_id))
+    const tipHex = toWireHash(b64ToHex(snap?.tip))
+    if (genesisHex !== selected.chronikGenesis
         || b64ToHex(snap?.chain_id) !== selected.signingChainId
         || b64ToHex(snap?.profile_id) !== selected.chronikProfileId
-        || b64ToHex(summary?.block_id) !== checkpointWire || summary?.height !== '1' || summary?.status !== 'confirmed'
+        || blockIdHex !== checkpointWire || summary?.height !== '1' || summary?.status !== 'confirmed'
         || !decimalPattern.test(snap?.height) || BigInt(snap.height) < 1n
         || (snap.height === '1' && tipHex !== checkpointWire)) {
       throw new MemberPoolError(503, 'The payout index does not match this private chain.')
@@ -185,7 +187,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
   async function checkPeerTestnetIndex(request = rpc) {
     const [anchor, tip] = await Promise.all([readHistory('/explorer/blocks/by-height/1'), request('getblockchaininfo')])
     checkPayoutIndex(anchor, tip)
-    return b64ToHex(anchor.snapshot.tip)
+    return toWireHash(b64ToHex(anchor.snapshot.tip))
   }
 
   async function payoutHistory(userId, cursor) {
@@ -200,7 +202,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
     checkPayoutIndex(anchor, rpcBefore)
     const [, root] = nativeKeyPolicy.exec(policy)
     const page = await readHistory('/branches/outputs',
-      { any_branch: [hexToB64(root)], page_size: 25, ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
+      { any_branch: [hexToB64(toWireHash(root))], page_size: 25, ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
     const items = page.items
     const exhausted = page.exhausted
     const nextCursor = page.next_cursor ? page.next_cursor : null
@@ -223,7 +225,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       const txidHex = b64ToHex(record?.txid)
       const creationTxidHex = b64ToHex(record?.creation?.txid)
       if (record?.creation?.tx_index !== 0 || record.flags !== 0 || record.branches?.length !== 1
-          || b64ToHex(record.branches[0]) !== root || record.paths?.length !== 1
+          || toWireHash(b64ToHex(record.branches[0])) !== root || record.paths?.length !== 1
           || record.paths[0]?.indices?.length !== 1 || record.paths[0].indices[0] !== 0) continue
       if (!hashPattern.test(txidHex) || creationTxidHex !== txidHex
           || !decimalPattern.test(record.value) || !Number.isInteger(record.out_idx) || record.out_idx < 0
@@ -313,8 +315,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       atoms += value
     }
     if (!indexes.length || atoms === 0n) return null
-    const txid = toWireHash(coinbase.txid)
-    return { blockHash: block.hash, height: block.height, txid, rpcTxid: coinbase.txid,
+    return { blockHash: block.hash, height: block.height, txid: coinbase.txid, rpcTxid: coinbase.txid,
       outputIndexes: indexes, atoms: String(atoms) }
   }
 

@@ -19,9 +19,15 @@ const finalityToken = '02' + checkpointToken.slice(2) + '00'.repeat(9)
 function fixture({ chain = false, mempool = false, wire = signedHex, status = chain ? 200 : 404,
   code = 'not_in_covered_chain', epoch = snapshot.service_epoch, complete = true, changeDuringRead = false,
   order = 'reverse-native', token = checkpointToken, responseToken = token, afterToken = token,
-  tip = order === 'native' ? snapshot.tip : '09'.repeat(31) + '05' } = {}) {
+  tip = order === 'native' ? snapshot.tip : '09'.repeat(31) + '05',
+  wrongJsonHashOrder = false } = {}) {
   let identityReads = 0
   const calls = []
+  const reverse = value => Buffer.from(value, 'hex').reverse().toString('hex')
+  const jsonHash = value => {
+    const useReversed = order === 'reverse-native' ? !wrongJsonHashOrder : wrongJsonHashOrder
+    return useReversed ? reverse(value) : value
+  }
   const node = {
     chronikUrl: 'http://127.0.0.1:60506',
     rpcHashOrder: order,
@@ -46,15 +52,15 @@ function fixture({ chain = false, mempool = false, wire = signedHex, status = ch
   }
   const hexToB64 = value => Buffer.from(value, 'hex').toString('base64')
   const fetchRequest = async (url, init) => {
-    assert.equal(url, node.chronikUrl + '/explorer/transactions/by-id/' + txid
+    assert.equal(url, node.chronikUrl + '/explorer/transactions/by-id/' + (order === 'native' ? txid : rpcTxid)
       + (token ? '?snapshot_token=' + token : ''))
     assert.equal(init?.headers?.Accept, 'application/json')
     const protoSnapshot = {
       chain_id: hexToB64(snapshot.chain_id),
       profile_id: hexToB64(snapshot.profile_id),
-      genesis: hexToB64(snapshot.genesis),
+      genesis: hexToB64(jsonHash(snapshot.genesis)),
       height: snapshot.height,
-      tip: hexToB64(snapshot.tip),
+      tip: hexToB64(jsonHash(snapshot.tip)),
       generation: snapshot.generation,
       service_epoch: hexToB64(epoch),
     }
@@ -63,7 +69,7 @@ function fixture({ chain = false, mempool = false, wire = signedHex, status = ch
       const result = {
         snapshot: protoSnapshot,
         coverage,
-        tx: { summary: { txid: hexToB64(txid), status: 'confirmed', location: { block_id: hexToB64(blockId), height: '100', tx_index: 0 } } },
+        tx: { summary: { txid: hexToB64(jsonHash(txid)), status: 'confirmed', location: { block_id: hexToB64(jsonHash(blockId)), height: '100', tx_index: 0 } } },
       }
       if (responseToken) result.snapshot_token = responseToken
       return Response.json(result, { status })
@@ -125,4 +131,6 @@ test('witness mismatch, unavailable coverage and changed snapshots cannot produc
     await assert.rejects(fixture({ mempool }).observe(), /did not return its mempool/)
   }
   await assert.rejects(fixture({ changeDuringRead: true }).observe(), /chain changed/)
+  await assert.rejects(fixture({ chain: true, order: 'reverse-native', wrongJsonHashOrder: true }).observe(), /stable, complete view/)
+  await assert.rejects(fixture({ chain: true, order: 'native', wrongJsonHashOrder: true }).observe(), /stable, complete view/)
 })
