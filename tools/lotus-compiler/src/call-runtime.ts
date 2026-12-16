@@ -2,8 +2,10 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, uint, unhex, type CommitmentProfile } from './compiler.js';
 import { assertMoneyRange, encodeOutputForProfile, type PaymentOutput } from './runtime.js';
 import { checkTransactionWireSize } from './limits.js';
-import { verifyArtifactSource, type ContractArtifact as GenericArtifact, type ImplementsEntry } from './generic.js';
+import { verifyArtifactSource, type ArtifactTypeDescriptor, type ContractArtifact as GenericArtifact, type ImplementsEntry } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
+import { isMerkleMapType, isStringType, parseSmallMapType, stringBound } from './types-2026-4.js';
+import { encodePackedStruct, encodeSmallMap } from './vm.js';
 export { instantiateContractArtifact } from './template.js';
 
 export type WalletCheck = { id: string; kind: 'invariant' | 'in' | 'out'; scriptHex: string };
@@ -17,9 +19,17 @@ export type ContractArtifact = {
   policy: { branches: string[]; paths: number[][]; root: string; treeRecipe: string };
   implements?: ImplementsEntry[];
   semantics?: ContractSemantics;
+  types?: Record<string, ArtifactTypeDescriptor>;
 };
 export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14'; commitmentProfile?: CommitmentProfile };
-export type CallValue = Uint8Array | bigint | boolean | null;
+export type CallValue =
+  | Uint8Array
+  | bigint
+  | boolean
+  | string
+  | Record<string, unknown>
+  | readonly { key: unknown; value: unknown }[]
+  | null;
 export type SignatureRequest = { argument: string; mode: 0; digest: string; chainId: string; txid: string; inputIndex: 0; branchIndex: 0; leaf: string; feeAtoms: bigint };
 export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; requests: SignatureRequest[]; walletChecks?: WalletCheck[] };
 export type CallFinal = { wire: Uint8Array; txid: string; txhash: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'unavailable'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
@@ -27,7 +37,17 @@ export type CallFinal = { wire: Uint8Array; txid: string; txhash: string; stages
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
 function equal(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
 function validName(value: string): boolean { return typeof value === 'string' && /^[A-Za-z_][A-Za-z_0-9]*$/.test(value); }
-function validType(type: string): boolean { return ['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type) || /^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192; }
+const utf8Encoder = new TextEncoder();
+function validType(type: string, types?: Readonly<Record<string, ArtifactTypeDescriptor>>): boolean {
+  if (['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type)) return true;
+  if (/^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192) return true;
+  const sb = stringBound(type);
+  if (sb !== undefined && sb >= 1 && sb <= 8192) return true;
+  if (parseSmallMapType(type) !== undefined) return true;
+  if (isMerkleMapType(type)) return true;
+  if (types && Object.hasOwn(types, type)) return true;
+  return false;
+}
 function node(a: Uint8Array, b: Uint8Array, hash: typeof tagged): Uint8Array {
   let cmp = 0;
   for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) { cmp = a[i]! - b[i]!; break; }
@@ -48,17 +68,23 @@ export function assertContractArtifact(a: ContractArtifact): void {
   if (new Set(a.constructor.map(x => x.name)).size !== a.constructor.length) throw new Error('duplicate constructor names');
   for (let i = 0; i < a.constructor.length; i++) {
     const declaration = a.constructor[i]!, binding = a.bindings[i]!;
-    if (!validName(declaration.name) || !validType(declaration.type) || binding.name !== declaration.name || binding.type !== declaration.type) throw new Error('constructor/binding mismatch');
+    if (!validName(declaration.name) || !validType(declaration.type, a.types) || binding.name !== declaration.name || binding.type !== declaration.type) throw new Error('constructor/binding mismatch');
     if (binding.type === 'Bool') { if (typeof binding.value !== 'boolean') throw new Error('noncanonical Bool binding'); }
     else if (binding.type === 'Int' || binding.type === 'Amount') {
       if (typeof binding.value !== 'string' || !/^(0|-?[1-9][0-9]*)$/.test(binding.value)) throw new Error('noncanonical Int binding');
       encodeCallValue('Int', BigInt(binding.value));
+    } else if (isStringType(binding.type)) {
+      if (typeof binding.value !== 'string') throw new Error('noncanonical String binding');
+      encodeCallValue(binding.type, binding.value, a.types);
+    } else if (a.types?.[binding.type]?.kind === 'enum') {
+      if (typeof binding.value !== 'string') throw new Error('noncanonical enum binding');
+      encodeCallValue(binding.type, binding.value, a.types);
     } else {
       if (typeof binding.value !== 'string') throw new Error('noncanonical byte binding');
       const raw = unhex(binding.value);
       if (binding.type === 'Signature') {
         if (raw.length !== 64 && !(raw.length === 65 && (raw[64] === 1 || raw[64] === 2))) throw new Error('noncanonical Signature binding');
-      } else encodeCallValue(binding.type, raw);
+      } else encodeCallValue(binding.type, raw, a.types);
       if (binding.type === 'PublicKey') try { schnorr.utils.lift_x(BigInt(`0x${binding.value}`)); } catch { throw new Error('PublicKey is not a BIP340 x-only curve point'); }
     }
   }
@@ -66,7 +92,7 @@ export function assertContractArtifact(a: ContractArtifact): void {
   const leaves: Uint8Array[] = [];
   const hash = commitmentHasher(a.commitmentProfile);
   for (const m of a.methods) {
-    if (!validName(m.name) || (m.invocation !== undefined && m.invocation !== 'spend' && m.invocation !== 'mint') || !Array.isArray(m.args) || new Set(m.args.map(x => x.name)).size !== m.args.length || m.args.some(x => !validName(x.name) || !validType(x.type))) throw new Error('invalid method arguments');
+    if (!validName(m.name) || (m.invocation !== undefined && m.invocation !== 'spend' && m.invocation !== 'mint') || !Array.isArray(m.args) || new Set(m.args.map(x => x.name)).size !== m.args.length || m.args.some(x => !validName(x.name) || !validType(x.type, a.types))) throw new Error('invalid method arguments');
     if (a.kind === 'token') {
       if (m.invocation !== 'mint' || !validName(m.mintAmountParam!) || m.args.some(x => x.name === m.mintAmountParam)) throw new Error('invalid mint amount metadata');
     } else if (m.invocation === 'mint' || m.mintAmountParam !== undefined) throw new Error('mint metadata on spend artifact');
@@ -99,7 +125,7 @@ export function assertContractArtifact(a: ContractArtifact): void {
         throw new Error('invalid implements entry');
       }
       for (const im of entry.methods) {
-        if (!validName(im.name) || !Array.isArray(im.params) || im.params.some(p => !validName(p.name) || !validType(p.type))) {
+        if (!validName(im.name) || !Array.isArray(im.params) || im.params.some(p => !validName(p.name) || !validType(p.type, a.types))) {
           throw new Error('invalid implements method');
         }
       }
@@ -110,7 +136,7 @@ export function assertContractArtifact(a: ContractArtifact): void {
         for (const [mName, bindings] of Object.entries(entry.stateBindings)) {
           if (!validName(mName) || !Array.isArray(bindings)) throw new Error('invalid implements stateBindings entry');
           for (const b of bindings) {
-            if (!validName(b.param) || !validName(b.state) || !validName(b.field) || !Number.isInteger(b.fieldIndex) || b.fieldIndex < 0 || !validType(b.type)) {
+            if (!validName(b.param) || !validName(b.state) || !validName(b.field) || !Number.isInteger(b.fieldIndex) || b.fieldIndex < 0 || !validType(b.type, a.types)) {
               throw new Error('invalid implements stateBinding');
             }
           }
@@ -141,7 +167,11 @@ function int128(n: bigint): Uint8Array {
   if (typeof n !== 'bigint' || n < -(1n << 127n) || n >= (1n << 127n)) throw new Error('int128 range');
   return uint(n < 0n ? (1n << 128n) + n : n, 16);
 }
-export function encodeCallValue(type: string, value: CallValue): Uint8Array {
+export function encodeCallValue(
+  type: string,
+  value: CallValue,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): Uint8Array {
   if (type === 'Signature') {
     if (!(value instanceof Uint8Array) || value.length !== 64) throw new Error('FULL signature must be 64 bytes');
     return Uint8Array.from(value);
@@ -150,6 +180,59 @@ export function encodeCallValue(type: string, value: CallValue): Uint8Array {
   if (type === 'Bool') {
     if (typeof value !== 'boolean') throw new Error('Bool required');
     return int128(value ? 1n : 0n);
+  }
+  const sb = stringBound(type);
+  if (sb !== undefined) {
+    const raw = typeof value === 'string'
+      ? utf8Encoder.encode(value)
+      : value instanceof Uint8Array
+        ? Uint8Array.from(value)
+        : undefined;
+    if (!raw) throw new Error(`${type} value must be string or Uint8Array`);
+    if (raw.length > sb) throw new Error(`${type} length`);
+    return raw;
+  }
+  if (isMerkleMapType(type)) {
+    const raw = value instanceof Uint8Array
+      ? Uint8Array.from(value)
+      : value && typeof value === 'object' && 'root' in value && (value as { root: unknown }).root instanceof Uint8Array
+        ? Uint8Array.from((value as { root: Uint8Array }).root)
+        : undefined;
+    if (!raw || raw.length !== 32) throw new Error(`${type} root must be 32 bytes`);
+    return raw;
+  }
+  if (parseSmallMapType(type) !== undefined) {
+    if (value instanceof Uint8Array) {
+      if (value.length > 8192) throw new Error('argument too large');
+      return Uint8Array.from(value);
+    }
+    if (Array.isArray(value)) {
+      return encodeSmallMap(type, value, types);
+    }
+    throw new Error(`${type} value must be Uint8Array or entries array`);
+  }
+  const desc = types?.[type];
+  if (desc?.kind === 'enum') {
+    let tag: number;
+    if (typeof value === 'bigint') tag = Number(value);
+    else if (typeof value === 'number') tag = value;
+    else if (typeof value === 'string') tag = desc.variants.indexOf(value);
+    else if (value && typeof value === 'object' && 'tag' in value && typeof (value as { tag: unknown }).tag === 'number') tag = (value as { tag: number }).tag;
+    else tag = -1;
+    if (!Number.isInteger(tag) || tag < 0 || tag >= desc.variants.length) {
+      throw new Error(`invalid enum value for ${type}`);
+    }
+    return int128(BigInt(tag));
+  }
+  if (desc?.kind === 'struct') {
+    if (value instanceof Uint8Array) {
+      if (value.length > desc.maxSize) throw new Error(`${type} length`);
+      return Uint8Array.from(value);
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return encodePackedStruct(type, value as Record<string, unknown>, types!);
+    }
+    throw new Error(`${type} value must be packed Uint8Array or struct object`);
   }
   const fixed = ['PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'MethodLeafHash', 'ContractRootHash'].includes(type) ? 32 : undefined;
   const bounded = /^Bytes\(([0-9]+)\)$/.exec(type)?.[1];
@@ -192,14 +275,19 @@ function hashes(c: CallContext, m: ContractArtifact['methods'][number], values: 
   const message = hash('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
   return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(...wireParts) };
 }
-function encodedArgs(m: ContractArtifact['methods'][number], args: Record<string, CallValue>, signatures?: Record<string, Uint8Array>): Uint8Array[] {
+function encodedArgs(
+  m: ContractArtifact['methods'][number],
+  args: Record<string, CallValue>,
+  signatures?: Record<string, Uint8Array>,
+  types?: Readonly<Record<string, ArtifactTypeDescriptor>>,
+): Uint8Array[] {
   if (Object.keys(args).sort().join(',') !== m.args.map(x => x.name).sort().join(',')) throw new Error('argument names mismatch');
   return m.args.map(x => {
     if (x.type === 'Signature') {
       if (args[x.name] !== null) throw new Error('Signature argument must be an empty signing slot');
-      return signatures ? encodeCallValue('Signature', signatures[x.name] ?? null) : new Uint8Array();
+      return signatures ? encodeCallValue('Signature', signatures[x.name] ?? null, types) : new Uint8Array();
     }
-    return encodeCallValue(x.type, args[x.name] ?? null);
+    return encodeCallValue(x.type, args[x.name] ?? null, types);
   });
 }
 export function prepareContractCall(a: ContractArtifact, methodName: string, c: CallContext, args: Record<string, CallValue>): CallPlan {
@@ -216,7 +304,7 @@ export function prepareContractCall(a: ContractArtifact, methodName: string, c: 
   if (c.outputs.length > 256) throw new Error('too many outputs: C06 caps outputs at 256');
   assertMoneyRange(c.coin.value, 'coin value');
   c.outputs.forEach((o, j) => assertMoneyRange(o.value, `output ${j} value`));
-  const encoded = encodedArgs(m, args);
+  const encoded = encodedArgs(m, args, undefined, a.types);
   const amount = c.outputs.reduce((n, o) => n + o.value, 0n);
   if (amount > c.coin.value) throw new Error('negative fee');
   const result = hashes(c, m, encoded);
@@ -259,7 +347,7 @@ export function finalizeContractCall(plan: CallPlan, signatures: Record<string, 
   if (fresh.txid !== plan.txid || hex(fresh.unsignedWire) !== hex(plan.unsignedWire) || fresh.requests.length !== plan.requests.length ||
       fresh.requests.some((r, i) => r.argument !== plan.requests[i]?.argument || r.digest !== plan.requests[i]?.digest || r.feeAtoms !== plan.requests[i]?.feeAtoms)) throw new Error('stale signing plan');
   if (Object.keys(signatures).sort().join(',') !== fresh.requests.map(x => x.argument).sort().join(',')) throw new Error('signature slots mismatch');
-  const result = hashes(plan.context, methodOf(plan.artifact, plan.methodName), encodedArgs(methodOf(plan.artifact, plan.methodName), plan.arguments, signatures));
+  const result = hashes(plan.context, methodOf(plan.artifact, plan.methodName), encodedArgs(methodOf(plan.artifact, plan.methodName), plan.arguments, signatures, plan.artifact.types));
   return { wire: result.wire, txid: result.txid, txhash: result.txhash,
     stages: { assembly: 'passed', framing: 'passed', signature: 'unavailable', invocation: 'unavailable', contextual: 'unavailable', block: 'unavailable' } };
 }
