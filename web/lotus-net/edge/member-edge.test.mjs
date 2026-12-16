@@ -1475,3 +1475,25 @@ test('homepage edge SSR fails open on upstream error, non-GET, non-homepage, or 
     })
   })
 })
+
+test('accepts Safari Origin: null only with Sec-Fetch-Site: same-origin and forwards the site origin', async () => {
+  const seen = []
+  await withMockFetch(async (_url, init) => {
+    seen.push(init.headers.get('origin'))
+    return Response.json({ ok: true })
+  }, async () => {
+    const send = (extra) => worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { origin: 'null', 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.10', ...extra },
+        body: '{}',
+      }),
+      configuredEnv(),
+    )
+    assert.equal((await send({ 'sec-fetch-site': 'same-origin' })).status, 200)
+    assert.deepEqual(seen, [SITE_ORIGIN])
+    assert.equal((await send({ 'sec-fetch-site': 'cross-site' })).status, 403)
+    assert.equal((await send({})).status, 403)
+    assert.equal(seen.length, 1)
+  })
+})

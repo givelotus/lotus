@@ -145,7 +145,7 @@ export function createAccountClient({
         response = await fetchImpl(base + '/api/auth/' + path, {
           method: body === undefined ? 'GET' : 'POST',
           mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-          redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
+          redirect: 'error', referrerPolicy: 'same-origin', signal: controller.signal,
           ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
         })
       } catch { throw new AccountError(503, 'ACCOUNT_UNAVAILABLE') }

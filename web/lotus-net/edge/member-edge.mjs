@@ -667,7 +667,7 @@ function matchAllowedRoute(url, method, env) {
   return null
 }
 
-function buildUpstreamHeaders(request, env, matched, clientIp) {
+function buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin) {
   // Construct a fresh allowlisted header map so client-spoofed forwarding headers
   // (X-Lotus-Client-Ip, X-Forwarded-For, Forwarded, X-Real-IP, etc.) are never forwarded.
   const headers = new Headers()
@@ -706,6 +706,11 @@ function buildUpstreamHeaders(request, env, matched, clientIp) {
   for (const name of ['accept', 'origin', 'content-type', 'user-agent']) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
+  }
+  // Safari may send `Origin: null` on same-origin POSTs; the edge has verified
+  // Sec-Fetch-Site: same-origin, so present the canonical site origin upstream.
+  if (matched.kind === 'browser' && request.method !== 'GET' && siteOrigin && request.headers.get('origin') === 'null') {
+    headers.set('origin', siteOrigin)
   }
 
   const cookies = [extractSessionCookie(request.headers.get('cookie'))]
@@ -1003,7 +1008,8 @@ export default {
       const origin = request.headers.get('origin')
       if (request.method !== 'GET') {
         const allowNativeCrossDevice = matched.route === 'POST /api/member/vase-auth/verify' && origin === null
-        if ((!allowNativeCrossDevice && origin !== siteOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
+        const safariSameOrigin = (origin === null || origin === 'null') && request.headers.get('sec-fetch-site') === 'same-origin'
+        if ((!allowNativeCrossDevice && origin !== siteOrigin && !safariSameOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
           return jsonError(403, 'Use lotus.net to make this change.')
         }
       } else if (origin !== null && origin !== siteOrigin) {
@@ -1046,7 +1052,7 @@ export default {
     try {
       const response = await fetch(target, {
         method: request.method,
-        headers: buildUpstreamHeaders(request, env, matched, clientIp),
+        headers: buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin),
         redirect: 'manual',
         body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
       })

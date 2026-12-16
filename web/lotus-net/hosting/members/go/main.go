@@ -553,7 +553,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 				}
 			}
 			internalRoutes := http.NewServeMux()
-			authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
+			if shared.hasVaseSecret {
+				authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
+			}
 			if backupSvc != nil {
 				backupSvc.register(internalRoutes)
 			}
@@ -579,7 +581,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			defer internal.Close()
 		} else if privateSignup != nil {
 			// Explicit loopback+Unix-socket fixture only; production introspection is TLS-only.
-			authority.registerInternalAuthority(routes, shared.vaseSecret)
+			if shared.hasVaseSecret {
+				authority.registerInternalAuthority(routes, shared.vaseSecret)
+			}
 		}
 	}
 	go func() { result <- server.ListenAndServe() }()
