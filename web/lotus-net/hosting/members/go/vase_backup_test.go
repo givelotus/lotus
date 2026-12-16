@@ -662,3 +662,27 @@ func TestBackupNetworkBoundProfileBesideChainBoundProfiles(t *testing.T) {
 		t.Fatalf("list scopes = %+v", listed.Backups)
 	}
 }
+
+func TestDefaultBackupProfilesWhenEnvUnset(t *testing.T) {
+	profiles, err := parseBackupProfiles("")
+	if err != nil {
+		t.Fatalf("parseBackupProfiles empty: %v", err)
+	}
+	svc, err := newBackupService(backupServiceConfig{
+		Store:    newMemoryBackupStore(),
+		Auth:     &fakeBackupAuthorizer{},
+		Profiles: profiles,
+	})
+	if err != nil {
+		t.Fatalf("newBackupService with default profiles: %v", err)
+	}
+	for _, wantID := range []string{"lotus-testnet", "lotus-mainnet"} {
+		p, ok := svc.profiles[wantID]
+		if !ok {
+			t.Fatalf("missing built-in profile %q", wantID)
+		}
+		if p.Genesis != backupAnyChain || p.Checkpoint != backupAnyChain {
+			t.Fatalf("profile %q should be network-bound, got %+v", wantID, p)
+		}
+	}
+}

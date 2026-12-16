@@ -155,6 +155,9 @@ func runMigrations(ctx context.Context) error {
 	if err := migrateSignupWithRole(ctx, pool, os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")); err != nil {
 		return errors.New("Citizens schema migration failed")
 	}
+	if err := migrateBackupStorageWithRuntimeRole(ctx, pool, os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")); err != nil {
+		return errors.New("Citizens Vase backup schema migration failed")
+	}
 	for _, step := range []struct {
 		name string
 		sql  string
@@ -326,7 +329,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	if err != nil {
 		return err
 	}
-	backupsEnabled := os.Getenv("VASE_ENABLE_BACKUPS") == "true"
+	backupsEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("VASE_ENABLE_BACKUPS"))) != "false"
 	if shared != nil && hosted != nil && shared.rotation == nil && !backupsEnabled {
 		return errors.New("shared authority requires Vase rotation service")
 	}
@@ -346,6 +349,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 		privateSignup.pool = pool
 		migration, cancel := context.WithTimeout(ctx, 10*time.Second)
 		err = migrateSignup(migration, pool)
+		if err == nil {
+			err = migrateBackupStorageWithRuntimeRole(migration, pool, "")
+		}
 		cancel()
 		if err != nil {
 			return errors.New("Citizens signup schema could not be prepared")

@@ -470,8 +470,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
             :disabled="pending||busy" @click="offlineUnlock(mapping)">Unlock locally with passkey {{index+1}}</button>
         </template>
-        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. Resetting a forgotten password cannot unlock your wallet backup without your Recovery Code.</p>
-        <p v-else class="small muted restore-note">Resetting a forgotten password (instead of changing it while signed in) cannot unlock your wallet backup — your wallet will be lost unless you have your Recovery Code.</p>
+        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>.</p>
       </form>
       <template v-if="auth && !pending">
         <p v-if="previousTestnetBackup" role="status" data-testid="lotus-wallet-testnet-reset">{{ resetTestnetBackupMessage }}</p>
