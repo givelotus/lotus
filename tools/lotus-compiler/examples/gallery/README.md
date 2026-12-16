@@ -158,3 +158,19 @@ network, wallet or private key is needed to run this gallery.
 The source syntax and artifact are candidate tooling, not a deployed contract
 language or mainnet consensus result. The checked-in tests also reject missing
 template bindings and cyclic `contract_root` dependencies.
+
+## Ethereum signer
+
+`ethereum-signer.lotus` locks a coin to an Ethereum address. The spender reveals
+the 64-byte public key and signs `sighash(0)` with `personal_sign`; the script
+checks `keccak256(key)[12:]` against the address, rebuilds the
+`personal_sign` digest with `KECCAK256` and verifies the signature with
+`CHECKDATASIG` algorithm 3 (secp256k1 ECDSA). `test/ethereum-signer.test.mjs`
+spends it on the compiler's VM and measures it, with the contract-gap review's
+two raw scripts rebuilt on the opcode:
+
+| Script | With `KECCAK256` | Keccak-256 emulated in script |
+| --- | --- | --- |
+| Ethereum address check | 9 B, 29 cu | 4,246 B, 55,564 cu |
+| `personal_sign` check | 90 B, 358 cu | 8,569 B, 111,431 cu |
+| `EthereumSigner.spend` (compiled) | 146 B, 489 cu | — |

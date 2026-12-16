@@ -346,3 +346,30 @@ adapter by setting `LOTUS_ECASH_NATIVE` to its executable, then running
 `node --test test/target-integration.test.mjs` after `npm run build`. Without that
 variable the native execution test is explicitly skipped. Other tests cover
 source/CLI selection, rejection diagnostics and spans, and unchanged Lotus output.
+
+## Browser-safe Contract Client (`@givelotus/compiler/client`)
+
+`@givelotus/compiler/client` (also re-exported from `@givelotus/compiler/browser`) provides
+zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating with Vase:
+
+- **Schema-driven state hashing:** `encodeContractStateFields(artifact, state)` and
+  `hashContractState(artifact, state, { commitmentProfile? })` derive field order and types
+  directly from the artifact's declared inline state schema (and `artifact.types` for
+  Edition `2026.4` `String(N)`, `enum`, `struct`, `SmallMap`, and `MerkleMap` types),
+  matching `@givelotus/compiler/vm`'s `stateHash(...)` byte-for-byte for both `reset`
+  (`Lotus/contractstate`, default) and `historical` profiles while failing closed on
+  missing/extra fields, bad hex/widths, negative `Amount`, or non-canonical integers.
+- **Typed client & pure intent builder:** `createContractClient(artifact, options?)` and
+  `buildContractCallIntent(artifact, method, options?)` expose `client.branchRoot`,
+  `client.fund(...)`, `client.call(method, ...)`, and `client.allowance(...)`. They validate
+  method arguments (`null` permitted only for wallet-filled `Signature` slots), validate
+  P01 relative-locktime `sequence` bits (`(sequence & ~0x40ffff) === 0`), auto-compute
+  `coin.stateRoot` and output `stateRoot` / Bech32m `payToAddress` roots, and recursively
+  strip reactive `Proxy` wrappers (`sanitizeForMessagePort`) so `MessagePort.postMessage`
+  and `structuredClone` never throw `DataCloneError`.
+- **Static-CU fee estimation:** `estimateContractCallMaxFee(artifact, method, options?)`
+  computes CU-metered fee ceilings via `@givelotus/compiler/fees` (`staticInvocationCu` +
+  `feeRequirement`) with configurable `feeRateAtomsPerKCu` and `safetyMarginBps`, used
+  automatically by `client.call(...)` and `client.allowance(...)` when `maxFeeAtoms` is
+  omitted.
+
