@@ -424,7 +424,7 @@ void main() {
 
   test('a mempool receive counts once, before and after it confirms', () async {
     final incoming = _txid(9);
-    final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+    final lookup = chronik.formatRpcHash(incoming);
     chronik.mempool[lookup] = FakeChronik.pbTx(
       incoming,
       [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
@@ -442,7 +442,7 @@ void main() {
 
   test('a mempool receive that is removed stops counting', () async {
     final incoming = _txid(9);
-    final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+    final lookup = chronik.formatRpcHash(incoming);
     chronik.mempool[lookup] = FakeChronik.pbTx(
       incoming,
       [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
@@ -462,7 +462,7 @@ void main() {
     'freeze events change a watched receive without an HTTP request',
     () async {
       final incoming = _txid(9);
-      final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+      final lookup = chronik.formatRpcHash(incoming);
       final output = V2Output.payment(xpi, keys.receiveKey.branchRoot);
       chronik.mempool[lookup] = FakeChronik.pbTx(
         incoming,
@@ -761,6 +761,7 @@ void main() {
       ),
     );
 
+    late final ChronikV2Client client;
     final transport = MockClient((request) async {
       final path = request.url.path;
       paths.add(path);
@@ -786,7 +787,7 @@ void main() {
         final confirmedPayment = payment!;
         expect(
           path,
-          '/tx/${HEX.encode(confirmedPayment.txid)}',
+          '/tx/${client.formatRpcHash(confirmedPayment.txid)}',
         );
         return http.Response.bytes(
           FakeChronik.pbTx(confirmedPayment.txid, confirmedPayment.tx.outputs, [
@@ -908,7 +909,7 @@ void main() {
       return http.Response.bytes(data, 200);
     });
     addTearDown(transport.close);
-    final client = await ChronikV2Client.openPinnedRegtest(
+    client = await ChronikV2Client.openPinnedRegtest(
       'https://127.0.0.1',
       profile: pins,
       client: transport,
@@ -1281,7 +1282,7 @@ void main() {
           final payment = indexedPayment!;
           expect(
             path,
-            LotusNodeHashOrder.digest.formatDigest(payment.txid),
+            V2Network.testnet.transactionIdHex(payment.txid),
           );
           if (failPendingLookup) {
             return http.Response.bytes(
@@ -1580,7 +1581,7 @@ void main() {
   });
 
   test(
-    'every network displays digest-order payment IDs and reconciles core Chronik lookups',
+    'every network displays profile-order payment IDs and reconciles core Chronik lookups',
     () async {
       final testKeys = fixtureKeys(network: V2Network.testnet);
       final testChronik = FakeChronik(network: V2Network.testnet);
@@ -1598,10 +1599,13 @@ void main() {
         auxRand: () => Uint8List(32),
       );
       addTearDown(regtestWallet.close);
-      expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
+      expect(
+        testWallet.receiptTransactionId(asymmetrical),
+        V2Network.testnet.transactionIdHex(asymmetrical),
+      );
       expect(
         regtestWallet.receiptTransactionId(asymmetrical),
-        '01${'00' * 30}fe',
+        V2Network.regtest.transactionIdHex(asymmetrical),
       );
       testChronik.confirmed.add(
         coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
@@ -1614,8 +1618,8 @@ void main() {
         throwsA(isA<PendingPaymentException>()),
       );
       final indexed = testChronik.mempool.values.single;
-      final displayId = HEX.encode(indexed.txid);
-      expect(testChronik.mempool.keys.single, displayId);
+      final displayId = testWallet.receiptTransactionId(indexed.txid);
+      expect(testChronik.mempool.keys.single, testChronik.formatRpcHash(indexed.txid));
       expect(await testWallet.checkPendingPayment(), displayId);
       expect(testChronik.broadcasts, hasLength(1));
     },
@@ -1723,7 +1727,7 @@ void main() {
       addTearDown(firstWallet.close);
       await firstWallet.updateUtxosChronik();
       final first = await firstWallet.sendTransaction(payee, xpi);
-      final ref = FakeChronik.hashOrder.formatDigest(first.txid);
+      final ref = chronik.formatRpcHash(first.txid);
       final indexed = chronik.mempool.remove(ref)!;
       await firstWallet.close();
 
