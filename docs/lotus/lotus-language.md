@@ -216,6 +216,10 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `tx.mint_count` | — | `Int` | `TXMINTCOUNT` (`0xcb`) | Number of mint inputs in the transaction. |
 | `tx.inputs[k]` | `k: Int` | `InputIndex` | *(pushes index `k`)* | Pratt-indexed input handle; `k` checked against bounds by downstream opcodes. |
 | `tx.outputs[k]` | `k: Int` | `OutputIndex` | *(pushes index `k`)* | Pratt-indexed output handle; ideal for injective O(1) payout layouts (`tx.outputs[2 * this.input_index]`). |
+| `tx.read_count` | — | `Int` | `TXREADCOUNT` (`0x85`) | Number of read inputs ([Transactions](transactions.md#read-inputs)). `tx.inputs` and `for inp in tx.inputs` never see reads. |
+| `tx.reads[j].value` / `.token_id` / `.flags` / `.state_root` | `j: Int` | `Amount` / `TokenId` / `Int` / `StateRoot` | `j N(field) READCOIN` (`0x86`), fields 1, 2, 0, 3 | Fields of the coin read by read input `j`. **Check `token_id` before trusting any other field**: anyone can make a coin with the same value, branches and state, but not with another issuer's token. |
+| `tx.reads[j].branch(k)` / `branch_count()` / `path_count()` | `j: Int`, `k` a constant 0–3 | `Bytes32` / `Int` / `Int` | `READCOIN` fields 5 + `k`, 4, 9 | A computed `k` is refused, because `READCOIN` takes the field as one number. |
+| `tx.reads[j].output_bytes` / `.txid` / `.vout` | `j: Int` | `Bytes(8192)` / `TxId` / `Int` | `READCOIN` fields 10, 11, 12 | The read coin's serialized output and outpoint. |
 | `tx_token_balance(asset)` | `asset: TokenId` | `(Amount, Amount)` | `TXTOKENBALANCE` (`0xec`) | Multi-return `let (total_in, total_out) = tx_token_balance(asset);`. Net minted delta is `total_out - total_in`. |
 | `tx_token_in(asset)` | `asset: TokenId` | `Amount` | `TXTOKENBALANCE; DROP` | Sum of input coin values for `asset`. |
 | `tx_token_out(asset)` | `asset: TokenId` | `Amount` | `TXTOKENBALANCE; NIP` | Sum of output coin values for `asset`. |
