@@ -69,7 +69,7 @@ const BUILTINS = new Set([
   'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
   'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
-  'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256', 'bls_g1_msm', 'bls_pairing_check', 'mul_mod', 'mod_exp', 'mod_inv', 'checkshrincs', 'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
+  'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256', 'bls_g1_msm', 'bls_pairing_check', 'mul_mod', 'mod_exp', 'mod_inv', 'checkshrincs', 'checksig_with', 'checkmultisig_with', 'checkdatamultisig', 'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
   'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
 ]);
 const COMMITMENT_BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root']);

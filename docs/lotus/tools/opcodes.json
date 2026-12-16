@@ -1222,6 +1222,16 @@
       "group": "cryptography"
     },
     {
+      "name": "CHECKDATAMULTISIG",
+      "byte": "fd",
+      "group": "cryptography"
+    },
+    {
+      "name": "CHECKDATAMULTISIGVERIFY",
+      "byte": "fe",
+      "group": "cryptography"
+    },
+    {
       "name": "EXT2",
       "byte": "ff",
       "group": "invocation_and_locks"

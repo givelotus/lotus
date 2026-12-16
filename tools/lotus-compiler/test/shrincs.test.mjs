@@ -55,7 +55,7 @@ test('CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc) are assigned; views refuse t
     assert.equal(successScan(Uint8Array.of(op)), false);
     assert.equal(isViewOpcode(op), false);
   }
-  assert.equal(isAssignedOpcode(0xfd), false);
+  assert.equal(isAssignedOpcode(0x87), false);
   assert.throws(() => evaluateViewScript(Uint8Array.of(0xfb), []), /not available to a view/);
 });
 

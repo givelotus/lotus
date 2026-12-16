@@ -236,6 +236,15 @@ def _multisig_counts(previous, before):
     return m, n
 
 
+def _data_multisig_counts(previous, before, earlier):
+    """CHECKDATAMULTISIG's counts (m, n): `<m> <n> <algorithm> fd`, read only
+    when the algorithm is a constant too, so that the two instructions before
+    it are the counts."""
+    if _literal(previous) is None:
+        return None
+    return _multisig_counts(before, earlier)
+
+
 def _cs(n: int) -> int:
     return 1 if n < 253 else 3 if n <= 0xFFFF else 5 if n <= 0xFFFFFFFF else 9
 
@@ -364,7 +373,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         selector = _literal(previous)
         return prices[selector] if selector is not None and 0 <= selector < len(prices) else max(prices)
 
-    def operation_cu(op, operands, results, previous, proof_bound=None, before=None):
+    def operation_cu(op, operands, results, previous, proof_bound=None, before=None, earlier=None):
         if op == 0xB5:
             return _wots_pk_cu(previous)
         if op == 0xB6:
@@ -381,6 +390,12 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
             return price * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+        if op in (0xFD, 0xFE):
+            # CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
+            # algorithm, once for each of the m signatures (64 when m is not read).
+            counts = _data_multisig_counts(previous, before, earlier)
+            prices = CHECKDATASIG_PRICES if op == 0xFD else CHECKDATASIGVERIFY_PRICES
+            return selector_price(prices, previous) * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
         if op in BLS_PRICES:
             base, each, cap = BLS_PRICES[op]
             k = _literal(previous)
@@ -391,7 +406,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             return 3 + selector_price(MERKLE_STEP_PRICES, previous) * steps
         return _charge(op, operands, results) + scan(op)
 
-    def worst(op, previous=None, before=None):
+    def worst(op, previous=None, before=None, earlier=None):
         ops = [LIMIT] * 6
         if op == 0xEB:
             ops = [LIMIT] * 21
@@ -403,7 +418,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 ops = ops + [(l * l - 1) * 16]
         if op in (0x83, 0xf9, 0xfa):
             ops = ops + [modular_surcharge(op, LIMIT, LIMIT, 8 * min(LIMIT, 1024), LIMIT)]
-        return operation_cu(op, ops, [LIMIT] * 4, previous, None, before)
+        return operation_cu(op, ops, [LIMIT] * 4, previous, None, before, earlier)
 
     def clamp(n):
         return min(max(n, MIN_NUMERIC), MAX_NUMERIC)
@@ -411,10 +426,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
     def limbs(n):
         return max(1, (min(n, MAX_NUMERIC) + 15) // 16)
 
-    def transfer(ins, state, previous, before):
+    def transfer(ins, state, previous, before, earlier=None):
         _, op, data = ins
         if state is None:
-            return None, worst(op, previous, before)
+            return None, worst(op, previous, before, earlier)
         main, alt = list(state[0]), list(state[1])
         operands, result = [], []
         proof_bound = None
@@ -628,6 +643,16 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop(); pop(); pop(); pop()
                 if op == 0xFB:
                     push(16)
+            elif op in (0xFD, 0xFE):
+                # bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
+                # -> Boolean (FD) or nothing (FE)
+                counts = _data_multisig_counts(previous, before, earlier)
+                if counts is None:
+                    return None, worst(op, previous, before, earlier)
+                for _ in range(counts[0] + counts[1] + 5):
+                    pop()
+                if op == 0xFD:
+                    push(16)
             elif op in BLS_PRICES:
                 # p_1 s_1 .. p_k s_k N(k) -> G1 point (F7); g1_1 g2_1 .. N(k) -> Boolean (F8)
                 k = _literal(previous)
@@ -673,8 +698,8 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             else:
                 return None, worst(op)
         except _Under:
-            return None, worst(op, previous, before)
-        return (main, alt), operation_cu(op, operands, result, previous, proof_bound, before)
+            return None, worst(op, previous, before, earlier)
+        return (main, alt), operation_cu(op, operands, result, previous, proof_bound, before, earlier)
 
     def drop(state, n):
         return (state[0][:-n], state[1]) if state is not None and len(state[0]) >= n else None
@@ -683,7 +708,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         current = state
         exits: dict[int, object] = {}
         total = worst_total = 0
-        previous = before = None
+        previous = before = earlier = None
 
         def exit_to(depth, s):
             exits[depth] = _merge(exits.get(depth, _ABSENT), s)
@@ -712,10 +737,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                     part = _charge(op, [starting[0][-1] if starting is not None and starting[0] else LIMIT], [])
                     current = nxt if current is not _ABSENT else _ABSENT
                 else:
-                    nxt, part = transfer(node, starting, previous, before)
+                    nxt, part = transfer(node, starting, previous, before, earlier)
                     current = nxt if current is not _ABSENT else _ABSENT
-                worst_part = worst(op, previous, before)
-                before, previous = previous, node
+                worst_part = worst(op, previous, before, earlier)
+                earlier, before, previous = before, previous, node
             elif node[0] == "cond":
                 _, op, then, other, has_else = node
                 cond = starting[0][-1] if starting is not None and starting[0] else LIMIT
@@ -728,7 +753,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 for source in (left[2], right[2]):
                     for d, s in source.items():
                         exit_to(d, s)
-                previous = before = None
+                previous = before = earlier = None
             else:
                 entry = drop(starting, 1)
                 prev_op = previous[1] if previous is not None and previous[2] is None else None
@@ -763,7 +788,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 for d, s in body[2].items():
                     if d > 1:
                         exit_to(d - 1, s)
-                previous = before = None
+                previous = before = earlier = None
             total += part
             worst_total += worst_part
         return total, current, exits, worst_total

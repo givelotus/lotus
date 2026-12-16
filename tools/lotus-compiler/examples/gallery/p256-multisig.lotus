@@ -1,0 +1,14 @@
+// 2-of-3 P-256 multisig (passkeys, Secure Enclave, Android Keystore): one
+// CHECKDATAMULTISIGVERIFY checks the two signatures over the input's FULL
+// signing message, sighash(0), against the keys the bitfield names.
+// `signers` is one byte, 0x03, 0x05 or 0x06 for keys 1+2, 1+3 or 2+3; the
+// signatures follow in key order. Each signature is a 64-byte r||s, low S.
+// Scheme 1 is CHECKDATASIG's P-256 profile; a key is SEC1 compressed.
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+contract P256Multisig<k1: Bytes(33), k2: Bytes(33), k3: Bytes(33)> {
+    function spend(signers: Bytes(1), sig1: Bytes(64), sig2: Bytes(64)) {
+        require(checkmultisig_with(signers, sig1, sig2, k1, k2, k3, 2, 1));
+    }
+}

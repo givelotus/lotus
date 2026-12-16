@@ -240,6 +240,10 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
       // The view evaluator carries no curve arithmetic; run BLS checks in the full VM (vm.ts).
       throw new ViewError(`${ins.op === 0xf7 ? 'BLS_G1_MSM' : 'BLS_PAIRING_CHECK'} (0x${ins.op.toString(16)}) is not available to a view`);
     }
+    if (ins.op === 0xfd || ins.op === 0xfe) {
+      // Signature checks are not pure: run them in the full VM (vm.ts).
+      throw new ViewError(`${ins.op === 0xfd ? 'CHECKDATAMULTISIG' : 'CHECKDATAMULTISIGVERIFY'} (0x${ins.op.toString(16)}) is not available to a view`);
+    }
     if (!isViewOpcode(ins.op)) throw new ViewError(`opcode 0x${ins.op.toString(16).padStart(2, '0')} is not available to a view`);
   }
   if (args.length > MAX_ARGS || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');

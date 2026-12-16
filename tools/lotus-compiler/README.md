@@ -386,6 +386,15 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   public key. `null` for such an argument is refused unless the caller lists its encoding in
   `walletSignatureEncodings`, and never accepted without `signs`. Fee estimates price an
   encoded argument at its exact length (a `lotus-number` at 1,024 bytes).
+  The signature and key operands of `checksig_with`, `checkmultisig_with` and
+  `checkdatamultisig` carry their scheme's encodings: `bip340-signature`,
+  `p256-signature`, `ed25519-signature` and `secp256k1-ecdsa-signature` (64 bytes each),
+  `bip340-public-key` and `ed25519-public-key` (32), `p256-public-key` and
+  `secp256k1-public-key` (33, SEC1 compressed, refused without an `02`/`03` prefix), and the
+  ML-DSA encodings above. Arguments typed `Signature` or `PublicKey` keep their own rules
+  and carry no encoding. A multisig signature's `signs` names the constructor parameters
+  holding the n keys (`keys`, when every key is one), the method argument holding the
+  bitfield (`bitfield`) and its place among the m signatures (`index`, from 0).
 - **SHRINCS (edition `2026.5`):** the signature and key of `checkshrincs` carry
   `shrincs-signature` and `shrincs-public-key` (48 bytes). The client checks a signature's
   framing exactly as BIP 363 does before any hashing: indicator `ff` and 5,777 bytes for the
@@ -404,5 +413,11 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   `SIGHASH` pushes); sign it with FIPS 204 ML-DSA (pure, empty context) at the level the
   encoding names; place the signature, of exactly the encoding's length, as that argument;
   and price the transaction with the argument at that length. Until a wallet does this, a
-  dapp passes the signature itself.
+  dapp passes the signature itself. The other schemes sign the same 32 bytes: P-256 and
+  secp256k1 ECDSA as a low-S `r || s` over the raw digest (no further hashing), Ed25519
+  as RFC 8032 over the 32 bytes, BIP340 as Schnorr. For a multisig signature
+  (`signs.keys`), the wallet chooses which keys sign, sets bit `i` of the `signs.bitfield`
+  argument for each chosen key `keys[i]` (bit `i % 8` of byte `i / 8`) and places the
+  signature of the chosen key with the `index`-th lowest bit in the argument with that
+  `index`; every co-signer signs the same message.
 
