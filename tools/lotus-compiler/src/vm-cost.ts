@@ -52,6 +52,8 @@ const COSTS: Record<number, Formula> = (() => {
     0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
     // CHECKMULTISIG(VERIFY), for each of its m signatures
     0xc4: SIGNATURE_PRICE, 0xc5: VERIFY_SIGNATURE_PRICE,
+    // CHECKDATAMULTISIG(VERIFY): priced by algorithm and count in operationCu.
+    0xfd: CHECKDATASIG_PRICES[2]!, 0xfe: CHECKDATASIGVERIFY_PRICES[2]!,
   });
   return ops;
 })();
@@ -149,6 +151,15 @@ function multisigCounts(previous: Ins | undefined, before: Ins | undefined): [nu
   if (n === undefined || m === undefined) return undefined;
   return m >= 1 && m <= n && n <= MAX_CHECKMULTISIG_KEYS ? [m, n] : undefined;
 }
+/**
+ * CHECKDATAMULTISIG's counts [m, n]: `<m> <n> <algorithm> fd`, read only when
+ * the algorithm is a constant too, so that the two instructions before it are
+ * the counts (CHECKMULTISIG's rule applied to them).
+ */
+function dataMultisigCounts(previous: Ins | undefined, before: Ins | undefined,
+  earlier: Ins | undefined): [number, number] | undefined {
+  return literal(previous) === undefined ? undefined : multisigCounts(before, earlier);
+}
 const cs = (n: number) => (n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9);
 
 const MAX_OUTPUT_BRANCHES = 4, MAX_OUTPUT_PATHS = 6;
@@ -243,7 +254,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
   const selectorPrice = (prices: readonly number[], previous: Ins | undefined): bigint =>
     BigInt(prices[literal(previous) ?? -1] ?? Math.max(...prices));
   const operationCu = (op: number, operands: number[], results: number[], previous: Ins | undefined,
-    proofBound?: number, before?: Ins): bigint => {
+    proofBound?: number, before?: Ins, earlier?: Ins): bigint => {
     if (op === 0xb5) {
       const lit = literal(previous);
       const params = lit !== undefined && Number.isSafeInteger(lit) ? decodeWotsPkParams(BigInt(lit)) : undefined;
@@ -261,6 +272,12 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
         BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
     }
+    // CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
+    // algorithm, once for each of the m signatures (64 when m is not read).
+    if (op === 0xfd || op === 0xfe) {
+      return selectorPrice(op === 0xfd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous) *
+        BigInt(dataMultisigCounts(previous, before, earlier)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
+    }
     const bls = BLS_PRICES[op];
     if (bls) {
       const k = literal(previous);
@@ -273,7 +290,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
     }
     return charge(op, operands, results) + scan(op);
   };
-  const worst = (op: number, previous?: Ins, before?: Ins): bigint => {
+  const worst = (op: number, previous?: Ins, before?: Ins, earlier?: Ins): bigint => {
     let ops: number[] = Array(6).fill(LIMIT);
     if (op === 0xeb) ops = Array(21).fill(LIMIT);
     if (op === 0xc3) ops = [...Array(65).fill(LIMIT), cs(64) + 64 * cs(LIMIT)];
@@ -282,14 +299,15 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       if (quad > 1) ops = [...ops, (quad - 1) * 16];
     }
     if (op === 0x83 || op === 0xf9 || op === 0xfa) ops = [...ops, modularSurcharge(op, LIMIT, LIMIT, 8 * Math.min(LIMIT, 1024), LIMIT)];
-    return operationCu(op, ops, Array(4).fill(LIMIT), previous, undefined, before);
+    return operationCu(op, ops, Array(4).fill(LIMIT), previous, undefined, before, earlier);
   };
   const clamp = (n: number) => Math.min(Math.max(n, MIN_NUMERIC), MAX_NUMERIC);
   const limbs = (n: number) => Math.max(1, Math.floor((Math.min(n, MAX_NUMERIC) + 15) / 16));
 
-  const transfer = (ins: Ins, state: State, previous: Ins | undefined, before: Ins | undefined): [State, bigint] => {
+  const transfer = (ins: Ins, state: State, previous: Ins | undefined, before: Ins | undefined,
+    earlier: Ins | undefined): [State, bigint] => {
     const op = ins.op;
-    if (state === null) return [UNKNOWN, worst(op, previous, before)];
+    if (state === null) return [UNKNOWN, worst(op, previous, before, earlier)];
     const main = [...state.main], alt = [...state.alt], operands: number[] = [], result: number[] = [];
     let proofBound: number | undefined;
     class Under extends Error {}
@@ -412,6 +430,14 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (op === 0xc4) push(16);
       }
       else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
+      else if (op === 0xfd || op === 0xfe) {
+        // bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
+        // -> Boolean (fd) or nothing (fe)
+        const counts = dataMultisigCounts(previous, before, earlier);
+        if (!counts) return [UNKNOWN, worst(op, previous, before, earlier)];
+        for (let i = 0; i < counts[0] + counts[1] + 5; i++) pop();
+        if (op === 0xfd) push(16);
+      }
       else if (op === 0xf7 || op === 0xf8) {
         // p_1 s_1 .. p_k s_k N(k) -> G1 point (f7); g1_1 g2_1 .. N(k) -> Boolean (f8)
         const k = literal(previous);
@@ -446,17 +472,17 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
             : sizes?.length ? Math.max(...sizes) : LIMIT);
       } else return [UNKNOWN, worst(op)];
     } catch (e) {
-      if (e instanceof Under) return [UNKNOWN, worst(op, previous, before)];
+      if (e instanceof Under) return [UNKNOWN, worst(op, previous, before, earlier)];
       throw e;
     }
-    return [{ main, alt }, operationCu(op, operands, result, previous, proofBound, before)];
+    return [{ main, alt }, operationCu(op, operands, result, previous, proofBound, before, earlier)];
   };
 
   const sequence = (nodes: Node[], state: State, entries: State[]): Charge => {
     let current: State | undefined = state;
     const exits = new Map<number, State>();
     let total = 0n, worstTotal = 0n;
-    let previous: Ins | undefined, before: Ins | undefined;
+    let previous: Ins | undefined, before: Ins | undefined, earlier: Ins | undefined;
     for (const node of nodes) {
       const starting: State = current === undefined ? UNKNOWN : current;
       let part: bigint, worstPart: bigint;
@@ -484,11 +510,11 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
           part = charge(node.op, [starting?.main.length ? starting.main.at(-1)! : LIMIT], []);
           current = current !== undefined ? next : undefined;
         } else {
-          const [next, p] = transfer(node, starting, previous, before);
+          const [next, p] = transfer(node, starting, previous, before, earlier);
           part = p; current = current !== undefined ? next : undefined;
         }
-        worstPart = worst(node.op, previous, before);
-        before = previous; previous = node;
+        worstPart = worst(node.op, previous, before, earlier);
+        earlier = before; before = previous; previous = node;
       } else if ('cond' in node) {
         const condSize = starting?.main.length ? starting.main.at(-1)! : LIMIT;
         const arm: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
@@ -499,7 +525,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
           + (node.hasElse ? charge(0x63, [], []) : 0n) + (left.worst > right.worst ? left.worst : right.worst);
         current = current !== undefined ? merge(left.state, right.state) : undefined;
         for (const source of [left.exits, right.exits]) for (const [d, s] of source) exits.set(d, merge(exits.get(d), s)!);
-        previous = before = undefined;
+        previous = before = earlier = undefined;
       } else {
         const entry: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
         const lit = previous && !previous.data && previous.op === 0xc9 ? inputCount
@@ -527,7 +553,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         worstPart = charge(0x69, Array(6).fill(LIMIT), Array(4).fill(LIMIT)) + BigInt(bound) * (charge(0x6a, [], []) + body.worst);
         current = current !== undefined ? post : undefined;
         for (const [d, s] of body.exits) if (d > 1) exits.set(d - 1, merge(exits.get(d - 1), s)!);
-        previous = before = undefined;
+        previous = before = earlier = undefined;
       }
       total += part; worstTotal += worstPart;
     }

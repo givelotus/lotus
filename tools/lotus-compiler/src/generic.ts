@@ -312,7 +312,17 @@ type EVar =
 type Env = Map<string, EVar>;
 type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; templateSlots: TemplateSlot[]; resources: MethodArtifact['staticResources']; argEncodings: Map<string, ArgEncoding> };
 /** What a method argument that flows straight into an encoding-specific builtin must hold. */
-type ArgEncoding = { encoding: string; signs?: { sighash: number; key?: string } };
+type ArgEncoding = { encoding: string; signs?: { sighash: number; key?: string; keys?: string[]; bitfield?: string; index?: number } };
+/**
+ * The signature schemes of CHECKDATASIG's algorithms 0 to 5, which the
+ * scheme-taking builtins name by number: the argument encodings of their
+ * signatures and keys.
+ */
+const SIG_SCHEMES = ['bip340', 'p256', 'ed25519', 'secp256k1-ecdsa', 'ml-dsa-44', 'ml-dsa-65'] as const;
+const SCHEME_KEY_ENCODINGS = ['bip340-public-key', 'p256-public-key', 'ed25519-public-key', 'secp256k1-public-key',
+  'ml-dsa-44-public-key', 'ml-dsa-65-public-key'] as const;
+/** The 2026.5 builtins that take a signature scheme. */
+const SCHEME_SIG_BUILTINS = new Set(['checksig_with', 'checkmultisig_with', 'checkdatamultisig']);
 
 class Compiler {
   private scheduledJob?: string;
@@ -549,6 +559,7 @@ class Compiler {
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256',
       'bls_g1_msm', 'bls_pairing_check',
       'mul_mod', 'mod_exp', 'mod_inv',
+      'checksig_with', 'checkmultisig_with', 'checkdatamultisig',
       'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
       'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
@@ -1460,6 +1471,21 @@ class Compiler {
           }
           return 'Bool';
         }
+        if (SCHEME_SIG_BUILTINS.has(name) && this.hasBuiltin(name)) {
+          const layout = schemeLayout(name, args, scope, expr, frames);
+          if (!layout) return 'Error';
+          const operands = [...(layout.bitfield !== undefined ? [layout.bitfield] : []), ...layout.sigs,
+            ...(layout.message !== undefined ? [layout.message] : []), ...layout.keys];
+          for (const i of operands) {
+            const t = infer(args[i]!, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `${name} expects byte-string operands; argument ${i + 1} is ${t}`, args[i]!.span, frames, taggedHashHelp(t, 'bytes'));
+          }
+          for (const i of [args.length - 1, ...(name === 'checksig_with' ? [] : [args.length - 2])]) {
+            if (infer(args[i]!, scope, active, frames) !== 'Int') return this.problem('E0405', `${name}'s m and scheme are Int constants`, args[i]!.span, frames);
+          }
+          return 'Bool';
+        }
         if (name === 'sighash') {
           if (args.length !== 1) return this.problem('E0502', 'sighash expects Int mode', expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
@@ -1672,6 +1698,38 @@ class Compiler {
           return expr.value === '+' ? a + b : expr.value === '-' ? a - b : a * b;
         }
         return undefined;
+      };
+      // The argument layout of checksig_with(sig, key, scheme),
+      // checkmultisig_with(bitfield, sig_1..sig_m, key_1..key_n, m, scheme)
+      // and checkdatamultisig(bitfield, sig_1..sig_m, message, key_1..key_n,
+      // m, scheme): the scheme and m are compile-time constants, which fix
+      // the opcode, n and the static charge.
+      type SchemeLayout = { scheme: number; m: number; n: number; bitfield?: number; sigs: number[]; message?: number; keys: number[] };
+      const schemeLayout = (name: string, args: Expr[], scope: Env, expr: Expr, frames: Frame[]): SchemeLayout | undefined => {
+        const usage = name === 'checksig_with' ? 'checksig_with expects signature, key, scheme'
+          : name === 'checkmultisig_with' ? 'checkmultisig_with expects bitfield, m signatures, n keys, m, scheme'
+            : 'checkdatamultisig expects bitfield, m signatures, a 32-byte message, n keys, m, scheme';
+        const minimum = name === 'checksig_with' ? 3 : name === 'checkmultisig_with' ? 5 : 6;
+        if (name === 'checksig_with' ? args.length !== 3 : args.length < minimum) { this.problem('E0502', usage, expr.span, frames); return undefined; }
+        const schemeArg = args[args.length - 1]!, scheme = constInt(schemeArg, scope);
+        if (scheme === undefined || scheme < 0n || scheme > 5n) {
+          this.problem('E0405', `${name}'s scheme must be a compile-time constant: 0 BIP340, 1 P-256, 2 Ed25519, 3 secp256k1 ECDSA, 4 ML-DSA-44 or 5 ML-DSA-65`, schemeArg.span, frames);
+          return undefined;
+        }
+        if (name === 'checksig_with') return { scheme: Number(scheme), m: 1, n: 1, sigs: [0], keys: [1] };
+        const mArg = args[args.length - 2]!, mValue = constInt(mArg, scope);
+        const fixed = name === 'checkmultisig_with' ? 3 : 4; // bitfield, [message,] m, scheme
+        // n = args.length - fixed - m, so m <= n is 2m <= args.length - fixed.
+        if (mValue === undefined || mValue < 1n || 2n * mValue > BigInt(args.length - fixed)) {
+          this.problem('E0502', `${usage}: m must be a compile-time constant with 1 <= m <= n`, mArg.span, frames);
+          return undefined;
+        }
+        const m = Number(mValue), n = args.length - fixed - m;
+        if (n > 64) { this.problem('E0502', `${name} accepts at most 64 keys`, expr.span, frames); return undefined; }
+        const sigs = Array.from({ length: m }, (_, i) => 1 + i);
+        const first = name === 'checkmultisig_with' ? 1 + m : 2 + m;
+        return { scheme: Number(scheme), m, n, bitfield: 0, sigs, ...(name === 'checkdatamultisig' ? { message: 1 + m } : {}),
+          keys: Array.from({ length: n }, (_, i) => first + i) };
       };
       // P01/P03 lock rules. A refund path whose lock can never be met would
       // strand the coin, so constant kinds and bounds are checked here.
@@ -2559,6 +2617,82 @@ class Compiler {
           emitter.op('CHECKDATASIG', expr.span, origin, -3);
           return 'Bool';
         }
+        if (SCHEME_SIG_BUILTINS.has(name) && this.hasBuiltin(name)) {
+          // BIP340 transaction signatures use CHECKSIG / CHECKMULTISIG, their
+          // compact common case. Every other scheme, and every data message,
+          // goes through CHECKDATASIG / CHECKDATAMULTISIG, with SIGHASH(0)
+          // (the input's full signing message) as the message of a
+          // transaction signature. The constants just before the opcode fix
+          // its static charge: the scheme's price for each of m signatures.
+          const layout = schemeLayout(name, args, scope, expr, frames);
+          if (!layout) return 'Error';
+          const { scheme, m, n } = layout;
+          const data = name === 'checkdatamultisig' || scheme !== 0;
+          const emit = (i: number): Checked | undefined => {
+            const t = expression(args[i]!, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!acceptsBytes(t)) return this.problem('E0405', `${name} expects byte-string operands; argument ${i + 1} is ${t}`, args[i]!.span, frames, taggedHashHelp(t, 'bytes'));
+            return t;
+          };
+          const types = new Map<number, Checked>();
+          const run = (indices: number[]): boolean => {
+            for (const i of indices) { const t = emit(i); if (t === 'Error') return false; types.set(i, t!); }
+            return true;
+          };
+          if (layout.bitfield !== undefined && !run([layout.bitfield])) return 'Error';
+          if (!run(layout.sigs)) return 'Error';
+          let mode: number | undefined = 0;
+          if (layout.message !== undefined) {
+            if (!run([layout.message])) return 'Error';
+            mode = sighashMode(args[layout.message]!);
+          } else if (data) {
+            emitter.number(0n, expr.span, origin);
+            emitter.op('SIGHASH', expr.span, origin);
+          }
+          if (!run(layout.keys)) return 'Error';
+          // What a wallet needs to fill each signature: its encoding, and for
+          // a signature over sighash(mode), that mode, the constructor
+          // parameter(s) holding the keys and, for a multisig, the bitfield
+          // argument and the signature's place among the m. Signature and
+          // PublicKey arguments keep their own type's rules.
+          const paramName = (e: Expr): string | undefined =>
+            e.kind === 'name' && scope.get(e.value!)?.kind === 'constant' && c.params.some(p => p.name === e.value) ? e.value! : undefined;
+          const argName = (e: Expr): string | undefined => {
+            if (e.kind !== 'name') return undefined;
+            const v = scope.get(e.value!);
+            return v?.kind === 'argument' ? stackParams[v.index]!.name : undefined;
+          };
+          const keyNames = layout.keys.map(i => paramName(args[i]!));
+          const bitfieldName = layout.bitfield !== undefined ? argName(args[layout.bitfield]!) : undefined;
+          // A Signature is a transaction signature the wallet fills as
+          // BIP340 over the sighash; it can never verify under another
+          // scheme or over a message, so it is refused there.
+          const signatureOnlyHere = name !== 'checkdatamultisig' && scheme === 0;
+          for (const i of layout.sigs) if (types.get(i) === 'Signature' && !signatureOnlyHere) {
+            this.problem('E0502', `${name} with scheme ${scheme}${name === 'checkdatamultisig' ? ' over a message' : ''} takes signatures as Bytes, not Signature: a Signature is a BIP340 transaction signature`, args[i]!.span, frames);
+            return 'Error';
+          }
+          layout.sigs.forEach((i, slot) => {
+            if (types.get(i) === 'Signature') return;
+            const signs = mode === undefined ? undefined : name === 'checksig_with'
+              ? { sighash: mode, ...(keyNames[0] !== undefined ? { key: keyNames[0] } : {}) }
+              : { sighash: mode, ...(keyNames.every(k => k !== undefined) ? { keys: keyNames as string[] } : {}),
+                ...(bitfieldName !== undefined ? { bitfield: bitfieldName } : {}), index: slot };
+            noteEncoding(args[i]!, scope, { encoding: `${SIG_SCHEMES[scheme]}-signature`, ...(signs ? { signs } : {}) });
+          });
+          for (const i of layout.keys) if (types.get(i) !== 'PublicKey') noteEncoding(args[i]!, scope, { encoding: SCHEME_KEY_ENCODINGS[scheme]! });
+          if (name === 'checksig_with') {
+            if (scheme === 0) emitter.op('CHECKSIG', expr.span, origin, -1);
+            else { emitter.number(BigInt(scheme), expr.span, origin); emitter.op('CHECKDATASIG', expr.span, origin, -3); }
+            return 'Bool';
+          }
+          emitter.number(BigInt(m), expr.span, origin);
+          emitter.number(BigInt(n), expr.span, origin);
+          if (!data) { emitter.op('CHECKMULTISIG', expr.span, origin, -(m + n + 2), m); return 'Bool'; }
+          emitter.number(BigInt(scheme), expr.span, origin);
+          emitter.op('CHECKDATAMULTISIG', expr.span, origin, -(m + n + 4), m);
+          return 'Bool';
+        }
         if (name === 'sighash') {
           if (args.length !== 1) return this.problem('E0502', 'sighash expects Int mode', expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
@@ -3369,9 +3503,11 @@ class Compiler {
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
           entry.op === 'CHECKDATASIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
-        else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY') {
-          // The count m is the constant two instructions before the opcode.
-          const count = finished.map[finished.map.indexOf(entry) - 2];
+        else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY' ||
+          entry.op === 'CHECKDATAMULTISIG' || entry.op === 'CHECKDATAMULTISIGVERIFY') {
+          // The count m is the constant two instructions before CHECKMULTISIG,
+          // three before CHECKDATAMULTISIG (its scheme is in between).
+          const count = finished.map[finished.map.indexOf(entry) - (entry.op.startsWith('CHECKDATA') ? 3 : 2)];
           const wire = count ? script.subarray(count.byteStart, count.byteEnd) : new Uint8Array();
           const m = wire.length === 1 && wire[0]! >= 0x4e && wire[0]! <= 0x5d ? wire[0]! - 0x4d
             : wire.length === 17 && wire[0] === 16 && wire.subarray(2).every(b => b === 0) ? wire[1]! : 64;

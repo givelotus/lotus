@@ -253,7 +253,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | f9 | MODEXP | N(base) N(m) N(e) → N_len(m)(base^e mod m); m ≤ 0 or e < 0 rejects; the exponent is on top ([Modular arithmetic](#modular-arithmetic)) |
 | fa | MODINV | N(a) N(m) → N_len(m)(a⁻¹ mod m), the x in [0, m) with a·x ≡ 1; m ≤ 0 or gcd(a, m) ≠ 1 rejects ([Modular arithmetic](#modular-arithmetic)) |
 
-### Cryptography (`b5`–`c7`)
+### Cryptography (`b5`–`c7`, `fd`, `fe`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -276,6 +276,8 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | c5 | CHECKMULTISIGVERIFY | bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → empty: CHECKMULTISIG's checks, and a signature that does not verify fails the script; may be checked in a batch |
 | c6 | CHECKDATASIGVERIFY | signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1 and 3 later in parallel, 4 and 5 inline |
 | c7 | SMT_ROOT | leaf32 key32 mask32 siblings → root32: 256-level sparse Merkle tree root using tagged BLAKE3 (`Lotus/smt-node`) with canonical empty-sibling rejection; fixed 515 `cu` |
+| fd | CHECKDATAMULTISIG | bitfield sig_1 ... sig_m message key_1 ... key_n N(m) N(n) N(algorithm) → Boolean (`1 ≤ m ≤ n ≤ 64`): m signatures of one 32-byte message checked against the m keys the bitfield selects, all under one `CHECKDATASIG` profile, each as CHECKDATASIG checks one; rule [below](#checkdatamultisig) |
+| fe | CHECKDATAMULTISIGVERIFY | bitfield sig_1 ... sig_m message key_1 ... key_n N(m) N(n) N(algorithm) → empty: CHECKDATAMULTISIG's checks, and a signature that does not verify fails the script; deferred as CHECKDATASIGVERIFY defers its profile |
 
 ### Transaction (`c8`–`cf`)
 
@@ -354,11 +356,11 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-243 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 13 single-byte success opcodes are:
+245 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 11 single-byte success opcodes are:
 
 ```text
 5e 5f 67 68 6e 6f 82 84 87
-fb fc fd fe
+fb fc
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
@@ -904,13 +906,13 @@ The rules below cover every signature opcode and all six `CHECKDATASIG` profiles
 
 | Form | Opcodes | A signature that does not verify | Checked |
 | --- | --- | --- | --- |
-| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4` | pushes false | inline |
-| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel; inline: the two ML-DSA profiles |
+| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4`, `CHECKDATAMULTISIG` `fd` | pushes false | inline |
+| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5`, `CHECKDATAMULTISIGVERIFY` `fe` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel; inline: the two ML-DSA profiles |
 
 The price of each form and profile is in the [cost schedule](costs-and-fees.md#cost-schedule).
 
 - "Does not verify" covers every signature operand: the empty one, one of the wrong size, an unknown or misused mode byte (an explicit `00`, a partial mode in a mint, mode 02 without a paired output) and a correctly encoded one that fails the check.
-- Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for `CHECKMULTISIG`), the counts and the bitfield.
+- Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for the two multisig opcodes), the counts and the bitfield.
 - There is no abstain value. A contract that wants a "did not sign" outcome reads the plain form's false; the caller can supply the empty signature.
 - A VERIFY form is exact under deferral because its result never reaches the script: a failing signature fails the invocation whenever it is found. The node checks the batch after the script; if the batch fails it checks each signature alone, so a batch never accepts what a single check rejects and never rejects what it accepts. Ed25519 uses the batch equation with random weights (the first weight 1, the others 128 bits) over the same strict decoding and subgroup checks as the single check.
 - A plain form's result can be observed, so it is checked inline. An implementation may defer a plain `CHECKSIG` or `CHECKMULTISIG` that is the script's last instruction, since its result is the final stack and a false there fails the invocation anyway. That is an optimisation that cannot be observed: the result and the price are those of the inline check.
@@ -1017,6 +1019,80 @@ script:            0 SIGHASH <ML-DSA public key> N(4) CHECKDATASIGVERIFY 1
 | 5, ML-DSA-65 | 1,961 bytes | 3,309 bytes | 3,125 `cu` |
 
 The static charge is the structural charge of the script bytes, 14 `cu` for its constants, push and `SIGHASH`, and the profile's price ([cost schedule](costs-and-fees.md#cost-schedule)). A one-input, one-output spend of a profile 4 coin is 3,853 bytes and costs 9,691 `cu`; of a profile 5 coin, 5,382 bytes and 13,889 `cu`. The node's regtest functional test `feature_mldsa_spend.py` makes such spends with an independent Python ML-DSA, relays and mines them, and checks that a wrong signature fails `CHECKDATASIGVERIFY` and that a block holding one is rejected.
+
+### CHECKDATAMULTISIG
+
+`CHECKDATAMULTISIG` (`fd`) checks m signatures of one 32-byte message against m of n public keys, all under one `CHECKDATASIG` profile, in one instruction. It is `CHECKMULTISIG`'s bitfield rule with `CHECKDATASIG`'s message and profiles: the spender states which keys signed, and each signature is checked against exactly one key.
+
+**Stack.** Bottom to top, with `N(algorithm)` on top:
+
+```text
+bitfield  sig_1 ... sig_m  message  key_1 ... key_n  N(m)  N(n)  N(algorithm)   →   Boolean
+```
+
+`CHECKDATAMULTISIGVERIFY` (`fe`) takes the same operands and pushes nothing.
+
+The order is `CHECKMULTISIG`'s, with the message placed between the signatures and the keys, where `CHECKDATASIG` places it between its signature and its key, and with the algorithm on top, where `CHECKDATASIG` has it. A script normally holds everything from the message up, `0 SIGHASH <key_1> ... <key_n> <m> <n> N(algorithm) CHECKDATAMULTISIGVERIFY`, so the operands the script fixes are one contiguous run of its code and the witness supplies only `bitfield, sig_1, ..., sig_m`, in that order, as for `CHECKMULTISIG`. The counts and the algorithm are the three instructions before the opcode, where the size pass reads them.
+
+**Rule.** Apply these steps in order. A step that fails is a script error.
+
+1. Pop `N(algorithm)`, then `N(n)`, then `N(m)`. Require the algorithm in 0..5, `1 ≤ n ≤ 64` and `1 ≤ m ≤ n`.
+2. Require `n + m + 2` further stack items. Pop the n keys (`key_n` is on top), then the message, then the m signatures (`sig_m` is on top), then the bitfield.
+3. The message must be exactly 32 bytes. Every key must be exactly the profile's key size: 32 bytes for profiles 0 and 2, 33 for profiles 1 and 3, 1,312 for profile 4 and 1,952 for profile 5.
+4. The bitfield follows `CHECKMULTISIG`'s rule: exactly `ceil(n / 8)` bytes, bit `i` selecting `key_(i+1)`, every bit at position n or above zero, exactly m bits set.
+5. Pair the signatures with the selected keys in ascending key order and check each pair, in that order, exactly as `CHECKDATASIG` checks its signature and key under the profile, against the one message ([CHECKDATASIG profiles](#checkdatasig-profiles)). A selected key that is not well formed for the profile is a script error, even after a signature that did not verify. A signature of the wrong size or one that fails makes the result false.
+6. `CHECKDATAMULTISIG` pushes `N(1)` if all m signatures verify and `N(0)` otherwise. `CHECKDATAMULTISIGVERIFY` pushes nothing if all m verify and fails the script otherwise.
+
+**What follows from the rule.**
+
+- An unselected key is only length-checked, as in `CHECKMULTISIG`; a malformed key in one position does not stop the other keys from spending.
+- One algorithm covers all n keys. A policy that mixes schemes combines single checks or several multisig instructions.
+- Positions are counted, not keys: a key listed twice and selected twice needs a signature for each position.
+- `CHECKDATAMULTISIG` is checked inline. `CHECKDATAMULTISIGVERIFY` defers its signatures as `CHECKDATASIGVERIFY` defers its profile: profiles 0 and 2 in a batch, 1 and 3 later in parallel, 4 and 5 inline ([Signature results](#signature-results)).
+
+**Charge.** The static charge of the instruction is the profile's `CHECKDATASIG` price for its form ([cost schedule](costs-and-fees.md#cost-schedule)) for each of the m signatures: `price · m`. The keys and the message cost nothing beyond the pushes that put them on the stack. The size pass reads the counts and the algorithm when the three instructions immediately before the opcode are constants (a constant opcode or a 16-byte push), m first and the algorithm last. If m is computed, the instruction is charged for 64 signatures of its profile; if the algorithm is computed, the counts are not read either and it is charged for 64 signatures of its form's dearest profile, Ed25519: 3,161,600 `cu` plain and 2,624,000 `cu` VERIFY, above the node's per-invocation cap of 1,000,000 `cu`, so such a script cannot be spent on the node. A compiler always emits the three constants.
+
+| Profile | Price per signature, plain / VERIFY (`cu`) |
+| --- | --- |
+| 0, BIP340 | 210 / 210 |
+| 1, P-256 ECDSA | 720 / 720 |
+| 2, Ed25519 | 49,400 / 41,000 |
+| 3, secp256k1 ECDSA | 210 / 210 |
+| 4, ML-DSA-44 | 650 / 650 |
+| 5, ML-DSA-65 | 1,150 / 1,150 |
+
+The largest ML-DSA-65 policy whose keys and signatures fit the VM's 65,536 stack bytes is 12-of-12; ML-DSA-44 fits 17-of-17.
+
+**Before this assignment** bytes `fd` and `fe` were `OP_SUCCESS_253` and `OP_SUCCESS_254`. No network had launched with that meaning in use.
+
+Shared test vectors: `tools/lotus-v2-reference/vectors/data_multisig_vectors.json`, checked by the reference model and by the node's differential tool `differential_data_multisig.py`.
+
+### Signing a transaction with another scheme
+
+`CHECKSIG`, `CHECKSIGVERIFY` and the `CHECKMULTISIG` pair are BIP340 only. A transaction signature under any other profile is a `SIGHASH` in front of the data form: `SIGHASH` pushes the input's signing message for the chosen mode ([SIGHASH](#sighash)), and the data opcode checks the signatures over it. The signature commits to the transaction exactly as a `CHECKSIG` signature in the same mode does.
+
+```text
+one key:   witness  <signature>
+           script   0 SIGHASH <key> N(algorithm) CHECKDATASIGVERIFY 1
+
+m of n:    witness  <bitfield> <sig_1> ... <sig_m>
+           script   0 SIGHASH <key_1> ... <key_n> <m> <n> N(algorithm) CHECKDATAMULTISIGVERIFY 1
+```
+
+`0 SIGHASH` is mode `FULL`; modes 1 and 2 work the same way. A one-input, one-output 2-of-3 spend of each profile, as the node's regtest functional test `feature_data_multisig.py` makes, relays and mines them:
+
+| Profile | Script bytes | Script charge (`cu`) | Transaction bytes | Transaction cost, `2·bytes + charge` (`cu`) |
+| --- | --- | --- | --- | --- |
+| 0, BIP340 | 106 | 547 | 345 | 1,237 |
+| 1, P-256 ECDSA | 109 | 1,570 | 348 | 2,266 |
+| 2, Ed25519 | 106 | 82,127 | 345 | 82,817 |
+| 3, secp256k1 ECDSA | 109 | 550 | 348 | 1,246 |
+| 4, ML-DSA-44 | 3,955 | 5,279 | 8,912 | 23,103 |
+| 5, ML-DSA-65 | 5,875 | 8,199 | 12,610 | 33,419 |
+
+The script charge is one unit per script byte, 2 for each of the five constants, 1 for each key's push and 1 more per started KiB of key, 5 for `SIGHASH`, and two signatures at the profile's VERIFY price.
+
+**Why the signature-check family stays BIP340 only.** The common spend is one BIP340 key: `<key> CHECKSIG` is a 34-byte script with no algorithm selector and no message operand, and the node verifies it, and batches it, without running a general data check. Carrying every scheme in that family would put a selector on every signature check, or one opcode per scheme for each of the four signature-check opcodes. The data family carries every scheme instead: it already takes an explicit message and an explicit algorithm, so a transaction signature in another scheme costs one `SIGHASH` and one constant, and a new profile, when one is added, is a new selector for two opcode families rather than a set of new opcodes.
 
 ## Deferred checks
 
@@ -1207,6 +1283,7 @@ Each body is analyzed at most twice, so with nesting depth two the pass visits a
 | Generic loop bound | 256 |
 | `STATEHASH` items | 0..64 |
 | `CHECKMULTISIG` keys | 1..64 |
+| `CHECKDATAMULTISIG` keys | 1..64 |
 | `MAX_INVOCATION_COST` | 1,000,000 `cu` |
 | Steps per invocation | 1,000,000 (`step bound exceeded`) |
 
@@ -1221,7 +1298,7 @@ Every opcode byte not assigned an instruction is `OP_SUCCESS_N`, with N its unsi
 - Wallets and relay policy must nevertheless refuse unassigned success instructions (both single-byte and `0xff <ext_op>`): before activation they provide no authorization protection.
 - The success bypasses that invocation's VM execution, structured decoding and final-stack checks. It does not bypass witness framing and limits, membership proofs, other required branches, accounting, locks or enclosing budgets.
 - `NOP` (`0x60`) is permanently a no-op, and `EMITLOG` (`0x6c`) is permanently `OP_INVALID` on-chain.
-- Unknown transaction/header versions, flags, lock kinds, signing modes and signature algorithms MUST reject; CHECKDATASIG defines only selectors 0..5.
+- Unknown transaction/header versions, flags, lock kinds, signing modes and signature algorithms MUST reject; CHECKDATASIG and CHECKDATAMULTISIG define only selectors 0..5.
 - No other field has success-on-unknown behavior, and no vote implicitly gives one.
 - Network feature negotiation does not change block validity.
 
@@ -1242,6 +1319,7 @@ Only this invocation succeeds automatically. Every other branch on the selected 
 - After assignment, the frozen accounting view keeps this exact baseline; the separate enforcement view must cover all additional execution work ([Opcode assignments after launch](#opcode-assignments-after-launch)).
 - CHECKDATASIG and CHECKDATASIGVERIFY with a nonconstant selector are charged their form's most expensive defined profile of the six (Ed25519 in both forms); unknown selectors error.
 - CHECKMULTISIG or CHECKMULTISIGVERIFY whose counts are not constants is charged for 64 signatures ([CHECKMULTISIG](#checkmultisig)).
+- CHECKDATAMULTISIG or CHECKDATAMULTISIGVERIFY whose m is not a constant is charged for 64 signatures of its profile; one whose algorithm is not a constant is charged for 64 signatures of its form's dearest profile ([CHECKDATAMULTISIG](#checkdatamultisig)).
 - A new operation expressible with existing instructions remains a compiler function and needs no assignment.
 
 ### Soft-fork contract

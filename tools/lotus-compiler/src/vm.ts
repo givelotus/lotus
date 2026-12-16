@@ -3,7 +3,7 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 243 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 245 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
  * BIP-340 CHECKSIG/CHECKMULTISIG, 6-algorithm CHECKDATASIG (ML-DSA through an
@@ -73,7 +73,7 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0xc8, 0xdf],
   [0xe0, 0xef],
   [0xf0, 0xfa],
-  [0xff, 0xff],
+  [0xfd, 0xff],
 ];
 
 const ASSIGNED_SET = new Set<number>();
@@ -863,6 +863,9 @@ function verifyDatasig(
   const curve = algorithm === 1n ? P256_CURVE : SECP256K1_CURVE;
   return curve.verifyDigest(publicKey, signature, message);
 }
+
+/** CHECKDATASIG's key size for each profile, the only check CHECKDATAMULTISIG makes of an unselected key. */
+const DATA_KEY_BYTES = [32, 33, 32, 33, 1312, 1952] as const;
 
 // ---------------------------------------------------------------------------
 // Wire reader, Output encoding, OutputTemplate, and Deferred Checks (C12a)
@@ -2676,6 +2679,49 @@ export function evaluateScript(
           }
           if (op === 0xc5) {
             if (!outcome) fail('CHECKMULTISIGVERIFY false');
+          } else {
+            push(vmNumber(outcome ? 1n : 0n));
+          }
+        } else if (op === 0xfd || op === 0xfe) {
+          // CHECKDATAMULTISIG(VERIFY): bitfield sig_1..sig_m message
+          // key_1..key_n N(m) N(n) N(algorithm). CHECKMULTISIG's selection
+          // over one CHECKDATASIG profile; unselected keys are only sized.
+          const algorithm = vmNumeric(pop());
+          const nBig = vmNumeric(pop());
+          const mBig = vmNumeric(pop());
+          if (algorithm < 0n || algorithm > 5n) fail('CHECKDATAMULTISIG algorithm');
+          if (nBig < 1n || nBig > BigInt(MAX_CHECKMULTISIG_KEYS) || mBig < 1n || mBig > nBig) {
+            fail('CHECKDATAMULTISIG counts');
+          }
+          const n = Number(nBig);
+          const m = Number(mBig);
+          requireStack(n + m + 2);
+          const keys: Uint8Array[] = [];
+          for (let i = 0; i < n; i++) keys.push(pop());
+          keys.reverse();
+          const message = pop();
+          const sigs: Uint8Array[] = [];
+          for (let i = 0; i < m; i++) sigs.push(pop());
+          sigs.reverse();
+          const bitfield = pop();
+          if (message.length !== 32) fail('CHECKDATAMULTISIG message width');
+          const keyBytes = DATA_KEY_BYTES[Number(algorithm)]!;
+          if (keys.some((k) => k.length !== keyBytes)) fail('CHECKDATAMULTISIG key width');
+          if (bitfield.length !== Math.ceil(n / 8)) fail('CHECKDATAMULTISIG bitfield width');
+          const selected: number[] = [];
+          for (let i = 0; i < 8 * bitfield.length; i++) {
+            if ((bitfield[Math.floor(i / 8)]! >> (i % 8)) & 1) selected.push(i);
+          }
+          if (selected.some((i) => i >= n)) fail('CHECKDATAMULTISIG bitfield range');
+          if (selected.length !== m) fail('CHECKDATAMULTISIG bitfield count');
+          // Every selected pair goes through CHECKDATASIG's checks, so a
+          // malformed selected key fails even after a false signature.
+          let outcome = true;
+          for (let i = 0; i < m; i++) {
+            if (!verifyDatasig(sigs[i]!, message, keys[selected[i]!]!, algorithm)) outcome = false;
+          }
+          if (op === 0xfe) {
+            if (!outcome) fail('CHECKDATAMULTISIGVERIFY false');
           } else {
             push(vmNumber(outcome ? 1n : 0n));
           }

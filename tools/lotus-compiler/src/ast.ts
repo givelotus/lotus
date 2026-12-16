@@ -241,13 +241,22 @@ export type TemplateSlot = {
  * The byte encoding a method argument must hold because it flows straight into
  * an operand of a builtin that reads it: compressed BLS12-381 G1 (48 bytes)
  * and G2 (96 bytes) points, 32-byte little-endian scalars below r, ML-DSA
- * public keys and signatures of their exact FIPS 204 lengths, and Lotus
- * signed numbers (modular operands, at most 1,024 bytes).
+ * public keys and signatures of their exact FIPS 204 lengths, Lotus signed
+ * numbers (modular operands, at most 1,024 bytes), and the keys and
+ * signatures of each signature scheme the scheme-taking builtins
+ * (checksig_with, checkmultisig_with, checkdatamultisig) name: BIP340 x-only
+ * keys (32) and signatures (64), SEC1-compressed P-256 and secp256k1 keys
+ * (33) with their r||s low-S signatures (64), Ed25519 keys (32) and
+ * signatures (64).
  */
 export type ArgEncodingName =
   | 'bls12-381-g1' | 'bls12-381-g2' | 'bls12-381-scalar'
   | 'ml-dsa-44-public-key' | 'ml-dsa-65-public-key'
   | 'ml-dsa-44-signature' | 'ml-dsa-65-signature'
+  | 'bip340-public-key' | 'bip340-signature'
+  | 'p256-public-key' | 'p256-signature'
+  | 'ed25519-public-key' | 'ed25519-signature'
+  | 'secp256k1-public-key' | 'secp256k1-ecdsa-signature'
   | 'lotus-number';
 export type MethodArg = {
   name: string;
@@ -256,9 +265,14 @@ export type MethodArg = {
   /**
    * For a signature the script checks over `sighash(sighash)` of the spending
    * input, against the constructor parameter `key` when it is one: what a
-   * wallet signs to fill the argument.
+   * wallet signs to fill the argument. A signature of a multisig
+   * (checkmultisig_with, checkdatamultisig) names instead the constructor
+   * parameters holding the n keys (`keys`, when every key is one), the
+   * method argument holding the bitfield (`bitfield`, when it is one) and its
+   * place among the m signatures (`index`, from 0): it answers the
+   * `index`-th key the bitfield selects, counting from the lowest bit.
    */
-  signs?: { sighash: number; key?: string };
+  signs?: { sighash: number; key?: string; keys?: string[]; bitfield?: string; index?: number };
 };
 
 export type MethodArtifact = {

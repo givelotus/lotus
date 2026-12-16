@@ -98,7 +98,16 @@ export type ClientMethodArg = {
   readonly name: string;
   readonly type: string;
   readonly encoding?: string;
-  readonly signs?: { readonly sighash: number; readonly key?: string };
+  readonly signs?: {
+    readonly sighash: number;
+    readonly key?: string;
+    /** A multisig signature: the constructor parameters holding the n keys. */
+    readonly keys?: readonly string[];
+    /** A multisig signature: the method argument holding the bitfield. */
+    readonly bitfield?: string;
+    /** A multisig signature: its place among the m, answering the index-th selected key. */
+    readonly index?: number;
+  };
 };
 
 /**
@@ -113,6 +122,14 @@ export const ARG_ENCODING_LENGTHS: Readonly<Record<string, number | undefined>> 
   'ml-dsa-65-public-key': 1952,
   'ml-dsa-44-signature': 2420,
   'ml-dsa-65-signature': 3309,
+  'bip340-public-key': 32,
+  'bip340-signature': 64,
+  'p256-public-key': 33,
+  'p256-signature': 64,
+  'ed25519-public-key': 32,
+  'ed25519-signature': 64,
+  'secp256k1-public-key': 33,
+  'secp256k1-ecdsa-signature': 64,
   'lotus-number': undefined,
 });
 /** The widest operand the modular opcodes accept (VM_MAX_NUMERIC_BYTES). */
@@ -165,6 +182,11 @@ export function checkArgEncoding(encoding: string, raw: Uint8Array, label: strin
   if (encoding === 'bls12-381-g1' || encoding === 'bls12-381-g2') checkBlsPoint(raw, exact as 48 | 96, `${label} (${encoding})`);
   if (encoding === 'bls12-381-scalar' && bigFromBytes(raw, true) >= BLS_R) {
     throw new Error(`${label} (bls12-381-scalar) must be below the group order r.`);
+  }
+  // SEC1 compressed keys start 02 or 03; whether x is a point's is left to
+  // the VM, which checks the key in full.
+  if ((encoding === 'p256-public-key' || encoding === 'secp256k1-public-key') && raw[0] !== 2 && raw[0] !== 3) {
+    throw new Error(`${label} (${encoding}) must be a SEC1 compressed key (02 or 03 prefix).`);
   }
 }
 

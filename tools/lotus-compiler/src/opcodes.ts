@@ -151,6 +151,8 @@ export const P03_OPCODES = {
   CHECKMULTISIG: op(0xc4, 'cryptography', null, 1),
   CHECKMULTISIGVERIFY: op(0xc5, 'cryptography', null, 0),
   CHECKDATASIGVERIFY: op(0xc6, 'cryptography', 4, 0),
+  CHECKDATAMULTISIG: op(0xfd, 'cryptography', null, 1),
+  CHECKDATAMULTISIGVERIFY: op(0xfe, 'cryptography', null, 0),
   SMT_ROOT: op(0xc7, 'cryptography', 4, 1),
 
   // Transaction introspection

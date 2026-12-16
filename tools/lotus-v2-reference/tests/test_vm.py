@@ -24,14 +24,14 @@ class VMTests(unittest.TestCase):
         # 0x67/0x68 are retired; MULMOD (0x83), TXREADCOUNT/READCOIN (0x85/0x86),
         # SLICE/SPLICE (0x95/0x96), POPCOUNT (0x97), WOTS_PK/TWEAK_MERKLE
         # (0xb5/0xb6), KECCAK256 (0xb7), SMT_ROOT (0xc7), BLS_G1_MSM/
-        # BLS_PAIRING_CHECK (0xf7/0xf8), MODEXP (0xf9) and MODINV (0xfa) are
-        # assigned: 243/13.
-        self.assertEqual(len(ASSIGNED), 243)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 13)
-        self.assertFalse(success_scan(bytes.fromhex("85"), PROFILE))
-        self.assertFalse(success_scan(bytes.fromhex("86"), PROFILE))
-        self.assertTrue(success_scan(bytes.fromhex("84"), PROFILE))
-        self.assertTrue(success_scan(bytes.fromhex("87"), PROFILE))
+        # BLS_PAIRING_CHECK (0xf7/0xf8), MODEXP (0xf9), MODINV (0xfa) and
+        # CHECKDATAMULTISIG(VERIFY) (0xfd/0xfe) are assigned: 245/11.
+        self.assertEqual(len(ASSIGNED), 245)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 11)
+        for byte in ("85", "86", "fd", "fe"):
+            self.assertFalse(success_scan(bytes.fromhex(byte), PROFILE))
+        for byte in ("84", "87", "fc"):
+            self.assertTrue(success_scan(bytes.fromhex(byte), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("95"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("96"), PROFILE))
         self.assertFalse(success_scan(bytes.fromhex("97"), PROFILE))
