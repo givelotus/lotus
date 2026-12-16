@@ -39,6 +39,14 @@ import {
   startExtensionAccountLogin,
 } from './extension-account-handoff.js';
 import {
+  DEFAULT_VAULT_SESSION_TTL_MS,
+  clearExtensionVaultSession,
+  restoreExtensionVaultSession,
+  saveExtensionVaultSession,
+  subscribeExtensionVaultSessionCleared,
+  touchExtensionVaultSession,
+} from './extension-vault-session.js';
+import {
   clearLocalPasskeys,
   dismissPasskeyPrompt,
   enrollLocalPasskey,
@@ -152,7 +160,16 @@ async function handleSwitchNetwork(nextId) {
     const chosen = selectActiveNetwork(nextId);
     const verified = await walletCheckpoint({ targetNetwork: chosen });
     checkpoint.value = verified.hash;
+    walletIdentifier.value = vaultIdentifier(checkpoint.value);
     activeNetId.value = chosen.id;
+    if (isExtensionOrigin) {
+      lastExtensionSessionTouchMs = Date.now();
+      void touchExtensionVaultSession({
+        checkpoint: checkpoint.value,
+        walletId: grantWalletId.value,
+        ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
+      });
+    }
   } catch (failure) {
     if (previousId) {
       try { selectActiveNetwork(previousId); } catch { /* ignore */ }
@@ -237,7 +254,11 @@ async function signOutExtensionLotusiaAccount() {
   extAccountStatus.value = '';
   try {
     await clearExtensionAccountSession();
+    await clearExtensionVaultSession();
     extAccountSession.value = null;
+    if (seed.value) {
+      lock({ clearExtensionSession: true });
+    }
     extAccountStatus.value = 'Signed out of Lotusia in this extension.';
   } catch (failure) {
     extAccountError.value = failure instanceof Error ? failure.message : 'Could not sign out.';
@@ -356,7 +377,65 @@ let release;
 let timer;
 let generation = 0;
 let deadline = 0;
-const timeout = 30 * 60 * 1000;
+const timeout = isExtensionOrigin ? DEFAULT_VAULT_SESSION_TTL_MS : 30 * 60 * 1000;
+const EXTENSION_SESSION_TOUCH_THROTTLE_MS = 15_000;
+let lastExtensionSessionTouchMs = 0;
+let unsubscribeExtVaultSession = null;
+
+function persistExtensionVaultSession(activeSeed) {
+  if (!isExtensionOrigin || !activeSeed || !checkpoint.value) return;
+  lastExtensionSessionTouchMs = Date.now();
+  void saveExtensionVaultSession({
+    seed: activeSeed,
+    checkpoint: checkpoint.value,
+    walletId: grantWalletId.value,
+    accountWallet: Boolean(accountRecord.value),
+    ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
+  });
+}
+
+async function tryRestoreExtensionVaultSession() {
+  if (!isExtensionOrigin || seed.value || !checkpoint.value) return false;
+  if (mode.value === 'create') {
+    void clearExtensionVaultSession();
+    return false;
+  }
+  if (!['unlock', 'account-unlock'].includes(mode.value)) return false;
+  const restored = await restoreExtensionVaultSession({
+    checkpoint: checkpoint.value,
+    walletId: grantWalletId.value,
+    ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
+  });
+  if (!restored) return false;
+  if (!navigator.locks) {
+    restored.seed.fill(0);
+    return false;
+  }
+  const opening = generation;
+  let resolveReady;
+  const ready = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+  void navigator.locks.request(sessionLockName, { ifAvailable: true }, async (lease) => {
+    if (!lease || opening !== generation || seed.value) {
+      restored.seed.fill(0);
+      resolveReady(false);
+      return;
+    }
+    seed.value = restored.seed;
+    lastExtensionSessionTouchMs = Date.now();
+    resetTimer();
+    connectSession?.notifyUnlocked();
+    resolveReady(true);
+    await new Promise((resolve) => {
+      release = resolve;
+    });
+  }).catch(() => {
+    restored.seed.fill(0);
+    resolveReady(false);
+  });
+  return ready;
+}
 function onMiningActive(active) {
   miningBusy.value = Boolean(active);
   resetTimer();
@@ -576,6 +655,9 @@ async function init() {
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
+    if (isExtensionOrigin) {
+      await tryRestoreExtensionVaultSession();
+    }
     if (pendingExtAuthNonce.value) {
       if (mode.value === 'create') onboardingTab.value = 'restore';
       void tryCompleteExtAuthHandoff();
@@ -692,9 +774,13 @@ async function submitLocalPasswordChange() {
   }
 }
 
-function lock() {
+function lock(options) {
+  const clearExtensionSession = options?.clearExtensionSession !== false;
   clearSessionAccountSync();
   clearLocalPasswordForm();
+  if (clearExtensionSession) {
+    void clearExtensionVaultSession();
+  }
   const pendingApproval = pendingApprovalResolve;
   pendingApprovalResolve = null;
   pendingApproval?.({ approved: false });
@@ -724,7 +810,16 @@ function lock() {
 function resetTimer() {
   clearTimeout(timer);
   if (seed.value) {
-    deadline = Date.now() + timeout;
+    const currentMs = Date.now();
+    deadline = currentMs + timeout;
+    if (isExtensionOrigin && currentMs - lastExtensionSessionTouchMs >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
+      lastExtensionSessionTouchMs = currentMs;
+      void touchExtensionVaultSession({
+        checkpoint: checkpoint.value,
+        walletId: grantWalletId.value,
+        ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
+      });
+    }
     timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) ? resetTimer() : lock(), timeout);
   }
 }
@@ -747,6 +842,7 @@ async function unlockWithPasskey() {
       file.value = undefined;
       recoveryCode.value = '';
       seed.value = opened;
+      persistExtensionVaultSession(opened);
       resetTimer();
       connectSession?.notifyUnlocked();
       busy.value = false;
@@ -812,6 +908,7 @@ async function submit() {
       file.value = undefined;
       recoveryCode.value = '';
       seed.value = opened;
+      persistExtensionVaultSession(opened);
       resetTimer();
       connectSession?.notifyUnlocked();
       busy.value = false;
@@ -864,6 +961,7 @@ async function completePairedImport(payload) {
       file.value = undefined;
       recoveryCode.value = '';
       seed.value = opened;
+      persistExtensionVaultSession(opened);
       resetTimer();
       connectSession?.notifyUnlocked();
       busy.value = false;
@@ -957,6 +1055,7 @@ async function performAccount(action,args) {
           }
         }
         seed.value=opened.seed;
+        persistExtensionVaultSession(opened.seed);
         opened.dek?.fill(0);
         opened=undefined;
         resetTimer();
@@ -1076,6 +1175,7 @@ async function resetActiveWallet() {
       forgetExpiry();
       clearLocalPasskeys(checkpoint.value);
       await clearSignInGrants(checkpoint.value, grantWalletId.value);
+      await clearExtensionVaultSession();
     });
     inspectMode();
     password.value = confirmation.value = '';
@@ -1111,12 +1211,19 @@ function onPageHide() {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
   }
-  lock();
+  lock({ clearExtensionSession: !isExtensionOrigin });
 }
 onMounted(() => {
   if (paymentLinkError.value) return;
   if (pendingClaimEntry.value) {
     void loadLiveWallet().then((m) => { giftPaymentChain.value = m.paymentChain; }).catch(() => {});
+  }
+  if (isExtensionOrigin) {
+    unsubscribeExtVaultSession = subscribeExtensionVaultSessionCleared(() => {
+      if (seed.value) {
+        lock({ clearExtensionSession: false });
+      }
+    });
   }
   if (extensionAccountEnabled) {
     void refreshExtensionAccountSession();
@@ -1135,6 +1242,8 @@ onMounted(() => {
   init();
 });
 onBeforeUnmount(() => {
+  unsubscribeExtVaultSession?.();
+  unsubscribeExtVaultSession = null;
   unsubscribeExtAccountSession?.();
   unsubscribeExtAccountSession = null;
   window.removeEventListener('pagehide', onPageHide);
@@ -1142,7 +1251,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible);
   connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
   connectSession = null;
-  lock();
+  lock({ clearExtensionSession: !isExtensionOrigin });
 });
 </script>
 
