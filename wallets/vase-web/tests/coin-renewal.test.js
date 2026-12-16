@@ -197,7 +197,7 @@ for (const change of ['new confirmed view', 'higher fee', 'missing quote', 'unkn
         dustLimitAtoms: BigInt(row.dust_limit_atoms), height: TIP,
       };
       const large = Array.from({ length: 50 }, (_, i) => chainCoin(i + 1, 4n * XPI, TIP + 1_000));
-      const small = chainCoin(51, 600_000n, TIP + 2_000);
+      const small = chainCoin(51, 700_000n, TIP + 2_000);
       const { wallet, node } = await openWallet(mods, [...large, small], { pinned: true });
       node.rate = initial;
       await wallet.getBalance();

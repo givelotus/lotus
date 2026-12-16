@@ -37,7 +37,7 @@ const plan = (artifact) => prepareTransactionCall({
   inputs: [{ kind: "spend", prevTxid: "11".repeat(32), prevIndex: 0, sequence: 0xffffffff, pathIndex: 0,
     coin: { flags: 0, value: 100_000n, branches: [htlc.policy.root], paths: [[0]] },
     witnesses: [{ artifact, methodName: "claim", args: { signature: null, preimage: new Uint8Array(32) } }] }],
-  outputs: [{ flags: 0, value: 99_000n, branches: [htlc.policy.root], paths: [[0]] }],
+  outputs: [{ flags: 0, value: 98_000n, branches: [htlc.policy.root], paths: [[0]] }],
 });
 
 test("the evaluator's tampered artifacts are rejected (work/t-tamper.mjs)", () => {

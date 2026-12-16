@@ -144,7 +144,7 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual(rows["CHECKDATASIG Ed25519 (approved)"], 49_328)
 
     def test_approved_weights(self):
-        self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (210, 210, 720))
+        self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (320, 330, 870))
         self.assertEqual(r.SIG_ED25519, 49_400)
         self.assertEqual(r.checkdatasig_charge(2, r.SIG_ED25519), 49_400)
         # The launch rule charges only bytes and scripts.
@@ -155,14 +155,14 @@ class ApprovedPrices(unittest.TestCase):
     def test_launch_cost_is_bytes_and_scripts(self):
         # L(tx) = 2 cu per wire byte + the scripts' static charges, nothing else.
         tx = r.payment()
-        self.assertEqual((tx.wire, tx.invocation), (251, 246))
-        self.assertEqual(r.launch_linear_cost(tx), 2 * 251 + 246)
+        self.assertEqual((tx.wire, tx.invocation), (251, 356))
+        self.assertEqual(r.launch_linear_cost(tx), 2 * 251 + 356)
         # That is the whole cost: nothing is added for a transaction's size.
-        self.assertEqual(r.APPROVED_BURN.tx_cost(748), 748)
-        self.assertEqual(r.launch_linear_cost(r.payment(2, 2)), 1_284)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(858), 858)
+        self.assertEqual(r.launch_linear_cost(r.payment(2, 2)), 1_504)
         consolidation = r.launch_linear_cost(r.payment(100, 1))
-        self.assertEqual(consolidation, 53_722)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 53_722)
+        self.assertEqual(consolidation, 64_722)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 64_722)
         # The coins a transaction spends do not enter: a token coin is longer
         # than a native one and the cost is the same.
         token = r.TxShape("token spend", (r.bare_key_spend(r.TOKEN),), (r.NATIVE,) * 2)
@@ -187,15 +187,15 @@ class ApprovedPrices(unittest.TestCase):
 
     def test_keyhash_payment_is_the_standard_payment(self):
         # addresses.md type 1: DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG,
-        # arguments [signature, x-only key]; 256 cu under the size pass.
+        # arguments [signature, x-only key]; 366 cu under the size pass.
         self.assertEqual(r.KEYHASH_SCRIPT, 37)
-        self.assertEqual(r.keyhash_invocation(), 256)
+        self.assertEqual(r.keyhash_invocation(), 366)
         spend = r.keyhash_spend()
         self.assertEqual((spend.core, spend.full), (82, 181))
         tx = r.payment(template="keyhash")
         self.assertEqual(tx.wire, 287)
-        self.assertEqual(r.launch_linear_cost(tx), 2 * 287 + 256)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(830), 830)
+        self.assertEqual(r.launch_linear_cost(tx), 2 * 287 + 366)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(940), 940)
         self.assertEqual(r.payment().wire, 251)  # the default stays the bare key
 
     def test_envelope_is_not_charged(self):
@@ -293,8 +293,9 @@ class ResourceBudgets(unittest.TestCase):
     def test_design_block_is_about_three_single_budgets(self):
         design = r.block_cost_at(r.DESIGN_TPS, r.REC_100K)
         per_block = r.ENVELOPE.cu_per_second * r.BLOCK_SECONDS
-        # 2.98 in the calibration note, before the Coin lifespan suffix was counted.
-        self.assertAlmostEqual(design / per_block, 3.01, places=2)
+        # 2.98 in the calibration note, 3.01 with the Coin lifespan suffix,
+        # 3.29 after BIP340 moved from 210 to 320 cu (benchmark build 9439).
+        self.assertAlmostEqual(design / per_block, 3.29, places=2)
 
     def test_single_resource_worst_cases(self):
         c = r.max_block_for_budget(r.REC_100K, r.SET_A.launch)
@@ -309,7 +310,8 @@ class ResourceBudgets(unittest.TestCase):
         rows = {o.name: r.margin_row(o) for o in r.margin_options()}
         base = rows["as recommended: 1 cu per byte, (32, 32), E_min 2^34"]
         m2 = rows["byte margin 2, E_min 2^34"]
-        self.assertEqual(m2["fee_design"], base["fee_design"])  # no fee cost at the design load
+        self.assertEqual(base["fee_design"], base["min_fee"])  # no burn excess at design load
+        self.assertLess(m2["fee_design"], base["fee_design"] * 1.15)
         self.assertLess(m2["bandwidth_s"], base["bandwidth_s"] / 1.9)
         cap = rows["separate byte budget, 4.8 GB per block"]
         self.assertEqual(cap["bandwidth_s"], r.BLOCK_SECONDS)

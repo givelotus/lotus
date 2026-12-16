@@ -448,7 +448,7 @@ Decisions (owner, 2026-12-15) and their reasons:
 - The result is written at the modulus's width, `len(m)` bytes: a residue below `m` always fits. So the bound of the result is the bound of `m`, and two residues under the same modulus compare equal byte for byte.
 - MODEXP's exponent must be nonnegative (a negative exponent is a script error; use MODINV for inverses). `0⁰ mod m` is `1 mod m`: 1, or 0 when `m = 1`. The operands are `base m e`, exponent on top, so that a constant exponent is the instruction just before the opcode and is charged at its actual bit length ([Static size pass](#static-size-pass)).
 - MODINV is a script error when no inverse exists, that is when `gcd(a mod m, m) ≠ 1`; this includes `a ≡ 0` for `m > 1`.
-- They are opcodes because a modular multiply is otherwise `MUL` then `MOD`, which builds and divides a double-width product and charges both, and because big-integer modular multiplication is the operation hardware can later accelerate (Montgomery or Barrett reduction, dedicated multipliers) without a rule change. RSA-2048 verification with e = 65537 drops from 5,625 to 1,590 `cu`.
+- They are opcodes because a modular multiply is otherwise `MUL` then `MOD`, which builds and divides a double-width product and charges both, and because big-integer modular multiplication is the operation hardware can later accelerate (Montgomery or Barrett reduction, dedicated multipliers) without a rule change. RSA-2048 verification with e = 65537 drops from 5,625 to 2,050 `cu`.
 - There is no ADDMOD or SUBMOD. MULMOD reduces operands of any sign and size, so field additions and subtractions can stay unreduced (plain `ADD`, `SUB`) until the next multiplication; measured on a BN254 Fp2 multiplication (Karatsuba, three products, five additions) under the approved schedule, deferring the reductions costs 517 `cu` against 640 `cu` for reducing after every addition, the most an ADDMOD could save. The same holds for BLS12-381 (612 against 792) and secp256k1 (534 against 665).
 
 ### LOG and SQRT
@@ -959,25 +959,25 @@ So `CHECKMULTISIG` pushes true when the m selected keys all signed and false whe
 - `CHECKMULTISIGVERIFY` (`c5`) is the VERIFY form. A compiler emits it where the result is only required, followed by the script's closing `TRUE` if nothing comes after it.
 - The spend reveals all n keys.
 
-**Charge.** The static charge of the instruction is the BIP340 signature price ([cost schedule](costs-and-fees.md#cost-schedule)) for each of the m signatures, the same for both forms: `210 · m`. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before `CHECKMULTISIG` or `CHECKMULTISIGVERIFY`, first m and then n (a constant opcode `ONE`..`SIXTEEN`, or a 16-byte push), with `1 ≤ m ≤ n ≤ 64`. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 13,440 `cu`, just as `CHECKDATASIG` without a constant selector is charged its dearest profile. A compiler should always emit the two constants.
+**Charge.** The static charge of the instruction is the BIP340 signature price ([cost schedule](costs-and-fees.md#cost-schedule)) for each of the m signatures, the same for both forms: `320 · m`. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before `CHECKMULTISIG` or `CHECKMULTISIGVERIFY`, first m and then n (a constant opcode `ONE`..`SIXTEEN`, or a 16-byte push), with `1 ≤ m ≤ n ≤ 64`. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 20,480 `cu`, just as `CHECKDATASIG` without a constant selector is charged its dearest profile. A compiler should always emit the two constants.
 
-The complete script `<key_1> ... <key_n> <m> <n> CHECKMULTISIG` with counts up to 16 is `33n + 3` bytes and is charged `(33n + 3) + 2(n + 2) + 210m` `cu`: one per script byte, two for each push or constant, and the signatures. The largest call, 64-of-64, is charged 15,719 `cu`, far below any per-invocation cap in use (1,000,000 on the node), and the charge enters the transaction's cost and the block's script budget like every other static charge ([Costs and fees](costs-and-fees.md)).
+The complete script `<key_1> ... <key_n> <m> <n> CHECKMULTISIG` with counts up to 16 is `33n + 3` bytes and is charged `(33n + 3) + 2(n + 2) + 320m` `cu`: one per script byte, two for each push or constant, and the signatures. The largest call, 64-of-64, is charged 22,759 `cu`, far below any per-invocation cap in use (1,000,000 on the node), and the charge enters the transaction's cost and the block's script budget like every other static charge ([Costs and fees](costs-and-fees.md)).
 
 | Policy | Script bytes | Witness bytes | Script charge (`cu`) | Input cost, `2·bytes + charge` (`cu`) |
 | --- | --- | --- | --- | --- |
-| 2-of-3 | 102 | 237 | 532 | 1,006 |
-| 3-of-5 | 168 | 368 | 812 | 1,548 |
-| 11-of-15 | 498 | 1,221 | 2,842 | 5,284 |
+| 2-of-3 | 102 | 237 | 752 | 1,226 |
+| 3-of-5 | 168 | 368 | 1,142 | 1,878 |
+| 11-of-15 | 498 | 1,221 | 4,052 | 6,494 |
 
-Witness bytes are the whole witness: script, an empty proof, the bitfield and m 64-byte signatures, each with its length prefix. The same script ending `CHECKMULTISIGVERIFY TRUE` is one byte longer and charged `(33n + 4) + 2(n + 3) + 210m`: 535, 815 and 2,845 `cu` for the three policies, with input costs of 1,011, 1,553 and 5,289 `cu`, 5 `cu` more than the plain form.
+Witness bytes are the whole witness: script, an empty proof, the bitfield and m 64-byte signatures, each with its length prefix. The same script ending `CHECKMULTISIGVERIFY TRUE` is one byte longer and charged `(33n + 4) + 2(n + 3) + 320m`: 755, 1,145 and 4,055 `cu` for the three policies, with input costs of 1,231, 1,883 and 6,499 `cu`, 5 `cu` more than the plain form.
 
 **Against one leaf per signer set.** The older way to write m-of-n needs no opcode: every set of m keys is its own leaf, `<k_1> CHECKSIGVERIFY ... <k_m> CHECKSIG`, and a spend reveals one leaf and its membership proof. It remains valid, and wallets that use it (the `xpimulti/1` convention) keep working. Per input, with the proof depth of the best and the worst leaf of the tree:
 
 | Policy | Leaves | Witness bytes | Script charge (`cu`) | Input cost (`cu`) | `CHECKMULTISIG` input cost (`cu`) |
 | --- | --- | --- | --- | --- | --- |
-| 2-of-3 | 3 | 233 to 265 | 492 | 958 to 1,022 | 1,006 |
-| 3-of-5 | 10 | 364 to 428 | 738 | 1,466 to 1,594 | 1,548 |
-| 11-of-15 | 1,365 | 1,254 to 1,446 | 2,706 | 5,214 to 5,598 | 5,284 |
+| 2-of-3 | 3 | 233 to 265 | 712 | 1,178 to 1,242 | 1,226 |
+| 3-of-5 | 10 | 364 to 428 | 1,068 | 1,796 to 1,924 | 1,878 |
+| 11-of-15 | 1,365 | 1,254 to 1,446 | 3,916 | 6,424 to 6,808 | 6,494 |
 
 The leaf scripts use `CHECKSIGVERIFY` for all but the last signature, at the same price as `CHECKSIG`. At these sizes the leaf form is the cheapest to spend from its shallowest leaf and the dearest from its deepest; the plain `CHECKMULTISIG` form lies between, and the `CHECKMULTISIGVERIFY TRUE` form costs 5 `cu` more than it. The leaf form pays 32 bytes (64 `cu`) for each proof step and nothing for the keys that did not sign; `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and has no proof. The leaf form is cheaper when few keys are left out and the tree is shallow (2-of-3 from its shallow leaf), and reveals only the keys that signed. `CHECKMULTISIG` costs the same whichever keys sign, needs one script instead of a tree of `C(n, m)` leaves (12,870 for 8-of-16, which is why the leaf convention stops at 16 keys), and lets the signers be chosen after the transaction is built, since in the leaf form the chosen leaf is part of the TxID.
 
@@ -1024,11 +1024,11 @@ script:            0 SIGHASH <ML-DSA public key> N(4) CHECKDATASIGVERIFY 1
 
 | Profile | Script | Signature (witness argument) | Static charge of the script |
 | --- | --- | --- | --- |
-| 4, ML-DSA-44 | 1,321 bytes | 2,420 bytes | 1,985 `cu` |
+| 4, ML-DSA-44 | 1,321 bytes | 2,420 bytes | 2,065 `cu` |
 | 5, ML-DSA-65 | 1,961 bytes | 3,309 bytes | 3,125 `cu` |
 | 6, ML-DSA-87 | 2,601 bytes | 4,627 bytes | 4,616 `cu` |
 
-The static charge is the structural charge of the script bytes, 14 `cu` for its constants, push and `SIGHASH` (15 for profile 6, whose key's push spans a third KiB), and the profile's price ([cost schedule](costs-and-fees.md#cost-schedule)). A one-input, one-output spend of a profile 4 coin is 3,853 bytes and costs 9,691 `cu`; of a profile 5 coin, 5,382 bytes and 13,889 `cu`; of a profile 6 coin, 7,340 bytes and 19,296 `cu`. The node's regtest functional test `feature_mldsa_spend.py` makes such spends with an independent Python ML-DSA, relays and mines them, and checks that a wrong signature fails `CHECKDATASIGVERIFY` and that a block holding one is rejected.
+The static charge is the structural charge of the script bytes, 14 `cu` for its constants, push and `SIGHASH` (15 for profile 6, whose key's push spans a third KiB), and the profile's price ([cost schedule](costs-and-fees.md#cost-schedule)). A one-input, one-output spend of a profile 4 coin is 3,853 bytes and costs 9,771 `cu`; of a profile 5 coin, 5,382 bytes and 13,889 `cu`; of a profile 6 coin, 7,340 bytes and 19,296 `cu`. The node's regtest functional test `feature_mldsa_spend.py` makes such spends with an independent Python ML-DSA, relays and mines them, and checks that a wrong signature fails `CHECKDATASIGVERIFY` and that a block holding one is rejected.
 
 ### CHECKDATAMULTISIG
 
@@ -1064,11 +1064,11 @@ The order is `CHECKMULTISIG`'s, with the message placed between the signatures a
 
 | Profile | Price per signature, plain / VERIFY (`cu`) |
 | --- | --- |
-| 0, BIP340 | 210 / 210 |
-| 1, P-256 ECDSA | 720 / 720 |
+| 0, BIP340 | 320 / 320 |
+| 1, P-256 ECDSA | 870 / 870 |
 | 2, Ed25519 | 49,400 / 41,000 |
-| 3, secp256k1 ECDSA | 210 / 210 |
-| 4, ML-DSA-44 | 650 / 650 |
+| 3, secp256k1 ECDSA | 330 / 330 |
+| 4, ML-DSA-44 | 730 / 730 |
 | 5, ML-DSA-65 | 1,150 / 1,150 |
 | 6, ML-DSA-87 | 2,000 / 2,000 |
 
@@ -1094,11 +1094,11 @@ m of n:    witness  <bitfield> <sig_1> ... <sig_m>
 
 | Profile | Script bytes | Script charge (`cu`) | Transaction bytes | Transaction cost, `2·bytes + charge` (`cu`) |
 | --- | --- | --- | --- | --- |
-| 0, BIP340 | 106 | 547 | 345 | 1,237 |
-| 1, P-256 ECDSA | 109 | 1,570 | 348 | 2,266 |
+| 0, BIP340 | 106 | 767 | 345 | 1,457 |
+| 1, P-256 ECDSA | 109 | 1,870 | 348 | 2,566 |
 | 2, Ed25519 | 106 | 82,127 | 345 | 82,817 |
-| 3, secp256k1 ECDSA | 109 | 550 | 348 | 1,246 |
-| 4, ML-DSA-44 | 3,955 | 5,279 | 8,912 | 23,103 |
+| 3, secp256k1 ECDSA | 109 | 790 | 348 | 1,486 |
+| 4, ML-DSA-44 | 3,955 | 5,439 | 8,912 | 23,263 |
 | 5, ML-DSA-65 | 5,875 | 8,199 | 12,610 | 33,419 |
 | 6, ML-DSA-87 | 7,795 | 11,822 | 17,166 | 46,154 |
 
@@ -1244,7 +1244,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 ### State of the pass
 
 - The state is either `Known(main, alt)`, two lists holding one byte-size bound per stack item, or `Unknown`.
-- In `Unknown` every operand is charged at MAX_ELEMENT_BYTES, plus the worst-case quadratic limb surcharge `(max_limbs^2 - 1) * 16` with `max_limbs = ceil(min(MAX_ELEMENT_BYTES, 1024) / 16)` on `MUL`, `DIV`, `MOD`, `MUL128_WIDE`, `LOG` and `SQRT` when `max_limbs > 1`.
+- In `Unknown` every operand is charged at MAX_ELEMENT_BYTES, plus the worst-case quadratic limb surcharge `(max_limbs^2 - 1) * 16` with `max_limbs = ceil(min(MAX_ELEMENT_BYTES, 1024) / 16)` on `MUL`, `DIV`, `MOD`, `MUL128_WIDE`, `LOG` and `SQRT` when `max_limbs > 1`, and `floor(MAX_STACK_ITEMS / 32) = 31 cu` on `ROLL` under approved pricing.
 - The initial state is `Known`: the witness arguments at their actual lengths in wire order, then N-sized (16) for the mint delta in a mint invocation; `alt` is empty.
 - An instruction that needs more items than a `Known` state holds moves the pass to `Unknown` (it would error if executed, but it may sit in an arm that never runs).
 
@@ -1255,7 +1255,7 @@ With `l(x) = max(1, ceil(min(x, 1024) / 16))` limbs for a bound `x`, `la`, `lb`,
 | Opcode | Surcharge, in operand bytes |
 | --- | --- |
 | MULMOD | `(la·lb + (la + lb)·lm + 16·(q(la) + q(lb)) + 80·lm) · 16`: multiplying `|a|` by `|b|`, dividing the product by `m` (each quotient limb is a 128-bit division and its correction, about 16 limb products), the division's own work and the sign's correction (`m` minus the remainder when exactly one operand is negative). The magnitudes are multiplied before any reduction, so a narrow negative operand is not widened to `m`; a small modulus in a wide container leaves more quotient limbs, which `80·lm` covers |
-| MODEXP | `(la·lm + 16·la + 80·lm + bits·(96 + 6·lm²)) · 16`: reducing the base (its quotient limbs priced at all `la`, since the price cannot see how much of its width `m`'s value fills) and MULMOD's fixed work, then a squaring and at most one multiply per exponent bit, where `bits` is the bit length of the exponent when the instruction just before MODEXP is a constant (a 16-byte push, `ZERO`, `NEGATIVE_ONE` or `ONE`..`SIXTEEN`; a negative constant counts 0), and otherwise `8 · min(bound(e), 1024)` |
+| MODEXP | `(la·lm + 16·la + 80·lm + bits·(96 + 8·lm²)) · 16`: reducing the base (its quotient limbs priced at all `la`, since the price cannot see how much of its width `m`'s value fills) and MULMOD's fixed work, then a squaring and at most one multiply per exponent bit, where `bits` is the bit length of the exponent when the instruction just before MODEXP is a constant (a 16-byte push, `ZERO`, `NEGATIVE_ONE` or `ONE`..`SIXTEEN`; a negative constant counts 0), and otherwise `8 · min(bound(e), 1024)` |
 | MODINV | `(la·lm + 4800·lm + 320·lm²) · 16`: extended Euclid takes at most about 1.44 × 128 steps per limb of `m`, each a division and a multiplication at `m`'s width |
 
 In `Unknown` all three bounds are MAX_ELEMENT_BYTES and MODEXP's `bits` is 8,192. The surcharges were calibrated so that the charge is at least 1.5 times the measured time in reference hashes for every row of `test_vm_cost_work modular`: odd full-width moduli, all-ones exponents, consecutive Fibonacci numbers (Euclid's worst case) for MODINV, operands up to 1,024 bytes under 16- to 64-byte moduli, where the reduction's quotient limbs dominate, negative operands under wide moduli, small moduli in wide containers, `m = 1`, moduli whose top limb maximises the division's normalisation, and `e = 0` at small sizes ([Costs and fees](costs-and-fees.md#how-the-weights-were-measured)). A MODEXP whose charge would pass the 1,000,000 `cu` invocation cap, such as a 1,024-byte modulus with a 1,024-byte unknown exponent, cannot be spent; the cap bounds it.
@@ -1283,7 +1283,7 @@ In `Unknown` all three bounds are MAX_ELEMENT_BYTES and MODEXP's `bits` is 8,192
 | INVERT, AND, OR, XOR | the larger operand bound |
 | LESSSWAP | both results take the larger of the two operand bounds |
 | DUP, OVER, SWAP, ROT, TUCK, NIP, DROP, alt-stack moves and the other fixed stack shuffles | bounds move with their items |
-| PICK, ROLL | with an in-range index pushed as a constant by the immediately preceding instruction, the exact slot. Otherwise PICK yields the maximum bound on `main`, and ROLL sets every `main` slot to that maximum |
+| PICK, ROLL | with an in-range index pushed as a constant by the immediately preceding instruction, the exact slot. Otherwise PICK yields the maximum bound on `main`, and ROLL sets every `main` slot to that maximum. Under approved pricing, `ROLL` (`0x7e`) also adds a depth surcharge `floor(depth / 32)` where `depth` is the in-range literal index, `(remaining - 1)` for a non-literal/out-of-range index in `Known` state (`0` if empty after popping the index), or `MAX_STACK_ITEMS` (`31 cu`) in `Unknown` state or on underflow; `PICK` (`0x7d`) adds no depth surcharge |
 | BLS_G1_MSM, BLS_PAIRING_CHECK | with a count in range pushed as a constant by the immediately preceding instruction, the opcode pops 2k + 1 items and its result is 48 (BLS_G1_MSM) or 16 (the Boolean); otherwise the state becomes `Unknown` and the opcode is charged for 64 terms or 16 pairs |
 | ACTIVEBYTECODE | length of the running script |
 | CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY | no result: both pop `N(kind)` and `N(bound)` and push nothing, so the state stays `Known` |

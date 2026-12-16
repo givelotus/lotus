@@ -535,15 +535,15 @@ test('the planner stays within the node input limit and falls back to the larges
 });
 
 test('the planner prices each candidate at the published rate', () => {
-  // 1 input, payment + change: C_tx = 1,537; at 8,000 atoms per 1,000 cost units that is 12,296 atoms.
+  // 1 input, payment + change: C_tx = 940; at 8,000 atoms per 1,000 cost units that is 7,520 atoms.
   const withChange = planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(8_000n));
-  assert.equal(withChange.fee, 6_640n);
+  assert.equal(withChange.fee, 7_520n);
   assert.equal(withChange.fee, keyhashPaymentFee(1, 2, rates(8_000n)));
-  assert.equal(withChange.change, 1_000_000n - 100_000n - 6_640n);
+  assert.equal(withChange.change, 1_000_000n - 100_000n - 7_520n);
 
   // The fee follows the rate.
-  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(1_000n)).fee, 830n);
-  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(16_000n)).fee, 13_280n);
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(1_000n)).fee, 940n);
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(16_000n)).fee, 15_040n);
 
   // No change: the coin covers the amount and the one-output fee, and what is left is below dust.
   const oneOutput = keyhashPaymentFee(1, 1, rates(8_000n));
@@ -600,11 +600,11 @@ test('the wallet reads the rate from the node, for each quote and refuses to gue
   const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
 
   const estimate = await wallet.estimate({ to: RECIPIENT_ADDR, amount: 100_000n });
-  assert.equal(estimate.fee, 6_640n);
-  assert.equal(estimate.totalCost, 106_640n);
+  assert.equal(estimate.fee, 7_520n);
+  assert.equal(estimate.totalCost, 107_520n);
   assert.equal(estimate.estimatedSize, 287);
   const sent = await wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n });
-  assert.equal(sent.fee, 6_640n);
+  assert.equal(sent.fee, 7_520n);
   const raw = Uint8Array.from(Buffer.from(chronik.broadcasts[0], 'hex'));
   const transaction = decodeLotusTransaction(NAKAMOTO_REGTEST, raw);
   assert.equal(raw.length, estimate.estimatedSize);
@@ -634,8 +634,8 @@ test('the wallet reads the rate from the node, for each quote and refuses to gue
 
 test('a fee-too-low refusal releases the payment and re-quotes it at the refusing rate', async () => {
   assert.deepEqual(
-    parseFeeTooLowRefusal('Broadcast failed: indexed-fee-too-low, required=13280 paid=6640 rate=16000'),
-    { required: 13_280n, paid: 6_640n, rate: 16_000n },
+    parseFeeTooLowRefusal('Broadcast failed: indexed-fee-too-low, required=15040 paid=7520 rate=16000'),
+    { required: 15_040n, paid: 7_520n, rate: 16_000n },
   );
   assert.deepEqual(parseFeeTooLowRefusal('indexed-fee-too-low (required=9 paid=3 rate=2)'), {
     required: 9n,
@@ -653,7 +653,7 @@ test('a fee-too-low refusal releases the payment and re-quotes it at the refusin
   chronik.fee.rate = { ...rates(8_000n), height: 200 };
   const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
 
-  chronik.setRefuseNext('indexed-fee-too-low, required=13280 paid=6640 rate=16000');
+  chronik.setRefuseNext('indexed-fee-too-low, required=15040 paid=7520 rate=16000');
   let requote;
   await assert.rejects(
     () => wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n }),
@@ -662,14 +662,14 @@ test('a fee-too-low refusal releases the payment and re-quotes it at the refusin
       return err instanceof LotusFeeChangedError && err.refused === true;
     },
   );
-  assert.equal(requote.actualFee, 13_280n);
+  assert.equal(requote.actualFee, 15_040n);
   assert.equal((await wallet.listPendingSends()).length, 0, 'the refused payment is not left pending');
   assert.equal((await wallet.balance()).confirmed, 1_000_000n, 'its coin is spendable again');
 
   // The next attempt reads the rate again and goes through at the new fee.
   chronik.fee.rate = { ...rates(16_000n), height: 201 };
   const sent = await wallet.sendOutputs({ outputs: pay(100_000n), expectedFee: requote.actualFee });
-  assert.equal(sent.fee, 13_280n);
+  assert.equal(sent.fee, 15_040n);
   assert.equal(chronik.fee.reads, 3);
   assert.equal(chronik.broadcasts.length, 1);
   wallet.dispose();

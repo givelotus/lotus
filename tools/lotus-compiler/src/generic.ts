@@ -2604,7 +2604,7 @@ class Compiler {
         if (name === 'checkmultisig') {
           // bitfield sig_1..sig_m pk_1..pk_n N(m) N(n) CHECKMULTISIG. The two
           // counts are constants directly before the opcode, which is what
-          // the static charge reads: 210 cu for each of the m signatures.
+          // the static charge reads: 320 cu for each of the m signatures.
           const types: ValueType[] = [];
           for (const arg of args) { const t = expression(arg, scope, origin, frames); if (t === 'Error') return 'Error'; types.push(t); }
           const shape = this.multisigShape(types, expr, frames);

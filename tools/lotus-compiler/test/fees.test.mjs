@@ -189,8 +189,10 @@ test("the planner rejects fees above the ceiling unless the wallet raises it", (
   const fee = { parameters: launchRates };
   const need = required(fee);
   assert.equal(DEFAULT_MAX_FEE_MULTIPLE, BigInt(vectors.broadcast_fee_cap_multiple));
-  prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - DEFAULT_MAX_FEE_MULTIPLE * need)]));
-  assert.throws(() => prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - DEFAULT_MAX_FEE_MULTIPLE * need - 1n)])),
+  const bigCoin = 2_000_000n;
+  const funded = (f, outputs) => ({ ...base(f, outputs), inputs: [spend(wallet, "spend", { signature: null }, bigCoin)] });
+  prepareTransactionCall(funded(fee, [out(wallet, bigCoin - DEFAULT_MAX_FEE_MULTIPLE * need)]));
+  assert.throws(() => prepareTransactionCall(funded(fee, [out(wallet, bigCoin - DEFAULT_MAX_FEE_MULTIPLE * need - 1n)])),
     /exceeds the ceiling of \d+ atoms/);
   prepareTransactionCall(base({ ...fee, maxFeeAtoms: 1_000_000n }, [out(wallet, 10_000n)]));
 });
@@ -281,12 +283,12 @@ except ValueError as e:
 });
 
 test("the static VM charge follows P05's size pass", () => {
-  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + deferred BIP340 210 + ONE 2.
-  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 210n + 2n);
+  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + deferred BIP340 320 + ONE 2.
+  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 320n + 2n);
   // Key-hash spend DUP BLAKE3 PUSH32 EQUALVERIFY CHECKSIG with arguments [64, 32]:
-  // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 210 = 256.
+  // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 320 = 366.
   const keyhash = unhex("7aba20" + "11".repeat(32) + "92bb");
-  assert.equal(staticInvocationCu(keyhash, [64, 32], 1, 1), 256n);
+  assert.equal(staticInvocationCu(keyhash, [64, 32], 1, 1), 366n);
   // A loop over the outputs is charged once per output.
   const loop = compileContract(
     "contract L { function s() { for output in tx.outputs { require(output.value > 0); } } }", { contract: "L", bindings: {} });
@@ -312,13 +314,9 @@ test("the static VM charge matches the reference size pass", (t) => {
   const rows = scripts.flatMap(([script, sizes]) => [[script, sizes, 2, 3], [script, sizes, 5, 1]]);
   const code = `
 import json, sys
-from lotus_v2_reference.vm import ASSIGNED, VMProfile, decode, static_cost
-from lotus_v2_reference.resources import DEFAULT_OP, recommended_opcodes
-ops = recommended_opcodes()
-costs = {op: 210 if op in (0xbb, 0xbc) else 49400 if op == 0xbd else 41000 if op == 0xc6 else (lambda c: lambda o, r: c.charge(o, r))(ops.get(op, DEFAULT_OP)) for op in ASSIGNED}
-profile = VMProfile(max_script_bytes=8192, max_arguments=64, max_element_bytes=8192, max_stack_items=1000, max_altstack_items=1000,
-                    max_vm_bytes=1 << 30, max_ast_depth=64, max_invocation_cost=1 << 60, structural_byte_cost=1,
-                    opcode_costs=costs, per_tx_output_cost=1)
+from lotus_v2_reference.approved_cost import approved_vm_profile
+from lotus_v2_reference.vm import decode, static_cost
+profile = approved_vm_profile(max_vm_bytes=1 << 30, max_invocation_cost=1 << 60)
 data = json.loads(sys.stdin.read())
 fields = {int(k): tuple(v) for k, v in data["fields"].items()}
 out = []

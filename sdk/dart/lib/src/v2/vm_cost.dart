@@ -7,11 +7,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 const int _limit = 8192; // MAX_ELEMENT_BYTES
+const int _maxStackItems = 1000;
 const int _minNumeric = 16;
 const int _maxNumeric = 1024;
 const int _maxMul = 2048;
-const int _signaturePrice = 210;
-const int _verifySignaturePrice = 210;
+const int _signaturePrice = 320;
+const int _verifySignaturePrice = 320;
 const int _maxMultisigKeys = 64;
 
 // BLS_G1_MSM (f7) and BLS_PAIRING_CHECK (f8): base, per term or pair, and the
@@ -19,8 +20,11 @@ const int _maxMultisigKeys = 64;
 // else the most.
 const Map<int, List<int>> _blsPrices = {
   0xf7: [300, 1300, 64],
-  0xf8: [3500, 2500, 16],
+  0xf8: [3600, 2600, 16],
 };
+
+// Linear depth surcharge for ROLL (0x7e) under approved pricing: floor(depth / 32).
+BigInt _rollDepthCost(int depth) => BigInt.from(depth ~/ 32);
 
 // CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363: one price for both
 // forms; lotusd vm_cost.inc.
@@ -43,15 +47,24 @@ BigInt shrincsCu(int? mode, int sig, int msg, int ctx) {
       (_shrincsMessagePerKib * (msg + math.min(ctx, 255)) + 1023) ~/ 1024;
   return BigInt.from(verify + message);
 }
+
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
 // ML-DSA-44, ML-DSA-65, ML-DSA-87. The VERIFY forms are deferred (BIP340 and Ed25519
 // in a batch, ECDSA in parallel) and priced for a batch of one, the
-// costliest a charge can be checked in (owner decision 2026-12-15; lotusd
-// vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
-const List<int> _checkDataSigPrices = [210, 720, 49400, 210, 650, 1150, 2000];
-const List<int> _checkDataSigVerifyPrices = [210, 720, 41000, 210, 650, 1150, 2000];
+// costliest a charge can be checked in (benchmark build 9439 on c2d-highcpu-32;
+// lotusd vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
+const List<int> _checkDataSigPrices = [320, 870, 49400, 330, 730, 1150, 2000];
+const List<int> _checkDataSigVerifyPrices = [
+  320,
+  870,
+  41000,
+  330,
+  730,
+  1150,
+  2000,
+];
 const List<int> _merkleStepPrices = [2, 2, 2, 4];
 
 sealed class _CostFormula {
@@ -101,6 +114,7 @@ final Map<int, _CostFormula> _costs = () {
     0x94: _LinearFormula(1, 11, 1),
     0x95: _LinearFormula(1, 0, 1),
     0x96: _LinearFormula(1, 0, 1),
+    0x97: _LinearFormula(1, 6, 0),
     0xa0: _LinearFormula(2, 7, 7),
     0xa1: _LinearFormula(2, 24, 24),
     0xa2: _LinearFormula(2, 24, 24),
@@ -259,7 +273,7 @@ int modularSurcharge(int op, int a, int m, {int bits = 0, int b = 0}) {
     return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16;
   }
   if (op == 0xf9) {
-    return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16;
+    return (la * lm + 16 * la + 80 * lm + bits * (96 + 8 * lm * lm)) * 16;
   }
   return (la * lm + 4800 * lm + 320 * lm * lm) * 16;
 }
@@ -301,7 +315,9 @@ int? _literal(_Ins? ins) {
 const int _wotsPkFallbackCu = 17380;
 const List<int> _wotsWBits = [2, 4, 8];
 
-({int n, int w, int mode, int targetSum, int L})? _decodeWotsPkParams(int? raw) {
+({int n, int w, int mode, int targetSum, int L})? _decodeWotsPkParams(
+  int? raw,
+) {
   if (raw == null || raw < 0 || raw > 0x1ffffff) return null;
   final hashAlg = raw & 3;
   if (hashAlg != 0 && hashAlg != 1) return null;
@@ -356,14 +372,19 @@ BigInt _tweakMerkleCu(_Ins? previous, int? proofBound) {
     return BigInt.from(3 + 4 * (math.min(255, pb ~/ 16) + 1));
   }
   final stepCost = params.n == 32 ? 4 : 2;
-  return BigInt.from(3 + stepCost * (math.min(255, pb ~/ params.n) + params.hashLeaf));
+  return BigInt.from(
+    3 + stepCost * (math.min(255, pb ~/ params.n) + params.hashLeaf),
+  );
 }
 
 /// CHECKDATAMULTISIG's counts: `<m> <n> <algorithm> fd`, read only when the
 /// algorithm is a constant too, so that the two instructions before it are
 /// the counts.
 ({int signatures, int keys})? _dataMultisigCounts(
-    _Ins? previous, _Ins? before, _Ins? earlier) {
+  _Ins? previous,
+  _Ins? before,
+  _Ins? earlier,
+) {
   if (_literal(previous) == null) return null;
   return _multisigCounts(before, earlier);
 }
@@ -691,11 +712,15 @@ BigInt staticInvocationCu(
     // CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
     // algorithm, once for each of the m signatures (64 when m is not read).
     if (op == 0xfd || op == 0xfe) {
-      final signatures =
-          _dataMultisigCounts(previous, before, earlier)?.signatures;
+      final signatures = _dataMultisigCounts(
+        previous,
+        before,
+        earlier,
+      )?.signatures;
       return selectorPrice(
-              op == 0xfd ? _checkDataSigPrices : _checkDataSigVerifyPrices,
-              previous) *
+            op == 0xfd ? _checkDataSigPrices : _checkDataSigVerifyPrices,
+            previous,
+          ) *
           BigInt.from(signatures ?? _maxMultisigKeys);
     }
     final bls = _blsPrices[op];
@@ -728,17 +753,25 @@ BigInt staticInvocationCu(
       if (quad > 1) ops.add((quad - 1) * 16);
     }
     if (op == 0x83 || op == 0xf9 || op == 0xfa) {
-      ops.add(modularSurcharge(op, _limit, _limit,
-          bits: 8 * math.min(_limit, 1024), b: _limit));
+      ops.add(
+        modularSurcharge(
+          op,
+          _limit,
+          _limit,
+          bits: 8 * math.min(_limit, 1024),
+          b: _limit,
+        ),
+      );
     }
     return operationCu(
-      op,
-      ops,
-      List<int>.filled(4, _limit),
-      previous,
-      before: before,
-      earlier: earlier,
-    );
+          op,
+          ops,
+          List<int>.filled(4, _limit),
+          previous,
+          before: before,
+          earlier: earlier,
+        ) +
+        (op == 0x7e ? _rollDepthCost(_maxStackItems) : BigInt.zero);
   }
 
   int clamp(int n) => math.min(math.max(n, _minNumeric), _maxNumeric);
@@ -760,6 +793,7 @@ BigInt staticInvocationCu(
     final operands = <int>[];
     final result = <int>[];
     int? proofBound;
+    var rollDepth = 0;
 
     int pop() {
       if (main.isEmpty) throw const _Underflow();
@@ -840,6 +874,7 @@ BigInt staticInvocationCu(
         pop();
         final index = _literal(previous);
         if (index != null && index >= 0 && index < main.length) {
+          rollDepth = index;
           final pos = main.length - 1 - index;
           final chosen = main[pos];
           operands.add(chosen);
@@ -849,6 +884,7 @@ BigInt staticInvocationCu(
             push(main.removeAt(pos));
           }
         } else {
+          rollDepth = main.isEmpty ? 0 : main.length - 1;
           final largest = main.isEmpty
               ? _limit
               : main.reduce((a, b) => a > b ? a : b);
@@ -918,8 +954,14 @@ BigInt staticInvocationCu(
       } else if (op == 0xf9) {
         // A constant exponent just before is priced at its bit length.
         final e = pop(), m = pop(), a = pop();
-        operands.add(modularSurcharge(op, a, m,
-            bits: _literalBits(previous) ?? 8 * math.min(e, _maxNumeric)));
+        operands.add(
+          modularSurcharge(
+            op,
+            a,
+            m,
+            bits: _literalBits(previous) ?? 8 * math.min(e, _maxNumeric),
+          ),
+        );
         push(clamp(m));
       } else if (op == 0xfa) {
         final m = pop(), a = pop();
@@ -1115,11 +1157,13 @@ BigInt staticInvocationCu(
         final field = _literal(previous);
         pop();
         pop();
-        push(field != null && _readCoinNumberFields.contains(field)
-            ? 16
-            : field != null && _readCoinHashFields.contains(field)
-                ? 32
-                : _limit);
+        push(
+          field != null && _readCoinNumberFields.contains(field)
+              ? 16
+              : field != null && _readCoinHashFields.contains(field)
+              ? 32
+              : _limit,
+        );
       } else if (_numericOps.contains(op)) {
         if (_onePopNumeric.contains(op)) pop();
         if (op == 0xe8 || op == 0xe9 || op == 0xea) {
@@ -1161,14 +1205,15 @@ BigInt staticInvocationCu(
     return (
       _KnownState(main, alt),
       operationCu(
-        op,
-        operands,
-        result,
-        previous,
-        before: before,
-        earlier: earlier,
-        proofBound: proofBound,
-      ),
+            op,
+            operands,
+            result,
+            previous,
+            before: before,
+            earlier: earlier,
+            proofBound: proofBound,
+          ) +
+          (op == 0x7e ? _rollDepthCost(rollDepth) : BigInt.zero),
     );
   }
 
@@ -1244,8 +1289,13 @@ BigInt staticInvocationCu(
             part = _charge(node.op, [topSize], const []);
             current = current != null ? next : null;
           } else {
-            final (next, p) =
-                transfer(node, starting, previous, before, earlier);
+            final (next, p) = transfer(
+              node,
+              starting,
+              previous,
+              before,
+              earlier,
+            );
             part = p;
             current = current != null ? next : null;
           }

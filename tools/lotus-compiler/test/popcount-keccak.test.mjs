@@ -42,11 +42,11 @@ test('shared vectors: result and static charge agree with the reference', () => 
   }
 });
 
-test('the estimator charges KECCAK256 3 + 16/KiB and POPCOUNT the default, in TS and Python', () => {
+test('the estimator charges KECCAK256 3 + 16/KiB and POPCOUNT 1 + 6/KiB, in TS and Python', () => {
   const opCu = (scriptHex, sizes) => staticInvocationCu(Buffer.from(scriptHex, 'hex'), sizes, 0, 0) - BigInt(scriptHex.length / 2);
   assert.equal(opCu('b7', [8192]), 3n + 128n);
   assert.equal(opCu('b7', [1]), 3n + 1n);
-  assert.equal(opCu('97', [8192]), 1n + 8n + 1n);
+  assert.equal(opCu('97', [8192]), 1n + 48n);
   // KECCAK256 result is 32 bytes; POPCOUNT's is a 16-byte number.
   assert.equal(opCu('b7b8', [8192]) - opCu('b7', [8192]), 4n);
   assert.equal(opCu('97b8', [8192]) - opCu('97', [8192]), 4n);

@@ -28,7 +28,7 @@ class LaunchCost(unittest.TestCase):
     def test_standard_payment(self):
         tx = spend(KEYHASH)
         self.assertEqual(len(encode_transaction(tx, TX_PROFILE)), 287)
-        self.assertEqual(cost(tx), ([256], 2 * 287 + 256))
+        self.assertEqual(cost(tx), ([366], 2 * 287 + 366))
 
     def test_coinbase_pays_for_its_bytes_only(self):
         out = Output(0, 1000, None, (bytes([7]) * 32,), ((0,),))
@@ -40,7 +40,7 @@ class LaunchCost(unittest.TestCase):
         tx = spend(b"", (bytes(64), bytes(33)))
         charges, linear = cost(tx)
         self.assertEqual(charges, [r.SIG_BIP340])
-        self.assertEqual(linear, 2 * len(encode_transaction(tx, TX_PROFILE)) + 210)
+        self.assertEqual(linear, 2 * len(encode_transaction(tx, TX_PROFILE)) + 320)
 
     def test_unchargeable_script_pays_its_bytes(self):
         # A truncated push, and EMITLOG (never valid on chain): neither is a

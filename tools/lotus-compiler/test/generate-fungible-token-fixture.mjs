@@ -49,7 +49,7 @@ const mergeIntent = { ...common, inputs: [
     coin: token(250n), pathIndex: 0,
     witnesses: [witness(wallet, 'spend', { signature: null }), witness(rules, 'transfer', {})] },
   nativeSpend(transferred.txid, 2, native(4000n))],
-outputs: [token(950n), native(2500n)] };
+outputs: [token(950n), native(2000n)] };
 const mergePlan = prepareTransactionCall(mergeIntent);
 const mergeSigs = signatures(mergePlan);
 const merged = finalizeTransactionCall(mergePlan, mergeSigs);

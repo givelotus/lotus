@@ -46,4 +46,31 @@ void main() {
     // 32-byte product, 11 if it were taken for 16 bytes.
     expect(staticInvocationCu(_hex('a0b3'), [16, 16], 1, 1), BigInt.from(22));
   });
+
+  test('ROLL (0x7e) charges floor(depth / 32) while PICK (0x7d) does not', () {
+    final stack64 = List<int>.filled(64, 1);
+    final rollLit = staticInvocationCu(_hex('013f7e'), stack64, 1, 1);
+    final pickLit = staticInvocationCu(_hex('013f7d'), stack64, 1, 1);
+    expect(rollLit - pickLit, BigInt.from(63 ~/ 32));
+
+    // Dynamic index on 65-item stack (index + 64 items): (64 - 1) ~/ 32 = 1.
+    final rollDyn = staticInvocationCu(
+      _hex('7e'),
+      List<int>.filled(65, 1),
+      1,
+      1,
+    );
+    final pickDyn = staticInvocationCu(
+      _hex('7d'),
+      List<int>.filled(65, 1),
+      1,
+      1,
+    );
+    expect(rollDyn - pickDyn, BigInt.from(1));
+
+    // Unknown state / underflow charges MAX_STACK_ITEMS ~/ 32 = 31.
+    final rollUnk = staticInvocationCu(_hex('7e'), const [], 1, 1);
+    final pickUnk = staticInvocationCu(_hex('7d'), const [], 1, 1);
+    expect(rollUnk - pickUnk, BigInt.from(1000 ~/ 32));
+  });
 }

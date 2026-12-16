@@ -191,6 +191,7 @@ class LotusAccountClient implements BackupAuthority {
     }
     return bridge;
   }
+
   final http.Client _http;
   final bool _ownsHttp;
   final Uint8List? _expectedServerKey;
@@ -532,7 +533,11 @@ class LotusAccountClient implements BackupAuthority {
   Future<String> enrollmentDetails(String token) async {
     final trimmed = token.trim();
     if (trimmed.isEmpty) {
-      throw ArgumentError.value(token, 'token', 'Enrollment token is required.');
+      throw ArgumentError.value(
+        token,
+        'token',
+        'Enrollment token is required.',
+      );
     }
     final map = await _request('enrollment-details', body: {'token': trimmed});
     final email = map['email'];

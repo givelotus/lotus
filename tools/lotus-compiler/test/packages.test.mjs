@@ -164,7 +164,7 @@ function spendPackage(artifact, commitmentProfile) {
     profile: artifact.target,
     ...(commitmentProfile ? { commitmentProfile } : {}),
     chainId: '44'.repeat(32),
-    fee: { parameters: { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
+    fee: { parameters: { relayAtomsPerKcu: 900n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
     inputs: [{
       kind: 'spend', prevTxid: '11'.repeat(32), prevIndex: 0, sequence: 0xffffffff,
       coin, pathIndex: 0, witnesses: [{ artifact, methodName: 'spend', args: { sig: 'FULL', spent: 1n, extra: 2n } }],

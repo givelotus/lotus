@@ -15,7 +15,7 @@ const bytes = (fill) => new Uint8Array(32).fill(fill);
 const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
 const RATE = rates(8_000n);
 // The node's fee for the standard keyhash payment at 8,000 atoms per 1,000 cost units.
-const ONE_IN_TWO_OUT = 6_640n; // 830 cost units
+const ONE_IN_TWO_OUT = 7_520n; // 940 cost units
 const TOKEN = 'ab'.repeat(32);
 
 async function withViteModules(fn) {
@@ -113,14 +113,14 @@ test('the planners price every candidate at the published rate', async () => {
   await withViteModules(async ({ walletMod, networkMod }) => {
     const { planLotusSend, planLotusOutputs, planLotusMax, LotusInsufficientFundsError } = walletMod;
 
-    // With change: one coin, payment and change. C_tx = 830.
+    // With change: one coin, payment and change. C_tx = 940.
     const withChange = planLotusSend([coin(1, 10_000_000n)], 3_000_000n, RATE);
     assert.equal(withChange.fee, ONE_IN_TWO_OUT);
     assert.equal(withChange.fee, keyhashPaymentFee(1, 2, RATE));
     assert.equal(withChange.change, 10_000_000n - 3_000_000n - ONE_IN_TWO_OUT);
     // The fee follows the rate, not the byte count (287 bytes in every case).
-    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(1_000n)).fee, 830n);
-    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(20_000n)).fee, 16_600n);
+    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(1_000n)).fee, 940n);
+    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(20_000n)).fee, 18_800n);
 
     // Without change: what is left after the one-output fee is below the minimum output.
     const oneOut = keyhashPaymentFee(1, 1, RATE);
@@ -236,7 +236,7 @@ test('Send and Send Max choose the same feasible native inputs at the amount lim
       inputs: [exact],
       fee: oneFee,
     });
-    assert.deepEqual(planLotusMax([exact, ...inventory], rate), { value: cap - twoFee, fee: twoFee });
+    assert.deepEqual(planLotusMax([exact, ...inventory], rate), { value: cap - oneFee, fee: oneFee });
     assert.deepEqual(planLotusMax(above, rate), { value: half + 1n - oneFee, fee: oneFee });
     assert.throws(() => planLotusSend(above, cap - twoFee, rate), LotusInsufficientFundsError);
     assert.throws(() => planLotusSend([exact], cap + 1n, rate), /payment limit/);
@@ -379,15 +379,15 @@ test('a payment refused for its fee is removed and quoted again for the user to 
     const { wallet, node, recipient } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
 
     // The refusal text carries the node's figures.
-    const refusal = new LotusBroadcastRefused('indexed-fee-too-low, required=13280 paid=6640 rate=16000');
-    assert.deepEqual(refusal.feeTooLow, { required: 13_280n, paid: 6_640n, rate: 16_000n });
+    const refusal = new LotusBroadcastRefused('indexed-fee-too-low, required=15040 paid=7520 rate=16000');
+    assert.deepEqual(refusal.feeTooLow, { required: 15_040n, paid: 7_520n, rate: 16_000n });
     assert.equal(new LotusBroadcastRefused('txn-mempool-conflict').feeTooLow, undefined);
 
     const quote = await wallet.estimateFee({ recipient, value: 3_000_000n });
     assert.equal(quote, ONE_IN_TWO_OUT);
 
     // A block arrives and the rate doubles before the payment reaches the node.
-    node.refuse = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
+    node.refuse = 'indexed-fee-too-low, required=15040 paid=7520 rate=16000';
     // If the wallet looked the payment up it would learn nothing: the lookup is failing.
     let lookups = 0;
     node.stateOf = async () => {
@@ -409,7 +409,7 @@ test('a payment refused for its fee is removed and quoted again for the user to 
       },
     );
     assert.equal(requote.refused, true);
-    assert.equal(requote.actualFee, 13_280n, 'the same payment at the rate the node refused it with');
+    assert.equal(requote.actualFee, 15_040n, 'the same payment at the rate the node refused it with');
     assert.match(signedId, /^[0-9a-f]{64}$/);
     assert.equal(lookups, 0, 'a fee refusal needs no lookup to know the payment is in no mempool');
 
@@ -429,7 +429,7 @@ test('a payment refused for its fee is removed and quoted again for the user to 
     assert.notEqual(sent.txHash, signedId);
     assert.equal(node.broadcasts.length, 1);
     assert.equal(wallet.pendingSends().length, 1);
-    assert.equal(JSON.parse(node.stored).sends[0].fee, '13280');
+    assert.equal(JSON.parse(node.stored).sends[0].fee, '15040');
   });
 });
 

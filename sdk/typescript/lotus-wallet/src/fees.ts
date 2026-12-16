@@ -13,7 +13,7 @@ export { dustMargin, relayFee, type FeeParameters } from '@givelotus/compiler/fe
 const TRANSACTION_HEADER_BYTES = 16;
 /** Outpoint, sequence, kind, path, witness, signature and public key. */
 const KEYHASH_INPUT_BYTES = 181;
-export const KEYHASH_WITNESS_CU = 256n;
+export const KEYHASH_WITNESS_CU = 366n;
 
 /**
  * Serialized length of a spendable output with one branch and one path: 45 bytes, or 77 when it

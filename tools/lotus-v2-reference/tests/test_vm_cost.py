@@ -302,6 +302,29 @@ class SizeCostTests(unittest.TestCase):
         pick_32 = sized("20" + "00" * 32 + "7d", initial=(16, 64), selected=wide_profile)
         self.assertEqual(pick_32.state.main, (16, 64, 64))
 
+    def test_roll_depth_surcharge_under_approved_pricing(self):
+        from lotus_v2_reference.approved_cost import approved_vm_profile
+
+        approved = approved_vm_profile()
+        push16 = lambda n: "10" + n.to_bytes(16, "little", signed=True).hex()
+        # Literal depth d pays floor(d / 32) on ROLL (7e) and 0 on PICK (7d).
+        for depth in (0, 31, 32, 63, 64, 96):
+            roll = sized("4e" * 40 + push16(depth) + "7e", initial=(32,) * 60, selected=approved).cost
+            pick = sized("4e" * 40 + push16(depth) + "7d", initial=(32,) * 60, selected=approved).cost
+            self.assertEqual(roll - pick, depth // 32, depth)
+        # Dynamic index in known state pays floor((remaining - 1) / 32).
+        for n in (1, 32, 33, 34, 64):
+            roll = sized("7e", initial=(32,) * n, selected=approved).cost
+            # POP index leaves n - 1 items; base 1 + ceil((32 + 32) / 1024) = 2 for n >= 2,
+            # or ceil((32 + 8192) / 1024) = 9 for n == 1 (empty after pop), plus depth surcharge.
+            expected_base = 10 if n == 1 else 2
+            expected_depth = (n - 2) // 32 if n >= 2 else 0
+            self.assertEqual(roll, expected_base + expected_depth, n)
+        # Underflow / unknown state pays floor(max_stack_items / 32) = 31 extra.
+        roll_empty = sized("7e", initial=(), selected=approved).cost
+        pick_empty = sized("7d", initial=(), selected=approved).cost
+        self.assertEqual(roll_empty - pick_empty, approved.max_stack_items // 32)
+
 
 if __name__ == "__main__":
     unittest.main()

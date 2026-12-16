@@ -17,26 +17,31 @@ import {
 } from './pq-hash.js';
 
 const LIMIT = 8192; // MAX_ELEMENT_BYTES
+const MAX_STACK_ITEMS = 1000;
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
 const ENFORCE_PER_OUTPUT = 1n;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
 // ML-DSA-44, ML-DSA-65, ML-DSA-87. The VERIFY forms are deferred (BIP340 and Ed25519
 // in a batch, ECDSA in parallel) and priced for a batch of one, the
-// costliest a charge can be checked in (owner decision 2026-12-15; lotusd
-// vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
-const CHECKDATASIG_PRICES = [210, 720, 49_400, 210, 650, 1_150, 2_000];
-const CHECKDATASIGVERIFY_PRICES = [210, 720, 41_000, 210, 650, 1_150, 2_000];
+// costliest a charge can be checked in (benchmark build 9439 on c2d-highcpu-32;
+// lotusd vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
+const CHECKDATASIG_PRICES = [320, 870, 49_400, 330, 730, 1_150, 2_000];
+const CHECKDATASIGVERIFY_PRICES = [320, 870, 41_000, 330, 730, 1_150, 2_000];
 const MERKLE_STEP_PRICES = [2, 2, 2, 4];
-const SIGNATURE_PRICE = 210;
-const VERIFY_SIGNATURE_PRICE = 210;
+const SIGNATURE_PRICE = 320;
+const VERIFY_SIGNATURE_PRICE = 320;
 const MAX_CHECKMULTISIG_KEYS = 64;
 // BLS_G1_MSM and BLS_PAIRING_CHECK: base + per term or pair, the count read
 // from the constant just before the opcode, else the most it takes.
 const BLS_PRICES: Record<number, readonly [base: number, each: number, cap: number]> = {
   0xf7: [300, 1_300, 64],
-  0xf8: [3_500, 2_500, 16],
+  0xf8: [3_600, 2_600, 16],
 };
+// Linear depth surcharge for ROLL (0x7e) under approved pricing: floor(depth / 32).
+function rollDepthCost(depth: number): bigint {
+  return BigInt(Math.floor(depth / 32));
+}
 // CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363: one price for both
 // forms (the VERIFY form is checked alone, a batch of one); lotusd vm_cost.inc.
 const SHRINCS_STATELESS = 8_000, SHRINCS_STATEFUL = 800, SHRINCS_LEVEL = 2, SHRINCS_MESSAGE_PER_KIB = 5;
@@ -61,7 +66,7 @@ const COSTS: Record<number, Formula> = (() => {
   for (const op of [0x98, 0x99, 0x9a, 0x9b, 0x9e, 0x9f, 0xad, 0xae]) ops[op] = [2, 20, 20];
   for (const op of [0x9c, 0x9d, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xaf]) ops[op] = [2, 25, 1];
   Object.assign(ops, {
-    0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0xa0: [2, 7, 7],
+    0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0x97: [1, 6, 0], 0xa0: [2, 7, 7],
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
     0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0x83: [3, 3, 1], 0xf9: [3, 3, 1], 0xfa: [3, 4, 1], 0xb7: [3, 16, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0], 0xc7: 515,
@@ -140,7 +145,7 @@ export function modularSurcharge(op: number, a: number, m: number, bits = 0, b =
   // for all its limbs: the price cannot see how much of m's width its value fills.
   const q = (lx: number) => (lx >= lm ? lx - lm + 1 : 1);
   if (op === 0x83) { const lb = lim(b); return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16; }
-  if (op === 0xf9) return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16;
+  if (op === 0xf9) return (la * lm + 16 * la + 80 * lm + bits * (96 + 8 * lm * lm)) * 16;
   return (la * lm + 4800 * lm + 320 * lm * lm) * 16;
 }
 function literal(ins: Ins | undefined): number | undefined {
@@ -317,7 +322,8 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       if (quad > 1) ops = [...ops, (quad - 1) * 16];
     }
     if (op === 0x83 || op === 0xf9 || op === 0xfa) ops = [...ops, modularSurcharge(op, LIMIT, LIMIT, 8 * Math.min(LIMIT, 1024), LIMIT)];
-    return operationCu(op, ops, Array(4).fill(LIMIT), previous, undefined, before, earlier);
+    return operationCu(op, ops, Array(4).fill(LIMIT), previous, undefined, before, earlier) +
+      (op === 0x7e ? rollDepthCost(MAX_STACK_ITEMS) : 0n);
   };
   const clamp = (n: number) => Math.min(Math.max(n, MIN_NUMERIC), MAX_NUMERIC);
   const limbs = (n: number) => Math.max(1, Math.floor((Math.min(n, MAX_NUMERIC) + 15) / 16));
@@ -328,6 +334,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
     if (state === null) return [UNKNOWN, worst(op, previous, before, earlier)];
     const main = [...state.main], alt = [...state.alt], operands: number[] = [], result: number[] = [];
     let proofBound: number | undefined;
+    let rollDepth = 0;
     class Under extends Error {}
     const pop = () => { if (!main.length) throw new Under(); const s = main.pop()!; operands.push(s); return s; };
     const push = (s: number) => { const v = Math.min(s, LIMIT); main.push(v); result.push(v); };
@@ -356,9 +363,11 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         pop();
         const index = literal(previous);
         if (index !== undefined && index >= 0 && index < main.length) {
+          rollDepth = index;
           const chosen = main[main.length - 1 - index]!; operands.push(chosen);
           if (op === 0x7d) push(chosen); else push(main.splice(main.length - 1 - index, 1)[0]!);
         } else {
+          rollDepth = main.length ? main.length - 1 : 0;
           const largest = main.length ? Math.max(...main) : LIMIT; operands.push(largest);
           if (op === 0x7d) push(largest); else main.fill(largest);
         }
@@ -494,7 +503,11 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       if (e instanceof Under) return [UNKNOWN, worst(op, previous, before, earlier)];
       throw e;
     }
-    return [{ main, alt }, operationCu(op, operands, result, previous, proofBound, before, earlier)];
+    return [
+      { main, alt },
+      operationCu(op, operands, result, previous, proofBound, before, earlier) +
+        (op === 0x7e ? rollDepthCost(rollDepth) : 0n),
+    ];
   };
 
   const sequence = (nodes: Node[], state: State, entries: State[]): Charge => {

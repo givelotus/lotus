@@ -169,10 +169,10 @@ class MlDsaProfileTests(unittest.TestCase):
                         self.assertFalse(_run(bytes(bad), message, pk, algorithm))
 
     def test_prices(self):
-        self.assertEqual(r.checkdatasig_charge(4), 650)
+        self.assertEqual(r.checkdatasig_charge(4), 730)
         self.assertEqual(r.checkdatasig_charge(5), 1_150)
         self.assertEqual(r.checkdatasig_charge(6), 2_000)
-        self.assertEqual(r.checkdatasig_charge(4, verify=True), 650)
+        self.assertEqual(r.checkdatasig_charge(4, verify=True), 730)
         self.assertEqual(r.checkdatasig_charge(5, verify=True), 1_150)
         self.assertEqual(r.checkdatasig_charge(6, verify=True), 2_000)
         # Selector 7 is no profile: it is priced as a nonconstant one.
@@ -186,7 +186,7 @@ class MlDsaProfileTests(unittest.TestCase):
         # for each constant, 1 and 1 per started KiB of key for the key's
         # push (3, 3 and 4), 5 for SIGHASH and the set's price (the node's
         # feature_mldsa_spend.py checks the same).
-        for algorithm, price in ((4, 650), (5, 1_150), (6, 2_000)):
+        for algorithm, price in ((4, 730), (5, 1_150), (6, 2_000)):
             name, key_bytes, sig_bytes = MLDSA_PROFILES[algorithm]
             script = (b"\x00\xc2" + _push(bytes(key_bytes)) +
                       bytes((0x4e + algorithm - 1,)) + b"\xc6\x4e")

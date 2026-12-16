@@ -69,8 +69,8 @@ test('a compiled 2-of-3 and 3-of-5 are the scripts of the shared vectors, at the
   // The compiled script holds the hand-built one, <keys> N(m) N(n), then
   // CHECKMULTISIGVERIFY: the result is only required.
   assert.ok(compile(2, 3, 'pragma optimizer "v2";').scriptHex.includes(vector('2-of-3 keys 1+2').script.slice(0, -2) + 'c5'));
-  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 562);
-  assert.equal(vector('2-of-3 keys 1+2').static_cost, 532);
+  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 782);
+  assert.equal(vector('2-of-3 keys 1+2').static_cost, 752);
 });
 
 test('the compiler prices every shared vector script as the node does', () => {
@@ -81,12 +81,12 @@ test('the compiler prices every shared vector script as the node does', () => {
   }
 });
 
-test('the charge is 210 cu for each signature the counts name, for every m-of-n', () => {
+test('the charge is 320 cu for each signature the counts name, for every m-of-n', () => {
   const literal = v => (v <= 16 ? (0x4d + v).toString(16) : '10' + v.toString(16).padStart(2, '0') + '00'.repeat(15));
   for (let n = 1; n <= 64; n++) {
     for (let m = 1; m <= n; m++) {
       const script = KEYS.slice(0, n).map(k => '20' + k).join('') + literal(m) + literal(n) + 'c4';
-      assert.equal(cost(script, m, n), BigInt(script.length / 2 + 2 * (n + 2) + 210 * m), `${m}-of-${n}`);
+      assert.equal(cost(script, m, n), BigInt(script.length / 2 + 2 * (n + 2) + 320 * m), `${m}-of-${n}`);
     }
   }
   const keys3 = KEYS.slice(0, 3).map(k => '20' + k).join('');
@@ -94,7 +94,7 @@ test('the charge is 210 cu for each signature the counts name, for every m-of-n'
   for (const tail of ['4e4e9e50c4', '4f5060c4', '4f00c4', '4f4dc4', '514fc4']) {
     const script = keys3 + tail;
     const other = BigInt(tail === '4e4e9e50c4' ? 2 + 2 + 3 + 2 : tail === '4f5060c4' ? 2 + 2 + 1 : 2 + 2);
-    assert.equal(cost(script, 2, 3), BigInt(script.length / 2 + 6) + other + 210n * 64n, tail);
+    assert.equal(cost(script, 2, 3), BigInt(script.length / 2 + 6) + other + 320n * 64n, tail);
   }
 });
 
@@ -107,7 +107,7 @@ test('compiled contracts above 16 keys push the counts as 16-byte constants', ()
   // bytes + 17 keys, 18 argument copies (constant and PICK), two counts,
   // 18 DROPs and TRUE, each 2, + 17 signatures at the CHECKMULTISIGVERIFY
   // price.
-  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 18 + 1) + 210 * 17));
+  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 18 + 1) + 320 * 17));
 });
 
 test('checkmultisig is typed by its arguments', () => {

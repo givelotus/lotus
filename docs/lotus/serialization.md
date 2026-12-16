@@ -737,6 +737,30 @@ Ids are append-only: a slot is never reordered or reused.
 
 The Snowstorm messages `snowstorm`, `ssgetbody`, `ssbody` and `ssstate` have no id and are sent by name.
 
+### Version message
+
+Rules: [Handshake](networking.md#handshake). Node: `PROTOCOL_VERSION` / `MIN_PEER_PROTO_VERSION` in `src/version.h`; `PushNodeVersion` and `ProcessMessage` (`NetMsgType::VERSION`) in `src/net_processing.cpp`.
+
+Protocol version **70018** requires every `version` payload (message id `1`) to carry the full field sequence ending with the active chain's 32-byte genesis block hash:
+
+| Field | Type | Bytes | Meaning |
+| --- | --- | ---: | --- |
+| `version` | `i32` | 4 | Protocol version (`70018`; values `< 70018` disconnect) |
+| `services` | `u64` | 8 | Sender's advertised service bits |
+| `timestamp` | `i64` | 8 | Unix time in seconds (negative values clamped to `0`) |
+| `addr_recv` | `u64 \|\| bytes[16] \|\| u16 BE` | 26 | Receiver's service bits, IPv6/IPv4-mapped address, and big-endian port |
+| `addr_from` | `u64 \|\| bytes[16] \|\| u16 BE` | 26 | Sender's service bits, address, and big-endian port (ignored on receipt) |
+| `nonce` | `u64` | 8 | Random self-connection nonce |
+| `user_agent` | `Bytes(UTF-8)` | varies | Subversion string, up to `MAX_SUBVERSION_LENGTH` |
+| `start_height` | `i32` | 4 | Sender's reported starting block height |
+| `relay` | `u8` | 1 | Transaction relay flag (`0` or `1`) |
+| `extra_entropy` | `u64` | 8 | Sender's extra nonce entropy |
+| `genesis_hash` | `h32` | 32 | Active chain's genesis BlockID in digest order (mandatory) |
+
+- All fields through `genesis_hash` are mandatory; truncating before or omitting `genesis_hash` disconnects the peer immediately (`peer_version_truncated` / `peer_version_missing_genesis`).
+- `genesis_hash` is carried strictly inside the encrypted TLS or Tor P2P connection; no bytes outside TLS (ClientHello/ServerHello, SNI, ALPN, HTTP upgrade headers, or transport framing) are changed.
+- On a `genesis_hash` mismatch, the node disconnects cleanly before sending its own `version`, sending `verack`, or updating `addrman` (`peer_genesis_mismatch`).
+
 ## Snowstorm messages
 
 Integers are little-endian. `CS` is a canonical CompactSize; a non-minimal one is malformed. A message with trailing bytes is malformed. [Snowstorm](snowstorm.md) states what the messages do.

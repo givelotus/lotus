@@ -13,22 +13,28 @@ from __future__ import annotations
 from math import ceil
 
 LIMIT = 8192
+MAX_STACK_ITEMS = 1000
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
 # By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
 # ML-DSA-44, ML-DSA-65, ML-DSA-87. The VERIFY forms are deferred (BIP340 and Ed25519
 # in a batch, ECDSA in parallel) and priced for a batch of one, the
-# costliest a charge can be checked in (owner decision 2026-12-15; lotusd
-# vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
-CHECKDATASIG_PRICES = (210, 720, 49_400, 210, 650, 1_150, 2_000)
-CHECKDATASIGVERIFY_PRICES = (210, 720, 41_000, 210, 650, 1_150, 2_000)
+# costliest a charge can be checked in (benchmark build 9439 on c2d-highcpu-32;
+# lotusd vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
+CHECKDATASIG_PRICES = (320, 870, 49_400, 330, 730, 1_150, 2_000)
+CHECKDATASIGVERIFY_PRICES = (320, 870, 41_000, 330, 730, 1_150, 2_000)
 MERKLE_STEP_PRICES = (2, 2, 2, 4)
-SIGNATURE_PRICE = 210
-VERIFY_SIGNATURE_PRICE = 210
+SIGNATURE_PRICE = 320
+VERIFY_SIGNATURE_PRICE = 320
 MAX_CHECKMULTISIG_KEYS = 64
 # BLS_G1_MSM and BLS_PAIRING_CHECK: (base, per term or pair, most terms or
 # pairs); the count is the constant just before the opcode, else the most.
-BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_500, 2_500, 16)}
+BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_600, 2_600, 16)}
+
+
+def roll_depth_cost(depth: int) -> int:
+    """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
+    return depth // 32
 # CHECKSHRINCS (FB) and CHECKSHRINCSVERIFY (FC), BIP 363: one price for both
 # forms; lotusd vm_cost.inc.
 SHRINCS_STATELESS = 8_000
@@ -52,7 +58,7 @@ for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
 for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAF):
     _COSTS[_op] = (2, 25, 1)
 _COSTS.update({
-    0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0xA0: (2, 7, 7),
+    0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0x97: (1, 6, 0), 0xA0: (2, 7, 7),
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
     0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0x83: (3, 3, 1), 0xf9: (3, 3, 1), 0xfa: (3, 4, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0), 0xC7: 515,
@@ -135,7 +141,7 @@ def modular_surcharge(op, a, m, bits=0, b=0):
         lb = lim(b)
         return (la * lb + (la + lb) * lm + 16 * (q(la) + q(lb)) + 80 * lm) * 16
     if op == 0xf9:
-        return (la * lm + 16 * la + 80 * lm + bits * (96 + 6 * lm * lm)) * 16
+        return (la * lm + 16 * la + 80 * lm + bits * (96 + 8 * lm * lm)) * 16
     return (la * lm + 4800 * lm + 320 * lm * lm) * 16
 
 
@@ -418,7 +424,9 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 ops = ops + [(l * l - 1) * 16]
         if op in (0x83, 0xf9, 0xfa):
             ops = ops + [modular_surcharge(op, LIMIT, LIMIT, 8 * min(LIMIT, 1024), LIMIT)]
-        return operation_cu(op, ops, [LIMIT] * 4, previous, None, before, earlier)
+        return operation_cu(op, ops, [LIMIT] * 4, previous, None, before, earlier) + (
+            roll_depth_cost(MAX_STACK_ITEMS) if op == 0x7E else 0
+        )
 
     def clamp(n):
         return min(max(n, MIN_NUMERIC), MAX_NUMERIC)
@@ -433,6 +441,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         main, alt = list(state[0]), list(state[1])
         operands, result = [], []
         proof_bound = None
+        roll_depth = 0
 
         def pop():
             if not main:
@@ -492,10 +501,12 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop()
                 index = _literal(previous)
                 if index is not None and 0 <= index < len(main):
+                    roll_depth = index
                     chosen = main[len(main) - 1 - index]
                     operands.append(chosen)
                     push(chosen if op == 0x7D else main.pop(len(main) - 1 - index))
                 else:
+                    roll_depth = len(main) - 1 if main else 0
                     largest = max(main) if main else LIMIT
                     operands.append(largest)
                     if op == 0x7D:
@@ -699,7 +710,9 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 return None, worst(op)
         except _Under:
             return None, worst(op, previous, before, earlier)
-        return (main, alt), operation_cu(op, operands, result, previous, proof_bound, before, earlier)
+        return (main, alt), operation_cu(op, operands, result, previous, proof_bound, before, earlier) + (
+            roll_depth_cost(roll_depth) if op == 0x7E else 0
+        )
 
     def drop(state, n):
         return (state[0][:-n], state[1]) if state is not None and len(state[0]) >= n else None

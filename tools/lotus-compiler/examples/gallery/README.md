@@ -44,12 +44,12 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | --- | --- |
 | `payment.lotus` | One owner signature and the compiler's generic argument handling. |
 | `two-key.lotus` | Two required signatures in one method. |
-| `mldsa-wallet.lotus` | A post-quantum wallet: an ML-DSA-44 signature (`CHECKDATASIG` profile 4) over the input's `FULL` signing message, checked by `CHECKDATASIGVERIFY`. The spend script is 1,323 bytes with a 1,312-byte key and its static charge is 1,997 `cu` (650 of them the signature check); the witness argument is the 2,420-byte signature. A one-input, one-output spend also pays 2 `cu` per wire byte. `test/mldsa.test.mjs` checks the script and the charge against the reference model. |
-| `p256-multisig.lotus` | A 2-of-3 P-256 multisig (passkeys, Secure Enclave): `checkmultisig_with(signers, sig1, sig2, k1, k2, k3, 2, 1)` compiles to one `CHECKDATAMULTISIGVERIFY` over `sighash(0)`. The bitfield `signers` names the two keys that sign; the signer who does not sign supplies nothing. Script 118 bytes, static charge 1,597 `cu` (1,440 for the two signature checks), arguments 129 bytes (bitfield and two 64-byte signatures). Written out as three `checkdatasig` calls with a count, with an empty signature for the key that does not sign, it is 157 bytes and 2,433 `cu` (arguments 128 bytes): 39 bytes and 836 `cu` more, since it pays for three checks. |
-| `mldsa-multisig.lotus` | A 2-of-3 ML-DSA-44 multisig, the same shape at scheme 4. Script 3,964 bytes (three 1,312-byte keys), static charge 5,318 `cu` (1,300 for the two checks), arguments 4,841 bytes. Written out with three `checkdatasig` calls: 4,003 bytes and 6,084 `cu` (arguments 4,840 bytes), 39 bytes and 766 `cu` more. |
+| `mldsa-wallet.lotus` | A post-quantum wallet: an ML-DSA-44 signature (`CHECKDATASIG` profile 4) over the input's `FULL` signing message, checked by `CHECKDATASIGVERIFY`. The spend script is 1,323 bytes with a 1,312-byte key and its static charge is 2,077 `cu` (730 of them the signature check); the witness argument is the 2,420-byte signature. A one-input, one-output spend also pays 2 `cu` per wire byte. `test/mldsa.test.mjs` checks the script and the charge against the reference model. |
+| `p256-multisig.lotus` | A 2-of-3 P-256 multisig (passkeys, Secure Enclave): `checkmultisig_with(signers, sig1, sig2, k1, k2, k3, 2, 1)` compiles to one `CHECKDATAMULTISIGVERIFY` over `sighash(0)`. The bitfield `signers` names the two keys that sign; the signer who does not sign supplies nothing. Script 118 bytes, static charge 1,897 `cu` (1,740 for the two signature checks), arguments 129 bytes (bitfield and two 64-byte signatures). Written out as three `checkdatasig` calls with a count, with an empty signature for the key that does not sign, it is 157 bytes and 2,883 `cu` (arguments 128 bytes): 39 bytes and 986 `cu` more, since it pays for three checks. |
+| `mldsa-multisig.lotus` | A 2-of-3 ML-DSA-44 multisig, the same shape at scheme 4. Script 3,964 bytes (three 1,312-byte keys), static charge 5,478 `cu` (1,460 for the two checks), arguments 4,841 bytes. Written out with three `checkdatasig` calls: 4,003 bytes and 6,324 `cu` (arguments 4,840 bytes), 39 bytes and 846 `cu` more. |
 | `shrincs-wallet.lotus` | A post-quantum wallet on BIP 363 SHRINCS: `CHECKSHRINCSVERIFY` over the input's `FULL` signing message with the empty context and mode 0, so the owner signs on the stateful path (548 bytes for the first signature) or the stateless one (5,777 bytes). The script is 58 bytes with the 48-byte key; its static charge is 8,093 `cu` when the signature may be stateless and 880 `cu` for a 548-byte one. The signature argument carries `signs`, so a wallet can fill it. `test/shrincs.test.mjs` spends it with a real stateful signature. |
 | `shrincs-indexed-wallet.lotus` | A SHRINCS wallet that keeps its next leaf index in the coin's state. `spend` takes a stateful signature (mode 1) from a balanced FXMSS tree of depth 9 to 16, reads the leaf index from the signature, requires it to be at least the stored index, and carries index + 1 to the change; `recover` spends with a stateless signature (mode 2) when the state cannot be trusted. At depth 16 `spend` is 290 bytes and 2,700 `cu`, `recover` 58 bytes and 8,093 `cu`. The on-chain index is a record, not the wallet's state: a restored wallet skips ahead or uses `recover`, and follows only its own coin lineage, since anyone can fund a coin with any `next`; "at least" rather than "equal" only keeps such coins spendable. `test/shrincs.test.mjs` spends it at depth 9. |
-| `hybrid-wallet.lotus` | A hybrid wallet that needs two signatures over the input's `FULL` signing message: a BIP340 signature (`CHECKSIGVERIFY`) AND an ML-DSA-87 signature (`CHECKDATASIG` profile 6, `CHECKDATASIGVERIFY`), so the coin stays safe unless both schemes break. The spend script is 2,640 bytes with a 32-byte and a 2,592-byte key and its static charge is 4,890 `cu` (210 and 2,000 of them the two checks); the witness arguments are the 64-byte BIP340 and the 4,627-byte ML-DSA-87 signatures. `test/mldsa.test.mjs` spends it in the TypeScript VM, refuses it with either signature wrong, and checks the charge against the node's size pass. |
+| `hybrid-wallet.lotus` | A hybrid wallet that needs two signatures over the input's `FULL` signing message: a BIP340 signature (`CHECKSIGVERIFY`) AND an ML-DSA-87 signature (`CHECKDATASIG` profile 6, `CHECKDATASIGVERIFY`), so the coin stays safe unless both schemes break. The spend script is 2,640 bytes with a 32-byte and a 2,592-byte key and its static charge is 5,000 `cu` (320 and 2,000 of them the two checks); the witness arguments are the 64-byte BIP340 and the 4,627-byte ML-DSA-87 signatures. `test/mldsa.test.mjs` spends it in the TypeScript VM, refuses it with either signature wrong, and checks the charge against the node's size pass. |
 | `hashlock.lotus` | A 32-byte preimage compared with a bound SHA256 digest. |
 | `signed-hashlock.lotus` | Signature and preimage requirements together. |
 | `recovery.lotus` | Two independently committed owner and guardian methods, each with its own leaf and proof. The guardian method has no delay. |
@@ -178,8 +178,8 @@ two raw scripts rebuilt on the opcode:
 | Script | With `KECCAK256` | Keccak-256 emulated in script |
 | --- | --- | --- |
 | Ethereum address check | 9 B, 29 cu | 4,246 B, 55,564 cu |
-| `personal_sign` check | 90 B, 358 cu | 8,569 B, 111,431 cu |
-| `EthereumSigner.spend` (compiled) | 146 B, 489 cu | — |
+| `personal_sign` check | 90 B, 478 cu | 8,569 B, 111,431 cu |
+| `EthereumSigner.spend` (compiled) | 146 B, 609 cu | — |
 
 ## BLS12-381 proofs
 
@@ -189,8 +189,8 @@ each with a real fixture, spent and refused on the compiler's VM by
 
 | Contract | Spend arguments | Script, static charge |
 | --- | --- | --- |
-| `groth16-verifier.lotus`: Groth16 with one public input, the verifying key in the script | proof A, B, C and the public input | 498 B, 16,958 cu |
-| `kzg-opening.lotus`: a KZG opening of a committed polynomial at a point | the opening proof | 410 B, 13,156 cu |
+| `groth16-verifier.lotus`: Groth16 with one public input, the verifying key in the script | proof A, B, C and the public input | 498 B, 17,458 cu |
+| `kzg-opening.lotus`: a KZG opening of a committed polynomial at a point | the opening proof | 410 B, 13,456 cu |
 
 Both fit one invocation (1,000,000 cu) many times over. `groth16-fixture.json`
 is a proof of `x^3 + x + 5 = 35` made by `groth16-generator/` (arkworks 0.5,
@@ -211,7 +211,7 @@ scripts on `MULMOD`, `MODEXP` and `MODINV`:
 
 | Script | With the modular opcodes | `MUL` then `MOD` |
 | --- | --- | --- |
-| `RsaSigner.spend` (compiled) | 320 B, 1,937 cu | — |
-| RSA-2048 verify, e = 65537 (raw) | 1,590 cu | 5,625 cu |
+| `RsaSigner.spend` (compiled) | 320 B, 2,397 cu | — |
+| RSA-2048 verify, e = 65537 (raw) | 2,050 cu | 5,625 cu |
 | Field multiply in a 256-step loop, per step | 38 cu (BN254), 43 (secp256k1, BLS12-381), 137 (RSA-2048) | 43, 46, 49, 325 |
-| secp256k1 field inverse | 1,090 cu (`MODINV`), 1,916 (`MODEXP` p − 2) | 11,868 B unrolled: over the script limit |
+| secp256k1 field inverse | 1,090 cu (`MODINV`), 2,139 (`MODEXP` p − 2) | 11,868 B unrolled: over the script limit |

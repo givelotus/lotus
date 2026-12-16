@@ -89,14 +89,14 @@ test('profiles 4 to 6: key sizes are script errors, other signature sizes are fa
   assert.equal(err(() => plain(new Uint8Array(0), msg, new Uint8Array(32), 7))?.message, 'CHECKDATASIG algorithm');
 });
 
-test('prices: 650, 1,150 and 2,000 in both forms; a nonconstant selector pays Ed25519', () => {
+test('prices: 730, 1,150 and 2,000 in both forms; a nonconstant selector pays Ed25519', () => {
   // The same script under selector 4, 5 or 6 and under selector 0 (BIP340,
-  // 210 in both forms) differs by the price alone.
+  // 320 in both forms) differs by the price alone.
   const key = (n) => '4cfd' + n.toString(16).padStart(4, '0').replace(/(..)(..)/, '$2$1') + '00'.repeat(n);
-  for (const [sel, n, price] of [['51', 1312, 650n], ['52', 1952, 1150n], ['53', 2592, 2000n]]) {
+  for (const [sel, n, price] of [['51', 1312, 730n], ['52', 1952, 1150n], ['53', 2592, 2000n]]) {
     for (const op of ['bd', 'c6']) {
       const cu = (s) => staticInvocationCu(unhex('4c00' + '4c00' + key(n) + s + op), [], 0, 0);
-      assert.equal(cu(sel) - cu('00'), price - 210n);
+      assert.equal(cu(sel) - cu('00'), price - 320n);
     }
   }
   // 7a (DUP) leaves the selector unproven: each form pays Ed25519, its
@@ -151,7 +151,7 @@ test('gallery: the ML-DSA wallet', () => {
   // operand); 2 for each constant; 3 for the key's push; 5 for SIGHASH; the
   // price.
   assert.equal(script.length, 1323);
-  assert.equal(cu, 1323n + 6n + 4n + 3n * 2n + 3n + 5n + 650n);
+  assert.equal(cu, 1323n + 6n + 4n + 3n * 2n + 3n + 5n + 730n);
   if (ref) {
     const pythonCu = python(`
 import json, sys
@@ -195,9 +195,9 @@ print(json.dumps([pk.hex(), scheme.sign(sk, msg, b"", bytes(32)).hex()]))
   ]);
   assert.equal(method.staticResources.dynamicSignatureChecks, 2);
   // The script bytes, the stack and push work around the checks, and the
-  // two prices: BIP340 210 and ML-DSA-87 2,000 (CHECKDATASIGVERIFY).
+  // two prices: BIP340 320 and ML-DSA-87 2,000 (CHECKDATASIGVERIFY).
   const cu = staticInvocationCu(script, [64, 4627], 1, 1);
-  assert.equal(cu, 4890n);
+  assert.equal(cu, 5000n);
   // The node's size pass charges the same (fixtures/node-static-cost.json).
   const { vectors: charges } = JSON.parse(readFileSync(new URL('./fixtures/node-static-cost.json', import.meta.url), 'utf8'));
   const call = galleryCalls()[6];
