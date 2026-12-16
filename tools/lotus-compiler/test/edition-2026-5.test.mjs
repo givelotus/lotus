@@ -115,10 +115,10 @@ test('package builds follow the edition too: an old-edition helper may take a 20
   }
 });
 
-test('checkdatasig algorithms 4 and 5 (ML-DSA) need edition 2026.5', () => {
+test('checkdatasig algorithms 4 to 6 (ML-DSA) need edition 2026.5', () => {
   const body = (alg) => `contract C { function f(s: Bytes(32), m: Bytes(32), k: Bytes(32)) { require(checkdatasig(s, m, k, ${alg})); } }`;
   const options = { contract: 'C', bindings: { C: {} } };
-  for (const alg of [4, 5]) {
+  for (const alg of [4, 5, 6]) {
     for (const edition of ['2026.2', '2026.3', '2026.4']) {
       assert.throws(() => compileContract(`pragma edition "${edition}"; ${body(alg)}`, options), /E0145/, `${alg} under ${edition}`);
     }

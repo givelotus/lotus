@@ -373,11 +373,12 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   automatically by `client.call(...)` and `client.allowance(...)` when `maxFeeAtoms` is
   omitted.
 - **Argument encodings (edition `2026.5`):** a method argument that flows straight into an
-  operand of `bls_g1_msm`, `bls_pairing_check`, an ML-DSA `checkdatasig` (algorithm 4 or 5)
+  operand of `bls_g1_msm`, `bls_pairing_check`, an ML-DSA `checkdatasig` (algorithm 4, 5 or 6)
   or `mul_mod` / `mod_exp` / `mod_inv` carries `encoding` in the artifact
   (`bls12-381-g1` 48 bytes, `bls12-381-g2` 96, `bls12-381-scalar` 32 below r,
-  `ml-dsa-44-public-key` 1312, `ml-dsa-65-public-key` 1952, `ml-dsa-44-signature` 2420,
-  `ml-dsa-65-signature` 3309, `lotus-number` at most 1,024 bytes). The client refuses any
+  `ml-dsa-44-public-key` 1312, `ml-dsa-65-public-key` 1952, `ml-dsa-87-public-key` 2592,
+  `ml-dsa-44-signature` 2420, `ml-dsa-65-signature` 3309, `ml-dsa-87-signature` 4627,
+  `lotus-number` at most 1,024 bytes). The client refuses any
   other length, an uncompressed or non-canonical BLS point, a coordinate not below p and a
   scalar not below r (`checkArgEncoding`); whether a point is on the curve and in the
   subgroup is the VM's check, so the client needs no curve library. An ML-DSA signature

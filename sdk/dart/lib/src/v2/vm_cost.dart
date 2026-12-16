@@ -24,12 +24,12 @@ const Map<int, List<int>> _blsPrices = {
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
-// ML-DSA-44, ML-DSA-65. The VERIFY forms are deferred (BIP340 and Ed25519
+// ML-DSA-44, ML-DSA-65, ML-DSA-87. The VERIFY forms are deferred (BIP340 and Ed25519
 // in a batch, ECDSA in parallel) and priced for a batch of one, the
 // costliest a charge can be checked in (owner decision 2026-12-15; lotusd
 // vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
-const List<int> _checkDataSigPrices = [210, 720, 49400, 210, 650, 1150];
-const List<int> _checkDataSigVerifyPrices = [210, 720, 41000, 210, 650, 1150];
+const List<int> _checkDataSigPrices = [210, 720, 49400, 210, 650, 1150, 2000];
+const List<int> _checkDataSigVerifyPrices = [210, 720, 41000, 210, 650, 1150, 2000];
 const List<int> _merkleStepPrices = [2, 2, 2, 4];
 
 sealed class _CostFormula {

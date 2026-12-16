@@ -38,7 +38,7 @@ const pythonVerifier = (name, pk, msg, sig) => {
 const unhex = (h) => (h === '' ? new Uint8Array(0) : unhexBytes(h));
 const err = (fn) => { try { fn(); } catch (e) { return e; } return undefined; };
 const options = (contract, bindings = {}) => ({ contract, bindings: { [contract]: bindings } });
-const KEY = { 0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952 };
+const KEY = { 0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592 };
 
 test('fd and fe are assigned in the compiler, the VM and the registry', () => {
   const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus/tools/opcodes.json', import.meta.url)));
@@ -59,7 +59,7 @@ test('every shared vector: the VM\'s outcome and the estimator\'s charge', () =>
       const script = unhex(row.script_hex), args = row.args_hex.map(unhex);
       assert.equal(staticInvocationCu(script, args.map((a) => a.length), 1, 1), BigInt(row.static_cost), row.name);
       // Without the reference's ML-DSA, a row that reaches a lattice check is skipped.
-      if (!ref && (row.algorithm === 4 || row.algorithm === 5) && row.outcome !== 'error') continue;
+      if (!ref && row.algorithm >= 4 && row.outcome !== 'error') continue;
       const e = err(() => {
         const result = evaluateScript(script, args, { inputCount: 1, outputCount: 1, maxInvocationCost: 10_000_000n });
         assert.equal(result.chargedCost, BigInt(row.static_cost), row.name);
@@ -120,7 +120,7 @@ contract M<k1: PublicKey, k2: PublicKey, k3: PublicKey> {
   assert.ok(bip.scriptHex.includes('4f50c5'), bip.scriptHex);
   assert.equal(bip.scriptHex, plain.scriptHex);
   assert.deepEqual(bip.args.map((a) => a.encoding), [undefined, 'bip340-signature', 'bip340-signature']);
-  for (const [scheme, n] of [[1, 33], [2, 32], [3, 33], [4, 1312], [5, 1952]]) {
+  for (const [scheme, n] of [[1, 33], [2, 32], [3, 33], [4, 1312], [5, 1952], [6, 2592]]) {
     const m = multisig(scheme, n, 64);
     assert.ok(m.scriptHex.includes('00c2' + keys(n) + '4f50' + (0x4d + scheme).toString(16) + 'fe'), `scheme ${scheme}`);
     assert.equal(m.staticResources.dynamicSignatureChecks, 2);
@@ -170,7 +170,7 @@ test('the builtins reject what would not fix the charge or the counts', () => {
 contract C<k1: Bytes(33), k2: Bytes(33)> { function spend(b: Bytes(1), s: Bytes(64), a: Int) { require(${call}); } }`;
   const fails = (call, pattern) => assert.throws(() => compileContract(body(call), options('C', { k1: KEYS3(33).k1, k2: KEYS3(33).k2 })), pattern, call);
   fails('checkmultisig_with(b, s, k1, k2, 1, a)', /scheme must be a compile-time constant/);
-  fails('checkmultisig_with(b, s, k1, k2, 1, 6)', /scheme must be a compile-time constant/);
+  fails('checkmultisig_with(b, s, k1, k2, 1, 7)', /scheme must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, a, 1)', /m must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, 3, 1)', /m must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, 0, 1)', /m must be a compile-time constant/);

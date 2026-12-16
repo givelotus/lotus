@@ -314,13 +314,13 @@ type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sou
 /** What a method argument that flows straight into an encoding-specific builtin must hold. */
 type ArgEncoding = { encoding: string; signs?: { sighash: number; key?: string; keys?: string[]; bitfield?: string; index?: number } };
 /**
- * The signature schemes of CHECKDATASIG's algorithms 0 to 5, which the
+ * The signature schemes of CHECKDATASIG's algorithms 0 to 6, which the
  * scheme-taking builtins name by number: the argument encodings of their
  * signatures and keys.
  */
-const SIG_SCHEMES = ['bip340', 'p256', 'ed25519', 'secp256k1-ecdsa', 'ml-dsa-44', 'ml-dsa-65'] as const;
+const SIG_SCHEMES = ['bip340', 'p256', 'ed25519', 'secp256k1-ecdsa', 'ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
 const SCHEME_KEY_ENCODINGS = ['bip340-public-key', 'p256-public-key', 'ed25519-public-key', 'secp256k1-public-key',
-  'ml-dsa-44-public-key', 'ml-dsa-65-public-key'] as const;
+  'ml-dsa-44-public-key', 'ml-dsa-65-public-key', 'ml-dsa-87-public-key'] as const;
 /** The 2026.5 builtins that take a signature scheme. */
 const SCHEME_SIG_BUILTINS = new Set(['checksig_with', 'checkmultisig_with', 'checkdatamultisig']);
 
@@ -538,9 +538,9 @@ class Compiler {
   private hasBuiltin(name: string): boolean {
     return builtinInEdition(name, this.resolvedEdition);
   }
-  /** A constant ML-DSA algorithm (4 or 5) for checkdatasig, under an edition before "2026.5". */
+  /** A constant ML-DSA algorithm (4, 5 or 6) for checkdatasig, under an edition before "2026.5". */
   private mlDsaBelowEdition(alg: Expr): boolean {
-    return !editionAtLeast(this.resolvedEdition, '2026.5') && alg.kind === 'number' && ['4', '5'].includes(String(BigInt(alg.value!)));
+    return !editionAtLeast(this.resolvedEdition, '2026.5') && alg.kind === 'number' && ['4', '5', '6'].includes(String(BigInt(alg.value!)));
   }
   private editionBuiltin(name: string, expr: Expr, frames: Frame[]): 'Error' {
     const since = BUILTIN_EDITIONS[name]!;
@@ -1459,7 +1459,7 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
-          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 to 6 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
             help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
           });
           const s = infer(args[0]!, scope, active, frames), m = infer(args[1]!, scope, active, frames),
@@ -1712,8 +1712,8 @@ class Compiler {
         const minimum = name === 'checksig_with' ? 3 : name === 'checkmultisig_with' ? 5 : 6;
         if (name === 'checksig_with' ? args.length !== 3 : args.length < minimum) { this.problem('E0502', usage, expr.span, frames); return undefined; }
         const schemeArg = args[args.length - 1]!, scheme = constInt(schemeArg, scope);
-        if (scheme === undefined || scheme < 0n || scheme > 5n) {
-          this.problem('E0405', `${name}'s scheme must be a compile-time constant: 0 BIP340, 1 P-256, 2 Ed25519, 3 secp256k1 ECDSA, 4 ML-DSA-44 or 5 ML-DSA-65`, schemeArg.span, frames);
+        if (scheme === undefined || scheme < 0n || scheme > 6n) {
+          this.problem('E0405', `${name}'s scheme must be a compile-time constant: 0 BIP340, 1 P-256, 2 Ed25519, 3 secp256k1 ECDSA, 4 ML-DSA-44, 5 ML-DSA-65 or 6 ML-DSA-87`, schemeArg.span, frames);
           return undefined;
         }
         if (name === 'checksig_with') return { scheme: Number(scheme), m: 1, n: 1, sigs: [0], keys: [1] };
@@ -2597,7 +2597,7 @@ class Compiler {
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
-          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 and 5 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
+          if (this.mlDsaBelowEdition(args[3]!)) return this.problem('E0145', 'checkdatasig algorithms 4 to 6 (ML-DSA) require compiler edition "2026.5"', args[3]!.span, frames, {
             help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`',
           });
           const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
@@ -2608,8 +2608,8 @@ class Compiler {
             return this.problem('E0405', 'checkdatasig expects bytes signature, bytes message, bytes key, Int algorithm', expr.span, frames, taggedHashHelp(bad, 'bytes'));
           }
           const profile = constInt(args[3]!, scope);
-          if (profile === 4n || profile === 5n) {
-            const level = profile === 4n ? 44 : 65, mode = sighashMode(args[1]!);
+          if (profile === 4n || profile === 5n || profile === 6n) {
+            const level = profile === 4n ? 44 : profile === 5n ? 65 : 87, mode = sighashMode(args[1]!);
             const key = args[2]!.kind === 'name' && scope.get(args[2]!.value!)?.kind === 'constant' && c.params.some(p => p.name === args[2]!.value) ? args[2]!.value! : undefined;
             noteEncoding(args[0]!, scope, { encoding: `ml-dsa-${level}-signature`, ...(mode !== undefined ? { signs: { sighash: mode, ...(key !== undefined ? { key } : {}) } } : {}) });
             noteEncoding(args[2]!, scope, { encoding: `ml-dsa-${level}-public-key` });

@@ -28,6 +28,8 @@ export function galleryArtifacts() {
     p256Multisig: compileContract(read('p256-multisig.lotus'), { contract: 'P256Multisig', bindings: { P256Multisig: P256_KEYS } }),
     mldsaMultisig: compileContract(read('mldsa-multisig.lotus'), { contract: 'MlDsaMultisig', bindings: { MlDsaMultisig: {
       k1: '01'.repeat(1312), k2: '02'.repeat(1312), k3: '03'.repeat(1312) } } }),
+    hybrid: compileContract(read('hybrid-wallet.lotus'), { contract: 'HybridWallet', bindings: { HybridWallet: {
+      classical: '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', quantum: '04'.repeat(2592) } } }),
   };
 }
 
@@ -35,5 +37,5 @@ export function galleryCalls() {
   const a = galleryArtifacts();
   const at = (art, sizes) => ({ scriptHex: art.methods[0].scriptHex, sizes, inputs: 3, outputs: 3 });
   return [at(a.groth16, [48, 96, 48, 32]), at(a.mldsa, [2420]), at(a.rsa, [1024]), at(a.rsa, [257]),
-    at(a.p256Multisig, [1, 64, 64]), at(a.mldsaMultisig, [1, 2420, 2420])];
+    at(a.p256Multisig, [1, 64, 64]), at(a.mldsaMultisig, [1, 2420, 2420]), at(a.hybrid, [64, 4627])];
 }

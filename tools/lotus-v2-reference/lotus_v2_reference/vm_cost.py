@@ -123,9 +123,9 @@ def _data_multisig_counts(previous: Instruction | None, before: Instruction | No
 
 def data_multisig_selector(algorithm: int | None, m: int | None) -> int:
     """CHECKDATAMULTISIG's price selector, as the node packs it: 128 x the
-    algorithm (6 when it is not a constant profile 0..5) + m (0 when it is
+    algorithm (7 when it is not a constant profile 0..6) + m (0 when it is
     not a constant count 1..64)."""
-    a = algorithm if algorithm is not None and 0 <= algorithm <= 5 else 6
+    a = algorithm if algorithm is not None and 0 <= algorithm <= 6 else 7
     count = m if m is not None and 1 <= m <= MAX_CHECKMULTISIG_KEYS else 0
     return 128 * a + count
 
@@ -135,7 +135,7 @@ def _data_multisig_parts(selector: int | None) -> tuple[int | None, int]:
     for: m, or 64 when m is not a constant."""
     if selector is None:
         return None, MAX_CHECKMULTISIG_KEYS
-    algorithm = selector // 128 if selector // 128 <= 5 else None
+    algorithm = selector // 128 if selector // 128 <= 6 else None
     m = selector % 128
     return algorithm, m if 1 <= m <= MAX_CHECKMULTISIG_KEYS else MAX_CHECKMULTISIG_KEYS
 

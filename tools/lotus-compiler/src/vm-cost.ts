@@ -21,12 +21,12 @@ const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
 const ENFORCE_PER_OUTPUT = 1n;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA,
-// ML-DSA-44, ML-DSA-65. The VERIFY forms are deferred (BIP340 and Ed25519
+// ML-DSA-44, ML-DSA-65, ML-DSA-87. The VERIFY forms are deferred (BIP340 and Ed25519
 // in a batch, ECDSA in parallel) and priced for a batch of one, the
 // costliest a charge can be checked in (owner decision 2026-12-15; lotusd
 // vm_cost.inc); ML-DSA is checked inline and costs the same in both forms.
-const CHECKDATASIG_PRICES = [210, 720, 49_400, 210, 650, 1_150];
-const CHECKDATASIGVERIFY_PRICES = [210, 720, 41_000, 210, 650, 1_150];
+const CHECKDATASIG_PRICES = [210, 720, 49_400, 210, 650, 1_150, 2_000];
+const CHECKDATASIGVERIFY_PRICES = [210, 720, 41_000, 210, 650, 1_150, 2_000];
 const MERKLE_STEP_PRICES = [2, 2, 2, 4];
 const SIGNATURE_PRICE = 210;
 const VERIFY_SIGNATURE_PRICE = 210;

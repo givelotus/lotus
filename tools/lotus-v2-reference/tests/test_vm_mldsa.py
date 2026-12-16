@@ -1,9 +1,9 @@
-"""CHECKDATASIG profiles 4 (ML-DSA-44) and 5 (ML-DSA-65): FIPS 204, pure,
-with the empty context, over the 32-byte message.
+"""CHECKDATASIG profiles 4 (ML-DSA-44), 5 (ML-DSA-65) and 6 (ML-DSA-87):
+FIPS 204, pure, with the empty context, over the 32-byte message.
 
 The verifier is fips204.py of py-acvp-pqc, pinned in lotus_v2_reference.
 It is checked here against the NIST ACVP ML-DSA-sigVer-FIPS204 cases for
-the two sets (external interface, pure; vectors/mldsa/acvp_sigver_pure.json)
+the three sets (external interface, pure; vectors/mldsa/acvp_sigver_pure.json)
 and against keys and signatures it made from fixed seeds
 (vectors/mldsa/reference_sign.json), which the node's vendored C code
 reproduces byte for byte (lotusd src/lotus_v2/test_mldsa.cpp).
@@ -83,11 +83,11 @@ class FipsConformanceTests(unittest.TestCase):
                     bytes.fromhex(t["signature"]), bytes.fromhex(t["context"]))
                 self.assertEqual(got, t["testPassed"], t["reason"])
                 valid += t["testPassed"]
-        self.assertEqual((len(data["tests"]), valid), (30, 6))
+        self.assertEqual((len(data["tests"]), valid), (45, 9))
 
     def test_reference_signatures(self):
         data = json.loads((VECTORS / "reference_sign.json").read_text())
-        self.assertEqual(len(data["tests"]), 8)
+        self.assertEqual(len(data["tests"]), 12)
         for t in data["tests"]:
             with self.subTest(set=t["parameterSet"], xi=t["xi"]):
                 scheme = ML_DSA(t["parameterSet"])
@@ -103,7 +103,8 @@ class FipsConformanceTests(unittest.TestCase):
 class MlDsaProfileTests(unittest.TestCase):
     def test_sizes(self):
         self.assertEqual(MLDSA_PROFILES, {4: ("ML-DSA-44", 1312, 2420),
-                                          5: ("ML-DSA-65", 1952, 3309)})
+                                          5: ("ML-DSA-65", 1952, 3309),
+                                          6: ("ML-DSA-87", 2592, 4627)})
 
     def test_each_set_follows_the_one_rule(self):
         message = bytes(range(32))
@@ -125,8 +126,9 @@ class MlDsaProfileTests(unittest.TestCase):
                 for wrong in (b"", bytes(64), sig[:-1], sig + b"\x00"):
                     self.assertFalse(_run(wrong, message, pk, algorithm))
                 # A key of the wrong size is a script error, signature or not.
-                other_set = MLDSA_PROFILES[9 - algorithm][1]
-                for bad_key in (pk[:-1], pk + b"\x00", bytes(other_set), bytes(32)):
+                other_sets = [bytes(size) for a, (_, size, _) in MLDSA_PROFILES.items()
+                              if a != algorithm]
+                for bad_key in (pk[:-1], pk + b"\x00", *other_sets, bytes(32)):
                     for signature in (b"", sig):
                         with self.assertRaisesRegex(VMError, "ML-DSA key encoding"):
                             _run(signature, message, bad_key, algorithm)
@@ -138,7 +140,7 @@ class MlDsaProfileTests(unittest.TestCase):
         # The hint section is omega index bytes then k counts. FIPS 204
         # HintBitUnpack refuses counts that decrease or pass omega, indices
         # that do not increase within a row, and nonzero padding.
-        for algorithm, omega, k in ((4, 80, 4), (5, 55, 6)):
+        for algorithm, omega, k in ((4, 80, 4), (5, 55, 6), (6, 75, 8)):
             name = MLDSA_PROFILES[algorithm][0]
             pk, sk = _key(name, algorithm)
             message = bytes(32)
@@ -169,17 +171,22 @@ class MlDsaProfileTests(unittest.TestCase):
     def test_prices(self):
         self.assertEqual(r.checkdatasig_charge(4), 650)
         self.assertEqual(r.checkdatasig_charge(5), 1_150)
+        self.assertEqual(r.checkdatasig_charge(6), 2_000)
         self.assertEqual(r.checkdatasig_charge(4, verify=True), 650)
         self.assertEqual(r.checkdatasig_charge(5, verify=True), 1_150)
+        self.assertEqual(r.checkdatasig_charge(6, verify=True), 2_000)
+        # Selector 7 is no profile: it is priced as a nonconstant one.
+        self.assertEqual(r.checkdatasig_charge(7, r.SIG_ED25519), r.SIG_ED25519)
         # A nonconstant selector still pays the dearest profile, Ed25519.
         self.assertEqual(r.checkdatasig_charge(None, r.SIG_ED25519), r.SIG_ED25519)
         self.assertEqual(r.checkdatasig_charge(None, verify=True), r.SIG_ED25519_VERIFY)
 
     def test_static_charge_of_the_wallet_lock(self):
         # 0 SIGHASH <key> N(alg) CHECKDATASIGVERIFY 1: the script bytes, 2
-        # for each constant, 3 for the key's push, 5 for SIGHASH and the
-        # set's price (the node's feature_mldsa_spend.py checks the same).
-        for algorithm, price in ((4, 650), (5, 1_150)):
+        # for each constant, 1 and 1 per started KiB of key for the key's
+        # push (3, 3 and 4), 5 for SIGHASH and the set's price (the node's
+        # feature_mldsa_spend.py checks the same).
+        for algorithm, price in ((4, 650), (5, 1_150), (6, 2_000)):
             name, key_bytes, sig_bytes = MLDSA_PROFILES[algorithm]
             script = (b"\x00\xc2" + _push(bytes(key_bytes)) +
                       bytes((0x4e + algorithm - 1,)) + b"\xc6\x4e")
@@ -187,7 +194,9 @@ class MlDsaProfileTests(unittest.TestCase):
                 sized = static_size_cost(
                     decode(script, PROFILE), PROFILE, initial_sizes=(sig_bytes,),
                     script_length=len(script), input_count=1, output_count=1).cost
-                self.assertEqual(len(script) + sized, len(script) + 3 * 2 + 3 + 5 + price)
+                key_push = 1 + -(-key_bytes // 1024)
+                self.assertEqual(len(script) + sized,
+                                 len(script) + 3 * 2 + key_push + 5 + price)
 
 
 if __name__ == "__main__":
