@@ -1,4 +1,4 @@
-{"description":"Static charge of one invocation under the approved cost schedule, from the lotusd size pass. Each vector is [script hex, argument sizes, input count, output count, charge]. Regenerate with test/node-static-cost/generate.mjs.","lotusd":"eda6135eb15d8afc565101422b1d498b7ab0b3c6","vectors":[["a0b3",[1,1],1,1,22],
+{"description":"Static charge of one invocation under the approved cost schedule, from the lotusd size pass. Each vector is [script hex, argument sizes, input count, output count, charge]. Regenerate with test/node-static-cost/generate.mjs.","lotusd":"e0c771a29e5950fc0af2aaa71e4c648e59bc2278","vectors":[["a0b3",[1,1],1,1,22],
 ["a0b3",[1,2],1,1,22],
 ["a0b3",[1,3],1,1,22],
 ["a0b3",[1,4],1,1,22],
