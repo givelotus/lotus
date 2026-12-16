@@ -21,6 +21,8 @@ export const BUILTINS_2026_5 = {
   bit_shr: 'size(bit_shr(b, 1)) == 32',
   wots_pk: 'size(wots_pk(b, b, b, b, 0)) == 32',
   tweak_merkle: 'size(tweak_merkle(b, b, b, b, 0)) == 32',
+  bls_g1_msm: 'size(bls_g1_msm(b, b)) == 48',
+  bls_pairing_check: 'bls_pairing_check(b, b)',
 };
 
 test('editions are ordered and 2026.5 is the newest', () => {

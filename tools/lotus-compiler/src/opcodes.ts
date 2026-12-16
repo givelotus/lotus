@@ -200,6 +200,10 @@ export const P03_OPCODES = {
   CHECKSEQUENCEVERIFY: op(0xf4, 'invocation_and_locks', 2, 0),
   ACTIVEBRANCHINDEX: op(0xf5, 'invocation_and_locks', 0, 1),
   ACTIVEWITNESSINDEX: op(0xf6, 'invocation_and_locks', 0, 1),
+
+  // BLS12-381: the count on top fixes how many operands are taken
+  BLS_G1_MSM: op(0xf7, 'cryptography', null, 1),
+  BLS_PAIRING_CHECK: op(0xf8, 'cryptography', null, 1),
 } as const satisfies Record<string, OpcodeSpec>;
 
 export type P03OpcodeName = keyof typeof P03_OPCODES;

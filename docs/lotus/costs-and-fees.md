@@ -95,6 +95,8 @@ Each further keyhash input adds 618 `cu`.
 | ECDSA P-256 verification, either form (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **720** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
+| `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
+| `BLS_PAIRING_CHECK`, k pairs | **3,500 + 2,500 · k**; 43,500 (16 pairs) when k is not a constant |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
@@ -109,6 +111,7 @@ corresponding cost in the table. Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
 
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
+For `BLS_G1_MSM` and `BLS_PAIRING_CHECK`, k is a count literal in range (1 to 64 terms, 1 to 16 pairs) pushed by the immediately preceding instruction in the same sequence; otherwise the charge is for the most terms or pairs. The operand bytes are not charged beyond their pushes.
 A proven selector still applies when the operand sizes require their fallback.
 
 ### Opcode charges
@@ -174,6 +177,8 @@ Worked examples: BIP 363 WOTS+C (`n=16, b=4, L=32, S=240`) costs `504 cu`; BIP 3
 ### How the weights were measured
 
 `POPCOUNT` takes the first row: counting bits costs 0.4 reference hashes per KiB. `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB on the Apple M5 Max of 2026-12-15 (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
+
+`BLS_G1_MSM` and `BLS_PAIRING_CHECK` were measured on the same machine (lotusd `test_vm_cost_work`, `bls` group, blst 0.3.17's assembly, two runs, machine load 10 to 20 and then about 40) with every point decoded and checked to be in its subgroup. A multiplication of k terms measured at most 1,022 for one term, 2,233 for two, 3,711 for four, 14,121 for 16 and 37,764 for 64, the slowest of four shapes at each count (distinct points, one point repeated, a point beside its negation, one scalar repeated; repeated points are the slowest for the bucket method). A pairing product measured at most 5,154 for one pair, 6,967 for two, 12,442 for four, 20,517 for eight and 39,980 for 16. Every row stayed under its charge. The bucket method shares work across terms, so one term is the dearest per term and the per-term price is set by the small counts; the fixed charge covers decoding and the final exponentiation.
 
 The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 

@@ -33,7 +33,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf8), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1370,6 +1370,25 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKMULTISIGVERIFY false")
                 else:
                     push(number(int(outcome)))
+            elif op in (0xf7, 0xf8):
+                # BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
+                # BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.
+                from . import bls12_381
+                name = "BLS_G1_MSM" if op == 0xf7 else "BLS_PAIRING_CHECK"
+                cap = bls12_381.MSM_MAX_TERMS if op == 0xf7 else bls12_381.PAIRING_MAX_PAIRS
+                k = _numeric(pop())
+                if not 1 <= k <= cap:
+                    raise VMError(f"{name} count")
+                require(2 * k)
+                items = [pop() for _ in range(2 * k)][::-1]
+                terms = [(items[2 * j], items[2 * j + 1]) for j in range(k)]
+                try:
+                    if op == 0xf7:
+                        push(bls12_381.g1_msm(terms))
+                    else:
+                        push(number(int(bls12_381.pairing_check(terms))))
+                except bls12_381.BlsError as exc:
+                    raise VMError(str(exc)) from None
             elif op == 0xbe:
                 push(branch_leaf_hash(pop()))
             elif op == 0xbf:
