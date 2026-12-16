@@ -168,7 +168,7 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
       <template v-else>
         <!-- Countdown & overall summary -->
         <section class="gl-summary-grid" :aria-label="t('genesisPage.summaryAria')">
-          <LotusCard as="div" padding="compact" tone="tinted">
+          <LotusCard as="div" padding="md" variant="subtle">
             <span class="gl-stat-label">{{ t('genesisPage.countdown.label') }}</span>
             <strong class="gl-stat-value gl-mono">{{ countdownText }}</strong>
             <span v-if="job?.closes_at && isJobOpen" class="gl-stat-sub">
@@ -176,7 +176,7 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
             </span>
           </LotusCard>
 
-          <LotusCard as="div" padding="compact">
+          <LotusCard as="div" padding="md">
             <span class="gl-stat-label">{{ t('genesisPage.best.overallLabel') }}</span>
             <strong class="gl-stat-value gl-mono" :title="winningBestId || undefined">
               {{ formatResultId(winningBestId) }}
@@ -187,7 +187,7 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
             <span v-else class="gl-stat-sub">{{ t('genesisPage.best.waitingForFirst') }}</span>
           </LotusCard>
 
-          <LotusCard as="div" padding="compact">
+          <LotusCard as="div" padding="md">
             <span class="gl-stat-label">{{ t('genesisPage.community.contributorsLabel') }}</span>
             <strong class="gl-stat-value">{{ formatInteger(totals.contributor_count) }}</strong>
             <span class="gl-stat-sub">
@@ -197,17 +197,17 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
         </section>
 
         <!-- Waiting for launch (no active job yet) -->
-        <LotusCard v-if="!job" as="section" padding="spacious" class="gl-panel">
+        <LotusCard v-if="!job" as="section" padding="lg" class="gl-panel">
           <h2 class="gl-section-title">{{ t('genesisPage.waiting.title') }}</h2>
           <p class="gl-copy">{{ t('genesisPage.waiting.body') }}</p>
           <div v-if="!signedIn" class="gl-actions">
-            <LotusButton to="/citizens/" variant="primary">{{ t('genesisPage.auth.createAccount') }}</LotusButton>
-            <LotusButton to="/citizens/?signin=1" variant="secondary">{{ t('genesisPage.auth.signIn') }}</LotusButton>
+            <LotusButton href="/citizens/" variant="primary">{{ t('genesisPage.auth.createAccount') }}</LotusButton>
+            <LotusButton href="/citizens/?signin=1" variant="secondary">{{ t('genesisPage.auth.signIn') }}</LotusButton>
           </div>
         </LotusCard>
 
         <!-- Closed / Final Result -->
-        <LotusCard v-else-if="isJobClosed" as="section" padding="spacious" tone="tinted" class="gl-panel">
+        <LotusCard v-else-if="isJobClosed" as="section" padding="lg" variant="subtle" class="gl-panel">
           <h2 class="gl-section-title">{{ t('genesisPage.closed.title') }}</h2>
           <p class="gl-copy">{{ t('genesisPage.closed.body') }}</p>
           <div v-if="winningBestId" class="gl-final-box">
@@ -222,17 +222,17 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
         </LotusCard>
 
         <!-- Open job: Signed-out prompt -->
-        <LotusCard v-else-if="!signedIn" as="section" padding="spacious" class="gl-panel">
+        <LotusCard v-else-if="!signedIn" as="section" padding="lg" class="gl-panel">
           <h2 class="gl-section-title">{{ t('genesisPage.auth.title') }}</h2>
           <p class="gl-copy">{{ t('genesisPage.auth.body') }}</p>
           <div class="gl-actions">
-            <LotusButton to="/citizens/?signin=1" variant="primary">{{ t('genesisPage.auth.signIn') }}</LotusButton>
-            <LotusButton to="/citizens/" variant="secondary">{{ t('genesisPage.auth.createAccount') }}</LotusButton>
+            <LotusButton href="/citizens/?signin=1" variant="primary">{{ t('genesisPage.auth.signIn') }}</LotusButton>
+            <LotusButton href="/citizens/" variant="secondary">{{ t('genesisPage.auth.createAccount') }}</LotusButton>
           </div>
         </LotusCard>
 
         <!-- Open job: Signed-in mining controls & live metrics -->
-        <LotusCard v-else as="section" padding="spacious" class="gl-panel">
+        <LotusCard v-else as="section" padding="lg" class="gl-panel">
           <div class="gl-panel-head">
             <div>
               <h2 class="gl-section-title">{{ t('genesisPage.controls.title') }}</h2>
@@ -307,13 +307,13 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
         </LotusCard>
 
         <!-- How it works (plain English) -->
-        <LotusCard as="section" padding="default" class="gl-panel">
+        <LotusCard as="section" padding="lg" class="gl-panel">
           <h2 class="gl-section-title">{{ t('genesisPage.howItWorks.title') }}</h2>
           <p class="gl-copy">{{ t('genesisPage.howItWorks.body') }}</p>
         </LotusCard>
 
         <!-- Public Leaderboard -->
-        <LotusCard as="section" padding="spacious" class="gl-panel">
+        <LotusCard as="section" padding="lg" class="gl-panel">
           <div class="gl-panel-head">
             <h2 class="gl-section-title">{{ t('genesisPage.leaderboard.title') }}</h2>
             <span v-if="totals.total_hashes > 0" class="gl-stat-sub">
@@ -388,7 +388,8 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
 
 .gl-hero {
   display: grid;
-  gap: 0.65rem;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
 }
 
 .gl-hero-badges {
@@ -400,6 +401,8 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
 
 .gl-title {
   margin: 0;
+  letter-spacing: -0.01em;
+  word-spacing: normal;
   font-size: clamp(1.75rem, 4vw, 2.4rem);
   line-height: 1.15;
   color: #1f1426;
@@ -450,8 +453,19 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
   color: #5d4d68;
 }
 
-.gl-panel {
+.gl-panel :deep(.lotus-card__body) {
+  display: grid;
   gap: 1rem;
+}
+
+.gl-summary-grid :deep(.lotus-card__body) {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+}
+
+.gl-actions {
+  margin-top: 0.25rem;
 }
 
 .gl-panel-head {
@@ -464,6 +478,8 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
 
 .gl-section-title {
   margin: 0;
+  letter-spacing: -0.005em;
+  word-spacing: normal;
   font-size: 1.2rem;
   color: #1f1426;
 }
