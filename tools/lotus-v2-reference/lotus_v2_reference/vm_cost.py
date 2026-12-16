@@ -10,6 +10,7 @@ from typing import Mapping, Sequence
 from .encoding import Output, encode_output
 from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519,
                         TWEAK_MERKLE_BASE, WOTS_PK_BASE, checkdatasig_charge)
+from .shrincs import checkshrincs_static_cost
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
                  MAX_NUMERIC_BYTES, MAX_MUL_BYTES, MAX_CHECKMULTISIG_KEYS,
@@ -212,6 +213,11 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                enforce: bool = True, selector: int | None = None) -> int:
         if profile.approved_dynamic_pricing and op in (0xbd, 0xc6):
             amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
+        elif profile.approved_dynamic_pricing and op in (0xfb, 0xfc):
+            ctx_bound = operands[2] if len(operands) > 2 else limit
+            msg_bound = operands[3] if len(operands) > 3 else limit
+            sig_bound = operands[4] if len(operands) > 4 else limit
+            amount = checkshrincs_static_cost(selector, sig_bound, msg_bound, ctx_bound)
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
         elif profile.approved_dynamic_pricing and op == 0xb5:
@@ -594,6 +600,11 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op in (0xbd, 0xc6):
                 pop(); pop(); pop(); pop()
                 if op == 0xbd: push(16)
+            elif op in (0xfb, 0xfc):
+                # CHECKSHRINCS (0xfb) / CHECKSHRINCSVERIFY (0xfc):
+                # pops mode, pubkey, ctx, msg, sig; 0xfb pushes Boolean (16 B).
+                pop(); pop(); pop(); pop(); pop()
+                if op == 0xfb: push(16)
             elif op in (0xc4, 0xc5):
                 counts = _multisig_counts(previous, before)
                 if counts is None:
@@ -639,7 +650,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
-        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6) else None
+        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xfb, 0xfc) else None
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:

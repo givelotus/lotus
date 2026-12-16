@@ -199,11 +199,44 @@ function merge(a: State | undefined, b: State | undefined): State | undefined {
 const sameHeight = (a: State | undefined, b: State | undefined) =>
   !!a && !!b && a.main.length === b.main.length && a.alt.length === b.alt.length;
 
+/** Exact Part B static cost formula (design §6.2) for CHECKSHRINCS (0xfb) / CHECKSHRINCSVERIFY (0xfc). */
+export function checkShrincsStaticCu(mode: number | undefined, sigBound: number, msgBound: number, ctxBound: number): bigint {
+  const hMsgCu = BigInt(Math.floor((5 * (msgBound + ctxBound) + 1023) / 1024));
+  const validMode = mode === 0 || mode === 1 || mode === 2 ? mode : undefined;
+  let vCu: bigint;
+  if (validMode === 1 || (validMode === 0 && sigBound < 5777)) {
+    const depthBound = Math.min(255, sigBound > 532 ? Math.floor((sigBound - 532) / 16) : 0);
+    vCu = BigInt(10 + 2 * (254 + depthBound));
+  } else {
+    vCu = 5594n; // 10 + 2 * 2792
+  }
+  return vCu + hMsgCu;
+}
+
+function containsShrincsOp(script: Uint8Array): boolean {
+  for (let i = 0; i < script.length;) {
+    const op = script[i++]!;
+    if (op === 0xfb || op === 0xfc) return true;
+    if (op >= 1 && op <= 75) { i += op; continue; }
+    if (op === 0x4c) {
+      let n = script[i++]!;
+      if (n === 0xfd) { n = script[i]! | (script[i + 1]! << 8); i += 2; }
+      else if (n >= 0xfe) throw new Error('PUSHDATA longer than an element');
+      i += n;
+    }
+  }
+  return false;
+}
+
 /** Serialized sizes the field reads push (UTXOPATH, UTXOOUTPUT, OUTPUTPATH, OUTPUTRECORD). */
 export type FieldSizes = Partial<Record<0xdb | 0xdc | 0xe6 | 0xe7, number[]>>;
 
 export function staticInvocationCu(script: Uint8Array, initialSizes: number[], inputCount: number, outputCount: number,
-  fields: FieldSizes = {}): bigint {
+  fields: FieldSizes = {}, shrincsActive = false): bigint {
+  if (!shrincsActive && containsShrincsOp(script)) {
+    // Pre-activation: 0xfb / 0xfc are OP_SUCCESS_N -> structural cost only (C_account).
+    return STRUCTURAL_BYTE * BigInt(script.length);
+  }
   const ast = decode(script);
   const fieldSize = (op: number) => (fields as Record<number, number[] | undefined>)[op];
   const scan = (op: number) => (op === 0xeb ? ENFORCE_PER_OUTPUT * BigInt(outputCount) : 0n);
@@ -224,6 +257,12 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
     }
     if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
     if (op === 0xc6) return selectorPrice(CHECKDATASIGVERIFY_PRICES, previous);
+    if (op === 0xfb || op === 0xfc) {
+      const ctxBound = operands[2] ?? LIMIT;
+      const msgBound = operands[3] ?? LIMIT;
+      const sigBound = operands[4] ?? LIMIT;
+      return checkShrincsStaticCu(literal(previous), sigBound, msgBound, ctxBound);
+    }
     if (op === 0xc4 || op === 0xc5) {
       return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
         BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
@@ -364,6 +403,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (op === 0xc4) push(16);
       }
       else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
+      else if (op === 0xfb || op === 0xfc) { pop(); pop(); pop(); pop(); pop(); if (op === 0xfb) push(16); }
       else if (op === 0xdd) { pop(); pop(); push(16); }
       else if (op === 0xec) { pop(); push(16); push(16); }
       // STATEVERIFY: Hash32 -> empty; the root is charged at its bound.

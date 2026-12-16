@@ -313,6 +313,8 @@ export type CompileOptions = {
   optimize?: boolean;
   includeTemplateSlots?: boolean;
   target?: TargetId;
+  /** Part B soft-fork activation switch (NOT active at genesis). */
+  shrincsActive?: boolean;
 };
 
 export const MAX_SOURCE = 65536;

@@ -198,6 +198,9 @@ export const P03_OPCODES = {
   CHECKSEQUENCEVERIFY: op(0xf4, 'invocation_and_locks', 2, 0),
   ACTIVEBRANCHINDEX: op(0xf5, 'invocation_and_locks', 0, 1),
   ACTIVEWITNESSINDEX: op(0xf6, 'invocation_and_locks', 0, 1),
+  // Part B soft-fork proposal (NOT active at genesis; reserved OP_SUCCESS_251/252)
+  CHECKSHRINCS: op(0xfb, 'cryptography', 5, 1),
+  CHECKSHRINCSVERIFY: op(0xfc, 'cryptography', 5, 0),
 } as const satisfies Record<string, OpcodeSpec>;
 
 export type P03OpcodeName = keyof typeof P03_OPCODES;

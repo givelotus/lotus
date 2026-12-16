@@ -111,6 +111,20 @@ Ed25519 price, when the selector cannot be established this way.
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
 A proven selector still applies when the operand sizes require their fallback.
 
+### Reserved Soft-Fork Pricing: `CHECKSHRINCS` (`fb`) and `CHECKSHRINCSVERIFY` (`fc`) — NOT ACTIVE AT GENESIS
+
+> **Status: NOT ACTIVE AT GENESIS (soft-fork proposal).** At genesis, bytes `0xfb` and `0xfc` are unassigned `OP_SUCCESS_N` bytes whose accounting cost `C_account` is structural bytes only. After `SCRIPT_VERIFY_SHRINCS` activates, monetary accounting (`C_account`, `L(tx)`, fee floor, burns, coinbase claim, `StateRoot`) remains pinned to genesis rules while enforcement (`MAX_INVOCATION_COST` and block script-cost budget) additionally enforces `C_enforce` below (`C_enforce >= C_account`).
+
+For both `CHECKSHRINCS` (`fb`) and `CHECKSHRINCSVERIFY` (`fc`), the size pass pops 5 items (`mode`, `pubkey`, `ctx`, `msg`, `sig`), capturing `sig_bound`, `msg_bound`, and `ctx_bound`, and pushes `16` for `fb` (nothing for `fc`). Let `m` be the immediately preceding literal if it is in `{0, 1, 2}`, else absent:
+
+- Message-hash surcharge: `h_msg_cu = ⌈5 × (msg_bound + ctx_bound) / 1,024⌉`.
+- Core verification cost `v_cu`:
+  - If `m == 1` (even in `Unknown` state, using `sig_bound = 8,192 → depth_bound = 255`) OR (`m == 0` and `sig_bound < 5,777`):
+    `depth_bound = min(255, sig_bound > 532 ? ⌊(sig_bound - 532) / 16⌋ : 0)` and `v_cu = 10 + 2 × (254 + depth_bound)` (**520 cu** at UXMSS #0 to **1,028 cu** at depth 255).
+  - Otherwise (`m == 2`, absent/invalid `mode`, or `m == 0` with `sig_bound >= 5,777` or `Unknown` state):
+    `v_cu = 10 + 2 × 2,792 = 5,594` cu (stateless worst case).
+- Total instruction charge: `v_cu + h_msg_cu` cu.
+
 ### Opcode charges
 
 An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte bounds + result coefficient × Σ result byte bounds) / 1,024⌉. The coefficients are cu per KiB, and a started KiB is charged whole. The limb surcharges of the numeric opcodes are added to their operand bytes first.

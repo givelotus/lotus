@@ -311,8 +311,45 @@ def _same_height(a, b) -> bool:
     return a not in (None, _ABSENT) and b not in (None, _ABSENT) and len(a[0]) == len(b[0]) and len(a[1]) == len(b[1])
 
 
+def _checkshrincs_cu(mode: int | None, sig_bound: int, msg_bound: int, ctx_bound: int) -> int:
+    """Exact Part B static cost formula (design §6.2) for 0xfb / 0xfc."""
+    h_msg_cu = (5 * (msg_bound + ctx_bound) + 1023) // 1024
+    valid_mode = mode if mode in (0, 1, 2) else None
+    if valid_mode == 1 or (valid_mode == 0 and sig_bound < 5777):
+        depth_bound = min(255, (sig_bound - 532) // 16 if sig_bound > 532 else 0)
+        v_cu = 10 + 2 * (254 + depth_bound)
+    else:
+        v_cu = 10 + 2 * 2792  # 5594
+    return v_cu + h_msg_cu
+
+
+def _contains_shrincs_op(script: bytes) -> bool:
+    i = 0
+    while i < len(script):
+        op = script[i]
+        i += 1
+        if op in (0xFB, 0xFC):
+            return True
+        if 1 <= op <= 75:
+            i += op
+        elif op == 0x4C:
+            n = script[i]
+            i += 1
+            if n == 0xFD:
+                n = script[i] | (script[i + 1] << 8)
+                i += 2
+            elif n >= 0xFE:
+                raise ValueError("PUSHDATA longer than an element")
+            i += n
+    return False
+
+
 def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_count: int,
-                         fields: dict[int, list[int]] | None = None) -> int:
+                         fields: dict[int, list[int]] | None = None, *,
+                         shrincs_active: bool = False) -> int:
+    if not shrincs_active and _contains_shrincs_op(script):
+        # Pre-activation: 0xfb / 0xfc are OP_SUCCESS_N -> structural cost only (C_account).
+        return len(script)
     ast = _decode(script)
     fields = fields or {}
 
@@ -332,6 +369,11 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             return selector_price(CHECKDATASIG_PRICES, previous)
         if op == 0xC6:
             return selector_price(CHECKDATASIGVERIFY_PRICES, previous)
+        if op in (0xFB, 0xFC):
+            ctx_bound = operands[2] if len(operands) > 2 else LIMIT
+            msg_bound = operands[3] if len(operands) > 3 else LIMIT
+            sig_bound = operands[4] if len(operands) > 4 else LIMIT
+            return _checkshrincs_cu(_literal(previous), sig_bound, msg_bound, ctx_bound)
         if op in (0xC4, 0xC5):
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
@@ -558,6 +600,10 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             elif op in (0xBD, 0xC6):
                 pop(); pop(); pop(); pop()
                 if op == 0xBD:
+                    push(16)
+            elif op in (0xFB, 0xFC):
+                pop(); pop(); pop(); pop(); pop()
+                if op == 0xFB:
                     push(16)
             elif op == 0xDD:
                 pop(); pop(); push(16)

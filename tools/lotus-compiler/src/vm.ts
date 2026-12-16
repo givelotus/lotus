@@ -18,6 +18,7 @@ import { MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
+import { SHRINCS_CTX_MAX_SIZE, SHRINCS_PUBKEY_SIZE, verifyShrincsSignature } from './shrincs.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
 
@@ -228,6 +229,8 @@ export type EvaluateOptions = {
   maxArguments?: number;
   skipStaticCost?: boolean;
   fieldSizes?: FieldSizes;
+  /** Part B soft-fork activation switch (NOT active at genesis). */
+  shrincsActive?: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -1310,9 +1313,10 @@ function readInstruction(script: Uint8Array, pos: number): [VmInstruction, numbe
   return [{ kind: 'ins', opcode, start, end: pos }, pos];
 }
 
-export function successScan(script: Uint8Array, opts?: { allowEmitLog?: boolean }): boolean {
+export function successScan(script: Uint8Array, opts?: { allowEmitLog?: boolean; shrincsActive?: boolean }): boolean {
   if (script.length > MAX_SCRIPT_BYTES) throw new VMError('script exceeds explicit bound');
   const allowEmitLog = opts?.allowEmitLog ?? false;
+  const shrincsActive = opts?.shrincsActive ?? false;
   let pos = 0;
   while (pos < script.length) {
     const op = script[pos]!;
@@ -1325,13 +1329,13 @@ export function successScan(script: Uint8Array, opts?: { allowEmitLog?: boolean 
       }
       return true;
     }
-    if (!ASSIGNED_SET.has(op)) return true;
+    if (!ASSIGNED_SET.has(op) && !(shrincsActive && (op === 0xfb || op === 0xfc))) return true;
     [, pos] = readInstruction(script, pos);
   }
   return false;
 }
 
-export function decodeScriptAst(script: Uint8Array, opts?: { allowEmitLog?: boolean }): VmNode[] {
+export function decodeScriptAst(script: Uint8Array, opts?: { allowEmitLog?: boolean; shrincsActive?: boolean }): VmNode[] {
   if (successScan(script, opts)) {
     throw new VMError('automatic-success script has no ordinary AST');
   }
@@ -1701,6 +1705,7 @@ export function evaluateScript(
   const invocation = options.invocation;
   const signing = options.signing;
   const allowEmitLog = options.allowEmitLog ?? false;
+  const shrincsActive = options.shrincsActive ?? false;
   const maxCost = options.maxInvocationCost ?? DEFAULT_MAX_INVOCATION_COST;
 
   let inputCount: number;
@@ -1758,7 +1763,7 @@ export function evaluateScript(
     throw new VMError('selected leaf does not match script');
   }
 
-  if (successScan(script, { allowEmitLog })) {
+  if (successScan(script, { allowEmitLog, shrincsActive })) {
     const charge = BigInt(script.length);
     if (charge > maxCost) throw new VMError('static cost exceeds bound');
     return {
@@ -1773,7 +1778,7 @@ export function evaluateScript(
     };
   }
 
-  const ast = decodeScriptAst(script, { allowEmitLog });
+  const ast = decodeScriptAst(script, { allowEmitLog, shrincsActive });
 
   let chargedCost = BigInt(script.length);
   if (!options.skipStaticCost && !allowEmitLog) {
@@ -1783,6 +1788,7 @@ export function evaluateScript(
       inputCount,
       outputCount,
       options.fieldSizes,
+      shrincsActive,
     );
     if (chargedCost > maxCost) throw new VMError('static cost exceeds bound');
   }
@@ -2294,6 +2300,21 @@ export function evaluateScript(
           const key = pop();
           const leaf = pop();
           push(smtRoot(leaf, key, mask, siblings));
+        } else if (op === 0xfb || op === 0xfc) {
+          const mode = vmNumeric(pop());
+          const pubkey = pop();
+          const ctxBytes = pop();
+          const message = pop();
+          const sig = pop();
+          if (mode < 0n || mode > 2n) fail('CHECKSHRINCS mode');
+          if (pubkey.length !== SHRINCS_PUBKEY_SIZE) fail('CHECKSHRINCS pubkey width');
+          if (ctxBytes.length > SHRINCS_CTX_MAX_SIZE) fail('CHECKSHRINCS ctx width');
+          const ok = verifyShrincsSignature(message, sig, ctxBytes, pubkey, Number(mode));
+          if (op === 0xfc) {
+            if (!ok) fail('CHECKSHRINCSVERIFY false');
+          } else {
+            push(vmNumber(ok ? 1n : 0n));
+          }
         } else if (op === 0xbe) {
           push(branchLeafHash(pop()));
         } else if (op === 0xbf) {

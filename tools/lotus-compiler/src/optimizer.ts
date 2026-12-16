@@ -449,7 +449,7 @@ const symbolicOpsV2 = new Set([
   'CAT', 'SPLIT', 'SIZE', 'NUM2BIN', 'BIN2NUM', 'INVERT', 'AND', 'OR', 'XOR', 'LESSSWAP', 'RAWLEFTBITSHIFT', 'SLICE', 'SPLICE',
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
   'WOTS_PK', 'TWEAK_MERKLE',
-  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'SIGHASH',
+  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'CHECKSHRINCS', 'CHECKSHRINCSVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
@@ -617,6 +617,8 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKDATASIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKDATASIGVERIFY', opcodeByte('CHECKDATASIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKSHRINCS' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKSHRINCSVERIFY', opcodeByte('CHECKSHRINCSVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {

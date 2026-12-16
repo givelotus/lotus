@@ -345,6 +345,24 @@ b7 f7 f8 f9 fa fb fc fd fe
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
 - Bytes `fb` (`OP_SUCCESS_251`) and `fc` (`OP_SUCCESS_252`) are reserved in `docs/lotus/tools/opcodes.json` (`"reserved"`) for a future soft-forkable native BIP 363 (SHRINCS) verification pair (`CHECKSHRINCS` / `CHECKSHRINCSVERIFY`); they remain unassigned `OP_SUCCESS_N` bytes at genesis.
 - All 256 two-byte opcodes `ff00`–`ffff` are unassigned; two-byte sequence `ff 00` is `OP_SUCCESS_EXT_0` (`0xff00`).
+- Bytes `fb` (`OP_SUCCESS_251`) and `fc` (`OP_SUCCESS_252`) are **reserved** (unassigned at genesis) for the post-genesis Part B soft-fork proposal (`CHECKSHRINCS` / `CHECKSHRINCSVERIFY`) below.
+
+### Reserved Soft-Fork Proposal: `CHECKSHRINCS` (`fb`) and `CHECKSHRINCSVERIFY` (`fc`) — NOT ACTIVE AT GENESIS
+
+> **Status: NOT ACTIVE AT GENESIS (soft-fork proposal).** Bytes `0xfb` (`OP_SUCCESS_251`) and `0xfc` (`OP_SUCCESS_252`) remain unassigned at genesis and are NOT in `opcodes.json["opcodes"]`. Activation on mainnet or testnet requires a future node release with `shrincsActivationHeight` set and at least six months' notice after BIP 363 reaches Complete status.
+
+When `SCRIPT_VERIFY_SHRINCS` is active (`height >= shrincsActivationHeight`):
+
+| Byte | Name | Stack (bottom to top) | Non-verifying signature | Malformed non-sig operand |
+| --- | --- | --- | --- | --- |
+| `fb` | `CHECKSHRINCS` | `sig msg ctx pubkey N(mode) → Boolean` | Pushes `N(0)` (false), inline | Script error |
+| `fc` | `CHECKSHRINCSVERIFY` | `sig msg ctx pubkey N(mode) → empty` | Fails script; deferred/parallel eligible | Script error |
+
+- **Algorithm:** BIP 363 (SHRINCS) v0.2.0 (`bitcoin/bips` PR #2407 commit `0e04c857ad30c1fd26f7875e1981f64cf35f0c91`), accepting both the stateful path (FXMSS + WOTS+C, indicator `0x00..0xfe`, 548–4,615 bytes) and the embedded stateless fallback path (custom-parameter SLH-DSA, indicator `0xff`, 5,777 bytes). Standalone FIPS-205 SLH-DSA parameter sets are out of scope.
+- **Validation order:**
+  1. Non-signature operands (script error in both `fb` and `fc`): `mode ∈ {0, 1, 2}` (canonical VM numeric: `0` = any, `1` = stateful only, `2` = stateless only), `len(pubkey) == 48` (`pk_seed(16) || sl_root(16) || sf_root(16)`), `len(ctx) <= 255`.
+  2. Signature operand (pushes `N(0)` in `fb`, fails script in `fc`): empty `sig`, wrong length, mode-vs-indicator mismatch (`mode == 1 && sig[0] == 0xff`, or `mode == 2 && sig[0] < 0xff`), out-of-range stateful `leaf_index`, or `shrincs_verify(msg, sig, ctx, pubkey) == false`.
+- **Soft-fork accounting isolation:** Pre-activation and post-activation monetary accounting (`C_account`, `L(tx)`, fee floor, burns, coinbase claim, `StateRoot`) remain permanently pinned to genesis opcode assignment (`Scan(..., genesis=true)`). Post-activation nodes enforce `MAX_INVOCATION_COST` and the block script-cost budget on `C_enforce >= C_account`, guaranteeing every block valid after activation is valid before it with the exact same `StateRoot`.
 
 ## Arithmetic and byte semantics
 

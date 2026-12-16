@@ -554,6 +554,41 @@ class _Underflow implements Exception {
 /// `OUTPUTPATH` 0xe6, `OUTPUTRECORD` 0xe7).
 typedef FieldSizes = Map<int, List<int>>;
 
+BigInt _checkShrincsStaticCu(int? mode, int sigBound, int msgBound, int ctxBound) {
+  final hMsgCu = BigInt.from((5 * (msgBound + ctxBound) + 1023) ~/ 1024);
+  final validMode = (mode == 0 || mode == 1 || mode == 2) ? mode : null;
+  final BigInt vCu;
+  if (validMode == 1 || (validMode == 0 && sigBound < 5777)) {
+    final depthBound = math.min(255, sigBound > 532 ? (sigBound - 532) ~/ 16 : 0);
+    vCu = BigInt.from(10 + 2 * (254 + depthBound));
+  } else {
+    vCu = BigInt.from(5594); // 10 + 2 * 2792
+  }
+  return vCu + hMsgCu;
+}
+
+bool _containsShrincsOp(Uint8List script) {
+  for (var i = 0; i < script.length;) {
+    final op = script[i++];
+    if (op == 0xfb || op == 0xfc) return true;
+    if (op >= 1 && op <= 75) {
+      i += op;
+      continue;
+    }
+    if (op == 0x4c) {
+      var n = script[i++];
+      if (n == 0xfd) {
+        n = script[i] | (script[i + 1] << 8);
+        i += 2;
+      } else if (n >= 0xfe) {
+        throw const FormatException('PUSHDATA longer than an element');
+      }
+      i += n;
+    }
+  }
+  return false;
+}
+
 /// P05 static VM charge of one invocation, plus 1 cu per script byte.
 BigInt staticInvocationCu(
   Uint8List script,
@@ -561,7 +596,12 @@ BigInt staticInvocationCu(
   int inputCount,
   int outputCount, [
   FieldSizes fields = const {},
+  bool shrincsActive = false,
 ]) {
+  if (!shrincsActive && _containsShrincsOp(script)) {
+    // Pre-activation: 0xfb / 0xfc are OP_SUCCESS_N -> structural cost only (C_account).
+    return BigInt.from(script.length);
+  }
   final ast = _decode(script);
 
   BigInt scan(int op) =>
@@ -591,6 +631,12 @@ BigInt staticInvocationCu(
     if (op == 0xb6) return _tweakMerkleCu(previous, proofBound);
     if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
     if (op == 0xc6) return selectorPrice(_checkDataSigVerifyPrices, previous);
+    if (op == 0xfb || op == 0xfc) {
+      final ctxBound = operands.length > 2 ? operands[2] : _limit;
+      final msgBound = operands.length > 3 ? operands[3] : _limit;
+      final sigBound = operands.length > 4 ? operands[4] : _limit;
+      return _checkShrincsStaticCu(_literal(previous), sigBound, msgBound, ctxBound);
+    }
     if (op == 0xc4 || op == 0xc5) {
       final signatures = _multisigCounts(previous, before)?.signatures;
       final price = op == 0xc4 ? _signaturePrice : _verifySignaturePrice;
@@ -930,6 +976,13 @@ BigInt staticInvocationCu(
         pop();
         pop();
         if (op == 0xbd) push(16);
+      } else if (op == 0xfb || op == 0xfc) {
+        pop();
+        pop();
+        pop();
+        pop();
+        pop();
+        if (op == 0xfb) push(16);
       } else if (op == 0xdd) {
         pop();
         pop();

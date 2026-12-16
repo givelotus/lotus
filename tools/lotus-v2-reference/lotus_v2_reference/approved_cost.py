@@ -35,7 +35,8 @@ def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
                         max_element_bytes: int = 8192, max_stack_items: int = 1000,
                         max_altstack_items: int = 1000, max_vm_bytes: int = 1 << 20,
                         max_ast_depth: int = 64,
-                        max_invocation_cost: int = r.INVOCATION_CAP) -> VMProfile:
+                        max_invocation_cost: int = r.INVOCATION_CAP,
+                        *, shrincs_active: bool = False) -> VMProfile:
     """The approved opcode charges of `resources` as a VMProfile."""
     ops = r.recommended_opcodes()
 
@@ -49,15 +50,17 @@ def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
         charge = ops.get(op, r.DEFAULT_OP)
         return lambda operands, results: charge.charge(operands, results)
 
+    active_ops = ASSIGNED | frozenset((0xfb, 0xfc)) if shrincs_active else ASSIGNED
     return VMProfile(
         max_script_bytes=max_script_bytes, max_arguments=max_arguments,
         max_element_bytes=max_element_bytes, max_stack_items=max_stack_items,
         max_altstack_items=max_altstack_items, max_vm_bytes=max_vm_bytes,
         max_ast_depth=max_ast_depth, max_invocation_cost=max_invocation_cost,
         structural_byte_cost=r.STRUCTURAL_BYTE,
-        opcode_costs={op: price(op) for op in ASSIGNED},
+        opcode_costs={op: price(op) for op in active_ops},
         per_tx_output_cost=r.ENFORCE_PER_OUTPUT,
-        approved_dynamic_pricing=True)
+        approved_dynamic_pricing=True,
+        shrincs_active=shrincs_active)
 
 
 def field_sizes(tx, output_profile, max_element_bytes: int) -> dict[int, tuple[int, ...]]:
@@ -72,9 +75,14 @@ def field_sizes(tx, output_profile, max_element_bytes: int) -> dict[int, tuple[i
             for op, sizes in derived.items() if sizes}
 
 
-def static_invocation_charges(tx, vm: VMProfile, output_profile) -> list[int]:
+def static_invocation_charges(tx, vm: VMProfile, output_profile, *,
+                              genesis_only: bool = True) -> list[int]:
     """Each input's static charge under `vm`, without running anything and
-    without the coins the transaction spends."""
+    without the coins the transaction spends.
+
+    Pinned to `genesis_only=True` by default for monetary accounting (`C_account`);
+    pass `genesis_only=False` to compute post-activation `C_enforce`.
+    """
     fields = field_sizes(tx, output_profile, vm.max_element_bytes)
     charges = []
     for inp in tx.inputs:
@@ -88,7 +96,7 @@ def static_invocation_charges(tx, vm: VMProfile, output_profile) -> list[int]:
             try:
                 if len(w.script) > vm.max_script_bytes or len(w.arguments) > vm.max_arguments:
                     raise VMError("invocation framing limit")
-                if not success_scan(w.script, vm):
+                if not success_scan(w.script, vm, genesis=genesis_only):
                     initial = tuple(map(len, w.arguments)) + ((16,) if inp.flags == 3 else ())
                     cost += static_size_cost(
                         decode(w.script, vm), vm, initial_sizes=initial,

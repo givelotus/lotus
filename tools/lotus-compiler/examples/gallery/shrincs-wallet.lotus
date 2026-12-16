@@ -1,0 +1,21 @@
+// Part B soft-fork proposal (NOT ACTIVE AT GENESIS):
+// Native BIP 363 (SHRINCS) single-key wallet using CHECKSHRINCS (0xfb) /
+// CHECKSHRINCSVERIFY (0xfc). Requires `shrincsActive: true` to compile.
+//
+// Accepts both stateful (FXMSS + WOTS+C, 548..4,615 B) and stateless fallback
+// (custom-parameter SLH-DSA, 5,777 B) BIP 363 v0.2.0 signatures over the Lotus
+// transaction sighash (`sighash(0)`) with a compile-time context string `ctx`
+// (default empty `""` for standard Lotus spends).
+contract ShrincsWallet<owner: Bytes(48), ctx: Bytes(255)> {
+    // Primary spend path: accepts either stateful or stateless SHRINCS signature (mode 0).
+    // Optimizer v2 fuses `CHECKSHRINCS VERIFY` into `CHECKSHRINCSVERIFY` (0xfc).
+    function spend(sig: Bytes(5777)) {
+        require(checkshrincs(sig, bytes32(sighash(0)), ctx, owner, 0));
+    }
+
+    // Stateful-only fast path (mode 1): receives lower static cost bound (520..1,028 cu)
+    // even when signature length is unknown at compile time.
+    function spendStateful(sig: Bytes(4615)) {
+        require(checkshrincs(sig, bytes32(sighash(0)), ctx, owner, 1));
+    }
+}

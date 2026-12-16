@@ -54,6 +54,8 @@ class VMProfile:
     per_tx_output_cost: int = 0
     # Opt in to the approved CHECKDATASIG and Merkle selector prices.
     approved_dynamic_pricing: bool = False
+    # Part B soft-fork activation switch (NOT ACTIVE AT GENESIS).
+    shrincs_active: bool = False
 
     def __post_init__(self) -> None:
         for name in ("max_script_bytes", "max_arguments", "max_element_bytes",
@@ -66,9 +68,12 @@ class VMProfile:
             raise ValueError("per_tx_output_cost must be a nonnegative integer")
         if type(self.approved_dynamic_pricing) is not bool:
             raise ValueError("approved_dynamic_pricing must be Boolean")
+        if type(self.shrincs_active) is not bool:
+            raise ValueError("shrincs_active must be Boolean")
         if self.max_invocation_cost > U128_MAX:
             raise ValueError("cost cap exceeds u128")
-        if any(type(k) is not int or k not in ASSIGNED or not (
+        allowed = ASSIGNED | frozenset((0xfb, 0xfc)) if self.shrincs_active else ASSIGNED
+        if any(type(k) is not int or k not in allowed or not (
             (type(v) is int and v > 0) or callable(v))
                for k, v in self.opcode_costs.items()):
             raise ValueError("opcode costs must be positive integers or cost functions for assigned bytes")
@@ -647,10 +652,11 @@ def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instructi
     return Instruction(opcode), pos
 
 
-def success_scan(script: bytes, profile: VMProfile) -> bool:
+def success_scan(script: bytes, profile: VMProfile, *, genesis: bool = False) -> bool:
     """Scan instruction boundaries only; ignore suffix immediately after success."""
     if not isinstance(script, bytes) or len(script) > profile.max_script_bytes:
         raise VMError("script exceeds explicit bound")
+    active = ASSIGNED if genesis or not profile.shrincs_active else (ASSIGNED | frozenset((0xfb, 0xfc)))
     pos = 0
     while pos < len(script):
         op = script[pos]
@@ -663,7 +669,7 @@ def success_scan(script: bytes, profile: VMProfile) -> bool:
                 raise VMError("truncated EXT2 selector")
             # No two-byte opcode is assigned: every ff <ext_op> is OP_SUCCESS_EXT_N.
             return True
-        if op not in ASSIGNED:
+        if op not in active:
             return True
         _, pos = _instruction(script, pos, profile)
     return False
@@ -1615,6 +1621,26 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                     path = ctx.coin(ctx.input_index).paths[ctx.selected_path_index]
                     # Path indices strictly increase, so the branch occurs once.
                     push(number(path.index(ctx.selected_branch_index)))
+            elif op in (0xfb, 0xfc):
+                # Part B soft-fork opcodes: CHECKSHRINCS (0xfb) / CHECKSHRINCSVERIFY (0xfc)
+                from .shrincs import (SHRINCS_CTX_MAX_SIZE, SHRINCS_PUBKEY_SIZE,
+                                      verify_shrincs_signature)
+                mode = _numeric(pop())
+                pubkey = pop()
+                ctx_bytes = pop()
+                msg = pop()
+                sig = pop()
+                if mode not in (0, 1, 2):
+                    raise VMError("CHECKSHRINCS mode")
+                if len(pubkey) != SHRINCS_PUBKEY_SIZE:
+                    raise VMError("CHECKSHRINCS pubkey width")
+                if len(ctx_bytes) > SHRINCS_CTX_MAX_SIZE:
+                    raise VMError("CHECKSHRINCS ctx width")
+                ok = verify_shrincs_signature(msg, sig, ctx_bytes, pubkey, mode)
+                if op == 0xfb:
+                    push(number(int(ok)))
+                elif not ok:
+                    raise VMError("CHECKSHRINCSVERIFY false")
             else:
                 raise UnsupportedFeature(f"assigned opcode {op:02x} is outside this VM slice")
         return 0

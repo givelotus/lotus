@@ -1593,6 +1593,22 @@ class Compiler {
           emitter.op('CHECKDATASIG', expr.span, origin, -3);
           return 'Bool';
         }
+        if (name === 'checkshrincs') {
+          if (!this.options.shrincsActive) {
+            return this.problem('E0502', 'checkshrincs (0xfb/0xfc) is a Part B soft-fork proposal (NOT active at genesis); pass shrincsActive: true to compile for post-activation', expr.span, frames);
+          }
+          if (args.length !== 5) return this.problem('E0502', 'checkshrincs expects signature, message, ctx, pubkey, mode', expr.span, frames);
+          const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
+            c = expression(args[2]!, scope, origin, frames), k = expression(args[3]!, scope, origin, frames),
+            mode = expression(args[4]!, scope, origin, frames);
+          if (s === 'Error' || m === 'Error' || c === 'Error' || k === 'Error' || mode === 'Error') return 'Error';
+          if (!acceptsBytes(s) || !acceptsBytes(m) || !acceptsBytes(c) || !acceptsBytes(k) || mode !== 'Int') {
+            const bad = !acceptsBytes(s) ? s : !acceptsBytes(m) ? m : !acceptsBytes(c) ? c : !acceptsBytes(k) ? k : mode;
+            return this.problem('E0405', 'checkshrincs expects bytes signature, bytes message, bytes ctx, bytes pubkey, Int mode', expr.span, frames, taggedHashHelp(bad, 'bytes'));
+          }
+          emitter.op('CHECKSHRINCS', expr.span, origin, -4);
+          return 'Bool';
+        }
         if (name === 'sighash') {
           if (args.length !== 1) return this.problem('E0502', 'sighash expects Int mode', expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
@@ -2138,7 +2154,7 @@ class Compiler {
         if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
-          entry.op === 'CHECKDATASIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
+          entry.op === 'CHECKDATASIGVERIFY' || entry.op === 'CHECKSHRINCS' || entry.op === 'CHECKSHRINCSVERIFY') worstCaseSignatureChecks += loopMultiplier;
         else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY') {
           // The count m is the constant two instructions before the opcode.
           const count = finished.map[finished.map.indexOf(entry) - 2];
