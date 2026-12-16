@@ -504,6 +504,139 @@ test('content.js returns actionable reload error when extension context is inval
   );
 });
 
+test('MV3 cold-wake queues handshake-init before restored resolves, replaces idle tab sessions, and returns structured busy error', async () => {
+  let resolveStorageGet;
+  const connectListeners = [];
+  const makePort = (name, sender) => {
+    const messageListeners = [];
+    const disconnectListeners = [];
+    const sent = [];
+    let disconnected = false;
+    return {
+      name,
+      sender,
+      sent,
+      get disconnected() {
+        return disconnected;
+      },
+      onMessage: { addListener: (fn) => messageListeners.push(fn) },
+      onDisconnect: { addListener: (fn) => disconnectListeners.push(fn) },
+      postMessage: (msg) => sent.push(msg),
+      disconnect: () => {
+        if (disconnected) return;
+        disconnected = true;
+        for (const fn of disconnectListeners) fn();
+      },
+      emitMessage: (msg) => {
+        for (const fn of messageListeners) fn(msg);
+      },
+    };
+  };
+
+  const api = {
+    runtime: {
+      id: 'vase-mv3-test',
+      getURL: (p) => `chrome-extension://vase-mv3-test/${p}`,
+      onConnect: { addListener: (fn) => connectListeners.push(fn) },
+      onMessage: { addListener: () => {} },
+      onInstalled: { addListener: () => {} },
+      onStartup: { addListener: () => {} },
+    },
+    storage: {
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      session: {
+        get: (key) =>
+          key === SESSION_STORAGE_KEY
+            ? new Promise((resolve) => { resolveStorageGet = () => resolve({}); })
+            : Promise.resolve({}),
+        set: async () => {},
+        remove: async () => {},
+      },
+    },
+    windows: {
+      create: async () => ({ id: 201 }),
+      update: async () => {},
+      remove: async () => {},
+      onRemoved: { addListener: () => {} },
+    },
+    tabs: {
+      onRemoved: { addListener: () => {} },
+      onReplaced: { addListener: () => {} },
+      onUpdated: { addListener: () => {} },
+    },
+    alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
+  };
+
+  createBackgroundController(api);
+
+  // 1. Cold-wake: handshake-init arrives synchronously BEFORE restored resolves
+  const coldPort = makePort('vase-browser-connect', {
+    id: 'vase-mv3-test',
+    origin: 'http://127.0.0.1:4312',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 77 },
+  });
+  connectListeners[0](coldPort);
+  coldPort.emitMessage({
+    type: 'handshake-init',
+    protocol: PROTOCOL,
+    origin: 'http://127.0.0.1:4312',
+    isTopFrame: true,
+  });
+  // Now resolve chrome.storage.session.get (simulating MV3 SW startup completing)
+  resolveStorageGet();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(coldPort.sent[0]?.type, 'handshake-ack', 'synchronous handshake-init before restored must not be dropped');
+
+  // 2. Stale idle session (no request sent on coldPort) is cleanly replaced by a new handshake on same tab
+  const retryPort = makePort('vase-browser-connect', {
+    id: 'vase-mv3-test',
+    origin: 'http://127.0.0.1:4312',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 77 },
+  });
+  connectListeners[0](retryPort);
+  retryPort.emitMessage({
+    type: 'handshake-init',
+    protocol: PROTOCOL,
+    origin: 'http://127.0.0.1:4312',
+    isTopFrame: true,
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(coldPort.disconnected, true, 'stale idle session should be disconnected');
+  assert.equal(retryPort.sent[0]?.type, 'handshake-ack', 'new handshake should succeed without connection-closed');
+
+  // 3. Active in-flight request on retryPort causes a concurrent handshake on same tab to receive structured busy handshake-error
+  retryPort.emitMessage({
+    type: 'request',
+    request: {
+      protocol: PROTOCOL,
+      id: 'in-flight-1',
+      method: 'wallet_authenticate',
+      nonce: 'AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+      issuedAt: formatUtcTimestamp(Date.now()),
+      expiresAt: formatUtcTimestamp(Date.now() + 60_000),
+      action: 'login',
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  const concurrentSameTabPort = makePort('vase-browser-connect', {
+    id: 'vase-mv3-test',
+    origin: 'http://127.0.0.1:4312',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 77 },
+  });
+  connectListeners[0](concurrentSameTabPort);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(concurrentSameTabPort.sent[0]?.type, 'handshake-error');
+  assert.equal(concurrentSameTabPort.sent[0]?.error?.code, 'busy');
+  assert.equal(concurrentSameTabPort.disconnected, true);
+});
+
 test('packageExtensions bundles background.js (IIFE for Safari) + content.js (IIFE), excludes raw helper modules, and emits valid ZIPs', async () => {
   const outDir = await mkdtemp(join(tmpdir(), 'vase-ext-out-'));
   try {

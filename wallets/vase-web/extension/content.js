@@ -215,68 +215,141 @@ export function formatConnectUnavailableMessage(err, api) {
     }
 
     const pagePort = event.ports[0];
-    let background;
-    try {
-      background = api.runtime.connect({ name: PORT_NAME });
-    } catch (err) {
-      pagePort.postMessage({
-        protocol: PROTOCOL,
-        type: 'handshake-error',
-        error: {
-          code: 'unavailable',
-          message: formatConnectUnavailableMessage(err, api),
-        },
-      });
-      pagePort.close();
-      return;
-    }
+    const requestedChains = Array.isArray(message.requestedChains) ? message.requestedChains : [];
+    const handshakeInitPayload = {
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: window.location.origin,
+      href: window.location.href,
+      isTopFrame: window.top === window,
+      requestedChains,
+    };
 
+    let background = null;
     let disconnected = false;
+    let handshakeSettled = false;
+    let retryTimer = null;
+    let attempts = 0;
+    const MAX_HANDSHAKE_ATTEMPTS = 2;
     const navEvents = ['pagehide', 'popstate', 'hashchange'];
-    const teardown = () => {
+
+    const teardown = ({ notifyPage = true } = {}) => {
       if (disconnected) return;
       disconnected = true;
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       for (const evt of navEvents) {
         window.removeEventListener(evt, onNavAbort);
       }
-      try {
-        pagePort.postMessage({ protocol: PROTOCOL, type: 'connection-closed' });
-      } catch {
-        // Port already closed by page.
+      if (notifyPage) {
+        try {
+          pagePort.postMessage({ protocol: PROTOCOL, type: 'connection-closed' });
+        } catch {
+          // Port already closed by page.
+        }
       }
       try {
         pagePort.close();
       } catch {}
       try {
-        background.disconnect();
+        background?.disconnect();
       } catch {}
+      background = null;
     };
     const onNavAbort = () => teardown();
     for (const evt of navEvents) {
       window.addEventListener(evt, onNavAbort, { once: true });
     }
 
-    background.onMessage.addListener((response) => {
-      if (!disconnected) {
-        pagePort.postMessage(deserializeRuntimePayload(response));
-      }
-    });
-    background.onDisconnect.addListener(() => teardown());
-
     pagePort.onmessage = (portEvent) => {
       if (disconnected || portEvent.isTrusted !== true) return;
-      background.postMessage(serializeRuntimePayload({ type: 'request', request: portEvent.data }));
+      if (
+        portEvent.data?.protocol === PROTOCOL &&
+        portEvent.data?.type === 'connection-closed'
+      ) {
+        teardown({ notifyPage: false });
+        return;
+      }
+      if (!background) return;
+      try {
+        background.postMessage(serializeRuntimePayload({ type: 'request', request: portEvent.data }));
+      } catch {
+        teardown();
+      }
     };
     pagePort.onmessageerror = () => teardown();
     pagePort.start?.();
 
-    background.postMessage({
-      type: 'handshake-init',
-      protocol: PROTOCOL,
-      origin: window.location.origin,
-      href: window.location.href,
-      isTopFrame: window.top === window,
-      requestedChains: Array.isArray(message.requestedChains) ? message.requestedChains : [],
-    });
+    const connectToBackground = () => {
+      if (disconnected) return;
+      attempts += 1;
+      let nextBg;
+      try {
+        nextBg = api.runtime.connect({ name: PORT_NAME });
+      } catch (err) {
+        handshakeSettled = true;
+        try {
+          pagePort.postMessage({
+            protocol: PROTOCOL,
+            type: 'handshake-error',
+            error: {
+              code: 'unavailable',
+              message: formatConnectUnavailableMessage(err, api),
+            },
+          });
+        } catch {}
+        teardown({ notifyPage: false });
+        return;
+      }
+
+      background = nextBg;
+      nextBg.onMessage.addListener((response) => {
+        if (disconnected || background !== nextBg) return;
+        const payload = deserializeRuntimePayload(response);
+        if (payload?.type === 'handshake-ack' || payload?.type === 'handshake-error') {
+          handshakeSettled = true;
+        }
+        pagePort.postMessage(payload);
+      });
+      nextBg.onDisconnect.addListener(() => {
+        if (disconnected || background !== nextBg) return;
+        let hasRuntimeId = false;
+        try {
+          hasRuntimeId = Boolean(api?.runtime?.id);
+        } catch {
+          hasRuntimeId = false;
+        }
+        // MV3 Service Worker cold-wake / mid-termination race: if the port
+        // drops before handshake-ack/handshake-error and the extension is still
+        // alive, retry once after a short backoff before failing the handshake.
+        if (!handshakeSettled && hasRuntimeId && attempts < MAX_HANDSHAKE_ATTEMPTS) {
+          background = null;
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            connectToBackground();
+          }, 60);
+          return;
+        }
+        teardown();
+      });
+
+      try {
+        nextBg.postMessage(handshakeInitPayload);
+      } catch {
+        if (!handshakeSettled && attempts < MAX_HANDSHAKE_ATTEMPTS) {
+          background = null;
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            connectToBackground();
+          }, 60);
+          return;
+        }
+        teardown();
+      }
+    };
+
+    connectToBackground();
   });
 })();

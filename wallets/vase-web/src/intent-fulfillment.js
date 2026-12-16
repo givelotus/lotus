@@ -167,6 +167,7 @@ export async function handleFulfillIntentRequest(
         walletChecksPassed = s.walletChecks.passed === s.walletChecks.total;
       }
 
+      await allowanceStore.ready?.();
       const check = allowanceStore.checkAndConsumeAllowance({
         origin: verifiedOrigin,
         caip2: validated.caip2,
@@ -182,6 +183,7 @@ export async function handleFulfillIntentRequest(
       });
       if (check.allowed) {
         allowanceReservation = check;
+        await allowanceStore.flush?.();
       }
     }
 
@@ -327,9 +329,12 @@ export async function handleSessionAllowanceRequest(
     }
     const origin = normalizeOrigin(verifiedOrigin);
 
+    await allowanceStore.ready?.();
+
     if (request?.method === 'wallet_revokeSessionAllowance') {
       const validated = validateSessionAllowanceControlRequest(request);
       const revoked = allowanceStore.revokeAllowance(origin);
+      await allowanceStore.flush?.();
       return successResponse(validated.id, { revoked, origin });
     }
 
@@ -383,6 +388,7 @@ export async function handleSessionAllowanceRequest(
 
     await assertLive?.();
     const status = allowanceStore.grantAllowance(origin, validated, now());
+    await allowanceStore.flush?.();
     return successResponse(validated.id, status);
   } catch (error) {
     return errorResponse(id, toProtocolError(error), walletName);

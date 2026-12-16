@@ -38,6 +38,7 @@ describe('browser-connect/1 client', () => {
       assert.equal(msg.protocol, BROWSER_CONNECT_PROTOCOL);
       assert.equal(msg.type, 'handshake-init');
       port2.onmessage = ({ data }) => {
+        if (data?.type === 'connection-closed') return;
         receivedRequests.push(data);
         if (data.method === 'wallet_authenticate') {
           port2.postMessage({
@@ -255,6 +256,7 @@ describe('browser-connect/1 client', () => {
 
     const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
       port2.onmessage = ({ data }) => {
+        if (data?.type === 'connection-closed') return;
         receivedRequests.push(data);
         if (data.method === 'wallet_fulfillIntent') {
           port2.postMessage({
@@ -361,6 +363,7 @@ describe('browser-connect/1 client', () => {
     const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
       port2.start?.();
       port2.onmessage = (event) => {
+        if (event.data?.type === 'connection-closed') return;
         receivedRequests.push(event.data);
         port2.postMessage({
           protocol: BROWSER_CONNECT_PROTOCOL,
@@ -547,5 +550,26 @@ describe('browser-connect/1 client', () => {
     assert.equal(oneShotStatus.txCount, 1);
     const oneShotRevoke = await revokeSessionAllowance({ targetWindow, timeoutMs: 500 });
     assert.equal(oneShotRevoke.revoked, true);
+  });
+
+  it('notifies the wallet peer with connection-closed when session.close() is called', async () => {
+    const controlMessages = [];
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.start?.();
+      port2.onmessage = ({ data }) => {
+        controlMessages.push(data);
+      };
+      port2.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-ack' });
+    });
+
+    const session = await connectWallet({ targetWindow });
+    session.close();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(
+      controlMessages.some(
+        (m) => m?.protocol === BROWSER_CONNECT_PROTOCOL && m?.type === 'connection-closed',
+      ),
+      'session.close() must notify wallet peer with connection-closed so extension tears down background port',
+    );
   });
 });
