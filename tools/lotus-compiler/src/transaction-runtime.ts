@@ -60,6 +60,16 @@ export type MintInput = {
   args: Record<string, WitnessValue>;
 };
 export type PlannedInput = SpendInput | MintInput;
+/**
+ * A read input (input kind 05): a coin the transaction reads without spending
+ * it. Its 41 wire bytes follow every other input; it runs no script, adds no
+ * value, tokens or fee, and the coin stays in the coin set. Contracts see it
+ * through TXREADCOUNT and READCOIN (`tx.reads[j]`).
+ */
+export type ReadInput = {
+  prevTxid: string;
+  prevIndex: number;
+};
 export type TransactionIntent = {
   profile: typeof PROFILE;
   commitmentProfile?: CommitmentProfile;
@@ -68,6 +78,8 @@ export type TransactionIntent = {
   /** Fee parameters and policy; see fees.ts. */
   fee: FeePolicy;
   inputs: PlannedInput[];
+  /** Read inputs, in wire order after `inputs`. They count in the 256-input cap. */
+  reads?: ReadInput[];
   outputs: AssetOutput[];
   /**
    * A native change output. The planner computes the fee from the final transaction
@@ -350,15 +362,22 @@ function inputBytes(
     ...ws.map(encode),
   );
 }
+/** The 41 wire bytes of a read input, which are also its core. */
+export function encodeReadInput(read: ReadInput): Uint8Array {
+  return concat(unhex(read.prevTxid, 32), u32(read.prevIndex), u32(0xffffffff), Uint8Array.of(5));
+}
 function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Hasher, profile: CommitmentProfile) {
+  const reads = (intent.reads ?? []).map(encodeReadInput);
   const header = concat(
     u32(7),
     uint(intent.lock ?? 0n, 8),
-    uint(BigInt(intent.inputs.length), 2),
+    uint(BigInt(intent.inputs.length + reads.length), 2),
     uint(BigInt(intent.outputs.length), 2),
   );
-  const core = intent.inputs.map((x, i) => inputBytes(x, values[i]!, false));
-  const full = intent.inputs.map((x, i) => inputBytes(x, values[i]!, true));
+  // A read input's core and full encodings are both its 41 bytes; its leaves
+  // follow the other inputs' leaves in wire order.
+  const core = [...intent.inputs.map((x, i) => inputBytes(x, values[i]!, false)), ...reads];
+  const full = [...intent.inputs.map((x, i) => inputBytes(x, values[i]!, true)), ...reads];
   const outputs = intent.outputs.map(output => encodeAssetOutputForProfile(output, profile));
   const wireParts = [header, ...full, ...outputs];
   checkTransactionWireSize(wireParts);
@@ -400,6 +419,8 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Ha
     txid: hex(id),
     txhash: hex(txhash),
     coinsRoot,
+    // ReadsRoot, committed by signature modes 01 and 02 when the transaction reads.
+    readsRoot: reads.length ? indexedRoot(reads.map((x) => hash("inputcore", x)), hash) : new Uint8Array(0),
   };
 }
 function costShape(
@@ -599,9 +620,11 @@ function prepareExact(
       throw Error(`invocationCu key ${key} is not input:witness`);
   }
   const dust = intent.fee.parameters?.dustLimitAtoms;
+  if (intent.reads !== undefined && !Array.isArray(intent.reads)) throw Error("reads must be an array");
+  const reads = intent.reads ?? [];
   if (
     !intent.inputs.length ||
-    intent.inputs.length > 256 ||
+    intent.inputs.length + reads.length > 256 ||
     intent.outputs.length > 256
   )
     throw Error("input/output count exceeds the C06 cap of 256");
@@ -669,6 +692,14 @@ function prepareExact(
     } else throw Error("unsupported input kind");
   }
   if (!spends) throw Error("ordinary transaction needs consuming input");
+  // An outpoint appears once across all inputs and reads.
+  for (const read of reads) {
+    unhex(read.prevTxid, 32);
+    u32(read.prevIndex);
+    const key = `${read.prevTxid}:${read.prevIndex}`;
+    if (seen.has(key)) throw Error("duplicate input outpoint");
+    seen.add(key);
+  }
   const totals = accounting(intent);
   if (
     snapshot([...mintIds].sort()) !==
@@ -726,8 +757,9 @@ function prepareExact(
         // OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
         const own = hash("owninput", concat(initial.core[i]!, bytes(encodeAssetOutputForProfile(input.coin, profile))));
         const outputs = mode === 1 ? initial.outputsRoot : hash("output", bytes(initial.outputs[i]!));
+        // With read inputs, ReadsRoot follows the output commitment.
         return hex(hash("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
-          uint(intent.lock ?? 0n, 8), own, outputs, selector)));
+          uint(intent.lock ?? 0n, 8), own, outputs, initial.readsRoot, selector)));
       };
       for (const arg of m.args) {
         if (arg.type !== "Signature") continue;
@@ -811,6 +843,7 @@ export function finalizeTransactionCall(
 export {
   DEFAULT_MAX_FEE_MULTIPLE,
   MAX_MONEY,
+  READ_INPUT_WIRE_BYTES,
   WIRE_BYTE_COST,
   feeFloor,
   feeRequirement,
@@ -844,6 +877,8 @@ export type ContractSpendContext = Readonly<{
   otherInputs?: readonly PlannedInput[];
   /** Position of the contract input among the inputs; defaults to 0. */
   inputIndex?: number;
+  /** Coins the transaction reads without spending (`tx.reads`). */
+  reads?: readonly ReadInput[];
   outputs: readonly AssetOutput[];
   /** A change output; the planner then computes the fee and the change value. */
   change?: TransactionChange;
@@ -909,6 +944,7 @@ export function contractSpendIntent(
     ...(context.lock === undefined ? {} : { lock: context.lock }),
     fee: context.fee,
     inputs: placed(context.otherInputs ?? [], input, context.inputIndex),
+    ...(context.reads?.length ? { reads: [...context.reads] } : {}),
     outputs: [...context.outputs],
     ...(context.change === undefined ? {} : { change: context.change }),
   };

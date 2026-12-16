@@ -20,6 +20,10 @@ pub const INPUT_FLAG_SPEND: u8 = 0x01;
 pub const INPUT_FLAG_COINBASE: u8 = 0x02;
 pub const INPUT_FLAG_MINT: u8 = 0x03;
 pub const INPUT_FLAG_EXPIRED_SPEND: u8 = 0x04;
+/// A read input: names a coin the transaction reads without spending.
+pub const INPUT_FLAG_READ: u8 = 0x05;
+/// Wire size of a read input: outpoint, sequence `ffffffff` and flags `05`.
+pub const READ_INPUT_BYTES: usize = 41;
 
 /// Output flags.
 pub const OUTPUT_FLAG_HAS_TOKEN: u8 = 0x01;
@@ -92,6 +96,14 @@ pub enum TxError {
     MissingResolvedCoin(usize),
     #[error("sighash mode {mode:?} is not valid for input kind")]
     InvalidSigModeForInput { mode: SigMode },
+    #[error("read input sequence")]
+    ReadInputSequence,
+    #[error("read input order")]
+    ReadInputOrder,
+    #[error("repeated outpoint")]
+    RepeatedOutpoint,
+    #[error("coinbase shape")]
+    CoinbaseShape,
 }
 
 fn check_amount(value: u64) -> Result<(), TxError> {
@@ -243,6 +255,20 @@ impl OutPoint {
         let index = cur.read_u32_le()?;
         Ok(Self { txid, index })
     }
+}
+
+/// The 41 wire bytes of a read input (also its `InputCore`):
+/// `txid || index:u32 || ffffffff || 05`.
+pub fn encode_read_input(read: &OutPoint, out: &mut Vec<u8>) {
+    read.encode(out);
+    out.extend_from_slice(&u32::MAX.to_le_bytes());
+    out.push(INPUT_FLAG_READ);
+}
+
+/// One wire input: a consuming input or a read.
+enum WireInput {
+    Input(Input),
+    Read(OutPoint),
 }
 
 /// Single MAST branch witness (`Bytes(script) || Vec(h32 sibling) || Vec(Bytes(arg))`).
@@ -428,10 +454,24 @@ impl Input {
     }
 
     pub fn decode(cur: &mut Cursor<'_>) -> Result<Self, TxError> {
+        match Self::decode_wire(cur)? {
+            WireInput::Input(input) => Ok(input),
+            WireInput::Read(_) => Err(TxError::InvalidInputFlags(INPUT_FLAG_READ)),
+        }
+    }
+
+    fn decode_wire(cur: &mut Cursor<'_>) -> Result<WireInput, TxError> {
         let prev_out = OutPoint::decode(cur)?;
         let sequence = cur.read_u32_le()?;
         let flags = cur.read_u8()?;
         let auth = match flags {
+            INPUT_FLAG_READ => {
+                // Nothing follows the flags byte.
+                if sequence != u32::MAX {
+                    return Err(TxError::ReadInputSequence);
+                }
+                return Ok(WireInput::Read(prev_out));
+            }
             INPUT_FLAG_SPEND => {
                 let path_index = cur.read_compact_size((MAX_OUTPUT_PATHS - 1) as u64)?;
                 let w_count = cur.read_compact_size(MAX_WITNESSES_PER_INPUT as u64)? as usize;
@@ -470,7 +510,7 @@ impl Input {
             auth,
         };
         input.validate_sequence()?;
-        Ok(input)
+        Ok(WireInput::Input(input))
     }
 }
 
@@ -782,6 +822,9 @@ pub struct Transaction {
     pub version: u32,
     pub lock: u64,
     pub inputs: Vec<Input>,
+    /// Read inputs (flags `05`): encoded after every input and counted in
+    /// `input_count`, but neither spent nor in `CoinsRoot`.
+    pub reads: Vec<OutPoint>,
     pub outputs: Vec<Output>,
 }
 
@@ -791,7 +834,8 @@ impl Transaction {
         let mut hdr = [0u8; 16];
         hdr[0..4].copy_from_slice(&self.version.to_le_bytes());
         hdr[4..12].copy_from_slice(&self.lock.to_le_bytes());
-        hdr[12..14].copy_from_slice(&(self.inputs.len() as u16).to_le_bytes());
+        let input_count = (self.inputs.len() + self.reads.len()) as u16;
+        hdr[12..14].copy_from_slice(&input_count.to_le_bytes());
         hdr[14..16].copy_from_slice(&(self.outputs.len() as u16).to_le_bytes());
         hdr
     }
@@ -809,18 +853,45 @@ impl Transaction {
                 value: lock_value,
             });
         }
-        if self.inputs.is_empty() || self.inputs.len() > MAX_INPUTS {
-            return Err(TxError::InvalidInputCount(self.inputs.len()));
+        let input_count = self.inputs.len() + self.reads.len();
+        if self.inputs.is_empty() || input_count > MAX_INPUTS {
+            return Err(TxError::InvalidInputCount(input_count));
         }
         if self.outputs.len() > MAX_OUTPUTS {
             return Err(TxError::InvalidOutputCount(self.outputs.len()));
         }
+        self.validate_reads()?;
         for input in &self.inputs {
             input.validate_sequence()?;
             input.validate_spend_bounds()?;
         }
         for output in &self.outputs {
             output.validate()?;
+        }
+        Ok(())
+    }
+
+    /// Reads may not repeat an outpoint of any input or other read, and a
+    /// coinbase has none.
+    fn validate_reads(&self) -> Result<(), TxError> {
+        if self.reads.is_empty() {
+            return Ok(());
+        }
+        if self
+            .inputs
+            .iter()
+            .any(|input| matches!(input.auth, InputAuth::Coinbase { .. }))
+        {
+            return Err(TxError::CoinbaseShape);
+        }
+        let mut seen: HashSet<OutPoint> = self.inputs.iter().map(|input| input.prev_out).collect();
+        if seen.len() != self.inputs.len() {
+            return Err(TxError::RepeatedOutpoint);
+        }
+        for read in &self.reads {
+            if !seen.insert(*read) {
+                return Err(TxError::RepeatedOutpoint);
+            }
         }
         Ok(())
     }
@@ -842,6 +913,9 @@ impl Transaction {
         out.extend_from_slice(&self.header_core());
         for inp in &self.inputs {
             inp.encode_full(&mut out);
+        }
+        for read in &self.reads {
+            encode_read_input(read, &mut out);
         }
         for o in &self.outputs {
             o.encode(&mut out)?;
@@ -886,8 +960,19 @@ impl Transaction {
             return Err(TxError::InvalidOutputCount(output_count));
         }
         let mut inputs = Vec::with_capacity(input_count);
+        let mut reads = Vec::new();
         for _ in 0..input_count {
-            inputs.push(Input::decode(&mut cur)?);
+            match Input::decode_wire(&mut cur)? {
+                WireInput::Read(read) => reads.push(read),
+                // Every read input follows every other input.
+                WireInput::Input(_) if !reads.is_empty() => {
+                    return Err(TxError::ReadInputOrder);
+                }
+                WireInput::Input(input) => inputs.push(input),
+            }
+        }
+        if inputs.is_empty() {
+            return Err(TxError::InvalidInputCount(inputs.len()));
         }
         let mut outputs = Vec::with_capacity(output_count);
         for _ in 0..output_count {
@@ -898,8 +983,10 @@ impl Transaction {
             version,
             lock,
             inputs,
+            reads,
             outputs,
         };
+        transaction.validate_reads()?;
         transaction.validate_topology()?;
         Ok(transaction)
     }
@@ -917,7 +1004,16 @@ impl Transaction {
         Ok(())
     }
 
-    /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`.
+    fn read_leaves(&self, tag: &'static str) -> impl Iterator<Item = Hash32> + '_ {
+        self.reads.iter().map(move |read| {
+            let mut buf = Vec::with_capacity(READ_INPUT_BYTES);
+            encode_read_input(read, &mut buf);
+            tagged_hash(tag, &buf)
+        })
+    }
+
+    /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`,
+    /// the read leaves last.
     pub fn inputs_root(&self) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
@@ -928,11 +1024,13 @@ impl Transaction {
                 inp.encode_core(&mut buf);
                 tagged_hash(TAG_INPUTCORE, &buf)
             })
+            .chain(self.read_leaves(TAG_INPUTCORE))
             .collect();
         indexed_tree_root(&leaves)
     }
 
-    /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`.
+    /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`,
+    /// the read leaves last.
     pub fn full_inputs_root(&self) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
@@ -943,8 +1041,18 @@ impl Transaction {
                 inp.encode_full(&mut buf);
                 tagged_hash(TAG_INPUTFULL, &buf)
             })
+            .chain(self.read_leaves(TAG_INPUTFULL))
             .collect();
         indexed_tree_root(&leaves)
+    }
+
+    /// `ReadsRoot = IndexedTreeRoot(InputCoreLeaf(read_k))`; `None` without reads.
+    pub fn reads_root(&self) -> Option<Hash32> {
+        if self.reads.is_empty() {
+            return None;
+        }
+        let leaves: Vec<Hash32> = self.read_leaves(TAG_INPUTCORE).collect();
+        Some(indexed_tree_root(&leaves))
     }
 
     /// Indexed Merkle root over `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
@@ -1080,17 +1188,13 @@ impl Transaction {
                 let coin_bytes = coin.encode_for_signing()?;
                 let own_hash = own_input_hash(&input_core, &coin_bytes);
                 let o_root = self.outputs_root()?;
-
-                // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
-                let mut preimage = [0u8; 150];
-                preimage[0..32].copy_from_slice(chain_id);
-                preimage[32] = SigMode::OwnInputAllOutputs as u8;
-                preimage[33..37].copy_from_slice(&self.version.to_le_bytes());
-                preimage[37..45].copy_from_slice(&self.lock.to_le_bytes());
-                preimage[45..77].copy_from_slice(&own_hash);
-                preimage[77..109].copy_from_slice(&o_root);
-                preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(self.own_input_message(
+                    chain_id,
+                    SigMode::OwnInputAllOutputs,
+                    &own_hash,
+                    &o_root,
+                    &selector,
+                ))
             }
             SigMode::OwnInputOneOutput => {
                 if input_index >= self.outputs.len() {
@@ -1109,19 +1213,39 @@ impl Transaction {
                 let own_hash = own_input_hash(&input_core, &coin_bytes);
                 let out_bytes = self.outputs[input_index].encode_to_vec()?;
                 let out_leaf = output_leaf(&out_bytes);
-
-                // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
-                let mut preimage = [0u8; 150];
-                preimage[0..32].copy_from_slice(chain_id);
-                preimage[32] = SigMode::OwnInputOneOutput as u8;
-                preimage[33..37].copy_from_slice(&self.version.to_le_bytes());
-                preimage[37..45].copy_from_slice(&self.lock.to_le_bytes());
-                preimage[45..77].copy_from_slice(&own_hash);
-                preimage[77..109].copy_from_slice(&out_leaf);
-                preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(self.own_input_message(
+                    chain_id,
+                    SigMode::OwnInputOneOutput,
+                    &own_hash,
+                    &out_leaf,
+                    &selector,
+                ))
             }
         }
+    }
+
+    /// Modes 01 and 02: `ChainID || mode || version || lock || OwnInputHash
+    /// || outputs || ReadsRoot? || Selector` (150 bytes, or 182 with a read).
+    fn own_input_message(
+        &self,
+        chain_id: &Hash32,
+        mode: SigMode,
+        own_hash: &Hash32,
+        outputs: &Hash32,
+        selector: &[u8; 41],
+    ) -> Hash32 {
+        let mut preimage = Vec::with_capacity(182);
+        preimage.extend_from_slice(chain_id);
+        preimage.push(mode as u8);
+        preimage.extend_from_slice(&self.version.to_le_bytes());
+        preimage.extend_from_slice(&self.lock.to_le_bytes());
+        preimage.extend_from_slice(own_hash);
+        preimage.extend_from_slice(outputs);
+        if let Some(reads_root) = self.reads_root() {
+            preimage.extend_from_slice(&reads_root);
+        }
+        preimage.extend_from_slice(selector);
+        tagged_hash(TAG_SIGHASH, &preimage)
     }
 }
 
@@ -1163,6 +1287,7 @@ mod tests {
             },
         };
         let mut tx = Transaction {
+            reads: Vec::new(),
             version: TX_VERSION_V7,
             lock: 0,
             inputs: vec![
@@ -1323,6 +1448,7 @@ mod tests {
     #[test]
     fn round_trips_witnesses_above_the_old_script_and_argument_caps() {
         let transaction = Transaction {
+            reads: Vec::new(),
             version: TX_VERSION_V7,
             lock: 0,
             inputs: vec![Input {
@@ -1465,6 +1591,7 @@ mod tests {
 
         let spent_coin = CoinOutput::Native(Output::native_payment(100_000, leaf));
         let mut tx = Transaction {
+            reads: Vec::new(),
             version: TX_VERSION_V7,
             lock: 0,
             inputs: vec![Input {
@@ -1490,14 +1617,7 @@ mod tests {
         let txhash_before = tx.txhash(&chain_id).unwrap();
 
         let msg = tx
-            .signature_message(
-                &chain_id,
-                SigMode::Full,
-                0,
-                0,
-                &leaf,
-                &[Some(spent_coin)],
-            )
+            .signature_message(&chain_id, SigMode::Full, 0, 0, &leaf, &[Some(spent_coin)])
             .unwrap();
         let sig = sk.sign(&msg).unwrap();
         pk.verify(&msg, &sig).unwrap();

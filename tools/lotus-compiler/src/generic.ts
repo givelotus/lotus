@@ -795,6 +795,24 @@ class Compiler {
       const acceptsStateRoot = (t: ValueType): boolean => t === 'StateRoot';
       const txIdType: ValueType = 'TxId';
       const stateRootType: ValueType = 'StateRoot';
+      // Fields of a read coin, `tx.reads[j].<field>`: the READCOIN field number
+      // and the value's type. A read coin's fields other than its token id can
+      // be copied by anyone who makes a coin with the same script; a contract
+      // authenticates a read coin by its token id.
+      const readFields: Record<string, readonly [bigint, ValueType]> = {
+        flags: [0n, 'Int'],
+        value: [1n, 'Amount'],
+        token_id: [2n, 'TokenId'],
+        state_root: [3n, stateRootType],
+        output_bytes: [10n, 'Bytes(227)'],
+        txid: [11n, txIdType],
+        vout: [12n, 'Int'],
+      };
+      const readMethods: Record<string, readonly [field: bigint, indexed: boolean, result: ValueType]> = {
+        branch_count: [4n, false, 'Int'],
+        branch: [5n, true, 'Bytes32'],
+        path_count: [9n, false, 'Int'],
+      };
       const chainIdType: ValueType = 'ChainId';
       const sigHashType: ValueType = 'SigHash';
       const inferTupleCall = (expr: Expr, scope: Env, active: string[], frames: Frame[]): [ValueType, ValueType] | 'Error' => {
@@ -998,6 +1016,10 @@ class Compiler {
           if (expr.value === 'tx.id') return txIdType;
           if (expr.value === 'tx.chain_id') return chainIdType;
           if (expr.value === 'tx.mint_count') return 'Int';
+          if (expr.value === 'tx.read_count') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) return this.problem('E0145', 'tx.read_count requires compiler edition "2026.5"', expr.span, frames, { help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`' });
+            return 'Int';
+          }
           if (expr.value === 'this.coin.token_id') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'TokenId'; }
           if (expr.value === 'this.coin.value') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Amount'; }
           if (expr.value === 'this.coin.txid') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return txIdType; }
@@ -1040,10 +1062,13 @@ class Compiler {
         }
         if (expr.kind === 'index') {
           const target = expr.left!;
-          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs')) {
+          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs' && target.value !== 'tx.reads')) {
             return this.problem('E0412', 'indexing is only supported on tx.inputs[...] and tx.outputs[...]', target.span, frames, {
               labels: [{ span: target.span, message: 'expected tx.inputs or tx.outputs here', primary: true }],
             });
+          }
+          if (target.value === 'tx.reads' && !editionAtLeast(this.resolvedEdition, '2026.5')) {
+            return this.problem('E0145', 'tx.reads requires compiler edition "2026.5"', target.span, frames, { help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`' });
           }
           const idx = infer(expr.right!, scope, active, frames);
           if (idx === 'Error') return 'Error';
@@ -1052,11 +1077,16 @@ class Compiler {
               labels: [{ span: expr.right!.span, message: `expected Int index, found ${idx}`, primary: true }],
             });
           }
-          return target.value === 'tx.inputs' ? 'InputIndex' : 'OutputIndex';
+          return target.value === 'tx.inputs' ? 'InputIndex' : target.value === 'tx.reads' ? 'ReadIndex' : 'OutputIndex';
         }
         if (expr.kind === 'member') {
           const base = infer(expr.left!, scope, active, frames);
           if (base === 'Error') return 'Error';
+          if (base === 'ReadIndex') {
+            const read = readFields[expr.value!];
+            if (!read) return this.problem('E0412', `unknown field .${expr.value} on a read coin`, expr.span, frames);
+            return read[1];
+          }
           const stDecl = this.program.structs?.get(base);
           if (stDecl) {
             const field = stDecl.fields.find(f => f.name === expr.value);
@@ -1091,6 +1121,14 @@ class Compiler {
         if (expr.kind === 'member_call') {
           const base = infer(expr.left!, scope, active, frames);
           if (base === 'Error') return 'Error';
+          if (base === 'ReadIndex') {
+            const method = readMethods[expr.value!], margs = expr.args ?? [];
+            if (!method) return this.problem('E0412', `unknown method .${expr.value}(...) on a read coin`, expr.span, frames);
+            if (margs.length !== (method[1] ? 1 : 0) || (method[1] && infer(margs[0]!, scope, active, frames) !== 'Int')) {
+              return this.problem('E0405', `${expr.value} expects ${method[1] ? 'one Int index' : 'no arguments'}`, expr.span, frames);
+            }
+            return method[2];
+          }
           const mname = expr.value!, margs = expr.args ?? [];
           // Edition 2026.4: struct `.pack()`, SmallMap methods, MerkleMap methods
           const stDecl = this.program.structs?.get(base);
@@ -1823,6 +1861,11 @@ class Compiler {
           if (expr.value === 'tx.id') { emitter.op('TXID', expr.span, origin, 1); return txIdType; }
           if (expr.value === 'tx.chain_id') { emitter.op('CHAINID', expr.span, origin, 1); return chainIdType; }
           if (expr.value === 'tx.mint_count') { emitter.op('TXMINTCOUNT', expr.span, origin, 1); return 'Int'; }
+          if (expr.value === 'tx.read_count') {
+            if (!editionAtLeast(this.resolvedEdition, '2026.5')) return this.problem('E0145', 'tx.read_count requires compiler edition "2026.5"', expr.span, frames, { help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`' });
+            emitter.op('TXREADCOUNT', expr.span, origin, 1);
+            return 'Int';
+          }
           if (expr.value === 'this.coin.token_id' || expr.value === 'this.coin.value' || expr.value === 'this.coin.txid' || expr.value === 'this.coin.vout' || expr.value === 'this.coin.path_index' || expr.value === 'this.coin.flags' || expr.value === 'this.coin.state_root') {
             if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames);
             emitter.op('INPUTINDEX', expr.span, origin, 1);
@@ -1897,10 +1940,13 @@ class Compiler {
         }
         if (expr.kind === 'index') {
           const target = expr.left!;
-          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs')) {
+          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs' && target.value !== 'tx.reads')) {
             return this.problem('E0412', 'indexing is only supported on tx.inputs[...] and tx.outputs[...]', target.span, frames, {
               labels: [{ span: target.span, message: 'expected tx.inputs or tx.outputs here', primary: true }],
             });
+          }
+          if (target.value === 'tx.reads' && !editionAtLeast(this.resolvedEdition, '2026.5')) {
+            return this.problem('E0145', 'tx.reads requires compiler edition "2026.5"', target.span, frames, { help: 'add `pragma edition "2026.5";` at the top of the file or pass `edition: "2026.5"`' });
           }
           const idx = expression(expr.right!, scope, origin, frames);
           if (idx === 'Error') return 'Error';
@@ -1909,7 +1955,7 @@ class Compiler {
               labels: [{ span: expr.right!.span, message: `expected Int index, found ${idx}`, primary: true }],
             });
           }
-          return target.value === 'tx.inputs' ? 'InputIndex' : 'OutputIndex';
+          return target.value === 'tx.inputs' ? 'InputIndex' : target.value === 'tx.reads' ? 'ReadIndex' : 'OutputIndex';
         }
         if (expr.kind === 'member') {
           // Edition 2026.4: struct field access on expression
@@ -1934,6 +1980,16 @@ class Compiler {
           }
           const base = expression(expr.left!, scope, origin, frames);
           if (base === 'Error') return 'Error';
+          if (base === 'ReadIndex') {
+            // READCOIN pops the field (top) and then the read index. The field
+            // is a literal just before READCOIN, so the size pass knows the
+            // item's exact size.
+            const read = readFields[expr.value!];
+            if (!read) return this.problem('E0412', `unknown field .${expr.value} on a read coin`, expr.span, frames);
+            emitter.number(read[0], expr.span, origin);
+            emitter.op('READCOIN', expr.span, origin, -1);
+            return read[1];
+          }
           if (base !== 'InputIndex' && base !== 'OutputIndex') {
             return this.problem('E0412', `cannot access .${expr.value} on ${base}`, expr.span, frames, {
               labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
@@ -1976,6 +2032,23 @@ class Compiler {
         if (expr.kind === 'member_call') {
           const base = expression(expr.left!, scope, origin, frames);
           if (base === 'Error') return 'Error';
+          if (base === 'ReadIndex') {
+            const method = readMethods[expr.value!], margs = expr.args ?? [];
+            if (!method) return this.problem('E0412', `unknown method .${expr.value}(...) on a read coin`, expr.span, frames);
+            if (margs.length !== (method[1] ? 1 : 0)) {
+              return this.problem('E0405', `${expr.value} expects ${method[1] ? 'one Int index' : 'no arguments'}`, expr.span, frames);
+            }
+            if (method[1]) {
+              // branch(k) is field 5 + k, so k must be a constant 0..3: a
+              // computed k past 3 would name another field.
+              const k = constInt(margs[0]!, scope);
+              if (k === undefined) return this.problem('E0405', 'a read coin\'s branch index must be a compile-time constant 0..3', margs[0]!.span, frames);
+              if (k < 0n || k > 3n) return this.problem('E0405', `branch index ${k} is outside 0..3`, margs[0]!.span, frames);
+              emitter.number(method[0] + k, expr.span, origin);
+            } else emitter.number(method[0], expr.span, origin);
+            emitter.op('READCOIN', expr.span, origin, -1);
+            return method[2];
+          }
           const mname = expr.value!, margs = expr.args ?? [];
           // Edition 2026.4: struct `.pack()`, SmallMap methods, MerkleMap methods
           const stDecl = this.program.structs?.get(base);

@@ -47,6 +47,8 @@ A node keeps three sets on each tip:
 
 Every transaction the mempool admits enters the open set. It changes no root, sketch or vote.
 
+Read inputs ([Transactions](transactions.md#read-inputs)) take no part in conflicts: a transaction that reads a coin and one that spends it are not in conflict, and may be selected, frozen and mined together. A frozen batch that loses a member, because a block spent a coin it reads, is discarded like any batch whose transactions are no longer minable together.
+
 A **cut** moves eligible open-set transactions into the working epoch. A transaction is eligible when it conflicts with no frozen transaction and no transaction already selected, and each of its parents on this tip is frozen or selected. A transaction that conflicts only with a selected one is voted on with preference out. A cut runs after each freeze and each new tip, and otherwise only while the working epoch is empty.
 
 A transaction recovered from a peer for an epoch is checked by ordinary mempool validation and joins the epoch it was fetched for; its target comes from the node's own fetch record, never from a peer. A transaction that arrives ordinarily goes to the open set. A changed epoch is voted on again from zero confidence. If the epoch froze before the transaction arrived, the batch is not rewritten and the transaction joins the next cut.

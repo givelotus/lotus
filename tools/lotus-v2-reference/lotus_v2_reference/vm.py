@@ -33,7 +33,7 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x88, 0x97),
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
     (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
@@ -918,6 +918,40 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         except IndexError as exc:
             raise VMError(str(exc)) from exc
 
+    def read_coin_field(index: int, field: int) -> bytes:
+        """READCOIN: field `field` of read coin `index`."""
+        ctx = context()
+        try:
+            read = ctx.read(index)
+        except IndexError as exc:
+            raise VMError(str(exc)) from exc
+        coin = read.coin
+        if coin is None:
+            raise UnsupportedFeature("read coin unavailable")
+        if field == 0:
+            return number(coin.flags)
+        if field == 1:
+            return number(coin.value)
+        if field == 2:
+            return coin.token_id if coin.flags & 1 else bytes(32)
+        if field == 3:
+            return coin.state_root if coin.flags & 4 else bytes(32)
+        if field == 4:
+            return number(len(coin.branches))
+        if 5 <= field <= 8:
+            if field - 5 >= len(coin.branches):
+                raise VMError("read coin branch out of range")
+            return coin.branches[field - 5]
+        if field == 9:
+            return number(len(coin.paths))
+        if field == 10:
+            return encode_output(coin, ctx.output_profile)
+        if field == 11:
+            return read.prev_txid
+        if field == 12:
+            return number(read.prev_index)
+        raise VMError("read coin field")
+
     def output_view(index: int):
         try:
             return context().output(index)
@@ -1544,6 +1578,13 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 push(number(context().mint_count))
             elif op == 0xd0:
                 push(number(context().input_index))
+            elif op == 0x85:
+                # TXREADCOUNT: the read inputs; TXINPUTCOUNT never counts them.
+                push(number(context().read_count))
+            elif op == 0x86:
+                # READCOIN: j field -> item.
+                field, index = _numeric(pop()), _numeric(pop())
+                push(read_coin_field(index, field))
             elif op == 0xd1:
                 push(number(input_view(_numeric(pop())).flags))
             elif op in (0xd2, 0xd3, 0xd4, 0xd5):

@@ -221,18 +221,26 @@ def _input_bytes(item: dict, values: list[list[bytes]], full: bool) -> bytes:
     )
 
 
+def encode_read_input(read: dict) -> bytes:
+    """The 41 wire bytes of a read input (flags 05), which are also its core."""
+    return hx(read["prevTxid"], 32) + ui(read["prevIndex"], 4) + ui(0xFFFFFFFF, 4) + b"\x05"
+
+
 def _hash_parts(intent: dict, values: list[list[list[bytes]]], hash_commitment, profile: str) -> dict:
     inputs, outputs = intent["inputs"], [
         encode_asset_output(o, profile) for o in intent["outputs"]
     ]
+    reads = [encode_read_input(read) for read in intent.get("reads") or []]
     header = (
         ui(7, 4)
         + ui(intent.get("lock", 0), 8)
-        + ui(len(inputs), 2)
+        + ui(len(inputs) + len(reads), 2)
         + ui(len(outputs), 2)
     )
-    core = [_input_bytes(item, values[i], False) for i, item in enumerate(inputs)]
-    full = [_input_bytes(item, values[i], True) for i, item in enumerate(inputs)]
+    # A read input's core and full encodings are both its 41 bytes; its leaves
+    # follow the other inputs' leaves in wire order.
+    core = [_input_bytes(item, values[i], False) for i, item in enumerate(inputs)] + reads
+    full = [_input_bytes(item, values[i], True) for i, item in enumerate(inputs)] + reads
     wire_parts = [header, *full, *outputs]
     check_transaction_wire_size(wire_parts)
     outputs_root = indexed_root([hash_commitment("output", sized(o)) for o in outputs], hash_commitment)
@@ -274,6 +282,9 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]], hash_commitment, 
         "txid": txid.hex(),
         "txhash": txhash.hex(),
         "coinsRoot": coins_root,
+        # ReadsRoot, committed by signature modes 01 and 02 when the transaction reads.
+        "readsRoot": indexed_root([hash_commitment("inputcore", x) for x in reads], hash_commitment)
+        if reads else b"",
     }
 
 
@@ -420,7 +431,10 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
     policy = fee_policy(intent.get("fee"))
     dust = policy["parameters"]["dustLimitAtoms"]
     inputs, outputs = intent["inputs"], intent["outputs"]
-    if not 1 <= len(inputs) <= 256 or len(outputs) > 256:
+    reads = intent.get("reads") or []
+    if not isinstance(reads, list):
+        raise ValueError("reads must be a list")
+    if not 1 <= len(inputs) or len(inputs) + len(reads) > 256 or len(outputs) > 256:
         raise ValueError("input/output count exceeds the C06 cap of 256")
     for j, output in enumerate(outputs):
         encode_asset_output(output, profile)
@@ -475,6 +489,14 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
         seen.add(key)
     if not spends:
         raise ValueError("ordinary transaction needs consuming input")
+    # An outpoint appears once across all inputs and reads.
+    for read in reads:
+        hx(read["prevTxid"], 32)
+        ui(read["prevIndex"], 4)
+        key = read["prevTxid"], read["prevIndex"]
+        if key in seen:
+            raise ValueError("duplicate input outpoint")
+        seen.add(key)
     fee, deltas, burns, token_outputs = _accounting(intent)
     if sorted(mint_ids) != sorted(deltas):
         raise ValueError("mint inputs do not match positive token deltas")
@@ -526,8 +548,9 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
                 # OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
                 own = hash_commitment("owninput", initial["core"][i] + sized(encode_asset_output(item["coin"], profile)))
                 outs = initial["outputsRoot"] if mode == 1 else hash_commitment("output", sized(initial["outputs"][i]))
+                # With read inputs, ReadsRoot follows the output commitment.
                 return hash_commitment("sighash", chain + bytes([mode]) + ui(7, 4) + ui(intent.get("lock", 0), 8)
-                              + own + outs + selector).hex()
+                              + own + outs + initial["readsRoot"] + selector).hex()
 
             for arg in method["args"]:
                 chosen = _signing_mode(witness, arg["name"]) if arg["type"] == "Signature" else None
@@ -667,7 +690,10 @@ def contract_spend_intent(artifact: dict, method_name: str, context: dict, args:
         "witnesses": witnesses,
     }
     others = list(context.get("otherInputs", []))
-    return _framed(artifact, context, _placed(others, item, context.get("inputIndex", 0)))
+    intent = _framed(artifact, context, _placed(others, item, context.get("inputIndex", 0)))
+    if context.get("reads"):
+        intent["reads"] = list(context["reads"])
+    return intent
 
 
 def contract_mint_intent(artifact: dict, method_name: str, context: dict, args: dict) -> dict:

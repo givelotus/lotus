@@ -43,9 +43,52 @@ The monetary paper's aggregate expectation writes a gross fee term before subtra
 
 The monetary paper's Lyapunov theorem establishes local convergence only in its linearized model with persistent fiat-budget burns, immediate hashrate response, an assumed price response and inactive clipping; it does not establish these premises in a deployed market or fix a price level. Genesis calibration needs joint simulations of adoption and burn-budget persistence, price elasticity, mining lag, energy and hardware shocks, clipping and integer rounding, correlated demand/price/work shocks, and the miner security payout remaining after fee burns. Include cold-start and demand-collapse paths, then report the resulting supply and security ranges as scenario outcomes.
 
+## Read inputs
+
+A read input (flags `05`, [Transactions](transactions.md#read-inputs)) lets a transaction look at a coin without spending it. Its first use is shared data: an oracle's price, a registry entry or a pool's parameters, read by any number of transactions in one block, where spending and recreating the coin would put every reader in one chain of transactions.
+
+### The rule, and why each part
+
+- **The parent's coin set.** A read is checked against the coin set of the block's parent, which the parent's `state_root` commits. A coin created in the same block cannot be read; a coin spent in the same block can. Readers and spenders therefore never need to be ordered within a block, a block's reads can all be resolved before its spends in one parallel pass, and a node peeling history backwards from a snapshot checks each read in the parent tree it has just authenticated, with no undo data and no format change.
+- **No script runs.** A read has no witness, adds no value, tokens, fee or burn, and takes nothing from the coin's owner. Its coin's fields reach scripts only through `READCOIN`; every existing opcode, `TXINPUTCOUNT` included, sees only the other inputs, so no existing script changes meaning when reads are present.
+- **Authentication by token.** Anyone can make a coin that copies another's value, branches and state. A token ID cannot be copied: it is minted only under its own mint script. A contract that trusts a read coin checks its token ID first; the gallery's oracle examples do so.
+- **Signed.** Mode `00` covers reads through the TxID; modes `01` and `02` append `ReadsRoot` when there are reads. Nobody can add, drop or swap a read under a signature. An outpoint fixes its coin, because a TxID commits to its outputs, so committing to the outpoint is committing to the coin.
+- **Monotone validity holds in the same form as for spends.** A reader's scripts depend only on the transaction and the coins it names. Whether those coins still exist is contextual, exactly as for a spend's coins: a block that spends a read coin invalidates its readers, and the mempool drops them when that block arrives.
+- **Pay by bytes.** A read costs its 41 bytes, 82 `cu`, and nothing else, the same as an expired spend, which also finds a coin (and deletes it). The measurement below shows the work a read adds is far under that.
+- **Maturity and legacy coins.** An immature coinbase coin cannot be read, as it cannot be spent: a coinbase can vanish in a reorganization that its block's transactions survive. Legacy coins have no native fields to read and are refused. Expired coins can be read: expiry takes nothing from a coin until someone spends it.
+
+### Mempool and Snowstorm
+
+A waiting transaction may read confirmed coins only, so the parent rule holds for the next block whatever it contains. Reads are not conflicts: a reader and a spender of one coin are relayed, voted and mined independently. A block that spends a read coin removes the coin's waiting readers and their descendants. A block that spends a coin read by a transaction Snowstorm has finalized must include that reader, otherwise block policy refuses it as a conflict with a finalized transaction. A reorganization re-checks every waiting transaction, reads included. Two limits keep the free eviction bounded: at most 1000 waiting readers per coin, removed in one staged removal; and Snowstorm refuses a reader of a coin a frozen batch spends, so a later layer is never voided by it.
+
+### Throughput
+
+Measured 2026-12-15 on an 18-core Apple machine shared with other work (one-minute load shown), node built with and without reads from the same base. Block rows time `ProcessNewBlock` of a 1,000-transaction block of key-spend transactions, in µs per transaction; each figure is the median over six rounds that alternate the two builds, each round the median of eleven blocks. "Parallel" uses the script-check threads; "serial" does not.
+
+| Workload | Without reads (base) | With reads (branch) | Ratio |
+| --- | --- | --- | --- |
+| Block, no reads, parallel (load 7.6–9.9) | 4.50 | 4.46 | 0.99 |
+| Block, no reads, serial | 4.64 | 4.71 | 1.01 |
+| Block, two spends (spend and recreate), parallel | 6.82 | 6.69 | 1.02 paired |
+| Block, two spends, serial | 7.01 | 6.81 | 0.94 paired |
+| Block, one read of one hot coin, parallel / serial | — | 4.74 / 5.83 | |
+| Block, one read of distinct coins, parallel / serial | — | 5.20 / 5.23 | |
+| Block, four reads, parallel / serial | — | 6.59 / 6.63 | |
+| Block, sixteen reads, parallel / serial | — | 11.50 / 12.92 | |
+| Block, sixteen reads, cache flushed, serial (load 10–14) | — | 28.0 (no reads 5.15, two spends 8.31) | |
+| Mempool admission, signed, serial (load 19–36), ns/tx | 30,336 | 33,286 | 0.95 paired |
+| Mempool admission, signed, 8 threads | 16,026 | 15,939 | 0.89 paired |
+| Mempool admission, signed, all threads | 16,284 | 16,672 | 1.01 paired |
+
+- **Blocks without reads are unchanged within noise**, serial and parallel; so is mempool admission. The paired ratios scatter on both sides of 1.
+- **A read costs about 0.44 µs warm and about 1.4 µs with the coin cache flushed; a spend input costs about 2.2 µs warm and 3.2 µs flushed.** A read is 41 bytes and a key spend input about 110, so per byte a read is the cheaper input. It pays 82 `cu` for its bytes, the same as an expired spend.
+- **A hot coin costs no more than a distinct one**: readers of one oracle coin share one cache entry, and thread scaling matches blocks without reads.
+- **Against spend and recreate**: an oracle reader with one read (5.20) is cheaper than the two-spend form (6.69), and readers do not queue behind one coin.
+- The flushed-cache rows use the test's in-memory coin database, so they show the cost of a cache miss, not a disk read. Every Snowstorm functional test passes on the branch; an eight-node Snowstorm test freezes and mines readers beside a spender of their coin and refuses to freeze a reader of a coin whose spend is frozen; a three-node regtest chain with reads syncs forward from genesis and peels back to genesis; the loopback TPS script was already broken on the base (its coinbase descriptor is refused), so it gave no figure.
+
 ## Rejected opcodes and consensus features (and how to build those contracts instead)
 
-Several recurring requests—block-header introspection opcodes, in-script global UTXO proofs, read-only reference inputs, witness-inclusive `OP_TXHASH`, protocol-level subsidy faucets, memory-hard PoW algorithms, and hard byte-cap walls—are deliberately excluded from Lotus. Recording why they are rejected and how to express their target goals idiomatically prevents future specs or contract authors from reintroducing consensus hazards when cleaner mechanisms already solve the underlying problems.
+Several recurring requests—block-header introspection opcodes, in-script global UTXO proofs, witness-inclusive `OP_TXHASH`, protocol-level subsidy faucets, memory-hard PoW algorithms, and hard byte-cap walls—are deliberately excluded from Lotus. Recording why they are rejected and how to express their target goals idiomatically prevents future specs or contract authors from reintroducing consensus hazards when cleaner mechanisms already solve the underlying problems.
 
 ### 1. `OP_BLOCKHEIGHT`, `OP_BLOCKTIME`, `OP_BLOCKHASH`, and block-dependent transactions
 
@@ -62,15 +105,12 @@ Several recurring requests—block-header introspection opcodes, in-script globa
 - **Why rejected:** Verifying membership or absence against the global header `UtxoRoot` inside VM execution introduces severe concurrency and time-of-check/time-of-use (TOCTOU) hazards. Any unrelated transaction in the network that creates or spends a coin changes `UtxoRoot`, so a transaction carrying a proof against a specific `UtxoRoot` would either fail as soon as the chain advances one block or require VM access to historical header roots—reintroducing block-dependent script validity (`C22a` failure) and allowing a third party to invalidate an unconfirmed transaction without spending any of its inputs.
 - **How to build those contracts instead in Lotus:**
   - **Off-chain verification, RPCs, snapshots, and stateless relay (`ProvenTx`):** The prefix-compressed `UtxoRoot` and its canonical membership/absence proofs in [P02](state.md) are designed strictly for RPC queries, snapshot verification, and optional transport-layer `ProvenTx` input-proof relay packages—never as a script opcode.
-  - **Shared on-chain state (oracles, AMM pools, registries):** Represent shared contract state as a coin that is consumed and recreated in the same transaction (`C13`), using `OUTPUTCONTINUESBRANCH` or `OUTPUTEXCLUSIVEBRANCH` to enforce the state transition on the successor output. Multiple users interacting with the same pool or oracle are sequenced by spending the continuing coin in chained transactions, keeper-aggregated batches, or via Snowstorm's Sticky Conflict-Tiebreak Winner promotion ([Snowstorm](snowstorm.md), which guarantees that a contended shared-state UTXO commits at least one winning transition per 100–250 ms pre-consensus epoch without starvation).
+  - **Shared on-chain state (oracles, AMM pools, registries):** State that many transactions only read, such as an oracle's price, is read with a [read input](#read-inputs). State that each transaction changes is a coin that is consumed and recreated in the same transaction (`C13`), using `OUTPUTCONTINUESBRANCH` or `OUTPUTEXCLUSIVEBRANCH` to enforce the state transition on the successor output. Multiple users interacting with the same pool or oracle are sequenced by spending the continuing coin in chained transactions, keeper-aggregated batches, or via Snowstorm's Sticky Conflict-Tiebreak Winner promotion ([Snowstorm](snowstorm.md), which guarantees that a contended shared-state UTXO commits at least one winning transition per 100–250 ms pre-consensus epoch without starvation).
   - **Large key-value maps, sets, and parent-transaction proofs inside a contract:** Rather than querying the global UTXO tree from script, a contract maintains its own authenticated collection root in `branches` (either inside its branch tree via P02's data-leaf convention or in a dedicated unexecuted data branch read via `UTXOBRANCH`) and verifies membership, non-membership, or leaf updates directly in script using `MERKLEROOT_SORTED` (`0xc0`, `hash_alg in 0..3`, for unordered/sorted-pair trees) or `MERKLEROOT_INDEXED` (`0xc1`, `hash_alg in 0..3`, for key-bit-indexed sparse or dense binary trees, including `hash_alg = 0` for P02's `IndexedTreeRoot` and `hash_alg = 3` for `HASH256` trees), then commits the updated collection root to its continuation output with `OUTPUTCONTINUESBRANCH` or `OUTPUTBRANCH`.
 
 ### 3. Read-only reference inputs (`D06`)
 
-- **Why rejected:** Read-only inputs allow Transaction B to depend on Coin X remaining unspent without consuming Coin X. If Transaction A later spends Coin X, Transaction B becomes invalid even though their consumed input sets are disjoint, complicating mempool conflict resolution, fee-bumping/eviction accounting, and parallel validation ([C13](README.md), [D06](decisions.md)).
-- **How to build those contracts instead in Lotus:**
-  - **Signed oracle or configuration data:** Have the authority sign the statement (`epoch || payload`) off-chain and verify it directly in the consumer's script with `CHECKDATASIG` followed by `VERIFY`. Zero on-chain oracle UTXO contention occurs regardless of how many transactions read the price or configuration in the same block.
-  - **On-chain shared state:** Spend and recreate the state coin in the same transaction (`C13`) using `OUTPUTCONTINUESBRANCH`, which makes the dependency explicit in the UTXO graph and lets standard mempool chaining order concurrent readers/writers.
+Adopted before genesis as [read inputs](#read-inputs). The objection recorded here, that a reader can be invalidated by a transaction it does not conflict with, is real; the rule below confines it to one well-defined case, a block that spends the read coin, and the mempool removes such readers when that block arrives.
 
 ### 4. In-script `OP_TXHASH` (witness-inclusive transaction hash)
 

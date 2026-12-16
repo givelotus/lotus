@@ -92,7 +92,9 @@ Uint8List ownInputHash(
 
 /// The 32-byte message a BIP340 signature in witness [witnessIndex] of input
 /// [inputIndex] signs. [coins] holds every input's resolved coin in input
-/// order (null for a mint). [positiveDelta] is required for a mint.
+/// order (null for a mint; read inputs have none). [positiveDelta] is
+/// required for a mint. Mode full covers read inputs through the TxID;
+/// modes 01 and 02 add ReadsRoot when the transaction has a read.
 Uint8List v2SignatureMessage({
   required V2Transaction tx,
   required List<int> chainId,
@@ -176,6 +178,8 @@ Uint8List v2SignatureMessage({
       ..u64(tx.lock)
       ..raw(ownInputHash(tx, coins, inputIndex, commitments: commitments))
       ..raw(outputs);
+    // With a read input, modes 01 and 02 commit to ReadsRoot.
+    if (ids.readsRoot != null) pre.raw(ids.readsRoot!);
   }
   pre.raw(selector.toBytes());
   return commitments.hash(V2Tag.sighash, pre.toBytes());

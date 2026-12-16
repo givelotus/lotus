@@ -23,7 +23,8 @@ export type BuiltinValueType =
   | 'MethodLeafHash'
   | 'ContractRootHash'
   | 'InputIndex'
-  | 'OutputIndex';
+  | 'OutputIndex'
+  | 'ReadIndex';
 
 export type ValueType = BuiltinValueType | (string & {});
 

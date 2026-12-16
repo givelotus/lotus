@@ -58,6 +58,8 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | `atomic-dex-swap.lotus` | Edition `2026.2` constant-product atomic DEX pool: spends user token UTXO + pool reserve UTXOs in 1 atomic transaction using `mul128_wide` invariant checks and `[AtomicDexPool, token_rules]` mandatory paths. |
 | `vesting.lotus` | Linear vesting with `view` functions: the amount a claim pays at a height, the successor coin's value, whether a claim is open, and when nothing remains locked. The views and the claim share one helper; a test runs each view's result through the compiled claim in the reference VM and rejects it one atom off. |
 | `fixed-price-sale.lotus` | A coin of tokens sold at a fixed price, with `view` quotes: the atoms for a number of tokens (rounded up, as the script rounds), the tokens a payment buys, and the tokens left in the successor. The same test checks the views against the compiled `buy` method. |
+| `oracle-price.lotus` | An oracle's price coin read without spending it (`tx.reads`). The contract authenticates the coin by its token id, which only the oracle can mint, then settles a binary option on the price the coin carries. A forged coin is refused by its token id, and a superseded (spent) price coin cannot be read, so a stale price is refused (`test/oracle-gallery.test.mjs`). |
+| `oracle-liquidation.lotus` | A loan liquidated on the oracle's current price coin rather than a signed price: a day-old signed price could be replayed, but a replaced price coin is spent and unreadable, so the stale price is refused. |
 
 The fungible token gallery can also be generated on its own:
 

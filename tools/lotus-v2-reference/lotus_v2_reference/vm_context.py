@@ -35,6 +35,16 @@ class InputView:
 
 
 @dataclass(frozen=True)
+class ReadView:
+    """One read input of the transaction and the coin it names, as that coin
+    stands in the coin set of the block's parent. `coin` is None when the
+    caller resolved none, which makes READCOIN of it an operational error."""
+    prev_txid: bytes
+    prev_index: int
+    coin: Output | None = None
+
+
+@dataclass(frozen=True)
 class InvocationContext:
     inputs: tuple[InputView, ...]
     outputs: tuple[Output, ...]
@@ -48,6 +58,9 @@ class InvocationContext:
     transaction: object | None = None
     chain_id: bytes | None = None
     txid: bytes | None = None
+    # The transaction's read inputs, in wire order (TXREADCOUNT, READCOIN).
+    # The input opcodes never see them.
+    reads: tuple[ReadView, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.output_profile, OutputProfile):
@@ -80,6 +93,20 @@ class InvocationContext:
                     raise ValueError("coinbase has no resolved coin or mint token ID")
                 frozen_inputs.append(InputView(2))
         frozen_outputs = tuple(_freeze_output(item, self.output_profile) for item in self.outputs)
+        if not isinstance(self.reads, tuple) or len(self.inputs) + len(self.reads) > MAX_INPUTS:
+            raise ValueError("read inputs exceed C06 cap")
+        frozen_reads = []
+        for item in self.reads:
+            if not isinstance(item, ReadView) or type(item.prev_index) is not int or not 0 <= item.prev_index <= 0xFFFFFFFF:
+                raise ValueError("invalid read view")
+            _h32(item.prev_txid, "read prev txid")
+            coin = None
+            if item.coin is not None:
+                coin = _freeze_output(item.coin, self.output_profile)
+                if coin.flags & 2:
+                    raise ValueError("burn output cannot be a read coin")
+            frozen_reads.append(ReadView(item.prev_txid, item.prev_index, coin))
+        object.__setattr__(self, "reads", tuple(frozen_reads))
         if any(item.flags == 2 for item in frozen_inputs):
             raise ValueError("coinbase input cannot be part of spend/mint invocation")
         object.__setattr__(self, "inputs", tuple(frozen_inputs))
@@ -133,6 +160,15 @@ class InvocationContext:
             raise IndexError("UTXO read at mint or coinbase input")
         return item.coin
 
+    @property
+    def read_count(self) -> int:
+        return len(self.reads)
+
+    def read(self, index: int) -> ReadView:
+        if type(index) is not int or not 0 <= index < len(self.reads):
+            raise IndexError("read index out of range")
+        return self.reads[index]
+
     def output(self, index: int) -> Output:
         if type(index) is not int or not 0 <= index < len(self.outputs):
             raise IndexError("output index out of range")
@@ -157,9 +193,19 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     The caller resolves coins against its authenticated state. This function
     authenticates branch membership, and derives messages without trusted
     digest inputs; contextual height/MTP locks remain an outer obligation.
+
+    `resolved` lists each input's coin (None for a mint) and, when the
+    transaction reads, may continue with the read coins in read order: the
+    wire order of its inputs. Given only the inputs' coins, the reads have
+    none and READCOIN fails.
     """
     from .signing import _prepare, identity_digests, signing_message, _branch_leaf
     from .vm import SigningContext
+    read_coins: tuple = (None,) * len(tx.reads)
+    if (tx.reads and isinstance(resolved, tuple)
+            and len(resolved) == len(tx.inputs) + len(tx.reads)):
+        read_coins = resolved[len(tx.inputs):]
+        resolved = resolved[:len(tx.inputs)]
     _prepare(tx, profile, chain_id, resolved)
     if type(input_index) is not int or not 0 <= input_index < len(tx.inputs):
         raise ValueError("invocation input index out of range")
@@ -184,7 +230,9 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     invocation = InvocationContext(inputs, tx.outputs, "mint" if mint else "spend",
         input_index, root, LAUNCH_PROFILE,
         None if mint else active.path_index, branch, delta, tx, chain_id,
-        identity_digests(tx, profile, chain_id).txid)
+        identity_digests(tx, profile, chain_id).txid,
+        tuple(ReadView(read.prev_txid, read.prev_index, coin)
+              for read, coin in zip(tx.reads, read_coins)))
     modes = (0,) if mint else ((0, 1, 2) if input_index < len(tx.outputs) else (0, 1))
     messages = {mode: signing_message(tx, profile, chain_id, resolved,
         input_index, witness_index, mode, None if delta is None else delta.to_bytes(16, "little"))

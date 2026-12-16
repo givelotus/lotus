@@ -308,7 +308,10 @@ def _template_stack_operands(t: bytes):
 
 NUMERIC = frozenset((0x78, 0x8B, 0x8C, *range(0x98, 0xB5), 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD,
                      0xD0, 0xD1, 0xD3, 0xD4, 0xD5, 0xD6, 0xD8, 0xDA, 0xDE, 0xE0, 0xE1, 0xE3, 0xE5, 0xE8, 0xE9, 0xEA,
-                     0xF1, 0xF5, 0xF6))
+                     0xF1, 0xF5, 0xF6, 0x85))
+# READCOIN fields that push a number, and those that push a 32-byte hash.
+READCOIN_NUMBER_FIELDS = frozenset((0, 1, 4, 9, 12))
+READCOIN_HASH_FIELDS = frozenset((2, 3, 5, 6, 7, 8, 11))
 HASHES = frozenset((*range(0xB7, 0xBB), 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC7, 0xCE, 0xCF, 0xD2, 0xD7, 0xD9, 0xE2, 0xE4,
                     0xEE, 0xEF, 0xF2))
 FIELD_READS = frozenset((0xDB, 0xDC, 0xE6, 0xE7, 0xF0))
@@ -621,6 +624,11 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop()
             elif op == 0xDF:
                 pop(); pop(); pop(); push(LIMIT)
+            elif op == 0x86:
+                # READCOIN: j field -> item. A literal field just before fixes the
+                # item's size; any other field is bounded by the element limit.
+                field = _literal(previous); pop(); pop()
+                push(16 if field in READCOIN_NUMBER_FIELDS else 32 if field in READCOIN_HASH_FIELDS else LIMIT)
             elif op in NUMERIC:
                 if op in (0xD1, 0xD3, 0xD4, 0xD5, 0xD6, 0xD8, 0xDA, 0xDE, 0xE0, 0xE1, 0xE3, 0xE5):
                     pop()

@@ -89,6 +89,7 @@ fn signed_spend(
     let leaf = branch_leaf(&script);
     assert_eq!(previous.branches, [leaf]);
     let mut spend = Transaction {
+        reads: Vec::new(),
         version: TX_VERSION_V7,
         lock: 0,
         inputs: vec![Input {
@@ -127,6 +128,7 @@ fn signed_spend(
 
 fn unsigned_claim(outpoint: OutPoint, output: Output) -> Transaction {
     Transaction {
+        reads: Vec::new(),
         version: TX_VERSION_V7,
         lock: 0,
         inputs: vec![Input {

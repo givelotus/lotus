@@ -112,7 +112,7 @@ def _multisig_counts(previous: Instruction | None,
 
 # Result width classes for assigned operations whose execution is outside this
 # interpreter slice. This still selects conservative costs for their syntax.
-NUMERIC = frozenset((0x78, 0x8b, 0x8c, *range(0x98, 0xb5),
+NUMERIC = frozenset((0x78, 0x85, 0x8b, 0x8c, *range(0x98, 0xb5),
                      0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
                      0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde,
                      0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6))
@@ -687,6 +687,18 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op == 0xdf:
                 # Any input's argument: bounded only by the element limit.
                 pop(); pop(); pop(); push(limit)
+            elif op == 0x86:
+                # READCOIN: j field -> item. A literal field just before fixes
+                # the item's size; any other field is bounded by the element
+                # limit (field 10, the coin's output).
+                field = _literal(previous)
+                pop(); pop()
+                if field in (0, 1, 4, 9, 12):
+                    push(16)
+                elif field in (2, 3, 5, 6, 7, 8, 11):
+                    push(32)
+                else:
+                    push(limit)
             elif op in NUMERIC:
                 # A conservative shape for supported future context operations.
                 if op in (0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1,

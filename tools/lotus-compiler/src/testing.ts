@@ -455,6 +455,11 @@ export type MockCallOptions = {
   companions?: readonly SelectedWitness[];
   otherInputs?: readonly PlannedInput[];
   inputIndex?: number;
+  /**
+   * Coins the transaction reads without spending (`tx.reads`). Each must be in
+   * the coin set and created at a lower height than the chain's current one.
+   */
+  reads?: readonly MockUtxo[];
   changeOutput?: Omit<AssetOutput, 'value'>;
   artifacts?: readonly AnyContractArtifact[];
   allowEmitLog?: boolean;
@@ -644,6 +649,18 @@ export class MockChain {
         }
       }
 
+      // 1b. Resolve read inputs. A read coin must stand in the coin set of the
+      // block's parent: unspent, and created at a lower height (a coin created
+      // in the same block is refused). It is neither spent nor counted.
+      for (const read of tx.reads ?? []) {
+        const outpointKey = this.key(hex(read.prevTxid), read.prevIndex);
+        const utxo = this.utxos.get(outpointKey);
+        if (!utxo || utxo.createdHeight >= this.height) {
+          throw new VMError(`read coin missing ${outpointKey} (bad-txns-read-missing)`);
+        }
+        resolved.push(assetOutputToVmOutput(utxo.output));
+      }
+
       // 2. Check absolute locktime
       const lockKind = Number(tx.lock & 255n);
       const lockVal = tx.lock >> 8n;
@@ -807,6 +824,7 @@ export class MockChain {
     for (const inp of otherInputs) {
       if (inp.kind === 'spend') usedKeys.add(this.key(inp.prevTxid, inp.prevIndex));
     }
+    for (const read of options.reads ?? []) usedKeys.add(this.key(read.txid, read.vout));
 
     let change: TransactionIntent['change'];
     if (options.payer) {
@@ -848,6 +866,7 @@ export class MockChain {
         companions: options.companions,
         otherInputs,
         inputIndex: options.inputIndex,
+        reads: options.reads?.map((u) => ({ prevTxid: u.txid, prevIndex: u.vout })),
         outputs: options.outputs,
         change,
         lock: options.lock,

@@ -58,7 +58,7 @@ A proprietary key is `fc || 08 || ASCII("lotus-v2") || CS(subtype) || keydata`. 
 | Map | Key type or subtype | Name | Value |
 | --- | --- | --- | --- |
 | Global | standard `fb` | VERSION, required | `0100564c` |
-| Global | standard `04` | INPUT_COUNT, required | `CS(input_count)` |
+| Global | standard `04` | INPUT_COUNT, required | `CS(input_count)`, counting spend inputs only |
 | Global | standard `05` | OUTPUT_COUNT, required | `CS(output_count)` |
 | Global | proprietary `01` | CHAIN_ID, required | ChainID, exactly 32 bytes |
 | Global | proprietary `02` | TX_TEMPLATE, required | Canonical full version-7 transaction wire, every witness argument vector empty |
@@ -90,6 +90,7 @@ A proprietary key is `fc || 08 || ASCII("lotus-v2") || CS(subtype) || keydata`. 
 
 - The template MUST round-trip exactly through the native transaction codec, including its 16-byte prefix (`version:u32`, `lock:u64`, counts `u16,u16`).
 - Every input has flags `01` (spend). Coinbase (`02`), mint (`03`) and expired-spend (`04`) inputs reject. Token transfers without mint inputs are representable.
+- Read inputs (`05`) are carried in the template and have no input map. `INPUT_COUNT` and the input maps count the spend inputs only; the template's `input_count` also counts its reads. A signer needs no coin for a read: every mode signs over the reads' outpoints, which fix the coins read. A signer whose policy depends on what a read coin holds looks that coin up itself.
 - Scripts, membership proofs, path indices, outpoints, sequences, lock, output order and all output bytes are fixed by the template. Outputs have no per-output record.
 - The template is the full serialization with empty arguments; it is not `EncodeInputCore` bytes.
 
