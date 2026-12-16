@@ -1,0 +1,664 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { blake3 } from '@noble/hashes/blake3';
+
+import {
+  DEFAULT_CLIENT_FEE_PARAMETERS,
+  assertValidP01Sequence,
+  buildContractCallIntent,
+  createContractClient,
+  decodeLotusAddressToBranchRoot,
+  encodeContractStateFields,
+  estimateContractCallMaxFee,
+  hashContractState,
+  sanitizeForMessagePort,
+} from '../dist/client.js';
+import * as browserEntry from '../dist/browser.js';
+import { compileContract } from '../dist/generic.js';
+import { bytes, concat, cs, hex, tagged, unhex } from '../dist/compiler.js';
+import {
+  decodeStateFieldValue,
+  encodePackedStruct,
+  encodeSmallMap,
+  stateHash,
+  vmNumber,
+} from '../dist/vm.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pkgRoot = resolve(here, '..');
+
+const PK_A = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
+const PK_B = 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659';
+const ROOT_A = '11'.repeat(32);
+const ROOT_B = '22'.repeat(32);
+const TXID_A = 'aa'.repeat(32);
+const CAIP2_TESTNET = 'bip122:5041555a85275ac0428b7aa9c65b65f7';
+
+// Helper to encode a canonical Lotus Type-0 or Type-1 Bech32m address for testing.
+const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+const POLYMOD_GEN = [0x98f2bc8e61n, 0x79b76d99e2n, 0xf33e5fb3c4n, 0xae2eabe2a8n, 0x1e4f43e470n];
+const PREFIX_CONST = { xpi: 0xb70061479en, txpi: 0xadda0f1635n, rxpi: 0x8172b45d63n };
+function polymod40(values) {
+  let c = 1n;
+  for (const v of values) {
+    const top = c >> 35n;
+    c = ((c & 0x07ffffffffn) << 5n) ^ BigInt(v);
+    for (let i = 0; i < POLYMOD_GEN.length; i++) {
+      if (((top >> BigInt(i)) & 1n) === 1n) c ^= POLYMOD_GEN[i];
+    }
+  }
+  return c;
+}
+function encodeLotusAddress(hrp, type, payloadBytes) {
+  let p = 0n;
+  for (const b of payloadBytes) p = (p << 8n) | BigInt(b);
+  p <<= 4n;
+  const groups = new Array(52);
+  for (let i = 51; i >= 0; i--) {
+    groups[i] = Number(p & 31n);
+    p >>= 5n;
+  }
+  const data = [type, ...groups];
+  const mod = polymod40([...data, 0, 0, 0, 0, 0, 0, 0, 0]) ^ PREFIX_CONST[hrp];
+  for (let i = 0; i < 8; i++) {
+    data.push(Number((mod >> BigInt(5 * (7 - i))) & 31n));
+  }
+  return `${hrp}1${data.map((d) => CHARSET[d]).join('')}`;
+}
+
+function historicalStateHash(items) {
+  const payload = concat(
+    cs(items.length),
+    ...items.map((item) => concat(cs(item.length), item)),
+  );
+  return blake3(concat(new TextEncoder().encode('Lotus/v2/contractstate\0'), payload));
+}
+
+function wrapDeepProxy(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (value instanceof Uint8Array) {
+    return new Proxy(value, {
+      get(target, prop, receiver) {
+        const res = Reflect.get(target, prop, target);
+        return typeof res === 'function' ? res.bind(target) : res;
+      },
+    });
+  }
+  const copy = Array.isArray(value)
+    ? value.map(wrapDeepProxy)
+    : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wrapDeepProxy(v)]));
+  return new Proxy(copy, {
+    get(target, prop, receiver) {
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
+// Inline FlappyPot source (canonical Lotus Edition 2026.3)
+const FLAPPY_POT_SOURCE = `pragma edition "2026.3";
+pragma optimizer "v2";
+
+state inline PotState {
+    last_payout_root: Bytes32,
+    last_player_pk: PublicKey,
+    entries: Int,
+}
+
+function amount_to_int(a: Amount): Int {
+    return bin2num(num2bin(a, 16));
+}
+
+function is_zero32(x: Bytes32): Bool {
+    return cat(x, num2bin(0, 0)) == num2bin(0, 32);
+}
+
+function state_output_tpl(val: Amount, next_state: StateRoot, self_root: Bytes32): Bytes(8192) {
+    let hdr: Bytes(8192) = cat(num2bin(37, 1), num2bin(val, 8));
+    let meta: Bytes(8192) = num2bin(282574488338689, 7);
+    let idx_and_root: Bytes(8192) = cat(num2bin(0, 2), self_root);
+    return cat(cat(hdr, meta), cat(bytes32(next_state), idx_and_root));
+}
+
+function payout_output_tpl(val: Amount, payout_root: Bytes32): Bytes(8192) {
+    let hdr: Bytes(8192) = cat(num2bin(21, 1), num2bin(val, 8));
+    let meta: Bytes(8192) = num2bin(281474976710913, 7);
+    let idx_and_root: Bytes(8192) = cat(num2bin(0, 2), payout_root);
+    let paths: Bytes(8192) = num2bin(257, 3);
+    return cat(cat(hdr, meta), cat(idx_and_root, paths));
+}
+
+contract FlappyPot<
+    creator_pk: PublicKey,
+    creator_payout_root: Bytes32,
+    entry_fee: Amount,
+    countdown_blocks: Int
+> {
+    function cancel(creator_sig: Signature) {
+        require(is_zero32(bytes32(this.coin.state_root)));
+        require(checksig(creator_sig, creator_pk));
+        require(enforce_output(payout_output_tpl(this.coin.value, creator_payout_root), amount_to_int(this.coin.value)));
+    }
+
+    function start(player_pk: PublicKey, player_payout_root: Bytes32, player_sig: Signature) {
+        require(is_zero32(bytes32(this.coin.state_root)));
+        require(this.coin.value == entry_fee);
+        require(!is_zero32(player_payout_root));
+        require(checksig(player_sig, player_pk));
+        let pot: Amount = 2 * entry_fee;
+        require(enforce_output(state_output_tpl(pot, PotState.hash(player_payout_root, player_pk, 2), bytes32(this.root)), amount_to_int(pot)));
+    }
+
+    function enter(
+        player_pk: PublicKey,
+        player_payout_root: Bytes32,
+        player_sig: Signature,
+        last_payout_root: Bytes32,
+        last_player_pk: PublicKey,
+        entries: Int
+    ) {
+        require(PotState.verify(last_payout_root, last_player_pk, entries));
+        require(entries >= 2);
+        require(!is_zero32(player_payout_root));
+        require(checksig(player_sig, player_pk));
+        let next_pot: Amount = this.coin.value + entry_fee;
+        require(enforce_output(state_output_tpl(next_pot, PotState.hash(player_payout_root, player_pk, entries + 1), bytes32(this.root)), amount_to_int(next_pot)));
+    }
+
+    function claim(last_payout_root: Bytes32, last_player_pk: PublicKey, entries: Int) {
+        require(PotState.verify(last_payout_root, last_player_pk, entries));
+        require(check_sequence(1, countdown_blocks));
+        require(enforce_output(payout_output_tpl(this.coin.value, last_payout_root), amount_to_int(this.coin.value)));
+    }
+}
+`;
+
+const STATELESS_SOURCE = `pragma edition "2026.3";
+contract SimpleEscrow<owner: PublicKey> {
+    function spend(sig: Signature) {
+        require(checksig(sig, owner));
+    }
+}
+`;
+
+const MULTI_TYPE_2026_4_SOURCE = `pragma edition "2026.4";
+
+enum Phase {
+    Open,
+    Locked,
+    Settled
+}
+
+struct Bid {
+    bidder: PublicKey,
+    amount: Amount,
+    memo: String(32),
+}
+
+state inline VaultState {
+    id: Bytes32,
+    owner: PublicKey,
+    tag: Bytes(8),
+    delta: Int,
+    balance: Amount,
+    active: Bool,
+    label: String(32),
+    phase: Phase,
+    top_bid: Bid,
+    scores: SmallMap<PublicKey, Amount, 4>,
+    registry: MerkleMap<Bytes32, Amount>,
+    token: TokenId,
+}
+
+contract RichVault<admin: PublicKey> {
+    function ping(sig: Signature) {
+        require(checksig(sig, admin));
+    }
+}
+`;
+
+const flappyArtifact = compileContract(FLAPPY_POT_SOURCE, {
+  contract: 'FlappyPot',
+  edition: '2026.3',
+  bindings: {
+    FlappyPot: {
+      creator_pk: PK_A,
+      creator_payout_root: ROOT_A,
+      entry_fee: 1_000_000n,
+      countdown_blocks: 10n,
+    },
+  },
+});
+
+const statelessArtifact = compileContract(STATELESS_SOURCE, {
+  contract: 'SimpleEscrow',
+  edition: '2026.3',
+  bindings: { SimpleEscrow: { owner: PK_A } },
+});
+
+const richArtifact = compileContract(MULTI_TYPE_2026_4_SOURCE, {
+  contract: 'RichVault',
+  edition: '2026.4',
+  bindings: { RichVault: { admin: PK_A } },
+});
+
+// Load real ChessGame template if sibling lotus-samples repo is present; otherwise synthesize a ChessState artifact.
+const CHESS_TEMPLATE_PATH = resolve(pkgRoot, '../../../lotus-samples/apps/chess/contracts/dist/ChessGame.template.json');
+const chessArtifact = existsSync(CHESS_TEMPLATE_PATH)
+  ? JSON.parse(readFileSync(CHESS_TEMPLATE_PATH, 'utf8'))
+  : compileContract(
+      `pragma edition "2026.3";
+state inline ChessState {
+    board: Bytes(64),
+    turn: Int,
+    black_pk: PublicKey,
+    black_payout_root: Bytes32,
+    castling: Int,
+    en_passant_sq: Int,
+    halfmove_clock: Int,
+}
+contract ChessGame<white_pk: PublicKey> {
+    function move(sig: Signature) { require(checksig(sig, white_pk)); }
+}`,
+      { contract: 'ChessGame', edition: '2026.3', bindings: { ChessGame: { white_pk: PK_A } } },
+    );
+
+test('hashContractState matches vm.stateHash byte-for-byte for FlappyPot (reset & historical)', () => {
+  const potState = {
+    last_payout_root: ROOT_B,
+    last_player_pk: PK_B,
+    entries: 3n,
+  };
+
+  const fields = encodeContractStateFields(flappyArtifact, potState);
+  assert.equal(fields.length, 3);
+  assert.deepEqual(fields[0], unhex(ROOT_B));
+  assert.deepEqual(fields[1], unhex(PK_B));
+  assert.deepEqual(fields[2], vmNumber(3n, 16));
+
+  const expectedReset = hex(stateHash([unhex(ROOT_B), unhex(PK_B), vmNumber(3n, 16)]));
+  const expectedHistorical = hex(historicalStateHash([unhex(ROOT_B), unhex(PK_B), vmNumber(3n, 16)]));
+
+  assert.equal(hashContractState(flappyArtifact, potState), expectedReset);
+  assert.equal(hashContractState(flappyArtifact, potState, { commitmentProfile: 'reset' }), expectedReset);
+  assert.equal(hashContractState(flappyArtifact, potState, { commitmentProfile: 'historical' }), expectedHistorical);
+  assert.notEqual(expectedReset, expectedHistorical);
+});
+
+test('hashContractState matches vm.stateHash byte-for-byte for ChessGame (reset & historical)', () => {
+  const boardHex = '0402030506030204' + '01'.repeat(8) + '00'.repeat(32) + '07'.repeat(8) + '0a08090b0c09080a';
+  const chessState = {
+    board: boardHex,
+    turn: 0,
+    black_pk: PK_B,
+    black_payout_root: ROOT_B,
+    castling: 15,
+    en_passant_sq: -1,
+    halfmove_clock: 0,
+  };
+
+  const expectedItems = [
+    unhex(boardHex),
+    vmNumber(0n, 16),
+    unhex(PK_B),
+    unhex(ROOT_B),
+    vmNumber(15n, 16),
+    vmNumber(-1n, 16),
+    vmNumber(0n, 16),
+  ];
+  const expectedReset = hex(stateHash(expectedItems));
+  const expectedHistorical = hex(historicalStateHash(expectedItems));
+
+  assert.equal(hashContractState(chessArtifact, chessState), expectedReset);
+  assert.equal(hashContractState(chessArtifact, chessState, { commitmentProfile: 'historical' }), expectedHistorical);
+});
+
+test('hashContractState matches vm.stateHash for Edition 2026.4 multi-type schema & round-trips decodeStateFieldValue', () => {
+  const richState = {
+    id: ROOT_A,
+    owner: PK_A,
+    tag: 'deadbeef',
+    delta: -42n,
+    balance: 500_000n,
+    active: true,
+    label: 'lotus-vault',
+    phase: 'Locked',
+    top_bid: { bidder: PK_B, amount: 250_000n, memo: 'first' },
+    scores: [
+      { key: unhex(PK_A), value: 100n },
+      { key: unhex(PK_B), value: 200n },
+    ],
+    registry: ROOT_B,
+    token: '33'.repeat(32),
+  };
+
+  const fields = encodeContractStateFields(richArtifact, richState);
+  const expectedItems = [
+    unhex(ROOT_A),
+    unhex(PK_A),
+    unhex('deadbeef'),
+    vmNumber(-42n, 16),
+    vmNumber(500_000n, 16),
+    vmNumber(1n, 16),
+    new TextEncoder().encode('lotus-vault'),
+    vmNumber(1n, 16),
+    encodePackedStruct('Bid', richState.top_bid, richArtifact.types),
+    encodeSmallMap('SmallMap<PublicKey, Amount, 4>', richState.scores, richArtifact.types),
+    unhex(ROOT_B),
+    unhex('33'.repeat(32)),
+  ];
+
+  assert.equal(fields.length, expectedItems.length);
+  for (let i = 0; i < fields.length; i++) {
+    assert.deepEqual(fields[i], expectedItems[i], `field ${i} mismatch`);
+  }
+  assert.equal(hashContractState(richArtifact, richState), hex(stateHash(expectedItems)));
+  assert.equal(
+    hashContractState(richArtifact, richState, { commitmentProfile: 'historical' }),
+    hex(historicalStateHash(expectedItems)),
+  );
+
+  // Verify decodeStateFieldValue round-trip on enum, struct, string, int, bool
+  assert.equal(decodeStateFieldValue('Int', fields[3], richArtifact.types), -42n);
+  assert.equal(decodeStateFieldValue('Amount', fields[4], richArtifact.types), 500_000n);
+  assert.equal(decodeStateFieldValue('Bool', fields[5], richArtifact.types), true);
+  assert.deepEqual(decodeStateFieldValue('Phase', fields[7], richArtifact.types), { tag: 1, variant: 'Locked' });
+});
+
+test('hashContractState supports artifact.semantics.state schema override', () => {
+  const customArtifact = {
+    ...statelessArtifact,
+    semantics: {
+      state: {
+        name: 'CustomState',
+        fields: [
+          { name: 'nonce', type: 'Int' },
+          { name: 'recipient', type: 'Bytes32' },
+        ],
+      },
+    },
+  };
+  const h = hashContractState(customArtifact, { nonce: 7, recipient: ROOT_A });
+  assert.equal(h, hex(stateHash([vmNumber(7n, 16), unhex(ROOT_A)])));
+});
+
+test('hostile input rejections: state schema validation fails closed', () => {
+  const valid = { last_payout_root: ROOT_A, last_player_pk: PK_A, entries: 2n };
+
+  // Missing field
+  assert.throws(() => hashContractState(flappyArtifact, { last_payout_root: ROOT_A, entries: 2n }), /Missing required field/);
+  // Extra unknown field
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, sneaky: 1n }), /Unknown extra field/);
+  // Wrong byte lengths (31B and 33B for Bytes32 / PublicKey)
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_payout_root: '11'.repeat(31) }), /32 bytes/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_player_pk: '11'.repeat(33) }), /32 bytes/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_player_pk: new Uint8Array(31) }), /32 bytes/);
+  // Invalid hex
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_payout_root: '0x' + ROOT_A }), /hexadecimal/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_payout_root: 'zz'.repeat(32) }), /hexadecimal/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, last_payout_root: '1'.repeat(63) }), /hexadecimal/);
+  // Non-integer numbers: NaN, Infinity, -Infinity, float, unsafe integer
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: Number.NaN }), /safe integer/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: Number.POSITIVE_INFINITY }), /safe integer/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: Number.NEGATIVE_INFINITY }), /safe integer/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: 2.5 }), /safe integer/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: Number.MAX_SAFE_INTEGER + 1 }), /safe integer/);
+  // Non-canonical decimal strings
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: '02' }), /canonical/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: '+2' }), /canonical/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: '-0' }), /canonical/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: ' 2 ' }), /canonical/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: '' }), /canonical/);
+  // Out-of-range int128
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: 1n << 127n }), /int128/);
+  assert.throws(() => hashContractState(flappyArtifact, { ...valid, entries: -(1n << 127n) - 1n }), /int128/);
+  // Negative Amount
+  const amountArtifact = {
+    ...statelessArtifact,
+    semantics: { state: { name: 'AmtState', fields: [{ name: 'amt', type: 'Amount' }] } },
+  };
+  assert.throws(() => hashContractState(amountArtifact, { amt: -1n }), /cannot be negative/);
+  assert.throws(() => hashContractState(amountArtifact, { amt: -5 }), /cannot be negative/);
+  // Stateless artifact
+  assert.throws(() => hashContractState(statelessArtifact, { x: 1n }), /does not declare an inline state schema/);
+  // Unsupported commitmentProfile
+  assert.throws(() => hashContractState(flappyArtifact, valid, { commitmentProfile: 'legacy' }), /Unsupported commitment profile/);
+});
+
+test('createContractClient: fund, call (start/enter/claim), payToAddress, and allowance', () => {
+  const client = createContractClient(flappyArtifact, { caip2: CAIP2_TESTNET });
+  assert.equal(client.contract, 'FlappyPot');
+  assert.equal(client.branchRoot, flappyArtifact.policy.root);
+
+  // 1. Fund Phase 1 (stateless UTXO)
+  const fundIntent = client.fund({ value: 1_000_000n });
+  assert.equal(fundIntent.kind, 'contractCall');
+  assert.equal(fundIntent.caip2, CAIP2_TESTNET);
+  assert.deepEqual(fundIntent.contractInputs, []);
+  assert.equal(fundIntent.outputs.length, 1);
+  assert.equal(fundIntent.outputs[0].value, 1_000_000n);
+  assert.deepEqual(fundIntent.outputs[0].branches, [client.branchRoot]);
+  assert.deepEqual(fundIntent.outputs[0].paths, [[0]]);
+  assert.equal('stateRoot' in fundIntent.outputs[0], false);
+
+  // 2. Phase 1 -> Phase 2: start (stateless input -> stateful output)
+  const startState = { last_payout_root: ROOT_B, last_player_pk: PK_B, entries: 2n };
+  const startIntent = client.call('start', {
+    input: { prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n },
+    args: { player_pk: PK_B, player_payout_root: ROOT_B, player_sig: null },
+    outputs: [{ continue: true, value: 2_000_000n, state: startState }],
+  });
+  assert.equal(startIntent.method, 'start');
+  assert.equal(startIntent.args.player_sig, null);
+  assert.equal(startIntent.contractInputs[0].sequence, 0xffffffff);
+  assert.equal('stateRoot' in startIntent.contractInputs[0].coin, false);
+  assert.equal(startIntent.outputs[0].stateRoot, client.hashState(startState));
+  assert.ok(startIntent.maxFeeAtoms > 40_271n);
+
+  // 3. Phase 2: enter (stateful input -> stateful output via value + nextState shorthand)
+  const enterState = { last_payout_root: ROOT_A, last_player_pk: PK_A, entries: 3n };
+  const enterIntent = client.call('enter', {
+    input: { prevTxid: TXID_A, prevIndex: 0, value: 2_000_000n, state: startState },
+    args: {
+      player_pk: PK_A,
+      player_payout_root: ROOT_A,
+      player_sig: null,
+      last_payout_root: ROOT_B,
+      last_player_pk: PK_B,
+      entries: 2n,
+    },
+    value: 3_000_000n,
+    nextState: enterState,
+  });
+  assert.equal(enterIntent.contractInputs[0].coin.stateRoot, client.hashState(startState));
+  assert.equal(enterIntent.outputs[0].stateRoot, client.hashState(enterState));
+  assert.deepEqual(enterIntent.outputs[0].branches, [client.branchRoot]);
+
+  // 4. Phase 2 terminal: claim with relative sequence + payToAddress (Type-0 & Type-1 Bech32m)
+  const type0Addr = encodeLotusAddress('txpi', 0, unhex(ROOT_A));
+  assert.equal(decodeLotusAddressToBranchRoot(type0Addr), ROOT_A);
+
+  const keyhash = unhex(ROOT_B);
+  const type1Addr = encodeLotusAddress('txpi', 1, keyhash);
+  const expectedType1Program = concat(Uint8Array.of(0x7a, 0xba, 0x20), keyhash, Uint8Array.of(0x92, 0xbb));
+  const expectedType1Root = hex(tagged('branch', concat(Uint8Array.of(0), bytes(expectedType1Program))));
+  assert.equal(decodeLotusAddressToBranchRoot(type1Addr), expectedType1Root);
+
+  const claimIntent = client.call('claim', {
+    input: { prevTxid: TXID_A, prevIndex: 0, value: 3_000_000n, state: enterState },
+    sequence: 10,
+    args: { last_payout_root: ROOT_A, last_player_pk: PK_A, entries: 3n },
+    outputs: [{ payToAddress: type0Addr, value: 3_000_000n }],
+  });
+  assert.equal(claimIntent.contractInputs[0].sequence, 10);
+  assert.deepEqual(claimIntent.outputs[0].branches, [ROOT_A]);
+  assert.deepEqual(claimIntent.outputs[0].paths, [[0]]);
+  assert.equal('stateRoot' in claimIntent.outputs[0], false);
+
+  // 5. Allowance scoped to ['enter'] only
+  const allowance = client.allowance({
+    methods: ['enter'],
+    entryValueAtoms: 1_000_000n,
+    maxEntries: 5,
+    label: 'FlappyPot quick re-entry',
+  });
+  assert.deepEqual(allowance.allowedKinds, ['contractCall']);
+  assert.deepEqual(allowance.allowedBranchRoots, [client.branchRoot]);
+  assert.deepEqual(allowance.allowedMethods, ['enter']);
+  assert.ok(allowance.maxPerTxAtoms > 1_040_271n);
+  assert.equal(allowance.maxTotalAtoms, allowance.maxPerTxAtoms * 5n);
+  assert.equal(allowance.label, 'FlappyPot quick re-entry');
+});
+
+test('hostile call rejections: null non-sig arg, invalid method, bad sequence, stateless state, maxFeeAtoms <= 0', () => {
+  const client = createContractClient(flappyArtifact);
+  const statelessClient = createContractClient(statelessArtifact);
+  const validInput = { prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n };
+
+  // null non-signature arg rejected
+  assert.throws(
+    () =>
+      client.call('start', {
+        input: validInput,
+        args: { player_pk: null, player_payout_root: ROOT_B, player_sig: null },
+        outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+      }),
+    /cannot be null/,
+  );
+
+  // Invalid method name rejected
+  assert.throws(
+    () =>
+      client.call('nonexistent', {
+        input: validInput,
+        args: {},
+        outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+      }),
+    /has no method/,
+  );
+
+  // Bad sequence encodings rejected (e.g. (1000 << 8) | 1 overflows 16-bit lock value, bit 16 set, bit 31 set)
+  assert.throws(() => assertValidP01Sequence((1000 << 8) | 1), /Invalid P01 sequence/);
+  assert.throws(() => assertValidP01Sequence(0x00010000), /Invalid P01 sequence/);
+  assert.throws(() => assertValidP01Sequence(0x80000000), /Invalid P01 sequence/);
+  assert.throws(
+    () =>
+      client.call('claim', {
+        input: { ...validInput, state: { last_payout_root: ROOT_A, last_player_pk: PK_A, entries: 2n } },
+        sequence: (1000 << 8) | 1,
+        args: { last_payout_root: ROOT_A, last_player_pk: PK_A, entries: 2n },
+        outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+      }),
+    /Invalid P01/,
+  );
+  // Valid sequences pass
+  assert.equal(assertValidP01Sequence(0), 0);
+  assert.equal(assertValidP01Sequence(10), 10);
+  assert.equal(assertValidP01Sequence(0x40000a), 0x40000a);
+  assert.equal(assertValidP01Sequence(0xffffffff), 0xffffffff);
+
+  // Stateless artifact rejects state
+  assert.throws(
+    () => statelessClient.fund({ value: 1_000_000n, state: { foo: 1n } }),
+    /does not declare an inline state schema/,
+  );
+
+  // maxFeeAtoms <= 0n rejected
+  assert.throws(
+    () =>
+      client.call('cancel', {
+        input: validInput,
+        args: { creator_sig: null },
+        outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+        maxFeeAtoms: 0n,
+      }),
+    /greater than zero/,
+  );
+  assert.throws(
+    () =>
+      client.call('cancel', {
+        input: validInput,
+        args: { creator_sig: null },
+        outputs: [{ payToRoot: ROOT_A, value: 1_000_000n }],
+        maxFeeAtoms: -50n,
+      }),
+    /greater than zero/,
+  );
+});
+
+test('recursive Vue-style Proxy wrapping artifact, args, and state is sanitized for structuredClone / MessagePort', () => {
+  const proxiedArtifact = wrapDeepProxy(flappyArtifact);
+  const proxiedArgs = wrapDeepProxy({
+    player_pk: unhex(PK_B),
+    player_payout_root: ROOT_B,
+    player_sig: null,
+  });
+  const proxiedState = wrapDeepProxy({
+    last_payout_root: ROOT_B,
+    last_player_pk: PK_B,
+    entries: 2n,
+  });
+
+  // Confirm raw Proxy actually fails structuredClone in this runtime
+  assert.throws(() => structuredClone(proxiedArtifact));
+
+  const payload = buildContractCallIntent(proxiedArtifact, 'start', {
+    caip2: CAIP2_TESTNET,
+    input: wrapDeepProxy({ prevTxid: TXID_A, prevIndex: 0, value: 1_000_000n }),
+    args: proxiedArgs,
+    outputs: wrapDeepProxy([{ continue: true, value: 2_000_000n, state: proxiedState }]),
+  });
+
+  const cloned = structuredClone(payload);
+  assert.equal(cloned.kind, 'contractCall');
+  assert.equal(cloned.method, 'start');
+  assert.deepEqual(cloned.args.player_pk, unhex(PK_B));
+  assert.equal(cloned.args.player_sig, null);
+  assert.equal(cloned.outputs[0].stateRoot, hashContractState(flappyArtifact, proxiedState));
+
+  // Circular reference fails cleanly
+  const circ = {};
+  circ.self = circ;
+  assert.throws(() => sanitizeForMessagePort(circ), /Circular reference/);
+});
+
+test('estimateContractCallMaxFee exceeds 40,271 atoms for FlappyPot and covers all ChessGame branches with sane headroom', () => {
+  assert.equal(DEFAULT_CLIENT_FEE_PARAMETERS.relayAtomsPerKcu, 10_000n);
+
+  for (const m of flappyArtifact.methods) {
+    const est = estimateContractCallMaxFee(flappyArtifact, m.name);
+    assert.ok(est.maxFeeAtoms > 40_271n, `FlappyPot.${m.name} maxFeeAtoms (${est.maxFeeAtoms}) must exceed 40,271`);
+    assert.ok(est.maxFeeAtoms < 250_000n, `FlappyPot.${m.name} maxFeeAtoms (${est.maxFeeAtoms}) should stay sane (< 0.25 XPI)`);
+  }
+
+  for (const m of chessArtifact.methods) {
+    const est = estimateContractCallMaxFee(chessArtifact, m.name);
+    assert.ok(est.maxFeeAtoms >= est.baseFeeAtoms, `ChessGame.${m.name} maxFeeAtoms must cover baseFeeAtoms`);
+    assert.ok(est.maxFeeAtoms > 25_000n, `ChessGame.${m.name} maxFeeAtoms (${est.maxFeeAtoms}) should have real CU headroom`);
+    assert.ok(est.maxFeeAtoms < 500_000n, `ChessGame.${m.name} maxFeeAtoms (${est.maxFeeAtoms}) should stay sane (< 0.5 XPI)`);
+  }
+
+  // Reject safetyMarginBps < 10000
+  assert.throws(
+    () => estimateContractCallMaxFee(flappyArtifact, 'enter', { safetyMarginBps: 9999 }),
+    /safetyMarginBps/,
+  );
+});
+
+test('browser-bundle cleanliness: dist/client.js and dist/browser.js have zero node:* imports or Buffer usage', () => {
+  for (const rel of ['dist/client.js', 'dist/browser.js']) {
+    const raw = readFileSync(resolve(pkgRoot, rel), 'utf8');
+    const codeOnly = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.equal(/['"]node:/.test(codeOnly), false, `${rel} must not contain node:* imports`);
+    assert.equal(/\bBuffer\b/.test(codeOnly), false, `${rel} must not reference Node Buffer`);
+  }
+  // Verify browser entry re-exports client API
+  assert.equal(typeof browserEntry.createContractClient, 'function');
+  assert.equal(typeof browserEntry.buildContractCallIntent, 'function');
+  assert.equal(typeof browserEntry.encodeContractStateFields, 'function');
+  assert.equal(typeof browserEntry.hashContractState, 'function');
+  assert.equal(typeof browserEntry.estimateContractCallMaxFee, 'function');
+  assert.equal(typeof browserEntry.sanitizeForMessagePort, 'function');
+});
