@@ -58,7 +58,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing), `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance), `pragma edition "2026.4";` (adds `String(N)` and runtime string literals, unit `enum`, value-immutable `struct`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>`), or `pragma edition "2026.5";` (adds the builtins on the opcodes assigned for genesis; see §3.8).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing), `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance), `pragma edition "2026.4";` (adds `String(N)` and runtime string literals, unit `enum`, value-immutable `struct`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>`), or `pragma edition "2026.5";` (adds the builtins on the opcodes assigned for genesis, bounded integer range `for` loops with `@unroll` and `continue`, `Bytes8`, infix bitwise operators, and `bit64`; see §3.8).
    - Editions are ordered: each includes everything in the editions before it, so a `"2026.4"` contract compiles under `"2026.5"` to the same scripts. A contract keeps its edition's roots and artifacts byte for byte under every later compiler.
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
@@ -85,7 +85,8 @@ A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if 
 | Statements per block | 256 | `E0107` |
 | Expression nesting depth | 64 (1,024 Pratt steps) | `E0105` |
 | Control nesting depth (`if` / `for`) | 16 | `E0106` |
-| `for` loop nesting depth | 2 (includes `SmallMap` `ENUMERATE` loops) | `E0108` |
+| `for` loop nesting depth | 2 (includes `SmallMap` `ENUMERATE` loops; `@unroll` loops do not consume a VM loop level) | `E0108` |
+| `@unroll` range bound (Edition `"2026.5"`) | `<= 16` compile-time constant iterations | `E0107` / `E0109` |
 | Unit `enum` variants (Edition `"2026.4"`) | 1..256 | `E0107` |
 | `SmallMap<K, V, MAX_N>` entry cap (Edition `"2026.4"`) | 1..64 entries, worst-case packed size `<= 8,192` bytes | `E0107` / `E0707` |
 | Helper expansion count / call depth | 256 expansions / depth 16 | `E0703` / `E0503` / `E0706` |
@@ -99,15 +100,18 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | BP | Category | Operators | Associativity | Operand & Result Types |
 | --- | --- | --- | --- | --- |
 | `80` | Postfix | `a[i]`, `a.field`, `a.method(...)` | Left | `tx.inputs[Int]` → `InputIndex`; `tx.outputs[Int]` → `OutputIndex`; member/method access |
-| `70` | Unary prefix | `-x`, `!x` | Right | `-Int → Int`; `!Bool → Bool` |
+| `70` | Unary prefix | `-x`, `!x`, `~x` | Right | `-Int → Int`; `!Bool → Bool`; `~Bytes8 → Bytes8`, `~Bytes32 → Bytes32` (Edition `"2026.5"`) |
 | `60` | Multiplicative | `*`, `/`, `%` | Left | `Int`/`Amount` → `Amount` (if either is `Amount`) else `Int` |
 | `50` | Additive | `+`, `-` | Left | `Int`/`Amount` → `Amount` (if either is `Amount`) else `Int` |
+| `48` | Bitwise AND (`"2026.5"`) | `&` | Left | `Bytes8 & Bytes8 → Bytes8`; `Bytes32 & Bytes32 → Bytes32` (equal fixed widths only; `E0405` on mismatch) |
+| `46` | Bitwise XOR (`"2026.5"`) | `^` | Left | `Bytes8 ^ Bytes8 → Bytes8`; `Bytes32 ^ Bytes32 → Bytes32` |
+| `44` | Bitwise OR (`"2026.5"`) | `\|` | Left | `Bytes8 \| Bytes8 → Bytes8`; `Bytes32 \| Bytes32 → Bytes32` |
 | `40` | Relational | `<`, `<=`, `>`, `>=` | Left | `Int`/`Amount` → `Bool` |
 | `30` | Equality | `==`, `!=` | Left | Comparable types (see §3.2) → `Bool` |
 | `20` | Logical AND | `&&` | Left | `Bool`, `Bool` → `Bool` (short-circuit `IF/ELSE/ENDIF`; split at top level of `require(...)`) |
 | `10` | Logical OR | `\|\|` | Left | `Bool`, `Bool` → `Bool` (short-circuit `NOT IF/ELSE/ENDIF`) |
 
-> **Note on bitwise operations:** Lotus does **not** have infix bitwise operators (`~`, `&`, `|`, `^`, `<<`). Byte-level bitwise operations are explicit builtin calls: `bit_not(x)`, `bit_and(a, b)`, `bit_or(a, b)`, `bit_xor(a, b)`, `bit_shl(x, shift)`, `bit_shr(x, shift)` and `popcount(x)`.
+> **Note on bitwise operations:** In Edition `"2026.5"`, unary `~` (`BP 70`) and infix `&` (`BP 48`), `^` (`BP 46`), and `|` (`BP 44`) bind **tighter than relational and equality operators** (`40` / `30`), so `occ & bit64(sq) != zero8` parses as `(occ & bit64(sq)) != zero8` without parentheses. Bitwise shifts (`<<` / `>>`) remain explicit builtin calls (`bit_shl(x, shift)`, `bit_shr(x, shift)`) alongside `bit_not(x)`, `bit_and(a, b)`, `bit_or(a, b)`, `bit_xor(a, b)`, `bit64(sq)`, and `popcount(x)` (§5.3).
 
 ---
 
@@ -120,6 +124,7 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Scalar | `Int` | 16-byte signed LE `int128` (`-2^127 .. 2^127 - 1`) | Canonical decimal string or `bigint` in constructor bindings. |
 | Scalar | `Amount` | 16-byte signed LE `int128` (consensus `MoneyRange` `0 .. 2^62` on wire) | Coin, output, and mint quantities in atoms. Interoperates with `Int` in arithmetic and comparisons (result widens to `Amount` in `+ - * / %`). |
 | Scalar | `Bool` | Canonical 16-byte `N(0)` or `N(1)` | JSON `true` / `false` in constructor bindings. |
+| Bytes (`"2026.5"`) | `Bytes8` | Exact 8-byte string | 16-char lowercase hex. Fixed 64-bit bitboards and 8-byte packed values (`bit64`, `&`, `\|`, `^`, `~`). |
 | Bytes | `Bytes32` | Exact 32-byte string | 64-char lowercase hex. Raw 32-byte values (`sha256`, `hash256`, `blake3`, hashlocks, salts). |
 | Bytes | `Bytes(N)` | Byte string of length `0 .. N` (`1 <= N <= 8192`) | Even-length lowercase hex up to `N` bytes. |
 | Text (`"2026.4"`) | `String(N)` | Nominal UTF-8-tagged `Bytes(N)` (`1 <= N <= 8192`) | UTF-8 string up to `N` bytes; on-chain enforces `len <= N` (§3.3). |
@@ -245,6 +250,7 @@ packed_struct = [ fixed_fields (declaration order) ] || [ var_fields (declaratio
 | `Bool` | Fixed | `1` byte (`0x00` or `0x01`) | Rejects any byte `>= 2`. |
 | Unit `enum` (`K` variants) | Fixed | `1` byte `u8` (`0 .. K - 1`) | Rejects any byte `>= K`. |
 | `Int` / `Amount` | Fixed | `16` bytes signed LE | Direct `SLICE` (`0x95`) to VM `N(x)`. |
+| `Bytes8` (Edition `"2026.5"`) | Fixed | `8` bytes | Direct `SLICE` (`0x95`). |
 | `Bytes32` / `PublicKey` / tagged 32-byte hashes | Fixed | `32` bytes | Direct `SLICE` (`0x95`). |
 | `String(N)` / `Bytes(N)` | Variable tail | `2`-byte `u16` LE length `\|\| raw bytes` | `2 SPLIT SWAP PUSH_1(0x00) CAT BIN2NUM SPLIT`; validates `len <= N` for each field and `SIZE == 0` at the end of the tail to reject trailing bytes. |
 
@@ -349,7 +355,38 @@ contract Ledger<operator: PublicKey> {
 
 ### 3.8 Edition `"2026.5"`
 
-Edition `"2026.5"` includes all of `"2026.4"` and adds the builtins on the opcodes assigned for genesis: `popcount`, `keccak256` and `bit_shr` (§5), `wots_pk` and `tweak_merkle`, `bls_g1_msm` and `bls_pairing_check`, `checkshrincs`, and the signature builtins that name a scheme: `checksig_with`, `checkmultisig_with` and `checkdatamultisig` (§5). Under an older edition these names are not builtins: a call to one without a helper of that name is `E0145`, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.
+Edition `"2026.5"` includes all of `"2026.4"` and adds:
+
+- **Genesis opcode builtins:** `popcount`, `keccak256` and `bit_shr` (§5), `wots_pk` and `tweak_merkle`, `bls_g1_msm` and `bls_pairing_check`, `checkshrincs`, and the signature builtins that name a scheme: `checksig_with`, `checkmultisig_with` and `checkdatamultisig` (§5). Under an older edition these names are not builtins: a call to one without a helper of that name is `E0145`, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.
+- **Bounded integer range `for` loops, `@unroll`, and `continue` (§4.1):**
+  - Constant half-open ranges `for i in start..end { ... }` (inclusive `start`, exclusive `end`, `0 <= end - start <= 256`), template-parameterized ranges `for i in 0..N { ... }`, and runtime-bounded ranges `for i in 0..count max K { ... }` / `for i in start..end max K { ... }` (`1 <= K <= 256`).
+  - Range loops lower directly to `ENUMERATE` / `ENDENUMERATE` with a literal bound immediately before `ENUMERATE`, so `staticInvocationCu` and `dynamicSignatureChecks` charge the exact bound `K` rather than `256`. Runtime-bounded loops emit a fail-closed `require(count >= 0 && count <= K)` check before `ENUMERATE` and exit early via `N(1) COND_BREAK` once `idx >= count`.
+  - Opt-in `@unroll for i in start..end { ... }` unrolls compile-time-constant ranges up to `16` iterations, constant-folding `i` in each iteration without consuming a VM loop nesting level. Inside `@unroll`, `break;` uses a compiler-managed `done` flag rather than `OP_BREAK`, so breaking out of an unrolled inner loop never exits an enclosing `ENUMERATE` loop.
+  - `continue;` skips the remainder of the current iteration via a guarded `IF` block while preserving exact stack height across inner `let` bindings.
+- **Fixed-width `Bytes8` bitboards, infix bitwise operators, and `bit64(sq)` (§2.4, §3.1, §5.3):**
+  - `Bytes8` is an exact 8-byte fixed-width type (matching `Bytes32`, including 8-byte fixed fields in packed structs and full SDK/runtime validation).
+  - Unary `~` (`BP 70`) and infix `&` (`BP 48`), `^` (`BP 46`), `|` (`BP 44`) preserve equal fixed widths (`Bytes8` or `Bytes32`) and reject mismatched widths (`E0405`). Their precedence is tighter than relational and equality operators, avoiding the C `a & b != 0` precedence trap.
+  - `bit64(sq: Int): Bytes8` validates `within(sq, 0, 64)` (fail-closed on out-of-range squares) and produces the single-bit 8-byte mask for square `sq` (constant-folded when `sq` is a compile-time constant).
+
+```lotus
+pragma edition "2026.5";
+
+contract SlidingRayCheck {
+  function verify_ray(occ: Bytes8, zero8: Bytes8, start_sq: Int, step: Int, dist: Int, target_sq: Int) {
+    require(dist >= 0 && dist <= 7);
+    let reached: Int = 0;
+    for i in 0..dist max 7 {
+      let sq: Int = start_sq + (i + 1) * step;
+      if sq == target_sq {
+        reached = 1;
+        break;
+      }
+      require(occ & bit64(sq) == zero8);
+    }
+    require(reached == 1);
+  }
+}
+```
 
 ```lotus
 pragma edition "2026.5";
@@ -369,8 +406,9 @@ contract EthereumSigner {
 | --- | --- | --- |
 | Requirement | `require(expr);` | Evaluates `expr: Bool` and aborts if false (`VERIFY`). Top-level `require(a && b)` is split into sequential requirements so `CHECKSIG`/`EQUAL`/`NUMEQUAL` fuse cleanly into `*VERIFY` opcodes. |
 | Conditional | `if expr { ... } [else { ... }]` | `expr` must be `Bool` (`E0404`). Lowers to `IF ... ELSE ... ENDIF`. Parentheses around `expr` are optional. |
-| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` / `for k in map.keys() { ... }` / `for (k, v) in map { ... }` | Input/output loops lower to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. In Edition `"2026.4"`, `SmallMap` loops lower to literal-bounded `ENUMERATE(MAX_N)` (§3.6). Maximum **2 nested loops** (`E0108`), including `SmallMap` `ENUMERATE` loops. Loop variables cannot shadow an existing binding (`E0206`). |
-| Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`) as the final statement of its block. Drops block-local stack items and emits `N(1) BREAK` (depth 1; `BREAK` pops the depth only). |
+| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` / `for k in map.keys() { ... }` / `for (k, v) in map { ... }` / `for i in start..end { ... }` / `for i in start..end max K { ... }` / `@unroll for i in start..end { ... }` | Input/output loops lower to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. In Edition `"2026.4"`, `SmallMap` loops lower to literal-bounded `ENUMERATE(MAX_N)` (§3.6). In Edition `"2026.5"`, integer range loops lower to literal-bounded `ENUMERATE(end - start)` (or `ENUMERATE(K)` with fail-closed range validation and `N(1) COND_BREAK` for `max K`), and `@unroll` statically unrolls constant ranges `<= 16` without consuming a VM loop level (§3.8). Maximum **2 nested VM loops** (`E0108`), including `SmallMap` `ENUMERATE` loops. Loop variables cannot shadow an existing binding (`E0206`). |
+| Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`). Inside an `ENUMERATE` loop, drops loop-local stack items and emits `N(1) BREAK` (or `N(1) COND_BREAK` for guarded breaks). Inside an Edition `"2026.5"` `@unroll` loop, sets a compiler-managed `done` flag so it exits only the unrolled loop and never breaks an enclosing `ENUMERATE` loop. |
+| Loop continuation (`"2026.5"`) | `continue;` | Allowed only inside a `for` loop (`E0124`). Drops inner block-local `let` bindings and skips the remainder of the current iteration via a guarded `IF` block, preserving exact stack height at `ENDENUMERATE` (and across `@unroll` iterations). |
 | Multi-return binding | `let (a, b) = builtin(...);` | Binds the two stack outputs of `mul128_wide`, `add_carry`, `sub_carry`, `split`, `less_swap`, `tx_token_balance`, or (in Edition `"2026.4"`) `map.try_get(k)` (`E0125`). Cannot shadow an existing binding (`E0208`). |
 | Numeric local init/update | `x = expr;`, `x += expr;`, `x -= expr;` | `x` must be `Int` or `Amount` (`E0408`). A new local **must be initialized at method top level** with `=` (`E0410`) so its stack slot exists across branches and loops; updates inside `if`/`for` mutate that slot via `PICK`/`ADD`/`SUB`/`ROLL`. |
 
@@ -464,12 +502,13 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `num2bin(x, width)` | `(Num, Int)` | `Bytes(8192)` | `NUM2BIN` (`0x8a`) | Encodes signed integer `x` into `width` little-endian bytes (e.g., `16` for canonical `int128`). |
 | `bin2num(b)` | `(Bytes)` | `Int` | `BIN2NUM` (`0x8b`) | Decodes little-endian signed integer bytes to `Int`. |
 | `num_bytes(x)` | `(Int)` | `Bytes(16)` | `ZERO; ADD` | Validates `x` as canonical 16-byte VM integer and exposes it as `Bytes(16)`. |
-| `bit_not(b)` | `(Bytes)` | `Bytes(8192)` | `INVERT` (`0x8d`) | Bitwise NOT over every byte. |
-| `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. |
-| `bit_shl(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes. |
+| `bit_not(b)` / `~b` | `(Bytes)` (infix `~`: `Bytes8 \| Bytes32`) | Preserves `Bytes8` / `Bytes32`, else `Bytes(8192)` | `INVERT` (`0x8d`) | Bitwise NOT over every byte. Infix `~` requires Edition `"2026.5"`. |
+| `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` / `&` / `\|` / `^` | `(Bytes, Bytes)` (infix: equal `Bytes8` or `Bytes32`) | Preserves `Bytes8` / `Bytes32`, else `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. Infix `&`, `^`, `\|` require Edition `"2026.5"` and reject mismatched fixed widths (`E0405`). |
+| `bit_shl(b, shift)` | `(Bytes, Int)` | Preserves `Bytes8` / `Bytes32`, else `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes (preserves operand byte width). |
 | *(lowered)* | Packed `struct` / `SmallMap` | — | `SLICE` (`0x95`), `SPLICE` (`0x96`) | Emitted by Edition `"2026.4"` packed struct field extraction and canonical `SmallMap` reads/mutations ([Scripts and opcodes](scripts.md#index-and-width-checks)). |
-| `bit_shr(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `NEGATE` `RAWLEFTBITSHIFT` (`0x9a 0x94`) | Logical right bit shift on raw bytes: the left shift with the count negated. Same length, zero fill. Edition `"2026.5"`. |
-| `popcount(b)` | `(Bytes)` | `Int` | `POPCOUNT` (`0x97`) | Number of set bits in a byte string, `0` to `65536`. Edition `"2026.5"`. |
+| `bit_shr(b, shift)` | `(Bytes, Int)` | Preserves `Bytes8` / `Bytes32`, else `Bytes(8192)` | `>= 0` guard + `NEGATE` `RAWLEFTBITSHIFT` (`0x9a 0x94`) | Logical right bit shift on raw bytes: validates `shift >= 0` (fail-closed against `INT_MIN` negation overflow) then negates the shift count. Same length, zero fill. Edition `"2026.5"`. |
+| `bit64(sq)` | `(Int)` | `Bytes8` | `WITHIN(sq, 0, 64) VERIFY` + `PUSH_8(0x0100000000000000) SWAP RAWLEFTBITSHIFT` | Returns the 8-byte bitboard with bit `sq` set (`0 <= sq < 64`; fail-closed on out-of-range squares; constant-folded when `sq` is a compile-time constant). Edition `"2026.5"`. |
+| `popcount(b)` | `(Bytes)` (`Bytes8`, `Bytes32`, `Bytes(N)`) | `Int` | `POPCOUNT` (`0x97`) | Number of set bits in a byte string, `0` to `65536`. Edition `"2026.5"`. |
 | `bytes32(x)` | `(Bytes32 \| TaggedHash)` | `Bytes32` | *(none — 0 bytes, 0 `cu`)* | Zero-cost downcast from any 32-byte tagged hash to raw `Bytes32`. |
 | `TxId(b)`, `StateRoot(b)`, `ChainId(b)`, `SigHash(b)`, `TokenId(b)`, `BranchRoot(b)` | `(Bytes32)` | Corresponding tagged hash | *(none — 0 bytes, 0 `cu`)* | Zero-cost promotion from `Bytes32` at explicit trust boundaries. |
 
@@ -1020,7 +1059,7 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 | Range | Phase / Subsystem | Representative Codes |
 | --- | --- | --- |
 | `E0000`–`E0004` | CLI & Lexer | `E0001` unsupported character, `E0002` source > 64 KiB, `E0003` unterminated block comment, `E0004` unterminated string |
-| `E0101`–`E0144` | Parser, Pragmas & Structural Rules | `E0101` unexpected token, `E0103` unsupported type, `E0105`–`E0108` nesting/budget limits, `E0115` invalid binding name, `E0117` > 16 methods, `E0118` token first param must be `Amount`, `E0121` import requires package build, `E0122` `for` in helper, `E0124` `break` outside loop, `E0125` invalid tuple destructuring, `E0130`–`E0136` language version, edition, optimizer, and pragma errors, `E0141` duplicate `@entity`, `E0142` invalid `@supersedes` hex, `E0143` > 32 `@assumption` tags, `E0144` `@param` name mismatch |
+| `E0101`–`E0145` | Parser, Pragmas & Structural Rules | `E0101` unexpected token, `E0103` unsupported type, `E0105`–`E0108` nesting/budget limits, `E0115` invalid binding name, `E0117` > 16 methods, `E0118` token first param must be `Amount`, `E0121` import requires package build, `E0122` `for` in helper, `E0124` `break`/`continue` outside loop, `E0125` invalid tuple destructuring, `E0130`–`E0136` language version, edition, optimizer, and pragma errors, `E0141` duplicate `@entity`, `E0142` invalid `@supersedes` hex, `E0143` > 32 `@assumption` tags, `E0144` `@param` name mismatch, `E0145` feature requires newer compiler edition |
 | `E0201`–`E0209` | Duplicates & Shadowing | `E0201`–`E0204` duplicate param/helper/method/contract, `E0205`–`E0208` shadowing (`constructor`, loop var, `let`), `E0207` duplicate method leaf (identical scripts), `E0209` duplicate `state` |
 | `E0301`–`E0305` | Name Resolution | `E0301` unbound name, `E0302` unknown function, `E0303` unknown contract, `E0304` unknown method, `E0305` unbound/invalid record |
 | `E0401`–`E0421` | Typechecking, Semantics & Time Locks | `E0401`–`E0407` operand/condition/call/return type mismatches, `E0408`–`E0410` numeric local rules, `E0411` mint has no coin, `E0412` introspection misuse, `E0413` `Int` out of 128-bit range, `E0415`–`E0418` compile-time `check_lock`/`check_sequence` kind/bound/context checks, `E0421` `wallet` clause references a body-local variable |
