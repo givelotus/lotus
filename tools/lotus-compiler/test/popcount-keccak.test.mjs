@@ -25,7 +25,7 @@ test('POPCOUNT (0x97) and KECCAK256 (0xb7) are assigned in the registry and both
     assert.equal(isViewOpcode(op), true);
     assert.equal(opcodeNameForByte(op), name);
   }
-  assert.equal(isAssignedOpcode(0xb6), false);
+  assert.equal(isAssignedOpcode(0x86), false);
 });
 
 test('shared vectors: result and static charge agree with the reference', () => {

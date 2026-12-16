@@ -124,6 +124,9 @@ export const P03_OPCODES = {
   MUL128_WIDE: op(0xb2, 'arithmetic', 2, 2),
   LOG: op(0xb3, 'arithmetic', 1, 1),
   SQRT: op(0xb4, 'arithmetic', 1, 1),
+  MULMOD: op(0xb5, 'arithmetic', 3, 1),
+  MODEXP: op(0xb6, 'arithmetic', 3, 1),
+  MODINV: op(0x87, 'arithmetic', 2, 1),
 
   // Cryptography & state hashing
   KECCAK256: op(0xb7, 'cryptography', 1, 1),

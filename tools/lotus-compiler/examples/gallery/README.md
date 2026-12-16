@@ -172,3 +172,20 @@ two raw scripts rebuilt on the opcode:
 | Ethereum address check | 9 B, 29 cu | 4,246 B, 55,564 cu |
 | `personal_sign` check | 90 B, 358 cu | 8,569 B, 111,431 cu |
 | `EthereumSigner.spend` (compiled) | 146 B, 489 cu | — |
+
+## RSA signer and modular arithmetic
+
+`rsa-signer.lotus` locks a coin to an RSA-2048 key with exponent 65537. Wide
+numbers are byte strings holding the VM's little-endian number; the spender
+signs a padded `sha256(sighash(0))` read little-endian (not PKCS #1 byte
+order) and the script checks it with one `mod_exp`. Its views expose
+`mul_mod`, `mod_exp` and `mod_inv`. `test/modular-arithmetic.test.mjs` spends
+it with a freshly generated key and re-measures the contract-gap review's raw
+scripts on `MULMOD`, `MODEXP` and `MODINV`:
+
+| Script | With the modular opcodes | `MUL` then `MOD` |
+| --- | --- | --- |
+| `RsaSigner.spend` (compiled) | 320 B, 1,860 cu | — |
+| RSA-2048 verify, e = 65537 (raw) | 1,513 cu | 5,625 cu |
+| Field multiply in a 256-step loop, per step | 34 cu (BN254), 37 (secp256k1, BLS12-381), 100 (RSA-2048) | 43, 46, 49, 325 |
+| secp256k1 field inverse | 1,090 cu (`MODINV`), 1,902 (`MODEXP` p − 2) | 11,868 B unrolled: over the script limit |

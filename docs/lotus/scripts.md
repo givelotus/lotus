@@ -209,7 +209,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 96 | SPLICE | bytes repl N(off) N(len) → bytes[0:off] \|\| repl \|\| bytes[off+len:]; rejects if off < 0, len < 0, off + len > len(bytes), or len(bytes) − len + len(repl) > MAX_ELEMENT_BYTES |
 | 97 | POPCOUNT | bytes → N(number of set bits in bytes); empty bytes → N(0); the result is a 16-byte N ([Bit count](#bit-count)) |
 
-### Arithmetic (`98`–`b4`)
+### Arithmetic (`98`–`b6`, `87`)
 
 | Hex | Instruction | Stack effect / meaning (rightmost is top) |
 | --- | --- | --- |
@@ -242,6 +242,9 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | b2 | MUL128_WIDE | U(a) U(b) → U_W(high_W(a*b)) U_W(low_W(a*b)), W=max(16,len(a),len(b)) |
 | b3 | LOG | N(x) → N(LOG2_Q64(x)), algorithm below |
 | b4 | SQRT | N(x) → N(floor(sqrt(x))); x≥0 |
+| b5 | MULMOD | N(a) N(b) N(m) → N_len(m)((a·b) mod m), the residue in [0, m); m ≤ 0 rejects ([Modular arithmetic](#modular-arithmetic)) |
+| b6 | MODEXP | N(base) N(m) N(e) → N_len(m)(base^e mod m); m ≤ 0 or e < 0 rejects; the exponent is on top ([Modular arithmetic](#modular-arithmetic)) |
+| 87 | MODINV | N(a) N(m) → N_len(m)(a⁻¹ mod m), the x in [0, m) with a·x ≡ 1; m ≤ 0 or gcd(a, m) ≠ 1 rejects ([Modular arithmetic](#modular-arithmetic)) |
 
 ### Cryptography (`b7`–`c7`)
 
@@ -335,11 +338,11 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 
 ### Unassigned bytes
 
-234 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 22 single-byte success opcodes are:
+237 bytes are assigned, including `EMITLOG` `0x6c` as `OP_INVALID` and `EXT2` `0xff`. The 19 single-byte success opcodes are:
 
 ```text
-5e 5f 67 68 6e 6f 82 83 84 85 86 87
-b5 b6 f7 f8 f9 fa fb fc fd fe
+5e 5f 67 68 6e 6f 82 83 84 85 86
+f7 f8 f9 fa fb fc fd fe
 ```
 
 - The suffix N is decimal: byte 5e is `OP_SUCCESS_94`.
@@ -390,6 +393,16 @@ Arithmetic is checked: an operation that cannot produce its exact result at the 
 - KECCAK256 is Keccak-256 as Ethereum uses it: the Keccak-f[1600] sponge with rate 1,088 bits and capacity 512 bits, padding `0x01 … 0x80`. SHA3-256 (FIPS 202) uses the same sponge with padding `0x06 … 0x80`, so the two differ on every input. Keccak-256 of the empty string is `c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470`.
 - It is provided for Ethereum compatibility: addresses (the last 20 bytes of Keccak-256 of the 64-byte uncompressed key), `personal_sign` and typed-data digests, and Ethereum's Merkle–Patricia proofs. Lotus's own hashes remain BLAKE3 and SHA-256.
 - It is not a Merkle-root `hash_alg`: selectors 0 to 3 are closed and anything else is a script error, so a fifth selector would be a new rule, not a free slot.
+
+### Modular arithmetic
+
+- MULMOD, MODEXP and MODINV take signed numbers `N` of 16 to 1,024 bytes, like every other arithmetic opcode, and return the **mathematical residue** in `[0, m)` (Euclidean), whatever the operands' signs: −3 · 5 mod 7 is 6, not −1. Unsigned-only operands were the alternative; signed operands with a nonnegative result keep one number encoding across the arithmetic group, let a script reduce a difference without first making it positive, and match what `pow` and `%` give in Python and what field arithmetic means. The rule is the same in the node, the reference and the compiler.
+- The modulus must be positive: `m ≤ 0` is a script error. `m = 1` gives 0 for every input, including `0⁰` and the inverse of 0.
+- The result is written at the modulus's width, `len(m)` bytes: a residue below `m` always fits. So the bound of the result is the bound of `m`, and two residues under the same modulus compare equal byte for byte.
+- MODEXP's exponent must be nonnegative (a negative exponent is a script error; use MODINV for inverses). `0⁰ mod m` is `1 mod m`: 1, or 0 when `m = 1`. The operands are `base m e`, exponent on top, so that a constant exponent is the instruction just before the opcode and is charged at its actual bit length ([Static size pass](#static-size-pass)).
+- MODINV is a script error when no inverse exists, that is when `gcd(a mod m, m) ≠ 1`; this includes `a ≡ 0` for `m > 1`.
+- They are opcodes because a modular multiply is otherwise `MUL` then `MOD`, which builds and divides a double-width product and charges both, and because big-integer modular multiplication is the operation hardware can later accelerate (Montgomery or Barrett reduction, dedicated multipliers) without a rule change. RSA-2048 verification with e = 65537 drops from 5,625 to 1,513 `cu`.
+- There is no ADDMOD or SUBMOD. MULMOD reduces operands of any sign and size, so field additions and subtractions can stay unreduced (plain `ADD`, `SUB`) until the next multiplication; measured on a BN254 Fp2 multiplication (Karatsuba, three products, five additions) under the approved schedule, deferring the reductions costs 505 `cu` against 628 `cu` for reducing after every addition, the most an ADDMOD could save. The same holds for BLS12-381 (595 against 774) and secp256k1 (517 against 647).
 
 ### LOG and SQRT
 
@@ -984,6 +997,18 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 - The initial state is `Known`: the witness arguments at their actual lengths in wire order, then N-sized (16) for the mint delta in a mint invocation; `alt` is empty.
 - An instruction that needs more items than a `Known` state holds moves the pass to `Unknown` (it would error if executed, but it may sit in an arm that never runs).
 
+### Modular surcharge
+
+With `l(x) = max(1, ceil(min(x, 1024) / 16))` limbs for a bound `x`, `la`, `lb`, `lm` the limbs of the bounds of `a` (or `base`), `b` and `m`:
+
+| Opcode | Surcharge, in operand bytes |
+| --- | --- |
+| MULMOD | `(la·lb + (la + lb)·lm + 80·lm) · 16`: the product, its division by `m`, and the reduction's own work |
+| MODEXP | `(la·lm + bits·(96 + 6·lm²)) · 16`, where `bits` is the bit length of the exponent when the instruction just before MODEXP is a constant (a 16-byte push, `ZERO`, `NEGATIVE_ONE` or `ONE`..`SIXTEEN`; a negative constant counts 0), and otherwise `8 · min(bound(e), 1024)` |
+| MODINV | `(la·lm + 4800·lm + 320·lm²) · 16`: extended Euclid takes at most about 1.44 × 128 steps per limb of `m`, each a division and a multiplication at `m`'s width |
+
+In `Unknown` all three bounds are MAX_ELEMENT_BYTES and MODEXP's `bits` is 8,192. The surcharges were calibrated so that the charge is at least 1.5 times the measured time in reference hashes for every row of `test_vm_cost_work modular`: odd full-width moduli, all-ones exponents, and consecutive Fibonacci numbers (Euclid's worst case) for MODINV ([Costs and fees](costs-and-fees.md#how-the-weights-were-measured)). A MODEXP whose charge would pass the 1,000,000 `cu` invocation cap, such as a 1,024-byte modulus with a 1,024-byte unknown exponent, cannot be spent; the cap bounds it.
+
 ### Transfer rules
 
 | Instruction | Bound of each result |
@@ -995,6 +1020,7 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 | MUL | `min(2048, clamp(bound(a), 16, 1024) + clamp(bound(b), 16, 1024))`: a product is as wide as it needs to be, up to the sum of its operands' widths, so two 16-byte operands give a bound of 32, and every later instruction is charged by that bound (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
 | ADDCARRY, SUBCARRY | low limb `clamp(max(bound(a), bound(b)), 16, 1024)`, carry/borrow `16` |
 | MUL128_WIDE | both limbs `clamp(max(bound(a), bound(b)), 16, 1024)` (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
+| MULMOD, MODEXP, MODINV | `clamp(bound(m), 16, 1024)`, with the modular surcharge below added as an operand |
 | RAWLEFTBITSHIFT | the shifted operand's bound |
 | hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, SMT_ROOT, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
 | CAT | sum of both operand bounds, capped at MAX_ELEMENT_BYTES |

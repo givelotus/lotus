@@ -1,0 +1,43 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// A coin an RSA-2048 key controls, with public exponent 65537.
+//
+// Wide numbers are byte strings holding the VM's little-endian signed
+// number: the modulus n is bound as 257 bytes (a high zero byte keeps it
+// positive), and the signature s is given at the same width. The spender
+// signs the 257-byte number
+//
+//   m = sha256(sighash(0)) || 0x01 || 0xff x 222 || 0x00 0x00
+//
+// (the digest is read little-endian, as every Lotus number is, so this is
+// not PKCS #1 byte order). The coin checks s^65537 mod n = m with one
+// MODEXP; its result has the modulus's width, so the bytes compare equal.
+
+function message(digest: Bytes32): Bytes(8192) {
+    let ones: Bytes(8192) = bit_not(num2bin(0, 222));
+    return cat(cat(cat(digest, num2bin(1, 1)), ones), num2bin(0, 2));
+}
+
+contract RsaSigner<modulus: Bytes(8192)> {
+    function spend(signature: Bytes(8192)) {
+        require(mod_exp(signature, 65537, modulus) == message(sha256(bytes32(sighash(0)))));
+    }
+
+    // The number a signer signs for a given sighash.
+    view encode(digest: Bytes32): Bytes(8192) {
+        return message(sha256(digest));
+    }
+
+    view inverse(a: Int, m: Int): Int {
+        return mod_inv(a, m);
+    }
+
+    view product(a: Int, b: Int, m: Int): Int {
+        return mul_mod(a, b, m);
+    }
+
+    view power(base: Int, exponent: Int, m: Int): Int {
+        return mod_exp(base, exponent, m);
+    }
+}

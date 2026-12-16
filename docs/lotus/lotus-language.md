@@ -259,6 +259,9 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `sqrt(x)` | `(Num)` | `Int` | `SQRT` (`0xb4`) | Exact integer floor square root (`x >= 0`; negative aborts). |
 | `log(x)` | `(Num)` | `Int` | `LOG` (`0xb3`) | Integer floor base-2 logarithm (`x > 0`; non-positive aborts). |
 | `mulpow2(x, k)` | `(T: Num, k: Int)` | `T` | `MULPOW2` (`0xa3`) | Checked `x * 2^k` (arithmetic right shift for negative `k`). |
+| `mul_mod(a, b, m)` | `(Num \| Bytes, Num \| Bytes, Num \| Bytes)` | `Int`, or `Bytes(8192)` when `m` is bytes | `MULMOD` (`0xb5`) | `(a * b) mod m`, the residue in `[0, m)` whatever the signs; `m <= 0` aborts. Wide numbers (up to 1,024 bytes, e.g. RSA or field elements) are byte strings holding the VM's little-endian signed number; the result has `m`'s width. |
+| `mod_exp(base, e, m)` | same | same | `MODEXP` (`0xb6`) | `base^e mod m`; `e < 0` or `m <= 0` aborts; `0^0 mod m` is `1 mod m`. Emitted as `base m e MODEXP`, so a constant exponent is charged at its bit length. |
+| `mod_inv(a, m)` | `(Num \| Bytes, Num \| Bytes)` | same | `MODINV` (`0x87`) | `a⁻¹ mod m` in `[0, m)`; aborts when `gcd(a, m) ≠ 1` or `m <= 0`. All three are allowed in views. |
 | `mul128_wide(a, b)` | `(Num \| Bytes, Num \| Bytes)` | `(Bytes(8192), Bytes(8192))` | `MUL128_WIDE` (`0xb2`) | **2-tuple:** `let (hi, lo) = mul128_wide(a, b);`. Exact 256-bit product as two 16-byte limbs—eliminates overflow in AMM constant-product math. |
 | `add_carry(a, b, cin)` | `(Num \| Bytes, Num \| Bytes, Int)` | `(Bytes(8192), Int)` | `ADDCARRY` (`0xb0`) | **2-tuple:** `let (sum, carry_out) = add_carry(a, b, cin);`. Multi-limb addition. |
 | `sub_carry(a, b, bin)` | `(Num \| Bytes, Num \| Bytes, Int)` | `(Bytes(8192), Int)` | `SUBCARRY` (`0xb1`) | **2-tuple:** `let (diff, borrow_out) = sub_carry(a, b, bin);`. Multi-limb subtraction. |

@@ -622,6 +622,11 @@
       "group": "stack"
     },
     {
+      "name": "MODINV",
+      "byte": "87",
+      "group": "arithmetic"
+    },
+    {
       "name": "CAT",
       "byte": "88",
       "group": "bytes"
@@ -844,6 +849,16 @@
     {
       "name": "SQRT",
       "byte": "b4",
+      "group": "arithmetic"
+    },
+    {
+      "name": "MULMOD",
+      "byte": "b5",
+      "group": "arithmetic"
+    },
+    {
+      "name": "MODEXP",
+      "byte": "b6",
       "group": "arithmetic"
     },
     {

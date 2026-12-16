@@ -79,6 +79,10 @@ final Map<int, _CostFormula> _costs = () {
     0xb2: _LinearFormula(2, 8, 8),
     0xb3: _LinearFormula(3, 175, 1),
     0xb4: _LinearFormula(4, 34, 1),
+    // MULMOD, MODEXP, MODINV: the operands include modularSurcharge.
+    0xb5: _LinearFormula(3, 2, 1),
+    0xb6: _LinearFormula(3, 3, 1),
+    0x87: _LinearFormula(3, 4, 1),
     0xb7: _LinearFormula(3, 16, 0),
     0xb8: _LinearFormula(3, 5, 0),
     0xb9: _LinearFormula(4, 5, 0),
@@ -206,6 +210,36 @@ final BigInt _signBit127 = BigInt.one << 127;
 final BigInt _two128 = BigInt.one << 128;
 final BigInt _maxSafeInt = BigInt.one << 52;
 final BigInt _minSafeInt = -_maxSafeInt;
+
+/// The limb surcharge MULMOD (0xb5), MODEXP (0xb6) and MODINV (0x87) add
+/// to their operands. [a], [b] and [m] are byte bounds; [bits] is MODEXP's
+/// exponent bit bound.
+int modularSurcharge(int op, int a, int m, {int bits = 0, int b = 0}) {
+  int lim(int n) => math.max(1, (math.min(n, 1024) + 15) ~/ 16);
+  final la = lim(a), lm = lim(m);
+  if (op == 0xb5) {
+    final lb = lim(b);
+    return (la * lb + (la + lb) * lm + 80 * lm) * 16;
+  }
+  if (op == 0xb6) return (la * lm + bits * (96 + 6 * lm * lm)) * 16;
+  return (la * lm + 4800 * lm + 320 * lm * lm) * 16;
+}
+
+/// Bit length of a constant MODEXP exponent (a negative one counts as 0).
+int? _literalBits(_Ins? ins) {
+  if (ins == null) return null;
+  final data = ins.data;
+  if (data != null) {
+    if (data.length != 16) return null;
+    var n = BigInt.zero;
+    for (var i = 15; i >= 0; i--) {
+      n = (n << 8) | BigInt.from(data[i]);
+    }
+    return n >= _signBit127 ? 0 : n.bitLength;
+  }
+  final v = _literal(ins);
+  return v == null ? null : (v <= 0 ? 0 : BigInt.from(v).bitLength);
+}
 
 int? _literal(_Ins? ins) {
   if (ins == null) return null;
@@ -555,6 +589,10 @@ BigInt staticInvocationCu(
       final quad = limbs * limbs;
       if (quad > 1) ops.add((quad - 1) * 16);
     }
+    if (op == 0xb5 || op == 0xb6 || op == 0x87) {
+      ops.add(modularSurcharge(op, _limit, _limit,
+          bits: 8 * math.min(_limit, 1024), b: _limit));
+    }
     return operationCu(
       op,
       ops,
@@ -731,6 +769,20 @@ BigInt staticInvocationCu(
       } else if (op == 0x94) {
         pop();
         push(pop());
+      } else if (op == 0xb5) {
+        final m = pop(), b = pop(), a = pop();
+        operands.add(modularSurcharge(op, a, m, b: b));
+        push(clamp(m));
+      } else if (op == 0xb6) {
+        // A constant exponent just before is priced at its bit length.
+        final e = pop(), m = pop(), a = pop();
+        operands.add(modularSurcharge(op, a, m,
+            bits: _literalBits(previous) ?? 8 * math.min(e, _maxNumeric)));
+        push(clamp(m));
+      } else if (op == 0x87) {
+        final m = pop(), a = pop();
+        operands.add(modularSurcharge(op, a, m));
+        push(clamp(m));
       } else if (op == 0x97) {
         pop();
         push(_minNumeric);

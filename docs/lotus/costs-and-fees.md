@@ -131,6 +131,8 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | `MUL128_WIDE` | 2 | 8 | 8 |
 | `LOG` | 3 | 175 | 1 |
 | `SQRT` | 4 | 34 | 1 |
+| `MULMOD` | 3 | 2 | 1 |
+| `MODEXP`, `MODINV` | 3 | 3 (`MODEXP`), 4 (`MODINV`) | 1 |
 | `SHA256` | 3 | 5 | 0 |
 | `KECCAK256` | 3 | 16 | 0 |
 | `HASH256` | 4 | 5 | 0 |
@@ -163,6 +165,8 @@ The maximum number of steps is the proof byte bound divided by 32 and rounded do
 ### How the weights were measured
 
 `POPCOUNT` takes the first row: counting bits costs 0.4 reference hashes per KiB. `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB on the Apple M5 Max of 2026-12-15 (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
+
+`MULMOD`, `MODEXP` and `MODINV` are charged mostly through the modular surcharge, operand bytes added by the size pass ([Scripts](scripts.md#modular-surcharge)), so their per-KiB coefficients are small. They were measured with `test_vm_cost_work modular` on the Apple M5 Max of 2026-12-15, at moduli of 16 to 1,024 bytes, all-ones exponents of 17 bits to the full width, and Fibonacci pairs for the inverse, against the same scripts with the opcode replaced by drops. The tightest rows were MULMOD at 1,024 bytes (charge 551 `cu`, 1.5 × time 314 to 464 `cu`), MODEXP at 128 bytes with a 1,023-bit exponent (23,046 against 15,053 to 17,023) and MODINV at 256 bytes (9,936 against 5,943); the machine was loaded (load average 40 to 100), so those times are high. Examples under the approved schedule: one field multiplication in a loop costs 34 `cu` at BN254, 37 `cu` at BLS12-381 and 100 `cu` at RSA-2048 (against 43, 49 and 325 with `MUL` then `MOD`), an RSA-2048 verification with e = 65537 costs 1,513 `cu` (5,625 before), and a secp256k1 field inverse costs 1,090 `cu` with `MODINV` or 1,902 with `MODEXP` to the power p − 2.
 
 The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 

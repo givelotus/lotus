@@ -34,7 +34,7 @@ for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0x
 _COSTS.update({
     0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0xA0: (2, 7, 7),
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
-    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
+    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (3, 2, 1), 0xB6: (3, 3, 1), 0x87: (3, 4, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0), 0xC7: 515,
     0xBB: SIGNATURE_PRICE, 0xBC: VERIFY_SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
@@ -99,6 +99,19 @@ def _decode(script: bytes):
         return nodes, None
 
     return sequence(())[0]
+
+
+def modular_surcharge(op, a, m, bits=0, b=0):
+    """The limb surcharge MULMOD (B5), MODEXP (B6) and MODINV (87) add to their operands."""
+    def lim(n):
+        return max(1, (min(n, 1024) + 15) // 16)
+    la, lm = lim(a), lim(m)
+    if op == 0xB5:
+        lb = lim(b)
+        return (la * lb + (la + lb) * lm + 80 * lm) * 16
+    if op == 0xB6:
+        return (la * lm + bits * (96 + 6 * lm * lm)) * 16
+    return (la * lm + 4800 * lm + 320 * lm * lm) * 16
 
 
 def _literal(ins):
@@ -275,6 +288,8 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             l = max(1, (min(LIMIT, 1024) + 15) // 16)
             if l * l > 1:
                 ops = ops + [(l * l - 1) * 16]
+        if op in (0xB5, 0xB6, 0x87):
+            ops = ops + [modular_surcharge(op, LIMIT, LIMIT, 8 * min(LIMIT, 1024), LIMIT)]
         return operation_cu(op, ops, [LIMIT] * 4, previous, None, before)
 
     def clamp(n):
@@ -388,6 +403,18 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                     push(16)
             elif op == 0x94:
                 pop(); push(pop())
+            elif op == 0xB5:
+                m, b, a = pop(), pop(), pop()
+                operands.append(modular_surcharge(op, a, m, b=b)); push(clamp(m))
+            elif op == 0xB6:
+                # A constant exponent just before is priced at its bit length.
+                e, m, a = pop(), pop(), pop()
+                lit = _literal(previous)
+                bits = max(lit, 0).bit_length() if lit is not None else 8 * min(e, MAX_NUMERIC)
+                operands.append(modular_surcharge(op, a, m, bits)); push(clamp(m))
+            elif op == 0x87:
+                m, a = pop(), pop()
+                operands.append(modular_surcharge(op, a, m)); push(clamp(m))
             elif op == 0x97:
                 pop(); push(16)
             elif op == 0x95:

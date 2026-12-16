@@ -37,6 +37,7 @@ const PURE: Record<number, string> = {
   0xa6: 'NUMEQUAL', 0xa7: 'NUMEQUALVERIFY', 0xa8: 'NUMNOTEQUAL', 0xa9: 'LESSTHAN', 0xaa: 'GREATERTHAN',
   0xab: 'LESSTHANOREQUAL', 0xac: 'GREATERTHANOREQUAL', 0xad: 'MIN', 0xae: 'MAX', 0xaf: 'WITHIN',
   0xb0: 'ADDCARRY', 0xb1: 'SUBCARRY', 0xb2: 'MUL128_WIDE', 0xb3: 'LOG', 0xb4: 'SQRT',
+  0xb5: 'MULMOD', 0xb6: 'MODEXP', 0x87: 'MODINV',
   0xb7: 'KECCAK256', 0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
 };
 
@@ -142,6 +143,29 @@ function fromUnsigned(data: Uint8Array): bigint {
 }
 
 /** Number of set bits in a byte string (POPCOUNT, 0x97). */
+/** MULMOD, MODEXP and MODINV; the same rule as vm.ts `modular`. */
+function modular(op: number, a: bigint, m: bigint, top: bigint): bigint | string {
+  if (m <= 0n) return 'modulus must be positive';
+  const mod = (x: bigint) => ((x % m) + m) % m;
+  if (op === 0xb5) return mod(a * top);
+  if (op === 0xb6) {
+    if (top < 0n) return 'negative exponent';
+    let result = 1n % m, base = mod(a), e = top;
+    for (; e > 0n; e >>= 1n) {
+      if (e & 1n) result = (result * base) % m;
+      base = (base * base) % m;
+    }
+    return result;
+  }
+  let [r, nextR, t, nextT] = [m, mod(a), 0n, 1n];
+  while (nextR !== 0n) {
+    const q = r / nextR;
+    [r, nextR] = [nextR, r - q * nextR];
+    [t, nextT] = [nextT, t - q * nextT];
+  }
+  return r === 1n ? mod(t) : 'no modular inverse';
+}
+
 function popcount(data: Uint8Array): number {
   let count = 0;
   for (let byte of data) {
@@ -318,6 +342,16 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         push(unsignedBytes(value, data.length));
       }
       else if (op === 0x97) push(viewNumber(BigInt(popcount(pop()))));
+      else if (op === 0xb5 || op === 0xb6 || op === 0x87) {
+        let rawM: Uint8Array, top = 0n;
+        if (op === 0x87) rawM = pop();
+        else if (op === 0xb5) { rawM = pop(); top = viewNumeric(pop()); }
+        else { top = viewNumeric(pop()); rawM = pop(); }
+        const m = viewNumeric(rawM), a = viewNumeric(pop());
+        const r = modular(op, a, m, top);
+        if (typeof r === 'string') throw new ViewError(r);
+        push(viewNumber(r, rawM.length));
+      }
       else if (op === 0x95) {
         const len = viewNumeric(pop()), off = viewNumeric(pop()), data = pop();
         if (off < 0n || len < 0n || off + len > BigInt(data.length)) throw new ViewError('SLICE range out of bounds');
