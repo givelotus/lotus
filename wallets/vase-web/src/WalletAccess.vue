@@ -57,7 +57,7 @@ import {
   unlockWithLocalPasskey,
 } from './local-passkey.js';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
-import { claimWalletNotice, clearClaimEntryUrl } from './claim-entry.js';
+import { CLAIM_CREATE_NOTICE, CLAIM_UNLOCK_NOTICE, claimWalletNotice, clearClaimEntryUrl } from './claim-entry.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 // Lazy-load heavy secondary views & wallet engine modules so initial extension
@@ -206,8 +206,13 @@ const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
 const paymentLinkError = ref(props.paymentEntry?.error ?? '');
 const pendingClaimEntry = ref(props.claimEntry ?? null);
-const claimOverlayOpen = ref(Boolean(props.claimEntry));
+const claimOverlayOpen = ref(false);
+const claimOverlayPrompted = ref(false);
 const giftPaymentChain = shallowRef(null);
+const hasExistingWallet = computed(() =>
+  Boolean(accountRecord.value)
+  || ['unlock', 'migrate', 'account-unlock', 'account-recover-previous'].includes(mode.value),
+);
 
 const extensionAccountEnabled =
   isExtensionOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
@@ -300,6 +305,9 @@ function clearClaimEntryFromUrl() {
   pendingClaimEntry.value = null;
   claimOverlayOpen.value = false;
   clearClaimEntryUrl();
+  if (accountNotice.value === CLAIM_UNLOCK_NOTICE || accountNotice.value === CLAIM_CREATE_NOTICE) {
+    accountNotice.value = '';
+  }
 }
 
 // "Create Wallet & Claim" must never open a vault itself: it hands the user to the normal
@@ -469,6 +477,17 @@ function inspectMode() {
     if(previous){accountRecord.value=previous;accountPrevious.value=true;}
   }
   mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() });
+  if (pendingClaimEntry.value && !claimOverlayPrompted.value) {
+    claimOverlayPrompted.value = true;
+    if (hasExistingWallet.value) {
+      // Wallet already exists in this browser: stay on the unlock screen with a clear banner
+      // so the user can unlock immediately (passkey/autofill) and jump straight into claiming.
+      claimOverlayOpen.value = false;
+      accountNotice.value = CLAIM_UNLOCK_NOTICE;
+    } else {
+      claimOverlayOpen.value = true;
+    }
+  }
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
     accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
@@ -1327,7 +1346,7 @@ onBeforeUnmount(() => {
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <SessionAllowanceBanner />
-    <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
+    <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
       :network-choices="networkChoices"
@@ -1618,6 +1637,9 @@ onBeforeUnmount(() => {
       <p v-else-if="extAuthHandoffError" role="alert" class="error">{{ extAuthHandoffError }}</p>
       <p v-else class="small muted">Sign in with your Lotus account below to connect the Vase browser extension.</p>
     </aside>
+    <aside v-if="pendingClaimEntry && !claimOverlayOpen && mode" class="ext-auth-banner" data-testid="claim-pending-banner" role="status">
+      <p class="small"><strong>Lotus Payment Link ready.</strong> {{ accountNotice || claimWalletNotice(hasExistingWallet ? 'unlock' : 'create') }}</p>
+    </aside>
     <section v-if="extensionAccountEnabled" class="ext-lotusia-card" data-testid="ext-lotusia-card" aria-label="Lotusia account">
       <template v-if="extAccountSession">
         <div class="ext-lotusia-meta">
@@ -1847,13 +1869,14 @@ onBeforeUnmount(() => {
     </details>
   </main>
   <GiftClaimView
-    v-if="!seed && claimOverlayOpen && pendingClaimEntry"
+    v-if="!seed && claimOverlayOpen && pendingClaimEntry && (giftPaymentChain || pendingClaimEntry.error)"
     :open="true"
     mode="claim"
     :parsed-claim="pendingClaimEntry.parsed ?? null"
     :claim-error="pendingClaimEntry.error ?? ''"
     :chain="giftPaymentChain"
     :wallet="null"
+    :has-existing-wallet="hasExistingWallet"
     :busy="busy"
     @create-wallet-and-claim="createQuickWalletForClaim"
     @close="clearClaimEntryFromUrl"

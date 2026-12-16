@@ -503,3 +503,18 @@ test('approval sheets pin Approve/Cancel footer in a 100dvh flex column with scr
     assert.match(authHtml, /class="auth-approval-footer"/);
   });
 });
+
+test('claim link on existing locked wallet skips pre-init modal flash and prompts unlock directly', () => {
+  const access = read('../src/WalletAccess.vue');
+  const gift = read('../src/GiftClaimView.vue');
+
+  assert.match(access, /const claimOverlayOpen = ref\(false\);/);
+  assert.match(access, /const hasExistingWallet = computed\(/);
+  assert.match(access, /if \(pendingClaimEntry\.value && !claimOverlayPrompted\.value\) \{[\s\S]*?if \(hasExistingWallet\.value\) \{[\s\S]*?claimOverlayOpen\.value = false;[\s\S]*?accountNotice\.value = CLAIM_UNLOCK_NOTICE;/);
+  assert.match(access, /data-testid="claim-pending-banner"/);
+  assert.match(access, /v-if="!seed && claimOverlayOpen && pendingClaimEntry && \(giftPaymentChain \|\| pendingClaimEntry\.error\)"/);
+  assert.match(access, /:has-existing-wallet="hasExistingWallet"/);
+
+  assert.match(gift, /hasExistingWallet:\s*\{\s*type:\s*Boolean,\s*default:\s*false\s*\}/);
+  assert.match(gift, /hasExistingWallet \? 'Unlock Wallet & Claim' : 'Create Wallet & Claim'/);
+});

@@ -55,7 +55,8 @@ const props = defineProps({
   parsedClaim: { type: Object, default: null },
   claimError: { type: String, default: '' },
   wallet: { type: Object, default: null },
-  chain: { type: Object, required: true },
+  hasExistingWallet: { type: Boolean, default: false },
+  chain: { type: Object, default: null },
   seed: { type: Uint8Array, default: null },
   checkpoint: { type: String, default: '' },
   spendableAtoms: { type: BigInt, default: 0n },
@@ -768,7 +769,9 @@ onBeforeUnmount(() => {
             @click="handleClaim"
           >
             <template v-if="!wallet">
-              {{ working ? 'Creating wallet…' : 'Create Wallet & Claim' }}
+              {{ working
+                ? (hasExistingWallet ? 'Opening…' : 'Creating wallet…')
+                : (hasExistingWallet ? 'Unlock Wallet & Claim' : 'Create Wallet & Claim') }}
             </template>
             <template v-else>
               {{ working
