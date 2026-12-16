@@ -149,8 +149,7 @@ async function getGenesisBlock(primary) {
   return blk;
 }
 
-async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id', tipHeight = null) {
-  const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
+async function resolveTransactionWithGenesisFallback(primary, txSelector, kind = 'id', tipHeight = null) {
   try {
     const rawTx = await rpcCall(primary, 'getrawtransaction', [txSelector, true]);
     const blk = rawTx.blockhash ? await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]) : null;
@@ -868,7 +867,7 @@ async function streamTransactionStatus(req, res, txid) {
         }
       },
     });
-    subscription.subscribeToTxid(chronik.coreHashFromDigest(txid));
+    subscription.subscribeToTxid(txid);
   } catch {
     res.end();
   }
@@ -1136,8 +1135,13 @@ async function handleMine(body) {
 // =============================================================================
 // `/api/v1/explorer/*` Schema-1 Live Adapter for `explorer`
 // =============================================================================
+function explorerChronikPath(route) {
+  const base = /^\/(?:status$|branches\/|outputs\/)/.test(route) ? route : `/explorer${route}`;
+  return base.replace(/\/([0-9a-f]{64})(?=\/|$)/g, (_, hash) => `/${convertNodeHash(hash)}`);
+}
+
 async function fetchExplorer(primary, route, search = '', method = 'GET', body) {
-  const path = /^\/(?:status$|branches\/|outputs\/)/.test(route) ? route : `/explorer${route}`;
+  const path = explorerChronikPath(route);
   const upstream = await fetch(`http://127.0.0.1:${primary.chronikPort}${path}${search}`, {
     method,
     headers: { 'Content-Type': 'application/x-protobuf', Accept: 'application/x-protobuf' },
@@ -1145,7 +1149,9 @@ async function fetchExplorer(primary, route, search = '', method = 'GET', body) 
     signal: AbortSignal.timeout(2000),
   });
   const bytes = new Uint8Array(await upstream.arrayBuffer());
-  const json = upstream.status === 200 ? decodeRouteResponse(route, bytes) : decodeLotusError(bytes);
+  const json = upstream.status === 200
+    ? decodeRouteResponse(route, bytes, 'native')
+    : decodeLotusError(bytes, 'native');
   return { status: upstream.status, json };
 }
 
@@ -1273,7 +1279,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   let body;
   if (req.method === 'POST' && (sub === '/branches/outputs' || sub === '/branches/utxos')) {
     try {
-      body = encodeBranchQueryRequest(JSON.parse(bodyBuf.toString('utf8')));
+      body = encodeBranchQueryRequest(JSON.parse(bodyBuf.toString('utf8')), 'native');
     } catch {
       return {
         status: 400,
@@ -1310,8 +1316,9 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
 }
 
 async function handleExplorerPendingTx(primary, txid) {
-  const response = await chronikFetch(primary, `/tx/${txid}`).catch(() => null);
-  const txStatus = chronikTransactionStatus(response, txid);
+  const selector = convertNodeHash(txid);
+  const response = await chronikFetch(primary, `/tx/${selector}`).catch(() => null);
+  const txStatus = chronikTransactionStatus(response, selector);
   if (txStatus === 'unconfirmed' || txStatus === 'frozen') {
     return { status: 200, json: { api_version: '1', txid, tx_status: txStatus } };
   }
@@ -1512,9 +1519,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/transactions\/by-(id|hash)\/([^/]+)$/))) {
     const kind = match[1];
     const param = match[2];
+    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      param,
+      txSelector,
       kind,
       ctx.chainInfo.blocks,
     );
@@ -1548,9 +1556,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/transactions\/by-id\/([^/]+)\/(inputs|outputs|witnesses|wire)$/))) {
     const param = match[1];
     const sectionName = match[2];
+    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      param,
+      txSelector,
       'id',
       ctx.chainInfo.blocks,
     );
@@ -1724,9 +1733,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/outputs\/([^/]+)\/(\d+)$/))) {
     const param = match[1];
     const outIdx = Number(match[2]);
+    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      param,
+      txSelector,
       'id',
       ctx.chainInfo.blocks,
     );

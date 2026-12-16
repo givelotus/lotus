@@ -291,13 +291,6 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     return { view: validateObservation(envelope), token: observed, data: envelope.data };
   };
 
-  const nativeData = async <T>(
-    path: string,
-    body?: unknown,
-    token?: string,
-    signal?: AbortSignal
-  ) => decodeNative<T>(await read(NATIVE_API + path, body, token, signal), token);
-
   const decodeBranchPage = (json: unknown, token?: string, cursor?: string) => {
     const result = decodeNative<NativePage>(json, token);
     const pending = result.data.unconfirmed_items;
@@ -320,6 +313,168 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     return { ...result, data: { ...result.data, unconfirmed_items: unconfirmed } };
   };
 
+  const toGatewayHash = (digest: string) =>
+    convertCoreHashOrder(digest, "native", nativeHashOrder);
+
+  const fromGatewayHash = (hex32: string) =>
+    HASH_RE.test(hex32) ? convertCoreHashOrder(hex32, nativeHashOrder, "native") : hex32;
+
+  const normalizeGatewayView = <T extends Partial<NativeView> | undefined>(view: T): T => {
+    if (!view || nativeHashOrder === "native") return view;
+    return {
+      ...view,
+      ...(typeof view.genesis === "string" ? { genesis: fromGatewayHash(view.genesis) } : {}),
+      ...(typeof view.tip === "string" ? { tip: fromGatewayHash(view.tip) } : {}),
+    };
+  };
+
+  const normalizeGatewayObservation = <T extends NativeObservation>(obs: T): T =>
+    nativeHashOrder === "native" || !obs || typeof obs !== "object"
+      ? obs
+      : { ...obs, snapshot: normalizeGatewayView(obs.snapshot) };
+
+  const normalizeGatewayRecord = (record: NativeRecord): NativeRecord => {
+    if (nativeHashOrder === "native" || !record || typeof record !== "object") return record;
+    const spend = record.spend as
+      | { transaction?: { txid?: string; block_id?: string }; expired?: boolean }
+      | null
+      | undefined;
+    const unconfirmedSpend = record.unconfirmed_spend as
+      | { txid?: string; input_index?: unknown; tx_status?: unknown }
+      | undefined;
+    const creation = record.creation as
+      | { block_id?: string; height: string; tx_index: string }
+      | null
+      | undefined;
+    return {
+      ...record,
+      ...(typeof record.txid === "string" ? { txid: fromGatewayHash(record.txid) } : {}),
+      ...(typeof record.token_id === "string" ? { token_id: fromGatewayHash(record.token_id) } : {}),
+      ...(Array.isArray(record.branches) ? { branches: record.branches.map(fromGatewayHash) } : {}),
+      ...(creation && typeof creation.block_id === "string"
+        ? { creation: { ...creation, block_id: fromGatewayHash(creation.block_id) } }
+        : {}),
+      ...(spend?.transaction
+        ? {
+            spend: {
+              ...spend,
+              transaction: {
+                ...spend.transaction,
+                ...(typeof spend.transaction.txid === "string"
+                  ? { txid: fromGatewayHash(spend.transaction.txid) }
+                  : {}),
+                ...(typeof spend.transaction.block_id === "string"
+                  ? { block_id: fromGatewayHash(spend.transaction.block_id) }
+                  : {}),
+              },
+            },
+          }
+        : {}),
+      ...(unconfirmedSpend && typeof unconfirmedSpend.txid === "string"
+        ? { unconfirmed_spend: { ...unconfirmedSpend, txid: fromGatewayHash(unconfirmedSpend.txid) } }
+        : {}),
+    };
+  };
+
+  const normalizeGatewayBranchPage = (json: unknown): unknown => {
+    if (nativeHashOrder === "native" || !json || typeof json !== "object") return json;
+    const envelope = json as NativeObservation & { data?: NativePage };
+    const data = envelope.data;
+    if (!data || typeof data !== "object") return normalizeGatewayObservation(envelope);
+    const mapItems = (items: unknown) =>
+      Array.isArray(items)
+        ? items.map((item) =>
+            item && typeof item === "object" && "record" in item
+              ? { ...(item as NativeBranchMatch), record: normalizeGatewayRecord((item as NativeBranchMatch).record) }
+              : item
+          )
+        : items;
+    return {
+      ...normalizeGatewayObservation(envelope),
+      data: {
+        ...data,
+        items: mapItems(data.items),
+        ...(data.unconfirmed_items !== undefined ? { unconfirmed_items: mapItems(data.unconfirmed_items) } : {}),
+      },
+    };
+  };
+
+  const normalizeGatewayBlock = (json: unknown): unknown => {
+    if (nativeHashOrder === "native" || !json || typeof json !== "object") return json;
+    const envelope = json as NativeObservation & { data?: NativeBlock };
+    const data = envelope.data;
+    return {
+      ...normalizeGatewayObservation(envelope),
+      ...(data && typeof data === "object"
+        ? {
+            data: {
+              ...data,
+              ...(typeof data.block_id === "string" ? { block_id: fromGatewayHash(data.block_id) } : {}),
+            },
+          }
+        : {}),
+    };
+  };
+
+  const normalizeGatewayReceipt = (json: unknown): unknown => {
+    if (nativeHashOrder === "native" || !json || typeof json !== "object") return json;
+    const envelope = json as NativeObservation & {
+      data?: { txid?: string; status?: string; location?: { block_id?: string; height: string; tx_index: string } };
+    };
+    const data = envelope.data;
+    return {
+      ...normalizeGatewayObservation(envelope),
+      ...(data && typeof data === "object"
+        ? {
+            data: {
+              ...data,
+              ...(typeof data.txid === "string" ? { txid: fromGatewayHash(data.txid) } : {}),
+              ...(data.location && typeof data.location.block_id === "string"
+                ? { location: { ...data.location, block_id: fromGatewayHash(data.location.block_id) } }
+                : {}),
+            },
+          }
+        : {}),
+    };
+  };
+
+  const normalizeGatewayStatus = (status: NativeStatus): NativeStatus => {
+    if (nativeHashOrder === "native" || !status || typeof status !== "object") return status;
+    return {
+      ...status,
+      ...(status.binding
+        ? {
+            binding: {
+              ...status.binding,
+              ...(typeof status.binding.genesis === "string"
+                ? { genesis: fromGatewayHash(status.binding.genesis) }
+                : {}),
+            },
+          }
+        : {}),
+      ...(status.indexed_anchor
+        ? {
+            indexed_anchor: {
+              ...status.indexed_anchor,
+              ...(typeof status.indexed_anchor.block_id === "string"
+                ? { block_id: fromGatewayHash(status.indexed_anchor.block_id) }
+                : {}),
+            },
+          }
+        : {}),
+      ...(status.authoritative_anchor
+        ? {
+            authoritative_anchor: {
+              ...status.authoritative_anchor,
+              ...(typeof status.authoritative_anchor.block_id === "string"
+                ? { block_id: fromGatewayHash(status.authoritative_anchor.block_id) }
+                : {}),
+            },
+          }
+        : {}),
+    };
+  };
+
   const nativeBranch = async (
     route: string,
     root: string,
@@ -335,11 +490,11 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         ? node.branchUtxos(query, opts) : node.branchOutputs(query, opts));
       return decodeBranchPage(nodeEnvelope(result, nodePage(result)), token, cursor);
     }
-    return decodeBranchPage(await read(
+    return decodeBranchPage(normalizeGatewayBranchPage(await read(
       NATIVE_API + route,
-      { any_branch: [root], page_size: pageSize, ...(cursor ? { cursor } : {}) },
+      { any_branch: [toGatewayHash(root)], page_size: pageSize, ...(cursor ? { cursor } : {}) },
       token, signal
-    ), token, cursor);
+    )), token, cursor);
   };
 
   const readNativeBlock = async (height: number, token?: string, signal?: AbortSignal) => {
@@ -347,7 +502,10 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
       const result = await readNode(node.explorerBlockByHeight(height, { snapshotToken: token, signal }));
       return decodeNative<NativeBlock>(nodeBlock(result), token);
     }
-    return nativeData<NativeBlock>("/blocks/by-height/" + height, undefined, token, signal);
+    return decodeNative<NativeBlock>(
+      normalizeGatewayBlock(await read(NATIVE_API + "/blocks/by-height/" + height, undefined, token, signal)),
+      token
+    );
   };
 
   const assertSameView = (actual: NativeView, expected: NativeView) => {
@@ -625,7 +783,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         return false;
       }
     } else {
-      const urlTxid = convertCoreHashOrder(txid, "native", nativeHashOrder);
+      const urlTxid = toGatewayHash(txid);
       const response = await request(
         NATIVE_API + "/transactions/by-id/" + urlTxid,
         undefined,
@@ -633,7 +791,9 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         snapshot.signal
       );
       if (response.status === 404) {
-        const missing = (await response.json()) as NativeObservation & { error?: { code: string } };
+        const missing = normalizeGatewayObservation(
+          (await response.json()) as NativeObservation & { error?: { code: string } }
+        );
         if (missing.error?.code !== "not_in_covered_chain") {
           throw new Error("Lotus Chronik receipt route unavailable");
         }
@@ -641,7 +801,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         return false;
       }
       if (!response.ok) throw new Error(`Lotus Chronik transaction lookup: HTTP ${response.status}`);
-      envelope = await response.json();
+      envelope = normalizeGatewayReceipt(await response.json());
     }
     const { view, data } = decodeNative<{
       txid: string;
@@ -680,15 +840,16 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   const formatPaymentCodeMatch = (item: NativeBranchMatch): NativeBranchMatch => {
     if ((profile?.rpcOrder ?? DEFAULT_CORE_HASH_ORDER) === "native") return item;
     const { record } = item;
+    const stateRoot = (record as { state_root?: string }).state_root;
     const spend = record.spend as
-      | { transaction?: { txid?: string; block_id?: string }; expired?: boolean }
+      | { transaction?: { txid?: string; txhash?: string; block_id?: string }; expired?: boolean }
       | null
       | undefined;
     const unconfirmedSpend = record.unconfirmed_spend as
       | { txid?: string; input_index?: unknown; tx_status?: unknown }
       | undefined;
     const creation = record.creation as
-      | { block_id?: string; height: string; tx_index: string }
+      | { block_id?: string; txid?: string; txhash?: string; height: string; tx_index: string }
       | null
       | undefined;
     return {
@@ -697,11 +858,27 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         ...record,
         txid: HASH_RE.test(record.txid) ? formatPaymentCodeHash(record.txid) : record.txid,
         token_id: HASH_RE.test(record.token_id) ? formatPaymentCodeHash(record.token_id) : record.token_id,
+        ...(typeof stateRoot === "string" && HASH_RE.test(stateRoot)
+          ? { state_root: formatPaymentCodeHash(stateRoot) }
+          : {}),
         branches: record.branches.map((branch) =>
           HASH_RE.test(branch) ? formatPaymentCodeHash(branch) : branch
         ),
-        ...(creation && HASH_RE.test(creation.block_id ?? "")
-          ? { creation: { ...creation, block_id: formatPaymentCodeHash(creation.block_id!) } }
+        ...(creation
+          ? {
+              creation: {
+                ...creation,
+                ...(HASH_RE.test(creation.block_id ?? "")
+                  ? { block_id: formatPaymentCodeHash(creation.block_id!) }
+                  : {}),
+                ...(HASH_RE.test(creation.txid ?? "")
+                  ? { txid: formatPaymentCodeHash(creation.txid!) }
+                  : {}),
+                ...(HASH_RE.test(creation.txhash ?? "")
+                  ? { txhash: formatPaymentCodeHash(creation.txhash!) }
+                  : {}),
+              },
+            }
           : {}),
         ...(spend?.transaction
           ? {
@@ -711,6 +888,9 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
                   ...spend.transaction,
                   ...(HASH_RE.test(spend.transaction.txid ?? "")
                     ? { txid: formatPaymentCodeHash(spend.transaction.txid!) }
+                    : {}),
+                  ...(HASH_RE.test(spend.transaction.txhash ?? "")
+                    ? { txhash: formatPaymentCodeHash(spend.transaction.txhash!) }
                     : {}),
                   ...(HASH_RE.test(spend.transaction.block_id ?? "")
                     ? { block_id: formatPaymentCodeHash(spend.transaction.block_id!) }
@@ -797,7 +977,11 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   };
 
   return {
-    paymentCodeApi: { base, fetcher: paymentCodeFetcher },
+    paymentCodeApi: {
+      base,
+      fetcher: paymentCodeFetcher,
+      ...(profile ? { rpcGenesisByteOrder: profile.rpcOrder } : {}),
+    },
     ...(profile ? nativeCoins() : legacyCoins),
     ...(profile
       ? {
@@ -858,8 +1042,9 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     },
     async tipHeight() {
       if (profile) {
-        const status = node ? nodeStatus(await readNode(node.status()))
-          : (await read(NATIVE_API + "/status")) as NativeStatus;
+        const status = node
+          ? nodeStatus(await readNode(node.status()))
+          : normalizeGatewayStatus((await read(NATIVE_API + "/status")) as NativeStatus);
         const { indexed_anchor: anchor, authoritative_anchor: tip } = status;
         if (
           status.api_version !== "1" ||

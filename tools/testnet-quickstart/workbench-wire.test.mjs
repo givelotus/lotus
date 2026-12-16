@@ -20,7 +20,7 @@ import {
   workbenchChronikClient,
 } from './workbench-wire.mjs';
 
-test('RPC and core Chronik use digest order by default and can read prior-order fixtures', async () => {
+test('RPC and core Chronik use reversed order by default and can read native-order fixtures', async () => {
   const digest = '12' + 'ab'.repeat(30) + '00';
   const reversed = '00' + 'ab'.repeat(30) + '12';
   const bytes = Buffer.from(digest, 'hex');
@@ -33,7 +33,7 @@ test('RPC and core Chronik use digest order by default and can read prior-order 
     sumNormalOutputSats: '0',
     sumBurnedSats: '0',
   };
-  for (const [coreHashOrder, expected] of [[undefined, digest], ['reverse-native', reversed]]) {
+  for (const [coreHashOrder, expected] of [[undefined, reversed], ['reverse-native', reversed], ['native', digest]]) {
     const chronik = workbenchChronikClient('http://127.0.0.1:1', {
       coreHashOrder,
       fetch: async (url) => {
@@ -64,63 +64,66 @@ function readFeeVectors() {
 test('native totals exclude token amounts and retain explicit native burns', () => {
   const { vectors } = readFeeVectors();
   const transfer = vectors.find(vector => vector.name === 'token-transfer');
-  const blockId = 'ab'.repeat(32);
+  const blockId = 'ab'.repeat(31) + 'cd';
   const height = 117;
   const block = { ...BlockMetadata.decode(new Uint8Array()), hash: Buffer.from(blockId, 'hex'), height };
   const emptyTx = Tx.decode(new Uint8Array());
   const emptyInput = TxInput.decode(new Uint8Array());
-  const coinbaseId = '01'.repeat(32);
+  const coinbaseDigest = '01'.repeat(31) + '02';
   const coinbase = encodeLotusTransaction(LOTUS_REGTEST, {
     lock: LOTUS_NO_LOCK,
     inputs: [{ kind: 'coinbase', prevTxid: new Uint8Array(32), prevIndex: height, sequence: LOTUS_SEQUENCE_FINAL }],
     outputs: [{ value: 123n, burn: true, branches: [new Uint8Array(32).fill(1)], paths: [] }],
   });
-  const transactions = [
-    { txid: coinbaseId, isCoinbase: true, v7Details: inspectNativeTransaction(Buffer.from(coinbase).toString('hex')) },
-    { txid: transfer.txid, isCoinbase: false, v7Details: inspectNativeTransaction(transfer.transaction_hex) },
-  ];
   const [token, native] = transfer.spent_coins;
   assert.equal(token.is_token, true);
   assert.equal(native.is_token, false);
   const tokenId = inspectNativeOutput(token.coin_output_hex).token_id;
-  const resolved = [token, native].map(coin => ({
-    ...emptyInput,
-    prevOut: { txid: Buffer.from(coin.outpoint_txid, 'hex'), outIdx: coin.outpoint_index },
-    outputScript: Buffer.from(coin.coin_output_hex, 'hex'),
-    sats: coin.is_token ? 0n : BigInt(coin.value),
-    token: coin.is_token
-      ? { tokenId, atoms: BigInt(coin.value), entryIdx: -1, isMintBaton: false }
-      : undefined,
-  }));
-  const page = {
-    numPages: 1, numTxs: 2,
-    txs: [
-      { ...emptyTx, txid: Buffer.from(coinbaseId, 'hex'), block },
-      { ...emptyTx, txid: Buffer.from(transfer.txid, 'hex'), block, inputs: resolved },
-    ],
-  };
-  const inspect = () => inspectNativeBlockTotals({
-    status: 200, buffer: TxHistoryPage.encode(page).finish(),
-  }, { blockId, height, transactions });
-  assert.deepEqual(inspect(), {
-    spent_atoms: native.value,
-    reward_atoms: '123',
-    sent_atoms: (BigInt(native.value) - BigInt(transfer.fee_paid_atoms)).toString(),
-    burned_atoms: '123',
-  });
-  for (const replacement of [
-    { ...resolved[0], sats: BigInt(token.value) },
-    { ...resolved[0], token: undefined },
-    { ...resolved[0], token: { ...resolved[0].token, atoms: BigInt(token.value) + 1n } },
-    resolved[1],
-  ]) {
-    const original = resolved[0];
-    resolved[0] = replacement;
+  for (const order of ['reverse-native', 'native']) {
+    const transactions = [
+      { txid: convertNodeHash(coinbaseDigest, order), isCoinbase: true, v7Details: inspectNativeTransaction(Buffer.from(coinbase).toString('hex')) },
+      { txid: convertNodeHash(transfer.txid, order), isCoinbase: false, v7Details: inspectNativeTransaction(transfer.transaction_hex) },
+    ];
+    const resolved = [token, native].map(coin => ({
+      ...emptyInput,
+      prevOut: { txid: Buffer.from(coin.outpoint_txid, 'hex'), outIdx: coin.outpoint_index },
+      outputScript: Buffer.from(coin.coin_output_hex, 'hex'),
+      sats: coin.is_token ? 0n : BigInt(coin.value),
+      token: coin.is_token
+        ? { tokenId: convertNodeHash(tokenId, order), atoms: BigInt(coin.value), entryIdx: -1, isMintBaton: false }
+        : undefined,
+    }));
+    const page = {
+      numPages: 1, numTxs: 2,
+      txs: [
+        { ...emptyTx, txid: Buffer.from(coinbaseDigest, 'hex'), block },
+        { ...emptyTx, txid: Buffer.from(transfer.txid, 'hex'), block, inputs: resolved },
+      ],
+    };
+    const inspect = () => inspectNativeBlockTotals({
+      status: 200, buffer: TxHistoryPage.encode(page).finish(),
+    }, { blockId, height, transactions }, order);
+    assert.deepEqual(inspect(), {
+      spent_atoms: native.value,
+      reward_atoms: '123',
+      sent_atoms: (BigInt(native.value) - BigInt(transfer.fee_paid_atoms)).toString(),
+      burned_atoms: '123',
+    });
+    for (const replacement of [
+      { ...resolved[0], sats: BigInt(token.value) },
+      { ...resolved[0], token: undefined },
+      { ...resolved[0], token: { ...resolved[0].token, tokenId: convertNodeHash(tokenId, order === 'native' ? 'reverse-native' : 'native') } },
+      { ...resolved[0], token: { ...resolved[0].token, atoms: BigInt(token.value) + 1n } },
+      resolved[1],
+    ]) {
+      const original = resolved[0];
+      resolved[0] = replacement;
+      assert.equal(inspect(), null);
+      resolved[0] = original;
+    }
+    resolved.reverse();
     assert.equal(inspect(), null);
-    resolved[0] = original;
   }
-  resolved.reverse();
-  assert.equal(inspect(), null);
 });
 
 test('renders the shared payment and mint vectors with exact witness slices', () => {

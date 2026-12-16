@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import {
-  blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings,
+  blockOneHistoryRoot, captureRegtestCheckpoint, readChronikStatus, renderCandidateBindings,
   verifyChronikBlockSelector, verifyChronikCoinbaseSelector, verifyChronikDigestSelector,
 } from './capture_regtest_checkpoint.mjs';
+import { encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
 const GENESIS_TIME = 1296688602;
@@ -282,6 +283,30 @@ test('accepts and documents the hash-order options in the capture command', asyn
   const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--hash-order', 'reverse-native', '--help']);
   assert.match(stdout, /--hash-order/);
   assert.match(stdout, /--require-digest-order/);
+});
+
+test('readChronikStatus decodes binary protobuf status hashes in raw digest order', async t => {
+  const genesisDigest = 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440';
+  const blockOneDigest = '9204aab075b5d6735a1fce9b54c229226fb91b2ea80eadbf5033d0dc8a00331c';
+  const payload = encodeLotusStatusResponse({
+    ready: true,
+    reason: 'ready',
+    binding: { chain_id: CHAIN_ID, genesis: genesisDigest, profile_id: INDEX_PROFILE },
+    indexed_anchor: { height: '1', block_id: blockOneDigest },
+    authoritative_anchor: { height: '1', block_id: blockOneDigest },
+    coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' },
+  }, 'native');
+  const server = createServer((req, res) => {
+    assert.equal(req.url, '/status');
+    assert.equal(req.headers.accept, 'application/x-protobuf');
+    res.writeHead(200, { 'Content-Type': 'application/x-protobuf' }).end(payload);
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const status = await readChronikStatus(server.address().port);
+  assert.equal(status.binding.genesis, genesisDigest);
+  assert.equal(status.indexed_anchor.block_id, blockOneDigest);
+  assert.equal(status.authoritative_anchor.block_id, blockOneDigest);
 });
 
 for (const order of ['reverse-native', 'native']) {

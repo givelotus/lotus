@@ -11,11 +11,11 @@ import {
 
 const ZERO_TOKEN = "00".repeat(32);
 const CHAIN_ID = "11".repeat(32);
-const GENESIS = "22".repeat(32);
-const TIP_HASH = "33".repeat(32);
+const GENESIS = "20" + "22".repeat(30) + "02";
+const TIP_HASH = "30" + "33".repeat(30) + "03";
 const CHECKPOINT_WIRE = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
 const CHECKPOINT_RPC = reverseHex32(CHECKPOINT_WIRE);
-const ROOT = "aa".repeat(32);
+const ROOT = "a0" + "aa".repeat(30) + "0a";
 const TXID_1 = "10" + "bb".repeat(30) + "01";
 const TXID_2 = "20" + "cc".repeat(30) + "02";
 const SNAPSHOT_TOKEN = "snap-tok-1";
@@ -27,15 +27,23 @@ const PROFILE: LotusNativeReadProfile = {
   rpcOrder: "reverse-native",
 };
 
-function nativeEnvelope<T>(data: T, height = "100", token = SNAPSHOT_TOKEN) {
+const orderHex = (digest: string, order: "native" | "reverse-native") =>
+  order === "reverse-native" ? reverseHex32(digest) : digest;
+
+function nativeEnvelope<T>(
+  data: T,
+  height = "100",
+  token = SNAPSHOT_TOKEN,
+  order: "native" | "reverse-native" = "reverse-native"
+) {
   return {
     api_version: "1",
     snapshot_token: token,
     snapshot: {
       chain_id: CHAIN_ID,
-      genesis: GENESIS,
+      genesis: orderHex(GENESIS, order),
       profile_id: "lotus-main",
-      tip: TIP_HASH,
+      tip: orderHex(TIP_HASH, order),
       height,
       service_epoch: "epoch-1",
       generation: "7",
@@ -86,9 +94,9 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
       return jsonResponse({
         api_version: "1",
         ready: true,
-        binding: { chain_id: CHAIN_ID, genesis: GENESIS, profile_id: "lotus-main" },
-        indexed_anchor: { height: "100", block_id: TIP_HASH },
-        authoritative_anchor: { height: "100", block_id: TIP_HASH },
+        binding: { chain_id: CHAIN_ID, genesis: reverseHex32(GENESIS), profile_id: "lotus-main" },
+        indexed_anchor: { height: "100", block_id: reverseHex32(TIP_HASH) },
+        authoritative_anchor: { height: "100", block_id: reverseHex32(TIP_HASH) },
       });
     }
     if (url.pathname === "/v2/explorer/v1/blocks/by-height/50") {
@@ -96,7 +104,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
       return jsonResponse(
         nativeEnvelope({
           height: "50",
-          block_id: CHECKPOINT_WIRE,
+          block_id: CHECKPOINT_RPC,
           status: "confirmed",
           time: "1700000500",
         })
@@ -104,19 +112,20 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
     }
     if (url.pathname === "/v2/explorer/v1/branches/utxos") {
       assert.equal(url.searchParams.get("snapshot_token"), SNAPSHOT_TOKEN);
-      const body = JSON.parse(String(init?.body)) as { cursor?: string };
+      const body = JSON.parse(String(init?.body)) as { any_branch?: string[]; cursor?: string };
+      assert.deepEqual(body.any_branch, [reverseHex32(ROOT)]);
       if (!body.cursor) {
         return jsonResponse(
           nativeEnvelope({
             items: [
               {
                 record: {
-                  txid: TXID_1,
+                  txid: reverseHex32(TXID_1),
                   out_idx: "0",
                   flags: "0",
                   value: "500000",
                   token_id: ZERO_TOKEN,
-                  branches: [ROOT],
+                  branches: [reverseHex32(ROOT)],
                   paths: [["0"]],
                   creation: { height: "42", tx_index: "0" },
                   spend: null,
@@ -140,20 +149,22 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
       );
     }
     if (url.pathname === "/v2/explorer/v1/branches/outputs") {
+      const body = JSON.parse(String(init?.body)) as { any_branch?: string[] };
+      assert.deepEqual(body.any_branch, [reverseHex32(ROOT)]);
       return jsonResponse(
         nativeEnvelope({
           items: [
             {
               record: {
-                txid: TXID_1,
+                txid: reverseHex32(TXID_1),
                 out_idx: "1",
                 flags: "0",
                 value: "123456",
                 token_id: ZERO_TOKEN,
-                branches: [ROOT],
+                branches: [reverseHex32(ROOT)],
                 paths: [["0"]],
                 creation: { height: "42", tx_index: "2" },
-                spend: { transaction: { txid: TXID_2, height: "48" } },
+                spend: { transaction: { txid: reverseHex32(TXID_2), height: "48" } },
                 has_token: false,
                 has_state: false,
                 is_burn: false,
@@ -168,9 +179,9 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
     if (url.pathname === `/v2/explorer/v1/transactions/by-id/${reverseHex32(TXID_1)}`) {
       return jsonResponse(
         nativeEnvelope({
-          txid: TXID_1,
+          txid: reverseHex32(TXID_1),
           status: "confirmed",
-          location: { block_id: CHECKPOINT_WIRE, height: "50", tx_index: "1" },
+          location: { block_id: CHECKPOINT_RPC, height: "50", tx_index: "1" },
         })
       );
     }
@@ -230,25 +241,65 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
   assert.equal(await snapshot.transactionState(TXID_1), "confirmed");
   assert.equal(await snapshot.transactionState(TXID_2), "pending");
 
-  // Also verify native (preview.7) rpcOrder sends digest-order URL paths.
+  assert.equal(client.paymentCodeApi?.rpcGenesisByteOrder, "reverse-native");
+
+  // Also verify native (preview.7) rpcOrder sends and parses digest-order URLs and JSON hashes.
   const nativePaths: string[] = [];
   const nativeClient = createLotusChronikClient({
     url: "https://chronik.example",
-    fetch: async (input) => {
+    fetch: async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
       nativePaths.push(url.pathname);
       if (url.pathname === "/v2/explorer/v1/blocks/by-height/50") {
         return jsonResponse(
-          nativeEnvelope({ height: "50", block_id: CHECKPOINT_WIRE, status: "confirmed" })
+          nativeEnvelope({ height: "50", block_id: CHECKPOINT_WIRE, status: "confirmed" }, "100", SNAPSHOT_TOKEN, "native")
+        );
+      }
+      if (url.pathname === "/v2/explorer/v1/branches/utxos") {
+        const body = JSON.parse(String(init?.body)) as { any_branch?: string[] };
+        assert.deepEqual(body.any_branch, [ROOT]);
+        return jsonResponse(
+          nativeEnvelope(
+            {
+              items: [
+                {
+                  record: {
+                    txid: TXID_1,
+                    out_idx: "0",
+                    flags: "0",
+                    value: "500000",
+                    token_id: ZERO_TOKEN,
+                    branches: [ROOT],
+                    paths: [["0"]],
+                    creation: { height: "42", tx_index: "0" },
+                    spend: null,
+                    has_token: false,
+                    has_state: false,
+                    is_burn: false,
+                  },
+                },
+              ],
+              next_cursor: null,
+              exhausted: true,
+            },
+            "100",
+            SNAPSHOT_TOKEN,
+            "native"
+          )
         );
       }
       if (url.pathname === `/v2/explorer/v1/transactions/by-id/${TXID_1}`) {
         return jsonResponse(
-          nativeEnvelope({
-            txid: TXID_1,
-            status: "confirmed",
-            location: { block_id: CHECKPOINT_WIRE, height: "50", tx_index: "1" },
-          })
+          nativeEnvelope(
+            {
+              txid: TXID_1,
+              status: "confirmed",
+              location: { block_id: CHECKPOINT_WIRE, height: "50", tx_index: "1" },
+            },
+            "100",
+            SNAPSHOT_TOKEN,
+            "native"
+          )
         );
       }
       throw new Error(`Unexpected native request: ${url.toString()}`);
@@ -256,7 +307,11 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
     nativeRead: { ...PROFILE, rpcOrder: "native" },
     chronikClient: stubChronik(),
   });
+  assert.equal(nativeClient.paymentCodeApi?.rpcGenesisByteOrder, "native");
   const nativeSnap = await nativeClient.readSnapshot!({ height: 50, hash: CHECKPOINT_WIRE });
+  assert.deepEqual(await nativeSnap.listUnspent(ROOT), [
+    { txid: TXID_1, outIdx: 0, value: 500000n, height: 42, coinbase: true, txStatus: "confirmed" },
+  ]);
   assert.equal(await nativeSnap.transactionState(TXID_1), "confirmed");
   assert.ok(nativePaths.includes(`/v2/explorer/v1/transactions/by-id/${TXID_1}`));
 });
@@ -273,16 +328,16 @@ test("native snapshot throws LotusSnapshotExpired on HTTP 409 stale_snapshot and
       return jsonResponse({
         api_version: "1",
         ready: true,
-        binding: { chain_id: CHAIN_ID, genesis: GENESIS, profile_id: "lotus-main" },
-        indexed_anchor: { height: "100", block_id: TIP_HASH },
-        authoritative_anchor: { height: "100", block_id: TIP_HASH },
+        binding: { chain_id: CHAIN_ID, genesis: reverseHex32(GENESIS), profile_id: "lotus-main" },
+        indexed_anchor: { height: "100", block_id: reverseHex32(TIP_HASH) },
+        authoritative_anchor: { height: "100", block_id: reverseHex32(TIP_HASH) },
       });
     }
     if (url.pathname === "/v2/explorer/v1/blocks/by-height/50") {
       return jsonResponse(
         nativeEnvelope({
           height: "50",
-          block_id: CHECKPOINT_WIRE,
+          block_id: CHECKPOINT_RPC,
           status: "confirmed",
         })
       );

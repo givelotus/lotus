@@ -87,6 +87,7 @@ export type LotusTransactionState = "confirmed" | "pending" | "unknown";
 export interface LotusPaymentCodeApi {
   readonly base: string;
   readonly fetcher: typeof fetch;
+  readonly rpcGenesisByteOrder?: ChronikCoreHashOrder;
 }
 
 export interface LotusChronikIndexer extends LotusCoinReader {
