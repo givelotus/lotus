@@ -121,6 +121,8 @@ export interface WalletSignMessageResponse {
   result: WalletSignMessageResult
 }
 
+import { type ClientWalletTransport } from './client-transport.js'
+import { type OriginAttestation } from './origin-attestation.js'
 import {
   type AnnounceCouponDropResponse,
   type CouponRedemptionSpec,
@@ -128,6 +130,8 @@ import {
   type OriginDropAddressOptions,
   type OriginDropAddressResponse,
 } from './coupon-drops.js'
+
+export type { ClientWalletTransport, OriginAttestation }
 
 export interface PaymentIntentPayload extends CouponRedemptionSpec {
   kind: 'payment'
@@ -512,6 +516,14 @@ export interface ConnectWalletOptions {
   targetWindow?: BrowserConnectWindowTarget
   /** Optional `MessageChannel` factory override for testing. */
   createMessageChannel?: () => MessageChannel
+  /** Optional pre-configured `ClientWalletTransport` (e.g. `RelayTransport` or `MessagePortTransport`). */
+  transport?: ClientWalletTransport
+  /**
+   * Optional active persistent `BrowserConnectSession` (e.g. a relayed session).
+   * When passed to one-shot helpers (`authenticate`, `pay`, `callContract`, etc.),
+   * the helper reuses this session and does NOT close it in `finally`.
+   */
+  session?: BrowserConnectSession
 }
 
 export interface RequestOptions {
@@ -522,6 +534,7 @@ export interface BrowserConnectSession {
   readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
   readonly metadata: HandshakeAck
   readonly closed: boolean
+  readonly originAttestation?: OriginAttestation
   request<TResult = unknown>(
     payload: Record<string, unknown>,
     options?: RequestOptions,

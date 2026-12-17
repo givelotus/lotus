@@ -1,5 +1,9 @@
 import { validateAuthNonce } from './challenge.js'
 import {
+  type ClientWalletTransport,
+  MessagePortTransport,
+} from './client-transport.js'
+import {
   ANNOUNCE_COUPON_DROP_METHOD,
   COUPON_DROP_MAX_ROTATION_INDEX,
   ORIGIN_DROP_ADDRESS_METHOD,
@@ -29,14 +33,12 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   BrowserConnectError,
   type BrowserConnectSession,
-  type BrowserConnectWindowTarget,
   type BurnIntentPayload,
   type BurnOptions,
   type CallContractOptions,
   type ConnectWalletOptions,
   type ContractCallIntentPayload,
   type FulfillIntentOptions,
-  type HandshakeAck,
   type PaymentIntentPayload,
   type PayOptions,
   type RequestOptions,
@@ -54,9 +56,7 @@ import {
   type WalletSignMessageRequest,
   type WalletSignMessageResult,
 } from './types.js'
-import { isTrustedPortEvent } from './wallet-transport.js'
 
-const DEFAULT_HANDSHAKE_TIMEOUT_MS = 3_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 90_000
 const DEFAULT_AUTH_TTL_MS = 5 * 60_000
 const MAX_MEMO_CHARS = 140
@@ -498,679 +498,363 @@ function buildRequestSessionAllowanceRequest(
   }
 }
 
-function extractErrorMessage(error: unknown, fallback: string): string {
-  if (typeof error === 'string' && error.trim().length > 0) return error
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message
-    if (typeof message === 'string' && message.trim().length > 0) return message
-  }
-  return fallback
-}
+/**
+ * Wrap any `ClientWalletTransport` (such as `MessagePortTransport` or
+ * `RelayTransport`) in a `BrowserConnectSession`, connecting the transport
+ * if not already connected.
+ */
+export async function createSessionFromTransport(
+  transport: ClientWalletTransport,
+  options: { requestTimeoutMs?: number } = {},
+): Promise<BrowserConnectSession> {
+  const defaultRequestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+  const metadata = await transport.connect()
 
-function resolveWindowTarget(options: ConnectWalletOptions): BrowserConnectWindowTarget {
-  if (options.targetWindow) return options.targetWindow
-  if (typeof window === 'undefined' || typeof window.postMessage !== 'function') {
-    throw new BrowserConnectError(
-      'UNSUPPORTED_ENVIRONMENT',
-      'browser-connect/1 requires a browser window with MessageChannel support.',
-    )
+  const request = <TResult = unknown>(
+    payload: Record<string, unknown>,
+    reqOptions?: RequestOptions,
+  ): Promise<TResult> => {
+    const timeoutMs = reqOptions?.timeoutMs ?? defaultRequestTimeoutMs
+    return transport.request<TResult>(payload, { timeoutMs })
   }
-  return window
-}
 
-interface PendingRequest {
-  resolve: (value: unknown) => void
-  reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
+  const fulfillIntentMethod = (
+    intentOptions: FulfillIntentOptions,
+  ): Promise<WalletFulfillIntentResult> => {
+    const id = generateRequestId()
+    const req = buildFulfillIntentRequest(id, intentOptions)
+    return request<WalletFulfillIntentResult>(req as unknown as Record<string, unknown>, {
+      timeoutMs: intentOptions.timeoutMs,
+    })
+  }
+
+  return {
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    metadata,
+    originAttestation: transport.originAttestation,
+    get closed() {
+      return transport.closed
+    },
+    request,
+    authenticate(authOptions: WalletAuthenticateOptions): Promise<WalletAuthenticateResult> {
+      const id = generateRequestId()
+      const req = buildAuthenticateRequest(id, authOptions)
+      return request<WalletAuthenticateResult>(req as unknown as Record<string, unknown>, {
+        timeoutMs: authOptions.timeoutMs,
+      })
+    },
+    async signMessage(signOptions: WalletSignMessageOptions): Promise<WalletSignMessageResult> {
+      let params
+      try {
+        params = validateSignMessageParams({
+          message: signOptions.message,
+          ...(signOptions.address !== undefined ? { address: signOptions.address } : {}),
+          ...(signOptions.network !== undefined ? { network: signOptions.network } : {}),
+        })
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid wallet_signMessage options.',
+          err,
+        )
+      }
+      const req: WalletSignMessageRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: 'wallet_signMessage',
+        params,
+      }
+      const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+        timeoutMs: signOptions.timeoutMs,
+      })
+      try {
+        return validateSignMessageResult(raw)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_RESPONSE',
+          err instanceof Error ? err.message : 'Invalid wallet_signMessage response.',
+          raw,
+        )
+      }
+    },
+    pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
+      const intent = buildPaymentIntent(payOptions)
+      return fulfillIntentMethod({
+        caip2: payOptions.caip2,
+        intent,
+        broadcast: payOptions.broadcast,
+        requestedCustomerInfo: payOptions.requestedCustomerInfo,
+        sessionAllowance: payOptions.sessionAllowance,
+        timeoutMs: payOptions.timeoutMs,
+      })
+    },
+    burn(burnOptions: BurnOptions): Promise<WalletFulfillIntentResult> {
+      const intent = buildBurnIntent(burnOptions)
+      return fulfillIntentMethod({
+        caip2: burnOptions.caip2,
+        intent,
+        broadcast: burnOptions.broadcast,
+        requestedCustomerInfo: burnOptions.requestedCustomerInfo,
+        sessionAllowance: burnOptions.sessionAllowance,
+        timeoutMs: burnOptions.timeoutMs,
+      })
+    },
+    callContract(callOptions: CallContractOptions): Promise<WalletFulfillIntentResult> {
+      const intent = buildContractCallIntent(callOptions)
+      return fulfillIntentMethod({
+        caip2: callOptions.caip2,
+        intent,
+        broadcast: callOptions.broadcast,
+        requestedCustomerInfo: callOptions.requestedCustomerInfo,
+        sessionAllowance: callOptions.sessionAllowance,
+        timeoutMs: callOptions.timeoutMs,
+      })
+    },
+    fulfillIntent: fulfillIntentMethod,
+    requestAllowance(allowanceOptions: SessionAllowanceOptions): Promise<SessionAllowanceStatus> {
+      const id = generateRequestId()
+      const req = buildRequestSessionAllowanceRequest(id, allowanceOptions)
+      return request<SessionAllowanceStatus>(req as unknown as Record<string, unknown>, {
+        timeoutMs: allowanceOptions.timeoutMs,
+      })
+    },
+    revokeAllowance(reqOptions?: RequestOptions): Promise<SessionAllowanceRevokeResult> {
+      const id = generateRequestId()
+      return request<SessionAllowanceRevokeResult>(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id,
+          method: 'wallet_revokeSessionAllowance',
+        },
+        reqOptions,
+      )
+    },
+    getAllowanceStatus(reqOptions?: RequestOptions): Promise<SessionAllowanceStatus> {
+      const id = generateRequestId()
+      return request<SessionAllowanceStatus>(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id,
+          method: 'wallet_getSessionAllowanceStatus',
+        },
+        reqOptions,
+      )
+    },
+    getOriginDropAddress(
+      dropOptions: OriginDropAddressOptions = {},
+    ): Promise<OriginDropAddressResponse> {
+      if (dropOptions.caip2 !== undefined) {
+        try {
+          validateCaip2ChainId(dropOptions.caip2)
+        } catch (err) {
+          throw new BrowserConnectError(
+            'INVALID_REQUEST',
+            err instanceof Error ? err.message : 'Invalid caip2 chain identifier.',
+          )
+        }
+      }
+      if (
+        dropOptions.rotationIndex !== undefined &&
+        (!Number.isSafeInteger(dropOptions.rotationIndex) ||
+          dropOptions.rotationIndex < 0 ||
+          dropOptions.rotationIndex > COUPON_DROP_MAX_ROTATION_INDEX)
+      ) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          `rotationIndex must be an integer in 0..${COUPON_DROP_MAX_ROTATION_INDEX}.`,
+        )
+      }
+      const req: OriginDropAddressRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: ORIGIN_DROP_ADDRESS_METHOD,
+        ...(dropOptions.caip2 !== undefined ? { caip2: dropOptions.caip2 } : {}),
+        ...(dropOptions.rotationIndex !== undefined
+          ? { rotationIndex: dropOptions.rotationIndex }
+          : {}),
+      }
+      return request<OriginDropAddressResponse>(
+        req as unknown as Record<string, unknown>,
+        { timeoutMs: dropOptions.timeoutMs },
+      )
+    },
+    announceCouponDrop(
+      bundle: CouponTokenBundle,
+      reqOptions?: RequestOptions,
+    ): Promise<AnnounceCouponDropResponse> {
+      if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          'Coupon bundle must be an object.',
+        )
+      }
+      const req: AnnounceCouponDropRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: ANNOUNCE_COUPON_DROP_METHOD,
+        bundle,
+      }
+      return request<AnnounceCouponDropResponse>(
+        req as unknown as Record<string, unknown>,
+        { timeoutMs: reqOptions?.timeoutMs },
+      )
+    },
+    close() {
+      transport.close('Session closed by client.')
+    },
+    onClose(callback: (reason?: string) => void): () => void {
+      if (transport.closed) {
+        callback('Session already closed.')
+        return () => {}
+      }
+      return transport.onEvent(event => {
+        if (event.type === 'closed') {
+          callback(event.reason)
+        }
+      })
+    },
+  }
 }
 
 /**
- * Establish a stealth `browser-connect/1` `MessageChannel` session with a
- * compliant browser wallet extension.
+ * Establish a `browser-connect/1` session over a stealth `MessageChannel`
+ * (default) or a supplied `ClientWalletTransport` (such as `RelayTransport`).
  */
 export function connectWallet(options: ConnectWalletOptions = {}): Promise<BrowserConnectSession> {
-  const targetWindow = resolveWindowTarget(options)
-  const timeoutMs = options.timeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS
-  const defaultRequestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
-  const targetOrigin = options.origin ?? targetWindow.location.origin
-  const requestedChains = options.requestedChains ?? []
-
-  let channel: MessageChannel
-  try {
-    channel = options.createMessageChannel ? options.createMessageChannel() : new MessageChannel()
-  } catch (err) {
-    return Promise.reject(
-      new BrowserConnectError(
-        'UNSUPPORTED_ENVIRONMENT',
-        'MessageChannel is not available in this environment.',
-        err,
-      ),
-    )
+  if (options.session && !options.session.closed) {
+    return Promise.resolve(options.session)
   }
-
-  const port = channel.port1
-
-  return new Promise<BrowserConnectSession>((resolveHandshake, rejectHandshake) => {
-    let handshakeComplete = false
-    let isClosed = false
-    const pending = new Map<string, PendingRequest>()
-    const closeListeners = new Set<(reason?: string) => void>()
-
-    const cleanupPort = () => {
-      try {
-        port.onmessage = null
-        port.onmessageerror = null
-        port.close()
-      } catch {
-        // Ignore already-closed port errors.
-      }
-    }
-
-    const notifyPeerClosed = () => {
-      try {
-        port.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'connection-closed' })
-      } catch {
-        // Ignore already-closed port errors.
-      }
-    }
-
-    const closeSession = (reason?: string, { notifyPeer = true } = {}) => {
-      if (isClosed) return
-      isClosed = true
-      for (const [id, entry] of pending) {
-        clearTimeout(entry.timer)
-        pending.delete(id)
-        entry.reject(
-          new BrowserConnectError(
-            'CONNECTION_CLOSED',
-            reason ?? 'Wallet connection closed before completing the request.',
-          ),
-        )
-      }
-      if (notifyPeer) {
-        notifyPeerClosed()
-      }
-      cleanupPort()
-      for (const listener of closeListeners) {
-        try {
-          listener(reason)
-        } catch {
-          // Isolate listener errors.
-        }
-      }
-      closeListeners.clear()
-    }
-
-    const handshakeTimer = setTimeout(() => {
-      if (handshakeComplete || isClosed) return
-      isClosed = true
-      notifyPeerClosed()
-      cleanupPort()
-      rejectHandshake(
-        new BrowserConnectError(
-          'HANDSHAKE_TIMEOUT',
-          'Timed out waiting for a browser-connect/1 wallet handshake-ack. Ensure the wallet extension is installed and invoked from a user gesture.',
-        ),
-      )
-    }, timeoutMs)
-
-    const createSession = (metadata: HandshakeAck): BrowserConnectSession => {
-      const request = <TResult = unknown>(
-        payload: Record<string, unknown>,
-        reqOptions?: RequestOptions,
-      ): Promise<TResult> => {
-        if (isClosed) {
-          return Promise.reject(
-            new BrowserConnectError('CONNECTION_CLOSED', 'Wallet session is closed.'),
-          )
-        }
-        const id =
-          typeof payload.id === 'string' && payload.id.length > 0
-            ? payload.id
-            : generateRequestId()
-        const envelope = {
-          ...payload,
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id,
-        }
-        const reqTimeoutMs = reqOptions?.timeoutMs ?? defaultRequestTimeoutMs
-
-        return new Promise<TResult>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            pending.delete(id)
-            reject(
-              new BrowserConnectError(
-                'REQUEST_TIMEOUT',
-                `Wallet request "${String(payload.method ?? 'unknown')}" timed out after ${reqTimeoutMs}ms.`,
-              ),
-            )
-          }, reqTimeoutMs)
-
-          pending.set(id, {
-            resolve: resolve as (value: unknown) => void,
-            reject,
-            timer,
-          })
-
-          try {
-            port.postMessage(envelope)
-          } catch (err) {
-            clearTimeout(timer)
-            pending.delete(id)
-            reject(
-              new BrowserConnectError(
-                'CONNECTION_CLOSED',
-                'Failed to send request over MessagePort.',
-                err,
-              ),
-            )
-          }
-        })
-      }
-
-      const fulfillIntentMethod = (
-        intentOptions: FulfillIntentOptions,
-      ): Promise<WalletFulfillIntentResult> => {
-        const id = generateRequestId()
-        const req = buildFulfillIntentRequest(id, intentOptions)
-        return request<WalletFulfillIntentResult>(req as unknown as Record<string, unknown>, {
-          timeoutMs: intentOptions.timeoutMs,
-        })
-      }
-
-      return {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        metadata,
-        get closed() {
-          return isClosed
-        },
-        request,
-        authenticate(authOptions: WalletAuthenticateOptions): Promise<WalletAuthenticateResult> {
-          const id = generateRequestId()
-          const req = buildAuthenticateRequest(id, authOptions)
-          return request<WalletAuthenticateResult>(req as unknown as Record<string, unknown>, {
-            timeoutMs: authOptions.timeoutMs,
-          })
-        },
-        async signMessage(signOptions: WalletSignMessageOptions): Promise<WalletSignMessageResult> {
-          let params
-          try {
-            params = validateSignMessageParams({
-              message: signOptions.message,
-              ...(signOptions.address !== undefined ? { address: signOptions.address } : {}),
-              ...(signOptions.network !== undefined ? { network: signOptions.network } : {}),
-            })
-          } catch (err) {
-            throw new BrowserConnectError(
-              'INVALID_REQUEST',
-              err instanceof Error ? err.message : 'Invalid wallet_signMessage options.',
-              err,
-            )
-          }
-          const req: WalletSignMessageRequest = {
-            protocol: BROWSER_CONNECT_PROTOCOL,
-            id: generateRequestId(),
-            method: 'wallet_signMessage',
-            params,
-          }
-          const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
-            timeoutMs: signOptions.timeoutMs,
-          })
-          try {
-            return validateSignMessageResult(raw)
-          } catch (err) {
-            throw new BrowserConnectError(
-              'INVALID_RESPONSE',
-              err instanceof Error ? err.message : 'Invalid wallet_signMessage response.',
-              raw,
-            )
-          }
-        },
-        pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
-          const intent = buildPaymentIntent(payOptions)
-          return fulfillIntentMethod({
-            caip2: payOptions.caip2,
-            intent,
-            broadcast: payOptions.broadcast,
-            requestedCustomerInfo: payOptions.requestedCustomerInfo,
-            sessionAllowance: payOptions.sessionAllowance,
-            timeoutMs: payOptions.timeoutMs,
-          })
-        },
-        burn(burnOptions: BurnOptions): Promise<WalletFulfillIntentResult> {
-          const intent = buildBurnIntent(burnOptions)
-          return fulfillIntentMethod({
-            caip2: burnOptions.caip2,
-            intent,
-            broadcast: burnOptions.broadcast,
-            requestedCustomerInfo: burnOptions.requestedCustomerInfo,
-            sessionAllowance: burnOptions.sessionAllowance,
-            timeoutMs: burnOptions.timeoutMs,
-          })
-        },
-        callContract(callOptions: CallContractOptions): Promise<WalletFulfillIntentResult> {
-          const intent = buildContractCallIntent(callOptions)
-          return fulfillIntentMethod({
-            caip2: callOptions.caip2,
-            intent,
-            broadcast: callOptions.broadcast,
-            requestedCustomerInfo: callOptions.requestedCustomerInfo,
-            sessionAllowance: callOptions.sessionAllowance,
-            timeoutMs: callOptions.timeoutMs,
-          })
-        },
-        fulfillIntent: fulfillIntentMethod,
-        requestAllowance(allowanceOptions: SessionAllowanceOptions): Promise<SessionAllowanceStatus> {
-          const id = generateRequestId()
-          const req = buildRequestSessionAllowanceRequest(id, allowanceOptions)
-          return request<SessionAllowanceStatus>(req as unknown as Record<string, unknown>, {
-            timeoutMs: allowanceOptions.timeoutMs,
-          })
-        },
-        revokeAllowance(reqOptions?: RequestOptions): Promise<SessionAllowanceRevokeResult> {
-          const id = generateRequestId()
-          return request<SessionAllowanceRevokeResult>(
-            {
-              protocol: BROWSER_CONNECT_PROTOCOL,
-              id,
-              method: 'wallet_revokeSessionAllowance',
-            },
-            reqOptions,
-          )
-        },
-        getAllowanceStatus(reqOptions?: RequestOptions): Promise<SessionAllowanceStatus> {
-          const id = generateRequestId()
-          return request<SessionAllowanceStatus>(
-            {
-              protocol: BROWSER_CONNECT_PROTOCOL,
-              id,
-              method: 'wallet_getSessionAllowanceStatus',
-            },
-            reqOptions,
-          )
-        },
-        getOriginDropAddress(
-          dropOptions: OriginDropAddressOptions = {},
-        ): Promise<OriginDropAddressResponse> {
-          if (dropOptions.caip2 !== undefined) {
-            try {
-              validateCaip2ChainId(dropOptions.caip2)
-            } catch (err) {
-              throw new BrowserConnectError(
-                'INVALID_REQUEST',
-                err instanceof Error ? err.message : 'Invalid caip2 chain identifier.',
-              )
-            }
-          }
-          if (
-            dropOptions.rotationIndex !== undefined &&
-            (!Number.isSafeInteger(dropOptions.rotationIndex) ||
-              dropOptions.rotationIndex < 0 ||
-              dropOptions.rotationIndex > COUPON_DROP_MAX_ROTATION_INDEX)
-          ) {
-            throw new BrowserConnectError(
-              'INVALID_REQUEST',
-              `rotationIndex must be an integer in 0..${COUPON_DROP_MAX_ROTATION_INDEX}.`,
-            )
-          }
-          const req: OriginDropAddressRequest = {
-            protocol: BROWSER_CONNECT_PROTOCOL,
-            id: generateRequestId(),
-            method: ORIGIN_DROP_ADDRESS_METHOD,
-            ...(dropOptions.caip2 !== undefined ? { caip2: dropOptions.caip2 } : {}),
-            ...(dropOptions.rotationIndex !== undefined
-              ? { rotationIndex: dropOptions.rotationIndex }
-              : {}),
-          }
-          return request<OriginDropAddressResponse>(
-            req as unknown as Record<string, unknown>,
-            { timeoutMs: dropOptions.timeoutMs },
-          )
-        },
-        announceCouponDrop(
-          bundle: CouponTokenBundle,
-          reqOptions?: RequestOptions,
-        ): Promise<AnnounceCouponDropResponse> {
-          if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
-            throw new BrowserConnectError(
-              'INVALID_REQUEST',
-              'Coupon bundle must be an object.',
-            )
-          }
-          const req: AnnounceCouponDropRequest = {
-            protocol: BROWSER_CONNECT_PROTOCOL,
-            id: generateRequestId(),
-            method: ANNOUNCE_COUPON_DROP_METHOD,
-            bundle,
-          }
-          return request<AnnounceCouponDropResponse>(
-            req as unknown as Record<string, unknown>,
-            { timeoutMs: reqOptions?.timeoutMs },
-          )
-        },
-        close() {
-          closeSession('Session closed by client.')
-        },
-        onClose(callback: (reason?: string) => void): () => void {
-          if (isClosed) {
-            callback('Session already closed.')
-            return () => {}
-          }
-          closeListeners.add(callback)
-          return () => {
-            closeListeners.delete(callback)
-          }
-        },
-      }
-    }
-
-    port.onmessage = (event: MessageEvent) => {
-      if (!isTrustedPortEvent(event)) return
-      const data = event?.data as Record<string, unknown> | undefined
-      if (!data || data.protocol !== BROWSER_CONNECT_PROTOCOL) return
-
-      if (!handshakeComplete) {
-        if (data.type === 'handshake-ack') {
-          handshakeComplete = true
-          clearTimeout(handshakeTimer)
-          resolveHandshake(createSession(data as HandshakeAck))
-          return
-        }
-        if (data.type === 'handshake-error') {
-          clearTimeout(handshakeTimer)
-          isClosed = true
-          cleanupPort()
-          rejectHandshake(
-            new BrowserConnectError(
-              'HANDSHAKE_REJECTED',
-              extractErrorMessage(data.error, 'Wallet rejected the browser-connect/1 handshake.'),
-              data.error,
-            ),
-          )
-          return
-        }
-        if (data.type === 'connection-closed') {
-          clearTimeout(handshakeTimer)
-          isClosed = true
-          cleanupPort()
-          rejectHandshake(
-            new BrowserConnectError(
-              'CONNECTION_CLOSED',
-              'Wallet closed the connection during handshake.',
-            ),
-          )
-          return
-        }
-        return
-      }
-
-      if (data.type === 'connection-closed') {
-        closeSession('Wallet closed the connection.', { notifyPeer: false })
-        return
-      }
-
-      if (typeof data.id === 'string') {
-        const entry = pending.get(data.id)
-        if (!entry) return
-        clearTimeout(entry.timer)
-        pending.delete(data.id)
-        if (data.error !== undefined && data.error !== null) {
-          entry.reject(
-            new BrowserConnectError(
-              'WALLET_ERROR',
-              extractErrorMessage(data.error, 'Wallet rejected the request.'),
-              data.error,
-            ),
-          )
-        } else {
-          entry.resolve(data.result)
-        }
-      }
-    }
-
-    port.onmessageerror = () => {
-      if (!handshakeComplete) {
-        clearTimeout(handshakeTimer)
-        isClosed = true
-        cleanupPort()
-        rejectHandshake(
-          new BrowserConnectError(
-            'INVALID_RESPONSE',
-            'Failed to deserialize wallet handshake message.',
-          ),
-        )
-      } else {
-        closeSession('MessagePort deserialization error.')
-      }
-    }
-
-    if (typeof port.start === 'function') {
-      port.start()
-    }
-
-    try {
-      targetWindow.postMessage(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          type: 'handshake-init',
-          requestedChains,
-        },
-        targetOrigin,
-        [channel.port2],
-      )
-    } catch (err) {
-      clearTimeout(handshakeTimer)
-      isClosed = true
-      cleanupPort()
-      rejectHandshake(
-        new BrowserConnectError(
-          'UNSUPPORTED_ENVIRONMENT',
-          'Failed to post browser-connect/1 handshake-init message.',
-          err,
-        ),
-      )
-    }
+  const transport = options.transport ?? new MessagePortTransport(options)
+  return createSessionFromTransport(transport, {
+    requestTimeoutMs: options.requestTimeoutMs,
   })
 }
 
+async function withSession<T>(
+  options: ConnectWalletOptions,
+  defaultRequestedChains: string[] | undefined,
+  run: (session: BrowserConnectSession) => Promise<T>,
+): Promise<T> {
+  if (options.session && !options.session.closed) {
+    // Reuse active persistent session (e.g. relayed session) without closing it.
+    return await run(options.session)
+  }
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains ?? defaultRequestedChains,
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+    transport: options.transport,
+  })
+  try {
+    return await run(session)
+  } finally {
+    // Only close ephemeral sessions created by this one-shot call.
+    if (!options.transport) {
+      session.close()
+    }
+  }
+}
+
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, run
- * `wallet_authenticate`, and close the session.
+ * One-shot helper: run `wallet_authenticate`.
+ * Reuses `options.session` without closing it when provided; otherwise opens
+ * an ephemeral `browser-connect/1` session and closes it in `finally`.
  */
 export async function authenticate(
   options: WalletAuthenticateOptions & ConnectWalletOptions,
 ): Promise<WalletAuthenticateResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.authenticate(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, undefined, session => session.authenticate(options))
 }
 
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, run
- * `wallet_signMessage` (`lotus-chain-bound-compact-ecdsa-v1`), and close the session.
+ * One-shot helper: run `wallet_signMessage` (`lotus-chain-bound-compact-ecdsa-v1`).
+ * Reuses `options.session` without closing it when provided.
  */
 export async function signMessage(
   options: WalletSignMessageOptions & ConnectWalletOptions,
 ): Promise<WalletSignMessageResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.signMessage(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, undefined, session => session.signMessage(options))
 }
 
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * chain-agnostic payment intent (`wallet_fulfillIntent` with `kind: "payment"`),
- * and close the session.
+ * One-shot helper: submit a chain-agnostic payment intent (`wallet_fulfillIntent`
+ * with `kind: "payment"`). Reuses `options.session` without closing it when provided.
  */
 export async function pay(
   options: PayOptions & ConnectWalletOptions,
 ): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.pay(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, [options.caip2], session => session.pay(options))
 }
 
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * native burn intent (`wallet_fulfillIntent` with `kind: "burn"`),
- * and close the session.
+ * One-shot helper: submit a native burn intent (`wallet_fulfillIntent` with
+ * `kind: "burn"`). Reuses `options.session` without closing it when provided.
  */
 export async function burn(
   options: BurnOptions & ConnectWalletOptions,
 ): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.burn(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, [options.caip2], session => session.burn(options))
 }
 
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * general Lotus smart-contract call intent (`wallet_fulfillIntent` with
- * `kind: "contractCall"`), and close the session.
+ * One-shot helper: submit a general Lotus smart-contract call intent
+ * (`wallet_fulfillIntent` with `kind: "contractCall"`). Reuses `options.session`
+ * without closing it when provided.
  */
 export async function callContract(
   options: CallContractOptions & ConnectWalletOptions,
 ): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.callContract(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, [options.caip2], session => session.callContract(options))
 }
 
 /**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * `wallet_fulfillIntent` request, and close the session.
+ * One-shot helper: submit a `wallet_fulfillIntent` request.
+ * Reuses `options.session` without closing it when provided.
  */
 export async function fulfillIntent(
   options: FulfillIntentOptions & ConnectWalletOptions,
 ): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.fulfillIntent(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(options, [options.caip2], session => session.fulfillIntent(options))
 }
 
 /**
  * One-shot helper: request a scoped session allowance (`wallet_requestSessionAllowance`)
- * bound by the wallet to the verified caller origin.
+ * bound by the wallet to the verified caller origin or relayed session.
  */
 export async function requestSessionAllowance(
   options: SessionAllowanceOptions & ConnectWalletOptions,
 ): Promise<SessionAllowanceStatus> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? (options.caip2 ? [options.caip2] : undefined),
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.requestAllowance(options)
-  } finally {
-    session.close()
-  }
+  return await withSession(
+    options,
+    options.caip2 ? [options.caip2] : undefined,
+    session => session.requestAllowance(options),
+  )
 }
 
 /**
- * One-shot helper: revoke the active scoped session allowance for the caller origin.
+ * One-shot helper: revoke the active scoped session allowance.
  */
 export async function revokeSessionAllowance(
   options: RequestOptions & ConnectWalletOptions = {},
 ): Promise<SessionAllowanceRevokeResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.revokeAllowance({ timeoutMs: options.timeoutMs })
-  } finally {
-    session.close()
-  }
+  return await withSession(options, undefined, session =>
+    session.revokeAllowance({ timeoutMs: options.timeoutMs }),
+  )
 }
 
 /**
- * One-shot helper: query remaining budget, tx count, and expiry for the caller origin's
+ * One-shot helper: query remaining budget, tx count, and expiry for the active
  * scoped session allowance.
  */
 export async function getSessionAllowanceStatus(
   options: RequestOptions & ConnectWalletOptions = {},
 ): Promise<SessionAllowanceStatus> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.getAllowanceStatus({ timeoutMs: options.timeoutMs })
-  } finally {
-    session.close()
-  }
+  return await withSession(options, undefined, session =>
+    session.getAllowanceStatus({ timeoutMs: options.timeoutMs }),
+  )
 }
 
 /**
@@ -1180,45 +864,27 @@ export async function getSessionAllowanceStatus(
 export async function getOriginDropAddress(
   options: OriginDropAddressOptions & ConnectWalletOptions = {},
 ): Promise<OriginDropAddressResponse> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? (options.caip2 ? [options.caip2] : undefined),
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.getOriginDropAddress({
-      caip2: options.caip2,
-      rotationIndex: options.rotationIndex,
-      timeoutMs: options.timeoutMs,
-    })
-  } finally {
-    session.close()
-  }
+  return await withSession(
+    options,
+    options.caip2 ? [options.caip2] : undefined,
+    session =>
+      session.getOriginDropAddress({
+        caip2: options.caip2,
+        rotationIndex: options.rotationIndex,
+        timeoutMs: options.timeoutMs,
+      }),
+  )
 }
 
 /**
  * One-shot helper: hand the wallet a verifiable `lotus/token-bundle/1`
- * coupon bundle (`announce_coupon_drop`) after dropping a coupon to the
- * site's per-origin drop address.
+ * coupon bundle (`announce_coupon_drop`).
  */
 export async function announceCouponDrop(
   bundle: CouponTokenBundle,
   options: RequestOptions & ConnectWalletOptions = {},
 ): Promise<AnnounceCouponDropResponse> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  })
-  try {
-    return await session.announceCouponDrop(bundle, { timeoutMs: options.timeoutMs })
-  } finally {
-    session.close()
-  }
+  return await withSession(options, undefined, session =>
+    session.announceCouponDrop(bundle, { timeoutMs: options.timeoutMs }),
+  )
 }

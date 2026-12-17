@@ -22,6 +22,7 @@ export {
   burn,
   callContract,
   connectWallet,
+  createSessionFromTransport,
   fulfillIntent,
   getOriginDropAddress,
   getSessionAllowanceStatus,
@@ -30,6 +31,11 @@ export {
   revokeSessionAllowance,
   signMessage,
 } from './session-client.js'
+
+export * from './origin-attestation.js'
+export * from './client-transport.js'
+export * from './relay-crypto.js'
+export * from './relay-transport.js'
 
 export {
   DEFAULT_AUTH_UNIVERSAL_BASE,

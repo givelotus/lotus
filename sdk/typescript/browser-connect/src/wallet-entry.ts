@@ -2,6 +2,7 @@ export * from './wallet.js'
 export * from './wallet-transport.js'
 export * from './identity.js'
 export * from './coupon-drops.js'
+export * from './relay-crypto.js'
 export {
   AUTH_ACTIONS,
   AUTH_DEFAULT_TTL_MS,
