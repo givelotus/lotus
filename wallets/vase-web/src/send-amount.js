@@ -61,6 +61,41 @@ export function parsePastedAmount(raw, { locale } = {}) {
   return cleaned;
 }
 
+const PREFIX_NETWORKS = Object.freeze({
+  xpi: 'Lotus Mainnet',
+  txpi: 'Lotus Testnet',
+  rxpi: 'Local Lotus network (regtest)',
+});
+
+/**
+ * Explain why a non-empty Send recipient cannot be paid on the active network.
+ * Returns an empty string while the user is still typing a short contact name or handle.
+ */
+export function describeRecipientValidationError(raw, {
+  expectedPrefix = 'xpi',
+  networkName = 'this network',
+  focused = false,
+  hasSuggestions = false,
+  isHandle = false,
+} = {}) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed || isHandle) return '';
+  const lower = trimmed.toLowerCase();
+  const expected = String(expectedPrefix || 'xpi').toLowerCase();
+
+  for (const [prefix, label] of Object.entries(PREFIX_NETWORKS)) {
+    if (lower.startsWith(`${prefix}1`) && prefix !== expected) {
+      return `That is a ${label} (${prefix}1…) address. This wallet is on ${networkName} (expects ${expected}1…).`;
+    }
+  }
+  if (lower.startsWith('lotus_')) {
+    return `That is a Lotus Legacy (lotus_…) address. This wallet expects a ${expected}1… address.`;
+  }
+  if (hasSuggestions) return '';
+  if (focused && trimmed.length < 12 && !lower.startsWith(`${expected}1`)) return '';
+  return `Enter a valid ${expected}1… address, payment code, or handle.`;
+}
+
 /**
  * True when the typed amount is a positive number larger than the spendable balance.
  * Unknown balance and blank/zero amounts never trip the guard. If the amount cannot be

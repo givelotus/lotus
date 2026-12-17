@@ -11,7 +11,13 @@ import {
   clearClaimEntryUrl,
 } from '../src/claim-entry.js';
 import { getContactsMap, listContacts, saveContact } from '../src/contacts.js';
-import { amountExceedsBalance, formatGroupedAmount, normalizeTypedAmount, parsePastedAmount } from '../src/send-amount.js';
+import {
+  amountExceedsBalance,
+  describeRecipientValidationError,
+  formatGroupedAmount,
+  normalizeTypedAmount,
+  parsePastedAmount,
+} from '../src/send-amount.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -574,4 +580,21 @@ test('Send composer prevents clipped recipient placeholder and provides one-tap 
   const calc = read('../src/AmountCalculator.vue');
   assert.match(calc, /data-testid="calculator-paste-btn"/);
   assert.match(calc, /parsePastedAmount/);
+
+  assert.match(
+    describeRecipientValidationError('txpi1pk35kwqcnfkqxpsrv577gn606anx2w66gn6uzgy7f565nwp6efqq4g47nzhl', {
+      expectedPrefix: 'rxpi',
+      networkName: 'Local Lotus network',
+    }),
+    /Lotus Testnet \(txpi1…\).*Local Lotus network \(expects rxpi1…\)/,
+  );
+  assert.match(
+    describeRecipientValidationError('lotus_16PSJM5h9', { expectedPrefix: 'txpi', networkName: 'Lotus Testnet' }),
+    /Lotus Legacy/,
+  );
+  assert.equal(
+    describeRecipientValidationError('ali', { expectedPrefix: 'rxpi', focused: true, hasSuggestions: true }),
+    '',
+  );
+  assert.match(wallet, /data-testid="recipient-error"/);
 });
