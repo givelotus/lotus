@@ -120,6 +120,10 @@ export type MinerStatusCode =
 const RETRY_DELAYS_MS = [250, 750, 1500, 3000, 6000, 15_000]
 const PROGRESS_PUSH_INTERVAL_MS = 15_000
 const LEADERBOARD_POLL_INTERVAL_MS = 15_000
+const SHARE_FLUSH_INTERVAL_MS = 3000
+const SHARE_FLUSH_IMMEDIATE_THRESHOLD = 128
+const SHARE_MAX_BATCH_SIZE = 256
+const POST_SHARE_REFRESH_INTERVAL_MS = 10_000
 const CANDIDATES_PAGE_SIZE = 50
 const PAUSE_STORAGE_KEY = 'lotus.genesis.pauseWhenHidden'
 const INTENSITY_STORAGE_KEY = 'lotus.citizens.genesis.intensity'
@@ -167,6 +171,30 @@ function isClosedError(err: unknown): boolean {
 function isAssignmentExpiredError(err: unknown): boolean {
   const { status, code } = errorStatusAndCode(err)
   return code === 'assignment_expired' || (status === 409 && code !== 'job_closed')
+}
+
+function isRateLimitError(err: unknown): boolean {
+  const { status } = errorStatusAndCode(err)
+  return status === 429
+}
+
+function parseRetryAfterMs(err: unknown): number {
+  const e = err as {
+    response?: { headers?: { get?: (name: string) => string | null } }
+  } | null
+  const raw = e?.response?.headers?.get?.('retry-after')
+  if (!raw) return 0
+  const trimmed = raw.trim()
+  if (!trimmed) return 0
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.ceil(seconds * 1000)
+  }
+  const dateMs = Date.parse(trimmed)
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - Date.now())
+  }
+  return 0
 }
 
 function compareHexIdLower(aHex: string, bHex: string): boolean {
@@ -223,9 +251,15 @@ export function useGenesisMiner() {
   let activeAssignmentHashes = 0
   let completedSessionHashes = 0
   let lastReportedHashes = 0
-  let fetchingNextAssignment = false
+  let nextAssignmentPromise: Promise<void> | null = null
+  let nextAssignmentEpoch = -1
+  let nextAssignmentReplace = false
+  let nextAssignmentResume = false
   let pendingShares: Array<{ assignmentId: number | string; nonce: string }> = []
   let flushingShares = false
+  let shareFlushTimer: ReturnType<typeof setTimeout> | null = null
+  let lastPostShareRefreshAt = 0
+  let progressRateLimitedUntil = 0
   let progressTimer: ReturnType<typeof setInterval> | null = null
   let leaderboardTimer: ReturnType<typeof setInterval> | null = null
   let clockTimer: ReturnType<typeof setInterval> | null = null
@@ -495,21 +529,51 @@ export function useGenesisMiner() {
           return null
         }
         statusCode.value = 'reconnecting'
-        const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]
+        const backoffMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]
+        const retryAfterMs = isRateLimitError(err) ? parseRetryAfterMs(err) : 0
+        const delay = Math.max(retryAfterMs, backoffMs)
         await new Promise((resolve) => setTimeout(resolve, delay))
       }
     }
     return null
   }
 
-  async function flushShares(epoch: number) {
+  function clearShareFlushTimer() {
+    if (shareFlushTimer !== null) {
+      clearTimeout(shareFlushTimer)
+      shareFlushTimer = null
+    }
+  }
+
+  function scheduleShareFlush(epoch: number) {
+    if (epoch !== sessionEpoch || !running.value) return
+    if (pendingShares.length >= SHARE_FLUSH_IMMEDIATE_THRESHOLD) {
+      clearShareFlushTimer()
+      void flushShares(epoch)
+      return
+    }
+    if (shareFlushTimer !== null) return
+    shareFlushTimer = setTimeout(() => {
+      shareFlushTimer = null
+      if (epoch === sessionEpoch && running.value) {
+        void flushShares(epoch)
+      }
+    }, SHARE_FLUSH_INTERVAL_MS)
+  }
+
+  async function flushShares(epoch: number, final = false) {
     if (flushingShares || pendingShares.length === 0) return
     flushingShares = true
+    let transientAttempt = 0
     try {
-      while (pendingShares.length > 0 && epoch === sessionEpoch) {
+      while (pendingShares.length > 0 && (final || epoch === sessionEpoch)) {
         const currentId = pendingShares[0].assignmentId
         const batch: Array<{ nonce: string }> = []
-        while (pendingShares.length > 0 && pendingShares[0].assignmentId === currentId && batch.length < 64) {
+        while (
+          pendingShares.length > 0 &&
+          pendingShares[0].assignmentId === currentId &&
+          batch.length < SHARE_MAX_BATCH_SIZE
+        ) {
           batch.push({ nonce: pendingShares.shift()!.nonce })
         }
         const hashesToReport = currentId === activeAssignmentId ? activeAssignmentHashes : 0
@@ -522,6 +586,7 @@ export function useGenesisMiner() {
               hashes_reported: hashesToReport,
             },
           })
+          transientAttempt = 0
           if (currentId === activeAssignmentId) {
             lastReportedHashes = Math.max(lastReportedHashes, hashesToReport)
           }
@@ -536,9 +601,13 @@ export function useGenesisMiner() {
             }
           }
           if (res.accepted > 0) {
-            void refreshLeaderboard()
-            if (candidates.value.length <= candidatesLimit.value && !candidatesLoadingMore.value) {
-              void refreshCandidates({ resetOffset: true })
+            const now = Date.now()
+            if (now - lastPostShareRefreshAt >= POST_SHARE_REFRESH_INTERVAL_MS) {
+              lastPostShareRefreshAt = now
+              void refreshLeaderboard()
+              if (candidates.value.length <= candidatesLimit.value && !candidatesLoadingMore.value) {
+                void refreshCandidates({ resetOffset: true })
+              }
             }
           }
         } catch (err) {
@@ -561,18 +630,25 @@ export function useGenesisMiner() {
               activeAssignmentExpiresAt = null
               activeAssignmentHashes = 0
               lastReportedHashes = 0
-            }
-            if (epoch === sessionEpoch && running.value) {
-              void requestNextAssignment(epoch, true)
+              if (epoch === sessionEpoch && running.value) {
+                void requestNextAssignment(epoch, true)
+              }
             }
             continue
           }
           if (isTransientError(err)) {
-            // Re-queue and retry on next flush cycle.
+            if (final && (epoch !== sessionEpoch || !running.value)) {
+              return
+            }
+            // Re-queue and retry after honoring Retry-After / backoff.
             for (let i = batch.length - 1; i >= 0; i--) {
               pendingShares.unshift({ assignmentId: currentId, nonce: batch[i].nonce })
             }
-            await new Promise((resolve) => setTimeout(resolve, 1500))
+            const backoffMs = RETRY_DELAYS_MS[Math.min(transientAttempt, RETRY_DELAYS_MS.length - 1)]
+            transientAttempt += 1
+            const retryAfterMs = isRateLimitError(err) ? parseRetryAfterMs(err) : 0
+            const delay = Math.max(retryAfterMs, backoffMs, 1500)
+            await new Promise((resolve) => setTimeout(resolve, delay))
           }
         }
       }
@@ -583,6 +659,7 @@ export function useGenesisMiner() {
 
   async function pushProgress(assignmentId: number | string, hashesDone: number, epoch: number) {
     if (hashesDone <= 0) return
+    if (Date.now() < progressRateLimitedUntil) return
     try {
       const res = await apiFetch<ProgressResponse>('/progress', {
         method: 'POST',
@@ -612,8 +689,12 @@ export function useGenesisMiner() {
           activeAssignmentExpiresAt = null
           activeAssignmentHashes = 0
           lastReportedHashes = 0
+          void requestNextAssignment(epoch, true)
         }
-        void requestNextAssignment(epoch, true)
+      } else if (isRateLimitError(err)) {
+        const retryAfterMs = parseRetryAfterMs(err)
+        const delay = Math.max(retryAfterMs, RETRY_DELAYS_MS[3])
+        progressRateLimitedUntil = Math.max(progressRateLimitedUntil, Date.now() + delay)
       }
     }
   }
@@ -633,9 +714,11 @@ export function useGenesisMiner() {
   }
 
   async function stopMining(nextStatus: MinerStatusCode = 'idle') {
+    const wasRunning = running.value
     const prevAssignmentId = activeAssignmentId
     const prevHashes = activeAssignmentHashes
     const epoch = sessionEpoch
+    clearShareFlushTimer()
     sessionEpoch += 1
     running.value = false
     pausedByTab.value = false
@@ -646,7 +729,17 @@ export function useGenesisMiner() {
     activeAssignmentId = null
     activeAssignmentExpiresAt = null
     activeAssignmentHashes = 0
-    fetchingNextAssignment = false
+    nextAssignmentPromise = null
+    nextAssignmentEpoch = -1
+    nextAssignmentReplace = false
+    nextAssignmentResume = false
+    progressRateLimitedUntil = 0
+
+    if (nextStatus === 'closed' || !signedIn.value) {
+      pendingShares = []
+    } else if (wasRunning && pendingShares.length > 0) {
+      void flushShares(epoch, true)
+    }
 
     if (prevAssignmentId !== null && prevHashes > lastReportedHashes && signedIn.value) {
       void pushProgress(prevAssignmentId, prevHashes, epoch)
@@ -666,31 +759,49 @@ export function useGenesisMiner() {
   }
 
   async function requestNextAssignment(epoch: number, replace = false, resumeAfter = false) {
-    if (fetchingNextAssignment || epoch !== sessionEpoch || !running.value) return
-    fetchingNextAssignment = true
-    try {
-      const next = await requestAssignmentWithRetry(epoch)
-      if (!next || epoch !== sessionEpoch || !running.value || !worker) return
-      activeAssignmentId = next.assignment_id
-      activeAssignmentExpiresAt = parseExpiresAtMs(next.expires_at)
-      activeAssignmentHashes = 0
-      lastReportedHashes = 0
-      statusCode.value = pausedByTab.value ? 'paused_tab' : 'mining'
-      worker.postMessage({
-        type: 'assignment',
-        replace,
-        assignment: {
-          assignmentId: next.assignment_id,
-          nonceStart: next.nonce_start,
-          nonceEnd: next.nonce_end,
-        },
-      })
-      if (resumeAfter && !pausedByTab.value) {
-        worker.postMessage({ type: 'resume' })
-      }
-    } finally {
-      fetchingNextAssignment = false
+    if (epoch !== sessionEpoch || !running.value) return
+    if (nextAssignmentPromise && nextAssignmentEpoch === epoch) {
+      nextAssignmentReplace = nextAssignmentReplace || replace
+      nextAssignmentResume = nextAssignmentResume || resumeAfter
+      return nextAssignmentPromise
     }
+    nextAssignmentEpoch = epoch
+    nextAssignmentReplace = replace
+    nextAssignmentResume = resumeAfter
+    const inflight = (async () => {
+      try {
+        const next = await requestAssignmentWithRetry(epoch)
+        if (!next || epoch !== sessionEpoch || !running.value || !worker) return
+        const shouldReplace = nextAssignmentReplace
+        const shouldResume = nextAssignmentResume
+        activeAssignmentId = next.assignment_id
+        activeAssignmentExpiresAt = parseExpiresAtMs(next.expires_at)
+        activeAssignmentHashes = 0
+        lastReportedHashes = 0
+        statusCode.value = pausedByTab.value ? 'paused_tab' : 'mining'
+        worker.postMessage({
+          type: 'assignment',
+          replace: shouldReplace,
+          assignment: {
+            assignmentId: next.assignment_id,
+            nonceStart: next.nonce_start,
+            nonceEnd: next.nonce_end,
+          },
+        })
+        if (shouldResume && !pausedByTab.value) {
+          worker.postMessage({ type: 'resume' })
+        }
+      } finally {
+        if (nextAssignmentPromise === inflight) {
+          nextAssignmentPromise = null
+          nextAssignmentEpoch = -1
+          nextAssignmentReplace = false
+          nextAssignmentResume = false
+        }
+      }
+    })()
+    nextAssignmentPromise = inflight
+    return inflight
   }
 
   async function startMining() {
@@ -716,13 +827,16 @@ export function useGenesisMiner() {
     activeAssignmentHashes = 0
     lastReportedHashes = 0
     pendingShares = []
+    clearShareFlushTimer()
+    lastPostShareRefreshAt = 0
+    progressRateLimitedUntil = 0
 
     const firstAssignment = await requestAssignmentWithRetry(epoch)
     if (!firstAssignment || epoch !== sessionEpoch || !running.value) return
 
     activeAssignmentId = firstAssignment.assignment_id
     activeAssignmentExpiresAt = parseExpiresAtMs(firstAssignment.expires_at)
-    worker = new Worker('/mining/genesis-worker.js', { type: 'module' })
+    worker = new Worker('/mining/genesis-worker.js?v=2', { type: 'module' })
 
     worker.onmessage = ({ data }) => {
       if (epoch !== sessionEpoch || !running.value) return
@@ -749,13 +863,17 @@ export function useGenesisMiner() {
           for (const share of data.shares) {
             pendingShares.push({ assignmentId: data.assignmentId, nonce: String(share.nonce) })
           }
-          void flushShares(epoch)
+          scheduleShareFlush(epoch)
         }
       } else if (data.type === 'exhausted') {
         const doneHashes = data.hashesDone ?? activeAssignmentHashes
         completedSessionHashes += doneHashes
         sessionHashes.value = completedSessionHashes
         activeAssignmentHashes = 0
+        clearShareFlushTimer()
+        if (pendingShares.length > 0) {
+          void flushShares(epoch)
+        }
         void pushProgress(data.assignmentId, doneHashes, epoch)
         void requestNextAssignment(epoch)
       } else if (data.type === 'error') {

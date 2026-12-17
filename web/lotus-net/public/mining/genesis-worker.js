@@ -226,6 +226,7 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
         if (lastIntensity !== intensity) {
           windowStarted = performance.now()
           windowHashes = 0
+          lastReport = 0
           lastIntensity = intensity
         }
         const targetDepth =
@@ -339,7 +340,8 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
         }
 
         const now = performance.now()
-        const elapsedSec = Math.max(0.05, (now - windowStarted) / 1000)
+        const cooldownMs = intensity < 100 ? (elapsed * (100 - intensity)) / intensity : 0
+        const elapsedSec = Math.max(0.05, (now - windowStarted + cooldownMs) / 1000)
         const speed = Math.round(windowHashes / elapsedSec)
         if (now - windowStarted > 4000) {
           windowStarted = now
@@ -423,6 +425,7 @@ async function runCpuLoop(header, bodyHash, shareTarget, state) {
       if (lastIntensity !== intensity) {
         windowStarted = performance.now()
         windowHashes = 0
+        lastReport = 0
         lastIntensity = intensity
       }
       const remaining = work.end - work.cursor
@@ -444,7 +447,8 @@ async function runCpuLoop(header, bodyHash, shareTarget, state) {
       batchSize = adjustBatch(batchSize, count, elapsedMs, MAX_CPU_BATCH, CPU_SLICE_TARGET_MS)
 
       const now = performance.now()
-      const elapsedSec = Math.max(0.05, (now - windowStarted) / 1000)
+      const cooldownMs = intensity < 100 ? (elapsedMs * (100 - intensity)) / intensity : 0
+      const elapsedSec = Math.max(0.05, (now - windowStarted + cooldownMs) / 1000)
       const speed = Math.round(windowHashes / elapsedSec)
       if (now - windowStarted > 4000) {
         windowStarted = now
