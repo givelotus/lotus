@@ -55,6 +55,27 @@ final testRates = FeeParameters(
 );
 
 void main() {
+  test('artifact scripts can span the full 10000 bytes', () {
+    ContractArtifact artifact(int length) {
+      final fixture = _readJson(
+        'tools/lotus-compiler/fixtures/generic-payment-v2.json',
+      );
+      final json = fixture['artifact'] as Map<String, dynamic>;
+      final method = (json['methods'] as List).single as Map;
+      final script = '60' * (length - 1) + '4e';
+      final root = hexLower(branchLeaf(unhexLower(script)));
+      method['scriptHex'] = script;
+      method['root'] = method['leaf'] = root;
+      (json['policy'] as Map)
+        ..['root'] = root
+        ..['branches'] = [root];
+      return ContractArtifact.fromJson(json);
+    }
+
+    assertContractArtifact(artifact(10000));
+    expect(() => assertContractArtifact(artifact(10001)), throwsArgumentError);
+  });
+
   group('Cross-language fixture parity: generic-payment-v2.json', () {
     test('matches exact wire bytes, txid, txhash, sighash, and leaf', () {
       final fixture = _readJson(

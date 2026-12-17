@@ -16,7 +16,7 @@ import { sha512 } from '@noble/hashes/sha512';
 import { blake3 } from '@noble/hashes/blake3';
 import { keccak_256, sha3_256 } from '@noble/hashes/sha3';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
-import { MAX_MONEY, outputPolicyLimits } from './limits.js';
+import { MAX_ARGUMENTS, MAX_SCRIPT_BYTES, MAX_STACK_ITEMS, MAX_VM_BYTES, MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
@@ -37,11 +37,9 @@ export const MIN_NUMERIC_BYTES = 16;
 export const MAX_NUMERIC_BYTES = 1024;
 export const MAX_MUL_BYTES = 2048;
 export const MAX_ELEMENT_BYTES = 8192;
-export const MAX_SCRIPT_BYTES = 8192;
-export const MAX_STACK_ITEMS = 1000;
+export { MAX_ARGUMENTS, MAX_SCRIPT_BYTES, MAX_STACK_ITEMS, MAX_VM_BYTES };
 export const MAX_ALTSTACK_ITEMS = 1000;
-export const MAX_ARGUMENTS = 64;
-export const MAX_VM_BYTES = 1 << 20;
+const MAX_STEPS = 1_000_000;
 export const MAX_AST_DEPTH = 64;
 export const MAX_LOOP_NESTING = 2;
 export const MAX_LOOP_BOUND = 256;
@@ -1598,7 +1596,7 @@ export function decodeTransaction(
   wire: Uint8Array,
   opts?: { maxArguments?: number },
 ): VmTransaction {
-  const maxArguments = opts?.maxArguments ?? 1024;
+  const maxArguments = opts?.maxArguments ?? MAX_ARGUMENTS;
   const reader = new WireReader(wire);
   const version = reader.u32();
   if (version !== 7) throw new VMError(`unsupported tx version ${version}`);
@@ -1955,20 +1953,17 @@ export function evaluateScript(
   ) {
     throw new VMError('signing and invocation identities disagree');
   }
+  const mint = invocation?.invocationKind === 'mint';
+  const initialBytes = args.reduce((sum, arg) => sum + arg.length, mint ? MIN_NUMERIC_BYTES : 0);
+  if (args.length + Number(mint) > MAX_STACK_ITEMS || initialBytes > MAX_VM_BYTES) {
+    throw new VMError('initial stack exceeds bounds');
+  }
   const initial: Uint8Array[] = args.map((a) => Uint8Array.from(a));
-  if (invocation && invocation.invocationKind === 'mint') {
+  if (mint) {
     if (invocation.mintDelta === undefined || invocation.mintDelta <= 0n) {
       throw new VMError('mint delta must be positive N');
     }
     initial.push(vmNumber(invocation.mintDelta));
-  }
-  let initialBytes = 0;
-  for (const item of initial) {
-    if (item.length > MAX_ELEMENT_BYTES) throw new VMError('initial element exceeds bound');
-    initialBytes += item.length;
-  }
-  if (initial.length > MAX_STACK_ITEMS || initialBytes > MAX_VM_BYTES) {
-    throw new VMError('initial stack exceeds bounds');
   }
   if (signing && (signing.outputCount !== outputCount || signing.inputIndex >= inputCount)) {
     throw new VMError('signing context indices disagree with invocation counts');
@@ -2168,11 +2163,16 @@ export function evaluateScript(
     records.push({ kind: 'claim', amount: claim, matches: matched });
   };
 
+  let steps = 0;
+  const tick = () => {
+    if (++steps > MAX_STEPS) fail('step bound exceeded');
+  };
   const execute = (nodes: readonly VmNode[], activeLoops: number): number => {
     for (const node of nodes) {
       currentOffset = node.start;
       currentOpcode = node.opcode;
       try {
+        tick();
         if (node.kind === 'cond') {
           let condition = vmBoolean(pop());
           if (node.opcode === 0x62) condition = !condition;
@@ -2185,6 +2185,7 @@ export function evaluateScript(
           if (bound < 0n || bound > BigInt(MAX_LOOP_BOUND)) fail('loop bound outside 0..256');
           const count = Number(bound);
           for (let i = 0; i < count; i++) {
+            tick();
             push(vmNumber(BigInt(i)));
             const signal = execute(node.body, activeLoops + 1);
             if (signal !== 0) {

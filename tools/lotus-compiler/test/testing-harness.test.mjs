@@ -121,7 +121,7 @@ test('MockChain + TestWallet full two-phase stateful lifecycle, timeout, sourceM
   assert.equal(budget.methods.length, 4);
   const formatted = formatBudgetReport(artifact);
   assert.match(formatted, /Budget Report: EscrowMatch/);
-  assert.match(formatted, /bytes: \d+\/8192/);
+  assert.match(formatted, /bytes: \d+\/10000/);
   assert.match(formatted, /opcodes: \d+\/4096/);
   assert.match(formatted, /staticCu: \d+\/1000000/);
 
