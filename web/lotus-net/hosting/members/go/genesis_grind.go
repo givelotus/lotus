@@ -44,9 +44,9 @@ const (
 	genesisDefaultNonceOff  = 42
 	genesisDefaultNonceLen  = 8
 	genesisIDFunctionName   = "blake3:Lotus/header/work+Lotus/blockid"
-	genesisDefaultChunkSize = uint64(1) << 32 // 4,294,967,296 nonces per assignment
+	genesisDefaultChunkSize = uint64(1) << 36 // 68,719,476,736 nonces per assignment
 	genesisDefaultLeaseTTL  = 10 * time.Minute
-	genesisMaxSharesPerReq  = 64
+	genesisMaxSharesPerReq  = 256
 	genesisMaxWorkerLabel   = 64
 	genesisMaxLeaderboard        = 100
 	genesisCandidatesDefaultLimit = 25
@@ -2144,9 +2144,9 @@ func newGenesisGrindService(cfg genesisGrindConfig) *genesisGrindService {
 		cfg.Now = func() time.Time { return time.Now().UTC() }
 	}
 	if cfg.RateLimiter == nil {
-		// Generous defaults for normal mining traffic (progress every ~15-30s,
-		// shares ~1/min, leaderboard polls) while capping abuse.
-		cfg.RateLimiter = newGenesisRateLimiter(120, 30, 60, 20)
+		// Generous defaults for fast GPUs and multi-tab/NAT households while
+		// still capping abuse.
+		cfg.RateLimiter = newGenesisRateLimiter(600, 120, 300, 60)
 	}
 	return &genesisGrindService{cfg: cfg}
 }
@@ -2479,7 +2479,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 			Nonce string `json:"nonce"`
 		} `json:"shares"`
 	}
-	if !readGenesisJSON(w, r, 32<<10, &body, false) {
+	if !readGenesisJSON(w, r, 64<<10, &body, false) {
 		return
 	}
 	if body.AssignmentID <= 0 || body.HashesReported < 0 {
