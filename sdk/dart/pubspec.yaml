@@ -17,7 +17,10 @@ dependencies:
   http: ^1.6.0
   protobuf: ^6.1.0
   fixnum: ^1.1.1
+  cryptography: ^2.7.0
+  web_socket_channel: ^3.0.1
 
 dev_dependencies:
   test: ^1.33.0
   lints: ^6.1.0
+  stream_channel: ^2.1.4
