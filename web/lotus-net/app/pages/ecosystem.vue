@@ -143,6 +143,19 @@ useHead({
             <NuxtLink class="secondary-link" :to="lp('/rapture/')">{{ t("ecosystemPage.cards.rapture.secondaryLink") }}</NuxtLink>
           </div>
         </LotusCard>
+        <LotusCard class="eco-card">
+          <div class="card-head">
+            <h3>{{ t("ecosystemPage.cards.samples.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.samples.subtitle") }}</p>
+          </div>
+          <p class="card-body">
+            {{ t("ecosystemPage.cards.samples.body") }}
+          </p>
+          <div class="card-links">
+            <a href="https://samples.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.samples.primaryLink") }}</a>
+            <a class="secondary-link" href="https://samples.lotus.net/games/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.samples.secondaryLink") }}</a>
+          </div>
+        </LotusCard>
       </div>
     </section>
 
