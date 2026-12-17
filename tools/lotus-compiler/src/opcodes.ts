@@ -133,6 +133,7 @@ export const P03_OPCODES = {
   MODINV: op(0xfa, 'arithmetic', 2, 1),
 
   // Cryptography & state hashing
+  SHA3_256: op(0x84, 'cryptography', 1, 1),
   WOTS_PK: op(0xb5, 'cryptography', 5, 1),
   TWEAK_MERKLE: op(0xb6, 'cryptography', 5, 1),
   KECCAK256: op(0xb7, 'cryptography', 1, 1),
@@ -213,10 +214,6 @@ export const P03_OPCODES = {
   // BLS12-381: the count on top fixes how many operands are taken
   BLS_G1_MSM: op(0xf7, 'cryptography', null, 1),
   BLS_PAIRING_CHECK: op(0xf8, 'cryptography', null, 1),
-
-  // BIP 363 (SHRINCS): sig msg ctx key N(mode)
-  CHECKSHRINCS: op(0xfb, 'cryptography', 5, 1),
-  CHECKSHRINCSVERIFY: op(0xfc, 'cryptography', 5, 0),
 } as const satisfies Record<string, OpcodeSpec>;
 
 export type P03OpcodeName = keyof typeof P03_OPCODES;

@@ -18,6 +18,7 @@ const scripts = (artifact) => artifact.methods.map((m) => [m.name, m.scriptHex])
 export const BUILTINS_2026_5 = {
   popcount: 'popcount(b) == 3',
   keccak256: 'keccak256(b) == keccak256(b)',
+  sha3_256: 'sha3_256(b) == sha3_256(b)',
   bit_shr: 'size(bit_shr(b, 1)) == 32',
   wots_pk: 'size(wots_pk(b, b, b, b, 0)) == 32',
   tweak_merkle: 'size(tweak_merkle(b, b, b, b, 0)) == 32',
@@ -26,7 +27,6 @@ export const BUILTINS_2026_5 = {
   mul_mod: 'size(mul_mod(b, b, b)) == 32',
   mod_exp: 'size(mod_exp(b, b, b)) == 32',
   mod_inv: 'size(mod_inv(b, b)) == 32',
-  checkshrincs: 'checkshrincs(b, b, b, b, 0)',
   checksig_with: 'checksig_with(b, b, 1)',
   checkmultisig_with: 'checkmultisig_with(b, b, b, 1, 2)',
   checkdatamultisig: 'checkdatamultisig(b, b, b, b, 1, 0)',
@@ -116,10 +116,10 @@ test('package builds follow the edition too: an old-edition helper may take a 20
   }
 });
 
-test('checkdatasig algorithms 4 to 6 (ML-DSA) need edition 2026.5', () => {
+test('checkdatasig algorithms 4 to 9 (ML-DSA and SHRINCS) need edition 2026.5', () => {
   const body = (alg) => `contract C { function f(s: Bytes(32), m: Bytes(32), k: Bytes(32)) { require(checkdatasig(s, m, k, ${alg})); } }`;
   const options = { contract: 'C', bindings: { C: {} } };
-  for (const alg of [4, 5, 6]) {
+  for (const alg of [4, 5, 6, 7, 8, 9]) {
     for (const edition of ['2026.2', '2026.3', '2026.4']) {
       assert.throws(() => compileContract(`pragma edition "${edition}"; ${body(alg)}`, options), /E0145/, `${alg} under ${edition}`);
     }

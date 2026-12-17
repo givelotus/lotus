@@ -42,21 +42,22 @@ const BLS_PRICES: Record<number, readonly [base: number, each: number, cap: numb
 function rollDepthCost(depth: number): bigint {
   return BigInt(Math.floor(depth / 32));
 }
-// CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363: one price for both
-// forms (the VERIFY form is checked alone, a batch of one); lotusd vm_cost.inc.
+// SHRINCS (BIP 363) in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY) as
+// algorithms 7 (either), 8 (stateful only), and 9 (stateless only), with empty
+// context: one price for both plain and VERIFY forms; lotusd vm_cost.inc.
 const SHRINCS_STATELESS = 8_000, SHRINCS_STATEFUL = 800, SHRINCS_LEVEL = 2, SHRINCS_MESSAGE_PER_KIB = 5;
-const SHRINCS_SL_SIGNATURE = 5777, SHRINCS_CTX_MAX = 255;
+const SHRINCS_SL_SIGNATURE = 5777;
 /**
- * The static charge of CHECKSHRINCS(VERIFY) from the signature, message and
- * context bounds and the constant mode just before the opcode, if any: the
- * stateless price when the mode is not the constant 1 and the signature can
+ * The static charge of a SHRINCS signature check (algorithms 7, 8, 9) from the
+ * signature and message bounds and the constant algorithm just before the
+ * opcode: the stateless price when algorithm is 7 or 9 and the signature can
  * be 5,777 bytes, otherwise a stateful price per authentication-path level
  * the signature's bound allows; plus the message's hashing.
  */
-export function shrincsCu(mode: number | undefined, sig: number, msg: number, ctx: number): bigint {
+export function shrincsCu(algorithm: number | undefined, sig: number, msg: number): bigint {
   const levels = Math.min(255, sig >= 532 ? Math.floor((sig - 532) / 16) : 0);
-  const verify = mode !== 1 && sig >= SHRINCS_SL_SIGNATURE ? SHRINCS_STATELESS : SHRINCS_STATEFUL + SHRINCS_LEVEL * levels;
-  return BigInt(verify + Math.ceil((SHRINCS_MESSAGE_PER_KIB * (msg + Math.min(ctx, SHRINCS_CTX_MAX))) / 1024));
+  const verify = algorithm !== 8 && sig >= SHRINCS_SL_SIGNATURE ? SHRINCS_STATELESS : SHRINCS_STATEFUL + SHRINCS_LEVEL * levels;
+  return BigInt(verify + Math.ceil((SHRINCS_MESSAGE_PER_KIB * msg) / 1024));
 }
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
@@ -68,7 +69,7 @@ const COSTS: Record<number, Formula> = (() => {
   Object.assign(ops, {
     0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0x95: [1, 0, 1], 0x96: [1, 0, 1], 0x97: [1, 6, 0], 0xa0: [2, 7, 7],
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
-    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0x83: [3, 3, 1], 0xf9: [3, 3, 1], 0xfa: [3, 4, 1], 0xb7: [3, 16, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
+    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb5: [4, 0, 0], 0xb6: [3, 0, 0], 0x83: [3, 3, 1], 0x84: [3, 16, 0], 0xf9: [3, 3, 1], 0xfa: [3, 4, 1], 0xb7: [3, 16, 0], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0], 0xc7: 515,
     0xbb: SIGNATURE_PRICE, 0xbc: VERIFY_SIGNATURE_PRICE, // CHECKSIG, CHECKSIGVERIFY
     // CHECKMULTISIG(VERIFY), for each of its m signatures
@@ -245,7 +246,7 @@ function templateStackOperands(t: Uint8Array): number | undefined {
 
 const NUMERIC = new Set([0x78, 0x8b, 0x8c, ...range(0x98, 0xb5), 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
   0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6, 0x85]);
-const HASHES = new Set([...range(0xb7, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
+const HASHES = new Set([0x84, ...range(0xb7, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
 const FIELD_READS = new Set([0xdb, 0xdc, 0xe6, 0xe7, 0xf0]);
 // READCOIN fields that push a number, and those that push a 32-byte hash.
 const READCOIN_NUMBER_FIELDS = new Set([0, 1, 4, 9, 12]);
@@ -287,10 +288,14 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       const pb = proofBound ?? LIMIT;
       return params ? tweakMerkleStaticCu(params, pb) : tweakMerkleFallbackCu(pb);
     }
-    if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
-    // Operands in pop order: mode, key, context, message, signature.
-    if (op === 0xfb || op === 0xfc) return shrincsCu(literal(previous), operands[4] ?? LIMIT, operands[3] ?? LIMIT, operands[2] ?? LIMIT);
-    if (op === 0xc6) return selectorPrice(CHECKDATASIGVERIFY_PRICES, previous);
+    if (op === 0xbd || op === 0xc6) {
+      const alg = literal(previous);
+      if (alg === 7 || alg === 8 || alg === 9) {
+        // Operands in pop order: algorithm, key, message, signature.
+        return shrincsCu(alg, operands[3] ?? LIMIT, operands[2] ?? LIMIT);
+      }
+      return selectorPrice(op === 0xbd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous);
+    }
     if (op === 0xc4 || op === 0xc5) {
       return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
         BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
@@ -298,8 +303,23 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
     // CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
     // algorithm, once for each of the m signatures (64 when m is not read).
     if (op === 0xfd || op === 0xfe) {
+      const alg = literal(previous);
+      const repeats = dataMultisigCounts(previous, before, earlier)?.[0] ?? MAX_CHECKMULTISIG_KEYS;
+      if (alg === 7 || alg === 8 || alg === 9) {
+        // Operands in pop order: alg, n, m, key_n..key_1, msg, sig_m..sig_1, bitfield.
+        let msgBound = LIMIT;
+        let sigBound = LIMIT;
+        if (operands.length >= repeats + 5) {
+          msgBound = operands[operands.length - 2 - repeats]!;
+          sigBound = 0;
+          for (let i = operands.length - 1 - repeats; i < operands.length - 1; i++) {
+            sigBound = Math.max(sigBound, operands[i]!);
+          }
+        }
+        return shrincsCu(alg, sigBound, msgBound) * BigInt(repeats);
+      }
       return selectorPrice(op === 0xfd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous) *
-        BigInt(dataMultisigCounts(previous, before, earlier)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
+        BigInt(repeats);
     }
     const bls = BLS_PRICES[op];
     if (bls) {
@@ -457,7 +477,6 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (op === 0xc4) push(16);
       }
       else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
-      else if (op === 0xfb || op === 0xfc) { pop(); pop(); pop(); pop(); pop(); if (op === 0xfb) push(16); }
       else if (op === 0xfd || op === 0xfe) {
         // bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
         // -> Boolean (fd) or nothing (fe)

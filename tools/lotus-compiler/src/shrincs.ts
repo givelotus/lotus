@@ -1,6 +1,7 @@
 /**
- * BIP 363 (SHRINCS) v0.2.0 signature verification for CHECKSHRINCS (0xfb)
- * and CHECKSHRINCSVERIFY (0xfc): `shrincs_verify` of bitcoin/bips commit
+ * BIP 363 (SHRINCS) v0.2.0 signature verification for CHECKDATASIG(VERIFY)
+ * and CHECKDATAMULTISIG(VERIFY) algorithms 7 (either), 8 (stateful only),
+ * and 9 (stateless only), with empty BIP 363 context: `shrincs_verify` of bitcoin/bips commit
  * 0e04c857ad30c1fd26f7875e1981f64cf35f0c91 (bip-0363/impl/shrincs.py), with
  * Lotus's mode restriction (1 stateful only, 2 stateless only, 0 either).
  *

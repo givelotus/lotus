@@ -11,7 +11,7 @@ test('CHECKDATASIG charges the immediately preceding literal selector', () => {
   const operands = [64, 32, 32];
   for (const [literal, price] of [
     ['00', 320n], ['4e', 870n], ['4f', 49_400n], ['50', 330n],
-    ['51', 730n], ['52', 1_150n], ['53', 2_000n], ['54', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 870n],
+    ['51', 730n], ['52', 1_150n], ['53', 2_000n], ['54', 801n], ['55', 801n], ['56', 801n], ['57', 49_400n], ['4d', 49_400n], ['1001000000000000000000000000000000', 870n],
   ]) {
     assert.equal(instructionCost(literal + 'bd', operands), instructionCost(literal) + price, literal);
   }

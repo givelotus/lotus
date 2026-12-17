@@ -1,7 +1,7 @@
 // A SHRINCS wallet that keeps its next leaf index on chain. The key is a
 // balanced FXMSS tree of `depth` 9 to 16 (at 16: 65,536 stateful signatures
 // of 789 bytes; a stateful signature is 533 + 16 * depth bytes).
-// `spend` takes a stateful signature (mode 1) whose leaf index is at least
+// `spend` takes a stateful signature (algorithm 8) whose leaf index is at least
 // the coin's `next` and requires the change output to carry `index + 1`.
 // The index on chain is a record, not the wallet's state: a signature at
 // leaf k may be in flight while a coin still shows k, so a restored wallet
@@ -9,7 +9,7 @@
 // Anyone can fund a coin of this contract with any `next`, so a wallet
 // follows only its own coin lineage; `>=` rather than `==` only keeps such
 // coins spendable. One key, one chain, one counter.
-// `recover` spends on the stateless path (mode 2), which needs no state.
+// `recover` spends on the stateless path (algorithm 9), which needs no state.
 pragma edition "2026.5";
 pragma optimizer "v2";
 
@@ -50,12 +50,12 @@ contract ShrincsIndexedWallet<owner: Bytes(48), depth: Int> {
         let (lo, body) = split(tail2, 1);
         let index: Int = u8(hi) * 256 + u8(lo);
         require(index >= next);
-        require(checkshrincs(signature, bytes32(sighash(0)), "", owner, 1));
+        require(checkdatasig(signature, bytes32(sighash(0)), owner, 8));
         require(change > 0);
         require(enforce_output(state_tpl(change, LeafIndex.hash(index + 1), this.root), change));
     }
 
     function recover(signature: Bytes(5777)) {
-        require(checkshrincs(signature, bytes32(sighash(0)), "", owner, 2));
+        require(checkdatasig(signature, bytes32(sighash(0)), owner, 9));
     }
 }

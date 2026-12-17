@@ -111,7 +111,7 @@ export class ForthEmitter {
   op(name: P03OpcodeName, span: Span, origin?: Span, delta = 0, signatures = 1): void {
     this.record({ kind: 'op', op: name, span, ...(origin ? { origin } : {}), delta });
     if (name === 'CHECKSIG' || name === 'CHECKSIGVERIFY' || name === 'CHECKDATASIG' ||
-        name === 'CHECKDATASIGVERIFY' || name === 'CHECKSHRINCS' || name === 'CHECKSHRINCSVERIFY') this.signatureChecks++;
+        name === 'CHECKDATASIGVERIFY') this.signatureChecks++;
     else if (name === 'CHECKMULTISIG' || name === 'CHECKMULTISIGVERIFY' || name === 'CHECKDATAMULTISIG' ||
         name === 'CHECKDATAMULTISIGVERIFY') this.signatureChecks += signatures;
   }

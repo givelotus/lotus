@@ -396,7 +396,8 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   and carry no encoding. A multisig signature's `signs` names the constructor parameters
   holding the n keys (`keys`, when every key is one), the method argument holding the
   bitfield (`bitfield`) and its place among the m signatures (`index`, from 0).
-- **SHRINCS (edition `2026.5`):** the signature and key of `checkshrincs` carry
+- **SHRINCS (edition `2026.5`):** the signature and key of `checkdatasig` (or
+  `checksig_with` / `checkmultisig_with` / `checkdatamultisig`) with algorithm 7, 8 or 9 carry
   `shrincs-signature` and `shrincs-public-key` (48 bytes). The client checks a signature's
   framing exactly as BIP 363 does before any hashing: indicator `ff` and 5,777 bytes for the
   stateless path, otherwise depth `255 - indicator`, a leaf index of

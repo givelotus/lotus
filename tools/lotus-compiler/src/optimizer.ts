@@ -303,11 +303,10 @@ export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
  * name keeps working, and a call without one is E0145.
  */
 export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
-  popcount: '2026.5', keccak256: '2026.5', bit_shr: '2026.5', bit64: '2026.5',
+  popcount: '2026.5', keccak256: '2026.5', sha3_256: '2026.5', bit_shr: '2026.5', bit64: '2026.5',
   wots_pk: '2026.5', tweak_merkle: '2026.5',
   bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
   mul_mod: '2026.5', mod_exp: '2026.5', mod_inv: '2026.5',
-  checkshrincs: '2026.5',
   checksig_with: '2026.5', checkmultisig_with: '2026.5', checkdatamultisig: '2026.5',
 };
 
@@ -476,7 +475,7 @@ const symbolicOpsV2 = new Set([
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
   'WOTS_PK', 'TWEAK_MERKLE',
   'MULMOD', 'MODEXP', 'MODINV',
-  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'CHECKSHRINCS', 'CHECKSHRINCSVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SIGHASH',
+  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SHA3_256', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
@@ -645,8 +644,6 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKDATASIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKDATASIGVERIFY', opcodeByte('CHECKDATASIGVERIFY'))); i++; changed = true;
-      } else if (b && a.map.op === 'CHECKSHRINCS' && b.map.op === 'VERIFY') {
-        next.push(fuse(a, b, 'CHECKSHRINCSVERIFY', opcodeByte('CHECKSHRINCSVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKDATAMULTISIG' && b.map.op === 'VERIFY') {
