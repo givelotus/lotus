@@ -165,7 +165,7 @@ try {
     await page.getByLabel('Amount in XPI').fill(amountXpi);
     await button('Review payment').click();
     await page.getByRole('heading', { name: 'Review payment' }).waitFor();
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus regtest');
     assert.equal(await page.getByRole('definition').nth(1).textContent(), destination.address);
     const quotedFee = await page.getByRole('definition').nth(3).textContent();
     await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
@@ -192,7 +192,7 @@ try {
     await rpc('generatetoaddress', [1, address]);
     await button('Refresh payment status').click();
     await waitText('[role="status"]', 'Confirmed');
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus regtest');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
       `http://127.0.0.1:${Number(process.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/#/transactions/by-id/${txid}`);
     await button('Copy explorer link').click();

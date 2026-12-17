@@ -115,8 +115,8 @@ export const walletOrigin = isStandaloneOrigin
 export const explorerOrigin = hostedPayments
   ? (import.meta.env.VITE_VASE_EXPLORER_ORIGIN || 'https://explorer.lotus.net')
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
-export const networkName = profile ? (network?.name ?? 'Lotus') : 'Local Lotus network';
-export const networkLabel = profile ? (network ? labelFor(network) : 'No network available') : networkName + ' · Test funds only';
+export const networkName = profile ? (network?.name ?? 'Lotus') : 'Local Lotus regtest';
+export const networkLabel = profile ? (network ? labelFor(network) : 'No network available') : networkName + ' · Regtest funds only';
 
 export async function walletCheckpoint({
   signal,
