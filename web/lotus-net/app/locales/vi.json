@@ -2289,6 +2289,41 @@
       "saveFailed": "Không thể lưu hồ sơ liên kết Công dân của bạn."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Xác minh & liên kết ví",
+    "intro": "Chứng minh bạn kiểm soát một ví Lotus và liên kết ví đó với {handle}. Hồ sơ công khai của bạn sẽ hiển thị huy hiệu đã xác minh.",
+    "handleChangeWarning": "Nếu bạn đổi hoặc xóa handle, liên kết ví sẽ bị gỡ và bạn cần xác minh lại.",
+    "publicLookupNotice": "Bất kỳ ai cũng có thể tra cứu địa chỉ này từ {handle}, và tra cứu {handle} từ địa chỉ này, ngay cả khi hồ sơ của bạn ở chế độ riêng tư. Điều này liên kết hoạt động ví với tài khoản của bạn. Hãy gỡ liên kết để dừng việc này.",
+    "verifiedBadge": "Ví đã xác minh",
+    "addressLabel": "Địa chỉ",
+    "ownerPkhLabel": "Mã băm khóa chủ sở hữu",
+    "verifiedAtLabel": "Xác minh lúc",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "rebind": "Liên kết với ví mới",
+    "remove": "Gỡ liên kết",
+    "rebindHint": "Hãy ký một thông điệp mới bằng ví mới. Liên kết hiện tại vẫn hoạt động cho đến khi liên kết mới được xác minh.",
+    "addressInputLabel": "Địa chỉ Lotus của bạn ({network})",
+    "getChallenge": "Lấy thông điệp để ký",
+    "cancel": "Hủy",
+    "messageLabel": "Thông điệp cần ký",
+    "signInstructions": "Hãy ký đúng nguyên văn thông điệp này trong Vase hoặc tính năng “Ký thông điệp” của ví, rồi dán chữ ký base64 vào bên dưới. Với dòng lệnh, hãy dùng:",
+    "signWithWallet": "Ký bằng tiện ích ví",
+    "walletNotDetected": "Không phát hiện tiện ích ví. Hãy ký thông điệp thủ công và dán chữ ký vào bên dưới.",
+    "walletSignFailed": "Tiện ích ví không thể ký thông điệp. Hãy ký thủ công và dán chữ ký vào bên dưới.",
+    "signatureLabel": "Chữ ký (base64)",
+    "signaturePlaceholder": "Dán chữ ký vào đây",
+    "verifyButton": "Xác minh & liên kết",
+    "status": {
+      "bound": "Ví đã được xác minh và liên kết với handle của bạn.",
+      "removed": "Đã gỡ liên kết ví."
+    },
+    "errors": {
+      "challengeFailed": "Không thể tạo thông điệp để ký.",
+      "bindFailed": "Không thể xác minh chữ ký.",
+      "removeFailed": "Không thể gỡ liên kết."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Nhận thẻ bóng 2 mặt để phát tay hoặc đặt tại các địa điểm",
     "lead": "Hãy để lại thẻ Công dân Lotusia của bạn tại quán cà phê, buổi gặp mặt hoặc bảng tin. Quét mã QR ở mặt sau sẽ mở trang liên kết Công dân của bạn để bất kỳ ai cũng có thể trả bạn bằng XPI, mở Vase hoặc tạo thẻ riêng cho họ.",

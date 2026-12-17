@@ -110,6 +110,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	}
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
+	service.registerHandleBinding(mux)
 	service.registerCardOrders(mux)
 	service.registerGenesisGrind(mux)
 	if c.walletChain != nil {

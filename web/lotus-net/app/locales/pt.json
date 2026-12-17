@@ -2289,6 +2289,41 @@
       "saveFailed": "Não foi possível salvar seu perfil de links de Cidadão."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Verificar e vincular carteira",
+    "intro": "Comprove que você controla uma carteira Lotus e vincule-a a {handle}. Seu perfil público exibirá um selo de verificação.",
+    "handleChangeWarning": "Se você alterar ou apagar seu handle, o vínculo da carteira será removido e você precisará verificá-lo de novo.",
+    "publicLookupNotice": "Qualquer pessoa poderá consultar este endereço a partir de {handle}, e {handle} a partir deste endereço, mesmo que o seu perfil seja privado. Isso liga a atividade da sua carteira à sua conta. Remova a vinculação para interromper.",
+    "verifiedBadge": "Carteira verificada",
+    "addressLabel": "Endereço",
+    "ownerPkhLabel": "Hash da chave do proprietário",
+    "verifiedAtLabel": "Verificada em",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "rebind": "Vincular a uma nova carteira",
+    "remove": "Remover vínculo",
+    "rebindHint": "Assine uma mensagem nova com a nova carteira. O vínculo atual continua ativo até que o novo seja verificado.",
+    "addressInputLabel": "Seu endereço Lotus ({network})",
+    "getChallenge": "Obter mensagem para assinar",
+    "cancel": "Cancelar",
+    "messageLabel": "Mensagem para assinar",
+    "signInstructions": "Assine exatamente esta mensagem no Vase ou na função “Assinar mensagem” da sua carteira e cole a assinatura em base64 abaixo. Pela linha de comando, use:",
+    "signWithWallet": "Assinar com a extensão da carteira",
+    "walletNotDetected": "Extensão da carteira não detectada. Assine a mensagem manualmente e cole a assinatura abaixo.",
+    "walletSignFailed": "A extensão da carteira não conseguiu assinar a mensagem. Assine manualmente e cole a assinatura abaixo.",
+    "signatureLabel": "Assinatura (base64)",
+    "signaturePlaceholder": "Cole a assinatura aqui",
+    "verifyButton": "Verificar e vincular",
+    "status": {
+      "bound": "Carteira verificada e vinculada ao seu handle.",
+      "removed": "Vínculo da carteira removido."
+    },
+    "errors": {
+      "challengeFailed": "Não foi possível criar a mensagem para assinar.",
+      "bindFailed": "Não foi possível verificar a assinatura.",
+      "removeFailed": "Não foi possível remover o vínculo."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Receba cartões brilhantes frente e verso para distribuir ou deixar em locais",
     "lead": "Deixe seu cartão de Cidadão Lotusia em cafeterias, encontros ou murais de avisos. Escanear o código QR no verso abre sua página de links de Cidadão para que qualquer pessoa possa pagar você em XPI, abrir a Vase ou reivindicar o próprio cartão.",

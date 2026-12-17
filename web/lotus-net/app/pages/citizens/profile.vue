@@ -150,6 +150,18 @@ function downloadVcard() {
 }
 
 let loadSeq = 0
+const verifiedBinding = ref(null)
+
+async function loadVerified(h, seq) {
+  verifiedBinding.value = null
+  try {
+    const res = await $fetch(`/api/v1/citizens/handles/${encodeURIComponent(h)}`, { retry: 0 })
+    if (seq === loadSeq && res?.verified) verifiedBinding.value = res
+  } catch {
+    // 404 means the handle is not bound to a wallet.
+  }
+}
+
 async function loadProfile() {
   const seq = ++loadSeq
   loading.value = true
@@ -169,6 +181,7 @@ async function loadProfile() {
     const res = await $fetch(`/api/citizens/profile?handle=${encodeURIComponent(handle.value)}`, { retry: 0 })
     if (seq !== loadSeq) return
     profile.value = res
+    loadVerified(handle.value, seq)
   } catch {
     if (seq !== loadSeq) return
     notFound.value = true
@@ -219,6 +232,10 @@ watch(() => route.fullPath, () => {
       <h1 class="cp-name">{{ profile.displayName || '@' + profile.handle }}</h1>
 
       <p v-if="profile.bio" class="cp-bio">{{ profile.bio }}</p>
+
+      <div v-if="verifiedBinding" class="cp-badges">
+        <LotusBadge variant="accent" :title="verifiedBinding.address">{{ t('citizenHandleBinding.verifiedBadge') }}</LotusBadge>
+      </div>
 
       <div v-if="profile.acceptsXpi || earnedStamps.length" class="cp-badges" :aria-label="t('citizenProfilePage.badgesAria')">
         <LotusBadge v-if="profile.acceptsXpi" variant="accent" class="cp-accepts-badge">{{ t('citizenProfilePage.acceptsXpi') }}</LotusBadge>

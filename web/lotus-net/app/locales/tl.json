@@ -2289,6 +2289,41 @@
       "saveFailed": "Hindi ma-save ang iyong Citizen link profile."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "I-verify at i-bind ang wallet",
+    "intro": "Patunayang hawak mo ang isang Lotus wallet at i-bind ito sa {handle}. Magpapakita ng verified badge ang public profile mo.",
+    "handleChangeWarning": "Kapag binago o binura mo ang handle, matatanggal ang wallet binding at kailangan mo itong i-verify ulit.",
+    "publicLookupNotice": "Kahit sino ay maaaring maghanap ng address na ito mula sa {handle}, at ng {handle} mula sa address na ito, kahit pribado ang profile mo. Iniuugnay nito ang aktibidad ng wallet mo sa account mo. Alisin ang binding para ihinto ito.",
+    "verifiedBadge": "Na-verify na wallet",
+    "addressLabel": "Address",
+    "ownerPkhLabel": "Key hash ng may-ari",
+    "verifiedAtLabel": "Na-verify noong",
+    "copy": "Kopyahin",
+    "copied": "Nakopya",
+    "rebind": "I-bind sa bagong wallet",
+    "remove": "Alisin ang binding",
+    "rebindHint": "Pumirma ng bagong mensahe gamit ang bagong wallet. Mananatiling aktibo ang kasalukuyang binding hanggang ma-verify ang bago.",
+    "addressInputLabel": "Ang Lotus address mo ({network})",
+    "getChallenge": "Kunin ang mensaheng pipirmahan",
+    "cancel": "Kanselahin",
+    "messageLabel": "Mensaheng pipirmahan",
+    "signInstructions": "Pirmahan nang eksakto ang mensaheng ito sa Vase o sa “Sign message” ng wallet mo, saka i-paste ang base64 signature sa ibaba. Sa command line, gamitin ang:",
+    "signWithWallet": "Pumirma gamit ang wallet extension",
+    "walletNotDetected": "Hindi natukoy ang wallet extension. Pirmahan ang mensahe nang mano-mano at i-paste ang signature sa ibaba.",
+    "walletSignFailed": "Hindi napirmahan ng wallet extension ang mensahe. Pirmahan ito nang mano-mano at i-paste ang signature sa ibaba.",
+    "signatureLabel": "Signature (base64)",
+    "signaturePlaceholder": "I-paste dito ang signature",
+    "verifyButton": "I-verify at i-bind",
+    "status": {
+      "bound": "Na-verify ang wallet at na-bind sa handle mo.",
+      "removed": "Naalis ang wallet binding."
+    },
+    "errors": {
+      "challengeFailed": "Hindi makagawa ng mensaheng pipirmahan.",
+      "bindFailed": "Hindi ma-verify ang signature.",
+      "removeFailed": "Hindi maalis ang binding."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Kumuha ng makintab na 2-sided na mga card upang ipamigay o iwan sa mga lugar",
     "lead": "Iwanan ang iyong Lotusia Citizen card sa mga kapihan, pagtitipon, o bulletin board. Ang pag-scan ng QR code sa likod ay magbubukas sa iyong Citizen link page upang mabayaran ka ng sinuman sa XPI, mabuksan ang Vase, o makakuha ng sarili nilang card.",

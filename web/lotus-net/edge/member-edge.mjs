@@ -103,6 +103,10 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/v1/citizens/genesis/shares',
   'POST /api/v1/citizens/genesis/progress',
   'GET /api/v1/citizens/genesis/leaderboard',
+  'GET /api/v1/citizens/handles/me',
+  'POST /api/v1/citizens/handles/me/challenge',
+  'POST /api/v1/citizens/handles/me/bind',
+  'DELETE /api/v1/citizens/handles/me/bind',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([
@@ -585,9 +589,45 @@ function matchPairingRoute(url, method) {
   return null
 }
 
+const HANDLE_LOOKUP_PATH = '/api/v1/citizens/handles'
+const HANDLE_LOOKUP_NAME_PATTERN = /^(?:@|%40)?[A-Za-z0-9][A-Za-z0-9_-]{1,22}[A-Za-z0-9]$/
+const HANDLE_LOOKUP_ADDRESS_PATTERN = /^[A-Za-z0-9]{1,8}1[A-Za-z0-9]{50,80}$/
+const HANDLE_LOOKUP_CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-max-age': '600',
+  'cross-origin-resource-policy': 'cross-origin',
+}
+
+// Public, read-only @handle <-> wallet lookups. Any web origin may read them, so
+// they never carry cookies or credentials in either direction.
+function matchHandleLookupRoute(url, method) {
+  if (method !== 'GET' && method !== 'OPTIONS') return null
+  const { pathname } = url
+  if (pathname === HANDLE_LOOKUP_PATH) {
+    if (method === 'OPTIONS') return url.search ? null : { kind: 'handle-lookup', route: `OPTIONS ${pathname}` }
+    const entries = Array.from(url.searchParams)
+    if (entries.length !== 1) return null
+    const [key, value] = entries[0]
+    if (key === 'owner_pkh' && /^[0-9a-fA-F]{64}$/.test(value)) return { kind: 'handle-lookup', route: `GET ${pathname}` }
+    if (key === 'address' && HANDLE_LOOKUP_ADDRESS_PATTERN.test(value)) return { kind: 'handle-lookup', route: `GET ${pathname}` }
+    return null
+  }
+  if (pathname.startsWith(`${HANDLE_LOOKUP_PATH}/`) && !url.search) {
+    const name = pathname.slice(HANDLE_LOOKUP_PATH.length + 1)
+    if (HANDLE_LOOKUP_NAME_PATTERN.test(name)) {
+      return { kind: 'handle-lookup', route: `${method} ${HANDLE_LOOKUP_PATH}/:handle` }
+    }
+  }
+  return null
+}
+
 function matchAllowedRoute(url, method, env) {
   const pairing = matchPairingRoute(url, method)
   if (pairing) return pairing
+
+  const handleLookup = matchHandleLookupRoute(url, method)
+  if (handleLookup) return handleLookup
 
   const route = `${method} ${url.pathname}`
 
@@ -712,6 +752,12 @@ function buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin) {
     return headers
   }
 
+  if (matched.kind === 'handle-lookup') {
+    const accept = request.headers.get('accept')
+    if (accept) headers.set('accept', accept)
+    return headers
+  }
+
   if (matched.kind === 'pairing') {
     for (const name of ['accept', 'origin', 'content-type', 'access-control-request-method', 'access-control-request-headers']) {
       const value = request.headers.get(name)
@@ -788,6 +834,12 @@ function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
     if (/^\d{1,4}$/.test(retryAfter ?? '')) {
       headers.set('retry-after', retryAfter)
     }
+  }
+
+  if (matched.kind === 'handle-lookup') {
+    for (const [name, value] of Object.entries(HANDLE_LOOKUP_CORS_HEADERS)) headers.set(name, value)
+    const cacheControl = upstream.headers.get('cache-control')
+    if (/^public, max-age=\d{1,4}$/.test(cacheControl ?? '')) headers.set('cache-control', cacheControl)
   }
 
   if (matched.kind === 'pairing') {
@@ -1012,6 +1064,13 @@ export default {
     const matched = matchAllowedRoute(url, request.method, env)
     if (!matched) {
       return jsonError(404, 'Account route unavailable.')
+    }
+
+    if (matched.kind === 'handle-lookup' && request.method === 'OPTIONS') {
+      const headers = apiHeaders()
+      for (const [name, value] of Object.entries(HANDLE_LOOKUP_CORS_HEADERS)) headers.set(name, value)
+      headers.set('cache-control', 'public, max-age=600')
+      return new Response(null, { status: 204, headers })
     }
 
     const upstream = citizensUpstream(env, siteOrigin)

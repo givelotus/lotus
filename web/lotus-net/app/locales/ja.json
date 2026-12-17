@@ -2289,6 +2289,41 @@
       "saveFailed": "Citizen リンクプロフィールを保存できませんでした。"
     }
   },
+  "citizenHandleBinding": {
+    "heading": "ウォレットを認証して紐付け",
+    "intro": "Lotus ウォレットを管理していることを証明し、{handle} に紐付けます。公開プロフィールに認証済みバッジが表示されます。",
+    "handleChangeWarning": "handle を変更または削除すると、ウォレットの紐付けは解除され、再度認証が必要になります。",
+    "publicLookupNotice": "プロフィールが非公開でも、誰でも {handle} からこのアドレスを、このアドレスから {handle} を調べられます。ウォレットの活動があなたのアカウントに結び付きます。やめるには紐付けを解除してください。",
+    "verifiedBadge": "認証済みウォレット",
+    "addressLabel": "アドレス",
+    "ownerPkhLabel": "所有者キーハッシュ",
+    "verifiedAtLabel": "認証日時",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "rebind": "新しいウォレットに紐付け直す",
+    "remove": "紐付けを解除",
+    "rebindHint": "新しいウォレットで新しいメッセージに署名してください。新しい紐付けが認証されるまで、現在の紐付けは有効です。",
+    "addressInputLabel": "あなたの Lotus アドレス（{network}）",
+    "getChallenge": "署名用メッセージを取得",
+    "cancel": "キャンセル",
+    "messageLabel": "署名するメッセージ",
+    "signInstructions": "Vase またはウォレットの「メッセージに署名」機能で、このメッセージをそのまま署名し、base64 の署名を下に貼り付けてください。コマンドラインの場合：",
+    "signWithWallet": "ウォレット拡張機能で署名",
+    "walletNotDetected": "ウォレット拡張機能が見つかりません。メッセージを手動で署名し、署名を下に貼り付けてください。",
+    "walletSignFailed": "ウォレット拡張機能でメッセージに署名できませんでした。手動で署名し、署名を下に貼り付けてください。",
+    "signatureLabel": "署名（base64）",
+    "signaturePlaceholder": "ここに署名を貼り付け",
+    "verifyButton": "認証して紐付け",
+    "status": {
+      "bound": "ウォレットを認証し、handle に紐付けました。",
+      "removed": "ウォレットの紐付けを解除しました。"
+    },
+    "errors": {
+      "challengeFailed": "署名用メッセージを作成できませんでした。",
+      "bindFailed": "署名を検証できませんでした。",
+      "removeFailed": "紐付けを解除できませんでした。"
+    }
+  },
   "citizenCardOrder": {
     "heading": "手渡しや設置用の光沢両面カードを手に入れる",
     "lead": "カフェ、ミートアップ、掲示板にあなたの Lotusia Citizen カードを置いてみましょう。裏面の QR コードをスキャンするとあなたの Citizen リンクページが開き、誰でもあなたに XPI で支払ったり、Vase を開いたり、自分自身のカードを取得したりできます。",

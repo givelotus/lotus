@@ -2289,6 +2289,41 @@
       "saveFailed": "Impossible d’enregistrer votre profil de liens Citizen."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Vérifier et lier un portefeuille",
+    "intro": "Prouvez que vous contrôlez un portefeuille Lotus et liez-le à {handle}. Votre profil public affichera un badge de vérification.",
+    "handleChangeWarning": "Si vous modifiez ou supprimez votre handle, la liaison du portefeuille est retirée et vous devrez la vérifier à nouveau.",
+    "publicLookupNotice": "Tout le monde pourra retrouver cette adresse à partir de {handle}, et {handle} à partir de cette adresse, même si votre profil est privé. Cela relie l'activité de votre portefeuille à votre compte. Supprimez la liaison pour y mettre fin.",
+    "verifiedBadge": "Portefeuille vérifié",
+    "addressLabel": "Adresse",
+    "ownerPkhLabel": "Hash de clé du propriétaire",
+    "verifiedAtLabel": "Vérifié le",
+    "copy": "Copier",
+    "copied": "Copié",
+    "rebind": "Lier à un nouveau portefeuille",
+    "remove": "Retirer la liaison",
+    "rebindHint": "Signez un nouveau message avec le nouveau portefeuille. La liaison actuelle reste active jusqu’à la vérification de la nouvelle.",
+    "addressInputLabel": "Votre adresse Lotus ({network})",
+    "getChallenge": "Obtenir le message à signer",
+    "cancel": "Annuler",
+    "messageLabel": "Message à signer",
+    "signInstructions": "Signez exactement ce message dans Vase ou avec la fonction « Signer un message » de votre portefeuille, puis collez la signature en base64 ci-dessous. En ligne de commande, utilisez :",
+    "signWithWallet": "Signer avec l’extension du portefeuille",
+    "walletNotDetected": "Extension de portefeuille non détectée. Signez le message manuellement et collez la signature ci-dessous.",
+    "walletSignFailed": "L’extension du portefeuille n’a pas pu signer le message. Signez-le manuellement et collez la signature ci-dessous.",
+    "signatureLabel": "Signature (base64)",
+    "signaturePlaceholder": "Collez la signature ici",
+    "verifyButton": "Vérifier et lier",
+    "status": {
+      "bound": "Portefeuille vérifié et lié à votre handle.",
+      "removed": "Liaison du portefeuille retirée."
+    },
+    "errors": {
+      "challengeFailed": "Impossible de créer le message à signer.",
+      "bindFailed": "Impossible de vérifier la signature.",
+      "removeFailed": "Impossible de retirer la liaison."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Recevoir des cartes recto-verso brillantes à distribuer ou déposer",
     "lead": "Déposez votre carte Citoyen Lotusia dans les cafés, lors des rencontres ou sur les tableaux d’affichage. Scanner le QR code au verso ouvre votre page de liens Citizen afin que chacun puisse vous payer en XPI, ouvrir Vase ou réclamer sa propre carte.",

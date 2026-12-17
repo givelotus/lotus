@@ -2289,6 +2289,41 @@
       "saveFailed": "无法保存你的 Citizen 链接主页。"
     }
   },
+  "citizenHandleBinding": {
+    "heading": "验证并绑定钱包",
+    "intro": "证明你控制一个 Lotus 钱包，并将其绑定到 {handle}。你的公开资料将显示已验证徽章。",
+    "handleChangeWarning": "如果你更改或清除 handle，钱包绑定会被移除，需要重新验证。",
+    "publicLookupNotice": "即使您的个人资料为私密，任何人也可以通过 {handle} 查询此地址，或通过此地址查询 {handle}。这会把您的钱包活动与账户关联起来。移除绑定即可停止。",
+    "verifiedBadge": "钱包已验证",
+    "addressLabel": "地址",
+    "ownerPkhLabel": "所有者密钥哈希",
+    "verifiedAtLabel": "验证时间",
+    "copy": "复制",
+    "copied": "已复制",
+    "rebind": "绑定到新钱包",
+    "remove": "移除绑定",
+    "rebindHint": "用新钱包签署一条新消息。在新绑定通过验证之前，当前绑定仍然有效。",
+    "addressInputLabel": "你的 Lotus 地址（{network}）",
+    "getChallenge": "获取待签名消息",
+    "cancel": "取消",
+    "messageLabel": "待签名消息",
+    "signInstructions": "请在 Vase 或钱包的“签名消息”功能中签署这条完全一致的消息，然后在下方粘贴 base64 签名。命令行方式：",
+    "signWithWallet": "使用钱包扩展签名",
+    "walletNotDetected": "未检测到钱包扩展。请手动签名消息并在下方粘贴签名。",
+    "walletSignFailed": "钱包扩展无法签署该消息。请手动签名并在下方粘贴签名。",
+    "signatureLabel": "签名（base64）",
+    "signaturePlaceholder": "在此粘贴签名",
+    "verifyButton": "验证并绑定",
+    "status": {
+      "bound": "钱包已验证并绑定到你的 handle。",
+      "removed": "钱包绑定已移除。"
+    },
+    "errors": {
+      "challengeFailed": "无法创建待签名消息。",
+      "bindFailed": "无法验证签名。",
+      "removeFailed": "无法移除绑定。"
+    }
+  },
   "citizenCardOrder": {
     "heading": "获取双面亮面实体卡，方便派发或放置在各个场所",
     "lead": "把你的 Lotusia Citizen 卡留在咖啡馆、线下聚会或社区公告栏。扫描背面的二维码即可打开你的 Citizen 链接主页，让任何人都能用 XPI 向你付款、打开 Vase 或申领自己的卡片。",
