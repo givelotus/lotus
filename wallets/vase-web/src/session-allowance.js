@@ -8,6 +8,42 @@ const CONTRACT_METHOD_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/;
 const ATOMS_PER_XPI = 1_000_000n;
 
 /**
+ * Pure contract-scope gate shared by the allowance store and callers that need
+ * a yes/no answer. Fails closed: a contractCall can only auto-approve when the
+ * grant pins contract roots (`allowedContractRoots`, alias `allowedBranchRoots`),
+ * every root touched by the call is pinned, the method is allowlisted when the
+ * grant lists methods, and the call spend is within `maxPerCallAtoms`.
+ */
+export function evaluateContractCallScope(scope, call) {
+  const roots = scope?.allowedContractRoots ?? scope?.allowedBranchRoots;
+  if (!Array.isArray(roots) || roots.length === 0) {
+    return { allowed: false, reason: 'contract_scope_required' };
+  }
+  const allowRoots = new Set(roots.map((r) => String(r).toLowerCase()));
+  const callRoots = call?.contractRoots ?? call?.branchRoots;
+  if (!Array.isArray(callRoots) || callRoots.length === 0) {
+    return { allowed: false, reason: 'branch_root_not_allowed' };
+  }
+  for (const root of callRoots) {
+    if (typeof root !== 'string' || !allowRoots.has(root.toLowerCase())) {
+      return { allowed: false, reason: 'branch_root_not_allowed' };
+    }
+  }
+  if (Array.isArray(scope.allowedMethods) && scope.allowedMethods.length > 0) {
+    if (typeof call.methodName !== 'string' || !scope.allowedMethods.includes(call.methodName)) {
+      return { allowed: false, reason: 'method_not_allowed' };
+    }
+  }
+  if (typeof scope.maxPerCallAtoms === 'bigint') {
+    const spend = call.spendAtoms;
+    if (typeof spend !== 'bigint' || spend < 0n || spend > scope.maxPerCallAtoms) {
+      return { allowed: false, reason: 'per_call_cap_exceeded' };
+    }
+  }
+  return { allowed: true };
+}
+
+/**
  * Format an atom amount as a clean decimal XPI string suitable for an <input>.
  */
 export function formatAtomsToXpiInput(atoms) {
@@ -363,7 +399,15 @@ export function createSessionAllowanceStore({
    */
   function grantAllowance(verifiedOrigin, request, currentNow = now()) {
     const origin = normalizeOrigin(verifiedOrigin);
-    const validated = validateSessionAllowancePayload(request, currentNow);
+    let scopedRequest = request;
+    if (request && typeof request === 'object' && 'allowedContractRoots' in request) {
+      const { allowedContractRoots, ...rest } = request;
+      scopedRequest = {
+        ...rest,
+        allowedBranchRoots: [...new Set([...(rest.allowedBranchRoots ?? []), ...allowedContractRoots])],
+      };
+    }
+    const validated = validateSessionAllowancePayload(scopedRequest, currentNow);
     const rec = {
       origin,
       ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
@@ -513,21 +557,23 @@ export function createSessionAllowanceStore({
       if (walletChecksPassed !== true) {
         return { allowed: false, reason: 'wallet_checks_failed' };
       }
-      if (rec.allowedBranchRoots && rec.allowedBranchRoots.length > 0) {
-        if (!Array.isArray(branchRoots) || branchRoots.length === 0) {
-          return { allowed: false, reason: 'branch_root_not_allowed' };
-        }
-        const allowSet = new Set(rec.allowedBranchRoots);
-        for (const root of branchRoots) {
-          if (typeof root !== 'string' || !allowSet.has(root.toLowerCase())) {
-            return { allowed: false, reason: 'branch_root_not_allowed' };
-          }
-        }
-      }
-      if (rec.allowedMethods && rec.allowedMethods.length > 0) {
-        if (typeof methodName !== 'string' || !rec.allowedMethods.includes(methodName)) {
-          return { allowed: false, reason: 'method_not_allowed' };
-        }
+      const scope = evaluateContractCallScope(
+        {
+          allowedContractRoots: rec.allowedBranchRoots,
+          allowedMethods: rec.allowedMethods,
+          maxPerCallAtoms: rec.maxPerTxAtoms,
+        },
+        {
+          contractRoots: branchRoots,
+          methodName,
+          spendAtoms:
+            typeof netOutflowAtoms === 'bigint' && typeof maxFeeAtoms === 'bigint'
+              ? netOutflowAtoms + maxFeeAtoms
+              : undefined,
+        },
+      );
+      if (!scope.allowed && scope.reason !== 'per_call_cap_exceeded') {
+        return scope;
       }
     }
 
