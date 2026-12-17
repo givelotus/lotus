@@ -438,7 +438,7 @@ func TestMiningPayoutRouteUsesSessionChainDomain(t *testing.T) {
 			}
 			var page miningPayoutPage
 			if reply.Code != http.StatusOK || json.Unmarshal(reply.Body.Bytes(), &page) != nil || branchReads.Load() != 1 ||
-				len(page.Payouts) != 1 || page.Payouts[0].TxID != hex.EncodeToString(txid) || page.Payouts[0].Atoms != "1234" || page.Scope == "" {
+				len(page.Payouts) != 1 || page.Payouts[0].TxID != formatMiningTxID(txid, profile.rpcHashOrder) || page.Payouts[0].Atoms != "1234" || page.Scope == "" {
 				t.Fatalf("payout route did not confirm the session's payout: %d %s", reply.Code, reply.Body)
 			}
 		})
