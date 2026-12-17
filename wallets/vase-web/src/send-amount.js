@@ -45,6 +45,23 @@ export function normalizeTypedAmount(value, { locale } = {}) {
 }
 
 /**
+ * Extract a canonical positive decimal amount string from clipboard text such as
+ * "1,234.56", "1,234.56 XPI", "$25.50 USD", or "≈ 0.5 AVU".
+ * Returns null if the clipboard text does not represent a numeric amount.
+ */
+export function parsePastedAmount(raw, { locale } = {}) {
+  let cleaned = String(raw ?? '').trim();
+  if (!cleaned) return null;
+  cleaned = cleaned.replace(/^[≈~]\s*/, '');
+  cleaned = cleaned.replace(/^(?:\$|USD|XPI|AVU)\s*/i, '');
+  cleaned = cleaned.replace(/\s*(?:XPI|AVU|USD|\$)$/i, '');
+  cleaned = normalizeTypedAmount(cleaned, { locale });
+  if (/^\.\d+$/.test(cleaned)) cleaned = `0${cleaned}`;
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+/**
  * True when the typed amount is a positive number larger than the spendable balance.
  * Unknown balance and blank/zero amounts never trip the guard. If the amount cannot be
  * parsed (e.g. more precision than an atom), a well-formed positive number still trips it.

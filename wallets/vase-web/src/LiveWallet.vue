@@ -50,7 +50,7 @@ import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { enrichGiftClaimedInboxItem, hasInboxAmount } from './gift-claimed-inbox.js';
-import { amountExceedsBalance as exceedsBalance, formatGroupedAmount, normalizeTypedAmount } from './send-amount.js';
+import { amountExceedsBalance as exceedsBalance, formatGroupedAmount, normalizeTypedAmount, parsePastedAmount } from './send-amount.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
@@ -1375,26 +1375,96 @@ function decodeScannedPayment(raw) {
   };
 }
 
-function pastePaymentUri(event) {
-  const raw = event.clipboardData?.getData('text/plain') ?? '';
-  const trimmed = raw.trim();
-  if (!/^(?:lotus:|https:\/\/(?:xpi\.cash\/s|wallet\.lotus\.net\/send)\b)/i.test(trimmed)) return;
-  event.preventDefault();
+const PAYMENT_LINK_RE = /^(?:lotus:|https:\/\/(?:xpi\.cash\/s|wallet\.lotus\.net\/send)\b)/i;
+
+function applyPastedRecipientText(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return false;
   cancelHandleLookup();
   handleStatus.value = '';
   verifiedHandle.value = '';
+  if (PAYMENT_LINK_RE.test(trimmed)) {
+    try {
+      const request = decodeScannedPayment(trimmed);
+      recipient.value = request.recipient;
+      amount.value = request.amount;
+      contactNickname.value = getContactLabel(props.checkpoint, request.recipient);
+      externalRequest.value = Boolean(request.amount);
+      insufficientBalanceHint.value = false;
+      error.value = '';
+      recipientFocused.value = false;
+    } catch (failure) {
+      recipient.value = amount.value = contactNickname.value = '';
+      insufficientBalanceHint.value = false;
+      error.value = failure.message;
+    }
+    return true;
+  }
+  const normalized = trimmed.replace(/\s+/g, ' ');
+  recipient.value = normalized;
+  recipientFocused.value = false;
+  onRecipientInput();
+  error.value = '';
+  return true;
+}
+
+function pastePaymentUri(event) {
+  const raw = event.clipboardData?.getData('text/plain') ?? '';
+  const trimmed = raw.trim();
+  if (!trimmed) return;
+  if (PAYMENT_LINK_RE.test(trimmed)) {
+    event.preventDefault();
+    applyPastedRecipientText(trimmed);
+    return;
+  }
+  const el = event.target;
+  const replacingAll = !recipient.value.trim() || (
+    el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number'
+    && el.selectionStart === 0 && el.selectionEnd === el.value.length
+  );
+  if (replacingAll && raw !== trimmed) {
+    event.preventDefault();
+    applyPastedRecipientText(trimmed);
+  }
+}
+
+async function pasteRecipientFromClipboard() {
+  if (busy.value) return;
   try {
-    const request = decodeScannedPayment(raw);
-    recipient.value = request.recipient;
-    amount.value = request.amount;
-    contactNickname.value = getContactLabel(props.checkpoint, request.recipient);
-    externalRequest.value = Boolean(request.amount);
+    if (!navigator.clipboard?.readText) {
+      document.getElementById('live-recipient')?.focus();
+      return;
+    }
+    const raw = await navigator.clipboard.readText();
+    if (!applyPastedRecipientText(raw)) {
+      document.getElementById('live-recipient')?.focus();
+    }
+  } catch {
+    document.getElementById('live-recipient')?.focus();
+  }
+}
+
+function focusAmountInput() {
+  const el = document.getElementById('live-amount');
+  if (!el) return;
+  el.focus();
+  el.select?.();
+}
+
+function pasteAmountInput(event) {
+  const raw = event.clipboardData?.getData('text/plain') ?? '';
+  const trimmed = raw.trim();
+  if (!trimmed) return;
+  if (PAYMENT_LINK_RE.test(trimmed)) {
+    event.preventDefault();
+    applyPastedRecipientText(trimmed);
+    return;
+  }
+  const parsed = parsePastedAmount(trimmed);
+  if (parsed) {
+    event.preventDefault();
+    amount.value = parsed;
     insufficientBalanceHint.value = false;
-    error.value = '';
-  } catch (failure) {
-    recipient.value = amount.value = contactNickname.value = '';
-    insufficientBalanceHint.value = false;
-    error.value = failure.message;
   }
 }
 
@@ -2430,8 +2500,8 @@ onBeforeUnmount(() => {
                 'send-composer-amount-input--compact': (formattedAmount || '').length > 15,
                 'send-composer-amount-input--over': amountExceedsBalance,
               }"
-              :style="{ width: `${Math.max(2, (formattedAmount || '0').length + 1)}ch` }"
-              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
+              :style="{ width: `${Math.max(3, (formattedAmount || '0').length + 1)}ch` }"
+              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @paste="pasteAmountInput">
             <span class="send-composer-amount-unit" :class="{ 'send-composer-amount-unit--over': amountExceedsBalance }" aria-hidden="true">XPI</span>
           </div>
           <p v-if="balance !== undefined" class="send-composer-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
@@ -2442,16 +2512,24 @@ onBeforeUnmount(() => {
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
+        <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" @paste-fallback="focusAmountInput" />
         <div class="send-composer-to-field">
           <label for="live-recipient" class="send-composer-to-label">To</label>
           <span v-if="selectedRecipientContact" class="send-composer-to-contact-badge">{{ selectedRecipientContact.label }}</span>
-          <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
+          <input id="live-recipient" v-model="recipient" type="text" spellcheck="false" autocomplete="off"
             autocapitalize="off" maxlength="140" class="send-composer-to-input" role="combobox"
             aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
-            :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or user@domain.com' : 'Contact name, rxpi1…, payment code, or user@domain.com'"
+            :placeholder="hostedPayments ? 'Contact, txpi1…, code, or handle' : 'Contact, rxpi1…, code, or handle'"
             :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
-            @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri"></textarea>
+            @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri">
+          <button
+            type="button"
+            class="send-composer-paste-btn"
+            :disabled="busy"
+            aria-label="Paste recipient address or payment link"
+            data-testid="recipient-paste-btn"
+            @click="pasteRecipientFromClipboard"
+          >Paste</button>
         </div>
         <ul v-if="showRecipientSuggestions" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
           <li
@@ -3481,7 +3559,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
-  padding-block-end: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Mobile fixed bottom tab bar (switches to left icon rail on desktop) */
@@ -5281,33 +5359,59 @@ onBeforeUnmount(() => {
 }
 .send-composer-spendable-pill strong { color: var(--text-primary); }
 .send-composer-to-field {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: .6rem;
-  padding: .35rem .75rem;
+  gap: .45rem;
+  min-width: 0;
+  padding: .3rem .5rem .3rem .75rem;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--bg-input);
 }
 .send-composer-to-label {
+  flex: 0 0 auto;
   margin: 0;
   font-size: .86rem;
   font-weight: 700;
   color: var(--text-secondary);
 }
-.send-composer-send textarea.send-composer-to-input {
-  min-height: 28px;
+.send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 30px;
   padding: .15rem 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   font-size: .9rem;
   line-height: 1.35;
+  text-overflow: ellipsis;
   box-shadow: none;
 }
-.send-composer-send textarea.send-composer-to-input:focus-visible {
+.send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
   border-color: transparent;
+  box-shadow: none;
+}
+.send-composer-paste-btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  min-width: 0;
+  padding: .2rem .65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-label);
+  font-size: .78rem;
+  font-weight: 650;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.send-composer-paste-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  transform: none;
   box-shadow: none;
 }
 .send-optional {
@@ -5351,20 +5455,20 @@ onBeforeUnmount(() => {
   padding: 0 1.25rem;
   border-radius: 999px;
 }
-@media (max-height: 780px) {
+@media (max-height: 860px), (max-width: 640px) {
   .live-wallet .panel.send-panel {
     padding: .35rem .75rem 1.25rem;
   }
   .send-composer-send {
-    gap: .3rem;
+    gap: .32rem;
   }
   .send-composer-amount-stage {
     gap: .12rem;
     padding: 0;
   }
   .send-composer-amount-row {
-    height: 2.4rem;
-    min-height: 2.4rem;
+    height: 2.45rem;
+    min-height: 2.45rem;
   }
   .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
     font-size: clamp(1.5rem, 6vw, 2rem);
@@ -5378,13 +5482,18 @@ onBeforeUnmount(() => {
     font-size: .72rem;
   }
   .send-composer-to-field {
-    padding: .22rem .6rem;
-    gap: .45rem;
+    padding: .22rem .4rem .22rem .6rem;
+    gap: .4rem;
     border-radius: 10px;
   }
-  .send-composer-send textarea.send-composer-to-input {
-    min-height: 24px;
+  .send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 28px;
     font-size: .84rem;
+  }
+  .send-composer-paste-btn {
+    min-height: 28px;
+    padding: .15rem .55rem;
+    font-size: .74rem;
   }
   input.send-note-input:not([type="checkbox"]):not([type="radio"]) {
     min-height: 36px;
@@ -5397,12 +5506,12 @@ onBeforeUnmount(() => {
   }
   .send-composer-pay-btn,
   .send-composer-cancel-btn {
-    min-height: 38px;
-    font-size: .86rem;
+    min-height: 40px;
+    font-size: .88rem;
     padding-block: .3rem;
   }
   .send-composer-cancel-btn {
-    padding-inline: .85rem;
+    padding-inline: .9rem;
   }
   .send-composer-pay-btn {
     padding-inline: .75rem;
@@ -5454,10 +5563,10 @@ onBeforeUnmount(() => {
   gap: .45rem;
   border-radius: 10px;
 }
-:global(html[data-ext-mode="sidebar"]) .send-composer-send textarea.send-composer-to-input,
-:global(html[data-ext-mode="sidepanel"]) .send-composer-send textarea.send-composer-to-input,
-:global(html[data-ext-mode="popup"]) .send-composer-send textarea.send-composer-to-input {
-  min-height: 24px;
+:global(html[data-ext-mode="sidebar"]) .send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="sidepanel"]) .send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="popup"]) .send-composer-send input.send-composer-to-input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 26px;
   font-size: .84rem;
 }
 :global(html[data-ext-mode="sidebar"]) input.send-note-input:not([type="checkbox"]):not([type="radio"]),
