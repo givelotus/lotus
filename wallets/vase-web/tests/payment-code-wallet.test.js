@@ -542,8 +542,10 @@ test('hosted Vase discovers reset-chain mining rewards and incoming payments', a
       const view = { snapshot, coverage, snapshotToken: `tip-${tip}` };
       if (url.pathname.startsWith('/explorer/blocks/by-height/')) {
         const height = BigInt(url.pathname.split('/').pop());
+        const blockOneChronik = profile.rpc_genesis_byte_order === 'reverse-native'
+          ? fromHex(profile.block_1_rpc_hex).reverse() : fromHex(profile.block_1_rpc_hex);
         return proto(LotusProto.LotusBlockResponse, { ...view, block: { summary: {
-          blockId: height === 1n ? fromHex(profile.block_1_rpc_hex) : bytes(Number(height)),
+          blockId: height === 1n ? blockOneChronik : bytes(Number(height)),
           prevId: binding.genesis, height, time: 1n, size: 134n, txCount: 2, confirmations: tip + 1n - height,
           status: 'confirmed',
         }, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' } });

@@ -31,7 +31,7 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 | Genesis target (`nBits`) | `0x1a280830` | `0x1d050000` | `0x207fffff` |
 | Genesis work $W_g$ | 1,800,000,641,450,944 | 858,993,459 | 2 |
 | Genesis nonce | Set at launch | 901469460 | 1 |
-| Genesis block id | Set at launch (`rpc_genesis_byte_order: "reverse-native"`) | Fixed in the node (`5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000` raw / `preview.7`; `00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150` reversed) | `40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5` (byte-reversed text, as `getblockhash 0` prints it; raw digest `a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440`) |
+| Genesis block id | Set at launch (`rpc_genesis_byte_order: "reverse-native"`) | `00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150` (byte-reversed text, as `getblockhash 0` prints it; raw digest `5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000`) | `40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5` (byte-reversed text, as `getblockhash 0` prints it; raw digest `a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440`) |
 | Genesis allocations | None; the genesis coin set is empty | None | None |
 
 - Genesis has a zero previous id, its network's target and time, and the initial monetary state ([State and commitments](state.md)).
@@ -39,7 +39,7 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 - The node refuses to build a network whose genesis bits have any other work than its $W_g$.
 - The mainnet $W_g$ is the expected work of an assumed launch fleet of 1,000 high-end GPUs (about 15 TH/s) in one 120-second block.
 - No genesis package depends on unspecified behavior inherited from Bitcoin ABC.
-- Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and `decodepsbt`) are byte-reversed; binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and addresses) stay raw. `preview.7` used digest order, and live testnet switches via `rpc_genesis_byte_order` in `docs/lotus/network-profiles/v1.json` when upgraded.
+- Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and `decodepsbt`) are byte-reversed (`rpc_genesis_byte_order: "reverse-native"` in `docs/lotus/network-profiles/v1.json`) across mainnet, testnet (`preview.10`+), and regtest; binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and addresses) stay raw.
 
 ### Mainnet launch values
 
