@@ -22,3 +22,11 @@ class ProtocolDocsTest(unittest.TestCase):
             self.assertIn("--pool-url", text)
             self.assertNotIn("--v2-mode solo", text)
             self.assertNotIn("Solo mode", text)
+
+    def test_pool_protocol_limits(self):
+        text = (DOCS / "mining-pool.md").read_text()
+        for term in ("30,000", "75%", "time-out-of-range", "64 shares", "time and nonce"):
+            with self.subTest(term=term):
+                self.assertIn(term, text)
+        self.assertNotIn("64-slot ring", text)
+        self.assertNotIn("answers these routes with HTTP 404", text)
