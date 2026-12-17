@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useGenesisMiner } from '../../composables/useGenesisMiner'
+import { useGenesisMiner, type CandidateSort } from '../../composables/useGenesisMiner'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 
@@ -245,11 +245,63 @@ function handleIntensityInput(event: Event) {
   setIntensity(Number(target.value))
 }
 
-function handleSortChange(nextSort: 'best' | 'recent') {
+function handleSortChange(nextSort: CandidateSort) {
   if (candidatesSort.value === nextSort) return
   resetCandidatesScroll()
   setCandidatesSort(nextSort)
 }
+
+function toggleColumnSort(column: 'rank' | 'finder' | 'time') {
+  if (column === 'rank') {
+    handleSortChange(candidatesSort.value === 'best' ? 'worst' : 'best')
+    return
+  }
+  if (column === 'finder') {
+    handleSortChange(candidatesSort.value === 'finder_asc' ? 'finder_desc' : 'finder_asc')
+    return
+  }
+  handleSortChange(candidatesSort.value === 'recent' ? 'oldest' : 'recent')
+}
+
+const isRankSortActive = computed(() => candidatesSort.value === 'best' || candidatesSort.value === 'worst')
+const isFinderSortActive = computed(() => candidatesSort.value === 'finder_asc' || candidatesSort.value === 'finder_desc')
+const isTimeSortActive = computed(() => candidatesSort.value === 'recent' || candidatesSort.value === 'oldest')
+
+const rankAriaSort = computed<'ascending' | 'descending' | 'none'>(() => {
+  if (candidatesSort.value === 'best') return 'ascending'
+  if (candidatesSort.value === 'worst') return 'descending'
+  return 'none'
+})
+
+const finderAriaSort = computed<'ascending' | 'descending' | 'none'>(() => {
+  if (candidatesSort.value === 'finder_asc') return 'ascending'
+  if (candidatesSort.value === 'finder_desc') return 'descending'
+  return 'none'
+})
+
+const timeAriaSort = computed<'ascending' | 'descending' | 'none'>(() => {
+  if (candidatesSort.value === 'recent') return 'descending'
+  if (candidatesSort.value === 'oldest') return 'ascending'
+  return 'none'
+})
+
+const rankSortIndicator = computed(() => {
+  if (candidatesSort.value === 'best') return '↑'
+  if (candidatesSort.value === 'worst') return '↓'
+  return '↕'
+})
+
+const finderSortIndicator = computed(() => {
+  if (candidatesSort.value === 'finder_asc') return '↑'
+  if (candidatesSort.value === 'finder_desc') return '↓'
+  return '↕'
+})
+
+const timeSortIndicator = computed(() => {
+  if (candidatesSort.value === 'recent') return '↓'
+  if (candidatesSort.value === 'oldest') return '↑'
+  return '↕'
+})
 
 function handleRefreshCandidates() {
   resetCandidatesScroll()
@@ -627,28 +679,64 @@ onBeforeUnmount(() => {
             <table class="gl-table gl-candidates-table">
               <thead>
                 <tr>
-                  <th scope="col">{{ t('genesisPage.candidates.colRank') }}</th>
-                  <th scope="col" :aria-sort="candidatesSort === 'best' ? 'descending' : 'none'">
+                  <th scope="col" :aria-sort="rankAriaSort">
                     <button
                       type="button"
                       class="gl-th-sort"
-                      :class="{ 'gl-th-sort--active': candidatesSort === 'best' }"
-                      @click="handleSortChange('best')"
+                      :class="{ 'gl-th-sort--active': isRankSortActive }"
+                      @click="toggleColumnSort('rank')"
                     >
-                      <span>{{ t('genesisPage.candidates.colBlockId') }}</span>
-                      <span v-if="candidatesSort === 'best'" class="gl-sort-indicator" aria-hidden="true">↓</span>
+                      <span>{{ t('genesisPage.candidates.colRank') }}</span>
+                      <span
+                        class="gl-sort-indicator"
+                        :class="{ 'gl-sort-indicator--inactive': !isRankSortActive }"
+                        aria-hidden="true"
+                      >{{ rankSortIndicator }}</span>
                     </button>
                   </th>
-                  <th scope="col">{{ t('genesisPage.candidates.colFinder') }}</th>
-                  <th scope="col" class="gl-num" :aria-sort="candidatesSort === 'recent' ? 'descending' : 'none'">
+                  <th scope="col" :aria-sort="rankAriaSort">
+                    <button
+                      type="button"
+                      class="gl-th-sort"
+                      :class="{ 'gl-th-sort--active': isRankSortActive }"
+                      @click="toggleColumnSort('rank')"
+                    >
+                      <span>{{ t('genesisPage.candidates.colBlockId') }}</span>
+                      <span
+                        class="gl-sort-indicator"
+                        :class="{ 'gl-sort-indicator--inactive': !isRankSortActive }"
+                        aria-hidden="true"
+                      >{{ rankSortIndicator }}</span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="finderAriaSort">
+                    <button
+                      type="button"
+                      class="gl-th-sort"
+                      :class="{ 'gl-th-sort--active': isFinderSortActive }"
+                      @click="toggleColumnSort('finder')"
+                    >
+                      <span>{{ t('genesisPage.candidates.colFinder') }}</span>
+                      <span
+                        class="gl-sort-indicator"
+                        :class="{ 'gl-sort-indicator--inactive': !isFinderSortActive }"
+                        aria-hidden="true"
+                      >{{ finderSortIndicator }}</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="gl-num" :aria-sort="timeAriaSort">
                     <button
                       type="button"
                       class="gl-th-sort gl-th-sort--num"
-                      :class="{ 'gl-th-sort--active': candidatesSort === 'recent' }"
-                      @click="handleSortChange('recent')"
+                      :class="{ 'gl-th-sort--active': isTimeSortActive }"
+                      @click="toggleColumnSort('time')"
                     >
                       <span>{{ t('genesisPage.candidates.colTime') }}</span>
-                      <span v-if="candidatesSort === 'recent'" class="gl-sort-indicator" aria-hidden="true">↓</span>
+                      <span
+                        class="gl-sort-indicator"
+                        :class="{ 'gl-sort-indicator--inactive': !isTimeSortActive }"
+                        aria-hidden="true"
+                      >{{ timeSortIndicator }}</span>
                     </button>
                   </th>
                 </tr>
@@ -1218,6 +1306,10 @@ onBeforeUnmount(() => {
 .gl-sort-indicator {
   font-size: 0.9em;
   line-height: 1;
+}
+
+.gl-sort-indicator--inactive {
+  opacity: 0.4;
 }
 
 .gl-scroll-sentinel {

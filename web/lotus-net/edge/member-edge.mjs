@@ -698,7 +698,7 @@ function matchAllowedRoute(url, method, env) {
       seen.add(k)
       if (k === 'limit' && /^\d{1,3}$/.test(v)) continue
       if (k === 'offset' && /^\d{1,6}$/.test(v)) continue
-      if (k === 'sort' && /^(best|recent)$/.test(v)) continue
+      if (k === 'sort' && /^(best|worst|recent|oldest|finder_asc|finder_desc)$/.test(v)) continue
       if (k === 'q' && /^[0-9a-fA-F]{1,64}$/.test(v)) continue
       return null
     }

@@ -56,7 +56,7 @@ export interface GenesisCandidate {
   submitted_at: string
 }
 
-export type CandidateSort = 'best' | 'recent'
+export type CandidateSort = 'best' | 'worst' | 'recent' | 'oldest' | 'finder_asc' | 'finder_desc'
 
 interface CandidatesResponse {
   job_id: number | string

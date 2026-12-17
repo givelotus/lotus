@@ -441,7 +441,7 @@ type genesisCloseResult struct {
 type genesisCandidatesParams struct {
 	Limit  int
 	Offset int
-	Sort   string // "best" or "recent"
+	Sort   string // "best", "worst", "recent", "oldest", "finder_asc", or "finder_desc"
 	Query  string // lowercased 0..64 hex chars
 }
 
@@ -1148,9 +1148,20 @@ func (s *pgGenesisGrindStore) ListCandidates(ctx context.Context, jobID int64, p
 	if params.Offset < 0 {
 		params.Offset = 0
 	}
-	orderBy := "s.block_id_be ASC, s.submitted_at ASC, s.id ASC"
-	if params.Sort == "recent" {
-		orderBy = "s.submitted_at DESC, s.id DESC"
+	var orderBy string
+	switch params.Sort {
+	case "worst":
+		orderBy = "block_id_be DESC, submitted_at DESC, id DESC"
+	case "recent":
+		orderBy = "submitted_at DESC, id DESC"
+	case "oldest":
+		orderBy = "submitted_at ASC, id ASC"
+	case "finder_asc":
+		orderBy = "LOWER(display_name) ASC, block_id_be ASC, submitted_at ASC, id ASC"
+	case "finder_desc":
+		orderBy = "LOWER(display_name) DESC, block_id_be ASC, submitted_at ASC, id ASC"
+	default:
+		orderBy = "block_id_be ASC, submitted_at ASC, id ASC"
 	}
 
 	out := &genesisCandidatesData{
@@ -1169,20 +1180,25 @@ func (s *pgGenesisGrindStore) ListCandidates(ctx context.Context, jobID int64, p
 			return nil, err
 		}
 		rows, err = s.pool.Query(ctx, `
-			SELECT
-				s.nonce::text,
-				s.block_id,
-				s.block_id_be,
-				COALESCE(
-					NULLIF(btrim(p.display_name), ''),
-					NULLIF(btrim(p.handle), ''),
-					'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
-				) AS display_name,
-				s.submitted_at
-			FROM citizens.genesis_shares s
-			LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
-			WHERE s.job_id = $1 AND s.verified = true
-			  AND strpos(encode(s.block_id_be, 'hex'), $2) > 0
+			WITH candidates AS (
+				SELECT
+					s.id,
+					s.nonce::text AS nonce,
+					s.block_id,
+					s.block_id_be,
+					COALESCE(
+						NULLIF(btrim(p.display_name), ''),
+						NULLIF(btrim(p.handle), ''),
+						'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
+					) AS display_name,
+					s.submitted_at
+				FROM citizens.genesis_shares s
+				LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
+				WHERE s.job_id = $1 AND s.verified = true
+				  AND strpos(encode(s.block_id_be, 'hex'), $2) > 0
+			)
+			SELECT nonce, block_id, block_id_be, display_name, submitted_at
+			FROM candidates
 			ORDER BY `+orderBy+`
 			LIMIT $3 OFFSET $4
 		`, jobID, params.Query, params.Limit, params.Offset)
@@ -1195,19 +1211,24 @@ func (s *pgGenesisGrindStore) ListCandidates(ctx context.Context, jobID int64, p
 			return nil, err
 		}
 		rows, err = s.pool.Query(ctx, `
-			SELECT
-				s.nonce::text,
-				s.block_id,
-				s.block_id_be,
-				COALESCE(
-					NULLIF(btrim(p.display_name), ''),
-					NULLIF(btrim(p.handle), ''),
-					'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
-				) AS display_name,
-				s.submitted_at
-			FROM citizens.genesis_shares s
-			LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
-			WHERE s.job_id = $1 AND s.verified = true
+			WITH candidates AS (
+				SELECT
+					s.id,
+					s.nonce::text AS nonce,
+					s.block_id,
+					s.block_id_be,
+					COALESCE(
+						NULLIF(btrim(p.display_name), ''),
+						NULLIF(btrim(p.handle), ''),
+						'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
+					) AS display_name,
+					s.submitted_at
+				FROM citizens.genesis_shares s
+				LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
+				WHERE s.job_id = $1 AND s.verified = true
+			)
+			SELECT nonce, block_id, block_id_be, display_name, submitted_at
+			FROM candidates
 			ORDER BY `+orderBy+`
 			LIMIT $2 OFFSET $3
 		`, jobID, params.Limit, params.Offset)
@@ -1835,9 +1856,11 @@ func (m *memGenesisGrindStore) ListCandidates(_ context.Context, jobID int64, pa
 	}
 
 	type matchedShare struct {
-		share memGenesisShare
-		be    [32]byte
-		beHex string
+		share            memGenesisShare
+		be               [32]byte
+		beHex            string
+		displayName      string
+		displayNameLower string
 	}
 	matched := make([]matchedShare, 0)
 	for _, sh := range m.shares {
@@ -1849,14 +1872,29 @@ func (m *memGenesisGrindStore) ListCandidates(_ context.Context, jobID int64, pa
 		if params.Query != "" && !strings.Contains(beHex, params.Query) {
 			continue
 		}
+		displayName := m.displayNameLocked(sh.AccountID)
 		matched = append(matched, matchedShare{
-			share: sh,
-			be:    be,
-			beHex: beHex,
+			share:            sh,
+			be:               be,
+			beHex:            beHex,
+			displayName:      displayName,
+			displayNameLower: strings.ToLower(displayName),
 		})
 	}
 
-	if params.Sort == "recent" {
+	switch params.Sort {
+	case "worst":
+		sort.Slice(matched, func(i, j int) bool {
+			a, b := matched[i].share, matched[j].share
+			if cmp := compareUint256LE(a.BlockID, b.BlockID); cmp != 0 {
+				return cmp > 0
+			}
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.After(b.SubmittedAt)
+			}
+			return a.ID > b.ID
+		})
+	case "recent":
 		sort.Slice(matched, func(i, j int) bool {
 			a, b := matched[i].share, matched[j].share
 			if !a.SubmittedAt.Equal(b.SubmittedAt) {
@@ -1864,7 +1902,43 @@ func (m *memGenesisGrindStore) ListCandidates(_ context.Context, jobID int64, pa
 			}
 			return a.ID > b.ID
 		})
-	} else {
+	case "oldest":
+		sort.Slice(matched, func(i, j int) bool {
+			a, b := matched[i].share, matched[j].share
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.Before(b.SubmittedAt)
+			}
+			return a.ID < b.ID
+		})
+	case "finder_asc":
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].displayNameLower != matched[j].displayNameLower {
+				return matched[i].displayNameLower < matched[j].displayNameLower
+			}
+			a, b := matched[i].share, matched[j].share
+			if cmp := compareUint256LE(a.BlockID, b.BlockID); cmp != 0 {
+				return cmp < 0
+			}
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.Before(b.SubmittedAt)
+			}
+			return a.ID < b.ID
+		})
+	case "finder_desc":
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].displayNameLower != matched[j].displayNameLower {
+				return matched[i].displayNameLower > matched[j].displayNameLower
+			}
+			a, b := matched[i].share, matched[j].share
+			if cmp := compareUint256LE(a.BlockID, b.BlockID); cmp != 0 {
+				return cmp < 0
+			}
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.Before(b.SubmittedAt)
+			}
+			return a.ID < b.ID
+		})
+	default:
 		sort.Slice(matched, func(i, j int) bool {
 			a, b := matched[i].share, matched[j].share
 			if cmp := compareUint256LE(a.BlockID, b.BlockID); cmp != 0 {
@@ -1893,7 +1967,7 @@ func (m *memGenesisGrindStore) ListCandidates(_ context.Context, jobID int64, pa
 				BlockID:         hex.EncodeToString(item.share.BlockID[:]),
 				BlockIDDisplay:  item.beHex,
 				LeadingZeroBits: countLeadingZeroBitsBE(item.be),
-				DisplayName:     m.displayNameLocked(item.share.AccountID),
+				DisplayName:     item.displayName,
 				SubmittedAt:     item.share.SubmittedAt.UTC().Format(time.RFC3339),
 			})
 		}
@@ -2679,10 +2753,12 @@ func parseGenesisCandidatesParams(r *http.Request) (genesisCandidatesParams, err
 			}
 			params.Offset = n
 		case "sort":
-			if val != "best" && val != "recent" {
-				return params, errors.New("sort must be 'best' or 'recent'")
+			switch val {
+			case "best", "worst", "recent", "oldest", "finder_asc", "finder_desc":
+				params.Sort = val
+			default:
+				return params, errors.New("sort must be one of 'best', 'worst', 'recent', 'oldest', 'finder_asc', or 'finder_desc'")
 			}
-			params.Sort = val
 		case "q":
 			if !genesisCandidatesQueryRe.MatchString(val) {
 				return params, errors.New("q must be 1 to 64 hexadecimal characters")

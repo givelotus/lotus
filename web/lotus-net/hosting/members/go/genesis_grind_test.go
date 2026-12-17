@@ -1211,7 +1211,32 @@ func TestGenesisCandidatesEndpoint(t *testing.T) {
 		}
 	}
 
-	// 4. sort=recent ordering (most recent first).
+	// 4. sort=worst ordering (exact reverse of sort=best).
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=worst", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=worst status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var worstResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &worstResp); err != nil {
+		t.Fatalf("unmarshal sort=worst: %v", err)
+	}
+	if worstResp.Sort != "worst" || len(worstResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=worst metadata: %+v", worstResp)
+	}
+	for i, c := range worstResp.Candidates {
+		if c.Rank != i+1 {
+			t.Fatalf("worst[%d].rank = %d, want %d", i, c.Rank, i+1)
+		}
+		wantNonce := bestResp.Candidates[len(bestResp.Candidates)-1-i].Nonce
+		if c.Nonce != wantNonce {
+			t.Fatalf("worst[%d].nonce = %s, want %s", i, c.Nonce, wantNonce)
+		}
+		if i > 0 && worstResp.Candidates[i-1].BlockIDDisplay < c.BlockIDDisplay {
+			t.Fatalf("sort=worst not descending at %d: %s < %s", i, worstResp.Candidates[i-1].BlockIDDisplay, c.BlockIDDisplay)
+		}
+	}
+
+	// 5. sort=recent ordering (most recent first).
 	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=recent", "", "198.51.100.10", "", nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("sort=recent status = %d: %s", rr.Code, rr.Body.String())
@@ -1230,7 +1255,84 @@ func TestGenesisCandidatesEndpoint(t *testing.T) {
 		}
 	}
 
-	// 5. limit & offset pagination.
+	// 6. sort=oldest ordering (oldest first).
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=oldest", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=oldest status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var oldestResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &oldestResp); err != nil {
+		t.Fatalf("unmarshal sort=oldest: %v", err)
+	}
+	if oldestResp.Sort != "oldest" || len(oldestResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=oldest metadata: %+v", oldestResp)
+	}
+	wantOldestNonces := []string{"10", "510", "11", "511", "12", "512"}
+	for i, wantNonce := range wantOldestNonces {
+		if oldestResp.Candidates[i].Rank != i+1 {
+			t.Fatalf("oldest[%d].rank = %d, want %d", i, oldestResp.Candidates[i].Rank, i+1)
+		}
+		if oldestResp.Candidates[i].Nonce != wantNonce {
+			t.Fatalf("oldest[%d].nonce = %s, want %s", i, oldestResp.Candidates[i].Nonce, wantNonce)
+		}
+	}
+
+	// 7. sort=finder_asc and sort=finder_desc ordering (case-insensitive name, then best block ID).
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=finder_asc", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=finder_asc status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var finderAscResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &finderAscResp); err != nil {
+		t.Fatalf("unmarshal sort=finder_asc: %v", err)
+	}
+	if finderAscResp.Sort != "finder_asc" || len(finderAscResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=finder_asc metadata: %+v", finderAscResp)
+	}
+	for i, c := range finderAscResp.Candidates {
+		if c.Rank != i+1 {
+			t.Fatalf("finder_asc[%d].rank = %d, want %d", i, c.Rank, i+1)
+		}
+		wantName := "Alice"
+		if i >= 3 {
+			wantName = "Citizen #bbbbbbbb"
+		}
+		if c.DisplayName != wantName {
+			t.Fatalf("finder_asc[%d].display_name = %q, want %q", i, c.DisplayName, wantName)
+		}
+		if i%3 != 0 && finderAscResp.Candidates[i-1].BlockIDDisplay > c.BlockIDDisplay {
+			t.Fatalf("finder_asc tie-breaker not ascending at %d: %s > %s", i, finderAscResp.Candidates[i-1].BlockIDDisplay, c.BlockIDDisplay)
+		}
+	}
+
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=finder_desc", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=finder_desc status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var finderDescResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &finderDescResp); err != nil {
+		t.Fatalf("unmarshal sort=finder_desc: %v", err)
+	}
+	if finderDescResp.Sort != "finder_desc" || len(finderDescResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=finder_desc metadata: %+v", finderDescResp)
+	}
+	for i, c := range finderDescResp.Candidates {
+		if c.Rank != i+1 {
+			t.Fatalf("finder_desc[%d].rank = %d, want %d", i, c.Rank, i+1)
+		}
+		wantName := "Citizen #bbbbbbbb"
+		if i >= 3 {
+			wantName = "Alice"
+		}
+		if c.DisplayName != wantName {
+			t.Fatalf("finder_desc[%d].display_name = %q, want %q", i, c.DisplayName, wantName)
+		}
+		if i%3 != 0 && finderDescResp.Candidates[i-1].BlockIDDisplay > c.BlockIDDisplay {
+			t.Fatalf("finder_desc tie-breaker not ascending at %d: %s > %s", i, finderDescResp.Candidates[i-1].BlockIDDisplay, c.BlockIDDisplay)
+		}
+	}
+
+	// 8. limit & offset pagination.
 	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=best&limit=2&offset=2", "", "198.51.100.10", "", nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("pagination status = %d: %s", rr.Code, rr.Body.String())
@@ -1300,7 +1402,7 @@ func TestGenesisCandidatesEndpoint(t *testing.T) {
 		"?offset=-1",
 		"?offset=100001",
 		"?offset=xyz",
-		"?sort=oldest",
+		"?sort=unknown",
 		"?sort=",
 		"?q=zzzz",
 		"?q=",
