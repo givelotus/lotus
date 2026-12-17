@@ -4074,6 +4074,33 @@
       "colWork": "Total pekerjaan",
       "colBest": "Hasil terbaik"
     },
+    "candidates": {
+      "title": "Kandidat yang ditemukan",
+      "subtitle": "Setiap blok kandidat terverifikasi yang ditemukan oleh Citizens selama pencarian peluncuran ini. Klik ID blok mana pun untuk menyalinnya.",
+      "sortAria": "Urutkan kandidat yang ditemukan",
+      "sortBest": "Terbaik dulu",
+      "sortRecent": "Terbaru",
+      "refresh": "Segarkan",
+      "searchLabel": "Saring berdasarkan ID blok",
+      "searchPlaceholder": "00000000 atau abc",
+      "searchSubmit": "Cari",
+      "searchClear": "Hapus",
+      "searchHint": "ID blok hanya menggunakan angka 0–9 dan huruf a–f.",
+      "loading": "Memuat kandidat yang ditemukan…",
+      "loadError": "Tidak dapat memuat kandidat saat ini. Coba segarkan beberapa saat lagi.",
+      "empty": "Belum ada blok kandidat yang ditemukan.",
+      "emptySearch": "Tidak ada blok kandidat yang cocok dengan “{query}”.",
+      "colRank": "Peringkat",
+      "colBlockId": "ID blok kandidat",
+      "colFinder": "Ditemukan oleh",
+      "colTime": "Waktu ditemukan",
+      "zeroBits": "{count} bit nol",
+      "copyAria": "Salin ID blok lengkap {id}",
+      "copied": "Disalin",
+      "showing": "Menampilkan {start}–{end} dari {total}",
+      "previous": "Sebelumnya",
+      "next": "Berikutnya"
+    },
     "errors": {
       "startFailed": "Tidak dapat memulai pekerjaan saat ini. Silakan coba lagi sebentar lagi.",
       "workerFailed": "Pekerjaan browser berhenti tak terduga. Tekan Mulai untuk mencoba lagi."

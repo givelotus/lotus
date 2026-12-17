@@ -4074,6 +4074,33 @@
       "colWork": "総作業量",
       "colBest": "最良の結果"
     },
+    "candidates": {
+      "title": "見つかった候補ブロック",
+      "subtitle": "今回のローンチ探索で Citizens が見つけた検証済みの候補ブロック一覧です。ブロック ID をクリックするとコピーできます。",
+      "sortAria": "見つかった候補ブロックの並び替え",
+      "sortBest": "最良順",
+      "sortRecent": "新しい順",
+      "refresh": "更新",
+      "searchLabel": "ブロック ID で絞り込む",
+      "searchPlaceholder": "00000000 または abc",
+      "searchSubmit": "検索",
+      "searchClear": "クリア",
+      "searchHint": "ブロック ID に使えるのは数字 0–9 と英字 a–f のみです。",
+      "loading": "見つかった候補ブロックを読み込み中…",
+      "loadError": "候補ブロックを読み込めませんでした。しばらくしてから更新してください。",
+      "empty": "候補ブロックはまだ見つかっていません。",
+      "emptySearch": "「{query}」に一致する候補ブロックはありません。",
+      "colRank": "順位",
+      "colBlockId": "候補ブロック ID",
+      "colFinder": "発見者",
+      "colTime": "発見時刻",
+      "zeroBits": "先頭ゼロ {count} ビット",
+      "copyAria": "ブロック ID {id} をすべてコピー",
+      "copied": "コピーしました",
+      "showing": "{total} 件中 {start}–{end} 件を表示",
+      "previous": "前へ",
+      "next": "次へ"
+    },
     "errors": {
       "startFailed": "現在作業を開始できません。少し時間をおいてからもう一度お試しください。",
       "workerFailed": "ブラウザーでの作業が予期せず停止しました。開始を押してもう一度お試しください。"

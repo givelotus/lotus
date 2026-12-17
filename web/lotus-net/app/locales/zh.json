@@ -4074,6 +4074,33 @@
       "colWork": "总工作量",
       "colBest": "最佳结果"
     },
+    "candidates": {
+      "title": "已找到的候选区块",
+      "subtitle": "Citizens 在本次启动搜索中找到的每一个已验证候选区块。点击任意区块 ID 即可复制。",
+      "sortAria": "排序已找到的候选区块",
+      "sortBest": "最佳优先",
+      "sortRecent": "最新优先",
+      "refresh": "刷新",
+      "searchLabel": "按区块 ID 筛选",
+      "searchPlaceholder": "00000000 或 abc",
+      "searchSubmit": "搜索",
+      "searchClear": "清除",
+      "searchHint": "区块 ID 仅包含数字 0–9 和字母 a–f。",
+      "loading": "正在加载已找到的候选区块…",
+      "loadError": "暂时无法加载已找到的候选区块，请稍后刷新重试。",
+      "empty": "尚未找到任何候选区块。",
+      "emptySearch": "没有与“{query}”匹配的候选区块。",
+      "colRank": "排名",
+      "colBlockId": "候选区块 ID",
+      "colFinder": "发现者",
+      "colTime": "发现时间",
+      "zeroBits": "{count} 个前导零位",
+      "copyAria": "复制完整区块 ID {id}",
+      "copied": "已复制",
+      "showing": "显示第 {start}–{end} 条，共 {total} 条",
+      "previous": "上一页",
+      "next": "下一页"
+    },
     "errors": {
       "startFailed": "暂时无法启动任务，请稍后再试。",
       "workerFailed": "浏览器任务意外停止，请点击开始重试。"

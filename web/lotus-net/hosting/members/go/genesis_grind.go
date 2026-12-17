@@ -16,6 +16,7 @@ import (
 	"log"
 	"math"
 	"math/big"
+	"math/bits"
 	"net"
 	"net/http"
 	"net/netip"
@@ -47,13 +48,17 @@ const (
 	genesisDefaultLeaseTTL  = 10 * time.Minute
 	genesisMaxSharesPerReq  = 64
 	genesisMaxWorkerLabel   = 64
-	genesisMaxLeaderboard   = 100
+	genesisMaxLeaderboard        = 100
+	genesisCandidatesDefaultLimit = 25
+	genesisCandidatesMaxLimit     = 100
+	genesisCandidatesMaxOffset    = 100000
 
 	genesisJobPath         = "/api/v1/citizens/genesis/job"
 	genesisAssignmentsPath = "/api/v1/citizens/genesis/assignments"
 	genesisSharesPath      = "/api/v1/citizens/genesis/shares"
 	genesisProgressPath    = "/api/v1/citizens/genesis/progress"
 	genesisLeaderboardPath = "/api/v1/citizens/genesis/leaderboard"
+	genesisCandidatesPath  = "/api/v1/citizens/genesis/candidates"
 	genesisClosePath       = "/api/v1/citizens/genesis/operator/close"
 
 	genesisBodyDomain = "Lotus/header/body"
@@ -91,6 +96,19 @@ func reverseBytes32(in [32]byte) [32]byte {
 		out[i] = in[31-i]
 	}
 	return out
+}
+
+func countLeadingZeroBitsBE(be [32]byte) int {
+	total := 0
+	for _, b := range be {
+		if b == 0 {
+			total += 8
+			continue
+		}
+		total += bits.LeadingZeros8(b)
+		break
+	}
+	return total
 }
 
 // compareUint256LE compares two 32-byte little-endian unsigned 256-bit integers.
@@ -420,6 +438,28 @@ type genesisCloseResult struct {
 	ContributorCount  int64
 }
 
+type genesisCandidatesParams struct {
+	Limit  int
+	Offset int
+	Sort   string // "best" or "recent"
+	Query  string // lowercased 0..64 hex chars
+}
+
+type genesisCandidateEntry struct {
+	Rank            int    `json:"rank"`
+	Nonce           string `json:"nonce"`
+	BlockID         string `json:"block_id"`
+	BlockIDDisplay  string `json:"block_id_display"`
+	LeadingZeroBits int    `json:"leading_zero_bits"`
+	DisplayName     string `json:"display_name"`
+	SubmittedAt     string `json:"submitted_at"`
+}
+
+type genesisCandidatesData struct {
+	Total      int64
+	Candidates []genesisCandidateEntry
+}
+
 type genesisGrindStore interface {
 	GetCurrentJob(ctx context.Context) (*genesisJob, error)
 	GetJobByID(ctx context.Context, jobID int64) (*genesisJob, error)
@@ -431,6 +471,7 @@ type genesisGrindStore interface {
 	GetAccountStats(ctx context.Context, jobID int64, accountID string) (*genesisAccountStats, error)
 	GetJobBest(ctx context.Context, jobID int64) (*genesisBestShare, error)
 	GetLeaderboard(ctx context.Context, jobID int64, limit int) (*genesisLeaderboardData, error)
+	ListCandidates(ctx context.Context, jobID int64, params genesisCandidatesParams) (*genesisCandidatesData, error)
 	CloseJob(ctx context.Context, jobID int64, now time.Time) (*genesisCloseResult, error)
 }
 
@@ -1100,6 +1141,109 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 	return data, rows.Err()
 }
 
+func (s *pgGenesisGrindStore) ListCandidates(ctx context.Context, jobID int64, params genesisCandidatesParams) (*genesisCandidatesData, error) {
+	if params.Limit <= 0 || params.Limit > genesisCandidatesMaxLimit {
+		params.Limit = genesisCandidatesDefaultLimit
+	}
+	if params.Offset < 0 {
+		params.Offset = 0
+	}
+	orderBy := "s.block_id_be ASC, s.submitted_at ASC, s.id ASC"
+	if params.Sort == "recent" {
+		orderBy = "s.submitted_at DESC, s.id DESC"
+	}
+
+	out := &genesisCandidatesData{
+		Candidates: []genesisCandidateEntry{},
+	}
+
+	var rows pgx.Rows
+	var err error
+	if params.Query != "" {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM citizens.genesis_shares s
+			WHERE s.job_id = $1 AND s.verified = true
+			  AND strpos(encode(s.block_id_be, 'hex'), $2) > 0
+		`, jobID, params.Query).Scan(&out.Total); err != nil {
+			return nil, err
+		}
+		rows, err = s.pool.Query(ctx, `
+			SELECT
+				s.nonce::text,
+				s.block_id,
+				s.block_id_be,
+				COALESCE(
+					NULLIF(btrim(p.display_name), ''),
+					NULLIF(btrim(p.handle), ''),
+					'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
+				) AS display_name,
+				s.submitted_at
+			FROM citizens.genesis_shares s
+			LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
+			WHERE s.job_id = $1 AND s.verified = true
+			  AND strpos(encode(s.block_id_be, 'hex'), $2) > 0
+			ORDER BY `+orderBy+`
+			LIMIT $3 OFFSET $4
+		`, jobID, params.Query, params.Limit, params.Offset)
+	} else {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM citizens.genesis_shares s
+			WHERE s.job_id = $1 AND s.verified = true
+		`, jobID).Scan(&out.Total); err != nil {
+			return nil, err
+		}
+		rows, err = s.pool.Query(ctx, `
+			SELECT
+				s.nonce::text,
+				s.block_id,
+				s.block_id_be,
+				COALESCE(
+					NULLIF(btrim(p.display_name), ''),
+					NULLIF(btrim(p.handle), ''),
+					'Citizen #' || left(replace(s.account_id::text, '-', ''), 8)
+				) AS display_name,
+				s.submitted_at
+			FROM citizens.genesis_shares s
+			LEFT JOIN citizens.profiles p ON p.account_id = s.account_id
+			WHERE s.job_id = $1 AND s.verified = true
+			ORDER BY `+orderBy+`
+			LIMIT $2 OFFSET $3
+		`, jobID, params.Limit, params.Offset)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	rank := params.Offset + 1
+	for rows.Next() {
+		var nonceStr, displayName string
+		var blockID, blockIDBE []byte
+		var submittedAt time.Time
+		if err := rows.Scan(&nonceStr, &blockID, &blockIDBE, &displayName, &submittedAt); err != nil {
+			return nil, err
+		}
+		if len(blockID) != 32 || len(blockIDBE) != 32 {
+			return nil, errors.New("corrupt candidate block id length")
+		}
+		var be32 [32]byte
+		copy(be32[:], blockIDBE)
+		out.Candidates = append(out.Candidates, genesisCandidateEntry{
+			Rank:            rank,
+			Nonce:           nonceStr,
+			BlockID:         hex.EncodeToString(blockID),
+			BlockIDDisplay:  hex.EncodeToString(be32[:]),
+			LeadingZeroBits: countLeadingZeroBitsBE(be32),
+			DisplayName:     displayName,
+			SubmittedAt:     submittedAt.UTC().Format(time.RFC3339),
+		})
+		rank++
+	}
+	return out, rows.Err()
+}
+
 func (s *pgGenesisGrindStore) CloseJob(ctx context.Context, jobID int64, now time.Time) (*genesisCloseResult, error) {
 	now = now.UTC()
 	var result *genesisCloseResult
@@ -1680,6 +1824,87 @@ func (m *memGenesisGrindStore) GetLeaderboard(_ context.Context, jobID int64, li
 	}, nil
 }
 
+func (m *memGenesisGrindStore) ListCandidates(_ context.Context, jobID int64, params genesisCandidatesParams) (*genesisCandidatesData, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if params.Limit <= 0 || params.Limit > genesisCandidatesMaxLimit {
+		params.Limit = genesisCandidatesDefaultLimit
+	}
+	if params.Offset < 0 {
+		params.Offset = 0
+	}
+
+	type matchedShare struct {
+		share memGenesisShare
+		be    [32]byte
+		beHex string
+	}
+	matched := make([]matchedShare, 0)
+	for _, sh := range m.shares {
+		if sh.JobID != jobID {
+			continue
+		}
+		be := reverseBytes32(sh.BlockID)
+		beHex := hex.EncodeToString(be[:])
+		if params.Query != "" && !strings.Contains(beHex, params.Query) {
+			continue
+		}
+		matched = append(matched, matchedShare{
+			share: sh,
+			be:    be,
+			beHex: beHex,
+		})
+	}
+
+	if params.Sort == "recent" {
+		sort.Slice(matched, func(i, j int) bool {
+			a, b := matched[i].share, matched[j].share
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.After(b.SubmittedAt)
+			}
+			return a.ID > b.ID
+		})
+	} else {
+		sort.Slice(matched, func(i, j int) bool {
+			a, b := matched[i].share, matched[j].share
+			if cmp := compareUint256LE(a.BlockID, b.BlockID); cmp != 0 {
+				return cmp < 0
+			}
+			if !a.SubmittedAt.Equal(b.SubmittedAt) {
+				return a.SubmittedAt.Before(b.SubmittedAt)
+			}
+			return a.ID < b.ID
+		})
+	}
+
+	total := int64(len(matched))
+	entries := []genesisCandidateEntry{}
+	if params.Offset < len(matched) {
+		end := params.Offset + params.Limit
+		if end > len(matched) {
+			end = len(matched)
+		}
+		page := matched[params.Offset:end]
+		entries = make([]genesisCandidateEntry, 0, len(page))
+		for i, item := range page {
+			entries = append(entries, genesisCandidateEntry{
+				Rank:            params.Offset + i + 1,
+				Nonce:           strconv.FormatUint(item.share.Nonce, 10),
+				BlockID:         hex.EncodeToString(item.share.BlockID[:]),
+				BlockIDDisplay:  item.beHex,
+				LeadingZeroBits: countLeadingZeroBitsBE(item.be),
+				DisplayName:     m.displayNameLocked(item.share.AccountID),
+				SubmittedAt:     item.share.SubmittedAt.UTC().Format(time.RFC3339),
+			})
+		}
+	}
+
+	return &genesisCandidatesData{
+		Total:      total,
+		Candidates: entries,
+	}, nil
+}
+
 func (m *memGenesisGrindStore) CloseJob(_ context.Context, jobID int64, now time.Time) (*genesisCloseResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1864,6 +2089,7 @@ func (s *signup) registerGenesisGrind(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+genesisSharesPath, s.protect("POST", svc.handleSubmitShares))
 	mux.HandleFunc("POST "+genesisProgressPath, s.protect("POST", svc.handleProgress))
 	mux.HandleFunc("GET "+genesisLeaderboardPath, s.protect("GET", svc.handleLeaderboard))
+	mux.HandleFunc("GET "+genesisCandidatesPath, s.protect("GET", svc.handleCandidates))
 	mux.HandleFunc("POST "+genesisClosePath, svc.handleOperatorClose)
 }
 
@@ -1873,6 +2099,7 @@ func (g *genesisGrindService) registerRaw(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+genesisSharesPath, g.handleSubmitShares)
 	mux.HandleFunc("POST "+genesisProgressPath, g.handleProgress)
 	mux.HandleFunc("GET "+genesisLeaderboardPath, g.handleLeaderboard)
+	mux.HandleFunc("GET "+genesisCandidatesPath, g.handleCandidates)
 	mux.HandleFunc("POST "+genesisClosePath, g.handleOperatorClose)
 }
 
@@ -2410,6 +2637,106 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 		},
 		"best":    formatGenesisBestJSON(lb.Best),
 		"entries": lb.Entries,
+	})
+}
+
+var (
+	genesisCandidatesLimitRe  = regexp.MustCompile(`^\d{1,3}$`)
+	genesisCandidatesOffsetRe = regexp.MustCompile(`^\d{1,6}$`)
+	genesisCandidatesQueryRe  = regexp.MustCompile(`^[0-9a-fA-F]{1,64}$`)
+)
+
+func parseGenesisCandidatesParams(r *http.Request) (genesisCandidatesParams, error) {
+	params := genesisCandidatesParams{
+		Limit:  genesisCandidatesDefaultLimit,
+		Offset: 0,
+		Sort:   "best",
+		Query:  "",
+	}
+	q := r.URL.Query()
+	for key, vals := range q {
+		if len(vals) != 1 {
+			return params, fmt.Errorf("duplicate query parameter %q", key)
+		}
+		val := vals[0]
+		switch key {
+		case "limit":
+			if !genesisCandidatesLimitRe.MatchString(val) {
+				return params, errors.New("limit must be an integer between 1 and 100")
+			}
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 || n > genesisCandidatesMaxLimit {
+				return params, errors.New("limit must be an integer between 1 and 100")
+			}
+			params.Limit = n
+		case "offset":
+			if !genesisCandidatesOffsetRe.MatchString(val) {
+				return params, errors.New("offset must be an integer between 0 and 100000")
+			}
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 0 || n > genesisCandidatesMaxOffset {
+				return params, errors.New("offset must be an integer between 0 and 100000")
+			}
+			params.Offset = n
+		case "sort":
+			if val != "best" && val != "recent" {
+				return params, errors.New("sort must be 'best' or 'recent'")
+			}
+			params.Sort = val
+		case "q":
+			if !genesisCandidatesQueryRe.MatchString(val) {
+				return params, errors.New("q must be 1 to 64 hexadecimal characters")
+			}
+			params.Query = strings.ToLower(val)
+		default:
+			return params, fmt.Errorf("unsupported query parameter %q", key)
+		}
+	}
+	return params, nil
+}
+
+func (g *genesisGrindService) handleCandidates(w http.ResponseWriter, r *http.Request) {
+	if !g.checkIPRate(w, r) {
+		return
+	}
+	params, err := parseGenesisCandidatesParams(r)
+	if err != nil {
+		authError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx := r.Context()
+	job, err := g.cfg.Store.GetCurrentJob(ctx)
+	if err != nil {
+		log.Printf("genesis candidates GetCurrentJob error: %v", err)
+		authError(w, http.StatusInternalServerError, "Could not load candidates.")
+		return
+	}
+	if job == nil {
+		authJSON(w, http.StatusOK, map[string]any{
+			"job_id":     int64(0),
+			"total":      int64(0),
+			"limit":      params.Limit,
+			"offset":     params.Offset,
+			"sort":       params.Sort,
+			"q":          params.Query,
+			"candidates": []genesisCandidateEntry{},
+		})
+		return
+	}
+	data, err := g.cfg.Store.ListCandidates(ctx, job.ID, params)
+	if err != nil {
+		log.Printf("genesis candidates ListCandidates error: %v", err)
+		authError(w, http.StatusInternalServerError, "Could not load candidates.")
+		return
+	}
+	authJSON(w, http.StatusOK, map[string]any{
+		"job_id":     job.ID,
+		"total":      data.Total,
+		"limit":      params.Limit,
+		"offset":     params.Offset,
+		"sort":       params.Sort,
+		"q":          params.Query,
+		"candidates": data.Candidates,
 	})
 }
 
