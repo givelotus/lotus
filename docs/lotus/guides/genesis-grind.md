@@ -140,12 +140,13 @@ and refuses a file made for a different header or body hash.
 ### Pick the winner
 
 The best nonce is the one with the numerically lowest id across all results files.
-Do not sort the id column as text. Compare the reversed bytes:
+The miner writes each ID most significant byte first. Compare the displayed
+IDs directly as hexadecimal numbers.
 
 ```sh
 python3 -c 'import sys
 rows = [l.split() for f in sys.argv[1:] for l in open(f) if l[:1].isdigit()]
-print(*min(rows, key=lambda r: bytes.fromhex(r[1])[::-1]))' genesis-slot*.txt
+print(*min(rows, key=lambda r: int(r[1], 16)))' genesis-slot*.txt
 ```
 
 ## 5. Verify the winning nonce with the node

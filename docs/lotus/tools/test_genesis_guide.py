@@ -1,0 +1,24 @@
+"""Exercise the published nonce selection example with display-order IDs."""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+DOCS = Path(__file__).resolve().parents[1]
+
+
+class GenesisGuideTest(unittest.TestCase):
+    def test_lowest_display_id_wins(self):
+        guide = (DOCS / "guides/genesis-grind.md").read_text()
+        snippet = guide.split("### Pick the winner")[1]
+        script = re.search(r"python3 -c '(.*?)' genesis-slot", snippet, re.S)[1]
+        low = "00" + "ab" * 30 + "ff"
+        high = "ff" + "ab" * 30 + "00"
+        result = subprocess.run(
+            [sys.executable, "-c", script, "/dev/stdin"],
+            input=f"# next 8 remaining 0\n6 {high}\n7 {low}\n",
+            text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(result.stdout.strip(), f"7 {low}")

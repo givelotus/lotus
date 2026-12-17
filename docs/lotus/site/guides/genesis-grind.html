@@ -365,10 +365,10 @@ tail -f genesis-slot*.log</code></pre>
 <h3 id="resume-after-a-stop">Resume after a stop</h3>
 <p>The results file records <code># next N remaining M</code> at every report. Rerun the same command with <code>--start-nonce N --nonce-count M</code> and the <strong>same</strong> <code>--results-file</code>. The miner re-hashes every result in the file, keeps the best as its starting point, and refuses a file made for a different header or body hash.</p>
 <h3 id="pick-the-winner">Pick the winner</h3>
-<p>The best nonce is the one with the numerically lowest id across all results files. Do not sort the id column as text. Compare the reversed bytes:</p>
+<p>The best nonce is the one with the numerically lowest id across all results files. The miner writes each ID most significant byte first. Compare the displayed IDs directly as hexadecimal numbers.</p>
 <pre><code class="language-sh">python3 -c &#x27;import sys
 rows = [l.split() for f in sys.argv[1:] for l in open(f) if l[:1].isdigit()]
-print(*min(rows, key=lambda r: bytes.fromhex(r[1])[::-1]))&#x27; genesis-slot*.txt</code></pre>
+print(*min(rows, key=lambda r: int(r[1], 16)))&#x27; genesis-slot*.txt</code></pre>
 <h2 id="5-verify-the-winning-nonce-with-the-node">5. Verify the winning nonce with the node</h2>
 <p>With the same <code>test_bitcoin</code> as in step 2:</p>
 <pre><code class="language-sh">LOTUS_GENESIS_NONCE=&lt;nonce&gt; ./src/test/test_bitcoin \
