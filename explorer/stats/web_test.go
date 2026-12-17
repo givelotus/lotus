@@ -825,8 +825,8 @@ func TestResolveStatsHashOrder(t *testing.T) {
 	env := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
 	}
-	if order, err := resolveStatsHashOrder("lotus-testnet", env(nil), nil); err != nil || order != "native" {
-		t.Fatalf("lotus-testnet order = %q, %v (want native)", order, err)
+	if order, err := resolveStatsHashOrder("lotus-testnet", env(nil), nil); err != nil || order != "reverse-native" {
+		t.Fatalf("lotus-testnet order = %q, %v (want reverse-native)", order, err)
 	}
 	if order, err := resolveStatsHashOrder("lotus-regtest-40c4d549", env(nil), nil); err != nil || order != "reverse-native" {
 		t.Fatalf("lotus-regtest-40c4d549 order = %q, %v (want reverse-native)", order, err)
@@ -837,11 +837,11 @@ func TestResolveStatsHashOrder(t *testing.T) {
 	if order, err := resolveStatsHashOrder("unknown-profile", env(nil), nil); err != nil || order != "reverse-native" {
 		t.Fatalf("unknown profile default order = %q, %v (want reverse-native)", order, err)
 	}
+	if order, err := resolveStatsHashOrder("lotus-testnet", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "native"}), nil); err != nil || order != "native" {
+		t.Fatalf("env override native = %q, %v", order, err)
+	}
 	if order, err := resolveStatsHashOrder("lotus-testnet", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "reverse-native"}), nil); err != nil || order != "reverse-native" {
 		t.Fatalf("env override reverse-native = %q, %v", order, err)
-	}
-	if order, err := resolveStatsHashOrder("lotus-regtest-40c4d549", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "native"}), nil); err != nil || order != "native" {
-		t.Fatalf("env override native = %q, %v", order, err)
 	}
 	if _, err := resolveStatsHashOrder("lotus-testnet", env(map[string]string{"STATS_RPC_GENESIS_BYTE_ORDER": "bogus"}), nil); err == nil {
 		t.Fatal("accepted invalid STATS_RPC_GENESIS_BYTE_ORDER")
