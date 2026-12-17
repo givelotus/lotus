@@ -35,6 +35,8 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
 }
 
 const pinned = deployed || canonicalHost || args.includes('--pinned');
+const workbench = args.includes('--workbench');
+if (workbench && (pinned || !api)) throw new Error('Workbench mode requires a private loopback API.');
 const statsIndex = args.indexOf('--stats-api');
 const statsEndpoint = statsIndex >= 0 ? args[statsIndex + 1] : process.env.STATS_API_ORIGIN;
 const statsOrigin = statsEndpoint ? new URL(statsEndpoint) : undefined;
@@ -49,7 +51,8 @@ let binding;
 let networkLabel;
 let watchHrp;
 let checkpointDisplay;
-let nodeHashOrder = DEFAULT_NODE_HASH_ORDER;
+let nodeHashOrder = workbench && process.env.LOTUS_WORKBENCH_HASH_ORDER || DEFAULT_NODE_HASH_ORDER;
+if (!['native', 'reverse-native'].includes(nodeHashOrder)) throw new Error('Invalid workbench hash order.');
 let watchResetBranch = false;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
@@ -410,7 +413,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const pending = pendingTxRoute.exec(routePath);
-      if (pending && (!pinned || incoming.search)) {
+      if (pending && !workbench && (!pinned || incoming.search)) {
         res.writeHead(pinned ? 400 : 404).end();
         return;
       }
@@ -443,6 +446,17 @@ const server = http.createServer(async (req, res) => {
 
       const abort = new AbortController();
       res.on('close', () => abort.abort());
+      // The quickstart already serves Explorer JSON and handles the Chronik conversion.
+      if (workbench) {
+        const remote = await readUpstream(incoming.pathname + incoming.search, {
+          method: req.method,
+          headers: {'Content-Type': 'application/json'},
+          body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+        });
+        res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
+        return;
+      }
       let postBody;
       if (req.method === 'POST') {
         const rawBody = Buffer.concat(chunks);

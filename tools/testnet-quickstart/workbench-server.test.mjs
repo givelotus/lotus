@@ -838,9 +838,8 @@ test('the contract helper verifies the spend after giving it a second block', { 
 
 for (const hashOrder of ['reverse-native', 'native']) {
 test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})`, { timeout: 10_000 }, async (t) => {
-  const reversedGenesis = '01' + 'ab'.repeat(30) + '02';
-  const genesis = '02' + 'ab'.repeat(30) + '01';
-  const rpcGenesis = convertNodeHash(genesis, hashOrder);
+  const genesisWire = '02' + 'ab'.repeat(30) + '01';
+  const genesis = convertNodeHash(genesisWire, hashOrder);
   const binding = { chain_id: '23'.repeat(32), genesis, profile_id: '34'.repeat(32) };
   const anchor = { block_id: genesis, height: '0' };
   const ready = {
@@ -860,9 +859,9 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   let requestedTxid;
   let requestedBlockId;
   const rpc = {
-    getblockchaininfo: { blocks: 0, bestblockhash: rpcGenesis },
-    getchainconfig: { chain: { genesis: rpcGenesis, chainid: binding.chain_id } },
-    getblockhash: rpcGenesis,
+    getblockchaininfo: { blocks: 0, bestblockhash: genesis },
+    getchainconfig: { chain: { genesis, chainid: binding.chain_id } },
+    getblockhash: genesis,
     getblockheader: { height: 0, time: 1, size: 200, nTx: 1, confirmations: 1 },
   };
   const expectedSnapshot = {
@@ -881,7 +880,11 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
       ? capturedHeaderWire : rpc[method];
     res.end(JSON.stringify({ result }));
   });
-  const chronikPort = await listen(t, (req, res) => {
+  let branchQuery;
+  let chronikRoute;
+  const chronikPort = await listen(t, async (req, res) => {
+    if (req.url.startsWith('/explorer/')) chronikRoute = req.url;
+    if (req.url.startsWith('/branches/')) branchQuery = await readBody(req);
     if (req.url.startsWith('/block/')) return res.writeHead(404).end();
     if (req.url === `/tx/${pendingSelector}`) {
       pendingReads++;
@@ -895,9 +898,17 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
     }
     assert.equal(req.headers.accept, 'application/x-protobuf');
     res.setHeader('Content-Type', 'application/x-protobuf');
-    if (req.url === '/status' && status) return res.end(encodeLotusStatusResponse(status, 'native'));
+    if (req.url === '/status' && status) {
+      const wireAnchor = a => ({ ...a, block_id: convertNodeHash(a.block_id, hashOrder) });
+      return res.end(encodeLotusStatusResponse({
+        ...status, binding: { ...status.binding, genesis: convertNodeHash(status.binding.genesis, hashOrder) },
+        indexed_anchor: wireAnchor(status.indexed_anchor), authoritative_anchor: wireAnchor(status.authoritative_anchor),
+      }));
+    }
     res.statusCode = 404;
-    res.end(req.url === '/explorer/blocks/absent' ? encodeLotusError(missing, 'native') : undefined);
+    res.end(req.url === '/explorer/blocks/absent' ? encodeLotusError({
+      ...missing, snapshot: { ...expectedSnapshot, genesis: genesisWire, tip: genesisWire },
+    }) : undefined);
   });
   const baseUrl = await startWorkbench(
     t,
@@ -910,9 +921,17 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   };
 
   assert.deepEqual(await read('/status'), { status: 200, json: ready });
-  const pendingRoute = `/transactions/by-id/${pendingId}/pending`;
+  for (const route of ['outputs', 'utxos']) {
+    branchQuery = undefined;
+    const response = await fetch(new URL('api/v1/explorer/branches/' + route, baseUrl), {
+      method: 'POST', body: JSON.stringify({ any_branch: [genesis] }),
+    });
+    await response.text();
+    assert.equal(branchQuery.subarray(0, 34).toString('hex'), '0a20' + genesisWire);
+  }
+  const pendingRoute = `/transactions/by-id/${pendingSelector}/pending`;
   assert.deepEqual(await read(pendingRoute), {
-    status: 200, json: { api_version: '1', txid: pendingId, tx_status: 'frozen' },
+    status: 200, json: { api_version: '1', txid: pendingSelector, tx_status: 'frozen' },
   });
   pendingStatus = TxStatus.TX_STATUS_CONFIRMED;
   assert.equal((await read(pendingRoute)).status, 404);
@@ -921,7 +940,7 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   advanceDuringRead = true;
   assert.equal((await read(pendingRoute)).status, 503);
   advanceDuringRead = false;
-  status = { ...ready, binding: { ...binding, genesis: reversedGenesis } };
+  status = { ...ready, binding: { ...binding, genesis: '56'.repeat(32) } };
   assert.equal((await read(pendingRoute)).status, 503);
   assert.equal(pendingReads, 3);
   status = ready;
@@ -946,7 +965,7 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
     null,
     { ...ready, ready: false },
     { ...ready, binding: { ...binding, chain_id: '56'.repeat(32) } },
-    { ...ready, binding: { ...binding, genesis: reversedGenesis } },
+    { ...ready, binding: { ...binding, genesis: '56'.repeat(32) } },
     { ...ready, indexed_anchor: { ...anchor, block_id: '12'.repeat(32) } },
     { ...ready, coverage: { ...ready.coverage, from_height: '1' } },
   ]) {
@@ -960,31 +979,34 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   assert.equal((await read('/status')).status, 503);
 
   const tipDisplay = '12' + '21'.repeat(30) + '34';
-  const tipWire = convertNodeHash(tipDisplay, hashOrder);
   const txid = '45' + '43'.repeat(30) + '67';
-  const txidWire = convertNodeHash(txid, hashOrder);
-  const tipAnchor = { block_id: tipWire, height: '1' };
+  const tipAnchor = { block_id: tipDisplay, height: '1' };
   status = { ...ready, indexed_anchor: tipAnchor, authoritative_anchor: tipAnchor,
     coverage: { ...ready.coverage, through_height: '1' } };
   rpc.getblockchaininfo = { blocks: 1, bestblockhash: tipDisplay };
   // The node emits 5100 as the height-one payload. The parent also contains those bytes.
   const parent = '5100' + '42'.repeat(30);
+  const branch = '12' + '34'.repeat(31);
   const coinbaseWire = '07000000' + '00'.repeat(8) + '01000100' + parent +
-    '01000000ffffffff0201025100' + '02' + '00'.repeat(8) + '01' + '34'.repeat(32) + '00';
+    '01000000ffffffff0201025100' + '02' + '00'.repeat(8) + '01' + branch + '00';
   rpc.getrawtransaction = { txid, hash: txid, version: 7, blockhash: tipDisplay,
     hex: coinbaseWire, vin: [{ coinbase: '5100' }], vout: [{}], size: coinbaseWire.length / 2 };
   rpc.getblock = { hash: tipDisplay, height: 1, confirmations: 1, tx: [rpc.getrawtransaction] };
-  const blockTransactions = await read(`/blocks/${tipWire}/transactions`);
+  const blockTransactions = await read(`/blocks/${tipDisplay}/transactions`);
   assert.equal(blockTransactions.status, 200);
   assert.equal(requestedBlockId, tipDisplay);
-  assert.equal(blockTransactions.json.data.items[0].txid, txidWire);
+  assert.equal(chronikRoute, `/explorer/blocks/${tipDisplay}/transactions`);
+  assert.equal(blockTransactions.json.data.items[0].txid, txid);
 
   rpc.getblock.tx = [txid];
-  const inputPath = `/transactions/by-id/${txidWire}/inputs`;
+  const output = await read(`/outputs/${txid}/0`);
+  assert.deepEqual(output.json.data.branches, [convertNodeHash(branch, hashOrder)]);
+  assert.equal(output.json.data.creation.block_id, tipDisplay);
+  const inputPath = `/transactions/by-id/${txid}/inputs`;
   const nativeInputs = await read(inputPath);
   assert.equal(nativeInputs.status, 200);
   assert.equal(requestedTxid, txid);
-  assert.equal(nativeInputs.json.data.items[0].prev_txid, parent);
+  assert.equal(nativeInputs.json.data.items[0].prev_txid, convertNodeHash(parent, hashOrder));
   assert.equal(nativeInputs.json.data.items[0].prev_index, '1');
   assert.deepEqual(nativeInputs.json.data.items[0].coinbase_data, {
     present: true, wire_ref: { offset: '59', length: '2' },
@@ -994,7 +1016,7 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   assert.equal(unavailableInputs.status, 503);
   assert.equal(unavailableInputs.json.error.code, 'index_unavailable');
   assert.match(unavailableInputs.json.error.meaning, /decode the native transaction/);
-  const overview = await read(`/transactions/by-id/${txidWire}`);
+  const overview = await read(`/transactions/by-id/${txid}`);
   assert.equal(overview.status, 200);
   assert.equal(overview.json.data.core_available, false);
   assert.equal(overview.json.data.witness_available, false);
@@ -1008,7 +1030,7 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
   capturedHeaderWire = wire.subarray(0, 134).toString('hex');
   rpc.getblockchaininfo = { blocks: captured.height, bestblockhash: tipDisplay };
   rpc.getblockhash = tipDisplay;
-  const archivedAnchor = { block_id: tipWire, height: String(captured.height) };
+  const archivedAnchor = { block_id: tipDisplay, height: String(captured.height) };
   status = { ...ready, indexed_anchor: archivedAnchor, authoritative_anchor: archivedAnchor,
     coverage: { ...ready.coverage, through_height: archivedAnchor.height } };
   for (const [count, expectedStatus] of [[capturedCount, 200], [33_554_432, 200], [33_554_433, 503]]) {
@@ -1017,6 +1039,7 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
     assert.equal(detail.status, expectedStatus);
     if (expectedStatus === 200) {
       assert.equal(detail.json.data.header_wire, capturedHeaderWire);
+      assert.equal(detail.json.data.header.tx_root, convertNodeHash(wire.subarray(70, 102), hashOrder));
       assert.equal(detail.json.data.height, '115');
       assert.equal(detail.json.data.tx_count, String(count));
     } else {
@@ -1024,8 +1047,8 @@ test(`Explorer fallback requires a stable node and index snapshot (${hashOrder})
     }
   }
 
-  rpc.getblockchaininfo = { blocks: 0, bestblockhash: rpcGenesis };
-  rpc.getblockhash = rpcGenesis;
+  rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesis };
+  rpc.getblockhash = genesis;
   rpc.getblockheader.nTx = 1;
   status = ready;
   advanceDuringRead = true;
