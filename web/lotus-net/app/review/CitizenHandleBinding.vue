@@ -49,7 +49,7 @@ function apiError(err, fallbackKey) {
 
 async function api(path, options = {}) {
   const init = { retry: 0, credentials: 'same-origin', ...options }
-  if (init.body !== undefined) {
+  if (init.method && init.method !== 'GET') {
     init.headers = { 'Content-Type': 'application/json', ...(init.headers || {}) }
   }
   return $fetch(`/api/v1/citizens/handles/${path}`, init)
@@ -59,7 +59,7 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    apply(await api('binding'))
+    apply(await api('me'))
     unavailable.value = false
   } catch {
     unavailable.value = true
@@ -76,7 +76,7 @@ async function requestChallenge() {
   walletHint.value = ''
   signature.value = ''
   try {
-    challenge.value = await api('challenge', {
+    challenge.value = await api('me/challenge', {
       method: 'POST',
       body: JSON.stringify({ address: addressInput.value.trim() }),
     })
@@ -114,7 +114,7 @@ async function submitBind() {
   errorMessage.value = ''
   statusMessage.value = ''
   try {
-    const res = await api('bind', {
+    const res = await api('me/bind', {
       method: 'POST',
       body: JSON.stringify({
         challenge_id: challenge.value.challenge_id,
@@ -137,7 +137,7 @@ async function removeBinding() {
   errorMessage.value = ''
   statusMessage.value = ''
   try {
-    apply(await api('bind', { method: 'DELETE' }))
+    apply(await api('me/bind', { method: 'DELETE' }))
     resetFlow()
     statusMessage.value = t('citizenHandleBinding.status.removed')
   } catch (err) {
