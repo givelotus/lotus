@@ -44,7 +44,7 @@ async function withMockFetch(handler, fn) {
   }
 }
 
-test('_routes.json only intercepts homepages, /api, and /citizens routes', async () => {
+test('_routes.json only intercepts homepages, /api, /citizens, and /samples/games routes', async () => {
   const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url), 'utf8'))
   const locales = ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']
   assert.equal(routes.version, 1)
@@ -55,6 +55,8 @@ test('_routes.json only intercepts homepages, /api, and /citizens routes', async
     '/api/*',
     '/citizens',
     '/citizens/*',
+    '/samples/games',
+    '/samples/games/*',
   ])
   assert.deepEqual(routes.exclude, [])
 })
@@ -1700,4 +1702,30 @@ test('forwards signed-in @handle binding routes with Safari Origin: null support
       assert.equal(bad.status, 403, `${method} ${path} cross-site`)
     }
   }
+})
+
+test('proxies /samples/games/* to samples-origin.lotus.net and strips Citizens cookies', async () => {
+  const env = {}
+  let capturedUrl = ''
+  let capturedHeaders
+  await withMockFetch(async (url, init) => {
+    capturedUrl = String(url)
+    capturedHeaders = new Headers(init.headers)
+    return new Response('<html>Parlor</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/samples/games/lobby?game=chess`, {
+        method: 'GET',
+        headers: {
+          cookie: '__Host-lotus.citizens_session=secret_citizen; lotus_games_session=parlor_tok',
+          'cf-connecting-ip': '203.0.113.55',
+        },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(capturedUrl, 'https://samples-origin.lotus.net/samples/games/lobby?game=chess')
+    assert.equal(capturedHeaders.get('cookie'), 'lotus_games_session=parlor_tok')
+    assert.equal(capturedHeaders.get('x-lotus-citizens-edge'), null)
+  })
 })
