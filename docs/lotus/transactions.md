@@ -4,7 +4,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 
 ## Versions
 
-- A transaction's version is 7. Any other version rejects (`bad-txns-version`); a coinbase of any other version rejects the block (`bad-cb-version`).
+- After genesis a transaction's version is 7. Any other version rejects (`bad-txns-version`); a coinbase of any other version rejects the block (`bad-cb-version`).
 - Version 7 is chosen so that no parser for Bitcoin-family transactions mistakes a Lotus transaction for one of its own.
 - An unknown version or flags value rejects.
 - There is no transaction-kind field: a coinbase is recognized by its input.
@@ -168,7 +168,7 @@ A coinbase is a transaction whose only input has flags `02`. The first transacti
 ### Genesis coinbase
 
 - The genesis coinbase has zero native issuance and initializes the monetary state without advancing a recurrence ([State and commitments](state.md)).
-- Its `CoinbaseData` is the network's genesis message and its one output is a zero-value burn. It creates no coins.
+- Testnet and regtest use a single zero-value burn output. Mainnet has two symbolic transactions at height 0, a version 7 coinbase and a version 1 “Returned to sender” transaction. Neither creates a spendable coin.
 - The mainnet genesis bytes are fixed except the header nonce, which is set at launch ([Network parameters](network-parameters.md)).
 
 ### Coinbase maturity

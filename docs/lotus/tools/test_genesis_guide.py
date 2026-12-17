@@ -33,3 +33,11 @@ class GenesisGuideTest(unittest.TestCase):
         section = page.split("C04 — Primitive proposal.")[1].split("</p>")[0]
         self.assertIn('href="serialization.html"', section)
         self.assertNotIn("with no byte reversal", section)
+
+    def test_mainnet_genesis_exception(self):
+        for page in ("transactions", "state", "network-parameters"):
+            with self.subTest(page=page):
+                text = (DOCS / (page + ".md")).read_text()
+                self.assertIn("Returned to sender", text)
+                self.assertIn("version 1", text)
+                self.assertNotIn("Its coinbase has zero total native value", text)

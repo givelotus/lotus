@@ -383,7 +383,7 @@ Monetary equations use the **issuance-step index `n >= 0`**, not header height: 
 
 - Genesis (height 0) initializes and commits `(R_0, T_0, W_-1, acc_-1)` unchanged. `W_-1` is the genesis target's work.
 - Genesis does not run bootstrap decay, tail adjustment or any fee rule.
-- Its coinbase has zero total native value: it carries the network's genesis message and one zero-value burn output. No genesis endowment or treasury allocation exists.
+- The mainnet coinbase and version 1 “Returned to sender” transaction each show 50 XPI. Both outputs are symbolic and contribute zero to supply. Testnet and regtest use a zero-value burn. No network has a genesis endowment or treasury allocation.
 - At genesis the coin set is empty: the genesis `UtxoRoot` is the root of the empty tree, on every network.
 - Height 1 executes step 0 using the genesis state: `B_0 = max(1, R_0 >> k_boot)` when `R_0 > 0`, `S_0 = B_0 + T_0`, then commits `(R_1, T_1, W_0, acc_0)` with height 1 in `StateRoot`. Height 2 executes step 1.
 - In general the header at height `h` commits `(R_h, T_h, W_(h-1), acc_(h-1))`.
