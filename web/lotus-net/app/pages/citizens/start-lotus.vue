@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGenesisMiner } from '../../composables/useGenesisMiner'
 
@@ -23,11 +23,11 @@ const {
   totals,
   candidates,
   candidatesTotal,
-  candidatesLimit,
-  candidatesOffset,
   candidatesSort,
   candidatesQuery,
   candidatesLoading,
+  candidatesLoadingMore,
+  candidatesHasMore,
   candidatesError,
   running,
   pausedByTab,
@@ -45,10 +45,9 @@ const {
   startMining,
   stopMining,
   refreshCandidates,
+  loadMoreCandidates,
   setCandidatesSort,
   setCandidatesQuery,
-  nextCandidatesPage,
-  prevCandidatesPage,
 } = useGenesisMiner()
 
 const statusBadgeVariant = computed(() => {
@@ -166,23 +165,70 @@ const winningBestId = computed(() => job.value?.chosen_id || best.value?.block_i
 
 const searchInput = ref('')
 const copiedBlockId = ref<string | null>(null)
+const scrollContainerRef = ref<HTMLElement | null>(null)
+const scrollSentinelRef = ref<HTMLElement | null>(null)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let candidatesObserver: IntersectionObserver | null = null
 
 const hasInvalidHexChars = computed(() => /[^0-9a-fA-F\s]/.test(searchInput.value))
 
-const candidatesPageStart = computed(() => {
-  if (candidatesTotal.value === 0 || candidates.value.length === 0) return 0
-  return candidatesOffset.value + 1
+function cancelSearchDebounce() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+}
+
+function teardownCandidatesObserver() {
+  if (candidatesObserver) {
+    candidatesObserver.disconnect()
+    candidatesObserver = null
+  }
+}
+
+function resetCandidatesScroll() {
+  if (scrollContainerRef.value) {
+    scrollContainerRef.value.scrollTop = 0
+  }
+}
+
+watch(searchInput, (val) => {
+  cancelSearchDebounce()
+  const normalized = val.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
+  if (normalized === candidatesQuery.value) return
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null
+    resetCandidatesScroll()
+    setCandidatesQuery(normalized)
+  }, 300)
 })
 
-const candidatesPageEnd = computed(() => {
-  if (candidatesTotal.value === 0 || candidates.value.length === 0) return 0
-  return Math.min(candidatesOffset.value + candidates.value.length, candidatesTotal.value)
-})
-
-const canPrevCandidates = computed(() => candidatesOffset.value > 0 && !candidatesLoading.value)
-const canNextCandidates = computed(
-  () => candidatesOffset.value + candidatesLimit.value < candidatesTotal.value && !candidatesLoading.value,
+watch(
+  [scrollContainerRef, scrollSentinelRef, candidatesHasMore],
+  ([container, sentinel, hasMore]) => {
+    teardownCandidatesObserver()
+    if (typeof IntersectionObserver === 'undefined') return
+    if (!container || !sentinel || !hasMore) return
+    candidatesObserver = new IntersectionObserver(
+      (entries) => {
+        if (
+          entries.some((entry) => entry.isIntersecting) &&
+          candidatesHasMore.value &&
+          !candidatesLoading.value &&
+          !candidatesLoadingMore.value
+        ) {
+          void loadMoreCandidates()
+        }
+      },
+      {
+        root: container,
+        rootMargin: '200px',
+      },
+    )
+    candidatesObserver.observe(sentinel)
+  },
+  { flush: 'post' },
 )
 
 function formatCandidateId(id: string): string {
@@ -191,14 +237,29 @@ function formatCandidateId(id: string): string {
   return `${id.slice(0, 18)}…${id.slice(-6)}`
 }
 
+function handleSortChange(nextSort: 'best' | 'recent') {
+  if (candidatesSort.value === nextSort) return
+  resetCandidatesScroll()
+  setCandidatesSort(nextSort)
+}
+
+function handleRefreshCandidates() {
+  resetCandidatesScroll()
+  void refreshCandidates({ resetOffset: true })
+}
+
 function submitCandidateSearch() {
+  cancelSearchDebounce()
   const cleaned = searchInput.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
   searchInput.value = cleaned
+  resetCandidatesScroll()
   setCandidatesQuery(cleaned)
 }
 
 function clearCandidateSearch() {
+  cancelSearchDebounce()
   searchInput.value = ''
+  resetCandidatesScroll()
   setCandidatesQuery('')
 }
 
@@ -221,6 +282,8 @@ onBeforeUnmount(() => {
     clearTimeout(copyTimer)
     copyTimer = null
   }
+  cancelSearchDebounce()
+  teardownCandidatesObserver()
 })
 </script>
 
@@ -436,17 +499,22 @@ onBeforeUnmount(() => {
         </LotusCard>
 
         <!-- Found Candidates (public, whenever a job exists) -->
-        <LotusCard v-if="job" as="section" padding="lg" class="gl-panel">
+        <LotusCard v-if="job" as="section" padding="lg" class="gl-panel gl-candidates-panel">
           <div class="gl-panel-head">
-            <div>
-              <h2 class="gl-section-title">{{ t('genesisPage.candidates.title') }}</h2>
+            <div class="gl-panel-head-text">
+              <div class="gl-candidates-heading">
+                <h2 class="gl-section-title">{{ t('genesisPage.candidates.title') }}</h2>
+                <LotusBadge v-if="!candidatesLoading || candidatesTotal > 0" variant="neutral" size="sm">
+                  {{ formatInteger(candidatesTotal) }}
+                </LotusBadge>
+              </div>
               <p class="gl-signed-as">{{ t('genesisPage.candidates.subtitle') }}</p>
             </div>
             <LotusButton
               size="sm"
               variant="outline"
               :loading="candidatesLoading"
-              @click="refreshCandidates()"
+              @click="handleRefreshCandidates"
             >
               {{ t('genesisPage.candidates.refresh') }}
             </LotusButton>
@@ -458,7 +526,7 @@ onBeforeUnmount(() => {
                 size="sm"
                 :variant="candidatesSort === 'best' ? 'primary' : 'secondary'"
                 :aria-pressed="candidatesSort === 'best'"
-                @click="setCandidatesSort('best')"
+                @click="handleSortChange('best')"
               >
                 {{ t('genesisPage.candidates.sortBest') }}
               </LotusButton>
@@ -466,13 +534,13 @@ onBeforeUnmount(() => {
                 size="sm"
                 :variant="candidatesSort === 'recent' ? 'primary' : 'secondary'"
                 :aria-pressed="candidatesSort === 'recent'"
-                @click="setCandidatesSort('recent')"
+                @click="handleSortChange('recent')"
               >
                 {{ t('genesisPage.candidates.sortRecent') }}
               </LotusButton>
             </div>
 
-            <form class="gl-search-form" @submit.prevent="submitCandidateSearch">
+            <form class="gl-candidates-search" @submit.prevent="submitCandidateSearch">
               <label class="gl-sr-only" for="genesis-candidate-search">
                 {{ t('genesisPage.candidates.searchLabel') }}
               </label>
@@ -522,20 +590,40 @@ onBeforeUnmount(() => {
             }}
           </p>
 
-          <div v-else class="gl-table-wrap">
-            <table class="gl-table">
+          <div v-else ref="scrollContainerRef" class="gl-candidates-scroll">
+            <table class="gl-table gl-candidates-table">
               <thead>
                 <tr>
                   <th scope="col">{{ t('genesisPage.candidates.colRank') }}</th>
-                  <th scope="col">{{ t('genesisPage.candidates.colBlockId') }}</th>
+                  <th scope="col" :aria-sort="candidatesSort === 'best' ? 'descending' : 'none'">
+                    <button
+                      type="button"
+                      class="gl-th-sort"
+                      :class="{ 'gl-th-sort--active': candidatesSort === 'best' }"
+                      @click="handleSortChange('best')"
+                    >
+                      <span>{{ t('genesisPage.candidates.colBlockId') }}</span>
+                      <span v-if="candidatesSort === 'best'" class="gl-sort-indicator" aria-hidden="true">↓</span>
+                    </button>
+                  </th>
                   <th scope="col">{{ t('genesisPage.candidates.colFinder') }}</th>
-                  <th scope="col" class="gl-num">{{ t('genesisPage.candidates.colTime') }}</th>
+                  <th scope="col" class="gl-num" :aria-sort="candidatesSort === 'recent' ? 'descending' : 'none'">
+                    <button
+                      type="button"
+                      class="gl-th-sort gl-th-sort--num"
+                      :class="{ 'gl-th-sort--active': candidatesSort === 'recent' }"
+                      @click="handleSortChange('recent')"
+                    >
+                      <span>{{ t('genesisPage.candidates.colTime') }}</span>
+                      <span v-if="candidatesSort === 'recent'" class="gl-sort-indicator" aria-hidden="true">↓</span>
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr
                   v-for="candidate in candidates"
-                  :key="`${candidate.rank}-${candidate.block_id}`"
+                  :key="candidate.block_id"
                 >
                   <td class="gl-rank">#{{ candidate.rank }}</td>
                   <td>
@@ -566,35 +654,38 @@ onBeforeUnmount(() => {
                 </tr>
               </tbody>
             </table>
+            <div
+              v-if="candidatesHasMore"
+              ref="scrollSentinelRef"
+              class="gl-scroll-sentinel"
+              aria-hidden="true"
+            />
           </div>
 
-          <div v-if="candidatesTotal > 0" class="gl-pagination">
-            <span class="gl-stat-sub">
+          <div v-if="candidatesTotal > 0 || candidates.length > 0" class="gl-candidates-footer">
+            <span class="gl-stat-sub gl-footer-count">
               {{
-                t('genesisPage.candidates.showing', {
-                  start: formatInteger(candidatesPageStart),
-                  end: formatInteger(candidatesPageEnd),
+                t('genesisPage.candidates.showingLoaded', {
+                  count: formatInteger(candidates.length),
                   total: formatInteger(candidatesTotal),
                 })
               }}
             </span>
-            <div class="gl-pagination-actions">
+            <div class="gl-footer-actions">
+              <span v-if="candidatesLoadingMore" class="gl-stat-sub gl-loading-more" role="status">
+                {{ t('genesisPage.candidates.loadingMore') }}
+              </span>
               <LotusButton
+                v-else-if="candidatesHasMore"
                 size="sm"
                 variant="secondary"
-                :disabled="!canPrevCandidates"
-                @click="prevCandidatesPage"
+                @click="loadMoreCandidates"
               >
-                {{ t('genesisPage.candidates.previous') }}
+                {{ t('genesisPage.candidates.loadMore') }}
               </LotusButton>
-              <LotusButton
-                size="sm"
-                variant="secondary"
-                :disabled="!canNextCandidates"
-                @click="nextCandidatesPage"
-              >
-                {{ t('genesisPage.candidates.next') }}
-              </LotusButton>
+              <span v-else class="gl-stat-sub gl-all-loaded">
+                {{ t('genesisPage.candidates.allLoaded') }}
+              </span>
             </div>
           </div>
         </LotusCard>
@@ -608,11 +699,21 @@ onBeforeUnmount(() => {
   max-width: 56rem;
   margin: 0 auto;
   padding: clamp(1.25rem, 3.5vw, 2.5rem) 1.1rem 4rem;
+  box-sizing: border-box;
 }
 
 .gl-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.gl-wrap > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gl-breadcrumb {
@@ -701,9 +802,24 @@ onBeforeUnmount(() => {
   color: #5d4d68;
 }
 
+.gl-panel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .gl-panel :deep(.lotus-card__body) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.gl-panel :deep(.lotus-card__body) > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gl-summary-grid :deep(.lotus-card__body) {
@@ -722,6 +838,22 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.gl-panel-head-text {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.gl-candidates-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .gl-section-title {
@@ -814,6 +946,9 @@ onBeforeUnmount(() => {
 
 .gl-table-wrap {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow-x: auto;
 }
 
@@ -881,27 +1016,35 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .gl-sort-group {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+  min-width: 0;
 }
 
-.gl-search-form {
+.gl-candidates-search {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   flex: 1 1 16rem;
   justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .gl-search-input {
-  flex: 1 1 11rem;
+  flex: 1 1 10rem;
   max-width: 18rem;
   min-width: 0;
+  box-sizing: border-box;
   padding: 0.45rem 0.7rem;
   border-radius: 0.55rem;
   border: 1px solid #d9c0e0;
@@ -921,6 +1064,83 @@ onBeforeUnmount(() => {
   margin: -0.4rem 0 0;
   font-size: 0.82rem;
   color: #6b4b7a;
+}
+
+.gl-candidates-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: 36rem;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #eadfeb;
+  border-radius: 0.65rem;
+  background: #ffffff;
+}
+
+.gl-candidates-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.gl-candidates-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #faf6fc;
+  box-shadow: inset 0 -1px 0 #eadfeb;
+  border-bottom: none;
+  white-space: nowrap;
+}
+
+.gl-th-sort {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  border-radius: 0.25rem;
+  transition: color 0.15s ease;
+}
+
+.gl-th-sort--num {
+  justify-content: flex-end;
+}
+
+.gl-th-sort:hover,
+.gl-th-sort:focus-visible {
+  color: var(--purple, #6b0080);
+  outline: 2px solid var(--purple, #6b0080);
+  outline-offset: 2px;
+}
+
+.gl-th-sort:hover:not(:focus-visible) {
+  outline: none;
+}
+
+.gl-th-sort--active {
+  color: var(--purple, #6b0080);
+}
+
+.gl-sort-indicator {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+.gl-scroll-sentinel {
+  height: 1px;
+  width: 100%;
 }
 
 .gl-candidate-id-cell {
@@ -959,7 +1179,7 @@ onBeforeUnmount(() => {
   font-size: 0.86rem;
 }
 
-.gl-pagination {
+.gl-candidates-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -967,10 +1187,21 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding-top: 0.5rem;
   border-top: 1px solid #eadfeb;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
-.gl-pagination-actions {
+.gl-footer-count,
+.gl-loading-more,
+.gl-all-loaded {
+  margin-top: 0;
+}
+
+.gl-footer-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 </style>

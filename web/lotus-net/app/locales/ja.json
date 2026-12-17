@@ -4099,7 +4099,11 @@
       "copied": "コピーしました",
       "showing": "{total} 件中 {start}–{end} 件を表示",
       "previous": "前へ",
-      "next": "次へ"
+      "next": "次へ",
+      "showingLoaded": "{total} 件中 {count} 件を表示",
+      "loadMore": "さらに読み込む",
+      "loadingMore": "さらに候補を読み込み中…",
+      "allLoaded": "すべての結果を読み込みました"
     },
     "errors": {
       "startFailed": "現在作業を開始できません。少し時間をおいてからもう一度お試しください。",

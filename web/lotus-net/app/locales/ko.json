@@ -4099,7 +4099,11 @@
       "copied": "복사됨",
       "showing": "전체 {total}개 중 {start}–{end} 표시",
       "previous": "이전",
-      "next": "다음"
+      "next": "다음",
+      "showingLoaded": "전체 {total}개 중 {count}개 표시",
+      "loadMore": "더 불러오기",
+      "loadingMore": "후보를 더 불러오는 중…",
+      "allLoaded": "모든 결과를 불러왔습니다"
     },
     "errors": {
       "startFailed": "지금 작업을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",

@@ -4099,7 +4099,11 @@
       "copied": "Kopiert",
       "showing": "Zeige {start}–{end} von {total}",
       "previous": "Zurück",
-      "next": "Weiter"
+      "next": "Weiter",
+      "showingLoaded": "{count} von {total} angezeigt",
+      "loadMore": "Mehr laden",
+      "loadingMore": "Weitere Kandidaten werden geladen…",
+      "allLoaded": "Alle Ergebnisse geladen"
     },
     "errors": {
       "startFailed": "Die Arbeit konnte gerade nicht gestartet werden. Bitte versuche es gleich noch einmal.",

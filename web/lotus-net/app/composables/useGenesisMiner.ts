@@ -120,7 +120,7 @@ export type MinerStatusCode =
 const RETRY_DELAYS_MS = [250, 750, 1500, 3000, 6000, 15_000]
 const PROGRESS_PUSH_INTERVAL_MS = 15_000
 const LEADERBOARD_POLL_INTERVAL_MS = 15_000
-const CANDIDATES_PAGE_SIZE = 25
+const CANDIDATES_PAGE_SIZE = 50
 const PAUSE_STORAGE_KEY = 'lotus.genesis.pauseWhenHidden'
 const API_BASE = '/api/v1/citizens/genesis'
 
@@ -188,7 +188,9 @@ export function useGenesisMiner() {
   const candidatesSort = ref<CandidateSort>('best')
   const candidatesQuery = ref('')
   const candidatesLoading = ref(false)
+  const candidatesLoadingMore = ref(false)
   const candidatesError = ref(false)
+  const candidatesHasMore = computed(() => candidates.value.length < candidatesTotal.value)
 
   const running = ref(false)
   const pausedByTab = ref(false)
@@ -332,18 +334,21 @@ export function useGenesisMiner() {
     if (!job.value) {
       candidates.value = []
       candidatesTotal.value = 0
+      candidatesOffset.value = 0
       candidatesError.value = false
       candidatesLoading.value = false
+      candidatesLoadingMore.value = false
       return
     }
 
     const seq = ++candidatesRequestSeq
     candidatesLoading.value = true
+    candidatesLoadingMore.value = false
     candidatesError.value = false
 
     const params = new URLSearchParams({
       limit: String(candidatesLimit.value),
-      offset: String(candidatesOffset.value),
+      offset: '0',
       sort: candidatesSort.value,
     })
     if (candidatesQuery.value) {
@@ -353,10 +358,11 @@ export function useGenesisMiner() {
     try {
       const data = await apiFetch<CandidatesResponse>(`/candidates?${params.toString()}`)
       if (seq !== candidatesRequestSeq) return
-      candidates.value = Array.isArray(data.candidates) ? data.candidates : []
+      const list = Array.isArray(data.candidates) ? data.candidates : []
+      candidates.value = list
       candidatesTotal.value = typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : 0
       candidatesLimit.value = typeof data.limit === 'number' && data.limit > 0 ? data.limit : CANDIDATES_PAGE_SIZE
-      candidatesOffset.value = typeof data.offset === 'number' && data.offset >= 0 ? data.offset : candidatesOffset.value
+      candidatesOffset.value = list.length
     } catch {
       if (seq !== candidatesRequestSeq) return
       candidatesError.value = true
@@ -367,31 +373,60 @@ export function useGenesisMiner() {
     }
   }
 
+  async function loadMoreCandidates() {
+    if (!job.value) return
+    if (candidatesLoading.value || candidatesLoadingMore.value) return
+    if (!candidatesHasMore.value) return
+
+    const seq = ++candidatesRequestSeq
+    const nextOffset = candidates.value.length
+    candidatesLoadingMore.value = true
+    candidatesError.value = false
+
+    const params = new URLSearchParams({
+      limit: String(candidatesLimit.value),
+      offset: String(nextOffset),
+      sort: candidatesSort.value,
+    })
+    if (candidatesQuery.value) {
+      params.set('q', candidatesQuery.value)
+    }
+
+    try {
+      const data = await apiFetch<CandidatesResponse>(`/candidates?${params.toString()}`)
+      if (seq !== candidatesRequestSeq) return
+      const incoming = Array.isArray(data.candidates) ? data.candidates : []
+      const seen = new Set(candidates.value.map((c) => c.block_id))
+      const uniqueIncoming = incoming.filter((c) => !seen.has(c.block_id))
+      if (uniqueIncoming.length > 0) {
+        candidates.value = [...candidates.value, ...uniqueIncoming]
+      }
+      const serverTotal =
+        typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : candidatesTotal.value
+      candidatesTotal.value = incoming.length === 0 ? candidates.value.length : serverTotal
+      candidatesLimit.value = typeof data.limit === 'number' && data.limit > 0 ? data.limit : CANDIDATES_PAGE_SIZE
+      candidatesOffset.value = candidates.value.length
+    } catch {
+      if (seq !== candidatesRequestSeq) return
+      candidatesError.value = true
+    } finally {
+      if (seq === candidatesRequestSeq) {
+        candidatesLoadingMore.value = false
+      }
+    }
+  }
+
   function setCandidatesSort(nextSort: CandidateSort) {
     if (candidatesSort.value === nextSort) return
     candidatesSort.value = nextSort
-    candidatesOffset.value = 0
-    void refreshCandidates()
+    void refreshCandidates({ resetOffset: true })
   }
 
   function setCandidatesQuery(nextQuery: string) {
     const normalized = nextQuery.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
-    if (candidatesQuery.value === normalized && candidatesOffset.value === 0) return
+    if (candidatesQuery.value === normalized) return
     candidatesQuery.value = normalized
-    candidatesOffset.value = 0
-    void refreshCandidates()
-  }
-
-  function nextCandidatesPage() {
-    if (candidatesOffset.value + candidatesLimit.value >= candidatesTotal.value) return
-    candidatesOffset.value += candidatesLimit.value
-    void refreshCandidates()
-  }
-
-  function prevCandidatesPage() {
-    if (candidatesOffset.value <= 0) return
-    candidatesOffset.value = Math.max(0, candidatesOffset.value - candidatesLimit.value)
-    void refreshCandidates()
+    void refreshCandidates({ resetOffset: true })
   }
 
   async function refreshAll() {
@@ -487,8 +522,8 @@ export function useGenesisMiner() {
           }
           if (res.accepted > 0) {
             void refreshLeaderboard()
-            if (candidatesOffset.value === 0) {
-              void refreshCandidates()
+            if (candidates.value.length <= candidatesLimit.value && !candidatesLoadingMore.value) {
+              void refreshCandidates({ resetOffset: true })
             }
           }
         } catch (err) {
@@ -851,6 +886,8 @@ export function useGenesisMiner() {
     candidatesSort,
     candidatesQuery,
     candidatesLoading,
+    candidatesLoadingMore,
+    candidatesHasMore,
     candidatesError,
     running,
     pausedByTab,
@@ -871,9 +908,8 @@ export function useGenesisMiner() {
     stopMining,
     refreshAll,
     refreshCandidates,
+    loadMoreCandidates,
     setCandidatesSort,
     setCandidatesQuery,
-    nextCandidatesPage,
-    prevCandidatesPage,
   }
 }
