@@ -1100,16 +1100,60 @@ test('User-editable session allowance caps enforce lowered limits in storage and
     assert.equal(promptedForTotal, true, 'Spend exceeding user-lowered total cap must require interactive approval');
     assert.equal(blockedTotal.error?.code, 'user_rejected');
 
-    // 6. Fail-closed rejection of invalid cap overrides
+    // 6. Raising caps above site's requested limit is allowed (user controls their own wallet budget)
     const requested = { maxPerTxAtoms: 500_000n, maxTotalAtoms: 2_000_000n };
+    const raisedTotal = resolveSessionAllowanceCaps(requested, {
+      maxPerTxAtoms: 500_000n,
+      maxTotalAtoms: 100_000_000n,
+    });
+    assert.equal(raisedTotal.valid, true);
+    assert.equal(raisedTotal.maxPerTxAtoms, 500_000n);
+    assert.equal(raisedTotal.maxTotalAtoms, 100_000_000n);
+    assert.equal(raisedTotal.exceedsRequested, true);
+
+    const raisedBoth = resolveSessionAllowanceCaps(requested, {
+      maxPerTxAtoms: 5_000_000n,
+      maxTotalAtoms: 50_000_000n,
+    });
+    assert.equal(raisedBoth.valid, true);
+    assert.equal(raisedBoth.maxPerTxAtoms, 5_000_000n);
+    assert.equal(raisedBoth.maxTotalAtoms, 50_000_000n);
+    assert.equal(raisedBoth.exceedsRequested, true);
+
+    const raisedStore = createSessionAllowanceStore({ storage: makeMemoryStorage(), now: () => clock });
+    const raisedResp = await handleSessionAllowanceRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'raised-budget-1',
+        method: 'wallet_requestSessionAllowance',
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: requested.maxPerTxAtoms,
+        maxTotalAtoms: requested.maxTotalAtoms,
+        allowedKinds: ['payment'],
+        expiresAt: clock + 3_600_000,
+      },
+      { verifiedOrigin: OTHER_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        allowanceStore: raisedStore,
+        approveAllowance: async () => ({
+          approved: true,
+          sessionAllowance: { maxPerTxAtoms: 5_000_000n, maxTotalAtoms: 50_000_000n },
+        }),
+        now: () => clock,
+      },
+    );
+    assert.equal(raisedResp.error, undefined, 'Raising session caps above requested must succeed');
+    assert.equal(raisedStore.getAllowanceForOrigin(OTHER_ORIGIN)?.grant?.maxPerTxAtoms, 5_000_000n);
+    assert.equal(raisedStore.getAllowanceForOrigin(OTHER_ORIGIN)?.grant?.maxTotalAtoms, 50_000_000n);
+
+    // 7. Fail-closed rejection of invalid cap overrides
     const invalidCases = [
       { name: 'zero per-tx', override: { maxPerTxAtoms: 0n, maxTotalAtoms: 1_000_000n } },
       { name: 'negative per-tx', override: { maxPerTxAtoms: -1n, maxTotalAtoms: 1_000_000n } },
       { name: 'zero total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: 0n } },
       { name: 'negative total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: -10n } },
       { name: 'per-tx > total', override: { maxPerTxAtoms: 400_000n, maxTotalAtoms: 300_000n } },
-      { name: 'per-tx > requested', override: { maxPerTxAtoms: 500_001n, maxTotalAtoms: 2_000_000n } },
-      { name: 'total > requested', override: { maxPerTxAtoms: 500_000n, maxTotalAtoms: 2_000_001n } },
       { name: 'non-bigint per-tx', override: { maxPerTxAtoms: 100_000, maxTotalAtoms: 1_000_000n } },
       { name: 'non-bigint total', override: { maxPerTxAtoms: 100_000n, maxTotalAtoms: '1000000' } },
       { name: 'only lowered total below requested per-tx', override: { maxTotalAtoms: 250_000n } },
