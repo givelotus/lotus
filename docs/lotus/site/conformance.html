@@ -346,7 +346,7 @@
 </tr>
 <tr>
 <td>Resolution, accounting and issuance</td>
-<td>Authorization independent of conservation; asset-separated sums; zero token-ID rule; rejection of read-only inputs; token-output burn and the half-fee burn; exact mint coverage; atomic state and undo</td>
+<td>Authorization independent of conservation; asset-separated sums; zero token-ID rule; token-output burn and the half-fee burn; exact mint coverage; atomic state and undo</td>
 </tr>
 <tr>
 <td>Invocation and caching</td>
@@ -398,7 +398,7 @@
 <li>The standard payment: 287 bytes, <code>L = C_tx = 940</code>.</li>
 <li>A spend witness with an empty script: 320 <code>cu</code>.</li>
 <li>A script the VM cannot charge: 1 <code>cu</code> per byte.</li>
-<li><code>UTXOPATH</code> and <code>UTXOOUTPUT</code> charged at <code>MAX_ELEMENT_BYTES</code> by the static pass and in execution, with <code>OUTPUTPATH</code> and <code>OUTPUTRECORD</code> at actual length.</li>
+<li><code>UTXOPATH</code>, <code>UTXOOUTPUT</code>, and <code>READCOIN</code> field 10 charged at <code>MAX_ELEMENT_BYTES</code> by the static pass (which consensus enforces) and at the actual pushed byte length in metered execution, with <code>OUTPUTPATH</code> and <code>OUTPUTRECORD</code> at actual length in both.</li>
 <li>A transaction that reveals a script its coin does not commit to: it has a cost and is rejected when the script is checked against the coin.</li>
 </ul>
 <h2 id="fee-floor">Fee floor</h2>

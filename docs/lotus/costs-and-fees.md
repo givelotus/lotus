@@ -59,7 +59,7 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 
 ### Charges that do not depend on the coin
 
-1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes), by the static pass and by the metered execution alike, instead of at the field's actual length. `READCOIN` (`0x86`) field 10, a read coin's output, is charged the same way, and so is any `READCOIN` whose field is not a literal. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
+1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. The consensus static pass charges them at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes) instead of at the field's actual length, because the charge is fixed before the coin is looked up; informational metered execution charges the actual pushed byte length, so metered cost never exceeds the static bound. `READCOIN` (`0x86`) field 10, a read coin's output, follows the same split, and so does any `READCOIN` whose field is not a literal. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are charged at actual length in both passes.
 2. A spend witness whose script is empty is charged one signature check: 320 `cu`.
 3. A witness script the VM cannot charge, because it is malformed, over a framing limit, or over the per-invocation cap, is charged 1 `cu` per byte of the script and nothing more. A coin spent with such a script is rejected at execution.
 

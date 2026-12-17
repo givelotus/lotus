@@ -20,7 +20,7 @@ This page lists the cases an implementation of the [consensus rules](README.md) 
 | --- | --- |
 | Validity, encoding and identities | Encoding uniqueness, bounded allocation, exact flags/counts/lengths, core versus witness identity and commitments |
 | Hashes and branch commitments | Uniform one-leaf hashing; typed domain registry; positional mapping; empty/out-of-range path rejection; multi-leaf membership and ordered-tree distinction |
-| Resolution, accounting and issuance | Authorization independent of conservation; asset-separated sums; zero token-ID rule; rejection of read-only inputs; token-output burn and the half-fee burn; exact mint coverage; atomic state and undo |
+| Resolution, accounting and issuance | Authorization independent of conservation; asset-separated sums; zero token-ID rule; token-output burn and the half-fee burn; exact mint coverage; atomic state and undo |
 | Invocation and caching | Explicit signing/mint contexts; argument framing; actual leaf binding; independent invocation; cached/uncached equality |
 | Loops, static bound and costs | Monotone script validity: no opcode reads advancing chain state. Both consumed and expired inputs; syntax/control-flow termination; depth checks; BREAK frame restoration; memory/primitive caps; monotonic checked bounds; transaction/block aggregation |
 | Blocks, time and genesis | Coinbase uniqueness without cycles; root/state coverage; target/work/time boundaries; exact reward and reorg state; complete parameters |
@@ -70,7 +70,7 @@ Transaction cost ([transaction cost](costs-and-fees.md#transaction-cost), [cost 
 - The standard payment: 287 bytes, `L = C_tx = 940`.
 - A spend witness with an empty script: 320 `cu`.
 - A script the VM cannot charge: 1 `cu` per byte.
-- `UTXOPATH` and `UTXOOUTPUT` charged at `MAX_ELEMENT_BYTES` by the static pass and in execution, with `OUTPUTPATH` and `OUTPUTRECORD` at actual length.
+- `UTXOPATH`, `UTXOOUTPUT`, and `READCOIN` field 10 charged at `MAX_ELEMENT_BYTES` by the static pass (which consensus enforces) and at the actual pushed byte length in metered execution, with `OUTPUTPATH` and `OUTPUTRECORD` at actual length in both.
 - A transaction that reveals a script its coin does not commit to: it has a cost and is rejected when the script is checked against the coin.
 
 ## Fee floor
