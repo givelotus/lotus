@@ -124,9 +124,9 @@ def _data_multisig_counts(previous: Instruction | None, before: Instruction | No
 
 def data_multisig_selector(algorithm: int | None, m: int | None) -> int:
     """CHECKDATAMULTISIG's price selector, as the node packs it: 128 x the
-    algorithm (7 when it is not a constant profile 0..6) + m (0 when it is
+    algorithm (10 when it is not a constant profile 0..9) + m (0 when it is
     not a constant count 1..64)."""
-    a = algorithm if algorithm is not None and 0 <= algorithm <= 6 else 7
+    a = algorithm if algorithm is not None and 0 <= algorithm <= 9 else 10
     count = m if m is not None and 1 <= m <= MAX_CHECKMULTISIG_KEYS else 0
     return 128 * a + count
 
@@ -136,7 +136,7 @@ def _data_multisig_parts(selector: int | None) -> tuple[int | None, int]:
     for: m, or 64 when m is not a constant."""
     if selector is None:
         return None, MAX_CHECKMULTISIG_KEYS
-    algorithm = selector // 128 if selector // 128 <= 6 else None
+    algorithm = selector // 128 if selector // 128 <= 9 else None
     m = selector % 128
     return algorithm, m if 1 <= m <= MAX_CHECKMULTISIG_KEYS else MAX_CHECKMULTISIG_KEYS
 
@@ -147,7 +147,7 @@ NUMERIC = frozenset((0x78, 0x85, 0x8b, 0x8c, *range(0x98, 0xb5),
                      0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
                      0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde,
                      0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6))
-HASHES = frozenset((*range(0xb7, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7,
+HASHES = frozenset((0x84, *range(0xb7, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc7,
                     0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2))
 FIELD_READS = frozenset((0xdb, 0xdc, 0xe6, 0xe7, 0xf0))
 
@@ -268,12 +268,25 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
     def charge(op: int, operands: tuple[int, ...], results: tuple[int, ...], *,
                enforce: bool = True, selector: int | None = None) -> int:
         if profile.approved_dynamic_pricing and op in (0xbd, 0xc6):
-            amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
+            # Operands in pop order: algorithm, key, message, signature.
+            bound = lambda i: operands[i] if len(operands) > i else limit
+            amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6,
+                                         sig=bound(3), msg=bound(2))
         elif profile.approved_dynamic_pricing and op in (0xfd, 0xfe):
             # CHECKDATASIG(VERIFY)'s price for the algorithm, per signature.
+            # Operands in pop order: alg, n, m, key_n..key_1, msg, sig_m..sig_1, bitfield.
             algorithm, repeats = _data_multisig_parts(selector)
-            amount = checkdatasig_charge(algorithm, SIG_ED25519,
-                                         verify=op == 0xfe) * repeats
+            if algorithm in (7, 8, 9):
+                if len(operands) >= repeats + 5:
+                    msg_bound = operands[-2 - repeats]
+                    sig_bound = max(operands[-1 - repeats:-1])
+                else:
+                    msg_bound = limit
+                    sig_bound = limit
+                amount = shrincs_charge(algorithm, sig_bound, msg_bound) * repeats
+            else:
+                amount = checkdatasig_charge(algorithm, SIG_ED25519,
+                                             verify=op == 0xfe) * repeats
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
         elif profile.approved_dynamic_pricing and op == 0xb5:
@@ -282,10 +295,6 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = TWEAK_MERKLE_BASE
         elif profile.approved_dynamic_pricing and op in (0xf7, 0xf8):
             amount = bls_charge(op, selector)
-        elif profile.approved_dynamic_pricing and op in (0xfb, 0xfc):
-            # Operands in pop order: mode, key, context, message, signature.
-            bound = lambda i: operands[i] if len(operands) > i else limit
-            amount = shrincs_charge(selector, bound(4), bound(3), bound(2))
         else:
             try:
                 formula = profile.opcode_costs[op]
@@ -722,10 +731,6 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op in (0xbd, 0xc6):
                 pop(); pop(); pop(); pop()
                 if op == 0xbd: push(16)
-            elif op in (0xfb, 0xfc):
-                # sig msg ctx key N(mode); CHECKSHRINCS pushes a Boolean.
-                pop(); pop(); pop(); pop(); pop()
-                if op == 0xfb: push(16)
             elif op in (0xc4, 0xc5):
                 counts = _multisig_counts(previous, before)
                 if counts is None:
@@ -804,7 +809,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before,
                                          earlier=earlier)
         selector = (price_selector(op, previous, before, earlier)
-                    if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8, 0xfb, 0xfc, 0xfd, 0xfe) else None)
+                    if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8, 0xfd, 0xfe) else None)
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:

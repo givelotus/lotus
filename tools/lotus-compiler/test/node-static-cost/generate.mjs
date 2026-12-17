@@ -103,7 +103,7 @@ for (const op of ['c4', 'c5'])
 
 // CHECKDATASIG and CHECKDATASIGVERIFY after every selector, a computed one and none.
 for (const op of ['bd', 'c6'])
-  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '54', '4e4e9e', ''])
+  for (const sel of ['00', '4e', '4f', '50', '51', '52', '53', '54', '55', '56', '57', '4e4e9e', ''])
     for (const after of ['', '51', '7a'])
       add(sel + op + after, [64, 32, 33, 1, 33]);
 
@@ -113,15 +113,15 @@ for (const op of ['bd', 'c6'])
 // at the dearest profile (or at the algorithm's price when it is constant).
 for (const op of ['fd', 'fe']) {
   for (let m = 0; m <= 3; m++) for (let n = 0; n <= 3; n++)
-    for (const alg of ['00', '4e', '4f', '50', '51', '52', '53', '54', '4e4e9e', ''])
+    for (const alg of ['00', '4e', '4f', '50', '51', '52', '53', '54', '55', '56', '57', '4e4e9e', ''])
       for (const after of ['', '51', '7a'])
         add(literal(m) + literal(n) + alg + op + after, Array(2 * n + 8).fill(33));
   const wide = (x) => (x <= 16 ? literal(x) : '10' + hx(x) + '00'.repeat(15));
   for (const [m, n] of [[16, 16], [17, 20], [64, 64], [65, 65], [2, 65]])
-    for (const alg of ['00', '51', '53', '57'])
+    for (const alg of ['00', '51', '53', '54', '55', '57'])
       for (const after of ['', '7a']) add(wide(m) + wide(n) + alg + op + after, Array(m + n + 4).fill(64));
-  for (const [alg, key, sig] of [['51', 1312, 2420], ['52', 1952, 3309], ['53', 2592, 4627]])
-    for (const after of ['', 'b8']) add('4f50' + alg + op + after, [1, sig, sig, 32, key, key, key]);
+  for (const [alg, key, sig] of [['51', 1312, 2420], ['52', 1952, 3309], ['53', 2592, 4627], ['54', 48, 5777], ['55', 48, 789], ['56', 48, 5777]])
+    for (const after of ['', 'b8']) add('4f50' + alg + op + after, [1, sig, 548, 32, key, key, key]);
   add('4f50604e' + op, Array(8).fill(33));
   add('0061' + '4f504e' + op + '64', Array(8).fill(33));
 }
@@ -165,14 +165,15 @@ for (const p of ['00', '55', push16Le(24), push16Le(13), push16Le(29), push16Le(
     }
   }
 }
-// POPCOUNT (0x97) pushes a 16-byte number; KECCAK256 (0xb7) charges 16 cu
-// per KiB of its operand and pushes 32 bytes. Each alone, after each other
-// and before operations whose charge shows the size they were given.
-for (const op of ['97', 'b7'])
-  for (const after of ['', 'b8', 'b3', '97', 'b7', '7a88b7', '9e'])
+// POPCOUNT (0x97) pushes a 16-byte number; KECCAK256 (0xb7) and SHA3_256 (0x84)
+// charge 16 cu per KiB of their operand and push 32 bytes. Each alone, after
+// each other and before operations whose charge shows the size they were given.
+for (const op of ['97', 'b7', '84'])
+  for (const after of ['', 'b8', 'b3', '97', 'b7', '84', '7a88b7', '7a8884', '9e'])
     for (const sizes of [[0], [1], [16], [135], [136], [137], [1024], [1025], [8192], [8192, 8192]])
       add(op + after, sizes);
 add('4f6979b76ab7', [8192]);
+add('4f6979846a84', [8192]);
 add('4f697997796a97', [8192]);
 
 // BLS_G1_MSM (0xf7) and BLS_PAIRING_CHECK (0xf8): a constant count prices
@@ -205,17 +206,17 @@ add('4f6979836a83', [64, 64, 64]);
 add('4f6979f96af9', [64, 64, 64]);
 add('4f6979fa6afa', [64, 64]);
 
-// CHECKSHRINCS (0xfb) and CHECKSHRINCSVERIFY (0xfc): priced from the
-// signature, message and context bounds and the constant mode before them.
-for (const mode of ['', '00', '4e', '4f', '50', '4d', '6c'])
-  for (const op of ['fb', 'fc4e'])
-    for (const [sig, msg, ctx] of [[0, 0, 0], [531, 32, 0], [532, 32, 0], [548, 32, 0], [789, 32, 255], [4615, 32, 0], [5776, 32, 0],
-      [5777, 32, 0], [5777, 1024, 256], [8192, 8192, 8192]]) {
-      const sizes = mode === '' ? [sig, msg, ctx, 48, 16] : [sig, msg, ctx, 48];
-      for (const after of ['', 'b8', '79']) add(mode + op + after, sizes);
+// SHRINCS in CHECKDATASIG (0xbd) and CHECKDATASIGVERIFY (0xc6): algorithms
+// 7 (54), 8 (55), 9 (56), priced from the signature and message bounds.
+for (const alg of ['', '54', '55', '56', '57', '4d'])
+  for (const op of ['bd', 'c64e'])
+    for (const [sig, msg] of [[0, 0], [531, 32], [532, 32], [548, 32], [789, 32], [4615, 32], [5776, 32],
+      [5777, 32], [5777, 1024], [8192, 8192]]) {
+      const sizes = alg === '' ? [sig, msg, 48, 16] : [sig, msg, 48];
+      for (const after of ['', 'b8', '79']) add(alg + op + after, sizes);
     }
-add('fb', []);
-add('7a4efb', [5777, 32, 0, 48]);
+add('54bd', []);
+add('7a55bd', [5777, 32, 48]);
 
 // ROLL (0x7e) linear depth surcharge floor(depth / 32) vs PICK (0x7d, no depth
 // surcharge): literal in-range depths across 32-item boundaries, computed /
@@ -240,7 +241,7 @@ for (const op of ['7d', '7e']) {
 // conditionals, loops and breaks, where sizes stay known for many steps.
 const stackOps = [0x6b, 0x6d, 0x65, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
   0x7f, 0x80, 0x81, 0x88, 0x89, 0x8b, 0x8c, 0x8d, 0x8e, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f, 0xa0, 0xa0,
-  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0x83, 0xf9, 0xfa, 0xb7, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
+  0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xad, 0xae, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0x83, 0x84, 0xf9, 0xfa, 0xb7, 0xb8, 0xba, 0xc3, 0xc7, 0xed];
 const program = (len, depth, ops) => {
   let s = '';
   for (let i = 0; i < len; i++) {

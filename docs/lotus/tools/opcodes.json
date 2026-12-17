@@ -627,6 +627,11 @@
       "group": "arithmetic"
     },
     {
+      "name": "SHA3_256",
+      "byte": "84",
+      "group": "cryptography"
+    },
+    {
       "name": "TXREADCOUNT",
       "byte": "85",
       "group": "input"
@@ -1210,16 +1215,6 @@
       "name": "MODINV",
       "byte": "fa",
       "group": "arithmetic"
-    },
-    {
-      "name": "CHECKSHRINCS",
-      "byte": "fb",
-      "group": "cryptography"
-    },
-    {
-      "name": "CHECKSHRINCSVERIFY",
-      "byte": "fc",
-      "group": "cryptography"
     },
     {
       "name": "CHECKDATAMULTISIG",

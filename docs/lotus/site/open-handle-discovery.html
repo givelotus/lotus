@@ -316,7 +316,8 @@
 
     <article>
       <h1 id="open-handle-discovery-open-handle-1">Open Handle Discovery (<code>open-handle/1</code>)</h1>
-<p>Status: <strong>candidate open specification</strong> (<code>open-handle/1</code>). This is a brand-neutral, application-layer identity and payment-endpoint discovery protocol. It defines no blockchain consensus rules and binds to no single wallet, relay vendor, or chain.</p>
+<p><code>open-handle/1</code> resolves a handle such as <code>alice@example.com</code> to signed payment and messaging endpoints. It is a brand-neutral, application-layer discovery protocol. It defines no consensus rules and binds to no single wallet, relay vendor, or chain.</p>
+<p>The TypeScript resolver is <code>@givelotus/open-handle</code> (<code>sdk/typescript/open-handle</code>); Vase uses it (<code>wallets/vase-web/src/handle-resolution.js</code>).</p>
 <hr/>
 <h2 id="1-scope-amp-design-goals">1. Scope &amp; Design Goals</h2>
 <p><code>open-handle/1</code> defines how any Internet domain (for example, <code>example.com</code>) publishes cryptographically verifiable, human-readable handles of the form <code>localpart@domain</code> (or bare <code>domain</code>) that resolve to multi-chain payment instructions and federated messaging endpoints.</p>
@@ -324,7 +325,7 @@
 <ol>
 <li><strong>Brand-neutral, open namespace</strong>: Discovery labels (<code>_handle</code>, <code>/.well-known/handle.json</code>, <code>/.well-known/handles/&lt;local&gt;.json</code>) carry no vendor, wallet, or chain branding. Any wallet, messaging client, or directory service can implement <code>open-handle/1</code> without lock-in.</li>
 <li><strong>DNS is discovery only, never cryptographic authority</strong>: DNS records locate a domain's directory or relay endpoint in <span class="math-inline">$O(1)$</span> records per domain (zero per-user DNS records required). Cryptographic trust is anchored in HTTPS/TLS, end-to-end self-custodial signatures on the per-handle document, and client-side Trust-On-First-Use (TOFU) identity-key pinning. DNSSEC is <strong>strongly recommended</strong> and verified opportunistically when available, but resolvers MUST NOT fail closed solely because a domain lacks DNSSEC.</li>
-<li><strong>Coexistence with Internet email (<code>MX</code>) and browser wallet bridges</strong>: A domain can publish <code>MX</code> records for standard RFC 5321/5322 email alongside <code>TXT _handle.&lt;domain&gt;</code> and <code>SRV _handle._tcp.&lt;domain&gt;</code> without conflict. <code>open-handle/1</code> resolves <em>who</em> to pay or message; interactive transaction fulfillment and web-app sessions remain the responsibility of transport-layer wallet bridges (such as <code>lotus-connect/1</code> or deep-link protocols).</li>
+<li><strong>Coexistence with Internet email (<code>MX</code>) and browser wallet bridges</strong>: A domain can publish <code>MX</code> records for standard RFC 5321/5322 email alongside <code>TXT _handle.&lt;domain&gt;</code> and <code>SRV _handle._tcp.&lt;domain&gt;</code> without conflict. <code>open-handle/1</code> resolves <em>who</em> to pay or message; interactive transaction fulfillment and web-app sessions remain the responsibility of transport-layer wallet bridges (such as <code>browser-connect/1</code> or payment links).</li>
 <li><strong>Zero-server static hosting as a first-class mode</strong>: An individual or small organization with only a static web host (GitHub Pages, Cloudflare Pages, S3) can serve <code>/.well-known/handle.json</code> and signed <code>/.well-known/handles/&lt;local&gt;.json</code> files without operating a dynamic directory server.</li>
 <li><strong>Deterministic ecosystem projection</strong>: A single signed handle record is the canonical source of truth from which directories project standard NIP-05 (<code>/.well-known/nostr.json</code>), LNURL-pay (<code>/.well-known/lnurlp/&lt;local&gt;</code>), BIP-353, and OpenAlias views.</li>
 </ol>
@@ -711,12 +712,12 @@ Accept: application/json</code></pre>
 <div class="mermaid">flowchart TD
     Start[&quot;Input handle&quot;] --&gt; Norm[&quot;1. Normalize local@domain&lt;br/&gt;(bare domain -&gt; _@domain)&quot;]
     Norm --&gt;|Invalid| ErrSyntax[&quot;Error: INVALID_HANDLE&quot;]
-    Norm --&gt;|Valid| L1DNS[&quot;2. Level 1 DNS:&lt;br/&gt;TXT _handle.&amp;lt;domain&amp;gt;&lt;br/&gt;(+ optional SRV _handle._tcp.&amp;lt;domain&amp;gt;)&quot;]
-    L1DNS --&gt;|Positive v=oh1 TXT| L2Dir[&quot;3. Fetch Level 2:&lt;br/&gt;GET &amp;lt;dir&amp;gt;/v1/handles/&amp;lt;local&amp;gt;&quot;]
-    L1DNS --&gt;|No _handle DNS / Browser-only| L1WK[&quot;2b. Level 1 HTTPS:&lt;br/&gt;GET https://&amp;lt;domain&amp;gt;/.well-known/handle.json&quot;]
+    Norm --&gt;|Valid| L1DNS[&quot;2. Level 1 DNS:&lt;br/&gt;TXT _handle.{domain}&lt;br/&gt;(+ optional SRV _handle._tcp.{domain})&quot;]
+    L1DNS --&gt;|Positive v=oh1 TXT| L2Dir[&quot;3. Fetch Level 2:&lt;br/&gt;GET {dir}/v1/handles/{local}&quot;]
+    L1DNS --&gt;|No _handle DNS / Browser-only| L1WK[&quot;2b. Level 1 HTTPS:&lt;br/&gt;GET https://{domain}/.well-known/handle.json&quot;]
     L1WK --&gt;|200 Valid JSON| L2Check{&quot;directory field&lt;br/&gt;present?&quot;}
     L2Check --&gt;|Yes| L2Dir
-    L2Check --&gt;|No| L2Static[&quot;3b. Fetch static Level 2:&lt;br/&gt;GET https://&amp;lt;domain&amp;gt;/.well-known/handles/&amp;lt;local&amp;gt;.json&quot;]
+    L2Check --&gt;|No| L2Static[&quot;3b. Fetch static Level 2:&lt;br/&gt;GET https://{domain}/.well-known/handles/{local}.json&quot;]
     L1WK --&gt;|404 Not Found| Legacy[&quot;4. Optional Legacy Fallback:&lt;br/&gt;cashweb.json / NIP-05 / BIP-353 / LNURL-pay / MX&quot;]
     L1WK --&gt;|Malformed / Network Error| FailClosed[&quot;Error: DISCOVERY_FAILED&lt;br/&gt;(Fail Closed — NEVER downgrade)&quot;]
     L2Dir --&gt;|200 JSON| Verify[&quot;5. Verify JCS + Tagged Hash + Sig&lt;br/&gt;+ handle match + TOFU pin + seq&quot;]

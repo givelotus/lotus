@@ -16,7 +16,7 @@
  */
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
-import { keccak_256 } from '@noble/hashes/sha3';
+import { keccak_256, sha3_256 } from '@noble/hashes/sha3';
 import { concat, cs, tagged } from './compiler.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 
@@ -39,7 +39,7 @@ const PURE: Record<number, string> = {
   0xab: 'LESSTHANOREQUAL', 0xac: 'GREATERTHANOREQUAL', 0xad: 'MIN', 0xae: 'MAX', 0xaf: 'WITHIN',
   0xb0: 'ADDCARRY', 0xb1: 'SUBCARRY', 0xb2: 'MUL128_WIDE', 0xb3: 'LOG', 0xb4: 'SQRT',
   0xb5: 'WOTS_PK', 0xb6: 'TWEAK_MERKLE',
-  0x83: 'MULMOD', 0xf9: 'MODEXP', 0xfa: 'MODINV',
+  0x83: 'MULMOD', 0x84: 'SHA3_256', 0xf9: 'MODEXP', 0xfa: 'MODINV',
   0xb7: 'KECCAK256', 0xb8: 'SHA256', 0xb9: 'HASH256', 0xba: 'BLAKE3', 0xc3: 'STATEHASH', 0xc7: 'SMT_ROOT',
 };
 
@@ -460,6 +460,7 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
         const params = viewNumeric(pop()), adrsBase = pop(), pkSeed = pop(), authPath = pop(), leaf = pop();
         push(evalTweakMerkle(leaf, authPath, pkSeed, adrsBase, params, reason => { throw new ViewError(reason); }));
       }
+      else if (op === 0x84) push(sha3_256(pop()));
       else if (op === 0xb7) push(keccak_256(pop()));
       else if (op === 0xb8) push(sha256(pop()));
       else if (op === 0xb9) push(sha256(sha256(pop())));

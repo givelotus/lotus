@@ -309,7 +309,7 @@
 <p>The node wallet builds a native type-0 address for a single <code>CHECKMULTISIG</code> script. For an m-of-n policy, any <code>m</code> of the <code>n</code> keys can sign after the transaction is drafted. The script commits to the x-only part of each compressed public key, in the order you supply, and to the signature threshold. The node accepts up to 64 keys and rejects keys with the same x coordinate. Spending reveals all <code>n</code> keys. The script and signature rules are in <a href="../decisions/vm-semantics.html#checkmultisig">P03</a>.</p>
 <p>An address built under the separate <strong>xpimulti/1</strong> convention commits to a tree with one leaf per signer set. That convention sorts x-only keys and fixes the signer set before signing. For coins already at such an address, keep the original policy, compiler artifacts, and signing tools. Creating a new native multisig address for the same keys leaves those coins at their existing address.</p>
 <h3 id="which-form-is-cheaper">Which form is cheaper</h3>
-<p>xpimulti/1 is somewhat cheaper to spend, since its leaves check all but the last signature with <code>CHECKSIGVERIFY</code> at 150 <code>cu</code> (owner decision of 2026-12-15) and the node's <code>CHECKMULTISIG</code> script ends in the plain opcode at 210 per signature. Per input, in bytes of witness and in cost units (<code>2 · bytes + script charge</code>), with the proof depth of the best and the worst leaf:</p>
+<p>Both forms price each signature at 320 <code>cu</code>: xpimulti/1's leaves check all but the last signature with <code>CHECKSIGVERIFY</code> and the last with <code>CHECKSIG</code>, and the node's <code>CHECKMULTISIG</code> script checks each signature at the same price. Per input, in bytes of witness and in cost units (<code>2 · bytes + script charge</code>), with the proof depth of the best and the worst leaf:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Policy</th>
 <th>xpimulti/1 leaves</th>
@@ -322,32 +322,32 @@
 <td>2-of-3</td>
 <td>3</td>
 <td>233 to 265 B</td>
-<td>898 to 962 <code>cu</code></td>
+<td>1,178 to 1,242 <code>cu</code></td>
 <td>237 B</td>
-<td>1,006 <code>cu</code></td>
+<td>1,226 <code>cu</code></td>
 </tr>
 <tr>
 <td>3-of-5</td>
 <td>10</td>
 <td>364 to 428 B</td>
-<td>1,346 to 1,474 <code>cu</code></td>
+<td>1,796 to 1,924 <code>cu</code></td>
 <td>368 B</td>
-<td>1,548 <code>cu</code></td>
+<td>1,878 <code>cu</code></td>
 </tr>
 <tr>
 <td>11-of-15</td>
 <td>1,365</td>
 <td>1,254 to 1,446 B</td>
-<td>4,614 to 4,998 <code>cu</code></td>
+<td>6,424 to 6,808 <code>cu</code></td>
 <td>1,221 B</td>
-<td>5,284 <code>cu</code></td>
+<td>6,494 <code>cu</code></td>
 </tr>
 </tbody></table></div>
 <ul>
 <li>xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys that did not sign. It is cheaper when few keys are left out and the tree is shallow, and it reveals only the keys that signed. The signer set is fixed when the transaction is created, and the policy is limited to 16 keys and 12,870 leaves.</li>
 <li><code>CHECKMULTISIG</code> pays 33 bytes and 68 <code>cu</code> for each key that did not sign and has no proof. It costs the same whichever keys sign, allows up to 64 keys, and lets any m of the n sign after the transaction is built, because the bitfield and the signatures are not part of the TxID. Every spend reveals all n keys.</li>
 </ul>
-<p>For a 2-of-3 or 3-of-5 treasury the difference is under 210 cost units per input. Choose by whether the signers should be free to change after the transaction is drafted (<code>CHECKMULTISIG</code>) or the unused keys should stay private (xpimulti/1).</p>
+<p>For a 2-of-3 or 3-of-5 treasury the two forms are within 100 cost units per input either way. Choose by whether the signers should be free to change after the transaction is drafted (<code>CHECKMULTISIG</code>) or the unused keys should stay private (xpimulti/1).</p>
 <h2 id="1-each-signer-creates-a-key-on-their-own-machine">1. Each signer creates a key (on their own machine)</h2>
 <p>Do this on a machine you control. Use a <code>lotusd</code> build that supports the native multisig RPCs and is fully synced to the treasury's network. Create an encrypted <code>treasury-signer</code> wallet using your local wallet setup. Set <code>descriptors=false</code> if you use <code>createwallet</code>, which selects the key store used by the native multisig RPCs.</p>
 <pre><code class="language-bash">lotus-cli -rpcwallet=treasury-signer getnewaddress &quot;treasury key&quot; native

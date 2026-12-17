@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus/tools/opcodes.json: 247 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 246 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
@@ -15,7 +15,7 @@ from hashlib import sha256, sha512
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from .keccak import keccak256
+from .keccak import keccak256, sha3_256
 from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
 from .fips204 import ML_DSA
 from .vm_context import InvocationContext, requires_branch
@@ -33,8 +33,8 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xff))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x86), (0x88, 0x97),
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xfd, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -613,8 +613,13 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
     signature of that size that fails. CHECKDATASIG pushes the result;
     CHECKDATASIGVERIFY fails the script when it is false.
     """
-    if algorithm not in (0, 1, 2, 3, 4, 5, 6):
+    if algorithm not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
         raise VMError("CHECKDATASIG algorithm")
+    if algorithm in (7, 8, 9):
+        from .shrincs import PUBKEY_SIZE, verify as verify_shrincs
+        if len(public_key) != PUBKEY_SIZE:
+            raise VMError("CHECKDATASIG SHRINCS key width")
+        return verify_shrincs(message, signature, b"", public_key, algorithm - 7)
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
     if algorithm in MLDSA_PROFILES:
@@ -646,7 +651,7 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
 
 # A profile's public key size, which is all CHECKDATAMULTISIG checks of a key
 # its bitfield does not select.
-DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
+DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592, 7: 48, 8: 48, 9: 48}
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
@@ -1398,6 +1403,8 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKDATASIGVERIFY false")
                 else:
                     push(number(int(verified)))
+            elif op == 0x84:  # SHA3_256
+                push(sha3_256(pop()))
             elif op == 0xb7:  # KECCAK256
                 push(keccak256(pop()))
             elif op in (0xb8, 0xb9):
@@ -1455,25 +1462,6 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKMULTISIGVERIFY false")
                 else:
                     push(number(int(outcome)))
-            elif op in (0xfb, 0xfc):
-                # CHECKSHRINCS: sig msg ctx key N(mode) -> Boolean; VERIFY
-                # fails instead of pushing false. A malformed mode, key or
-                # context is a script error; any signature that does not
-                # verify is false.
-                from .shrincs import CTX_MAX, PUBKEY_SIZE, verify
-                mode = _numeric(pop())
-                key, ctx, message, signature = pop(), pop(), pop(), pop()
-                if mode not in (0, 1, 2):
-                    raise VMError("CHECKSHRINCS mode")
-                if len(key) != PUBKEY_SIZE:
-                    raise VMError("CHECKSHRINCS key width")
-                if len(ctx) > CTX_MAX:
-                    raise VMError("CHECKSHRINCS context width")
-                ok = verify(message, signature, ctx, key, mode)
-                if op == 0xfb:
-                    push(number(int(ok)))
-                elif not ok:
-                    raise VMError("CHECKSHRINCSVERIFY false")
             elif op in (0xfd, 0xfe):
                 # CHECKDATAMULTISIG(VERIFY): bitfield sig_1..sig_m message
                 # key_1..key_n N(m) N(n) N(algorithm). CHECKMULTISIG's key
@@ -1490,7 +1478,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 message = pop()
                 signatures = [pop() for _ in range(m)][::-1]
                 bitfield = pop()
-                if len(message) != 32:
+                if algorithm <= 6 and len(message) != 32:
                     raise VMError("CHECKDATAMULTISIG message width")
                 if any(len(key) != DATA_KEY_BYTES[algorithm] for key in keys):
                     raise VMError("CHECKDATAMULTISIG key width")

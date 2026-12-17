@@ -304,43 +304,157 @@
 
     <article>
       <h1 id="lotus-application-message-signing">Lotus application message signing</h1>
-<h2 id="scope-and-status">Scope and status</h2>
-<p>Selected candidate; provisional through pre-launch testnet. This is an application proof of control of a recognized single-key address, not a transaction signature, authorization to transfer funds, or proof of control of arbitrary MAST policies. It changes no consensus rules. Native transactions continue to use BIP340 Schnorr.</p>
-<p>The eCash tier keeps exactly its existing Qt/daemon <code>signmessage</code>, <code>verifymessage</code>, message magic and compact signature behavior. Lotus uses the same RPC names and familiar three-field verification workflow, with a distinct chain-bound message digest and native type-1 address check. The PWA calls these existing RPCs through its ChainAdapter/wallet provider; private keys remain in the node. Adapter identity comes from the node's chain configuration, never an address-prefix rename or ticker heuristic.</p>
-<h2 id="exact-signed-digest">Exact signed digest</h2>
-<p>Let <code>message</code> be the exact UTF-8 bytes of the RPC message string, including all spaces, newlines, tabs and embedded NULs. No trimming, Unicode normalization, case conversion or line-ending conversion is permitted.</p>
+<p>A signed message proves control of a single-key address. It is not a transaction signature, an authorization to move funds, or a proof of control of arbitrary branch policies, and it changes no consensus rule; native transactions use BIP340 Schnorr. This page specifies the signed digest, the signature envelope, the address check and the RPCs.</p>
+<h2 id="scope">Scope</h2>
+<ul>
+<li>Lotus uses the RPC names <code>signmessage</code>, <code>verifymessage</code> and <code>signmessagewithprivkey</code> and the familiar three-field verification workflow, with a chain-bound digest and a type-1 address check.</li>
+<li>The eCash node keeps its own <code>signmessage</code>, <code>verifymessage</code>, message magic (<code>eCash Signed Message:\n</code>) and compact signatures unchanged; the native address format is not enabled there.</li>
+<li>Wallets call these RPCs through their chain adapter; private keys stay in the node. The adapter's identity comes from the node's chain configuration, never from an address prefix or ticker.</li>
+</ul>
+<h2 id="signed-digest">Signed digest</h2>
+<p><code>message</code> is the exact UTF-8 bytes of the RPC message string, including all spaces, newlines, tabs and embedded NULs. No trimming, Unicode normalization, case conversion or line-ending conversion is applied.</p>
 <pre><code>preimage = CompactSize(22) || UTF8(&quot;Lotus Signed Message:\n&quot;)
            || 0x01 || ChainID[32]
            || CompactSize(len(message)) || message
 digest = SHA256(SHA256(preimage))</code></pre>
-<p>CompactSize uses shortest-form Bitcoin length encoding. ChainID bytes are in the chain's defined raw digest order, not a displayed/reversed hex string. The application version byte is 1; another interpretation requires another version. The distinct prefix prevents transaction-signature reuse, and the chain ID prevents cross-network/replay between chains with distinct IDs. Every network's chain ID is the tagged hash of its name (<a href="decisions/commitments-and-state.html">P02</a>); regtest's is no longer zero. Nothing here silently changes an actual chain ID or genesis.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Bytes</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>prefix length</td>
+<td>1</td>
+<td><code>0x16</code> (22)</td>
+</tr>
+<tr>
+<td>prefix</td>
+<td>22</td>
+<td><code>Lotus Signed Message:\n</code></td>
+</tr>
+<tr>
+<td>application version</td>
+<td>1</td>
+<td><code>0x01</code></td>
+</tr>
+<tr>
+<td>ChainID</td>
+<td>32</td>
+<td>The chain id in raw digest order, not displayed hex</td>
+</tr>
+<tr>
+<td>message length</td>
+<td>1, 3, 5 or 9</td>
+<td>Shortest-form CompactSize</td>
+</tr>
+<tr>
+<td>message</td>
+<td>length</td>
+<td>UTF-8 bytes</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>The prefix keeps message signatures apart from transaction signatures. The chain id keeps them apart between networks.</li>
+<li>Every network's chain id is the tagged hash of its name (<a href="network-parameters.html#networks">network parameters</a>); regtest's is not zero.</li>
+<li>Another interpretation of the bytes needs another version byte.</li>
+</ul>
 <h2 id="signature-envelope">Signature envelope</h2>
 <p>The display value is canonical padded RFC 4648 Base64 of exactly 65 bytes:</p>
-<pre><code>header[1] || r[32 unsigned big-endian] || s[32 unsigned big-endian]
-header = 27 + recovery_id + 4</code></pre>
-<p><code>recovery_id</code> is 0–3; native type-1 proofs accept headers 31–34 only. This is Bitcoin's compact recoverable ECDSA container, not DER/ASN.1. ECDSA is secp256k1; require valid nonzero scalars r,s and <code>s &lt;= n/2</code>. Signing uses the existing low-S compact signing implementation. ABC's recoverable ECDSA nonce generator uses RFC6979 with its exact 16-byte <code>ECDSA+Recovery  </code> algorithm-personalization suffix (two trailing spaces). Independent signature vectors must include it; it is nonce derivation, not message preimage bytes. High-S equivalents, invalid headers/scalars, truncated/oversized encodings, whitespace in Base64 and noncanonical Base64 spellings are rejected. No separate public-key field is required: recovery supplies it.</p>
-<h2 id="address-binding">Address binding</h2>
-<p>For a type-1 address defined in <a href="addresses.html">addresses.md</a>:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Bytes</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>header</code></td>
+<td>1</td>
+<td><code>27 + recovery_id + 4</code> for a compressed key</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>32</td>
+<td>Unsigned big-endian</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>32</td>
+<td>Unsigned big-endian, <code>s &lt;= n/2</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>recovery_id</code> is 0–3. Type-1 proofs accept headers 31–34 only. This is Bitcoin's compact recoverable ECDSA on secp256k1, not DER.</li>
+<li><code>r</code> and <code>s</code> must be valid nonzero scalars. High-S equivalents, invalid headers or scalars, wrong lengths, whitespace in the Base64 and noncanonical Base64 spellings reject.</li>
+<li>Signing uses the low-S compact signer. Its nonce is RFC 6979 with the 16-byte algorithm personalization <code>ECDSA+Recovery  </code> (two trailing spaces). That is nonce derivation, not preimage bytes; independent signature vectors must include it.</li>
+<li>No public-key field is needed: recovery supplies it.</li>
+</ul>
+<h2 id="address-check">Address check</h2>
+<p>For a type-1 address (<a href="addresses.html">addresses</a>):</p>
 <ol>
-<li>Validate address checksum, canonical type/payload/padding and current network.</li>
-<li>Recover the secp256k1 public key using the exact digest and compact proof.</li>
-<li>Serialize <strong>only its 32-byte big-endian x coordinate</strong>, exactly as used by the address template. The compressed-header flag cannot select another address key encoding.</li>
+<li>Validate the address checksum, type, payload, padding and the current network.</li>
+<li>Recover the secp256k1 public key from the digest and the compact proof.</li>
+<li>Take <strong>only its 32-byte big-endian x coordinate</strong>, as the address template does. The header's compression flag cannot select another key encoding.</li>
 <li>Check <code>BLAKE3(xonly_public_key) == address.payload</code>.</li>
 </ol>
-<p>P and -P intentionally have the same x-only keyhash. This matches native BIP340 spending authority. ECDSA recovery parity affects recovery, not the address preimage. The verifier need not execute a VM or possess a wallet. Explicit root/type-0 addresses and unsupported templates are not accepted by this single-key message API.</p>
-<p>Legacy P2PKH addresses on the V2 daemon use the Lotus digest above and the legacy address's actual public-key hash/SEC encoding. Their existing compact compression headers 27–34 remain meaningful. Legacy P2SH is not a single-key message target. The eCash daemon retains its original eCash digest unchanged; the native address format is not enabled in that tier.</p>
-<h2 id="rpc-provider-behavior">RPC/provider behavior</h2>
-<p><code>signmessage(address, message)</code> must use a key owned by the selected wallet, require unlocking when encrypted, and reject watch-only or missing keys. Both legacy and descriptor providers must resolve the native x-only keyhash. <code>verifymessage(address, signature, message)</code> is public and requires no loaded wallet. <code>signmessagewithprivkey</code> uses the same Lotus digest, preserving its private key's SEC compression flag; native type-1 use requires a compressed WIF so the returned envelope has the native header. Do not add another RPC just to select the format. Do not mix eCash and Lotus signature domains based on the address's text.</p>
-<h2 id="discovery-integration">Discovery integration</h2>
-<p>After both this feature and <code>getchainconfig</code> are integrated, the V2 discovery adapter reports <code>features.message_signing</code> as <code>lotus-chain-bound-compact-ecdsa-v1</code>, and <code>features.native_keyhash_message_signing</code> as true. Its <code>message_address</code> object identifies <code>format: xpiaddr</code>, the current network HRP, <code>types: [1]</code>, and <code>keyhash: blake3-xonly32</code>. This describes message RPC support only. It must not change the separate global receive/send address capabilities until native wallet destination and spending support is actually integrated. The PWA's strict ChainConfig validator must adopt this scheme at the same integration point, so it never mislabels a Lotus proof as eCash-compatible. Origin-bound web session challenges (<code>wallet_signMessage</code>) and per-origin persona isolation over W3C <code>MessagePort</code> channels are specified in <a href="browser-connect.html">browser-connect.md</a>.</p>
-<p><strong>When to use <code>message-signing.md</code> vs <code>browser-connect.md</code> (<code>browser-connect-auth/1</code>):</strong> Use <code>lotus-chain-bound-compact-ecdsa-v1</code> (this document) when you need a chain- and address-bound proof of control over a specific Lotus Type-1 address on a specific <code>ChainID</code> (e.g., RPC <code>signmessage</code>/<code>verifymessage</code> or <code>wallet_signMessage</code>). Use <code>wallet_authenticate</code> (<code>browser-connect-auth/1</code>) in <a href="browser-connect.html">browser-connect.md</a> for chain-agnostic, origin-bound website login and passwordless identity authentication that does not disclose any on-chain address or balance.</p>
-<h2 id="independent-digest-vector-and-validation-gates">Independent digest vector and validation gates</h2>
+<ul>
+<li>P and −P have the same x-only keyhash, matching native BIP340 spending authority. Recovery parity affects recovery, not the address preimage.</li>
+<li>The verifier needs no VM and no wallet.</li>
+<li>Type-0 addresses and other templates are not accepted by this single-key API.</li>
+</ul>
+<h2 id="rpcs">RPCs</h2>
+<ul>
+<li><code>signmessage(address, message)</code> uses a key of the selected wallet, requires unlocking when encrypted, and rejects watch-only or missing keys. Legacy and descriptor wallets both resolve the native x-only keyhash.</li>
+<li><code>verifymessage(address, signature, message)</code> is public and needs no loaded wallet.</li>
+<li><code>signmessagewithprivkey</code> uses the same digest and keeps the private key's SEC compression flag; a type-1 proof needs a compressed WIF so the envelope has a native header.</li>
+<li>There is no separate RPC to select the format, and eCash and Lotus digests are never chosen by the address text.</li>
+</ul>
+<h2 id="discovery">Discovery</h2>
+<p><code>getchainconfig</code> reports:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>features.message_signing</code></td>
+<td><code>lotus-chain-bound-compact-ecdsa-v1</code></td>
+</tr>
+<tr>
+<td><code>features.native_keyhash_message_signing</code></td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.format</code></td>
+<td><code>xpiaddr</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.hrp</code></td>
+<td><code>xpi</code>, <code>txpi</code> or <code>rxpi</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.types</code></td>
+<td><code>[1]</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.keyhash</code></td>
+<td><code>blake3-xonly32</code></td>
+</tr>
+</tbody></table></div>
+<p>This describes message support only; the receive and send address capabilities are reported separately. A wallet's chain-config validator must never label a Lotus proof as eCash-compatible.</p>
+<h2 id="message-signing-versus-browser-login">Message signing versus browser login</h2>
+<ul>
+<li>Use <code>lotus-chain-bound-compact-ecdsa-v1</code> (this page) for a chain- and address-bound proof of control of a type-1 address on one <code>ChainID</code>, for example RPC <code>signmessage</code>/<code>verifymessage</code> or <code>wallet_signMessage</code>.</li>
+<li>Use <code>wallet_authenticate</code> (<code>browser-connect-auth/1</code>) in <a href="browser-connect.html">browser-connect.md</a> for chain-agnostic, origin-bound website login that discloses no address or balance. Origin-bound session challenges (<code>wallet_signMessage</code>) and per-origin persona isolation over W3C <code>MessagePort</code> channels are specified there.</li>
+</ul>
+<h2 id="test-vector">Test vector</h2>
 <pre><code>network = regtest; ChainID = 244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a
 message (escaped) = &quot;  Lotus message\nwith whitespace\t&quot;
 digest (raw order) = 1180861576413a4c43b9722323aa65ada5c77c4ec307ba4e3bc94f0cff84f583
 secret scalar = 1 (public test vector only)
 compact signature = H0ucTgHG3yWQQgBcx3/IZbHdVojDWSUaZdRCW0wGJbZaENsGdUPs4fBQ1iQ/17FWEh4LmrVRAAqTDwTp4vPmtcg=</code></pre>
-<p>This digest is independently generated with Python <code>hashlib.sha256</code> over the specified bytes. The matching keyhash/address vector is in addresses.md. Candidate tests must include independent ECDSA verification of the compact r,s against this digest, both key-manager types, encrypted/watch-only cases, restart, wrong message/key/network/type, malformed Base64/header/scalars, high-S malleation and whitespace preservation. Existing eCash vectors are a byte-for-byte compatibility control, not evidence of native wallet spend support. Record actual build/runtime results separately; documentation or a round-trip alone is insufficient validation.</p>
+<ul>
+<li>The digest was generated independently with Python <code>hashlib.sha256</code> over the bytes above. More cases (whitespace, embedded NUL, UTF-8 normalization, the 252/253-byte CompactSize boundary, chain binding) are in <code>sdk/fixtures/message-signing/digests-v1.json</code>.</li>
+<li>The matching keyhash and address vector is in <a href="addresses.html">addresses</a>.</li>
+<li>An implementation's tests must cover independent ECDSA verification of the compact <code>r</code>, <code>s</code> against the digest, both wallet types, encrypted and watch-only wallets, restart, wrong message, key, network or type, malformed Base64, headers and scalars, high-S malleation and whitespace preservation. eCash vectors are a byte-for-byte compatibility control.</li>
+</ul>
 <hr/>
 <h2 id="references">References</h2>
 <ol>

@@ -22,41 +22,41 @@ const vectors = JSON.parse(readFileSync(new URL('../../lotus-v2-reference/vector
 const ref = referencePython(['blake3']);
 const gallery = (name) => readFileSync(new URL(`../examples/gallery/${name}`, import.meta.url), 'utf8');
 
-const row = (v) => ({ sig: unhex(v.sig), msg: unhex(v.msg), ctx: unhex(v.ctx), key: unhex(v.pubkey), mode: v.mode });
-const operands = ({ sig, msg, ctx, key, mode }) => [sig, msg, ctx, key, typeof mode === 'number' ? vmNumber(BigInt(mode)) : mode];
+const row = (v) => ({ sig: unhex(v.sig), msg: unhex(v.msg), key: unhex(v.pubkey), algorithm: v.algorithm });
+const operands = ({ sig, msg, key, algorithm }) => [sig, msg, key, typeof algorithm === 'number' ? vmNumber(BigInt(algorithm)) : algorithm];
 
-/** What CHECKSHRINCS pushes and whether CHECKSHRINCSVERIFY passes; throws on a script error. */
+/** What CHECKDATASIG pushes and whether CHECKDATASIGVERIFY passes; throws on a script error. */
 function verdicts(args) {
-  evaluateScript(unhex('fb794e'), args); // the opcode itself does not fail
+  evaluateScript(unhex('bd794e'), args); // the opcode itself does not fail
   let plain;
   try {
-    evaluateScript(unhex('fb'), args);
+    evaluateScript(unhex('bd'), args);
     plain = true;
   } catch (e) {
     if (e.message !== 'unclean final stacks') throw e;
-    evaluateScript(unhex('fb9c'), args);
+    evaluateScript(unhex('bd9c'), args);
     plain = false;
   }
   let passed = true;
   try {
-    evaluateScript(unhex('fc4e'), args);
+    evaluateScript(unhex('c64e'), args);
   } catch (e) {
-    assert.equal(e.message, 'CHECKSHRINCSVERIFY false');
+    assert.equal(e.message, 'CHECKDATASIGVERIFY false');
     passed = false;
   }
   return [plain, passed];
 }
 
-test('CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc) are assigned; views refuse them', () => {
-  assert.equal(P03_OPCODES.CHECKSHRINCS.byte, 0xfb);
-  assert.equal(P03_OPCODES.CHECKSHRINCSVERIFY.byte, 0xfc);
+test('0xfb and 0xfc are unassigned again; views refuse CHECKDATASIG', () => {
+  assert.equal('CHECKSHRINCS' in P03_OPCODES, false);
+  assert.equal('CHECKSHRINCSVERIFY' in P03_OPCODES, false);
   for (const op of [0xfb, 0xfc]) {
-    assert.equal(isAssignedOpcode(op), true);
-    assert.equal(successScan(Uint8Array.of(op)), false);
+    assert.equal(isAssignedOpcode(op), false);
+    assert.equal(successScan(Uint8Array.of(op)), true);
     assert.equal(isViewOpcode(op), false);
   }
   assert.equal(isAssignedOpcode(0x87), false);
-  assert.throws(() => evaluateViewScript(Uint8Array.of(0xfb), []), /not available to a view/);
+  assert.throws(() => evaluateViewScript(Uint8Array.of(0xbd), []), /not available to a view/);
 });
 
 test('shared vectors: the TypeScript verifier and both VM forms', () => {
@@ -65,7 +65,7 @@ test('shared vectors: the TypeScript verifier and both VM forms', () => {
   for (const [group, expected] of [['valid', true], ['invalid', false]]) {
     for (const v of vectors[group]) {
       const r = row(v);
-      assert.equal(verifyShrincs(r.msg, r.sig, r.ctx, r.key, r.mode), expected, `${v.name} verifier`);
+      assert.equal(verifyShrincs(r.msg, r.sig, new Uint8Array(0), r.key, r.algorithm - 7), expected, `${v.name} verifier`);
       assert.deepEqual(verdicts(operands(r)), [expected, expected], `${v.name} vm`);
       if (expected) kinds.add(v.kind);
     }
@@ -73,54 +73,52 @@ test('shared vectors: the TypeScript verifier and both VM forms', () => {
   assert.deepEqual([...kinds].sort(), ['stateful', 'stateless']);
 });
 
-test('the mode restricts the path: 1 stateful only, 2 stateless only', () => {
+test('the algorithm restricts the path: 8 stateful only, 9 stateless only', () => {
   for (const v of vectors.valid) {
     const r = row(v), stateless = r.sig[0] === 0xff;
-    assert.equal(verifyShrincs(r.msg, r.sig, r.ctx, r.key, 0), true, v.name);
-    assert.equal(verifyShrincs(r.msg, r.sig, r.ctx, r.key, 1), !stateless, v.name);
-    assert.equal(verifyShrincs(r.msg, r.sig, r.ctx, r.key, 2), stateless, v.name);
+    assert.deepEqual(verdicts(operands({ ...r, algorithm: 7 })), [true, true], v.name);
+    assert.deepEqual(verdicts(operands({ ...r, algorithm: 8 })), [!stateless, !stateless], v.name);
+    assert.deepEqual(verdicts(operands({ ...r, algorithm: 9 })), [stateless, stateless], v.name);
   }
 });
 
-test('a malformed mode, key or context is a script error; a bad signature is false', () => {
+test('a malformed algorithm or key is a script error; a bad signature is false', () => {
   const r = row(vectors.valid[0]);
   const bad = {
-    'mode -1': { ...r, mode: -1 }, 'mode 3': { ...r, mode: 3 }, 'mode of one byte': { ...r, mode: Uint8Array.of(0) },
+    'alg -1': { ...r, algorithm: -1 }, 'alg 10': { ...r, algorithm: 10 }, 'alg of one byte': { ...r, algorithm: Uint8Array.of(7) },
     'key 47': { ...r, key: r.key.subarray(0, 47) }, 'key 49': { ...r, key: concat(r.key, Uint8Array.of(0)) },
-    'context 256': { ...r, ctx: new Uint8Array(256) },
   };
   for (const [name, args] of Object.entries(bad)) {
-    for (const script of ['fb', 'fc4e']) {
-      assert.throws(() => evaluateScript(unhex(script), operands(args)), (e) => e instanceof VMError && e.message !== 'CHECKSHRINCSVERIFY false', `${name} ${script}`);
+    for (const script of ['bd', 'c64e']) {
+      assert.throws(() => evaluateScript(unhex(script), operands(args)), (e) => e instanceof VMError && e.message !== 'CHECKDATASIGVERIFY false', `${name} ${script}`);
     }
   }
-  assert.deepEqual(verdicts(operands({ ...r, ctx: new Uint8Array(255) })), [false, false]);
   assert.deepEqual(verdicts(operands({ ...r, msg: new Uint8Array(0) })), [false, false]);
   for (const sig of [new Uint8Array(0), Uint8Array.of(0), new Uint8Array(548).fill(0xff), new Uint8Array(8192), r.sig.subarray(0, r.sig.length - 1)]) {
     assert.deepEqual(verdicts(operands({ ...r, sig })), [false, false], `signature of ${sig.length} bytes`);
   }
 });
 
-test('static charge: one formula for both forms, a constant mode read just before the opcode', () => {
-  const cases = [...vectors.valid, ...vectors.invalid].map((v) => [v.sig.length / 2, v.msg.length / 2, v.ctx.length / 2, v.mode]);
-  cases.push([5777, 32, 0, 1], [8192, 8192, 8192, 0], [0, 0, 0, 0], [531, 0, 0, 2], [532, 0, 0, 0], [548, 1024, 0, 0], [4615, 32, 255, 2], [8192, 32, 0, 1]);
+test('static charge: one formula for both forms, a constant algorithm read just before CHECKDATASIG', () => {
+  const cases = [...vectors.valid, ...vectors.invalid].map((v) => [v.sig.length / 2, v.msg.length / 2, v.algorithm]);
+  cases.push([5777, 32, 8], [8192, 8192, 7], [0, 0, 7], [531, 0, 9], [532, 0, 7], [548, 1024, 7], [4615, 32, 9], [8192, 32, 8]);
   const rows = [];
-  for (const [L, m, c, mode] of cases) {
-    const sizes = [L, m, c, 48, 16], wit = shrincsCu(undefined, L, m, c), lit = shrincsCu(mode, L, m, c);
-    const literal = mode === 0 ? '00' : (0x4d + mode).toString(16);
+  for (const [L, m, alg] of cases) {
+    const sizes = [L, m, 48, 16], lit = shrincsCu(alg, L, m);
+    const literal = (0x4d + alg).toString(16);
     const charges = [
-      ['fb', sizes, 1n + wit], ['fc4e', sizes, 2n + wit + 2n],
-      [literal + 'fb', sizes.slice(0, 4), 2n + 2n + lit], [literal + 'fc4e', sizes.slice(0, 4), 3n + 2n + lit + 2n],
+      ['bd', sizes, 1n + 49400n], ['c64e', sizes, 2n + 41000n + 2n],
+      [literal + 'bd', sizes.slice(0, 3), 2n + 2n + lit], [literal + 'c64e', sizes.slice(0, 3), 3n + 2n + lit + 2n],
     ];
     for (const [script, z, expected] of charges) {
       assert.equal(staticInvocationCu(unhex(script), z, 1, 1), expected, `${script} ${z}`);
       rows.push([script, z, Number(expected)]);
     }
   }
-  assert.equal(shrincsCu(undefined, 5777, 0, 0), 8000n);
-  assert.equal(shrincsCu(1, 5777, 0, 0), 800n + 2n * 255n);
-  assert.equal(shrincsCu(2, 548, 0, 0), 802n);
-  assert.equal(shrincsCu(undefined, 0, 0, 8192), 802n); // the context counts up to 255 bytes
+  assert.equal(shrincsCu(7, 5777, 0), 8000n);
+  assert.equal(shrincsCu(8, 5777, 0), 800n + 2n * 255n);
+  assert.equal(shrincsCu(9, 548, 0), 802n);
+  assert.equal(shrincsCu(7, 8192, 8192), 8040n);
   // The reference model's size pass gives the same charge.
   if (ref) {
     const run = spawnSync(ref.python, ['-c', `
@@ -151,24 +149,22 @@ print(json.dumps([static_invocation_cu(bytes.fromhex(s), z, 1, 1) for s, z, _ in
   }
 });
 
-test('checkshrincs needs edition 2026.5 and is priced at its constant mode', () => {
-  const body = 'contract C<k: Bytes(48)> { function f(s: Bytes(5777), m: Bytes32) { require(checkshrincs(s, m, "", k, 1)); } }';
+test('checkdatasig algorithms 7..9 need edition 2026.5 and are priced at their constant algorithm', () => {
+  const body = 'contract C<k: Bytes(48)> { function f(s: Bytes(5777), m: Bytes32) { require(checkdatasig(s, m, k, 8)); } }';
   const options = { contract: 'C', bindings: { C: { k: '11'.repeat(48) } } };
-  assert.throws(() => compileContract(`pragma edition "2026.4"; ${body}`, options), /checkshrincs requires compiler edition "2026.5"/);
+  assert.throws(() => compileContract(`pragma edition "2026.4"; ${body}`, options), /checkdatasig algorithms 4 to 9.*require compiler edition "2026.5"/);
   const art = compileContract(`pragma edition "2026.5"; pragma optimizer "v2"; ${body}`, options);
-  // ... <key> N(1) CHECKSHRINCSVERIFY: the mode is the instruction just before.
-  assert.ok(art.methods[0].scriptHex.includes('4efc'), art.methods[0].scriptHex);
+  // ... <key> N(8) CHECKDATASIGVERIFY: the algorithm is the instruction just before.
+  assert.ok(art.methods[0].scriptHex.includes('55c6'), art.methods[0].scriptHex);
   assert.equal(art.methods[0].args[0].encoding, 'shrincs-signature');
   assert.equal(art.methods[0].args[0].signs, undefined); // the message is not a sighash
-  assert.throws(() => compileContract(`pragma edition "2026.5"; contract C { function f(s: Bytes(64)) { require(checkshrincs(s, s, s, s)); } }`, { contract: 'C', bindings: { C: {} } }), /checkshrincs expects signature, message, context, key, mode/);
-  assert.throws(() => compileContract(`pragma edition "2026.5"; contract C { function f(s: Bytes(64), n: Int) { require(checkshrincs(s, s, s, n, 0)); } }`, { contract: 'C', bindings: { C: {} } }), /checkshrincs expects bytes/);
-  // A wallet may fill the signature only for sighash(N), an empty context and mode 0.
-  const signs = (ctx, mode) => compileContract(`pragma edition "2026.5"; contract C<k: Bytes(48)> { function f(s: Bytes(5777)) { require(checkshrincs(s, bytes32(sighash(0)), ${ctx}, k, ${mode})); } }`, options).methods[0].args[0].signs;
-  assert.deepEqual(signs('""', 0), { sighash: 0, key: 'k' });
-  assert.equal(signs('"lotus"', 0), undefined);
-  assert.equal(signs('""', 1), undefined);
+  // A wallet may fill the signature only for sighash(N) and algorithm 7 (either path).
+  const signs = (alg) => compileContract(`pragma edition "2026.5"; contract C<k: Bytes(48)> { function f(s: Bytes(5777)) { require(checkdatasig(s, bytes32(sighash(0)), k, ${alg})); } }`, options).methods[0].args[0].signs;
+  assert.deepEqual(signs(7), { sighash: 0, key: 'k' });
+  assert.equal(signs(8), undefined);
+  assert.equal(signs(9), undefined);
   // A key that is a method argument carries its encoding.
-  const keyArg = compileContract('pragma edition "2026.5"; contract C { function f(s: Bytes(5777), k: Bytes(48)) { require(checkshrincs(s, bytes32(sighash(0)), "", k, 0)); } }', { contract: 'C', bindings: { C: {} } });
+  const keyArg = compileContract('pragma edition "2026.5"; contract C { function f(s: Bytes(5777), k: Bytes(48)) { require(checkdatasig(s, bytes32(sighash(0)), k, 7)); } }', { contract: 'C', bindings: { C: {} } });
   assert.deepEqual(keyArg.methods[0].args.map((a) => a.encoding), ['shrincs-signature', 'shrincs-public-key']);
   assert.deepEqual(keyArg.methods[0].args[0].signs, { sighash: 0 });
 });
@@ -266,8 +262,8 @@ test('gallery: the SHRINCS wallet and the indexed wallet spend with real signatu
   const sv = vectors.valid.find((v) => v.kind === 'stateless');
 
   const wallet = compileContract(gallery('shrincs-wallet.lotus'), { contract: 'ShrincsWallet', bindings: { ShrincsWallet: { owner: hex(key) } } });
-  // DUP 0 SIGHASH "" <key> 0 CHECKSHRINCSVERIFY DROP 1
-  assert.match(wallet.methods[0].scriptHex, new RegExp(`^7a00c24c0030${hex(key)}00fc794e$`));
+  // DUP 0 SIGHASH <key> 7 CHECKDATASIGVERIFY DROP 1
+  assert.match(wallet.methods[0].scriptHex, new RegExp(`^7a00c230${hex(key)}54c6794e$`));
   const pay = spend(wallet, 'spend', [{ flags: 0, value: 99_000n, branches: [BOB], paths: [[0]] }], 100_000n);
   const sig = sign(5, pay.msg);
   assert.equal(sig.length, 533 + 16 * depth);

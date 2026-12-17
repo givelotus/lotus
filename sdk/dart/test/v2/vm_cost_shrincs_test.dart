@@ -9,20 +9,28 @@ Uint8List _hex(String s) => Uint8List.fromList([
 ]);
 
 void main() {
-  group('CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc) static cost', () {
+  group('SHRINCS in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY) and SHA3_256 static cost', () {
     // The same scripts and charges as the TypeScript and Python estimators
     // (tools/lotus-compiler/test/shrincs.test.mjs).
     final cases = <(String, List<int>, int)>[
-      // A witness mode and a 5,777-byte signature: the stateless price.
-      ('fb', [5777, 32, 0, 48, 16], 1 + 8000 + 1),
-      // Constant mode 1: stateful at the most levels, 255.
-      ('4efb', [5777, 32, 0, 48], 2 + 2 + 800 + 2 * 255 + 1),
-      ('fc4e', [4615, 32, 255, 48, 16], 2 + 800 + 2 * 255 + 2 + 2),
-      ('00fb', [548, 0, 0, 48], 2 + 2 + 800 + 2),
-      // Unknown sizes: every bound at 8,192, the context counted to 255.
-      ('fb', [], 1 + 8000 + 42),
-      ('4ffc4e', [5777, 8192, 300, 48], 3 + 2 + 8000 + 42 + 2),
-      ('fb9c', [789, 32, 0, 48, 16], 2 + 800 + 2 * 16 + 1 + 3),
+      // Constant algorithm 7 and a 5,777-byte signature: the stateless price.
+      ('54bd', [5777, 32, 48], 2 + 2 + 8000 + 1),
+      // Constant algorithm 8: stateful at the most levels, 255.
+      ('55bd', [5777, 32, 48], 2 + 2 + 800 + 2 * 255 + 1),
+      ('54c64e', [4615, 32, 48], 3 + 2 + 800 + 2 * 255 + 1 + 2),
+      ('54bd', [548, 0, 48], 2 + 2 + 800 + 2),
+      // Witness algorithm: falls back to CHECKDATASIG's unknown-alg price.
+      ('bd', [5777, 32, 48, 16], 1 + 49400),
+      ('c64e', [5777, 32, 48, 16], 2 + 41000 + 2),
+      // Unknown sizes with constant algorithm 7: every bound at 8,192.
+      ('54bd', [], 2 + 2 + 8000 + 40),
+      ('56c64e', [5777, 8192, 48], 3 + 2 + 8000 + 40 + 2),
+      ('54bd9c', [789, 32, 48], 3 + 2 + 800 + 2 * 16 + 1 + 3),
+      // CHECKDATAMULTISIG 2-of-3 with algorithm 8: 2 * stateful max sig bound.
+      ('4f5055fd', [1, 789, 548, 32, 48, 48, 48], 4 + 2 + 2 + 2 + 2 * (800 + 2 * 16 + 1)),
+      // SHA3_256 (0x84): 3 + 16/KiB, same as KECCAK256 (0xb7).
+      ('84', [8192], 1 + 3 + 128),
+      ('84', [1], 1 + 3 + 1),
     ];
     for (final (script, sizes, expected) in cases) {
       test('$script $sizes', () {

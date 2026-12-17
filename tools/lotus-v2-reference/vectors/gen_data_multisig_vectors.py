@@ -393,8 +393,8 @@ def build() -> dict:
          message=MESSAGE + b"\x00", expect="error")
     case("another message", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          message=bytes(32), expect="false")
-    case("algorithm 7", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
-         script_algorithm=7, expect="error", priced_algorithm=None)
+    case("algorithm 10", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
+         script_algorithm=10, expect="error", priced_algorithm=None)
     case("algorithm -1", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          script_algorithm=-1, expect="error", priced_algorithm=None)
     case("P-256 keys under algorithm 3", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],

@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Transactions — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/transactions.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="transactions">Transactions</h1>
+<p>A Lotus transaction is a version, a lock word, a list of inputs and a list of outputs. This page states the rules each part must meet, the limits on a transaction, its locks, how a block resolves the coins it spends and how value balances. Every byte layout is in <a href="serialization.html#transaction">Serialization formats</a>.</p>
+<h2 id="versions">Versions</h2>
+<ul>
+<li>After genesis a transaction's version is 7. Any other version rejects (<code>bad-txns-version</code>); a coinbase of any other version rejects the block (<code>bad-cb-version</code>).</li>
+<li>Version 7 is chosen so that no parser for Bitcoin-family transactions mistakes a Lotus transaction for one of its own.</li>
+<li>An unknown version or flags value rejects.</li>
+<li>There is no transaction-kind field: a coinbase is recognized by its input.</li>
+<li>There is no token-operation byte, scriptSig, annex, hidden per-input signature-mode byte, separate mint section or optional trailing section.</li>
+</ul>
+<h2 id="amounts">Amounts</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Quantity</th>
+<th>Width and limit</th>
+</tr></thead><tbody>
+<tr>
+<td>Every amount, native XPI or token</td>
+<td><code>u64</code>, at most <code>MAX_MONEY = 2^62</code> atoms, so it also fits a signed 64-bit integer</td>
+</tr>
+<tr>
+<td>One asset's input values in one transaction</td>
+<td>Total at most <code>MAX_MONEY</code></td>
+</tr>
+<tr>
+<td>One asset's output values in one transaction, burns and minted amounts included</td>
+<td>Total at most <code>MAX_MONEY</code></td>
+</tr>
+<tr>
+<td>A positive mint delta (<code>u128</code> in the mint selector)</td>
+<td>At most <code>MAX_MONEY</code>, because the output total is</td>
+</tr>
+<tr>
+<td>Totals over more than one transaction (a block's fees, the coinbase entitlement, supply)</td>
+<td><code>u128</code> or equivalently bounded integers, checked</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>An asset is native XPI or one token ID. Each asset is counted on its own: one transaction may carry <span class="math-inline">$2^{62}$</span> native atoms and <span class="math-inline">$2^{62}$</span> units of each of several tokens.</li>
+<li>A total of exactly <span class="math-inline">$2^{62}$</span> is valid. Two inputs of <span class="math-inline">$2^{62}$</span> of one token are invalid, and so are outputs of one asset totalling <span class="math-inline">$2^{62} + 1$</span>, whether the excess is a transfer, a burn output or a minted amount.</li>
+<li>With each total at most <span class="math-inline">$2^{62}$</span>, every sum and difference in the asset-by-asset conservation check fits a signed 64-bit integer, so the check cannot overflow by construction.</li>
+<li><a href="monetary.html">Monetary rules</a> states <code>MAX_MONEY</code> and the wider totals.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Rule</th>
+<th>Reject reason</th>
+</tr></thead><tbody>
+<tr>
+<td>An output value above <code>MAX_MONEY</code></td>
+<td><code>bad-txns-vout-toolarge</code></td>
+</tr>
+<tr>
+<td>Native output values totalling more than <code>MAX_MONEY</code></td>
+<td><code>bad-txns-txouttotal-toolarge</code></td>
+</tr>
+<tr>
+<td>One asset's input values totalling more than <code>MAX_MONEY</code></td>
+<td><code>bad-txns-inputvalues-outofrange</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="limits">Limits</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Reject reason</th>
+</tr></thead><tbody>
+<tr>
+<td>Inputs per transaction (<code>MAX_TX_INPUTS</code>), spends, mints and reads together</td>
+<td>1 to 256</td>
+<td><code>bad-txns-vin-empty</code>, <code>bad-txns-too-many-inputs</code></td>
+</tr>
+<tr>
+<td>Mint inputs per transaction</td>
+<td>counted in the 256 inputs; the node's encoder also caps mints at 256 (<code>max_mints</code>)</td>
+<td><code>bad-txns-too-many-inputs</code></td>
+</tr>
+<tr>
+<td>Outputs per transaction (<code>MAX_TX_OUTPUTS</code>)</td>
+<td>1 to 256</td>
+<td><code>bad-txns-vout-empty</code>, <code>bad-txns-too-many-outputs</code></td>
+</tr>
+<tr>
+<td>Smallest serialized transaction (<code>MIN_TX_SIZE</code>)</td>
+<td>100 bytes</td>
+<td><code>bad-txns-undersize</code></td>
+</tr>
+<tr>
+<td>Largest serialized transaction (<code>MAX_TX_SIZE</code>)</td>
+<td>33,554,432 bytes (2^25)</td>
+<td><code>bad-txns-oversize</code></td>
+</tr>
+<tr>
+<td>Coinbase transaction (<code>MAX_COINBASE_BYTES</code>)</td>
+<td><a href="#coinbase-size">Coinbase size</a></td>
+<td><code>bad-cb-size</code></td>
+</tr>
+<tr>
+<td>Signature checks per transaction (<code>MAX_TX_SIGCHECKS</code>)</td>
+<td>3,000</td>
+<td><code>too-many-sigchecks</code></td>
+</tr>
+<tr>
+<td>Witnesses in one spend input</td>
+<td>1 to 4 (<code>MAX_OUTPUT_BRANCHES</code>)</td>
+<td>decode failure</td>
+</tr>
+<tr>
+<td><code>path_index</code> of a spend input</td>
+<td>0 to 5 (<code>MAX_OUTPUT_PATHS</code> − 1)</td>
+<td>decode failure</td>
+</tr>
+<tr>
+<td>Witness script, siblings (<code>MAX_BRANCH_PROOF_DEPTH = 64</code>), arguments and argument bytes</td>
+<td><a href="serialization.html#encoding-limits">Encoding limits</a></td>
+<td>decode failure</td>
+</tr>
+<tr>
+<td>Output bounds</td>
+<td><a href="#output-size-bounds">Output size bounds</a></td>
+<td>decode failure</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Every transaction, ordinary or coinbase, has at least one output.</li>
+<li>Node: <code>src/lotus_v2/transaction.h</code> (input and output counts), <code>src/consensus/consensus.h</code> (<code>MAX_TX_SIZE</code>), <code>src/lotus_v2/output.h</code> (output bounds), <code>src/lotus_v2/transaction.cpp</code> (coinbase data).</li>
+<li>The <code>u16</code> count fields could encode 65,535, but a transaction has at most 256 inputs and 256 outputs. That is also the largest bound one <code>ENUMERATE</code> loop takes (<a href="scripts.html">Scripts</a>), so one loop always covers a whole transaction.</li>
+<li>A larger payment set is expressed as chained transactions.</li>
+<li>The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when <code>input_count</code> is more than the remaining bytes divided by 41, the size of the smallest input (an expired spend or a read) ("transaction count", <code>src/lotus_v2/transaction.cpp</code>).</li>
+<li>Inputs and outputs are indexed from zero.</li>
+<li>The per-block limits are in <a href="blocks.html">Blocks</a>.</li>
+</ul>
+<h2 id="inputs">Inputs</h2>
+<h3 id="input-kinds">Input kinds</h3>
+<div class="table-wrap"><table><thead><tr>
+<th><code>flags</code></th>
+<th>Kind</th>
+<th><code>prev_txid</code></th>
+<th><code>prev_index</code></th>
+<th><code>sequence</code></th>
+<th>Consumes a coin</th>
+</tr></thead><tbody>
+<tr>
+<td><code>01</code></td>
+<td>Spend</td>
+<td>Coin's transaction</td>
+<td>Coin's output index</td>
+<td><code>ffffffff</code> or a relative lock</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>02</code></td>
+<td>Coinbase</td>
+<td>Parent BlockID</td>
+<td>Block height</td>
+<td><code>ffffffff</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>03</code></td>
+<td>Mint</td>
+<td>Token ID</td>
+<td>0</td>
+<td><code>ffffffff</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>04</code></td>
+<td>Expired spend</td>
+<td>Coin's transaction</td>
+<td>Coin's output index</td>
+<td><code>ffffffff</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>05</code></td>
+<td>Read</td>
+<td>Coin's transaction</td>
+<td>Coin's output index</td>
+<td><code>ffffffff</code></td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Flags <code>00</code> and every value above <code>05</code> reject.</li>
+<li>The numbering 1 spend, 2 coinbase, 3 mint is used wherever the kind of an input or invocation is tagged: in input flags, in the signing selectors and by <code>INVOCATIONKIND</code>.</li>
+<li>Inputs may not repeat a <code>(prev_txid, prev_index)</code> pair, whatever their flags (decode failure; <code>bad-txns-inputs-duplicate</code>).</li>
+<li>A non-mint input of an ordinary transaction with a null outpoint or coinbase flags rejects (<code>bad-txns-prevout-null</code>).</li>
+</ul>
+<h3 id="read-inputs">Read inputs</h3>
+<p>A read input (flags <code>05</code>) names a coin the transaction reads without spending it. Many transactions may read one coin, in one block or in many, and the coin stays.</p>
+<ul>
+<li>It is the 41-byte common prefix with <code>sequence = ffffffff</code>, and nothing after it: no path index, no witness, and no script runs.</li>
+<li>Every read input follows every other input of the transaction (decode failure: "read input order"). Read inputs count in <code>input_count</code> and in the limit of 256 inputs.</li>
+<li>An outpoint is named once across all of a transaction's inputs: a transaction cannot both spend and read a coin, or read it twice (decode failure; <code>bad-txns-inputs-duplicate</code>).</li>
+<li>A coinbase has no read inputs, and a read input is not a consuming input: an ordinary transaction still needs a spend or an expired spend.</li>
+<li>The read coin is in the coin set of the block's parent. It was created in an earlier block, and no earlier block spent it. A coin created in the same block cannot be read; a coin that another transaction of the same block spends can (<code>bad-txns-read-missing</code>).</li>
+<li>A legacy coin cannot be read (<code>bad-txns-read-legacy-coin</code>). A coinbase coin is read only once mature, as it is spent (<code>bad-txns-premature-read-of-coinbase</code>). An expired coin can be read; a burn is never in the coin set.</li>
+<li>A read consumes nothing. Its coin enters no <code>CoinEntry(i)</code>, adds no value, token amount, fee or burn, and keeps its lifetime and expiry.</li>
+<li>Scripts see a read coin only through <code>TXREADCOUNT</code> and <code>READCOIN</code> (<a href="scripts.html#read-coins">Scripts</a>). <code>TXINPUTCOUNT</code> and every other input opcode count and index the other inputs only, so a script that does not use those two opcodes is not affected by reads.</li>
+<li>Signatures commit to a transaction's reads (<a href="scripts.html#signatures">Signatures</a>): mode <code>00</code> through the TxID, modes <code>01</code> and <code>02</code> through <code>ReadsRoot</code>. Nobody but the signers can add, remove or change a read.</li>
+<li>Anyone can make a coin that looks like any other in every field but its token: a contract that trusts a read coin checks its token ID, which only the token's issuer can mint.</li>
+<li>A waiting transaction may read confirmed coins only (<a href="#read-inputs-in-the-mempool">Read inputs in the mempool</a>).</li>
+<li>Node: <code>CheckReadCoin</code> in <code>src/consensus/tx_verify.cpp</code>; <code>ConnectBlock</code> resolves the reads before the block's spends (<code>src/validation.cpp</code>).</li>
+</ul>
+<h3 id="ordinary-transactions">Ordinary transactions</h3>
+<ul>
+<li>An ordinary transaction is one with no coinbase input. It is not the first transaction of its block; a coinbase there rejects (<code>bad-tx-coinbase</code>).</li>
+<li>It has at least one consuming input: a spend or an expired spend. Mints and reads do not count.</li>
+<li>A native imbalance becomes fees and a token imbalance becomes a token burn (<a href="#value-accounting">Value accounting</a>).</li>
+<li>A transaction that carries nothing forward, so that its whole input value is fee or burn, needs only one <code>IS_BURN</code> output, whose value may be zero.</li>
+</ul>
+<h3 id="spend-inputs-and-witnesses">Spend inputs and witnesses</h3>
+<p>A spend input names a path of the coin it spends and supplies one branch witness for each branch on that path (<a href="serialization.html#branch-witness">Branch witness</a>).</p>
+<ul>
+<li><code>0 &lt;= path_index &lt; path_count</code> of the spent coin, checked before it is dereferenced.</li>
+<li>The witness count equals the selected path's length.</li>
+<li>Witness <code>j</code> proves and invokes branch <code>paths[path_index][j]</code>.</li>
+<li>There are no spare, missing or wildcard witnesses.</li>
+<li>Every required branch must succeed. Even an <code>OP_SUCCESS_N</code> invocation requires a valid membership proof.</li>
+<li>Spending requires every branch whether or not accounting balances.</li>
+</ul>
+<h3 id="expired-spend-input">Expired spend input</h3>
+<p>An expired spend lets anyone consume a coin once it has expired; <a href="monetary.html">Monetary rules</a> gives when a coin expires.</p>
+<ul>
+<li>It names a coin by <code>prev_txid</code> and <code>prev_index</code>, and its <code>sequence</code> is <code>ffffffff</code>.</li>
+<li>Nothing follows the flags byte, so the input is exactly 41 bytes: no path index, no witness, and no script runs.</li>
+<li>It is a consuming input: it resolves the coin, whose whole output enters <code>CoinEntry(i)</code> and the accounting as a spend input's does.</li>
+<li>Its <code>InputCore(i)</code> is the input itself.</li>
+<li>It is valid only in a block at or above the coin's <code>expiration_height</code> (<code>bad-txns-input-not-expired</code>).</li>
+<li>Expiry takes nothing from the owner: a script spend stays valid at any height while the coin is unspent.</li>
+</ul>
+<h3 id="mint-input">Mint input</h3>
+<p>A mint input (flags <code>03</code>) creates token units. It resolves no coin and is not a consuming input; <a href="tokens.html#mint-inputs">Tokens</a> gives its rules.</p>
+<h2 id="coinbase">Coinbase</h2>
+<p>A coinbase is a transaction whose only input has flags <code>02</code>. The first transaction of a block is a coinbase (<code>bad-cb-missing</code>), and no later transaction contains a flags-<code>02</code> input.</p>
+<h3 id="coinbase-shape">Coinbase shape</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Coinbase input field</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>prev_txid</code></td>
+<td>The parent BlockID (zero at genesis)</td>
+</tr>
+<tr>
+<td><code>prev_index</code></td>
+<td>The derived block height as <code>u32</code></td>
+</tr>
+<tr>
+<td><code>sequence</code></td>
+<td><code>ffffffff</code></td>
+</tr>
+<tr>
+<td><code>CoinbaseData</code></td>
+<td>Count 0 (absence) or 1; a present element is 1 to 8,192 bytes (<code>MAX_ELEMENT_BYTES</code>)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A coinbase has exactly one input and no spends or mints, at least one output and lock zero. Any other shape fails to decode.</li>
+<li>The derived height fits <code>u32</code>; overflow rejects rather than wrapping.</li>
+<li>The parent BlockID and the derived height match the block, including the zero parent ID at genesis (<code>bad-cb-height</code>).</li>
+<li>Its outputs are native only: <code>(flags &amp; 0x05) == 0</code>, so no <code>HAS_TOKEN</code> and no <code>HAS_STATE</code>. A coinbase runs no script, so it can neither mint a token nor authorize a state root. It may still have <code>IS_BURN</code> outputs.</li>
+<li><code>CoinbaseData</code> with a count above one, an empty present element or an element above 8,192 bytes fails to decode (<code>invalid coinbase flag</code>, <code>invalid coinbase data size</code>).</li>
+<li>What a coinbase may claim, and the <code>bad-cb-amount</code> rejection, are in <a href="monetary.html">Monetary rules</a>. Its outputs enter the coin set in the next block (<a href="state.html">State and commitments</a>).</li>
+</ul>
+<h3 id="coinbase-size">Coinbase size</h3>
+<ul>
+<li>A coinbase transaction is at most <code>MAX_COINBASE_BYTES = 10,000</code> plain serialized bytes (<code>bad-cb-size</code>). It pays no fee and is not counted in the fee floor's cost.</li>
+<li>The same constant limits a sealed-header announcement, since that message carries the coinbase.</li>
+<li>A coinbase of 10,000 bytes holds about 200 native key outputs, so the size, not the 256-output limit, bounds the payouts of one block.</li>
+<li><code>getblocktemplate</code> and the built-in mining pool refuse to build a larger coinbase and say so; a pool with more payouts than fit pays the rest in later blocks.</li>
+</ul>
+<h3 id="coinbase-data">Coinbase data</h3>
+<p><code>CoinbaseData</code> is opaque vanity or extranonce data.</p>
+<ul>
+<li>It is never executed, scanned for <code>OP_SUCCESS_N</code>, interpreted as a branch witness, or used as a proof or authorization.</li>
+<li>Its count, length and payload are wire bytes of the transaction and are charged as wire bytes.</li>
+<li>It is part of <code>InputCore(0)</code>, so changing it changes both the <code>TxID</code> and the <code>TxHash</code>.</li>
+<li>The pool built into the node may vary <code>CoinbaseData</code> per worker, which changes both transaction identities and the block transaction root, or vary outputs and templates.</li>
+</ul>
+<h3 id="coinbase-identity">Coinbase identity</h3>
+<ul>
+<li>Parent ID and height distinguish coinbase identities along one chain without requiring distinct data across competing siblings.</li>
+<li>Sibling blocks with the same parent and height may use identical coinbase transactions, if each is valid against its own state.</li>
+<li>There is no global duplicate-coinbase ban and no BIP30-style exception to occupied-outpoint rejection. The within-block duplicate-TxID and occupied-outpoint checks still apply (<a href="#duplicates-and-replay">Duplicates and replay</a>).</li>
+<li>The coinbase contains no current-block ID or current state root. Its core depends only on parent, height and template data, which avoids a cycle through the state root.</li>
+</ul>
+<h3 id="genesis-coinbase">Genesis coinbase</h3>
+<ul>
+<li>The genesis coinbase has zero native issuance and initializes the monetary state without advancing a recurrence (<a href="state.html">State and commitments</a>).</li>
+<li>Testnet and regtest use a single zero-value burn output. Mainnet has two symbolic transactions at height 0, a version 7 coinbase and a version 1 “Returned to sender” transaction. Neither creates a spendable coin.</li>
+<li>The mainnet genesis bytes are fixed except the header nonce, which is set at launch (<a href="network-parameters.html">Network parameters</a>).</li>
+</ul>
+<h3 id="coinbase-maturity">Coinbase maturity</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>COINBASE_MATURITY</code></td>
+<td>100 blocks, on every network</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A coinbase coin may be consumed only when <code>height - creation_height &gt;= COINBASE_MATURITY</code> (<code>bad-txns-premature-spend-of-coinbase</code>).</li>
+<li>Maturity is a height check separate from relative locks.</li>
+<li>Ordinary coins have no maturity delay and may be spent in the block that creates them.</li>
+</ul>
+<h2 id="outputs">Outputs</h2>
+<p>An output holds a value, an optional token ID and state root, the roots of the branches that may spend it and the paths that say which branches must run together (<a href="serialization.html#output">Output</a>).</p>
+<h3 id="output-flags">Output flags</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Bit</th>
+<th>Value</th>
+<th>Name</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td><code>0x01</code></td>
+<td><code>HAS_TOKEN</code></td>
+<td><code>token_id:h32</code> is present and nonzero; <code>value</code> is a token amount</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x02</code></td>
+<td><code>IS_BURN</code></td>
+<td>Provably unspendable burn or commitment output, analogous to <code>OP_RETURN</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x04</code></td>
+<td><code>HAS_STATE</code></td>
+<td><code>state_root:h32</code> is present after <code>token_id?</code></td>
+</tr>
+<tr>
+<td>3..7</td>
+<td><code>0xf8</code></td>
+<td>none</td>
+<td>Unassigned; must be zero</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>HAS_STATE</code> with <code>IS_BURN</code> (<code>(flags &amp; 0x06) == 0x06</code>) rejects, so the valid flags are <code>0x00</code> to <code>0x05</code>. A burn never enters <code>UtxoRoot</code>, so a state root on it would be meaningless.</li>
+<li>A present <code>token_id</code> is nonzero. Native XPI has no token-ID field; zero is reserved for native identity in introspection and accounting.</li>
+<li>A present <code>state_root</code> is nonzero.</li>
+<li><code>state_root</code> holds the single 32-byte state commitment (<code>STATEHASH</code> <code>0xc3</code>) of the coin's enforcement contract (<code>branches[1]</code>). Inputs verify it with <code>STATEVERIFY</code> (<code>0xed</code>) and outputs are authorized with <code>ENFORCEOUTPUT</code> (<code>0xeb</code>, <code>state_mode != 0</code>) (<a href="scripts.html">Scripts</a>).</li>
+<li>Every output with <code>HAS_STATE</code> is explicitly authorized by at least one successful input or mint <code>ENFORCEOUTPUT</code> invocation with a state-constraining template.</li>
+<li>There is no token-operation field. An object or API supplying a nonzero token operation without a token-bearing output is invalid input to the encoder, not a native transfer.</li>
+</ul>
+<h3 id="spendable-and-burn-outputs">Spendable and burn outputs</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Kind</th>
+<th>Flags</th>
+<th><code>paths</code></th>
+<th><code>branches</code></th>
+</tr></thead><tbody>
+<tr>
+<td>Spendable (<code>(flags &amp; 0x02) == 0</code>)</td>
+<td><code>0x00</code>, <code>0x01</code>, <code>0x04</code>, <code>0x05</code></td>
+<td><code>path_count</code> 1 to <code>MAX_OUTPUT_PATHS</code></td>
+<td>1 to <code>MAX_OUTPUT_BRANCHES</code> branch roots</td>
+</tr>
+<tr>
+<td>Burn or commitment (<code>(flags &amp; 0x02) != 0</code>)</td>
+<td><code>0x02</code> native, <code>0x03</code> token</td>
+<td><code>path_count == 0</code> (<code>paths = []</code>, the byte <code>00</code>)</td>
+<td>1 to <code>MAX_OUTPUT_BRANCHES</code> commitment words, roots or hashes (up to 128 payload bytes)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Zero paths is valid if and only if <code>IS_BURN</code> is set, so zero paths are never confused with an unrestricted spend.</li>
+<li>A burn output's <code>value</code> is part of the output total <code>O_a</code>, so all of it is permanently burned. A burn is never inserted into the coin tree.</li>
+<li>A native spendable output below the dust limit rejects (<code>bad-txns-vout-dust</code>); <a href="monetary.html">Monetary rules</a> gives the limit.</li>
+<li>Zero amounts do not bypass resource charges.</li>
+</ul>
+<h3 id="branches-and-paths">Branches and paths</h3>
+<ul>
+<li>Every output has <code>1 &lt;= branch_count &lt;= MAX_OUTPUT_BRANCHES</code>.</li>
+<li>The 32-byte entries in <code>branches</code> are pairwise distinct; a repeated entry rejects.</li>
+<li>Branch order stays committed as supplied.</li>
+<li>Every path holds at least one index, and its indices are strictly increasing in <code>0 .. branch_count − 1</code>.</li>
+<li>Paths are strictly lexicographically increasing integer vectors, with a proper prefix ordered first. A duplicate path rejects.</li>
+<li>Each branch root has a unique index in <code>0..3</code>, and each path is a subset of <code>0..3</code> of at most 4 indices. The branch-requirement opcodes rely on this.</li>
+</ul>
+<h3 id="output-size-bounds">Output size bounds</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MAX_OUTPUT_BRANCHES</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>MAX_OUTPUT_PATHS</code></td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>MAX_OUTPUT_BYTES</code></td>
+<td>227 bytes</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A serialized output is at most 227 bytes, and a decoder rejects a longer frame.</li>
+<li>Output well-formedness is checked on creation and on imported state, not deferred to its first spend.</li>
+</ul>
+<p>227 is the largest output the branch and path bounds allow:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Part</th>
+<th>Bytes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>flags</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>token_id</code></td>
+<td>32</td>
+</tr>
+<tr>
+<td><code>state_root</code></td>
+<td>32</td>
+</tr>
+<tr>
+<td>Branch count</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Four branches</td>
+<td>128</td>
+</tr>
+<tr>
+<td>Path count</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Paths</td>
+<td>24</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td>1 + 8 + 32 + 32 + 1 + 128 + 1 + 24 = 227</td>
+</tr>
+</tbody></table></div>
+<p>The 24 path bytes are six distinct sorted paths over four branches, each a length byte and its indices: one of 4 indices (5 bytes), four of 3 (16 bytes) and one of 2 (3 bytes).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Record</th>
+<th>Bytes</th>
+</tr></thead><tbody>
+<tr>
+<td>One-branch, one-path native output</td>
+<td>45</td>
+</tr>
+<tr>
+<td>One-branch, one-path token output</td>
+<td>77</td>
+</tr>
+<tr>
+<td>One-branch native burn</td>
+<td>43</td>
+</tr>
+<tr>
+<td>One-branch token burn</td>
+<td>75</td>
+</tr>
+<tr>
+<td>Largest output</td>
+<td>227</td>
+</tr>
+<tr>
+<td>Largest output without a state root</td>
+<td>195</td>
+</tr>
+<tr>
+<td>Largest native output without a state root</td>
+<td>163</td>
+</tr>
+<tr>
+<td>Largest burn with a token</td>
+<td>171</td>
+</tr>
+<tr>
+<td>Largest burn without a token</td>
+<td>139</td>
+</tr>
+</tbody></table></div>
+<p>The size of a <code>Coin</code> record holding an output is in <a href="serialization.html#coin-record">coin record</a>.</p>
+<h3 id="consequences-of-the-output-bounds">Consequences of the output bounds</h3>
+<ul>
+<li><strong>No parent-transaction loading.</strong> Input resolution fetches only the compact <code>Coin</code> record (<a href="serialization.html#coin-record">Coin record</a>), never the creating transaction.</li>
+<li><strong>Bounded output and coin size.</strong> Scripts live in witnesses and contract state lives in <code>state_root</code> or branches, so an output holds only 32-byte branch roots, an optional 32-byte state root and path indices.</li>
+<li><strong>Bounded spend memory.</strong> Spending 256 inputs needs at most 256 times the 298-byte native coin bound: 76,288 bytes.</li>
+<li><strong>Constant-time path checks.</strong> Every branch index is in <code>0..3</code>, so a node can hold each path as a 4-bit mask, at most six per coin. <code>UTXOREQUIRESBRANCH</code>, <code>OUTPUTREQUIRESBRANCH</code>, <code>OUTPUTEXCLUSIVEBRANCH</code> and <code>OUTPUTCONTINUESBRANCH</code> are then <span class="math-inline">$O(1)$</span> bitwise operations.</li>
+</ul>
+<h3 id="carrying-data-on-outputs">Carrying data on outputs</h3>
+<p>Apart from the optional <code>state_root</code>, contracts and protocols commit data or Merkle roots in <code>branches</code> and verify proofs against them (<code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>, <code>LEAFHASH</code>, <code>NODEHASH</code>) in three ways. The first is a consensus rule; the other two are compiler and application conventions recorded in the contract's ABI.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Pattern</th>
+<th>Output</th>
+<th>Where the data sits</th>
+</tr></thead><tbody>
+<tr>
+<td>Burn commitment</td>
+<td><code>flags</code> <code>0x02</code> or <code>0x03</code>, <code>paths = []</code></td>
+<td>Up to four 32-byte words in <code>branches</code></td>
+</tr>
+<tr>
+<td>Data branch</td>
+<td><code>branches = [CodeRoot, StateMerkleRoot]</code>, <code>paths = [[0]]</code></td>
+<td>Unexecuted <code>branch[1..3]</code> registers</td>
+</tr>
+<tr>
+<td>Data leaf</td>
+<td><code>branches = [root]</code>, <code>paths = [[0]]</code></td>
+<td>A leaf beside the methods inside the branch tree</td>
+</tr>
+</tbody></table></div>
+<p>Burn commitment:</p>
+<ul>
+<li>It holds up to 128 bytes of commitment hashes, Merkle roots or topic and data words, and consumes no coin-set memory.</li>
+<li>Scripts in the creating transaction can inspect it with <code>OUTPUTFLAGS(j)</code>, <code>OUTPUTVALUE(j)</code>, <code>OUTPUTTOKENID(j)</code>, <code>OUTPUTBRANCHCOUNT(j)</code> and <code>OUTPUTBRANCH(j, k)</code>, and verify Merkle proofs against <code>OUTPUTBRANCH(j, k)</code>.</li>
+<li>It suits Frank/Stamp topic broadcasts, burn-weighted votes and verified on-chain data commitments.</li>
+</ul>
+<p>Data branch:</p>
+<ul>
+<li><code>paths = [[0]]</code> requires only <code>branch[0]</code> (<code>CodeRoot</code>), so <code>branch[1]</code> (<code>StateMerkleRoot</code>) never runs as a script. It is a 32-byte state or Merkle-root register; a coin has up to 3 such registers, <code>branch[1..3]</code>.</li>
+<li>Methods in <code>CodeRoot</code> read the current root in <span class="math-inline">$O(1)$</span> with <code>INPUTINDEX &lt;1&gt; UTXOBRANCH</code>, verify or update leaves with <code>MERKLEROOT_INDEXED</code> or <code>MERKLEROOT_SORTED</code>, and require the successor output <code>j</code> to carry the updated root at <code>OUTPUTBRANCH(j, 1)</code>. <code>branch[0]</code> never changes.</li>
+</ul>
+<p>Data leaf, for the most compact one-branch coin (45 bytes native, 77 with a token):</p>
+<pre><code class="language-text">DataLeaf(values) = Leaf(data_script(values))        # pushes of the values, then RETURN
+root             = BranchNode(DataLeaf(values), M)   # M = root of the methods subtree</code></pre>
+<ul>
+<li><code>M</code> never changes; <code>root</code> changes whenever <code>values</code> do. The data script ends in <code>RETURN</code> so that it can never run as a method.</li>
+<li>The spender supplies the current <code>values</code> and <code>M</code> as witness arguments. The method checks <code>BranchNode(Leaf(data_script(values)), M) == BRANCHROOT</code> with <code>LEAFHASH</code> and <code>NODEHASH</code>, then requires <code>BranchNode(Leaf(data_script(new_values)), M)</code> on the successor output with <code>OUTPUTCONTINUESBRANCH</code> or <code>OUTPUTEXCLUSIVEBRANCH</code>.</li>
+<li>The cost is two leaf hashes and two node hashes per spend, whatever the number of methods. A method's membership proof is one sibling longer than it would be without state.</li>
+</ul>
+<h2 id="locks">Locks</h2>
+<p>All lock comparisons use the candidate block's derived height and its parent's median time past, never local wall time. A transaction that fails a lock in a block rejects (<code>bad-txns-nonfinal</code>); the mempool refuses an input whose relative lock is not yet met (<code>non-BIP68-final</code>). A failed lock is not permanent: the same transaction can be valid in a later block.</p>
+<h3 id="median-time-past">Median time past</h3>
+<ul>
+<li><code>MTP(parent)</code> is the sorted median of up to the last eleven available ancestor timestamps, including the parent. With an even sample size, it is element <code>floor(n/2)</code> in zero-based sorted order.</li>
+<li>Genesis's pre-parent MTP is zero.</li>
+<li>Values are unsigned seconds since the Unix epoch; differences and additions use checked wide intermediates.</li>
+</ul>
+<h3 id="absolute-locks">Absolute locks</h3>
+<p>The lock word holds <code>lock_kind</code> in bits 0..7 and a 56-bit <code>lock_value</code> in bits 8..63 (<a href="serialization.html#lock-word">Lock word</a>).</p>
+<div class="table-wrap"><table><thead><tr>
+<th><code>lock_kind</code></th>
+<th>Rule</th>
+</tr></thead><tbody>
+<tr>
+<td><code>00</code></td>
+<td>No lock; <code>lock_value</code> is zero, so the whole word is zero</td>
+</tr>
+<tr>
+<td><code>01</code></td>
+<td>Candidate block height ≥ <code>lock_value</code></td>
+</tr>
+<tr>
+<td><code>02</code></td>
+<td><code>MTP(parent)</code> ≥ <code>lock_value</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>lock_kind</code> 3 to 255 rejects; those values are not an extension mechanism.</li>
+<li>No sequence value disables an absolute lock.</li>
+<li>Equality is valid.</li>
+<li>The 56-bit lock value avoids a 32-bit seconds horizon.</li>
+<li>A coinbase has lock zero.</li>
+</ul>
+<h3 id="relative-locks">Relative locks</h3>
+<p>A spend's <code>sequence</code> sets a relative lock against the coin it spends.</p>
+<ul>
+<li><code>sequence = ffffffff</code> disables the relative lock, and it is the only value that does.</li>
+<li>Otherwise only bits 0..15 and bit 22 may be set. Any other set bit fails to decode, so no such transaction exists.</li>
+<li>Bit 31 has no meaning of its own: <code>80000005</code> is not "no lock", it is not a transaction.</li>
+<li>A coinbase, a mint, an expired spend and a read always carry <code>ffffffff</code>, and so never a relative lock.</li>
+</ul>
+<p>With <code>d = sequence &amp; 65535</code>:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Bit 22</th>
+<th>Rule</th>
+</tr></thead><tbody>
+<tr>
+<td>Clear</td>
+<td>Candidate height ≥ <code>coin.creation_height + d</code></td>
+</tr>
+<tr>
+<td>Set</td>
+<td><code>MTP(parent)</code> ≥ <code>coin.creation_parent_mtp + 512*d</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>creation_parent_mtp</code> is the parent's MTP at the block that created the coin, stored in its coin record. Coinbase coins use the same metadata.</li>
+<li>An output created in the same block has <code>creation_height</code> equal to the candidate height and <code>creation_parent_mtp</code> equal to the current parent MTP, so only a zero relative delay can pass.</li>
+<li>Overflow rejects rather than wraps.</li>
+<li>The relative-lock encoding does not depend on local replacement policy.</li>
+</ul>
+<h2 id="coin-resolution">Coin resolution</h2>
+<p>Ordinary transactions in a block are in strict ascending <code>TxID</code> order (<a href="blocks.html">Blocks</a>), so a child can sort before its parent. A block therefore registers outputs before it resolves inputs.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Phase</th>
+<th>Step</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>Insert the spendable coinbase outputs of the parent block into the candidate coin view. At height 1 nothing is inserted: the genesis coinbase creates no coins</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Register every spendable output created by the block's ordinary transactions, rejecting any duplicate <code>TxID</code> or outpoint collision</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Resolve every read input against the coins before the block: a coin registered in step 1 is not one of them, and no spend of this block has happened yet</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Resolve and consume every consuming input against the coins before the block together with the block's registered outputs</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Evaluate each transaction's scripts and deferred checks against its resolved coins</td>
+</tr>
+</tbody></table></div>
+<p>Phase 2 rejects:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Rule</th>
+<th>Reject reason</th>
+</tr></thead><tbody>
+<tr>
+<td>A missing outpoint, or one already spent within or across transactions</td>
+<td><code>bad-txns-inputs-missingorspent</code></td>
+</tr>
+<tr>
+<td>An immature coinbase spend</td>
+<td><code>bad-txns-premature-spend-of-coinbase</code></td>
+</tr>
+<tr>
+<td>An expired spend of a coin that has not expired</td>
+<td><code>bad-txns-input-not-expired</code></td>
+</tr>
+<tr>
+<td>A read of a coin not in the coin set before the block, or created in it</td>
+<td><code>bad-txns-read-missing</code></td>
+</tr>
+<tr>
+<td>A read of an immature coinbase coin</td>
+<td><code>bad-txns-premature-read-of-coinbase</code></td>
+</tr>
+<tr>
+<td>A read of a legacy coin</td>
+<td><code>bad-txns-read-legacy-coin</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Mint inputs resolve and consume no coin. Their <code>(token_id, 0)</code> field never enters the spent-outpoint set or any block, mempool or Snowstorm conflict check, so two transactions minting the same token do not conflict through their mint inputs.</li>
+<li>Read inputs resolve a coin and consume none. A read outpoint never enters the spent-outpoint set or any conflict check: a reader and a spender of one coin do not conflict, and both may be in one block.</li>
+<li>Reads are resolved against the parent's coin set, which the parent's header commits to. A node that rebuilds history backwards from a snapshot checks a read in the coin set it rebuilds for the parent and authenticates against the parent's <code>state_root</code>; it needs no undo data for reads (<a href="state.html#reads-and-the-coin-set">State</a>).</li>
+<li>Every spending input commits to its parent's <code>TxID</code>, so a dependency cycle among a block's transactions would need a 256-bit BLAKE3 cycle and is cryptographically impossible.</li>
+<li>Resolution fetches only the coin record, at most 298 bytes for a native coin.</li>
+<li>Each transaction evaluates its scripts in parallel against its immutable resolved coins (<a href="scripts.html">Scripts</a>).</li>
+</ul>
+<h2 id="value-accounting">Value accounting</h2>
+<p>Let <code>I_a</code> be the sum of consuming-input values for asset <code>a</code>, and <code>O_a</code> the sum of all output values for asset <code>a</code>, <code>IS_BURN</code> outputs included. Read inputs add nothing to <code>I_a</code>.</p>
+<ul>
+<li>Sums use checked arithmetic, and each is at most <code>MAX_MONEY</code> (<a href="#amounts">Amounts</a>).</li>
+<li>Conservation is checked asset by asset by summing.</li>
+<li>The limit is per transaction and per asset only.</li>
+</ul>
+<p>Native XPI:</p>
+<ul>
+<li>An ordinary transaction requires <code>I_native &gt;= O_native</code> (<code>bad-txns-in-belowout</code>).</li>
+<li>The fee is <code>F = I_native − O_native</code>, and it is in <code>MoneyRange</code> (<code>bad-txns-fee-outofrange</code>).</li>
+<li><code>O_native</code> includes native <code>IS_BURN</code> outputs, so the value on one is burned, not part of <code>F</code> and not claimable by miners.</li>
+<li><code>value = 0</code> is valid for a zero-value data commitment.</li>
+<li>Tokens never pay native fees.</li>
+<li><a href="costs-and-fees.html">Costs and fees</a> gives the two lower bounds on <code>F</code>: the token burn and the fee floor.</li>
+</ul>
+<p>Tokens follow the same sums; <a href="tokens.html#token-conservation">Token conservation</a> gives what a surplus or shortfall means.</p>
+<h2 id="duplicates-and-replay">Duplicates and replay</h2>
+<ul>
+<li>The block transaction root commits, in order, to each transaction's <code>TxID</code> and <code>TxHash</code> together (<a href="serialization.html#transaction-root">Transaction root</a>).</li>
+<li>Duplicate <code>TxID</code>s within a block reject (<code>bad-txns-duplicate</code>), whatever their witness arguments.</li>
+<li>Creating an output whose outpoint already exists in the current state rejects (<code>bad-txns-BIP30</code>). A coin is never overwritten, a coinbase coin included.</li>
+<li>No global duplicate-<code>TxID</code> ban and no BIP30 exception apply.</li>
+<li>Replaying a transaction on a competing fork can be valid if the same inputs exist there. ChainID separates networks, not every future fork of one network.</li>
+</ul>
+<h2 id="read-inputs-in-the-mempool">Read inputs in the mempool</h2>
+<p>This is mempool policy, not consensus.</p>
+<ul>
+<li>A waiting transaction may read only a confirmed coin: one in the coin set of the current tip. A coin created by another waiting transaction cannot be read until it is mined (<code>bad-txns-read-missing</code>). This is the consensus rule applied at the next block, since a read coin must predate the block that holds its reader.</li>
+<li>A refused read is not an orphan: the reader waits on no parent, so it is refused outright (premature) and may be sent again after a block.</li>
+<li>At most 1000 waiting transactions may read one coin (<code>too-many-readers</code>). A block that spends the coin removes them all, and none of them paid, so the cap bounds the work and the free relay one spend can cause.</li>
+<li>A reader and a spender of the same coin do not conflict. Both may wait, both are relayed, and Snowstorm votes on them independently. Snowstorm refuses a new reader of a coin that a frozen batch spends, since the block that mines the batch leaves nothing to read.</li>
+<li>When a block spends a coin, every waiting transaction that reads it, and its descendants, are removed. A reader that the block itself includes is mined, not removed.</li>
+<li>A miner's block that spends a coin read by a transaction Snowstorm has finalized must include that reader; otherwise the block conflicts with a finalized transaction and is refused by block policy (<code>finalized-tx-conflict</code>). A block that matches a finalized batch is exempt: the batch is already decided. Readers mined into a disconnected block count while a reorganization runs. A reader is finalized only once the block holding its read coin is.</li>
+<li>On a reorganization every waiting transaction is checked again, reads included.</li>
+</ul>
+<h2 id="witness-variants-in-the-mempool">Witness variants in the mempool</h2>
+<p>This is mempool policy, not consensus.</p>
+<ul>
+<li>Witness arguments are outside <code>TxID</code>, so one <code>TxID</code> can circulate with different valid <code>TxHash</code>es (for example, re-signed BIP340 randomness). Anyone can make an invalid variant of a valid transaction by altering its witness arguments.</li>
+<li>The mempool holds at most one transaction per <code>TxID</code>. A second variant of a <code>TxID</code> already in the mempool is refused (<code>txn-already-in-mempool</code>).</li>
+<li>When Snowstorm's vote picks a different variant of a <code>TxID</code> the mempool holds, the mempool replaces its variant with the winner, which keeps the entry's place, fee, time and children (<a href="snowstorm.html">Snowstorm</a>).</li>
+<li>A rejection of a version 7 transaction is remembered by <code>TxHash</code> only, never by <code>TxID</code>, so an invalid variant cannot block the valid one that follows. A failure that does not depend on the witness arguments, such as rejected parents, is remembered by <code>TxID</code>.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

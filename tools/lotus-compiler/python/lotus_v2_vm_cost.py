@@ -35,22 +35,23 @@ BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_600, 2_600, 16)}
 def roll_depth_cost(depth: int) -> int:
     """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
     return depth // 32
-# CHECKSHRINCS (FB) and CHECKSHRINCSVERIFY (FC), BIP 363: one price for both
-# forms; lotusd vm_cost.inc.
+# SHRINCS (BIP 363) in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY) as
+# algorithms 7 (either), 8 (stateful only), and 9 (stateless only), with empty
+# context: one price for both plain and VERIFY forms; lotusd vm_cost.inc.
 SHRINCS_STATELESS = 8_000
 SHRINCS_STATEFUL = 800
 SHRINCS_LEVEL = 2
 SHRINCS_MESSAGE_PER_KIB = 5
 
 
-def shrincs_cu(mode, sig, msg, ctx):
-    """CHECKSHRINCS(VERIFY) from the signature, message and context bounds
-    and the constant mode just before the opcode (None when there is none)."""
-    if mode != 1 and sig >= 5777:
+def shrincs_cu(algorithm, sig, msg):
+    """SHRINCS check (algorithms 7, 8, 9) from the signature and message bounds
+    and the constant algorithm just before the opcode."""
+    if algorithm != 8 and sig >= 5777:
         verify = SHRINCS_STATELESS
     else:
         verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * min(255, (sig - 532) // 16 if sig >= 532 else 0)
-    return verify + -(-SHRINCS_MESSAGE_PER_KIB * (msg + min(ctx, 255)) // 1024)
+    return verify + -(-SHRINCS_MESSAGE_PER_KIB * msg // 1024)
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
 for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
@@ -60,7 +61,7 @@ for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0x
 _COSTS.update({
     0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0x95: (1, 0, 1), 0x96: (1, 0, 1), 0x97: (1, 6, 0), 0xA0: (2, 7, 7),
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
-    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0x83: (3, 3, 1), 0xf9: (3, 3, 1), 0xfa: (3, 4, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
+    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB5: (4, 0, 0), 0xB6: (3, 0, 0), 0x83: (3, 3, 1), 0x84: (3, 16, 0), 0xf9: (3, 3, 1), 0xfa: (3, 4, 1), 0xB7: (3, 16, 0), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0), 0xC7: 515,
     0xBB: SIGNATURE_PRICE, 0xBC: VERIFY_SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
@@ -343,7 +344,7 @@ NUMERIC = frozenset((0x78, 0x8B, 0x8C, *range(0x98, 0xB5), 0xC8, 0xC9, 0xCA, 0xC
 # READCOIN fields that push a number, and those that push a 32-byte hash.
 READCOIN_NUMBER_FIELDS = frozenset((0, 1, 4, 9, 12))
 READCOIN_HASH_FIELDS = frozenset((2, 3, 5, 6, 7, 8, 11))
-HASHES = frozenset((*range(0xB7, 0xBB), 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC7, 0xCE, 0xCF, 0xD2, 0xD7, 0xD9, 0xE2, 0xE4,
+HASHES = frozenset((0x84, *range(0xB7, 0xBB), 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC7, 0xCE, 0xCF, 0xD2, 0xD7, 0xD9, 0xE2, 0xE4,
                     0xEE, 0xEF, 0xF2))
 FIELD_READS = frozenset((0xDB, 0xDC, 0xE6, 0xE7, 0xF0))
 _ABSENT = object()  # a path that never reaches the end of a sequence
@@ -384,14 +385,13 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             return _wots_pk_cu(previous)
         if op == 0xB6:
             return _tweak_merkle_cu(previous, proof_bound)
-        if op == 0xBD:
-            return selector_price(CHECKDATASIG_PRICES, previous)
-        if op == 0xC6:
-            return selector_price(CHECKDATASIGVERIFY_PRICES, previous)
-        if op in (0xFB, 0xFC):
-            # Operands in pop order: mode, key, context, message, signature.
-            bound = lambda i: operands[i] if len(operands) > i else LIMIT
-            return shrincs_cu(_literal(previous), bound(4), bound(3), bound(2))
+        if op in (0xBD, 0xC6):
+            alg = _literal(previous)
+            if alg in (7, 8, 9):
+                # Operands in pop order: algorithm, key, message, signature.
+                bound = lambda i: operands[i] if len(operands) > i else LIMIT
+                return shrincs_cu(alg, bound(3), bound(2))
+            return selector_price(CHECKDATASIG_PRICES if op == 0xBD else CHECKDATASIGVERIFY_PRICES, previous)
         if op in (0xC4, 0xC5):
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
@@ -399,9 +399,19 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         if op in (0xFD, 0xFE):
             # CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
             # algorithm, once for each of the m signatures (64 when m is not read).
+            alg = _literal(previous)
             counts = _data_multisig_counts(previous, before, earlier)
+            repeats = counts[0] if counts else MAX_CHECKMULTISIG_KEYS
+            if alg in (7, 8, 9):
+                if len(operands) >= repeats + 5:
+                    msg_bound = operands[-2 - repeats]
+                    sig_bound = max(operands[-1 - repeats:-1])
+                else:
+                    msg_bound = LIMIT
+                    sig_bound = LIMIT
+                return shrincs_cu(alg, sig_bound, msg_bound) * repeats
             prices = CHECKDATASIG_PRICES if op == 0xFD else CHECKDATASIGVERIFY_PRICES
-            return selector_price(prices, previous) * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+            return selector_price(prices, previous) * repeats
         if op in BLS_PRICES:
             base, each, cap = BLS_PRICES[op]
             k = _literal(previous)
@@ -649,10 +659,6 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             elif op in (0xBD, 0xC6):
                 pop(); pop(); pop(); pop()
                 if op == 0xBD:
-                    push(16)
-            elif op in (0xFB, 0xFC):
-                pop(); pop(); pop(); pop(); pop()
-                if op == 0xFB:
                     push(16)
             elif op in (0xFD, 0xFE):
                 # bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)

@@ -1,14 +1,14 @@
 // A post-quantum wallet on one BIP 363 (SHRINCS) key: the coin is spent by a
 // SHRINCS signature over the input's FULL signing message with an empty
-// context, on either path (mode 0): a stateful signature of 548 to 4,615
-// bytes, or the 5,777-byte stateless one. Optimizer v2 emits
-// CHECKSHRINCSVERIFY. A stateful leaf signs one message, ever: see "SHRINCS
+// context, on either path (CHECKDATASIG algorithm 7): a stateful signature of
+// 548 to 4,615 bytes, or the 5,777-byte stateless one. Optimizer v2 emits
+// CHECKDATASIGVERIFY. A stateful leaf signs one message, ever: see "SHRINCS
 // wallets" in docs/lotus/scripts.md before signing.
 pragma edition "2026.5";
 pragma optimizer "v2";
 
 contract ShrincsWallet<owner: Bytes(48)> {
     function spend(signature: Bytes(5777)) {
-        require(checkshrincs(signature, bytes32(sighash(0)), "", owner, 0));
+        require(checkdatasig(signature, bytes32(sighash(0)), owner, 7));
     }
 }

@@ -175,8 +175,8 @@ class MlDsaProfileTests(unittest.TestCase):
         self.assertEqual(r.checkdatasig_charge(4, verify=True), 730)
         self.assertEqual(r.checkdatasig_charge(5, verify=True), 1_150)
         self.assertEqual(r.checkdatasig_charge(6, verify=True), 2_000)
-        # Selector 7 is no profile: it is priced as a nonconstant one.
-        self.assertEqual(r.checkdatasig_charge(7, r.SIG_ED25519), r.SIG_ED25519)
+        # Selector 10 is no profile: it is priced as a nonconstant one.
+        self.assertEqual(r.checkdatasig_charge(10, r.SIG_ED25519), r.SIG_ED25519)
         # A nonconstant selector still pays the dearest profile, Ed25519.
         self.assertEqual(r.checkdatasig_charge(None, r.SIG_ED25519), r.SIG_ED25519)
         self.assertEqual(r.checkdatasig_charge(None, verify=True), r.SIG_ED25519_VERIFY)

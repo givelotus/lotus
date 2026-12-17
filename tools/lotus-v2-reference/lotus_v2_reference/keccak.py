@@ -70,9 +70,9 @@ def keccak_f(lanes: list[list[int]]) -> None:
         lanes[0][0] ^= rc
 
 
-def keccak256(data: bytes) -> bytes:
+def _sponge(data: bytes, domain_byte: int) -> bytes:
     padded = bytearray(data)
-    padded.append(0x01)
+    padded.append(domain_byte)
     while len(padded) % RATE_BYTES:
         padded.append(0)
     padded[-1] |= 0x80
@@ -83,5 +83,13 @@ def keccak256(data: bytes) -> bytes:
             x, y = i % 5, i // 5
             lanes[x][y] ^= int.from_bytes(block[8 * i:8 * i + 8], "little")
         keccak_f(lanes)
-    out = b"".join(lanes[i % 5][i // 5].to_bytes(8, "little") for i in range(4))
-    return out
+    return b"".join(lanes[i % 5][i // 5].to_bytes(8, "little") for i in range(4))
+
+
+def keccak256(data: bytes) -> bytes:
+    return _sponge(data, 0x01)
+
+
+def sha3_256(data: bytes) -> bytes:
+    """FIPS 202 SHA3-256 (domain padding 0x06..0x80)."""
+    return _sponge(data, 0x06)

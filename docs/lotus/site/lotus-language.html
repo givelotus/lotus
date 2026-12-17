@@ -316,14 +316,14 @@
 
     <article>
       <h1 id="lotus-language-reference">Lotus Language Reference</h1>
-<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@givelotus/compiler</code>.</p>
+<p>This page specifies the language <code>tools/lotus-compiler</code> compiles, targeting the <a href="scripts.html">Lotus VM</a> (bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@givelotus/compiler</code>.</p>
 <hr/>
 <h2 id="1-overview-amp-architecture">1. Overview &amp; Architecture</h2>
-<p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> (P03) bytecode and MAST policy trees.</p>
+<p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="scripts.html">Lotus VM</a> bytecode and MAST policy trees.</p>
 <h3 id="mental-model">Mental model</h3>
 <ul>
-<li><strong>UTXO multi-branch MAST:</strong> Every coin commits to up to 16 independent spending <strong>branches</strong> and up to 16 <strong>paths</strong> (sets of branch indices). Spending a coin requires satisfying every branch in one chosen path. Each <code>contract</code> compiles to a single <strong>branch root</strong> (<code>BranchRoot</code> / <code>ContractRootHash</code>); each <code>token</code> compiles to a 32-byte <code>TokenId</code> governing mint authorization.</li>
-<li><strong>Monotone validity (C22a):</strong> Contracts cannot read the current block height, mempool state, or arbitrary external UTXOs. Validity is monotone—once a transaction is valid, advancing the chain can never invalidate it—preserving parallel mempool validation and pre-consensus.</li>
+<li><strong>UTXO multi-branch MAST:</strong> Every coin commits to up to 4 independent spending <strong>branches</strong> and up to 6 <strong>paths</strong> (sets of branch indices). Spending a coin requires satisfying every branch in one chosen path. Each <code>contract</code> compiles to a single <strong>branch root</strong> (<code>BranchRoot</code> / <code>ContractRootHash</code>); each <code>token</code> compiles to a 32-byte <code>TokenId</code> governing mint authorization.</li>
+<li><strong>Monotone validity:</strong> Contracts cannot read the current block height, mempool state, or arbitrary external UTXOs. Validity is monotone—once a transaction is valid, advancing the chain can never invalidate it—preserving parallel mempool validation and pre-consensus.</li>
 <li><strong>Deterministic static <code>cu</code>:</strong> Every loop is statically bounded by consensus transaction counts (<code>&lt;= 256</code>, max nesting depth <code>2</code>), recursion is forbidden, and every helper inlines at compile time. Wallets and nodes know the exact worst-case execution cost (<code>staticInvocationCu</code>) before broadcast, eliminating out-of-gas reverts.</li>
 <li><strong>Zero-cost abstractions:</strong> Pure <code>function</code> helpers inline completely, <code>state</code> declarations lower directly to <code>STATEHASH</code> / <code>STATEVERIFY</code> / branch checks, and nominal 32-byte hash conversions (<code>bytes32(...)</code>, <code>TxId(...)</code>, etc.) emit <strong>0 VM instructions</strong> and consume <strong>0 <code>cu</code></strong>.</li>
 <li><strong>Pure, reproducible compilation:</strong> Compilation performs no wallet, RPC, clock, or signing side effects. Identical source, pragmas/options, and constructor bindings always produce byte-identical bytecode, method leaves, and MAST roots.</li>
@@ -378,14 +378,15 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 </tr>
 <tr>
 <td>String literals</td>
-<td><code>&quot;...&quot;</code> without escapes or newlines (<code>E0004</code>). Used <strong>only</strong> in <code>pragma</code> directives and quoted <code>import</code> module selectors, never as runtime values.</td>
+<td><code>&quot;...&quot;</code> without escapes or newlines (<code>E0004</code>). In Editions <code>&quot;2026.2&quot;</code> and <code>&quot;2026.3&quot;</code>, used only in <code>pragma</code> directives and quoted <code>import</code> module selectors. In Edition <code>&quot;2026.4&quot;</code>, runtime string literals are enabled as <code>String(N)</code> expressions, lowered to UTF-8 byte pushes via <code>PUSH_n</code> / <code>PUSHDATA</code> (§3.3).</td>
 </tr>
 </tbody></table></div>
 <h3 id="2-2-top-level-module-structure">2.2 Top-level module structure</h3>
 <p>A <code>.lotus</code> module is parsed top-to-bottom in strict order (<code>E0135</code> / <code>E0113</code> if out of order):</p>
 <ol>
 <li><strong>Optional version pragmas</strong> (must precede imports and declarations; duplicates rejected with <code>E0136</code>):</li>
-<li><code>pragma edition &quot;2026.2&quot;;</code> (default, strict nominal 32-byte hash typing) or <code>pragma edition &quot;2026.3&quot;;</code> (adds Design by Contract clauses and <code>///</code> semantic provenance).</li>
+<li><code>pragma edition &quot;2026.2&quot;;</code> (default, strict nominal 32-byte hash typing), <code>pragma edition &quot;2026.3&quot;;</code> (adds Design by Contract clauses and <code>///</code> semantic provenance), <code>pragma edition &quot;2026.4&quot;;</code> (adds <code>String(N)</code> and runtime string literals, unit <code>enum</code>, value-immutable <code>struct</code>, <code>SmallMap&lt;K, V, MAX_N&gt;</code>, and <code>MerkleMap&lt;K, V&gt;</code>), or <code>pragma edition &quot;2026.5&quot;;</code> (adds the builtins on the opcodes assigned for genesis, bounded integer range <code>for</code> loops with <code>@unroll</code> and <code>continue</code>, <code>Bytes8</code>, infix bitwise operators, and <code>bit64</code>; see §3.8).</li>
+<li>Editions are ordered: each includes everything in the editions before it, so a <code>&quot;2026.4&quot;</code> contract compiles under <code>&quot;2026.5&quot;</code> to the same scripts. A contract keeps its edition's roots and artifacts byte for byte under every later compiler.</li>
 <li><code>pragma optimizer &quot;v1&quot;;</code> (default, frozen), <code>pragma optimizer &quot;v2&quot;;</code>, or <code>pragma optimizer &quot;none&quot;;</code>.</li>
 <li>Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with <code>CompileOptions</code> or <code>lotus.toml</code> fails closed (<code>E0133</code> / <code>E0134</code>).</li>
 <li><strong>Optional <code>import</code> declarations</strong> (package builds via <code>compilePackage</code> only; single-file <code>compileContract</code> rejects <code>import</code> with <code>E0121</code>):</li>
@@ -393,6 +394,8 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <li><code>import ALIAS::path::to::module as m;</code> (referenced via <code>m::name(...)</code>, <code>m::Contract</code>, or <code>m::Contract.method</code>)</li>
 <li><code>ALIAS</code> is a dependency alias from <code>lotus.toml</code>, the keyword <code>package</code> (same package), or a quoted module selector (<code>&quot;host/owner/repo@vX.Y.Z&quot;</code>).</li>
 <li><strong>Declarations</strong> with optional visibility modifier (<code>private</code> by default; <code>package</code> for same-package access; <code>export</code> for cross-package access; explicit <code>private</code> keyword requires <code>languageVersion: 1</code>):</li>
+<li><strong>Unit enum (Edition <code>&quot;2026.4&quot;</code>):</strong> <code>enum Name { A, B, C }</code> (<code>1..256</code> unit variants; §3.4).</li>
+<li><strong>Value-immutable struct (Edition <code>&quot;2026.4&quot;</code>):</strong> <code>struct Name { field1: T1, ... }</code> (<code>struct</code> is contextual / Edition <code>&quot;2026.4&quot;</code>-scoped so <code>&quot;2026.2&quot;</code> / <code>&quot;2026.3&quot;</code> identifiers named <code>struct</code> remain valid; §3.5).</li>
 <li><strong>State schema:</strong> <code>state [separate | inline] Name { field1: T1, ... }</code> (1..64 fields; defaults to <code>separate</code>).</li>
 <li><strong>Interface declaration:</strong> <code>interface Name { function method(p1: T1, ...); ... }</code> (compile-time ABI contract; zero consensus bytecode; see §6.8).</li>
 <li><strong>Pure helper:</strong> <code>function name(p1: T1, ...): ReturnType { ... }</code> (inlined at call sites; never emitted as a VM call).</li>
@@ -437,8 +440,23 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 </tr>
 <tr>
 <td><code>for</code> loop nesting depth</td>
-<td>2</td>
+<td>2 (includes <code>SmallMap</code> <code>ENUMERATE</code> loops; <code>@unroll</code> loops do not consume a VM loop level)</td>
 <td><code>E0108</code></td>
+</tr>
+<tr>
+<td><code>@unroll</code> range bound (Edition <code>&quot;2026.5&quot;</code>)</td>
+<td><code>&lt;= 16</code> compile-time constant iterations</td>
+<td><code>E0107</code> / <code>E0109</code></td>
+</tr>
+<tr>
+<td>Unit <code>enum</code> variants (Edition <code>&quot;2026.4&quot;</code>)</td>
+<td>1..256</td>
+<td><code>E0107</code></td>
+</tr>
+<tr>
+<td><code>SmallMap&lt;K, V, MAX_N&gt;</code> entry cap (Edition <code>&quot;2026.4&quot;</code>)</td>
+<td>1..64 entries, worst-case packed size <code>&lt;= 8,192</code> bytes</td>
+<td><code>E0107</code> / <code>E0707</code></td>
 </tr>
 <tr>
 <td>Helper expansion count / call depth</td>
@@ -475,9 +493,9 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <tr>
 <td><code>70</code></td>
 <td>Unary prefix</td>
-<td><code>-x</code>, <code>!x</code></td>
+<td><code>-x</code>, <code>!x</code>, <code>~x</code></td>
 <td>Right</td>
-<td><code>-Int → Int</code>; <code>!Bool → Bool</code></td>
+<td><code>-Int → Int</code>; <code>!Bool → Bool</code>; <code>~Bytes8 → Bytes8</code>, <code>~Bytes32 → Bytes32</code> (Edition <code>&quot;2026.5&quot;</code>)</td>
 </tr>
 <tr>
 <td><code>60</code></td>
@@ -492,6 +510,27 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td><code>+</code>, <code>-</code></td>
 <td>Left</td>
 <td><code>Int</code>/<code>Amount</code> → <code>Amount</code> (if either is <code>Amount</code>) else <code>Int</code></td>
+</tr>
+<tr>
+<td><code>48</code></td>
+<td>Bitwise AND (<code>&quot;2026.5&quot;</code>)</td>
+<td><code>&amp;</code></td>
+<td>Left</td>
+<td><code>Bytes8 &amp; Bytes8 → Bytes8</code>; <code>Bytes32 &amp; Bytes32 → Bytes32</code> (equal fixed widths only; <code>E0405</code> on mismatch)</td>
+</tr>
+<tr>
+<td><code>46</code></td>
+<td>Bitwise XOR (<code>&quot;2026.5&quot;</code>)</td>
+<td><code>^</code></td>
+<td>Left</td>
+<td><code>Bytes8 ^ Bytes8 → Bytes8</code>; <code>Bytes32 ^ Bytes32 → Bytes32</code></td>
+</tr>
+<tr>
+<td><code>44</code></td>
+<td>Bitwise OR (<code>&quot;2026.5&quot;</code>)</td>
+<td><code>|</code></td>
+<td>Left</td>
+<td><code>Bytes8 | Bytes8 → Bytes8</code>; <code>Bytes32 | Bytes32 → Bytes32</code></td>
 </tr>
 <tr>
 <td><code>40</code></td>
@@ -522,7 +561,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td><code>Bool</code>, <code>Bool</code> → <code>Bool</code> (short-circuit <code>NOT IF/ELSE/ENDIF</code>)</td>
 </tr>
 </tbody></table></div>
-<blockquote><p><strong>Note on bitwise operations:</strong> Lotus does <strong>not</strong> have infix bitwise operators (<code>~</code>, <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>). Byte-level bitwise operations are explicit builtin calls: <code>bit_not(x)</code>, <code>bit_and(a, b)</code>, <code>bit_or(a, b)</code>, <code>bit_xor(a, b)</code>, and <code>bit_shl(x, shift)</code>.</p></blockquote>
+<blockquote><p><strong>Note on bitwise operations:</strong> In Edition <code>&quot;2026.5&quot;</code>, unary <code>~</code> (<code>BP 70</code>) and infix <code>&amp;</code> (<code>BP 48</code>), <code>^</code> (<code>BP 46</code>), and <code>|</code> (<code>BP 44</code>) bind <strong>tighter than relational and equality operators</strong> (<code>40</code> / <code>30</code>), so <code>occ &amp; bit64(sq) != zero8</code> parses as <code>(occ &amp; bit64(sq)) != zero8</code> without parentheses. Bitwise shifts (<code>&lt;&lt;</code> / <code>&gt;&gt;</code>) remain explicit builtin calls (<code>bit_shl(x, shift)</code>, <code>bit_shr(x, shift)</code>) alongside <code>bit_not(x)</code>, <code>bit_and(a, b)</code>, <code>bit_or(a, b)</code>, <code>bit_xor(a, b)</code>, <code>bit64(sq)</code>, and <code>popcount(x)</code> (§5.3).</p></blockquote>
 <hr/>
 <h2 id="3-type-system-amp-zero-cost-conversions">3. Type System &amp; Zero-Cost Conversions</h2>
 <h3 id="3-1-value-types">3.1 Value types</h3>
@@ -551,6 +590,12 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td>JSON <code>true</code> / <code>false</code> in constructor bindings.</td>
 </tr>
 <tr>
+<td>Bytes (<code>&quot;2026.5&quot;</code>)</td>
+<td><code>Bytes8</code></td>
+<td>Exact 8-byte string</td>
+<td>16-char lowercase hex. Fixed 64-bit bitboards and 8-byte packed values (<code>bit64</code>, <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>).</td>
+</tr>
+<tr>
 <td>Bytes</td>
 <td><code>Bytes32</code></td>
 <td>Exact 32-byte string</td>
@@ -561,6 +606,36 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td><code>Bytes(N)</code></td>
 <td>Byte string of length <code>0 .. N</code> (<code>1 &lt;= N &lt;= 8192</code>)</td>
 <td>Even-length lowercase hex up to <code>N</code> bytes.</td>
+</tr>
+<tr>
+<td>Text (<code>&quot;2026.4&quot;</code>)</td>
+<td><code>String(N)</code></td>
+<td>Nominal UTF-8-tagged <code>Bytes(N)</code> (<code>1 &lt;= N &lt;= 8192</code>)</td>
+<td>UTF-8 string up to <code>N</code> bytes; on-chain enforces <code>len &lt;= N</code> (§3.3).</td>
+</tr>
+<tr>
+<td>Enum (<code>&quot;2026.4&quot;</code>)</td>
+<td><code>enum Name</code></td>
+<td>Stack <code>Int</code> (<code>0..K-1</code>); packed 1-byte <code>u8</code></td>
+<td><code>1..256</code> unit variants (<code>Name.Variant</code>); unpack rejects <code>&gt;= K</code> (§3.4).</td>
+</tr>
+<tr>
+<td>Struct (<code>&quot;2026.4&quot;</code>)</td>
+<td><code>struct Name</code></td>
+<td>Unpacked multi-slot on stack; packed <code>[fixed] || [var]</code> on wire</td>
+<td>Value-immutable record with functional update (§3.5).</td>
+</tr>
+<tr>
+<td>Map (<code>&quot;2026.4&quot;</code>)</td>
+<td><code>SmallMap&lt;K, V, MAX_N&gt;</code></td>
+<td>Canonical <code>Bytes</code> blob (<code>u8</code> count + sorted entries)</td>
+<td><code>1 &lt;= MAX_N &lt;= 64</code>, worst-case packed size <code>&lt;= 8,192</code> B (§3.6).</td>
+</tr>
+<tr>
+<td>Map (<code>&quot;2026.4&quot;</code>)</td>
+<td><code>MerkleMap&lt;K, V&gt;</code></td>
+<td>32-byte SMT root (<code>SMT_ROOT</code> <code>0xc7</code>)</td>
+<td>Witness-verified sparse Merkle map in <code>state</code> (§3.7).</td>
 </tr>
 <tr>
 <td>Crypto</td>
@@ -631,7 +706,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <tr>
 <td>Tagged Hash</td>
 <td><code>MethodLeafHash</code></td>
-<td>Exact 32-byte P02 method leaf hash</td>
+<td>Exact 32-byte method leaf hash</td>
 <td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
 </tr>
 </tbody></table></div>
@@ -643,6 +718,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <li><strong>Promote at trust boundaries:</strong> <code>TxId(b)</code>, <code>StateRoot(b)</code>, <code>ChainId(b)</code>, <code>SigHash(b)</code>, <code>TokenId(b)</code>, and <code>BranchRoot(b)</code> wrap a <code>Bytes32</code> into the corresponding tagged hash type. Cross-casting directly (e.g., <code>TxId(out.state_root)</code>) is a compile-time error (<code>E0405</code>); to intentionally reinterpret bytes, write <code>TxId(bytes32(out.state_root))</code>.</li>
 </ul>
 <p>Nominal hash types are preserved in <code>artifact-v2</code> ABI metadata and generated TypeScript/Python bindings so wallets and explorers can format <code>TxId</code>s, resolve <code>TokenId</code> symbols, recognize <code>std/</code> <code>BranchRoot</code>s, and verify <code>ChainId</code>s before signing.</p>
+<blockquote><p><strong>Hash byte order:</strong> On-chain VM stack values, constructor bindings, serialized scripts/transactions/blocks/PSBTs, Chronik binary Protobuf payloads, wire messages, disk storage, keys, signatures, and <code>xpi1...</code> addresses always hold raw 32-byte digest order. Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and <code>decodepsbt</code>) are byte-reversed (<code>reverse-native</code>); <code>preview.7</code> used digest order and live testnet switches via <code>rpc_genesis_byte_order</code> when upgraded. Clients bridging text hashes into raw bindings convert according to the active profile's <code>rpc_genesis_byte_order</code>.</p></blockquote>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
@@ -675,7 +751,286 @@ contract OutpointVoucher&lt;
         require(VoucherState.matches(tx.outputs[0], next_nonce));
     }
 }</code></pre>
+<h3 id="3-3-string-n-amp-runtime-string-literals-edition-quot-2026-4-quot">3.3 <code>String(N)</code> &amp; runtime string literals (Edition <code>&quot;2026.4&quot;</code>)</h3>
+<p>Opting into <code>pragma edition &quot;2026.4&quot;;</code> introduces <code>String(N)</code> (<code>1 &lt;= N &lt;= 8192</code>) as a <strong>nominal UTF-8-tagged counterpart to <code>Bytes(N)</code></strong>:</p>
+<ul>
+<li><strong>On-chain semantics:</strong> Consensus bytecode treats <code>String(N)</code> identically to <code>Bytes(N)</code> and enforces only the byte-length bound <code>len &lt;= N</code>. The VM performs <strong>no consensus UTF-8 byte validation</strong>, avoiding costly multi-byte state machines in script.</li>
+<li><strong>Runtime string literals:</strong> String literals <code>&quot;...&quot;</code> are enabled as runtime expressions in Edition <code>&quot;2026.4&quot;</code>. The compiler encodes the literal's UTF-8 bytes directly via <code>PUSH_n</code> / <code>PUSHDATA</code> (typed as <code>String(byte_len)</code>).</li>
+<li><strong>Nominal separation:</strong> <code>String(N)</code> does not implicitly coerce to <code>Bytes(N)</code> or <code>Bytes32</code>, preventing accidental mixing of human-readable labels with raw hashes or opaque byte payloads.</li>
+<li><strong>Non-fatal SDK decoding:</strong> SDKs encode valid UTF-8 strings when constructing witnesses or bindings, and decode <code>String(N)</code> <strong>non-fatally</strong> (falling back losslessly rather than throwing on invalid UTF-8 byte sequences). An adversarial transaction that supplies malformed UTF-8 witness bytes therefore cannot DoS <code>recoverOutputState</code> or wallet state recovery.</li>
+</ul>
+<h3 id="3-4-unit-enum-declarations-edition-quot-2026-4-quot">3.4 Unit <code>enum</code> declarations (Edition <code>&quot;2026.4&quot;</code>)</h3>
+<p>Edition <code>&quot;2026.4&quot;</code> supports unit enums with <code>1..256</code> variants (<code>enum</code> is a reserved keyword):</p>
+<pre><code class="language-lotus-fragment">pragma edition &quot;2026.4&quot;;
+
+enum Role {
+    Member,
+    Moderator,
+    Admin,
+}</code></pre>
+<ul>
+<li><strong>Variant syntax:</strong> Variants are referenced with dot syntax: <code>Role.Admin</code> (and <code>m::Role.Admin</code> when module-qualified via <code>import ... as m;</code>), matching <code>State.hash(...)</code>, <code>SmallMap.empty()</code>, <code>MerkleMap.empty()</code>, <code>Struct.unpack(...)</code>, and <code>Contract.method</code>.</li>
+<li><strong>Stack representation:</strong> On the VM stack, an enum value is represented as a canonical <code>Int</code> in <code>0 .. K - 1</code> corresponding to its 0-based declaration index (<code>Role.Member == 0</code>, <code>Role.Moderator == 1</code>, <code>Role.Admin == 2</code>).</li>
+<li><strong>Packed wire representation:</strong> Inside packed structs, <code>SmallMap</code>, <code>MerkleMap</code>, or <code>Bytes</code> storage, an enum occupies exactly <strong>1 byte (<code>u8</code>)</strong> (<code>0x00 .. 0xFF</code>). Unpacking validates <code>tag &lt; K</code> and aborts the script if any byte <code>&gt;= K</code> is encountered.</li>
+</ul>
+<h3 id="3-5-value-immutable-struct-types-edition-quot-2026-4-quot">3.5 Value-immutable <code>struct</code> types (Edition <code>&quot;2026.4&quot;</code>)</h3>
+<p>Edition <code>&quot;2026.4&quot;</code> introduces value-immutable <code>struct</code> records. The <code>struct</code> keyword is <strong>contextual / Edition <code>&quot;2026.4&quot;</code>-scoped</strong>, so existing <code>&quot;2026.2&quot;</code> and <code>&quot;2026.3&quot;</code> contracts using <code>struct</code> as an identifier remain unaffected.</p>
+<pre><code class="language-lotus-fragment">pragma edition &quot;2026.4&quot;;
+
+struct MemberRecord {
+    role: Role,
+    active: Bool,
+    deposit: Amount,
+    handle: String(32),
+}
+
+function promote(r: MemberRecord): MemberRecord {
+    return MemberRecord { ..r, role: Role.Admin };
+}</code></pre>
+<ul>
+<li><strong>Construction, access &amp; functional update:</strong> Structs are constructed by named fields (<code>MemberRecord { role: Role.Member, active: true, deposit: 1000, handle: &quot;alice&quot; }</code>), read via <code>r.field</code>, and updated immutably via functional update syntax (<code>MemberRecord { ..r, role: Role.Admin }</code>).</li>
+<li><strong>Unpacked representation (default in-memory &amp; pure helpers):</strong> In local variables, helper arguments, and helper return values, structs live as <strong>zero-cost multi-slot stack variables</strong> and multi-value helper returns—emitting no packing, unpacking, or byte-copying opcodes.</li>
+<li><strong>Packed representation (wire / <code>state</code> / <code>SmallMap</code> / <code>MerkleMap</code> / <code>Bytes</code> storage / <code>.pack()</code> / <code>Struct.unpack(bytes)</code>):</strong> Whenever a struct crosses a byte-serialization boundary, the compiler deterministically partitions its fields into two contiguous sections while preserving declaration order within each section:</li>
+</ul>
+<pre><code class="language-text">packed_struct = [ fixed_fields (declaration order) ] || [ var_fields (declaration order) ]</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Field Type</th>
+<th>Section</th>
+<th>Packed Width</th>
+<th>Unpack Validation</th>
+</tr></thead><tbody>
+<tr>
+<td><code>Bool</code></td>
+<td>Fixed</td>
+<td><code>1</code> byte (<code>0x00</code> or <code>0x01</code>)</td>
+<td>Rejects any byte <code>&gt;= 2</code>.</td>
+</tr>
+<tr>
+<td>Unit <code>enum</code> (<code>K</code> variants)</td>
+<td>Fixed</td>
+<td><code>1</code> byte <code>u8</code> (<code>0 .. K - 1</code>)</td>
+<td>Rejects any byte <code>&gt;= K</code>.</td>
+</tr>
+<tr>
+<td><code>Int</code> / <code>Amount</code></td>
+<td>Fixed</td>
+<td><code>16</code> bytes signed LE</td>
+<td>Direct <code>SLICE</code> (<code>0x95</code>) to VM <code>N(x)</code>.</td>
+</tr>
+<tr>
+<td><code>Bytes8</code> (Edition <code>&quot;2026.5&quot;</code>)</td>
+<td>Fixed</td>
+<td><code>8</code> bytes</td>
+<td>Direct <code>SLICE</code> (<code>0x95</code>).</td>
+</tr>
+<tr>
+<td><code>Bytes32</code> / <code>PublicKey</code> / tagged 32-byte hashes</td>
+<td>Fixed</td>
+<td><code>32</code> bytes</td>
+<td>Direct <code>SLICE</code> (<code>0x95</code>).</td>
+</tr>
+<tr>
+<td><code>String(N)</code> / <code>Bytes(N)</code></td>
+<td>Variable tail</td>
+<td><code>2</code>-byte <code>u16</code> LE length <code>|| raw bytes</code></td>
+<td><code>2 SPLIT SWAP PUSH_1(0x00) CAT BIN2NUM SPLIT</code>; validates <code>len &lt;= N</code> for each field and <code>SIZE == 0</code> at the end of the tail to reject trailing bytes.</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Nested structs inline their packed representation recursively; worst-case packed byte size is statically checked against <code>MAX_ELEMENT_BYTES</code> (<code>8,192</code> bytes, <code>E0707</code>).</li>
+</ul>
+<h3 id="3-6-smallmap-lt-k-v-max-n-gt-edition-quot-2026-4-quot">3.6 <code>SmallMap&lt;K, V, MAX_N&gt;</code> (Edition <code>&quot;2026.4&quot;</code>)</h3>
+<p><code>SmallMap&lt;K, V, MAX_N&gt;</code> (<code>1 &lt;= MAX_N &lt;= 64</code>) is a value-immutable bounded key-value map stored as a single canonical <code>Bytes</code> blob in <code>state</code>:</p>
+<ul>
+<li><strong>Key types <code>K</code>:</strong> <code>Bytes32</code>, <code>PublicKey</code>, <code>TokenId</code>, <code>Amount</code>, <code>String(N)</code>, or <code>Bytes(N)</code>.</li>
+<li><strong>Canonical wire format:</strong></li>
+<li>Byte <code>0</code>: <code>count: u8</code> (<code>0 .. MAX_N</code>). Reading <code>map.len()</code> slices byte <code>0</code> via <code>SLICE</code> (<code>0x95</code>) in <strong><span class="math-inline">$O(1)$</span> with 0 loops</strong>.</li>
+<li>Bytes <code>1..</code>: <code>count</code> packed <code>(key, value)</code> entries <strong>strictly sorted ascending</strong> by canonical unsigned little-endian <code>LESSSWAP</code> (<code>0x93</code>) key order. Duplicate or out-of-order keys are impossible in any map produced by <code>SmallMap</code> operations and are rejected on canonical validation.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Operation</th>
+<th>Signature</th>
+<th>Semantics &amp; Lowering</th>
+</tr></thead><tbody>
+<tr>
+<td><code>SmallMap.empty()</code></td>
+<td><code>() -&gt; SmallMap&lt;K, V, MAX_N&gt;</code></td>
+<td>Canonical empty blob (<code>0x00</code>).</td>
+</tr>
+<tr>
+<td><code>map.len()</code></td>
+<td><code>() -&gt; Int</code></td>
+<td><span class="math-inline">$O(1)$</span> via <code>SLICE</code> on byte <code>0</code> (<code>0</code> loops).</td>
+</tr>
+<tr>
+<td><code>map.has(k)</code></td>
+<td><code>(K) -&gt; Bool</code></td>
+<td>Bounded membership scan (<code>ENUMERATE(MAX_N)</code>).</td>
+</tr>
+<tr>
+<td><code>map.get(k)</code></td>
+<td><code>(K) -&gt; V</code></td>
+<td>Returns value for <code>k</code>; aborts if <code>k</code> is absent.</td>
+</tr>
+<tr>
+<td><code>map.try_get(k)</code></td>
+<td><code>(K) -&gt; (Bool, V)</code></td>
+<td>Multi-return <code>let (found, val) = map.try_get(k);</code>; never aborts on absence.</td>
+</tr>
+<tr>
+<td><code>map.set(k, v)</code></td>
+<td><code>(K, V) -&gt; SmallMap&lt;K, V, MAX_N&gt;</code></td>
+<td>Returns a new canonical map inserting or replacing <code>k</code> via <code>SLICE</code> / <code>SPLICE</code> (<code>0x95</code> / <code>0x96</code>), aborting if inserting would exceed <code>MAX_N</code>.</td>
+</tr>
+<tr>
+<td><code>map.delete(k)</code></td>
+<td><code>(K) -&gt; SmallMap&lt;K, V, MAX_N&gt;</code></td>
+<td>Returns a new canonical map with <code>k</code> removed via <code>SPLICE</code> (no-op if absent).</td>
+</tr>
+<tr>
+<td><code>for k in map.keys() { ... }</code></td>
+<td>Loop over keys</td>
+<td>Lowers to literal-bounded <code>ENUMERATE(MAX_N)</code>.</td>
+</tr>
+<tr>
+<td><code>for (k, v) in map { ... }</code></td>
+<td>Loop over entries</td>
+<td>Lowers to literal-bounded <code>ENUMERATE(MAX_N)</code> unpacking <code>(k, v)</code> each iteration.</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Compile-time safety checks:</strong></li>
+<li><strong>Loop-depth accounting:</strong> Every <code>SmallMap</code> <code>ENUMERATE(MAX_N)</code> loop—whether explicit (<code>for k in map.keys()</code>, <code>for (k, v) in map</code>) or lowered inside <code>has</code>/<code>get</code>/<code>try_get</code>/<code>set</code>/<code>delete</code>—counts toward the VM's depth-2 loop nesting cap (<code>E0108</code>).</li>
+<li><strong>Worst-case byte size check:</strong> The compiler statically verifies <code>1 + MAX_N * (max_encoded_key_bytes + max_encoded_value_bytes) &lt;= 8,192</code> (<code>MAX_ELEMENT_BYTES</code>, <code>E0707</code>) so no map operation can exceed the VM element size limit at runtime.</li>
+</ul>
+<pre><code class="language-lotus-fragment">pragma edition &quot;2026.4&quot;;
+
+state inline AllowlistState {
+    members: SmallMap&lt;PublicKey, Role, 32&gt;,
+}
+
+contract Guild&lt;admin: PublicKey&gt; {
+    function grant(
+        sig: Signature,
+        members: SmallMap&lt;PublicKey, Role, 32&gt;,
+        target: PublicKey,
+        role: Role
+    ) {
+        require(checksig(sig, admin));
+        require(AllowlistState.verify(members));
+        let updated = members.set(target, role);
+        require(updated.len() &lt;= 32);
+        require(AllowlistState.matches(tx.outputs[0], updated));
+    }
+}</code></pre>
+<h3 id="3-7-merklemap-lt-k-v-gt-edition-quot-2026-4-quot">3.7 <code>MerkleMap&lt;K, V&gt;</code> (Edition <code>&quot;2026.4&quot;</code>)</h3>
+<p><code>MerkleMap&lt;K, V&gt;</code> is an unbounded, value-immutable key-value map represented on-chain as a <strong>32-byte Sparse Merkle Tree (SMT) root</strong> in <code>state</code>, lowered to the <code>SMT_ROOT</code> (<code>0xc7</code>) opcode (<a href="scripts.html#merkle-root-opcodes">Scripts and opcodes</a>):</p>
+<ul>
+<li><strong>Domain-separated key and leaf hashing:</strong> Uses the standard Lotus tagged BLAKE3 framing <code>TaggedHash(tag, payload) = BLAKE3(ASCII(tag) || 0x00 || payload)</code>:</li>
+<li><strong>SMT key (32 bytes):</strong> <code>TaggedHash(&quot;Lotus/smt-key&quot;, encode(k))</code></li>
+<li><strong>Present leaf (32 bytes):</strong> <code>TaggedHash(&quot;Lotus/smt-leaf&quot;, encode(v))</code></li>
+<li><strong>Absent leaf (32 bytes):</strong> <code>0x00..00</code> (32 zero bytes)</li>
+<li><strong>Empty map root:</strong> <code>MerkleMap.empty()</code> (<code>EMPTY_SMT_ROOT</code>, the precomputed 256-level empty-subtree root).</li>
+<li><strong>Honest witness-verified API:</strong> On-chain scripts cannot traverse external storage, so every lookup or mutation takes explicit witness proof parameters <code>(mask: Bytes32, siblings: Bytes(8192))</code>. The compiler records <code>MerkleMap&lt;K, V&gt;</code> in <code>artifact.types</code> (<a href="script-abi.html#types-layout-table-in-lotuscontract-artifact2">Script and wallet ABI</a>) so SDKs can automatically reconstruct map state from Chronik (<code>reconstructMerkleMap</code>) and supply proofs (<code>buildSmtProof</code>).</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Operation</th>
+<th>Signature</th>
+<th>Semantics &amp; Lowering</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MerkleMap.empty()</code></td>
+<td><code>() -&gt; MerkleMap&lt;K, V&gt;</code></td>
+<td>Pushes constant 32-byte <code>EMPTY_SMT_ROOT</code>.</td>
+</tr>
+<tr>
+<td><code>map.verify(k, v, mask, siblings)</code></td>
+<td><code>(K, V, Bytes32, Bytes(8192)) -&gt; Bool</code></td>
+<td>Single <code>SMT_ROOT</code>: computes root for <code>(smt_leaf(v), smt_key(k), mask, siblings)</code> and compares against <code>map</code>.</td>
+</tr>
+<tr>
+<td><code>map.is_absent(k, mask, siblings)</code></td>
+<td><code>(K, Bytes32, Bytes(8192)) -&gt; Bool</code></td>
+<td>Single <code>SMT_ROOT</code>: computes root for <code>(0x00..00, smt_key(k), mask, siblings)</code> and compares against <code>map</code>.</td>
+</tr>
+<tr>
+<td><code>map.insert(k, v, mask, siblings)</code></td>
+<td><code>(K, V, Bytes32, Bytes(8192)) -&gt; MerkleMap&lt;K, V&gt;</code></td>
+<td>Paired <code>SMT_ROOT</code>: verifies <code>k</code> is absent (<code>0x00..00</code> leaf matches <code>map</code>), then returns new root with <code>smt_leaf(v)</code>.</td>
+</tr>
+<tr>
+<td><code>map.update(k, old_v, new_v, mask, siblings)</code></td>
+<td><code>(K, V, V, Bytes32, Bytes(8192)) -&gt; MerkleMap&lt;K, V&gt;</code></td>
+<td>Paired <code>SMT_ROOT</code>: verifies <code>(k, old_v)</code> matches <code>map</code>, then returns new root with <code>smt_leaf(new_v)</code>.</td>
+</tr>
+<tr>
+<td><code>map.delete(k, old_v, mask, siblings)</code></td>
+<td><code>(K, V, Bytes32, Bytes(8192)) -&gt; MerkleMap&lt;K, V&gt;</code></td>
+<td>Paired <code>SMT_ROOT</code>: verifies <code>(k, old_v)</code> matches <code>map</code>, then returns new root with <code>0x00..00</code> leaf.</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-lotus-fragment">pragma edition &quot;2026.4&quot;;
+
+state inline RegistryState {
+    balances: MerkleMap&lt;PublicKey, Amount&gt;,
+}
+
+contract Ledger&lt;operator: PublicKey&gt; {
+    function credit(
+        sig: Signature,
+        balances: MerkleMap&lt;PublicKey, Amount&gt;,
+        account: PublicKey,
+        old_bal: Amount,
+        delta: Amount,
+        mask: Bytes32,
+        siblings: Bytes(8192)
+    ) {
+        require(checksig(sig, operator));
+        require(delta &gt; 0);
+        require(RegistryState.verify(balances));
+        let next = balances.update(account, old_bal, old_bal + delta, mask, siblings);
+        require(RegistryState.matches(tx.outputs[0], next));
+    }
+}</code></pre>
 <hr/>
+<h3 id="3-8-edition-quot-2026-5-quot">3.8 Edition <code>&quot;2026.5&quot;</code></h3>
+<p>Edition <code>&quot;2026.5&quot;</code> includes all of <code>&quot;2026.4&quot;</code> and adds:</p>
+<ul>
+<li><strong>Genesis opcode builtins:</strong> <code>popcount</code>, <code>keccak256</code>, <code>sha3_256</code> and <code>bit_shr</code> (§5), <code>wots_pk</code> and <code>tweak_merkle</code>, <code>bls_g1_msm</code> and <code>bls_pairing_check</code>, and the signature builtins that name a scheme: <code>checksig_with</code>, <code>checkmultisig_with</code> and <code>checkdatamultisig</code> (§5), plus <code>checkdatasig</code> algorithms 4–6 (ML-DSA) and 7–9 (SHRINCS). Under an older edition these names are not builtins: a call to one without a helper of that name is <code>E0145</code>, and a helper of that name keeps its meaning, so contracts written for older editions compile to the same bytes.</li>
+<li><strong>Bounded integer range <code>for</code> loops, <code>@unroll</code>, and <code>continue</code> (§4.1):</strong></li>
+<li>Constant half-open ranges <code>for i in start..end { ... }</code> (inclusive <code>start</code>, exclusive <code>end</code>, <code>0 &lt;= end - start &lt;= 256</code>), template-parameterized ranges <code>for i in 0..N { ... }</code>, and runtime-bounded ranges <code>for i in 0..count max K { ... }</code> / <code>for i in start..end max K { ... }</code> (<code>1 &lt;= K &lt;= 256</code>).</li>
+<li>Range loops lower directly to <code>ENUMERATE</code> / <code>ENDENUMERATE</code> with a literal bound immediately before <code>ENUMERATE</code>, so <code>staticInvocationCu</code> and <code>dynamicSignatureChecks</code> charge the exact bound <code>K</code> rather than <code>256</code>. Runtime-bounded loops emit a fail-closed <code>require(count &gt;= 0 &amp;&amp; count &lt;= K)</code> check before <code>ENUMERATE</code> and exit early via <code>N(1) COND_BREAK</code> once <code>idx &gt;= count</code>.</li>
+<li>Opt-in <code>@unroll for i in start..end { ... }</code> unrolls compile-time-constant ranges up to <code>16</code> iterations, constant-folding <code>i</code> in each iteration without consuming a VM loop nesting level. Inside <code>@unroll</code>, <code>break;</code> uses a compiler-managed <code>done</code> flag rather than <code>OP_BREAK</code>, so breaking out of an unrolled inner loop never exits an enclosing <code>ENUMERATE</code> loop.</li>
+<li><code>continue;</code> skips the remainder of the current iteration via a guarded <code>IF</code> block while preserving exact stack height across inner <code>let</code> bindings.</li>
+<li><strong>Fixed-width <code>Bytes8</code> bitboards, infix bitwise operators, and <code>bit64(sq)</code> (§2.4, §3.1, §5.3):</strong></li>
+<li><code>Bytes8</code> is an exact 8-byte fixed-width type (matching <code>Bytes32</code>, including 8-byte fixed fields in packed structs and full SDK/runtime validation).</li>
+<li>Unary <code>~</code> (<code>BP 70</code>) and infix <code>&amp;</code> (<code>BP 48</code>), <code>^</code> (<code>BP 46</code>), <code>|</code> (<code>BP 44</code>) preserve equal fixed widths (<code>Bytes8</code> or <code>Bytes32</code>) and reject mismatched widths (<code>E0405</code>). Their precedence is tighter than relational and equality operators, avoiding the C <code>a &amp; b != 0</code> precedence trap.</li>
+<li><code>bit64(sq: Int): Bytes8</code> validates <code>within(sq, 0, 64)</code> (fail-closed on out-of-range squares) and produces the single-bit 8-byte mask for square <code>sq</code> (constant-folded when <code>sq</code> is a compile-time constant).</li>
+</ul>
+<pre><code class="language-lotus">pragma edition &quot;2026.5&quot;;
+
+contract SlidingRayCheck {
+  function verify_ray(occ: Bytes8, zero8: Bytes8, start_sq: Int, step: Int, dist: Int, target_sq: Int) {
+    require(dist &gt;= 0 &amp;&amp; dist &lt;= 7);
+    let reached: Int = 0;
+    for i in 0..dist max 7 {
+      let sq: Int = start_sq + (i + 1) * step;
+      if sq == target_sq {
+        reached = 1;
+        break;
+      }
+      require(occ &amp; bit64(sq) == zero8);
+    }
+    require(reached == 1);
+  }
+}</code></pre>
+<pre><code class="language-lotus">pragma edition &quot;2026.5&quot;;
+
+contract EthereumSigner {
+  function spend(pk: Bytes(64)) {
+    require(size(keccak256(pk)) == 32);
+  }
+}</code></pre>
 <h2 id="4-statements-amp-control-flow">4. Statements &amp; Control Flow</h2>
 <h3 id="4-1-method-statements-contract-token-bodies">4.1 Method statements (<code>contract</code> / <code>token</code> bodies)</h3>
 <div class="table-wrap"><table><thead><tr>
@@ -695,18 +1050,23 @@ contract OutpointVoucher&lt;
 </tr>
 <tr>
 <td>Bounded loop</td>
-<td><code>for inp in tx.inputs { ... }</code> / <code>for out in tx.outputs { ... }</code></td>
-<td>Lowers to <code>TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code> or <code>TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code>. Maximum <strong>2 nested loops</strong> (<code>E0108</code>), bounded by consensus C06 (<code>&lt;= 256</code> inputs/outputs). Loop variable has type <code>InputIndex</code> or <code>OutputIndex</code> and cannot shadow an existing binding (<code>E0206</code>).</td>
+<td><code>for inp in tx.inputs { ... }</code> / <code>for out in tx.outputs { ... }</code> / <code>for k in map.keys() { ... }</code> / <code>for (k, v) in map { ... }</code> / <code>for i in start..end { ... }</code> / <code>for i in start..end max K { ... }</code> / <code>@unroll for i in start..end { ... }</code></td>
+<td>Input/output loops lower to <code>TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code> or <code>TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code>. In Edition <code>&quot;2026.4&quot;</code>, <code>SmallMap</code> loops lower to literal-bounded <code>ENUMERATE(MAX_N)</code> (§3.6). In Edition <code>&quot;2026.5&quot;</code>, integer range loops lower to literal-bounded <code>ENUMERATE(end - start)</code> (or <code>ENUMERATE(K)</code> with fail-closed range validation and <code>N(1) COND_BREAK</code> for <code>max K</code>), and <code>@unroll</code> statically unrolls constant ranges <code>&lt;= 16</code> without consuming a VM loop level (§3.8). Maximum <strong>2 nested VM loops</strong> (<code>E0108</code>), including <code>SmallMap</code> <code>ENUMERATE</code> loops. Loop variables cannot shadow an existing binding (<code>E0206</code>).</td>
 </tr>
 <tr>
 <td>Early loop exit</td>
 <td><code>break;</code></td>
-<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>) as the final statement of its block. Drops block-local stack items and emits <code>N(1) BREAK</code> (depth 1; <code>BREAK</code> pops the depth only).</td>
+<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>). Inside an <code>ENUMERATE</code> loop, drops loop-local stack items and emits <code>N(1) BREAK</code> (or <code>N(1) COND_BREAK</code> for guarded breaks). Inside an Edition <code>&quot;2026.5&quot;</code> <code>@unroll</code> loop, sets a compiler-managed <code>done</code> flag so it exits only the unrolled loop and never breaks an enclosing <code>ENUMERATE</code> loop.</td>
+</tr>
+<tr>
+<td>Loop continuation (<code>&quot;2026.5&quot;</code>)</td>
+<td><code>continue;</code></td>
+<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>). Drops inner block-local <code>let</code> bindings and skips the remainder of the current iteration via a guarded <code>IF</code> block, preserving exact stack height at <code>ENDENUMERATE</code> (and across <code>@unroll</code> iterations).</td>
 </tr>
 <tr>
 <td>Multi-return binding</td>
 <td><code>let (a, b) = builtin(...);</code></td>
-<td>Binds the two stack outputs of <code>mul128_wide</code>, <code>add_carry</code>, <code>sub_carry</code>, <code>split</code>, <code>less_swap</code>, or <code>tx_token_balance</code> (<code>E0125</code>). Cannot shadow an existing binding (<code>E0208</code>).</td>
+<td>Binds the two stack outputs of <code>mul128_wide</code>, <code>add_carry</code>, <code>sub_carry</code>, <code>split</code>, <code>less_swap</code>, <code>tx_token_balance</code>, or (in Edition <code>&quot;2026.4&quot;</code>) <code>map.try_get(k)</code> (<code>E0125</code>). Cannot shadow an existing binding (<code>E0208</code>).</td>
 </tr>
 <tr>
 <td>Numeric local init/update</td>
@@ -732,7 +1092,7 @@ contract OutpointVoucher&lt;
 <th>Builtin / Member</th>
 <th>Receiver / Args</th>
 <th>Return Type(s)</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Notes / Safety Guards</th>
 </tr></thead><tbody>
 <tr>
@@ -769,6 +1129,34 @@ contract OutpointVoucher&lt;
 <td><code>OutputIndex</code></td>
 <td><em>(pushes index <code>k</code>)</em></td>
 <td>Pratt-indexed output handle; ideal for injective O(1) payout layouts (<code>tx.outputs[2 * this.input_index]</code>).</td>
+</tr>
+<tr>
+<td><code>tx.read_count</code></td>
+<td>—</td>
+<td><code>Int</code></td>
+<td><code>TXREADCOUNT</code> (<code>0x85</code>)</td>
+<td>Edition <code>2026.5</code> and later, like every <code>tx.reads</code> member. Number of read inputs (<a href="transactions.html#read-inputs">Transactions</a>). <code>tx.inputs</code> and <code>for inp in tx.inputs</code> never see reads.</td>
+</tr>
+<tr>
+<td><code>tx.reads[j].value</code> / <code>.token_id</code> / <code>.flags</code> / <code>.state_root</code></td>
+<td><code>j: Int</code></td>
+<td><code>Amount</code> / <code>TokenId</code> / <code>Int</code> / <code>StateRoot</code></td>
+<td><code>j N(field) READCOIN</code> (<code>0x86</code>), fields 1, 2, 0, 3</td>
+<td>Fields of the coin read by read input <code>j</code>. <strong>Check <code>token_id</code> before trusting any other field</strong>: anyone can make a coin with the same value, branches and state, but not with another issuer's token.</td>
+</tr>
+<tr>
+<td><code>tx.reads[j].branch(k)</code> / <code>branch_count()</code> / <code>path_count()</code></td>
+<td><code>j: Int</code>, <code>k</code> a constant 0–3</td>
+<td><code>Bytes32</code> / <code>Int</code> / <code>Int</code></td>
+<td><code>READCOIN</code> fields 5 + <code>k</code>, 4, 9</td>
+<td>A computed <code>k</code> is refused, because <code>READCOIN</code> takes the field as one number.</td>
+</tr>
+<tr>
+<td><code>tx.reads[j].output_bytes</code> / <code>.txid</code> / <code>.vout</code></td>
+<td><code>j: Int</code></td>
+<td><code>Bytes(8192)</code> / <code>TxId</code> / <code>Int</code></td>
+<td><code>READCOIN</code> fields 10, 11, 12</td>
+<td>The read coin's serialized output and outpoint.</td>
 </tr>
 <tr>
 <td><code>tx_token_balance(asset)</code></td>
@@ -952,7 +1340,7 @@ contract OutpointVoucher&lt;
 <th>Builtin / Operator</th>
 <th>Signature</th>
 <th>Return Type(s)</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Notes / Safety Guards</th>
 </tr></thead><tbody>
 <tr>
@@ -1033,6 +1421,27 @@ contract OutpointVoucher&lt;
 <td>Checked <code>x * 2^k</code> (arithmetic right shift for negative <code>k</code>).</td>
 </tr>
 <tr>
+<td><code>mul_mod(a, b, m)</code></td>
+<td><code>(Num | Bytes, Num | Bytes, Num | Bytes)</code></td>
+<td><code>Int</code>, or <code>Bytes(8192)</code> when <code>m</code> is bytes</td>
+<td><code>MULMOD</code> (<code>0x83</code>)</td>
+<td><code>(a * b) mod m</code>, the residue in <code>[0, m)</code> whatever the signs; <code>m &lt;= 0</code> aborts. Wide numbers (up to 1,024 bytes, e.g. RSA or field elements) are byte strings holding the VM's little-endian signed number; the result has <code>m</code>'s width.</td>
+</tr>
+<tr>
+<td><code>mod_exp(base, e, m)</code></td>
+<td>same</td>
+<td>same</td>
+<td><code>MODEXP</code> (<code>0xf9</code>)</td>
+<td><code>base^e mod m</code>; <code>e &lt; 0</code> or <code>m &lt;= 0</code> aborts; <code>0^0 mod m</code> is <code>1 mod m</code>. Emitted as <code>base m e MODEXP</code>, so a constant exponent is charged at its bit length.</td>
+</tr>
+<tr>
+<td><code>mod_inv(a, m)</code></td>
+<td><code>(Num | Bytes, Num | Bytes)</code></td>
+<td>same</td>
+<td><code>MODINV</code> (<code>0xfa</code>)</td>
+<td><code>a⁻¹ mod m</code> in <code>[0, m)</code>; aborts when <code>gcd(a, m) ≠ 1</code> or <code>m &lt;= 0</code>. All three are allowed in views.</td>
+</tr>
+<tr>
 <td><code>mul128_wide(a, b)</code></td>
 <td><code>(Num | Bytes, Num | Bytes)</code></td>
 <td><code>(Bytes(8192), Bytes(8192))</code></td>
@@ -1066,7 +1475,7 @@ contract OutpointVoucher&lt;
 <th>Builtin</th>
 <th>Signature</th>
 <th>Return Type(s)</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Notes</th>
 </tr></thead><tbody>
 <tr>
@@ -1109,28 +1518,56 @@ contract OutpointVoucher&lt;
 <td><code>(Int)</code></td>
 <td><code>Bytes(16)</code></td>
 <td><code>ZERO; ADD</code></td>
-<td>Validates <code>x</code> as canonical 16-byte P03 integer and exposes it as <code>Bytes(16)</code>.</td>
+<td>Validates <code>x</code> as canonical 16-byte VM integer and exposes it as <code>Bytes(16)</code>.</td>
 </tr>
 <tr>
-<td><code>bit_not(b)</code></td>
-<td><code>(Bytes)</code></td>
-<td><code>Bytes(8192)</code></td>
+<td><code>bit_not(b)</code> / <code>~b</code></td>
+<td><code>(Bytes)</code> (infix <code>~</code>: <code>Bytes8 | Bytes32</code>)</td>
+<td>Preserves <code>Bytes8</code> / <code>Bytes32</code>, else <code>Bytes(8192)</code></td>
 <td><code>INVERT</code> (<code>0x8d</code>)</td>
-<td>Bitwise NOT over every byte.</td>
+<td>Bitwise NOT over every byte. Infix <code>~</code> requires Edition <code>&quot;2026.5&quot;</code>.</td>
 </tr>
 <tr>
-<td><code>bit_and(a, b)</code> / <code>bit_or(a, b)</code> / <code>bit_xor(a, b)</code></td>
-<td><code>(Bytes, Bytes)</code></td>
-<td><code>Bytes(8192)</code></td>
+<td><code>bit_and(a, b)</code> / <code>bit_or(a, b)</code> / <code>bit_xor(a, b)</code> / <code>&amp;</code> / <code>|</code> / <code>^</code></td>
+<td><code>(Bytes, Bytes)</code> (infix: equal <code>Bytes8</code> or <code>Bytes32</code>)</td>
+<td>Preserves <code>Bytes8</code> / <code>Bytes32</code>, else <code>Bytes(8192)</code></td>
 <td><code>AND</code> (<code>0x8e</code>) / <code>OR</code> (<code>0x8f</code>) / <code>XOR</code> (<code>0x90</code>)</td>
-<td>Bitwise AND / OR / XOR on equal-length byte strings.</td>
+<td>Bitwise AND / OR / XOR on equal-length byte strings. Infix <code>&amp;</code>, <code>^</code>, <code>|</code> require Edition <code>&quot;2026.5&quot;</code> and reject mismatched fixed widths (<code>E0405</code>).</td>
 </tr>
 <tr>
 <td><code>bit_shl(b, shift)</code></td>
 <td><code>(Bytes, Int)</code></td>
-<td><code>Bytes(8192)</code></td>
+<td>Preserves <code>Bytes8</code> / <code>Bytes32</code>, else <code>Bytes(8192)</code></td>
 <td><code>RAWLEFTBITSHIFT</code> (<code>0x94</code>)</td>
-<td>Logical left bit shift on raw bytes.</td>
+<td>Logical left bit shift on raw bytes (preserves operand byte width).</td>
+</tr>
+<tr>
+<td><em>(lowered)</em></td>
+<td>Packed <code>struct</code> / <code>SmallMap</code></td>
+<td>—</td>
+<td><code>SLICE</code> (<code>0x95</code>), <code>SPLICE</code> (<code>0x96</code>)</td>
+<td>Emitted by Edition <code>&quot;2026.4&quot;</code> packed struct field extraction and canonical <code>SmallMap</code> reads/mutations (<a href="scripts.html#index-and-width-checks">Scripts and opcodes</a>).</td>
+</tr>
+<tr>
+<td><code>bit_shr(b, shift)</code></td>
+<td><code>(Bytes, Int)</code></td>
+<td>Preserves <code>Bytes8</code> / <code>Bytes32</code>, else <code>Bytes(8192)</code></td>
+<td><code>&gt;= 0</code> guard + <code>NEGATE</code> <code>RAWLEFTBITSHIFT</code> (<code>0x9a 0x94</code>)</td>
+<td>Logical right bit shift on raw bytes: validates <code>shift &gt;= 0</code> (fail-closed against <code>INT_MIN</code> negation overflow) then negates the shift count. Same length, zero fill. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>bit64(sq)</code></td>
+<td><code>(Int)</code></td>
+<td><code>Bytes8</code></td>
+<td><code>WITHIN(sq, 0, 64) VERIFY</code> + <code>PUSH_8(0x0100000000000000) SWAP RAWLEFTBITSHIFT</code></td>
+<td>Returns the 8-byte bitboard with bit <code>sq</code> set (<code>0 &lt;= sq &lt; 64</code>; fail-closed on out-of-range squares; constant-folded when <code>sq</code> is a compile-time constant). Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>popcount(b)</code></td>
+<td><code>(Bytes)</code> (<code>Bytes8</code>, <code>Bytes32</code>, <code>Bytes(N)</code>)</td>
+<td><code>Int</code></td>
+<td><code>POPCOUNT</code> (<code>0x97</code>)</td>
+<td>Number of set bits in a byte string, <code>0</code> to <code>65536</code>. Edition <code>&quot;2026.5&quot;</code>.</td>
 </tr>
 <tr>
 <td><code>bytes32(x)</code></td>
@@ -1152,7 +1589,7 @@ contract OutpointVoucher&lt;
 <th>Builtin</th>
 <th>Signature</th>
 <th>Return Type</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Notes</th>
 </tr></thead><tbody>
 <tr>
@@ -1160,21 +1597,42 @@ contract OutpointVoucher&lt;
 <td><code>(Signature, PublicKey)</code></td>
 <td><code>Bool</code></td>
 <td><code>CHECKSIG</code> (<code>0xbb</code>)</td>
-<td>BIP-340 Schnorr transaction signature verification. <code>false</code> for any signature that does not verify, the empty one (<code>ABSTAIN</code>) included; a key that is not a point is a script error. A required result compiles to <code>CHECKSIGVERIFY</code> (<code>0xbc</code>, <code>150 cu</code>, checked in a batch) under optimizers <code>v1</code> and <code>v2</code>; a result used as a value keeps <code>CHECKSIG</code> (<code>210 cu</code>).</td>
+<td>BIP-340 Schnorr transaction signature verification. <code>false</code> for any signature that does not verify, the empty one (<code>ABSTAIN</code>) included; a key that is not a point is a script error. A required result compiles to <code>CHECKSIGVERIFY</code> (<code>0xbc</code>, checked in a batch) under optimizers <code>v1</code> and <code>v2</code>; a result used as a value keeps <code>CHECKSIG</code> (<code>320 cu</code>).</td>
 </tr>
 <tr>
 <td><code>checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)</code></td>
 <td><code>(Bytes, Signature × m, PublicKey × n)</code>, <code>1 ≤ m ≤ n ≤ 64</code></td>
 <td><code>Bool</code></td>
 <td><code>N(m) N(n) CHECKMULTISIG</code> (<code>0xc4</code>)</td>
-<td>m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. <code>bitfield</code> is <code>ceil(n/8)</code> bytes and names the keys that signed (bit <code>i</code> of byte <code>i/8</code> selects <code>pk_(i+1)</code>, exactly m bits set); the signatures follow in key order. <code>true</code> when all m verify, <code>false</code> when any does not. Under optimizer <code>v2</code> a required result compiles to <code>CHECKMULTISIGVERIFY</code> (<code>0xc5</code>, <code>150 cu</code> per signature, checked in a batch); the frozen <code>v1</code> keeps <code>CHECKMULTISIG VERIFY</code>; a result used as a value keeps <code>CHECKMULTISIG</code> (<code>210 cu</code> per signature).</td>
+<td>m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. <code>bitfield</code> is <code>ceil(n/8)</code> bytes and names the keys that signed (bit <code>i</code> of byte <code>i/8</code> selects <code>pk_(i+1)</code>, exactly m bits set); the signatures follow in key order. <code>true</code> when all m verify, <code>false</code> when any does not. Under optimizer <code>v2</code> a required result compiles to <code>CHECKMULTISIGVERIFY</code> (<code>0xc5</code>, checked in a batch); the frozen <code>v1</code> keeps <code>CHECKMULTISIG VERIFY</code>; a result used as a value keeps <code>CHECKMULTISIG</code> (<code>320 cu</code> per signature).</td>
 </tr>
 <tr>
 <td><code>checkdatasig(sig, msg, pk, alg)</code></td>
 <td><code>(Bytes, Bytes, Bytes, Int)</code></td>
 <td><code>Bool</code></td>
 <td><code>CHECKDATASIG</code> (<code>0xbd</code>)</td>
-<td>Verifies a signature over a 32-byte message using profile <code>alg</code> (<code>0</code>..<code>3</code>, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with <code>sighash(mode)</code>. <code>true</code> when the signature verifies, <code>false</code> for any signature that does not (empty, of another size, or failing). A malformed key, an <code>alg</code> outside <code>0..3</code> or a message that is not 32 bytes is a script error. Under optimizer <code>v2</code> a required result compiles to <code>CHECKDATASIGVERIFY</code> (<code>0xc6</code>; the frozen <code>v1</code> keeps <code>CHECKDATASIG VERIFY</code>), which is checked in a batch (profiles 0 and 2) or in parallel (1 and 3) and priced accordingly.</td>
+<td>Verifies a signature over a 32-byte message using profile <code>alg</code> (<code>0</code>..<code>6</code>, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA, ML-DSA) paired with <code>sighash(mode)</code>. <code>true</code> when the signature verifies, <code>false</code> for any signature that does not (empty, of another size, or failing). A malformed key, an <code>alg</code> outside <code>0..6</code> or a message that is not 32 bytes is a script error. Under optimizer <code>v2</code> a required result compiles to <code>CHECKDATASIGVERIFY</code> (<code>0xc6</code>; the frozen <code>v1</code> keeps <code>CHECKDATASIG VERIFY</code>), which is checked in a batch (profiles 0 and 2), in parallel (1 and 3) or inline (4 to 6) and priced accordingly.</td>
+</tr>
+<tr>
+<td><code>checksig_with(sig, key, scheme)</code></td>
+<td><code>(Bytes, Bytes, Int)</code></td>
+<td><code>Bool</code></td>
+<td><code>CHECKSIG</code> (<code>0xbb</code>) for scheme <code>0</code>, else <code>0 SIGHASH key N(scheme) CHECKDATASIG</code> (<code>0xbd</code>)</td>
+<td>A transaction signature under any CHECKDATASIG scheme (<code>0</code> BIP340, <code>1</code> P-256, <code>2</code> Ed25519, <code>3</code> secp256k1 ECDSA, <code>4</code> ML-DSA-44, <code>5</code> ML-DSA-65, <code>6</code> ML-DSA-87), over the input's full signing message <code>sighash(0)</code>. <code>scheme</code> is a compile-time constant. Its artifact names the signature's and key's encodings and <code>signs: { sighash: 0, key }</code>. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>checkmultisig_with(bitfield, sig_1, …, sig_m, key_1, …, key_n, m, scheme)</code></td>
+<td><code>(Bytes, Bytes × m, Bytes × n, Int, Int)</code>, <code>1 ≤ m ≤ n ≤ 64</code></td>
+<td><code>Bool</code></td>
+<td><code>N(m) N(n) CHECKMULTISIG</code> (<code>0xc4</code>) for scheme <code>0</code>, else <code>0 SIGHASH keys N(m) N(n) N(scheme) CHECKDATAMULTISIG</code> (<code>0xfd</code>)</td>
+<td>m-of-n transaction signatures under one scheme, in one instruction. <code>m</code> and <code>scheme</code> are compile-time constants; n is the number of keys left. The bitfield and the signature order are those of <code>checkmultisig</code>. Charged the scheme's CHECKDATASIG price for each of the m signatures, with no charge for the keys. A required result compiles to <code>CHECKDATAMULTISIGVERIFY</code> (<code>0xfe</code>) under optimizer <code>v2</code>. Each signature's artifact entry carries <code>signs: { sighash: 0, keys, bitfield, index }</code>. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>checkdatamultisig(bitfield, sig_1, …, sig_m, msg, key_1, …, key_n, m, scheme)</code></td>
+<td><code>(Bytes, Bytes × m, Bytes, Bytes × n, Int, Int)</code>, <code>1 ≤ m ≤ n ≤ 64</code></td>
+<td><code>Bool</code></td>
+<td><code>N(m) N(n) N(scheme) CHECKDATAMULTISIG</code> (<code>0xfd</code>)</td>
+<td>m-of-n signatures over an explicit 32-byte message, for example an oracle quorum. <code>true</code> when every selected signature verifies; a signature of the wrong size or one that fails is <code>false</code>. A message not 32 bytes long, a key of the wrong size for the scheme or a malformed bitfield is a script error (<a href="scripts.html#checkdatamultisig">CHECKDATAMULTISIG</a>). Not available to views. Edition <code>&quot;2026.5&quot;</code>.</td>
 </tr>
 <tr>
 <td><code>sighash(mode)</code></td>
@@ -1191,25 +1649,53 @@ contract OutpointVoucher&lt;
 <td>Standard cryptographic digests (<code>hash256</code> = double SHA-256).</td>
 </tr>
 <tr>
+<td><code>keccak256(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>KECCAK256</code> (<code>0xb7</code>)</td>
+<td>Ethereum's Keccak-256 (original Keccak padding <code>0x01..0x80</code>, not SHA3-256), for Ethereum addresses, <code>personal_sign</code> and typed-data digests. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>sha3_256(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>SHA3_256</code> (<code>0x84</code>)</td>
+<td>FIPS 202 SHA3-256 (standard SHA-3 padding <code>0x06..0x80</code>), 32 bytes. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>bls_g1_msm(p_1, s_1, ..., p_k, s_k)</code></td>
+<td><code>(Bytes, Bytes, ...)</code>, 1 to 64 pairs</td>
+<td><code>Bytes(48)</code></td>
+<td><code>N(k) BLS_G1_MSM</code> (<code>0xf7</code>)</td>
+<td>BLS12-381 multi-scalar multiplication: the compressed G1 point s_1·p_1 + ... + s_k·p_k, each p_i a 48-byte compressed G1 point and each s_i 32 little-endian bytes below r. The count is emitted as a constant, so the charge is for exactly k terms. A malformed point or scalar is a script error (<a href="scripts.html#bls12-381">BLS12-381</a>). Negate a point with <code>bit_xor(p, num2bin(32, 1))</code>. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>bls_pairing_check(a_1, b_1, ..., a_k, b_k)</code></td>
+<td><code>(Bytes, Bytes, ...)</code>, 1 to 16 pairs</td>
+<td><code>Bool</code></td>
+<td><code>N(k) BLS_PAIRING_CHECK</code> (<code>0xf8</code>)</td>
+<td>Whether the product of the pairings e(a_i, b_i) is one, each a_i a 48-byte G1 point and each b_i a 96-byte G2 point. A malformed point is a script error. Not available to views. Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
 <td><code>leaf_hash(Contract.method)</code></td>
 <td>Compile-time symbol</td>
 <td><code>MethodLeafHash</code></td>
 <td><code>PUSH_32 &lt;hash&gt;</code></td>
-<td>Compile-time P02 method leaf hash of <code>Contract.method</code>; schedules dependency compilation.</td>
+<td>Compile-time method leaf hash of <code>Contract.method</code>; schedules dependency compilation.</td>
 </tr>
 <tr>
 <td><code>leaf_hash_bytes(script)</code></td>
 <td><code>(Bytes)</code></td>
 <td><code>Bytes32</code></td>
 <td><code>LEAFHASH</code> (<code>0xbe</code>)</td>
-<td>Runtime P02 tagged branch leaf hash over arbitrary script bytes.</td>
+<td>Runtime tagged branch leaf hash over arbitrary script bytes.</td>
 </tr>
 <tr>
 <td><code>node_hash(a, b)</code></td>
 <td><code>(Bytes32, Bytes32)</code></td>
 <td><code>Bytes32</code></td>
 <td><code>NODEHASH</code> (<code>0xbf</code>)</td>
-<td>Runtime P02 tagged sorted Merkle interior node hash.</td>
+<td>Runtime tagged sorted Merkle interior node hash.</td>
 </tr>
 <tr>
 <td><code>merkle_root_sorted(leaf, proof, sel)</code></td>
@@ -1226,6 +1712,27 @@ contract OutpointVoucher&lt;
 <td>Computes indexed/keyed Merkle root from <code>leaf</code>, <code>key</code>, <code>proof</code>, and domain <code>sel</code>.</td>
 </tr>
 <tr>
+<td><em>(lowered)</em></td>
+<td><code>MerkleMap&lt;K, V&gt;</code></td>
+<td><code>Bytes32</code></td>
+<td><code>SMT_ROOT</code> (<code>0xc7</code>)</td>
+<td>256-level sparse Merkle tree root (<code>Lotus/smt-node</code>, fixed <code>515 cu</code>), emitted by Edition <code>&quot;2026.4&quot;</code> <code>MerkleMap</code> <code>verify</code>/<code>is_absent</code>/<code>insert</code>/<code>update</code>/<code>delete</code> (§3.7).</td>
+</tr>
+<tr>
+<td><code>wots_pk(sig, msg, pk_seed, adrs_base, params)</code></td>
+<td><code>(Bytes, Bytes, Bytes, Bytes, Int)</code></td>
+<td><code>Bytes</code></td>
+<td><code>WOTS_PK</code> (<code>0xb5</code>)</td>
+<td>Generic Winternitz one-time signature public-key recovery (<code>16</code> B when <code>n_code == 0</code>, <code>32</code> B when <code>n_code == 1</code>), covering BIP 363 WOTS+C, WOTS-TW, and 32-byte plain WOTS (<a href="scripts.html#hash-based-signature-primitives">Scripts and opcodes</a>). Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>tweak_merkle(leaf, auth_path, pk_seed, adrs_base, params)</code></td>
+<td><code>(Bytes, Bytes, Bytes, Bytes, Int)</code></td>
+<td><code>Bytes</code></td>
+<td><code>TWEAK_MERKLE</code> (<code>0xb6</code>)</td>
+<td>Bottom-up tweaked-node-hash indexed Merkle root recovery (<code>16</code> B or <code>32</code> B) for FXMSS, XMSS, and FORS trees (<a href="scripts.html#hash-based-signature-primitives">Scripts and opcodes</a>). Edition <code>&quot;2026.5&quot;</code>.</td>
+</tr>
+<tr>
 <td><code>contract_root(Tree)</code> / <code>merkle_root(Tree)</code></td>
 <td>Compile-time symbol</td>
 <td><code>ContractRootHash</code> / <code>TokenId</code></td>
@@ -1234,14 +1741,13 @@ contract OutpointVoucher&lt;
 </tr>
 </tbody></table></div>
 <h4 id="checkdatasig-algorithm-profiles-amp-hardware-passkey-signers"><code>checkdatasig</code> algorithm profiles &amp; hardware / passkey signers</h4>
-<p>Native <code>checksig</code> always uses unmodified <strong>BIP-340 Schnorr</strong> (<code>210 cu</code>). To authorize spends with other curves—such as <strong>P-256</strong> (WebAuthn passkeys, Apple Secure Enclave, Android Keystore), <strong>Ed25519</strong>, or <strong>secp256k1 ECDSA</strong> (legacy HSMs / signing cards)—pair <code>checkdatasig</code> with <code>sighash(mode)</code>:</p>
+<p>Native <code>checksig</code> always uses unmodified <strong>BIP-340 Schnorr</strong>. To authorize spends with other schemes—such as <strong>P-256</strong> (WebAuthn passkeys, Apple Secure Enclave, Android Keystore), <strong>Ed25519</strong>, <strong>secp256k1 ECDSA</strong> (legacy HSMs / signing cards) or <strong>ML-DSA</strong> (post-quantum)—pair <code>checkdatasig</code> with <code>sighash(mode)</code>:</p>
 <div class="table-wrap"><table><thead><tr>
 <th><code>alg</code></th>
 <th>Profile</th>
 <th>Public Key</th>
 <th>Signature</th>
 <th>Message</th>
-<th>Charge (<code>cu</code>)</th>
 <th>Typical Use</th>
 </tr></thead><tbody>
 <tr>
@@ -1250,7 +1756,6 @@ contract OutpointVoucher&lt;
 <td>32-byte x-only</td>
 <td>64-byte <code>(R_x || s)</code></td>
 <td>32 bytes</td>
-<td><code>210</code>; <code>150</code> required</td>
 <td>Oracle attestations, off-chain vouchers, preferred default.</td>
 </tr>
 <tr>
@@ -1259,7 +1764,6 @@ contract OutpointVoucher&lt;
 <td>33-byte SEC1 compressed</td>
 <td>64-byte compact low-<span class="math-inline">$S$</span> <code>r || s</code> (no DER / high-<span class="math-inline">$S$</span>)</td>
 <td>32-byte pre-hashed digest</td>
-<td><code>620</code></td>
 <td>WebAuthn passkeys, Apple Secure Enclave, Android Keystore.</td>
 </tr>
 <tr>
@@ -1268,7 +1772,6 @@ contract OutpointVoucher&lt;
 <td>32-byte canonical point</td>
 <td>64-byte <code>R || S</code> (<code>S &lt; L</code>)</td>
 <td>32 bytes</td>
-<td><code>49,400</code>; <code>32,000</code> required</td>
 <td>Ed25519 hardware signers and cross-ecosystem keys.</td>
 </tr>
 <tr>
@@ -1277,11 +1780,34 @@ contract OutpointVoucher&lt;
 <td>33-byte SEC1 compressed</td>
 <td>64-byte compact low-<span class="math-inline">$S$</span> <code>r || s</code> (no DER / high-<span class="math-inline">$S$</span>)</td>
 <td>32-byte pre-hashed digest</td>
-<td><code>210</code></td>
 <td>Legacy HSMs and signing cards without BIP-340 support.</td>
 </tr>
+<tr>
+<td><code>4</code></td>
+<td><strong>ML-DSA-44</strong> (FIPS 204, pure, empty context)</td>
+<td>1,312 bytes</td>
+<td>2,420 bytes</td>
+<td>32 bytes</td>
+<td>Post-quantum keys.</td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td><strong>ML-DSA-65</strong> (FIPS 204, pure, empty context)</td>
+<td>1,952 bytes</td>
+<td>3,309 bytes</td>
+<td>32 bytes</td>
+<td>Post-quantum keys, a higher security category.</td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td><strong>ML-DSA-87</strong> (FIPS 204, pure, empty context)</td>
+<td>2,592 bytes</td>
+<td>4,627 bytes</td>
+<td>32 bytes</td>
+<td>Post-quantum keys, the highest category (5).</td>
+</tr>
 </tbody></table></div>
-<p>Every <code>alg</code> outside <code>0..3</code> is a script error. A signature that does not verify returns <code>false</code>, whatever its size; under <code>require(...)</code> optimizer <code>v2</code> emits <code>CHECKDATASIGVERIFY</code>, which fails the script instead (<a href="decisions/vm-semantics.html#signature-results">P03</a>). The "required" charge is that of <code>CHECKDATASIGVERIFY</code>; P-256 and secp256k1 ECDSA cost the same in both forms. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with <code>sha256(...)</code> in script before passing the 32-byte digest to <code>checkdatasig</code>:</p>
+<p>Every <code>alg</code> outside <code>0..6</code> is a script error. A signature that does not verify returns <code>false</code>, whatever its size; under <code>require(...)</code> optimizer <code>v2</code> emits <code>CHECKDATASIGVERIFY</code>, which fails the script instead (<a href="scripts.html#signature-results">signature results</a>). Each profile's charge, in both forms, is in the <a href="costs-and-fees.html#cost-schedule">cost schedule</a>. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with <code>sha256(...)</code> in script before passing the 32-byte digest to <code>checkdatasig</code>:</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 
 contract PasskeyGuard&lt;p256_pk: Bytes(33)&gt; {
@@ -1296,7 +1822,7 @@ contract PasskeyGuard&lt;p256_pk: Bytes(33)&gt; {
 <th>Builtin</th>
 <th>Signature</th>
 <th>Return Type</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Compile-Time Validation</th>
 </tr></thead><tbody>
 <tr>
@@ -1319,7 +1845,7 @@ contract PasskeyGuard&lt;p256_pk: Bytes(33)&gt; {
 <th>Builtin / Sugar</th>
 <th>Signature</th>
 <th>Return Type</th>
-<th>Emitted P03 Opcode(s)</th>
+<th>Emitted Opcode(s)</th>
 <th>Notes</th>
 </tr></thead><tbody>
 <tr>
@@ -1386,8 +1912,8 @@ state inline VaultState {
 <li><strong>Peephole fusion:</strong> <code>CHECKSIG; VERIFY</code> → <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG; VERIFY</code> → <code>CHECKDATASIGVERIFY</code> (<code>v2</code>), <code>CHECKMULTISIG; VERIFY</code> → <code>CHECKMULTISIGVERIFY</code> (<code>v2</code>), <code>EQUAL; VERIFY</code> → <code>EQUALVERIFY</code>, <code>NUMEQUAL; VERIFY</code> → <code>NUMEQUALVERIFY</code> (<code>v2</code>), <code>ZERO; PICK</code> → <code>DUP</code>, and single-argument straight-line direct consumption (e.g., <code>require(checksig(sig, owner))</code> → <code>PUSH_32 owner; CHECKSIGVERIFY; N(1)</code>, 35 bytes).</li>
 <li><strong>Constant folding:</strong> Checked <code>int128</code> arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so MAST roots remain bound).</li>
 <li><strong>Symbolic stack &amp; branch facts:</strong> Tracks argument identities and proven <code>IF</code> / <code>VERIFY</code> facts across branches while resetting mutable state at loop boundaries.</li>
-<li><strong>Version freezing:</strong> <code>&quot;v1&quot;</code> (default) is frozen for backwards-compatible MAST roots; <code>&quot;v2&quot;</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the full P03 opcode table. <code>&quot;none&quot;</code> (or <code>optimize: false</code>) disables optimization for differential testing.</li>
-<li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with P02 <code>Leaf(script)</code>. Distinct method leaves (<code>E0207</code> on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
+<li><strong>Version freezing:</strong> <code>&quot;v1&quot;</code> (default) is frozen for backwards-compatible MAST roots; <code>&quot;v2&quot;</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the full opcode table. <code>&quot;none&quot;</code> (or <code>optimize: false</code>) disables optimization for differential testing.</li>
+<li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with <code>Leaf(script)</code>. Distinct method leaves (<code>E0207</code> on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
 </ol>
 <h3 id="6-2-packages-locks-amp-shared-libraries-cabi-07-cabi-08">6.2 Packages, locks &amp; shared libraries (CABI-07 / CABI-08)</h3>
 <p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus/package-lock/1</code> for path-only graphs, <code>lotus/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
@@ -1432,6 +1958,10 @@ state inline VaultState {
 <tr>
 <td><code>semantics</code></td>
 <td>Optional <code>lotus/contract-semantics/1</code> provenance, assumption, invariant, and method <code>in</code>/<code>out</code> IR metadata emitted in Edition <code>&quot;2026.3&quot;</code>. Verified deterministically by <code>verifyArtifactSource</code>.</td>
+</tr>
+<tr>
+<td><code>types</code></td>
+<td>Optional <code>Record&lt;string, ArtifactTypeDescriptor&gt;</code> layout table emitted in Edition <code>&quot;2026.4&quot;</code> for declared <code>struct</code>, <code>enum</code>, <code>SmallMap&lt;K, V, MAX_N&gt;</code>, and <code>MerkleMap&lt;K, V&gt;</code> types (omitted when unused so <code>&quot;2026.2&quot;</code> / <code>&quot;2026.3&quot;</code> artifacts stay byte-identical). Verified deterministically by <code>verifyArtifactSource</code>; see <a href="script-abi.html#types-layout-table-in-lotuscontract-artifact2">Script and wallet ABI</a>.</td>
 </tr>
 <tr>
 <td><code>implements</code></td>
@@ -1517,13 +2047,17 @@ state inline VaultState {
 <td><code>@givelotus/compiler/target-compiler</code></td>
 <td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
 </tr>
+<tr>
+<td><code>@givelotus/compiler/vm</code></td>
+<td><code>recoverOutputState</code>, <code>reconstructMerkleMap</code>, <code>encodePackedStruct</code>, <code>decodePackedStruct</code>, <code>encodeSmallMap</code>, <code>decodeSmallMap</code>, <code>buildSmtProof</code>, <code>smtKeyHash</code>, <code>smtLeafHash</code>, <code>EMPTY_SMT_ROOT</code> (also re-exported from <code>@givelotus/compiler</code>)</td>
+</tr>
 </tbody></table></div>
 <h3 id="6-5-transaction-runtime-signing-modes-amp-fees">6.5 Transaction runtime, signing modes &amp; fees</h3>
 <p><code>@givelotus/compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
 <ol>
 <li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code>), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0 .. 2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
 <li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (an empty slot, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting; <code>checksig</code> reads it as <code>false</code>).</li>
-<li><strong>Fee calculation &amp; change:</strong> Enforces C14b byte fees, C14a token-output burn (<code>2 * DUST_LIMIT</code>), and P05 <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code>. Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees.</li>
+<li><strong>Fee calculation &amp; change:</strong> Enforces the relay fee, the token-output burn (<code>2 * DUST_LIMIT</code>), and the <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code>. Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees.</li>
 <li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP-340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
 </ol>
 <h3 id="6-6-design-by-contract-dbc-amp-semantic-provenance-edition-quot-2026-3-quot">6.6 Design by Contract (DbC) &amp; Semantic Provenance (Edition <code>&quot;2026.3&quot;</code>)</h3>
@@ -1531,8 +2065,8 @@ state inline VaultState {
 <ol>
 <li><strong>Zero consensus cost for metadata &amp; <code>wallet</code> clauses:</strong> Editing <code>///</code> annotations or <code>wallet</code>-enforced clauses emits <strong>0 consensus VM opcodes, 0 <code>cu</code></strong>, and leaves <code>policy.root</code> (<code>BranchRoot</code>) <strong>byte-for-byte identical</strong>.</li>
 <li><strong>Explicit <code>consensus</code> vs. <code>wallet</code> boundary:</strong></li>
-<li><code>invariant</code>, <code>in</code>, and <code>out</code> default to <strong><code>consensus</code></strong> enforcement: they are compiled into each method's P03 script and committed in <code>BranchRoot</code>.</li>
-<li><code>wallet invariant</code>, <code>wallet in</code>, and <code>wallet out</code> compile to standalone P03 <code>scriptHex</code> in <code>artifact.semantics</code> (executed locally in SDK VMs before signing) and are <strong>excluded</strong> from <code>BranchRoot</code>.</li>
+<li><code>invariant</code>, <code>in</code>, and <code>out</code> default to <strong><code>consensus</code></strong> enforcement: they are compiled into each method's script and committed in <code>BranchRoot</code>.</li>
+<li><code>wallet invariant</code>, <code>wallet in</code>, and <code>wallet out</code> compile to standalone <code>scriptHex</code> in <code>artifact.semantics</code> (executed locally in SDK VMs before signing) and are <strong>excluded</strong> from <code>BranchRoot</code>.</li>
 <li>There is no global <code>-release</code> stripping flag—consensus checks can never be silently elided.</li>
 </ol>
 <h4 id="contextual-keywords-backwards-compatible">Contextual keywords (backwards-compatible)</h4>
@@ -1588,9 +2122,9 @@ state inline VaultState {
 </ul>
 <h4 id="wallet-clause-calling-convention-amp-e0421"><code>wallet</code> clause calling convention &amp; <code>E0421</code></h4>
 <ul>
-<li><strong><code>wallet invariant { ... }</code>:</strong> Compiled as a standalone 0-argument P03 script (constructor bindings + <code>tx</code>/<code>this.coin</code> introspection only).</li>
-<li><strong><code>wallet in { ... }</code> / <code>wallet out { ... }</code>:</strong> Compiled as a standalone P03 script taking the <strong>exact initial witness stack <code>[p1, ..., pk]</code></strong> already prepared for <code>function f(p1: T1, ..., pk: Tk)</code> (plus constructor bindings + <code>tx</code>/<code>this.coin</code> introspection).</li>
-<li>Referencing a body-local variable inside a <code>wallet</code> clause fails closed with <strong><code>E0421</code></strong>. Every <code>wallet</code> script enforces the same P03 limits (<code>MAX_SCRIPT = 8192</code>, <code>MAX_OPS = 4096</code>, Edition <code>&quot;2026.2&quot;+</code> nominal hash strictness).</li>
+<li><strong><code>wallet invariant { ... }</code>:</strong> Compiled as a standalone 0-argument script (constructor bindings + <code>tx</code>/<code>this.coin</code> introspection only).</li>
+<li><strong><code>wallet in { ... }</code> / <code>wallet out { ... }</code>:</strong> Compiled as a standalone script taking the <strong>exact initial witness stack <code>[p1, ..., pk]</code></strong> already prepared for <code>function f(p1: T1, ..., pk: Tk)</code> (plus constructor bindings + <code>tx</code>/<code>this.coin</code> introspection).</li>
+<li>Referencing a body-local variable inside a <code>wallet</code> clause fails closed with <strong><code>E0421</code></strong>. Every <code>wallet</code> script enforces the same compiler limits as a method script (<code>MAX_SCRIPT = 8192</code> bytes, below the VM's 10,000-byte script limit; <code>MAX_OPS = 4096</code>; Edition <code>&quot;2026.2&quot;+</code> nominal hash strictness).</li>
 </ul>
 <h4 id="artifact-semantics-lotus-contract-semantics-1-amp-lotus-contract-attestation-1"><code>artifact.semantics</code> (<code>lotus/contract-semantics/1</code>) &amp; <code>lotus/contract-attestation/1</code></h4>
 <ul>
@@ -1767,7 +2301,7 @@ void runVaultPreserve({
   print(&#x27;txid: ${finalized.txid}, bytes: ${finalized.wire.length}&#x27;);
 }</code></pre>
 <p>&lt;!-- sdk-tabs:end --&gt;</p>
-<blockquote><p><strong>Rust SDK status:</strong> <code>sdk/rust/</code> currently provides the core, RPC, and Chronik crates (<code>lotus-core</code>, <code>lotus-rpc</code>, <code>lotus-chronik</code>); contract runtime bindings and <code>walletChecks</code> VM helpers are planned.</p></blockquote>
+<blockquote><p><strong>Rust SDK:</strong> <code>sdk/rust/</code> provides the core, RPC, and Chronik crates (<code>lotus-core</code>, <code>lotus-rpc</code>, <code>lotus-chronik</code>).</p></blockquote>
 <h3 id="6-8-interfaces-interface-implements">6.8 Interfaces (<code>interface</code> / <code>implements</code>)</h3>
 <p>Interfaces declare named, compile-time-checked method signatures that a <code>contract</code> or <code>token</code> explicitly adopts via <code>implements</code>. They give wallets (such as Vase) and tooling a deterministic ABI dispatch hint and <code>state inline</code> witness auto-binding table while adding <strong>zero consensus overhead</strong>.</p>
 <h4 id="grammar-amp-semantics">Grammar &amp; semantics</h4>
@@ -1878,7 +2412,33 @@ contract TokenRules implements InlineStatefulTransferRules {
         require(out_count == 1);
     }
 }</code></pre>
-<p>Compiling <code>TokenRules</code> emits the exact same P03 bytecode and <code>policy.root</code> as an identical contract without <code>implements</code>, while recording <code>InlineStatefulTransferRules</code> (<code>lotus/interface/inline-stateful-transfer-rules/1</code>) and <code>stateBindings.transfer = [{ param: &quot;unlock_height&quot;, state: &quot;TokenState&quot;, field: &quot;unlock_height&quot;, fieldIndex: 0, type: &quot;Int&quot; }]</code> in <code>artifact.implements</code>.</p>
+<p>Compiling <code>TokenRules</code> emits the exact same bytecode and <code>policy.root</code> as an identical contract without <code>implements</code>, while recording <code>InlineStatefulTransferRules</code> (<code>lotus/interface/inline-stateful-transfer-rules/1</code>) and <code>stateBindings.transfer = [{ param: &quot;unlock_height&quot;, state: &quot;TokenState&quot;, field: &quot;unlock_height&quot;, fieldIndex: 0, type: &quot;Int&quot; }]</code> in <code>artifact.implements</code>.</p>
+<h3 id="6-9-view-functions-view">6.9 View functions (<code>view</code>)</h3>
+<p>A view function runs only in the wallet and guards nothing: no spend is ever checked by it.</p>
+<p>A contract or token may declare views beside its methods. A view computes what a wallet needs before it builds a spend: a quote, the amount claimable at a height, the successor coin's value or state, whether a path is open. Its body is a helper body (§4.2), so it has no loop, and it returns one value of an existing type.</p>
+<pre><code class="language-lotus">function cost(tokens: Amount, num: Int, den: Int): Amount {
+    return (tokens * num + den - 1) / den;
+}
+
+contract Sale&lt;seller: BranchRoot, price_num: Int, price_den: Int&gt; {
+    function buy(tokens: Amount) {
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].value &gt;= cost(tokens, price_num, price_den));
+    }
+
+    view quote(tokens: Amount): Amount {
+        return cost(tokens, price_num, price_den);
+    }
+}</code></pre>
+<ul>
+<li><strong>One formula.</strong> <code>buy</code> and <code>quote</code> call the same helper, so both scripts contain the same lowered opcodes and the quote has the script's rounding. Put any formula a view shares with a method in a top-level <code>function</code>.</li>
+<li><strong>Nothing calls a view.</strong> A method, a helper or another view that calls one is rejected (<code>E0426</code>).</li>
+<li><strong>Inputs are parameters.</strong> A view reads its parameters and the constructor values, nothing else. Pass what the wallet knows (the coin's value, its decoded state, the height or time the spend will lock to, a signed oracle message) as parameters. A view whose script would read the transaction, a coin, a signature, a lock or the clock is rejected (<code>E0427</code>); there is no network access.</li>
+<li><strong>No consensus effect.</strong> A view has no leaf and is in no branch. Adding, changing or removing one leaves every method script, the root and the address unchanged. <code>view</code> is recognised only as <code>view NAME (</code> among a contract's members, so the change needs no new edition and other uses of the word are unaffected.</li>
+<li><strong>Interface file.</strong> Each view is published in the artifact's <code>views</code> array with its parameters, result type and script (<a href="script-abi.html#views-in-lotuscontract-artifact2">Script and wallet ABI</a>).</li>
+<li><strong>Running one.</strong> <code>runView(artifact, name, args)</code> from <code>@givelotus/compiler/views</code> (also exported by <code>@givelotus/compiler/browser</code>) recompiles the artifact's source, rejects it unless every field matches, and runs the view's script on an evaluator of the VM's stack, arithmetic, byte and hash opcodes, with the VM's integer widths and truncating division. It returns a <code>bigint</code>, <code>boolean</code> or bytes. A failed <code>require</code> in a view is an error, not a result.</li>
+</ul>
+<p>The gallery's <a href="../../tools/lotus-compiler/examples/gallery/vesting.lotus"><code>vesting.lotus</code></a> and <a href="../../tools/lotus-compiler/examples/gallery/fixed-price-sale.lotus"><code>fixed-price-sale.lotus</code></a> test each view result by running it through the compiled method in the reference VM, and check that the same spend one atom off is rejected.</p>
 <hr/>
 <h2 id="7-diagnostics-amp-advisory-lints-catalog">7. Diagnostics &amp; Advisory Lints Catalog</h2>
 <h3 id="7-1-diagnostic-code-ranges">7.1 Diagnostic code ranges</h3>
@@ -1894,9 +2454,9 @@ contract TokenRules implements InlineStatefulTransferRules {
 <td><code>E0001</code> unsupported character, <code>E0002</code> source &gt; 64 KiB, <code>E0003</code> unterminated block comment, <code>E0004</code> unterminated string</td>
 </tr>
 <tr>
-<td><code>E0101</code>–<code>E0144</code></td>
+<td><code>E0101</code>–<code>E0145</code></td>
 <td>Parser, Pragmas &amp; Structural Rules</td>
-<td><code>E0101</code> unexpected token, <code>E0103</code> unsupported type, <code>E0105</code>–<code>E0108</code> nesting/budget limits, <code>E0115</code> invalid binding name, <code>E0117</code> &gt; 16 methods, <code>E0118</code> token first param must be <code>Amount</code>, <code>E0121</code> import requires package build, <code>E0122</code> <code>for</code> in helper, <code>E0124</code> <code>break</code> outside loop, <code>E0125</code> invalid tuple destructuring, <code>E0130</code>–<code>E0136</code> language version, edition, optimizer, and pragma errors, <code>E0141</code> duplicate <code>@entity</code>, <code>E0142</code> invalid <code>@supersedes</code> hex, <code>E0143</code> &gt; 32 <code>@assumption</code> tags, <code>E0144</code> <code>@param</code> name mismatch</td>
+<td><code>E0101</code> unexpected token, <code>E0103</code> unsupported type, <code>E0105</code>–<code>E0108</code> nesting/budget limits, <code>E0115</code> invalid binding name, <code>E0117</code> &gt; 16 methods, <code>E0118</code> token first param must be <code>Amount</code>, <code>E0121</code> import requires package build, <code>E0122</code> <code>for</code> in helper, <code>E0124</code> <code>break</code>/<code>continue</code> outside loop, <code>E0125</code> invalid tuple destructuring, <code>E0130</code>–<code>E0136</code> language version, edition, optimizer, and pragma errors, <code>E0141</code> duplicate <code>@entity</code>, <code>E0142</code> invalid <code>@supersedes</code> hex, <code>E0143</code> &gt; 32 <code>@assumption</code> tags, <code>E0144</code> <code>@param</code> name mismatch, <code>E0145</code> feature requires newer compiler edition</td>
 </tr>
 <tr>
 <td><code>E0201</code>–<code>E0209</code></td>
@@ -2087,7 +2647,7 @@ contract Multisig2of3Bitfield&lt;pk1: PublicKey, pk2: PublicKey, pk3: PublicKey&
 <td>868 to 932 <code>cu</code></td>
 </tr>
 </tbody></table></div>
-<p>Counting with <code>checksig</code> pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. <code>checkmultisig</code> pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs <code>C(n, m)</code> methods; it costs about the same as <code>checkmultisig</code> for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with <code>checkmultisig</code> any m of the n can sign afterwards. The exact rule and a larger comparison are in <a href="decisions/vm-semantics.html#checkmultisig">P03</a>.</p>
+<p>Counting with <code>checksig</code> pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. <code>checkmultisig</code> pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs <code>C(n, m)</code> methods; it costs about the same as <code>checkmultisig</code> for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with <code>checkmultisig</code> any m of the n can sign afterwards. The exact rule and a larger comparison are in <a href="scripts.html#checkmultisig">CHECKMULTISIG</a>.</p>
 <h4 id="3-vaultwithrecovery">3. <code>VaultWithRecovery</code></h4>
 <p>Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the <code>spend</code> leaf), while a guardian can recover funds after <code>recovery_height</code> using <code>check_lock(1, recovery_height)</code>.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;

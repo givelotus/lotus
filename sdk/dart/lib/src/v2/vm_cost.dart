@@ -26,25 +26,24 @@ const Map<int, List<int>> _blsPrices = {
 // Linear depth surcharge for ROLL (0x7e) under approved pricing: floor(depth / 32).
 BigInt _rollDepthCost(int depth) => BigInt.from(depth ~/ 32);
 
-// CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363: one price for both
-// forms; lotusd vm_cost.inc.
+// SHRINCS (BIP 363) in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY) as
+// algorithms 7 (either), 8 (stateful only), and 9 (stateless only), with empty
+// context: one price for both plain and VERIFY forms; lotusd vm_cost.inc.
 const int _shrincsStateless = 8000;
 const int _shrincsStateful = 800;
 const int _shrincsLevel = 2;
 const int _shrincsMessagePerKib = 5;
 
-/// CHECKSHRINCS(VERIFY) from the signature, message and context bounds and
-/// the constant [mode] just before the opcode (null when there is none):
-/// the stateless price unless the mode is 1 or the signature cannot be
-/// 5,777 bytes, else a price per authentication-path level; plus hashing
-/// the message.
-BigInt shrincsCu(int? mode, int sig, int msg, int ctx) {
+/// SHRINCS check (algorithms 7, 8, 9) from the signature and message bounds and
+/// the constant [algorithm] just before the opcode: the stateless price when
+/// [algorithm] is 7 or 9 and the signature can be 5,777 bytes, else a price per
+/// authentication-path level; plus hashing the message.
+BigInt shrincsCu(int? algorithm, int sig, int msg) {
   final levels = math.min(255, sig >= 532 ? (sig - 532) ~/ 16 : 0);
-  final verify = mode != 1 && sig >= 5777
+  final verify = algorithm != 8 && sig >= 5777
       ? _shrincsStateless
       : _shrincsStateful + _shrincsLevel * levels;
-  final message =
-      (_shrincsMessagePerKib * (msg + math.min(ctx, 255)) + 1023) ~/ 1024;
+  final message = (_shrincsMessagePerKib * msg + 1023) ~/ 1024;
   return BigInt.from(verify + message);
 }
 
@@ -130,6 +129,7 @@ final Map<int, _CostFormula> _costs = () {
     0x83: _LinearFormula(3, 3, 1),
     0xf9: _LinearFormula(3, 3, 1),
     0xfa: _LinearFormula(3, 4, 1),
+    0x84: _LinearFormula(3, 16, 0),
     0xb7: _LinearFormula(3, 16, 0),
     0xb8: _LinearFormula(3, 5, 0),
     0xb9: _LinearFormula(4, 5, 0),
@@ -558,6 +558,7 @@ const Set<int> _readCoinNumberFields = {0, 1, 4, 9, 12};
 const Set<int> _readCoinHashFields = {2, 3, 5, 6, 7, 8, 11};
 
 final Set<int> _hashOps = {
+  0x84,
   for (var op = 0xb7; op < 0xbb; op++) op,
   0xbe,
   0xbf,
@@ -697,12 +698,17 @@ BigInt staticInvocationCu(
   }) {
     if (op == 0xb5) return _wotsPkCu(previous);
     if (op == 0xb6) return _tweakMerkleCu(previous, proofBound);
-    if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
-    if (op == 0xc6) return selectorPrice(_checkDataSigVerifyPrices, previous);
-    if (op == 0xfb || op == 0xfc) {
-      // Operands in pop order: mode, key, context, message, signature.
-      int bound(int i) => operands.length > i ? operands[i] : _limit;
-      return shrincsCu(_literal(previous), bound(4), bound(3), bound(2));
+    if (op == 0xbd || op == 0xc6) {
+      final alg = _literal(previous);
+      if (alg == 7 || alg == 8 || alg == 9) {
+        // Operands in pop order: algorithm, key, message, signature.
+        int bound(int i) => operands.length > i ? operands[i] : _limit;
+        return shrincsCu(alg, bound(3), bound(2));
+      }
+      return selectorPrice(
+        op == 0xbd ? _checkDataSigPrices : _checkDataSigVerifyPrices,
+        previous,
+      );
     }
     if (op == 0xc4 || op == 0xc5) {
       final signatures = _multisigCounts(previous, before)?.signatures;
@@ -712,16 +718,32 @@ BigInt staticInvocationCu(
     // CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
     // algorithm, once for each of the m signatures (64 when m is not read).
     if (op == 0xfd || op == 0xfe) {
-      final signatures = _dataMultisigCounts(
-        previous,
-        before,
-        earlier,
-      )?.signatures;
+      final alg = _literal(previous);
+      final repeats =
+          _dataMultisigCounts(previous, before, earlier)?.signatures ??
+          _maxMultisigKeys;
+      if (alg == 7 || alg == 8 || alg == 9) {
+        // Operands in pop order: alg, n, m, key_n..key_1, msg, sig_m..sig_1, bitfield.
+        var msgBound = _limit;
+        var sigBound = _limit;
+        if (operands.length >= repeats + 5) {
+          msgBound = operands[operands.length - 2 - repeats];
+          sigBound = 0;
+          for (
+            var i = operands.length - 1 - repeats;
+            i < operands.length - 1;
+            i++
+          ) {
+            sigBound = math.max(sigBound, operands[i]);
+          }
+        }
+        return shrincsCu(alg, sigBound, msgBound) * BigInt.from(repeats);
+      }
       return selectorPrice(
             op == 0xfd ? _checkDataSigPrices : _checkDataSigVerifyPrices,
             previous,
           ) *
-          BigInt.from(signatures ?? _maxMultisigKeys);
+          BigInt.from(repeats);
     }
     final bls = _blsPrices[op];
     if (bls != null) {
@@ -1105,11 +1127,6 @@ BigInt staticInvocationCu(
         pop();
         pop();
         if (op == 0xbd) push(16);
-      } else if (op == 0xfb || op == 0xfc) {
-        for (var i = 0; i < 5; i++) {
-          pop();
-        }
-        if (op == 0xfb) push(16);
       } else if (op == 0xfd || op == 0xfe) {
         // bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
         // -> Boolean (fd) or nothing (fe)
