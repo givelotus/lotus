@@ -12,6 +12,11 @@
 
 import { deriveSlip13Identity, signAuthChallenge } from './identity.js'
 import {
+  browserAttestedOrigin,
+  canConsultOriginGrants,
+  type OriginAttestation,
+} from './origin-attestation.js'
+import {
   type AuthAction,
   type BrowserConnectResponse,
   createWalletConnectMessages,
@@ -32,6 +37,14 @@ import {
 } from './protocol.js'
 import { DEFAULT_MAX_JSON_BYTES, parseStrictJson } from './strict-json.js'
 
+export {
+  browserAttestedOrigin,
+  canConsultOriginGrants,
+  domainAttestedOrigin,
+  isOriginAttestation,
+  type OriginAttestation,
+  unverifiedRelayedOrigin,
+} from './origin-attestation.js'
 export {
   checkSessionAllowanceScope,
   matchesSessionAllowanceScope,
@@ -111,6 +124,8 @@ export function memoryGrantStore(): GrantStore {
 export interface AuthApproval {
   readonly origin: string
   readonly domain: string
+  /** Origin trust level (`browser-attested`, `domain-attested`, or `unverified-relayed`). */
+  readonly originAttestation: OriginAttestation
   readonly action: AuthAction
   /**
    * Optional 64-hex BIP-340 x-only pubkey. Omitted when no unexpired grant
@@ -185,10 +200,55 @@ export interface AuthWalletOptions {
   readonly maxBytes?: number
 }
 
-export interface AuthRequestContext {
-  /** Browser- or extension-runtime-attested origin, never page-supplied. */
-  readonly verifiedOrigin: string
-  readonly signal?: AbortSignal
+export type AuthRequestContext =
+  | {
+      /** Browser- or extension-runtime-attested origin, never page-supplied. */
+      readonly verifiedOrigin: string
+      readonly originAttestation?: OriginAttestation
+      readonly signal?: AbortSignal
+    }
+  | {
+      readonly originAttestation: OriginAttestation
+      readonly verifiedOrigin?: string
+      readonly signal?: AbortSignal
+    }
+
+function resolveRequestOrigin(
+  context: AuthRequestContext,
+  messages: Readonly<Record<string, string>>,
+): { readonly origin: string; readonly attestation: OriginAttestation } {
+  if (context.originAttestation) {
+    const att = context.originAttestation
+    if (att.kind === 'browser-attested') {
+      const origin = normalizeOrigin(att.origin)
+      return { origin, attestation: Object.freeze({ kind: 'browser-attested', origin }) }
+    }
+    if (att.kind === 'domain-attested') {
+      const origin = normalizeOrigin(att.origin)
+      return {
+        origin,
+        attestation: Object.freeze({ kind: 'domain-attested', origin, keyId: att.keyId }),
+      }
+    }
+    // `unverified-relayed`: normalize `claimedOrigin` if supplied, else reject auth.
+    if (!att.claimedOrigin) {
+      throw new WalletConnectError('origin_mismatch', messages.origin_mismatch)
+    }
+    const origin = normalizeOrigin(att.claimedOrigin)
+    return {
+      origin,
+      attestation: Object.freeze({
+        kind: 'unverified-relayed',
+        claimedOrigin: origin,
+        sessionId: att.sessionId,
+      }),
+    }
+  }
+  if (typeof context.verifiedOrigin === 'string') {
+    const attestation = browserAttestedOrigin(context.verifiedOrigin)
+    return { origin: attestation.origin, attestation }
+  }
+  throw new WalletConnectError('origin_mismatch', messages.origin_mismatch)
 }
 
 async function runAssertLive(
@@ -354,12 +414,16 @@ export async function handleAuthRequest(
   }
   const id = extractRequestId(parsedRaw)
   try {
-    const origin = normalizeOrigin(context.verifiedOrigin)
+    const { origin, attestation } = resolveRequestOrigin(context, messages)
+    const allowOriginGrants = canConsultOriginGrants(attestation)
     const now = options.now?.() ?? Date.now()
     const request = validateAuthRequest(parsedRaw, now, options.maxBytes)
 
     if (request.method === 'wallet_disconnect') {
-      await options.grants.delete(origin)
+      // Unverified relayed peers MUST NOT delete browser-attested origin grants.
+      if (allowOriginGrants) {
+        await options.grants.delete(origin)
+      }
       return successResponse(id, { disconnected: true })
     }
 
@@ -373,9 +437,10 @@ export async function handleAuthRequest(
       (request.requestedChains && request.requestedChains.length > 0) ||
         (request.requestedCustomerInfo && request.requestedCustomerInfo.fields.length > 0),
     )
-    // Spec §Reconnection and session resumption: remembered-origin auto-approval
-    // is permitted ONLY for identity-only `action: "login"` requests.
-    const canAutoApprove = request.action === 'login' && !hasScopeExpansion
+    // Spec §Reconnection and session resumption + lotus-relay/v1 §6.2:
+    // remembered-origin auto-approval is permitted ONLY for identity-only
+    // `action: "login"` requests on attested origins (NEVER `unverified-relayed`).
+    const canAutoApprove = allowOriginGrants && request.action === 'login' && !hasScopeExpansion
 
     // Check `grants.get(origin)` BEFORE touching `options.keys` (C6).
     // Only derive `pubkey` pre-consent if an unexpired grant candidate exists.
@@ -403,6 +468,7 @@ export async function handleAuthRequest(
         Object.freeze({
           origin,
           domain: originDomain(origin),
+          originAttestation: attestation,
           action: request.action,
           ...(preConsentPubkey === undefined ? {} : { pubkey: preConsentPubkey }),
           ...(request.statement === undefined ? {} : { statement: request.statement }),

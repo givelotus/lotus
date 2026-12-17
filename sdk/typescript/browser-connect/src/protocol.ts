@@ -2075,6 +2075,10 @@ export function validateSessionAllowanceControlRequest(
 export interface SessionAllowanceGrantLike {
   readonly origin?: string
   readonly caip2?: string
+  /** Relayed session binding: sessionTopic / sessionId (required for `unverified-relayed`). */
+  readonly sessionId?: string
+  /** Relayed session binding: 64-hex ephemeral `dappPub` (required for `unverified-relayed`). */
+  readonly dappPub?: string
   readonly maxPerTxAtoms: bigint | string | number
   readonly maxPerCallAtoms?: bigint | string | number
   readonly maxTotalAtoms: bigint | string | number
@@ -2096,6 +2100,15 @@ export interface SessionAllowanceMatchContext {
   readonly caip2?: string
   /** Optional verified caller origin of the incoming request (must match `grant.origin` when set). */
   readonly origin?: string
+  /** Optional origin attestation trust level for relayed / browser-attested isolation. */
+  readonly originAttestation?:
+    | { readonly kind: 'browser-attested'; readonly origin: string }
+    | { readonly kind: 'domain-attested'; readonly origin: string; readonly keyId: string }
+    | { readonly kind: 'unverified-relayed'; readonly claimedOrigin?: string; readonly sessionId: string }
+  /** Optional active relayed session ID (must match `grant.sessionId`). */
+  readonly sessionId?: string
+  /** Optional active relayed ephemeral `dappPub` (must match `grant.dappPub`). */
+  readonly dappPub?: string
   /** Optional explicit total spend atoms for this intent (computed from intent if omitted). */
   readonly spendAtoms?: bigint | string | number
 }
@@ -2201,6 +2214,54 @@ export function checkSessionAllowanceScope(
   if (typeof grant.expiresAt !== 'number' || !Number.isFinite(grant.expiresAt) || now >= grant.expiresAt) {
     return Object.freeze({ allowed: false, reason: 'Session allowance grant has expired.' })
   }
+
+  // Hard security invariants for `unverified-relayed` origins (lotus-relay/v1 §6.2):
+  // 1. Never share browser-attested per-origin allowances.
+  // 2. Bind strictly to `(sessionId, dappPub)`.
+  // 3. Forbid silent `payment` or `burn` allowances.
+  if (context.originAttestation?.kind === 'unverified-relayed') {
+    if (!grant.sessionId || !grant.dappPub) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Unverified relayed sessions cannot reuse browser-attested per-origin allowances.',
+      })
+    }
+    if (grant.sessionId !== context.originAttestation.sessionId) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Relayed session allowance sessionId does not match active session.',
+      })
+    }
+    if (!context.dappPub || grant.dappPub.toLowerCase() !== context.dappPub.toLowerCase()) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Relayed session allowance dappPub does not match active session.',
+      })
+    }
+  } else if (grant.sessionId !== undefined) {
+    // A session-bound relayed grant must never be reused by a different or non-relayed session.
+    const activeSessionId =
+      context.sessionId ??
+      (context.originAttestation && 'sessionId' in context.originAttestation
+        ? context.originAttestation.sessionId
+        : undefined)
+    if (!activeSessionId || grant.sessionId !== activeSessionId) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Session-bound allowance does not match active session.',
+      })
+    }
+    if (
+      grant.dappPub !== undefined &&
+      (!context.dappPub || grant.dappPub.toLowerCase() !== context.dappPub.toLowerCase())
+    ) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Session-bound allowance dappPub does not match active session.',
+      })
+    }
+  }
+
   if (
     context.origin !== undefined &&
     grant.origin !== undefined &&
@@ -2223,6 +2284,15 @@ export function checkSessionAllowanceScope(
   }
 
   const kind = intentObj.kind
+  if (
+    context.originAttestation?.kind === 'unverified-relayed' &&
+    (kind === 'payment' || kind === 'burn')
+  ) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Silent "${kind}" allowances are forbidden on unverified relayed origins.`,
+    })
+  }
   if (
     typeof kind !== 'string' ||
     !Array.isArray(grant.allowedKinds) ||

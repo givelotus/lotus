@@ -2,6 +2,10 @@
 // and browser extension `MessagePort` (C5, C6, C7).
 
 import {
+  browserAttestedOrigin,
+  type OriginAttestation,
+} from './origin-attestation.js'
+import {
   AUTH_METHODS,
   BROWSER_CONNECT_AUTH_SCHEME,
   BROWSER_CONNECT_PROTOCOL,
@@ -127,7 +131,8 @@ export interface ServeAuthPortCloseInfo {
 }
 
 export interface ServeAuthPortOptions extends AuthWalletOptions {
-  readonly verifiedOrigin: string
+  readonly verifiedOrigin?: string
+  readonly originAttestation?: OriginAttestation
   readonly onClose?: (info?: ServeAuthPortCloseInfo) => void
   readonly onAccountUnsupported?: (error: { readonly code: 'account_unsupported'; readonly message: string }) => void
   readonly single?: boolean
@@ -158,9 +163,32 @@ export function serveAuthPort(port: MessagePort, options: ServeAuthPortOptions):
     options.onClose?.(info)
   }
 
-  let origin: string
+  let attestation: OriginAttestation
   try {
-    origin = normalizeOrigin(options.verifiedOrigin)
+    if (options.originAttestation) {
+      const att = options.originAttestation
+      if (att.kind === 'browser-attested') {
+        attestation = browserAttestedOrigin(att.origin)
+      } else if (att.kind === 'domain-attested') {
+        attestation = Object.freeze({
+          kind: 'domain-attested' as const,
+          origin: normalizeOrigin(att.origin),
+          keyId: att.keyId,
+        })
+      } else {
+        const claimed =
+          att.claimedOrigin !== undefined ? normalizeOrigin(att.claimedOrigin) : undefined
+        attestation = Object.freeze({
+          kind: 'unverified-relayed' as const,
+          ...(claimed !== undefined ? { claimedOrigin: claimed } : {}),
+          sessionId: att.sessionId,
+        })
+      }
+    } else if (typeof options.verifiedOrigin === 'string') {
+      attestation = browserAttestedOrigin(options.verifiedOrigin)
+    } else {
+      throw new Error('Missing origin attestation.')
+    }
   } catch {
     port.postMessage({
       protocol: BROWSER_CONNECT_PROTOCOL,
@@ -192,7 +220,7 @@ export function serveAuthPort(port: MessagePort, options: ServeAuthPortOptions):
     try {
       const response = await handleAuthRequest(
         data,
-        { verifiedOrigin: origin, signal: controller.signal },
+        { originAttestation: attestation, signal: controller.signal },
         options,
       )
       const isAccountUnsupported =
@@ -263,6 +291,7 @@ export function acceptOpenerHandshake(
   win: OpenerHandshakeWindow,
   onHandshake: (handshake: {
     origin: string
+    originAttestation: Extract<OriginAttestation, { kind: 'browser-attested' }>
     port: MessagePort
     requestedChains: readonly unknown[]
   }) => void,
@@ -289,7 +318,12 @@ export function acceptOpenerHandshake(
     const chains = Array.isArray((event.data as { requestedChains?: unknown }).requestedChains)
       ? ((event.data as { requestedChains: unknown[] }).requestedChains)
       : []
-    onHandshake({ origin: verifiedOrigin, port: event.ports[0]!, requestedChains: chains })
+    onHandshake({
+      origin: verifiedOrigin,
+      originAttestation: browserAttestedOrigin(verifiedOrigin),
+      port: event.ports[0]!,
+      requestedChains: chains,
+    })
   }
   win.addEventListener('message', onMessage)
   // Targeted postMessage to hintOrigin ONLY — never wildcard '*'.
