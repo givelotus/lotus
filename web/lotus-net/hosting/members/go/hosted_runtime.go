@@ -49,6 +49,9 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := edge.configureDirectHosts(os.Getenv("LOTUS_CITIZENS_DIRECT_API_HOST")); err != nil {
+		return nil, err
+	}
 	rawKey, err := tokenEncoding.DecodeString(os.Getenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY"))
 	if err != nil {
 		return nil, errors.New("Citizens requires a 32-byte base64url mail queue key")

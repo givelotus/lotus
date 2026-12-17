@@ -526,8 +526,12 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	})
 	routes.HandleFunc("GET /readyz", readinessWithChecks(pool, privateSignup != nil || hosted != nil, backupReady, http.StatusNoContent))
 	routes.HandleFunc("GET /gateway-readyz", readinessWithChecks(pool, privateSignup != nil || hosted != nil, backupReady, http.StatusOK))
+	var handler http.Handler = routes
+	if hosted != nil && hosted.edge != nil {
+		handler = hosted.edge.corsMiddleware(routes)
+	}
 	server := &http.Server{
-		Addr: listen, Handler: routes,
+		Addr: listen, Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 	}
