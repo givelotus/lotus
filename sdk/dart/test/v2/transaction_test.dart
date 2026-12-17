@@ -10,6 +10,31 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
+  test('zero ordinary outputs decode but fail construction', () {
+    final spend = V2Input.spend(
+      prevTxid: Uint8List(32)..[0] = 1,
+      prevIndex: 0,
+      pathIndex: 0,
+      witnesses: [
+        V2Witness(script: [0x4e]),
+      ],
+    );
+    final writer = V2Writer()
+      ..u32(v2TxVersion)
+      ..u64(BigInt.zero)
+      ..u16(1)
+      ..u16(0);
+    spend.write(writer, core: false);
+    final wire = writer.toBytes();
+    final decoded = V2Transaction.decode(wire);
+    expect(decoded.outputs, isEmpty);
+    expect(decoded.encode(), wire);
+    expect(
+      () => V2Transaction(inputs: [spend], outputs: const []),
+      throwsA(isA<V2FormatException>()),
+    );
+  });
+
   test('the active wire limits', () {
     const reset = LotusCommitmentDomain.reset;
     const sixPaths = [

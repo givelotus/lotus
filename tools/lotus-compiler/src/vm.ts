@@ -1607,7 +1607,7 @@ export function decodeTransaction(
   if (lockKind > 2 || (lockKind === 0 && lock !== 0n)) throw new VMError('invalid tx lock');
   const inputCount = reader.u16();
   const outputCount = reader.u16();
-  if (inputCount === 0 || outputCount === 0) throw new VMError('empty transaction inputs or outputs');
+  if (inputCount === 0) throw new VMError('empty transaction inputs');
 
   const readWitness = (): VmWitness => {
     const script = reader.bytesField(MAX_SCRIPT_BYTES);
@@ -1683,6 +1683,7 @@ export function decodeTransaction(
     if (reads.length && seen.has(key)) throw new VMError('repeated outpoint');
     seen.add(key);
   }
+  if (!outputCount && inputs.some((inp) => inp.flags === 2)) throw new VMError('coinbase shape');
   if (reads.length && inputs.some((inp) => inp.flags === 2)) {
     throw new VMError('a coinbase has no read inputs');
   }
