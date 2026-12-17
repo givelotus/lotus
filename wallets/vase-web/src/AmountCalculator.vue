@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { formatGroupedAmount } from './send-amount.js';
+import { formatGroupedAmount, parsePastedAmount } from './send-amount.js';
 import {
   DEFAULT_ORACLE_ORIGIN,
   convertAtomsToAvu,
@@ -35,7 +35,7 @@ const props = defineProps({
   oracleOrigin: { type: String, default: DEFAULT_ORACLE_ORIGIN },
   autoFetchRate: { type: Boolean, default: true },
 });
-const emit = defineEmits(['max', 'unit-change']);
+const emit = defineEmits(['max', 'unit-change', 'paste-fallback']);
 
 const UNIT_PREF_KEY = 'vase.calc.unit.v1';
 
@@ -62,7 +62,26 @@ function savePreferredUnit(nextUnit) {
 const unit = ref(readSavedUnit());
 const calc = ref(createCalcState(amount.value));
 const fetchedRate = ref(null);
+const pasteHint = ref('');
+let pasteHintTimer = null;
 let internalSync = false;
+
+function showPasteHint(message) {
+  pasteHint.value = message;
+  if (pasteHintTimer) clearTimeout(pasteHintTimer);
+  pasteHintTimer = setTimeout(() => {
+    pasteHint.value = '';
+    pasteHintTimer = null;
+  }, 2600);
+}
+
+function clearPasteHint() {
+  pasteHint.value = '';
+  if (pasteHintTimer) {
+    clearTimeout(pasteHintTimer);
+    pasteHintTimer = null;
+  }
+}
 
 const activeRate = computed(() => props.oracleRate ?? fetchedRate.value);
 const evaluated = computed(() => evaluateCalcState(calc.value));
@@ -220,10 +239,33 @@ function onWindowKeydown(event) {
 function onWindowPaste(event) {
   if (props.disabled || event.defaultPrevented) return;
   if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
-  const text = event.clipboardData?.getData('text/plain')?.trim().replace(/,/g, '') ?? '';
-  if (/^\d+(?:\.\d+)?$/.test(text)) {
+  const parsed = parsePastedAmount(event.clipboardData?.getData('text/plain') ?? '');
+  if (parsed) {
     event.preventDefault();
-    commit(setCalcValue(text));
+    clearPasteHint();
+    commit(setCalcValue(parsed));
+  }
+}
+
+async function onPasteButton() {
+  if (props.disabled) return;
+  clearPasteHint();
+  try {
+    if (!navigator.clipboard?.readText) {
+      emit('paste-fallback');
+      showPasteHint('Tap amount above to paste');
+      return;
+    }
+    const raw = await navigator.clipboard.readText();
+    const parsed = parsePastedAmount(raw);
+    if (parsed) {
+      commit(setCalcValue(parsed));
+      return;
+    }
+    showPasteHint(raw.trim() ? 'Clipboard is not a numeric amount' : 'Clipboard is empty');
+  } catch {
+    emit('paste-fallback');
+    showPasteHint('Tap amount above to paste');
   }
 }
 
@@ -247,9 +289,11 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown);
   window.removeEventListener('paste', onWindowPaste);
+  if (pasteHintTimer) clearTimeout(pasteHintTimer);
 });
 
 function commit(next) {
+  clearPasteHint();
   calc.value = next;
   syncModelFromCalc(next, unit.value);
 }
@@ -337,7 +381,7 @@ function onCycleUnit() {
         aria-label="Calculator expression"
         aria-live="polite"
       >
-        <span class="calc-expression-text">{{ conversionError || (overBalance ? 'Exceeds spendable balance' : expressionDisplay) || '\u00A0' }}</span>
+        <span class="calc-expression-text">{{ conversionError || (overBalance ? 'Exceeds spendable balance' : (pasteHint || expressionDisplay)) || '\u00A0' }}</span>
       </div>
       <div
         class="calc-secondary"
@@ -363,6 +407,14 @@ function onCycleUnit() {
         <span class="calc-unit-active">{{ unit }}</span>
         <span class="calc-unit-hint" aria-hidden="true">⇄ {{ nextCalcUnit(unit) }}</span>
       </button>
+      <button
+        type="button"
+        class="calc-util-btn calc-paste-btn"
+        :disabled="disabled"
+        aria-label="Paste amount from clipboard"
+        data-testid="calculator-paste-btn"
+        @click="onPasteButton"
+      >Paste</button>
       <button
         type="button"
         class="calc-util-btn calc-max-btn"
@@ -476,7 +528,7 @@ function onCycleUnit() {
 }
 .calc-util-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: .35rem;
 }
 .calc-util-btn {
@@ -561,18 +613,18 @@ function onCycleUnit() {
 .calc-equals:hover:not(:disabled) {
   background: rgba(232, 93, 153, 0.34);
 }
-@media (max-height: 780px) {
-  .calc-keypad { gap: .22rem; margin-top: 0; }
-  .calc-display { gap: .05rem; padding: .28rem .5rem .22rem; border-radius: 10px; }
-  .calc-hero { font-size: 1.35rem; line-height: 1.1; }
+@media (max-height: 860px), (max-width: 640px) {
+  .calc-keypad { gap: .24rem; margin-top: 0; }
+  .calc-display { gap: .06rem; padding: .3rem .55rem .24rem; border-radius: 10px; }
+  .calc-hero { font-size: 1.4rem; line-height: 1.12; }
   .calc-expression { height: 18px; min-height: 18px; font-size: .75rem; }
-  .calc-secondary { min-height: 16px; font-size: .72rem; }
+  .calc-secondary { height: 18px; min-height: 18px; font-size: .72rem; }
   .calc-util-row { gap: .25rem; }
-  .calc-util-btn { min-height: 30px; padding: .15rem .55rem; font-size: .75rem; border-radius: 8px; }
-  .calc-grid { gap: .22rem; }
-  .calc-key { min-height: 34px; padding: .15rem; border-radius: 9px; font-size: 1.02rem; }
-  .calc-op, .calc-equals { font-size: 1.15rem; }
-  .calc-back, .calc-ac { font-size: .9rem; }
+  .calc-util-btn { min-height: 32px; padding: .18rem .6rem; font-size: .76rem; border-radius: 8px; }
+  .calc-grid { gap: .24rem; }
+  .calc-key { min-height: 36px; padding: .16rem; border-radius: 9px; font-size: 1.05rem; }
+  .calc-op, .calc-equals { font-size: 1.18rem; }
+  .calc-back, .calc-ac { font-size: .92rem; }
 }
 :global(html[data-ext-mode="sidebar"]) .calc-keypad,
 :global(html[data-ext-mode="sidepanel"]) .calc-keypad,

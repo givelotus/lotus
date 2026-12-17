@@ -11,7 +11,7 @@ import {
   clearClaimEntryUrl,
 } from '../src/claim-entry.js';
 import { getContactsMap, listContacts, saveContact } from '../src/contacts.js';
-import { amountExceedsBalance, formatGroupedAmount, normalizeTypedAmount } from '../src/send-amount.js';
+import { amountExceedsBalance, formatGroupedAmount, normalizeTypedAmount, parsePastedAmount } from '../src/send-amount.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -553,4 +553,25 @@ test('session allowance approval renders editable XPI cap inputs and forwards ov
     assert.match(html, /Approve Session Budget/);
     assert.doesNotMatch(html, /data-testid="session-cap-error"/);
   });
+});
+
+test('Send composer prevents clipped recipient placeholder and provides one-tap Paste for address and amount', () => {
+  assert.equal(parsePastedAmount('123.45', { locale: 'en-US' }), '123.45');
+  assert.equal(parsePastedAmount('1,234,567.89 XPI', { locale: 'en-US' }), '1234567.89');
+  assert.equal(parsePastedAmount('$25.50 USD', { locale: 'en-US' }), '25.50');
+  assert.equal(parsePastedAmount('≈ 0.05 AVU', { locale: 'en-US' }), '0.05');
+  assert.equal(parsePastedAmount('  .5  ', { locale: 'en-US' }), '0.5');
+  assert.equal(parsePastedAmount('rxpi1qqqqqqqqqqqqqqqq', { locale: 'en-US' }), null);
+  assert.equal(parsePastedAmount('-10', { locale: 'en-US' }), null);
+  assert.equal(parsePastedAmount('', { locale: 'en-US' }), null);
+
+  const wallet = read('../src/LiveWallet.vue');
+  assert.match(wallet, /<input id="live-recipient"[^>]*type="text"/);
+  assert.doesNotMatch(wallet, /<textarea id="live-recipient"/);
+  assert.match(wallet, /data-testid="recipient-paste-btn"/);
+  assert.match(wallet, /@paste="pasteAmountInput"/);
+
+  const calc = read('../src/AmountCalculator.vue');
+  assert.match(calc, /data-testid="calculator-paste-btn"/);
+  assert.match(calc, /parsePastedAmount/);
 });
