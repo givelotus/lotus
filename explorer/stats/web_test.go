@@ -862,3 +862,13 @@ func TestDecimalTextRatPrecision(t *testing.T) {
 		t.Fatalf("unexpected tiny decimal formatting: %q", got)
 	}
 }
+
+func TestEmbedDirectiveIncludesUnderscoreAssets(t *testing.T) {
+	src, err := os.ReadFile("embed.go")
+	if err != nil {
+		t.Fatalf("read embed.go: %v", err)
+	}
+	if !strings.Contains(string(src), "//go:embed all:webui") {
+		t.Fatalf("embed.go must use //go:embed all:webui so Nuxt _nuxt/ assets are embedded")
+	}
+}
