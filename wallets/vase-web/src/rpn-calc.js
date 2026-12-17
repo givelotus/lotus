@@ -239,7 +239,6 @@ export function setCalcExpression(rawExpression) {
 export function evaluateCalcState(state) {
   const tokens = Array.isArray(state?.tokens) && state.tokens.length > 0 ? state.tokens : ['0'];
   const expression = tokens.join(' ');
-  const isExpression = tokens.length > 1;
 
   if (tokens.length === 1) {
     const raw = tokens[0] || '0';

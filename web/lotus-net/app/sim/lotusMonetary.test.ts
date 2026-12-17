@@ -55,7 +55,7 @@ describe('lotusMonetary (accepted P05/P06 consensus schedule)', () => {
 
   it('moving-reference tail pays T_g at ANY steady work level (1x, 100x, 10,000x)', () => {
     for (const workMult of [1, 100, 10_000]) {
-      let state = createLotusMonetaryState({ initialWorkMultiple: workMult });
+      const state = createLotusMonetaryState({ initialWorkMultiple: workMult });
       const res = stepLotusMonetaryMonth(state, { workMultiple: workMult });
       assert.ok(
         Math.abs(res.state.tailPerBlockXpi - LOTUS_CONSENSUS.T_G_XPI) < 1e-6,
@@ -89,7 +89,7 @@ describe('lotusMonetary (accepted P05/P06 consensus schedule)', () => {
 
   it('P05 fee burn stays <5% of gross issuance near tipping and <1% of tail at maturity', () => {
     // Near tipping: ~5 years in, 500k tx/day, 10x work
-    let tipState = createLotusMonetaryState({ initialChainMonths: 60, initialWorkMultiple: 10 });
+    const tipState = createLotusMonetaryState({ initialChainMonths: 60, initialWorkMultiple: 10 });
     const tipStep = stepLotusMonetaryMonth(tipState, { workMultiple: 10, txPerDay: 500_000 });
     assert.ok(
       tipStep.burnShareOfGrossPct < 5,
@@ -97,7 +97,7 @@ describe('lotusMonetary (accepted P05/P06 consensus schedule)', () => {
     );
 
     // At maturity: 40 years in, 50M tx/day, 1000x work
-    let matState = createLotusMonetaryState({ initialChainMonths: 480, initialWorkMultiple: 1000 });
+    const matState = createLotusMonetaryState({ initialChainMonths: 480, initialWorkMultiple: 1000 });
     const matStep = stepLotusMonetaryMonth(matState, { workMultiple: 1000, txPerDay: 50_000_000 });
     const burnShareOfTailPct = (matStep.feeBurnXpi / matStep.tailIssuedXpi) * 100;
     assert.ok(

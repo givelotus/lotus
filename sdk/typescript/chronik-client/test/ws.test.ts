@@ -53,8 +53,8 @@ class FakeWebSocket implements WebSocketLike {
   }
 }
 
-describe('ChronikWsEndpoint', () => {
-  test('reads freeze transitions without HTTP and leaves unknown events silent', async () => {
+void describe('ChronikWsEndpoint', () => {
+  void test('reads freeze transitions without HTTP and leaves unknown events silent', async () => {
     FakeWebSocket.instances = []
     const txid = '01' + 'cc'.repeat(31)
     const digest = fromHex(txid)
@@ -106,7 +106,7 @@ describe('ChronikWsEndpoint', () => {
     }
   })
 
-  test('replays watched ids and lets the caller reload missed status on reconnect', async () => {
+  void test('replays watched ids and lets the caller reload missed status on reconnect', async () => {
     FakeWebSocket.instances = []
     const txid = '12' + 'cd'.repeat(31)
     const requests: string[] = []
@@ -151,7 +151,7 @@ describe('ChronikWsEndpoint', () => {
     }
   })
 
-  test('watches native branches and assets with their digest bytes', async () => {
+  void test('watches native branches and assets with their digest bytes', async () => {
     FakeWebSocket.instances = []
     const client = new ChronikClient({
       urls: ['http://index.example'],
@@ -178,7 +178,7 @@ describe('ChronikWsEndpoint', () => {
     ws.close()
   })
 
-  test('connects to /ws, encodes WsSub, decodes WsMsg, fails over on close and re-subscribes', async () => {
+  void test('connects to /ws, encodes WsSub, decodes WsMsg, fails over on close and re-subscribes', async () => {
     FakeWebSocket.instances = []
     const received: WsMsgClient[] = []
     const connectedUrls: string[] = []
@@ -248,7 +248,7 @@ describe('ChronikWsEndpoint', () => {
     ws.close()
   })
 
-  test('shares the core HTTP identifier order with WebSocket notifications and subscriptions', async () => {
+  void test('shares the core HTTP identifier order with WebSocket notifications and subscriptions', async () => {
     const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
     const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
     const blockHash = fromHex(digest)
@@ -301,7 +301,7 @@ describe('ChronikWsEndpoint', () => {
     }
   })
 
-  test('crossCheckBlocks drops spoofed BLK_CONNECTED notifications when peer disagrees', async () => {
+  void test('crossCheckBlocks drops spoofed BLK_CONNECTED notifications when peer disagrees', async () => {
     FakeWebSocket.instances = []
     const received: WsMsgClient[] = []
     const errors: unknown[] = []
@@ -379,7 +379,7 @@ describe('ChronikWsEndpoint', () => {
     ws.close()
   })
 
-  test('discards delayed block checks from a closed connection', async () => {
+  void test('discards delayed block checks from a closed connection', async () => {
     const digest = '01' + '23'.repeat(30) + '89'
     for (const outcome of [true, false, new Error('peer disconnected')]) {
       FakeWebSocket.instances = []

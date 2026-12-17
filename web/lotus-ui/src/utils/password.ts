@@ -35,7 +35,7 @@ function poolSize(password: string): number {
   if (/[0-9]/.test(password)) pool += 10
   if (/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/.test(password)) pool += 33
   if (/\s/.test(password)) pool += 1
-  if (/[^\x00-\x7f]/.test(password)) pool += 64
+  if (Array.from(password).some((ch) => (ch.codePointAt(0) ?? 0) > 0x7f)) pool += 64
   return pool || 26
 }
 

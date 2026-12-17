@@ -116,6 +116,19 @@ Lotus owns the Nakamoto TypeScript SDK. CashWeb and the web/desktop wallet live 
 
 ---
 
+## Linting, Typechecking & Pre-Push Verification
+
+All agents and contributors MUST run the full lint, typecheck, and test suite for every touched package before opening a PR, and MUST NEVER pass `--no-verify` to `git push` or `git commit`.
+
+- **Git hook setup:** Enable the repo pre-push hook once per clone with `git config core.hooksPath .githooks`. `.githooks/pre-push` runs:
+  - ESLint flat config (`npm --prefix <pkg> run lint`) and TypeScript checks (`typecheck`) across `sdk/typescript/*`, `tools/lotus-compiler`, `web/lotus-ui`, `web/lotus-net`, `explorer`, `wallets/vase-web`, and `wallets/node-pwa` (plus `npm --prefix web/lotus-net run test:i18n`).
+  - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --all-features -- -D warnings` across `sdk/rust`, `sdk/rust/legacy-v1`, `miner`, and `wallets/vase-desktop/src-tauri`.
+  - `dart analyze --fatal-infos` in `sdk/dart` and `flutter analyze --fatal-infos` in `wallets/vase/vase-client`.
+  - `go vet ./...` in `explorer/stats`, `sdk/go`, `sdk/go/browserconnect`, and `wallets/vase/vase-server`.
+- **No bulk suppressions:** Do not add blanket `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `#[allow(...)]`, or `// ignore_for_file:` comments; fix violations cleanly at the source.
+
+---
+
 ## Historical notes
 
 Earlier findings live in `docs/archive/project-notes-2026-10.md`. They cover the Lotus V1

@@ -182,7 +182,7 @@ async function loadProfile() {
     const res = await citizensFetch(`/api/citizens/profile?handle=${encodeURIComponent(handle.value)}`, { retry: 0 })
     if (seq !== loadSeq) return
     profile.value = res
-    loadVerified(handle.value, seq)
+    void loadVerified(handle.value, seq)
   } catch {
     if (seq !== loadSeq) return
     notFound.value = true
@@ -193,7 +193,7 @@ async function loadProfile() {
 
 onMounted(loadProfile)
 watch(() => route.fullPath, () => {
-  loadProfile()
+  void loadProfile()
 })
 </script>
 

@@ -1,4 +1,4 @@
-import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile, resolveRegtestProfile, rpcHashToNative } from './connect-check.js';
+import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, resolveRegtestProfile, rpcHashToNative } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';

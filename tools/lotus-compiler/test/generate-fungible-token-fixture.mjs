@@ -90,7 +90,7 @@ const fixture = { schema: 'lotus/fungible-token-fixture/1', source, publicTestKe
   // The fixture predates the artifacts' compiler and source records; it carries the
   // source once at the top instead.
   artifacts: Object.fromEntries(Object.entries({ TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint })
-    .map(([name, { compiler, source, ...artifact }]) => [name, artifact])),
+    .map(([name, { compiler: _compiler, source: _source, ...artifact }]) => [name, artifact])),
   holderPolicy: { branches: [wallet.policy.root, rules.policy.root], paths: [[0, 1]] },
   transactions: { mint: transaction(mintPlan, minted, mintSigs),
     transfer: transaction(transferPlan, transferred, transferSigs),

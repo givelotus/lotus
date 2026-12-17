@@ -343,7 +343,7 @@ describe("@givelotus/ui Seam 4 — overlays, dismissible Dialog, .ui-sr-only, us
 
   it("renders plain-text toasts via useToast() without executing HTML and supports UiForm validation", async () => {
     mountAttached(UiToast);
-    const toast = useToast();
+    useToast();
     const onDismiss = vi.fn();
     const handle = showToast({
       title: "Security Notice",

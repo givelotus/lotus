@@ -315,13 +315,13 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
         index: 1,
     };
     let provisional_claim = unsigned_claim(
-        separate_outpoint.clone(),
+        separate_outpoint,
         Output::native_payment(separate.value, claimant_root),
     );
     let claim_size = provisional_claim.encode().unwrap().len();
     let preflight_fee = fees.fee(claim_size, 0, 1);
     let early_claim = unsigned_claim(
-        separate_outpoint.clone(),
+        separate_outpoint,
         Output::native_payment(separate.value - preflight_fee, claimant_root),
     );
     let premature = node
@@ -342,7 +342,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     let prototype = signed_spend(
         &node.chain_id,
         &original,
-        due.clone(),
+        due,
         &owner,
         vec![Output::native_payment(original.value, change_root)],
     );

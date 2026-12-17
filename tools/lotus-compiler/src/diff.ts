@@ -4,7 +4,7 @@
  */
 import { unhex } from './compiler.js';
 import { staticInvocationCu } from './fees.js';
-import type { ContractArtifact, MethodArtifact } from './ast.js';
+import type { MethodArtifact } from './ast.js';
 import {
   canonicalJson,
   computeSemanticsHash,

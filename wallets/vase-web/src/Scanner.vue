@@ -26,7 +26,7 @@ function stop() {
 }
 
 function handleDecodedText(raw) {
-  let intent = null;
+  let intent;
   try {
     intent = parseUniversalLink(raw, { allowLoopback: props.allowLoopback });
   } catch (universalError) {

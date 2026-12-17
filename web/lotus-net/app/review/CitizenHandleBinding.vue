@@ -338,7 +338,7 @@ onMounted(load)
 watch(() => props.reloadKey, () => {
   resetFlow()
   statusMessage.value = ''
-  load()
+  void load()
 })
 </script>
 

@@ -55,7 +55,8 @@ impl SecretKey {
         msg: &[u8; 32],
         aux_rand: &[u8; 32],
     ) -> Result<[u8; 64], SchnorrError> {
-        let sk = SigningKey::from_bytes(self.0.as_slice()).map_err(|_| SchnorrError::InvalidSecretKey)?;
+        let sk = SigningKey::from_bytes(self.0.as_slice())
+            .map_err(|_| SchnorrError::InvalidSecretKey)?;
         let sig = sk
             .sign_raw(msg, aux_rand)
             .map_err(|_| SchnorrError::SigningFailed)?;
@@ -128,11 +129,17 @@ mod tests {
         // Tampered message fails
         let mut bad_msg = msg;
         bad_msg[0] ^= 0x01;
-        assert_eq!(pk.verify(&bad_msg, &sig), Err(SchnorrError::VerificationFailed));
+        assert_eq!(
+            pk.verify(&bad_msg, &sig),
+            Err(SchnorrError::VerificationFailed)
+        );
     }
 
     #[test]
     fn rejects_zero_secret_key() {
-        assert_eq!(SecretKey::from_bytes([0u8; 32]).err(), Some(SchnorrError::InvalidSecretKey));
+        assert_eq!(
+            SecretKey::from_bytes([0u8; 32]).err(),
+            Some(SchnorrError::InvalidSecretKey)
+        );
     }
 }

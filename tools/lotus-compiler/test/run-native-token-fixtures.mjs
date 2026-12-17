@@ -8,7 +8,7 @@ if (!executable || (process.argv[3] && !baselineOnly))
   throw new Error('usage: node test/run-native-token-fixtures.mjs NATIVE_CHECK_EXECUTABLE [--baseline-only]');
 
 function deltaHex(value) {
-  if (value == null) return '-';
+  if (value === null || value === undefined) return '-';
   if (typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)) return value;
   const amount = BigInt(value);
   if (amount <= 0n || amount >= (1n << 128n)) throw new Error('positive delta out of u128 range');
@@ -22,7 +22,7 @@ function run(testCase, expectedFailure) {
     String(testCase.requests.length)];
   for (const request of testCase.requests) {
     args.push(String(request.inputIndex), String(request.witnessIndex), String(request.argumentIndex ?? 0),
-      request.publicKey, request.digest, request.branchIndex == null ? '-' : String(request.branchIndex),
+      request.publicKey, request.digest, request.branchIndex === null || request.branchIndex === undefined ? '-' : String(request.branchIndex),
       deltaHex(request.positiveDelta));
   }
   const result = spawnSync(executable, args, { encoding: 'utf8' });
@@ -66,7 +66,7 @@ if (existsSync(tokenFixture)) {
   const { schnorr } = await import('@noble/curves/secp256k1');
   const { hex, unhex } = await import('../dist/compiler.js');
   const asOutput = output => ({ flags: output.flags, value: BigInt(output.valueAtoms),
-    ...(output.tokenId == null ? {} : { tokenId: output.tokenId }),
+    ...(output.tokenId === null || output.tokenId === undefined ? {} : { tokenId: output.tokenId }),
     branches: output.branches, paths: output.paths });
   const asInput = input => input.kind === 'mint' ?
     { kind: 'mint', artifact: fixture.artifacts[input.artifact], methodName: input.methodName,
@@ -82,7 +82,7 @@ if (existsSync(tokenFixture)) {
     const modifiedScript = (proofScript[0] === 'f' ? 'e' : 'f') + proofScript.slice(1);
     run({ ...tx, wire: tx.wire.replace(proofScript, modifiedScript), txid: '-', txhash: '-' },
       name === 'mint' ? 'mint branch proof mismatch' : 'selected branch proof mismatch');
-    const spendRequest = tx.requests.find(request => request.branchIndex != null);
+    const spendRequest = tx.requests.find(request => request.branchIndex !== null && request.branchIndex !== undefined);
     if (spendRequest) {
       const requests = tx.requests.map(request => request === spendRequest ?
         { ...request, branchIndex: request.branchIndex + 1 } : request);
@@ -114,7 +114,7 @@ if (existsSync(tokenFixture)) {
         const signed = finalizeTransactionCall(plan, signatures);
         return { ...tx, wire: hex(signed.wire), txid: signed.txid, txhash: signed.txhash,
           requests: plan.requests.map(request => ({ ...request, publicKey: fixture.publicTestKey,
-            argumentIndex: 0, positiveDelta: request.positiveDelta == null ? undefined :
+            argumentIndex: 0, positiveDelta: request.positiveDelta === null || request.positiveDelta === undefined ? undefined :
               request.positiveDelta.toString() })) };
       };
       run(resigned({ paths: [[0]] }), 'VM invocation rejected: VERIFY false');

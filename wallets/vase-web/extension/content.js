@@ -12,7 +12,7 @@ export function formatConnectUnavailableMessage(err, api) {
       : typeof err?.message === 'string'
         ? err.message
         : '';
-  let hasRuntimeId = false;
+  let hasRuntimeId;
   try {
     hasRuntimeId = Boolean(api?.runtime?.id);
   } catch {
@@ -252,10 +252,14 @@ export function formatConnectUnavailableMessage(err, api) {
       }
       try {
         pagePort.close();
-      } catch {}
+      } catch {
+        // Port already closed.
+      }
       try {
         background?.disconnect();
-      } catch {}
+      } catch {
+        // Ignore disconnect errors during teardown.
+      }
       background = null;
     };
     const onNavAbort = () => teardown();
@@ -299,7 +303,9 @@ export function formatConnectUnavailableMessage(err, api) {
               message: formatConnectUnavailableMessage(err, api),
             },
           });
-        } catch {}
+        } catch {
+          // Port closed before error delivery.
+        }
         teardown({ notifyPage: false });
         return;
       }
@@ -315,7 +321,7 @@ export function formatConnectUnavailableMessage(err, api) {
       });
       nextBg.onDisconnect.addListener(() => {
         if (disconnected || background !== nextBg) return;
-        let hasRuntimeId = false;
+        let hasRuntimeId;
         try {
           hasRuntimeId = Boolean(api?.runtime?.id);
         } catch {

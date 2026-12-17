@@ -651,11 +651,11 @@ class V2Transaction {
   }
 
   void _check({required bool moneyRange}) {
-    final kind = (this.lock & BigInt.from(255)).toInt();
-    if (this.lock.isNegative ||
-        this.lock.bitLength > 64 ||
+    final kind = (lock & BigInt.from(255)).toInt();
+    if (lock.isNegative ||
+        lock.bitLength > 64 ||
         kind > 2 ||
-        (kind == 0 && this.lock != BigInt.zero)) {
+        (kind == 0 && lock != BigInt.zero)) {
       throw const V2FormatException('transaction lock');
     }
     if (inputs.isEmpty ||
@@ -691,7 +691,7 @@ class V2Transaction {
     if (coinbase) {
       if (inputs.length != 1 ||
           reads.isNotEmpty ||
-          this.lock != BigInt.zero ||
+          lock != BigInt.zero ||
           outputs.isEmpty ||
           outputs.any((o) => o.hasToken || o.hasState)) {
         throw const V2FormatException('coinbase shape');

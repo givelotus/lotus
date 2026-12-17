@@ -500,7 +500,10 @@ impl ChronikClient {
     // ---- Lotus confirmed explorer routes (/explorer/*) ----
 
     /// `GET /explorer/blocks`
-    pub async fn blocks(&self, opts: QueryOptions<'_>) -> Result<LotusBlocksResponse, ChronikError> {
+    pub async fn blocks(
+        &self,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusBlocksResponse, ChronikError> {
         let params = query_params(opts);
         let response: LotusBlocksResponse = self.get_proto("/explorer/blocks", &params).await?;
         for summary in &response.items {
@@ -819,7 +822,10 @@ impl ChronikClient {
     }
 
     /// `GET /explorer/assets`
-    pub async fn assets(&self, opts: QueryOptions<'_>) -> Result<LotusAssetsResponse, ChronikError> {
+    pub async fn assets(
+        &self,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusAssetsResponse, ChronikError> {
         let params = query_params(opts);
         self.get_proto("/explorer/assets", &params).await
     }
@@ -967,9 +973,7 @@ fn query_params(opts: QueryOptions<'_>) -> Vec<(&'static str, String)> {
     params
 }
 
-async fn decode_response<T: Message + Default>(
-    resp: reqwest::Response,
-) -> Result<T, ChronikError> {
+async fn decode_response<T: Message + Default>(resp: reqwest::Response) -> Result<T, ChronikError> {
     let status = resp.status();
     let bytes = resp.bytes().await?;
     if status.is_success() {
@@ -1022,8 +1026,10 @@ fn check_block_transaction_count(count: u32) -> Result<(), ChronikError> {
 
 fn block_header_matches(block: &LotusBlockDetail, summary: &LotusBlockSummary) -> bool {
     let matches_summary = |prev_id: &[u8], time, size, height| {
-        prev_id == summary.prev_id && time == summary.time && size == summary.size &&
-            height == summary.height
+        prev_id == summary.prev_id
+            && time == summary.time
+            && size == summary.size
+            && height == summary.height
     };
 
     let typed = block.header.as_ref();
@@ -1129,11 +1135,15 @@ mod tests {
     #[test]
     fn decodes_native_status_and_separate_pending_branch_items() {
         assert_eq!(
-            proto::Tx::decode(&[0x88, 0x01, 0x02][..]).unwrap().tx_status(),
+            proto::Tx::decode(&[0x88, 0x01, 0x02][..])
+                .unwrap()
+                .tx_status(),
             TxStatus::Confirmed,
         );
         assert_eq!(
-            proto::ScriptUtxo::decode(&[0x78, 0x01][..]).unwrap().tx_status(),
+            proto::ScriptUtxo::decode(&[0x78, 0x01][..])
+                .unwrap()
+                .tx_status(),
             TxStatus::Frozen,
         );
         assert_eq!(
@@ -1368,7 +1378,9 @@ mod tests {
                 let branch_hex = order.format(&branch);
                 let asset_hex = order.format(&asset);
                 if request.first_line
-                    == format!("GET /script/branch/{branch_hex}/history?page=2&page_size=5 HTTP/1.1")
+                    == format!(
+                        "GET /script/branch/{branch_hex}/history?page=2&page_size=5 HTTP/1.1"
+                    )
                     || request.first_line
                         == format!("GET /script/taproot/{branch_hex}/confirmed-txs HTTP/1.1")
                     || request.first_line
@@ -1515,9 +1527,15 @@ mod tests {
         let client = ChronikClient::new(url);
         assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
         assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
-        assert_eq!(client.core_raw_tx_by_digest(&digest).await.unwrap(), raw_wire);
+        assert_eq!(
+            client.core_raw_tx_by_digest(&digest).await.unwrap(),
+            raw_wire
+        );
         client.transaction_by_id(reversed_hex, None).await.unwrap();
-        client.transaction_by_id_digest(&digest, None).await.unwrap();
+        client
+            .transaction_by_id_digest(&digest, None)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
@@ -1571,9 +1589,15 @@ mod tests {
         let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Digest);
         assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
         assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
-        assert_eq!(client.core_raw_tx_by_digest(&digest).await.unwrap(), raw_wire);
+        assert_eq!(
+            client.core_raw_tx_by_digest(&digest).await.unwrap(),
+            raw_wire
+        );
         client.transaction_by_id(digest_hex, None).await.unwrap();
-        client.transaction_by_id_digest(&digest, None).await.unwrap();
+        client
+            .transaction_by_id_digest(&digest, None)
+            .await
+            .unwrap();
 
         let url = spawn_mock_server(move |req| {
             assert_eq!(req.first_line, format!("GET /tx/{digest_hex} HTTP/1.1"));
@@ -1702,7 +1726,10 @@ mod tests {
             .await;
             let result = ChronikClient::new(url).core_block_by_height(10).await;
             assert!(
-                matches!(result, Err(ChronikError::InvalidBlockResponse { height: 10 })),
+                matches!(
+                    result,
+                    Err(ChronikError::InvalidBlockResponse { height: 10 })
+                ),
                 "{description}: {result:?}"
             );
         }
@@ -2105,7 +2132,9 @@ mod tests {
             );
             for (selector, index) in [(matching, 1), (opposite, 0)] {
                 assert!(matches!(
-                    client.output_by_outpoint(selector, index, Some("snap-42")).await,
+                    client
+                        .output_by_outpoint(selector, index, Some("snap-42"))
+                        .await,
                     Err(ChronikError::InvalidOutputResponse)
                 ));
             }
@@ -2261,7 +2290,11 @@ mod tests {
         };
         let body = response.encode_to_vec();
         let url = spawn_mock_server(move |req| {
-            assert!(routes.contains(&req.first_line), "unexpected {}", req.first_line);
+            assert!(
+                routes.contains(&req.first_line),
+                "unexpected {}",
+                req.first_line
+            );
             (200, body.clone())
         })
         .await;
@@ -2282,7 +2315,10 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                client.transaction_by_id(id_hex, Some("snap-42")).await.unwrap(),
+                client
+                    .transaction_by_id(id_hex, Some("snap-42"))
+                    .await
+                    .unwrap(),
                 response
             );
             assert_eq!(

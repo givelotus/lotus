@@ -227,7 +227,7 @@ test('LC03 Python matches the named spend and rejects inconsistent metadata', t 
     assert.throws(() => preparePolicySpend(policy, 'both', witnesses, context), { message: error });
     return { policy, witnesses, context, expected: { error } };
   });
-  const input = JSON.stringify([...cases, ...rejected].map(({ expected, ...item }) => item),
+  const input = JSON.stringify([...cases, ...rejected].map(({ expected: _expected, ...item }) => item),
     (_key, value) => typeof value === 'bigint' ? Number(value) : value);
   const runner = fileURLToPath(new URL('./lc03-named-spend.py', import.meta.url));
   const result = spawnSync(policyPython, [runner], { input, encoding: 'utf8' });

@@ -225,7 +225,7 @@ test('linked artifacts verify the package identity and imported contract roots',
     const badRoot = structuredClone(artifact);
     badRoot.links[0].root = '34'.repeat(32);
     assert.throws(() => assertContractArtifact(badRoot), /links/);
-    const { links, ...missingLinks } = artifact;
+    const { links: _links, ...missingLinks } = artifact;
     assert.throws(() => assertContractArtifact(missingLinks), /links/);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
@@ -344,7 +344,8 @@ test('import cycles report every hop with file spans', async () => {
 });
 
 test('paths: traversal, absolute, symlink escapes, case/Unicode collisions and undeclared files reject', async () => {
-  let { base, dir } = copy();
+  let { dir } = copy();
+  let base;
   edit(dir, 'lotus.toml', s => s.replace('core = "packages/core"', 'core = "../outside"'));
   await rejects(dir, 'path-escape');
   assert.throws(() => generateLock(dir), e => e.code === 'path-escape');

@@ -22,12 +22,12 @@ class KeyWidget extends StatelessWidget {
   final bool wide;
 
   const KeyWidget({
-    Key? key,
+    super.key,
     required this.label,
     required this.onPressed,
     this.tone = KeyTone.digit,
     this.wide = false,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

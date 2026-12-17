@@ -83,11 +83,15 @@ pub fn parse_rfc3339_utc(s: &str) -> Result<Timestamp, AuthError> {
     let second = parse_digits(&b[17..19])?;
 
     if !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 59 {
-        return Err(AuthError::InvalidChallenge("Invalid RFC 3339 timestamp.".into()));
+        return Err(AuthError::InvalidChallenge(
+            "Invalid RFC 3339 timestamp.".into(),
+        ));
     }
     let max_day = days_in_month(year, month);
     if day < 1 || day > max_day {
-        return Err(AuthError::InvalidChallenge("Invalid RFC 3339 calendar date.".into()));
+        return Err(AuthError::InvalidChallenge(
+            "Invalid RFC 3339 calendar date.".into(),
+        ));
     }
 
     let micros = if b.len() == 20 {
@@ -120,7 +124,9 @@ fn parse_digits(bytes: &[u8]) -> Result<u32, AuthError> {
     let mut out = 0u32;
     for &c in bytes {
         if !c.is_ascii_digit() {
-            return Err(AuthError::InvalidChallenge("Invalid digit in RFC 3339 timestamp.".into()));
+            return Err(AuthError::InvalidChallenge(
+                "Invalid digit in RFC 3339 timestamp.".into(),
+            ));
         }
         out = out * 10 + (c - b'0') as u32;
     }

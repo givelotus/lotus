@@ -89,6 +89,8 @@
   },
   "scripts": {
     "build": "tsc -p .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p . --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepublishOnly": "npm test",
     "demo:pipeline": "npm run build && node examples/compiler-pipeline/run.mjs"
@@ -98,8 +100,12 @@
     "@noble/hashes": "1.8.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "22.15.30",
-    "typescript": "5.9.3"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0"
   },
   "engines": {
     "node": ">=20"

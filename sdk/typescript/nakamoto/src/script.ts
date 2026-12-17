@@ -467,7 +467,7 @@ function isP2sh(script: Uint8Array): boolean {
 function witnessKind(script: Uint8Array): ScriptCode | null {
   if (script.length < 4 || script.length > 42) return null
   const versionByte = script[0] ?? 0xff
-  let version = -1
+  let version: number
   if (versionByte === 0) version = 0
   else if (versionByte >= OP_1 && versionByte <= OP_16) {
     version = versionByte - (OP_1 - 1)
@@ -981,7 +981,7 @@ function binary(
   if (!left.ok) return left.error
   const right = readNum(rightBytes, rules, opcode)
   if (!right.ok) return right.error
-  let value = 0n
+  let value: bigint
   if (opcode === OP_ADD) value = left.value + right.value
   else if (opcode === OP_SUB) value = left.value - right.value
   else if (opcode === OP_DIV || opcode === OP_MOD) {

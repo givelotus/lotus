@@ -234,7 +234,6 @@ describe('bitcoinEconomicsAbm', () => {
 
     let halvingLotusOpenSum = 0;
     let halvingBtcOpenSum = 0;
-    let coffeeRevSum = 0;
     for (const seed of seeds) {
       const h = runBitcoinEconSim({ ...BITCOIN_ECON_PRESETS.halving_cycle.params, seed }, 120);
       assert.ok(h.latest.shopsOpenBtcPct <= 25);
@@ -247,7 +246,6 @@ describe('bitcoinEconomicsAbm', () => {
         c.coffeeLedger.verdict === 'hodl_beats_work' || c.coffeeLedger.verdict === 'usd_fallback',
         `expected coffee_trap verdict to be hodl_beats_work or usd_fallback, got ${c.coffeeLedger.verdict}`,
       );
-      coffeeRevSum += c.coffeeLedger.actualRevenueBtc;
 
       const lw = runBitcoinEconSim({ ...BITCOIN_ECON_PRESETS.lightning_wall.params, seed }, 120);
       assert.ok(lw.latest.custodialSharePct >= 35);

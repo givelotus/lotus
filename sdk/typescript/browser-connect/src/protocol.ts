@@ -74,6 +74,7 @@ export const AUTH_NONCE_RE = /^[A-Za-z0-9_-]{32,128}$/
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
 const RFC3339_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z$/
 const CAIP2_RE = /^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,64}$/
+// eslint-disable-next-line no-control-regex
 const FORBIDDEN_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/
 const DEPRECATED_CAIP2_SHORTHANDS: ReadonlySet<string> = new Set(['bip122:lotus'])
 
@@ -1297,6 +1298,7 @@ export function validatePaymentIntent(
       throw invalid('Payment couponDiscountXpi must be a string.')
     }
     const trimmed = obj.couponDiscountXpi.trim()
+    // eslint-disable-next-line no-control-regex
     if (trimmed.length === 0 || trimmed.length > 32 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
       throw invalid('Payment couponDiscountXpi must be 1..32 printable characters.')
     }

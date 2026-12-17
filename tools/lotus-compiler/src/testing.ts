@@ -34,7 +34,6 @@ import {
   TransactionInvocationError,
   VMError,
   decodeTransaction,
-  equalBytes,
   evaluateTransaction,
   identityDigests,
   type DeferredRecord,
@@ -381,8 +380,8 @@ export class TestWallet {
           if (wit) chosen = byRoot.get(wit.artifact.policy.root);
         }
       }
-      if (!chosen) chosen = this;
-      signatures[req.key] = chosen.signDigest(req.digest);
+      const resolved = chosen ?? this;
+      signatures[req.key] = resolved.signDigest(req.digest);
     }
     return signatures;
   }
@@ -909,6 +908,7 @@ export function expectSuccess(
   } catch (err) {
     throw new Error(
       `${message ? `${message}: ` : ''}expected transaction success, but threw: ${(err as Error).message}`,
+      { cause: err },
     );
   }
   if (!result.ok) {

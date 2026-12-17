@@ -66,7 +66,7 @@ export function startOpenerAuthSession({
 
   const stopHandshake = acceptOpenerHandshake(win, ({ origin, port }) => {
     if (closed) {
-      try { port.close(); } catch {}
+      try { port.close(); } catch { /* ignore */ }
       return;
     }
     activePort = port;
@@ -136,7 +136,7 @@ export function startOpenerAuthSession({
     }
     stopHandshake();
     if (activePort) {
-      try { activePort.close(); } catch {}
+      try { activePort.close(); } catch { /* ignore */ }
       activePort = null;
     }
   }
@@ -297,7 +297,7 @@ export function startExtensionApprovalSession({
     closed = true;
     cleanupSilentRequest();
     controller.abort();
-    try { runtimePort.disconnect(); } catch {}
+    try { runtimePort.disconnect(); } catch { /* ignore */ }
     onClose?.(info);
   }
 

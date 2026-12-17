@@ -11,7 +11,8 @@ test('wire chunk cap, malicious payload preservation, errors and cancellation',a
 test('bounded response body and credentials rejection',async()=>{assert.throws(()=>new Client('http://user:secret@localhost'));const c=new Client('http://localhost',async()=>new Response(' '.repeat(262145)));await assert.rejects(c.request('/blocks',new AbortController().signal),/256 KiB/);});
 test('fetcher is never invoked with Client as this (prevents browser Illegal invocation)',async()=>{
  let seenThis='unset';
- async function strictFetcher(){seenThis=this;return Response.json(fixture());}
+ const recordThis=(receiver)=>{seenThis=receiver;};
+ async function strictFetcher(){recordThis(this);return Response.json(fixture());}
  const c=new Client('http://127.0.0.1:18331',strictFetcher);
  await c.request('/transactions/by-id/'+h,new AbortController().signal);
  assert.ok(seenThis===undefined||seenThis===globalThis,'expected unbound or globalThis receiver, got '+String(seenThis));

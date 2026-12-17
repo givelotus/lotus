@@ -42,7 +42,7 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, __) => HomePage(
+          builder: (_, _) => HomePage(
             scannerBuilder: (onScan) {
               scan = onScan;
               return const ColoredBox(

@@ -337,12 +337,12 @@ class DashboardView extends HookWidget {
 
 class QuickAction extends StatelessWidget {
   const QuickAction({
-    Key? key,
+    super.key,
     required this.icon,
     required this.label,
     required this.onPressed,
     this.primary = false,
-  }) : super(key: key);
+  });
 
   final IconData icon;
   final String label;

@@ -31,30 +31,47 @@ const bundle = () => ({ displayName: 'Ann', backupShares: [...SHARES] })
  * Wires a receiver to a sender state held here, recording every message on the
  * channel so a test can check what an observer of it would see.
  */
+type WireMsg = Record<string, string | boolean | undefined> & {
+  sid?: string
+  Tb?: string
+  Yb?: string
+  Ya?: string
+  Ta?: string
+  nonce?: string
+  ciphertext?: string
+  ok?: boolean
+  reason?: string
+}
+
 function channel(
   sender: SyncSenderState | null,
-  tamper?: (type: string, msg: any) => any,
+  tamper?: (type: string, msg: WireMsg) => WireMsg,
 ) {
   const wire: unknown[] = []
   const outcomes: string[] = []
   let state = sender
   const send: SyncPairingSend = async (type, payload) => {
-    const request = tamper ? tamper(`${type}:request`, payload) : payload
+    const request = tamper
+      ? tamper(`${type}:request`, payload as WireMsg)
+      : payload
     wire.push({ type, request })
-    let reply: any = { ok: false, reason: 'no-sender' }
+    let reply: WireMsg = { ok: false, reason: 'no-sender' }
     if (state && type === 'pair-hello') {
       const next = syncSenderHello(state)
       state = next.state
-      reply = next.reply
+      reply = next.reply as WireMsg
     } else if (state) {
-      const next = syncSenderConfirm(state, request)
+      const next = syncSenderConfirm(
+        state,
+        request as Parameters<typeof syncSenderConfirm>[1],
+      )
       state = next.state
       outcomes.push(next.outcome)
-      reply = next.reply
+      reply = next.reply as WireMsg
     }
     reply = tamper ? tamper(`${type}:reply`, reply) : reply
     wire.push({ type, reply })
-    return reply
+    return reply as Awaited<ReturnType<SyncPairingSend>>
   }
   return { send, wire, outcomes, state: () => state }
 }
@@ -242,14 +259,14 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
       bytes[0]! ^= 1
       return bytesToHex(bytes)
     }
-    const cases: Array<[string, (msg: any) => any]> = [
-      ['pair-confirm:request', m => ({ ...m, sid: flip(m.sid) })],
-      ['pair-confirm:request', m => ({ ...m, Tb: flip(m.Tb) })],
-      ['pair-confirm:request', m => ({ ...m, Yb: flip(m.Yb) })],
-      ['pair-hello:reply', m => ({ ...m, Ya: flip(m.Ya) })],
-      ['pair-confirm:reply', m => ({ ...m, Ta: flip(m.Ta) })],
-      ['pair-confirm:reply', m => ({ ...m, nonce: flip(m.nonce) })],
-      ['pair-confirm:reply', m => ({ ...m, ciphertext: flip(m.ciphertext) })],
+    const cases: Array<[string, (msg: WireMsg) => WireMsg]> = [
+      ['pair-confirm:request', m => ({ ...m, sid: flip(m.sid!) })],
+      ['pair-confirm:request', m => ({ ...m, Tb: flip(m.Tb!) })],
+      ['pair-confirm:request', m => ({ ...m, Yb: flip(m.Yb!) })],
+      ['pair-hello:reply', m => ({ ...m, Ya: flip(m.Ya!) })],
+      ['pair-confirm:reply', m => ({ ...m, Ta: flip(m.Ta!) })],
+      ['pair-confirm:reply', m => ({ ...m, nonce: flip(m.nonce!) })],
+      ['pair-confirm:reply', m => ({ ...m, ciphertext: flip(m.ciphertext!) })],
     ]
     for (const [where, change] of cases) {
       const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
@@ -319,7 +336,7 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
 
     it('a valid (Yb, Tb) for attempt N does not open attempt N+1', async () => {
       let state = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
-      let captured: any
+      let captured: Parameters<typeof syncSenderConfirm>[1] | undefined
       await receiveSyncBundle(
         state.pin,
         async (type, payload) => {
@@ -335,12 +352,12 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
       )
       const next = hello(state)
       const replayed = syncSenderConfirm(next.state, {
-        ...captured,
+        ...captured!,
         sid: next.sid,
       })
       assert.deepEqual(replayed.reply, { ok: false, reason: 'pin-mismatch' })
       assert.equal(JSON.stringify(replayed.reply).includes('ciphertext'), false)
-      assert.equal(syncSenderConfirm(next.state, captured).outcome, 'stale')
+      assert.equal(syncSenderConfirm(next.state, captured!).outcome, 'stale')
     })
   })
 })

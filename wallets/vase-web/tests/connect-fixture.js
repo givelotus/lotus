@@ -10,7 +10,6 @@ export function fixtureIdentity(capture = null) {
   const checkpoint = capture?.checkpoint.hash ?? '1e'.repeat(31) + '6c';
   const wireTip = '37'.repeat(31) + 'a8';
   const tip = rpcHashToNative(wireTip, profile);
-  const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
   const rpcTip = { chain: 'regtest', blocks: 2, bestblockhash: tip };
   const anchor = { height: '2', block_id: wireTip };
   return {

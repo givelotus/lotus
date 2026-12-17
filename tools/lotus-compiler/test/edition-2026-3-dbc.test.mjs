@@ -40,7 +40,6 @@ const priv2 = unhex('00'.repeat(31) + '02');
 const priv3 = unhex('00'.repeat(31) + '03');
 const pub1 = hex(schnorr.getPublicKey(priv1));
 const pub2 = hex(schnorr.getPublicKey(priv2));
-const pub3 = hex(schnorr.getPublicKey(priv3));
 
 function compileExpectError(source, options, expectedCode) {
   let caught;

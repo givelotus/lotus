@@ -49,7 +49,6 @@ import {
   type LotusChainDescriptor,
 } from "@givelotus/nakamoto/lotus";
 import type {
-  BalanceQueryOptions,
   ChainWalletMetadata,
   FeeEstimate,
   HistoryPage,
@@ -1007,7 +1006,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
   }
 
-  async balance(_options?: BalanceQueryOptions): Promise<WalletBalance> {
+  async balance(): Promise<WalletBalance> {
     return this.readNativeBalance();
   }
 
@@ -2799,7 +2798,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         !isSingleKeyhashPath ||
         (confirmed
           ? !Number.isSafeInteger(height) || height > tip || !Number.isSafeInteger(txIndex)
-          : record.creation != null || record.expiry_height != null)
+          : (record.creation !== null && record.creation !== undefined) || (record.expiry_height !== null && record.expiry_height !== undefined))
       )
         continue;
       const value = BigInt(record.value);
@@ -2961,7 +2960,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     } catch (error) {
       if (error instanceof LotusUnsupportedNetworkError) throw error;
       throw new Error(
-        `Invalid Lotus recipient address: ${error instanceof Error ? error.message : String(error)}`
+        `Invalid Lotus recipient address: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
   }

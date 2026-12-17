@@ -7,7 +7,7 @@ import { referencePath } from './support.mjs';
 const options = { contract:'C', bindings:{}, languageVersion:1 };
 const compile = source => compileContract(source, options);
 
-const bare = ({ compiler, source, ...rest }) => rest;
+const bare = ({ compiler: _compiler, source: _source, ...rest }) => rest;
 test('LC02 legacy artifacts retain exact baseline JSON bytes in version 0', () => {
   for (const {source,artifact} of JSON.parse(readFileSync(new URL('./fixtures/lc02/legacy.json',import.meta.url)))) {
     // The baseline predates the compiler and source records; everything else is byte-identical.

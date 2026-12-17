@@ -9,7 +9,6 @@ import {
   clearSignInGrants,
   createSeedKeyAccess,
   createSignInGrantStore,
-  formatGrantExpiry,
 } from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
 import { belongsToPreviousTestnet, hasPreviousTestnetVault, resetTestnetBackupMessage, resetTestnetWalletMessage } from './account-backup-network.js';
@@ -361,7 +360,7 @@ if (typeof globalThis.location?.hash === 'string' && globalThis.location.hash.in
     initialEnrollToken.value = token;
     onboardingTab.value = 'new';
     newWalletType.value = 'lotus';
-    try { globalThis.history?.replaceState?.(null, '', globalThis.location.pathname + globalThis.location.search); } catch {}
+    try { globalThis.history?.replaceState?.(null, '', globalThis.location.pathname + globalThis.location.search); } catch { /* ignore */ }
   }
 }
 const canLocalPasskey = !isExtensionOrigin && supportsPasskey();
@@ -534,11 +533,6 @@ async function refreshSignedInSites() {
     .filter(grant => Date.parse(grant.expiresAt) > now)
     .sort((a, b) => a.origin.localeCompare(b.origin));
 }
-async function signOutSite(grant) {
-  if (!checkpoint.value || !grantWalletId.value) return;
-  await createSignInGrantStore(checkpoint.value, grantWalletId.value).delete(grant.origin);
-  await refreshSignedInSites();
-}
 function requestAuthApproval(approval, signal) {
   return new Promise((resolve) => {
     connectApproval.value = approval;
@@ -566,7 +560,7 @@ async function decideSignIn(approved, extra = {}) {
       const liveMod = await loadLiveWallet();
       const wallet = await liveMod.openVaseWallet(seed.value);
       let verifiedCaip2;
-      try { verifiedCaip2 = verifiedChainProfile()?.caip2; } catch {}
+      try { verifiedCaip2 = verifiedChainProfile()?.caip2; } catch { /* ignore */ }
       const activeCaip2 = wallet.caip2 || wallet.chain?.caip2 || verifiedCaip2 || liveMod.paymentChain?.caip2;
       if (activeCaip2 && requestedChains.includes(activeCaip2)) {
         const addr = wallet.localReceiveAddress?.()?.raw;
@@ -1371,7 +1365,7 @@ onMounted(() => {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
   document.addEventListener('visibilitychange', onVisible);
-  init();
+  void init();
 });
 onBeforeUnmount(() => {
   unsubscribeExtVaultSession?.();

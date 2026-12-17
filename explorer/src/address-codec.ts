@@ -15,7 +15,7 @@ export function nativeAddress(
   }
   try {
     const address = value.trim();
-    if (/[^\x00-\x7f]/.test(address)) throw new Error('Non-ASCII address');
+    if (Array.from(address).some((ch) => (ch.codePointAt(0) ?? 0) > 0x7f)) throw new Error('Non-ASCII address');
     const decoded = decodeTyped(address, hrp);
     if (decoded.type !== 1) throw new Error('Type 1 required');
     const program = new Uint8Array(37);

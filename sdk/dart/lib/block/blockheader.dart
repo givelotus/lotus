@@ -42,15 +42,19 @@ import '../exceptions.dart';
 ///
 class BlockHeader {
   /// Difficulty target at genesis
+  // ignore: non_constant_identifier_names
   static final GENESIS_BITS = 0x1d00ffff;
 
   /// Byte offset denoting start of the header data structure
+  // ignore: non_constant_identifier_names
   static final START_OF_HEADER = 8; // Start buffer position in raw block data
 
   /// The max a timestamp can be in the future
+  // ignore: non_constant_identifier_names
   static final MAX_TIME_OFFSET = 2 * 60 * 60;
 
   /// The largest size a hash value could possibly be
+  // ignore: non_constant_identifier_names
   static final LARGEST_HASH = BigInt.parse(
     '10000000000000000000000000000000000000000000000000000000000000000',
     radix: 16,
@@ -59,9 +63,12 @@ class BlockHeader {
   int? _version;
   List<int>? _prevHash;
   List<int>? _merkleRoot;
-  int? _time;
+  /// The timestamp for this block header. Time is in seconds since unix epoch.
+  int? time;
   int? _bits;
-  int? _nonce;
+
+  /// The block header's nonce value.
+  int? nonce;
 
   /// Constructs a new block header
   ///
@@ -80,9 +87,9 @@ class BlockHeader {
     this._version,
     this._prevHash,
     this._merkleRoot,
-    this._time,
+    this.time,
     this._bits,
-    this._nonce,
+    this.nonce,
   );
 
   /// Constructs a new block header from it's serialized hexadecimal form
@@ -128,9 +135,9 @@ class BlockHeader {
     _version = map['version'];
     _prevHash = HEX.decode(map['prevHash']).reversed.toList();
     _merkleRoot = HEX.decode(map['merkleRoot']).reversed.toList();
-    _time = map['time'];
+    time = map['time'];
     _bits = map['bits'];
-    _nonce = map['nonce'];
+    nonce = map['nonce'];
   }
 
   /// Renders/Serializes the block header to a hexadecimal string
@@ -152,9 +159,9 @@ class BlockHeader {
       'version': _version,
       'prevHash': HEX.encode(_prevHash!.reversed.toList()),
       'merkleRoot': HEX.encode(_merkleRoot!.reversed.toList()),
-      'time': _time,
+      'time': time,
       'bits': _bits,
-      'nonce': _nonce,
+      'nonce': nonce,
     };
   }
 
@@ -229,9 +236,9 @@ class BlockHeader {
     _version = byteDataReader.readInt32(Endian.little);
     _prevHash = byteDataReader.read(32);
     _merkleRoot = byteDataReader.read(32);
-    _time = byteDataReader.readUint32(Endian.little);
+    time = byteDataReader.readUint32(Endian.little);
     _bits = byteDataReader.readUint32(Endian.little);
-    _nonce = byteDataReader.readUint32(Endian.little);
+    nonce = byteDataReader.readUint32(Endian.little);
   }
 
   /// The block header's *id* is the same as it's [hash] property
@@ -242,24 +249,8 @@ class BlockHeader {
     return _calculateHash(buffer);
   }
 
-  /// Returns the block header's nonce value
-  int? get nonce => _nonce;
-
-  /// Sets this block header's nonce value
-  set nonce(int? newNonce) {
-    _nonce = newNonce;
-  }
-
   /// Returns the block header's target difficulty
   int? get bits => _bits;
-
-  /// Returns the timestamp for this block header. Time is in seconds since unix epoch.
-  int? get time => _time;
-
-  /// Sets the block header's timestamp.
-  set time(int? newTime) {
-    _time = newTime;
-  }
 
   /// Returns the block header
   int? get version => _version;
@@ -277,9 +268,9 @@ class BlockHeader {
     writer.writeInt32(_version!, Endian.little);
     writer.write(_prevHash!);
     writer.write(_merkleRoot!);
-    writer.writeUint32(_time!, Endian.little);
+    writer.writeUint32(time!, Endian.little);
     writer.writeUint32(_bits!, Endian.little);
-    writer.writeUint32(_nonce!, Endian.little);
+    writer.writeUint32(nonce!, Endian.little);
 
     return writer.toBytes().toList();
   }

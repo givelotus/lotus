@@ -26,20 +26,24 @@ import 'exceptions.dart';
 ///
 class SighashType {
   /// The signature in the [TransactionInput] applies to all the [TransactionInput]s *and all* the [TransactionOutput]s
+  // ignore: constant_identifier_names
   static const SIGHASH_ALL = 0x00000001;
 
   /// The signature in the [TransactionInput] applies *only* to *all* the [TransactionInput]s
+  // ignore: constant_identifier_names
   static const SIGHASH_NONE = 0x00000002;
 
   /// The signature in the [TransactionInput] applies to *all* the
   /// [TransactionInput]s and *only* the corresponding [TransactionOutput] with the *same index* as
   /// the [TransactionInput] containing the signature.
+  // ignore: constant_identifier_names
   static const SIGHASH_SINGLE = 0x00000003;
 
   /// A flag to provide replay-protection after the Bitcoin-Cash hard-fork.
   /// A bitwise-OR e.g. `SIGHASH_FORKID | SIGHASH_ALL`
   /// is required to spend outputs on the BCH and BSV networks
   /// subsequent to the Bitcoin-Cash fork in 2017.
+  // ignore: constant_identifier_names
   static const SIGHASH_FORKID = 0x00000040;
 
   /// This flag is used in combination with any of the *ALL*, *NONE* or *SINGLE* flags.
@@ -52,6 +56,7 @@ class SighashType {
   ///
   /// `SIGHASH_SINGLE | SIGHASH_ANYONECANPAY` - Signature applies to *only* the [TransactionInput that
   /// the signature is part *AND ONLY* the one corresponding [TransactionOutput] (same index).
+  // ignore: constant_identifier_names
   static const SIGHASH_ANYONECANPAY = 0x00000080;
 }
 
@@ -67,11 +72,11 @@ class SighashType {
 /// 3) Calculate the double-sha256 of the serialized [Transaction]
 ///
 class Sighash {
-  static const _SIGHASH_SINGLE_BUG =
+  static const _sighashSingleBug =
       '0000000000000000000000000000000000000000000000000000000000000001';
-  static const _BITS_64_ON = 'ffffffffffffffff';
+  static const _bits64On = 'ffffffffffffffff';
 
-  static const _DEFAULT_SIGN_FLAGS = ScriptFlags.SCRIPT_ENABLE_SIGHASH_FORKID;
+  static const _defaultSignFlags = ScriptFlags.SCRIPT_ENABLE_SIGHASH_FORKID;
 
   late Transaction _txn;
   BCHScript? _subScript;
@@ -97,7 +102,7 @@ class Sighash {
     int inputNumber,
     BCHScript subscript,
     BigInt? satoshis, {
-    flags = _DEFAULT_SIGN_FLAGS,
+    flags = _defaultSignFlags,
   }) {
     var txnCopy = Transaction.fromHex(
       txn.serialize(performChecks: false),
@@ -134,9 +139,9 @@ class Sighash {
     _subScript = subscript.removeCodeseparators();
 
     // blank out the txn input scripts
-    txnCopy.inputs.forEach((input) {
+    for (var input in txnCopy.inputs) {
       input.script = BCHScript.fromString('');
-    });
+    }
 
     // setup the input we wish to sign
     var tmpInput = txnCopy.inputs[inputNumber];
@@ -155,13 +160,11 @@ class Sighash {
     if ((sighashType & 31) == SighashType.SIGHASH_NONE ||
         (sighashType & 31) == SighashType.SIGHASH_SINGLE) {
       // clear all sequenceNumbers
-      var ndx = 0;
-      txnCopy.inputs.forEach((elem) {
+      for (var ndx = 0; ndx < txnCopy.inputs.length; ndx++) {
         if (ndx != inputNumber) {
           txnCopy.inputs[ndx].sequenceNumber = 0;
         }
-        ndx++;
-      });
+      }
     }
 
     if ((sighashType & 31) == SighashType.SIGHASH_NONE) {
@@ -170,7 +173,7 @@ class Sighash {
       // The SIGHASH_SINGLE bug.
       // https:// bitcointalk.org/index.php?topic=260595.0
       if (inputNumber >= txnCopy.outputs.length) {
-        return _SIGHASH_SINGLE_BUG;
+        return _sighashSingleBug;
       }
 
       var txout = TransactionOutput();
@@ -188,7 +191,7 @@ class Sighash {
         var tx = TransactionOutput();
         // TODO: FIX What happens if there are no outputs !?
         tx.script = BCHScript.fromString('');
-        tx.satoshis = BigInt.parse(_BITS_64_ON, radix: 16);
+        tx.satoshis = BigInt.parse(_bits64On, radix: 16);
         txnCopy.outputs.add(tx);
       }
 
@@ -228,10 +231,8 @@ class Sighash {
     int sighashType,
     int inputNumber,
     BCHScript subscript,
-    BigInt? satoshis, {
-    // ignore: unused_element
-    flags = _DEFAULT_SIGN_FLAGS,
-  }) {
+    BigInt? satoshis,
+  ) {
     if (satoshis == null) {
       throw BadParameterException(
         'For ForkId=0 signatures, satoshis or complete input must be provided',
@@ -240,36 +241,36 @@ class Sighash {
 
     var input = txn.inputs[inputNumber];
 
-    List<int> GetPrevoutHash(Transaction tx) {
+    List<int> getPrevoutHash(Transaction tx) {
       var writer = ByteDataWriter();
 
-      tx.inputs.forEach((TransactionInput input) {
+      for (var input in tx.inputs) {
         writer.write(HEX.decode(input.prevTxnId!).reversed.toList());
         writer.writeUint32(input.prevTxnOutputIndex!, Endian.little);
-      });
+      }
 
       var buf = writer.toBytes();
       return sha256Twice(buf.toList());
     }
 
-    List<int> GetSequenceHash(Transaction tx) {
+    List<int> getSequenceHash(Transaction tx) {
       var writer = ByteDataWriter();
 
-      tx.inputs.forEach((input) {
+      for (var input in tx.inputs) {
         writer.writeUint32(input.sequenceNumber!, Endian.little);
-      });
+      }
 
       var buf = writer.toBytes();
       return sha256Twice(buf.toList());
     }
 
-    List<int> GetOutputsHash(Transaction tx, {int? n}) {
+    List<int> getOutputsHash(Transaction tx, {int? n}) {
       var writer = ByteDataWriter();
 
       if (n == null) {
-        tx.outputs.forEach((output) {
+        for (var output in tx.outputs) {
           writer.write(output.serialize(), copy: true);
-        });
+        }
       } else {
         writer.write(tx.outputs[n].serialize(), copy: true);
       }
@@ -283,21 +284,21 @@ class Sighash {
     var hashOutputs = List.filled(32, 0);
 
     if (!(sighashType & SighashType.SIGHASH_ANYONECANPAY > 0)) {
-      hashPrevouts = GetPrevoutHash(txn);
+      hashPrevouts = getPrevoutHash(txn);
     }
 
     if (!(sighashType & SighashType.SIGHASH_ANYONECANPAY > 0) &&
         (sighashType & 31) != SighashType.SIGHASH_SINGLE &&
         (sighashType & 31) != SighashType.SIGHASH_NONE) {
-      hashSequence = GetSequenceHash(txn);
+      hashSequence = getSequenceHash(txn);
     }
 
     if ((sighashType & 31) != SighashType.SIGHASH_SINGLE &&
         (sighashType & 31) != SighashType.SIGHASH_NONE) {
-      hashOutputs = GetOutputsHash(txn);
+      hashOutputs = getOutputsHash(txn);
     } else if ((sighashType & 31) == SighashType.SIGHASH_SINGLE &&
         inputNumber < txn.outputs.length) {
-      hashOutputs = GetOutputsHash(txn, n: inputNumber);
+      hashOutputs = getOutputsHash(txn, n: inputNumber);
     }
 
     var writer = ByteDataWriter();

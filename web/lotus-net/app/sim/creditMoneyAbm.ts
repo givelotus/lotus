@@ -1104,12 +1104,10 @@ export function runCreditMoneySim(
     lotusMonetaryState = lotusStep.state;
 
     let totalFiatDebt = 0;
-    let totalLotusDebt = 0;
     let totalFiatCash = 0;
     let totalLotusCash = 0;
     for (let i = 0; i < N; i += 1) {
       totalFiatDebt += fiatAgents[i].debt;
-      totalLotusDebt += lotusAgents[i].debt;
       totalFiatCash += fiatAgents[i].cash;
       totalLotusCash += lotusAgents[i].cash;
     }

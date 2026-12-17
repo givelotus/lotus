@@ -13,7 +13,6 @@ import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/crypto/recovery_code.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
-import 'package:vase/features/gift/gift_claim_service.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
@@ -25,7 +24,7 @@ import 'secure_storage_test.dart' show MemoryStorage;
 import 'support/v2_fixture.dart';
 
 class _FakeOpaqueBridge implements OpaqueClientBridge {
-  _FakeOpaqueBridge({this.expectedPassword = 'correct-password'});
+  _FakeOpaqueBridge() : expectedPassword = 'correct-password';
 
   final String expectedPassword;
   String? _lastPassword;

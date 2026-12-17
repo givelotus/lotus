@@ -2,7 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {readFile} from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {convertNodeHash, formatHashBytes, parseHashBytes} from '../node-hash.mjs';
 import {

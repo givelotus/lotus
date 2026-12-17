@@ -254,6 +254,7 @@ export function buildAuthUniversalLink(options: BuildAuthUniversalLinkOptions): 
   }
 
   if (options.statement !== undefined) {
+    // eslint-disable-next-line no-control-regex
     if (options.statement.length > 280 || /[\r\n\x00-\x1f]/.test(options.statement)) {
       throw new BrowserConnectError(
         'INVALID_REQUEST',

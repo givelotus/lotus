@@ -705,7 +705,9 @@ export function useGenesisMiner() {
     if (worker) {
       try {
         worker.postMessage({ type: 'stop' })
-      } catch {}
+      } catch {
+        // Worker may already be terminating.
+      }
       worker.terminate()
       worker = null
     }
@@ -958,7 +960,9 @@ export function useGenesisMiner() {
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(INTENSITY_STORAGE_KEY, String(clamped))
-      } catch {}
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
     }
     if (running.value && worker) {
       worker.postMessage({ type: 'intensity', value: clamped })
@@ -969,7 +973,9 @@ export function useGenesisMiner() {
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(PAUSE_STORAGE_KEY, val ? '1' : '0')
-      } catch {}
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
     }
     if (!val && pausedByTab.value && running.value && worker) {
       pausedByTab.value = false
@@ -994,7 +1000,9 @@ export function useGenesisMiner() {
         if (saved === '0') pauseWhenHidden.value = false
         const savedIntensity = localStorage.getItem(INTENSITY_STORAGE_KEY)
         if (savedIntensity !== null) intensity.value = clampIntensity(savedIntensity)
-      } catch {}
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange)

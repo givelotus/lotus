@@ -28,7 +28,7 @@ function onSelectLocale(next) {
   if (isLocalizedPath(basePath.value)) {
     const target = localizePath(basePath.value, next)
     if (target !== routePath.value) {
-      router.push({ path: target, hash: route.hash })
+      void router.push({ path: target, hash: route.hash })
     }
   }
 }

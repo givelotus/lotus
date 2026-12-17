@@ -139,7 +139,7 @@ onMounted(() => {
     if (stageEnabled.value !== enabled) {
       const id = historyStops[active.value]?.id || location.hash.slice(1)
       stageEnabled.value = enabled
-      if (id) nextTick(() => document.getElementById(id)?.scrollIntoView())
+      if (id) void nextTick(() => document.getElementById(id)?.scrollIntoView())
     }
     track()
   }

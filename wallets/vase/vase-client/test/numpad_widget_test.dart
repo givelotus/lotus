@@ -53,7 +53,7 @@ void main() {
             body: Column(
               children: [
                 Consumer<NumpadModel>(
-                  builder: (_, model, __) => Text(
+                  builder: (_, model, _) => Text(
                     formatNumpadInput(model.items).join(),
                     key: const ValueKey('amount'),
                   ),

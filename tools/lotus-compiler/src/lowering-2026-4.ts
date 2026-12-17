@@ -15,7 +15,6 @@ import {
   isSmallMapType,
   isStringType,
   packedTypeLayout,
-  stringBound,
   type ParsedSmallMapType,
   type StructLayout,
 } from './types-2026-4.js';

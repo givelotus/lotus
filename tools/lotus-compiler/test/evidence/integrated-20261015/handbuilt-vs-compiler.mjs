@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../../../dist/generic.js';
 import { hex, unhex } from '../../../dist/compiler.js';

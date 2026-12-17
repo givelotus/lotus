@@ -103,7 +103,7 @@ try {
   await button('Create wallet').click();
   await page.getByText('0.00 XPI', { exact: true }).waitFor({ timeout: 30_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => navigator.serviceWorker.controller != null);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null && navigator.serviceWorker.controller !== undefined);
   await button('Receive').click();
   await button('Show full address').click();
   const fundingAddress = await page.getByLabel('Full receiving address').inputValue();

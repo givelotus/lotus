@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';

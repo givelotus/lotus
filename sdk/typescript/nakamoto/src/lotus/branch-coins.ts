@@ -64,9 +64,11 @@ export function spendableLotusBranchItems<T>(
       if (!record) continue
       const id = outpoint(record)
       if (
-        record.spend != null ||
-        record.unconfirmedSpend != null ||
-        record.unconfirmed_spend != null
+        (record.spend !== undefined && record.spend !== null) ||
+        (record.unconfirmedSpend !== undefined &&
+          record.unconfirmedSpend !== null) ||
+        (record.unconfirmed_spend !== undefined &&
+          record.unconfirmed_spend !== null)
       ) {
         if (id !== undefined) spent.add(id)
       } else {

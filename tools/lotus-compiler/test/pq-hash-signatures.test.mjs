@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
 import { compileContract } from '../dist/generic.js';
-import { hex, concat, uint } from '../dist/compiler.js';
+import { hex, concat } from '../dist/compiler.js';
 import { P03_OPCODES } from '../dist/opcodes.js';
 import {
   authenticatedContext,

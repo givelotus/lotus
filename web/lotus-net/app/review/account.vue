@@ -70,7 +70,6 @@ const primarySectionIds = new Set(['overview', 'wallet', 'security'])
 const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
 const secondarySections = computed(() => sections.value.filter(([panel]) => !primarySectionIds.has(panel)))
 const secondaryActive = computed(() => secondarySections.value.some(([panel]) => panel === activePanel.value))
-const sectionLabel = computed(() => sections.value.find(([panel]) => panel === activePanel.value)?.[2])
 
 const accountClient = createSharedAccountClient()
 const passkeyAvailable = ref(false)
@@ -89,13 +88,11 @@ onMounted(() => {
     prehydrationAuth = null
   }
   passkeyAvailable.value = supportsPasskey()
-  consumeVaseFragmentAuth()
+  void consumeVaseFragmentAuth()
 })
 onBeforeUnmount(() => { stopVaseQrPolling() })
 const mode = ref(publicCitizens ? 'signin' : 'signup')
-const dualEntry = computed(() => false)
 const signupEmail = ref('')
-const signupInput = ref(null)
 const emailInput = ref(null)
 const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify'
   || (mailboxEnrollment && mode.value === 'signup'))
@@ -355,7 +352,7 @@ const chosenMonthlyCents = computed(() => {
 })
 
 function beginSponsorship() {
-  if (chosenMonthlyCents.value !== null) sponsor('checkout', { amountCents: chosenMonthlyCents.value })
+  if (chosenMonthlyCents.value !== null) void sponsor('checkout', { amountCents: chosenMonthlyCents.value })
 }
 
 function showMember(value) {
@@ -460,8 +457,12 @@ async function resolveEnrollmentEmail() {
   }
 }
 
+const onEnrollmentHashChange = () => {
+  void handleEnrollmentHash()
+}
+
 onBeforeUnmount(() => {
-  if (mailboxEnrollment) window.removeEventListener('hashchange', handleEnrollmentHash)
+  if (mailboxEnrollment) window.removeEventListener('hashchange', onEnrollmentHashChange)
 })
 
 onNuxtReady(async () => {
@@ -469,7 +470,7 @@ onNuxtReady(async () => {
   const knownGuest = publicCitizens && !citizensApiOrigin && root.hasAttribute('data-citizens-guest')
   readEmailChangeLink()
   const fromEnrollmentLink = readEnrollmentLink()
-  if (mailboxEnrollment) window.addEventListener('hashchange', handleEnrollmentHash)
+  if (mailboxEnrollment) window.addEventListener('hashchange', onEnrollmentHashChange)
   const entry = new URL(location.href)
   const tradeInvitation = localMemberPilot ? tradeInvitationFromHash(entry.hash) : ''
   tradeCode.value = tradeInvitation

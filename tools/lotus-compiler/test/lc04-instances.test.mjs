@@ -126,7 +126,7 @@ test('package instances compile and verify root and leaf bindings, including unu
   ]) {
     const invalid = structuredClone(artifact);
     mutate(invalid);
-    const { digest, ...graph } = invalid.build;
+    const { digest: _digest, ...graph } = invalid.build;
     invalid.build.digest = tagged('build-graph', Buffer.from(JSON.stringify(graph))).toString('hex');
     assert.throws(() => assertContractArtifact(invalid), message);
   }

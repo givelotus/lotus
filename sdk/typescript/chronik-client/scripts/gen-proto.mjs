@@ -28,7 +28,6 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkgRoot = resolve(__dirname, '..')
 const outDir = resolve(pkgRoot, 'src', 'proto')
-const manifestPath = resolve(outDir, 'proto-manifest.json')
 const defaultProtoDir = resolve(pkgRoot, 'proto')
 
 const args = process.argv.slice(2)

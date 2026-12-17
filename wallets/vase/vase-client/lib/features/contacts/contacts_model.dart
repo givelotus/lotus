@@ -131,9 +131,9 @@ class WalletContact {
 /// App-owned identities; phone links are optional, never wallet/key identifiers.
 class ContactsModel extends ChangeNotifier {
   ContactsModel({
-    FlutterSecureStorage storage = walletSecureStorage,
+    this._storage = walletSecureStorage,
     this.network = constants.v2Network,
-  }) : _storage = storage;
+  });
   final FlutterSecureStorage _storage;
   final V2Network network;
   String get _storageKey => network == V2Network.testnet

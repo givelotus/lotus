@@ -203,12 +203,6 @@ function atoms(value: bigint | null): string | null {
   return value === null ? null : value.toString();
 }
 
-function formatUint(value: number | bigint): string {
-  if (typeof value === 'bigint') return (value < 0n ? 0n : value).toString();
-  if (!Number.isFinite(value) || value <= 0) return '0';
-  return BigInt(Math.round(value)).toString();
-}
-
 function isoUtc(unixSecs: number): string {
   return new Date(unixSecs * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
@@ -449,7 +443,6 @@ export function computeNetworkStatsSnapshot(
     totalExpectedHashes += expectedHashesPerBlock(b.bits);
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
-  const avgExpectedHashes = totalExpectedHashes / BigInt(windowSlice.length);
   const hashrateHs = estimatedHashrate(windowSlice,totalExpectedHashes);
   const difficulty = exactDifficulty(tip.bits);
 
@@ -487,7 +480,7 @@ export function computeNetworkStatsSnapshot(
       staker_atoms: atoms(tip.stakerRewardAtoms ?? null),
       treasury_atoms: atoms(tip.treasuryRewardAtoms ?? null),
       foundation_atoms:atoms(tip.foundationRewardAtoms??null),
-      net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!=null?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
+      net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!==null&&tip.burnedAtoms!==undefined?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
       burned_fees_atoms: atoms(tip.burnedAtoms ?? null),
       ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
     },
@@ -536,7 +529,6 @@ export function computeNetworkStatsHistory(
     cumulativeIssuance = sumKnown([cumulativeIssuance, bucketIssuance]);
     cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
-    const avgExpectedHashes = totalExpectedHashes / BigInt(blocks.length);
     const hashrateHs = estimatedHashrate(blocks,totalExpectedHashes);
     const avgDiff = averageDifficulty(blocks);
     return {

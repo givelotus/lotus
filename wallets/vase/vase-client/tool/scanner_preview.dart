@@ -26,13 +26,13 @@ void main() {
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, __) => HomePage(
+        builder: (_, _) => HomePage(
           scannerBuilder: (_) => const ColoredBox(color: Color(0xff303438)),
         ),
       ),
-      GoRoute(path: '/send', builder: (_, __) => const SendPage()),
-      GoRoute(path: '/request', builder: (_, __) => const RequestPage()),
-      GoRoute(path: '/settings', builder: (_, __) => const SettingsPage()),
+      GoRoute(path: '/send', builder: (_, _) => const SendPage()),
+      GoRoute(path: '/request', builder: (_, _) => const RequestPage()),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     ],
   );
   runApp(

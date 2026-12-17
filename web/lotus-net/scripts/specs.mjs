@@ -55,7 +55,7 @@ export function buildRevision(env = process.env, cwd = repo) {
   try {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
     if (/^[0-9a-f]{40}$/.test(head)) return head
-  } catch {}
+  } catch { /* Not in a git checkout or git unavailable; fall back to 'main'. */ }
   return 'main'
 }
 
@@ -505,7 +505,10 @@ ${scrollSpy}${tabScript}</body></html>
     writeFileSync(dest, html)
   })
   if (data) writeSpecData(data, pages)
-  const chapters = pages.map(({ content, ...page }) => page)
+  const chapters = pages.map(({ ...page }) => {
+    delete page.content
+    return page
+  })
   return { chapters, instructionAnchors, blob }
 }
 
@@ -559,7 +562,7 @@ export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
     for (const [, raw] of html.matchAll(/\shref="([^"]+)"/g)) {
       const href = raw.replaceAll('&amp;', '&')
       let target = file
-      let fragment = ''
+      let fragment
       if (href.startsWith('#')) fragment = href.slice(1)
       else if (prefixes.some(prefix => href.startsWith(prefix))) {
         const url = new URL(href, 'https://lotus.net')

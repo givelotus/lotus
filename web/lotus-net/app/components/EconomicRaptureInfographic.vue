@@ -15,9 +15,6 @@ const { t, locale } = useI18n({ useScope: "global" })
 const lp = useLocalizedHref()
 const k = key => t(`raptureInfographic.${key}`)
 
-const shareCopied = ref(false)
-let shareResetTimer = null
-
 // Live Stratified Global Proxy ABM (1,024 / 4,096 cohorts + 32 discrete miners -> 7.00B pop)
 // Progressive enhancement: SSR/no-JS renders full static SVG charts from economic-rapture.json.
 const isHydrated = ref(false)
@@ -123,7 +120,7 @@ function scheduleSimRun() {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     debounceTimer = null
-    runProxySimulation()
+    void runProxySimulation()
   }, 120)
 }
 
@@ -136,11 +133,6 @@ const liveRaptureEnsemble = computed(() => liveProxyEnsemble.value)
 const activeXMin = computed(() => xMin)
 const activeXMax = computed(() => xMax)
 const activeXAxis = computed(() => xAxis)
-
-const liveFraction = computed(() => {
-  if (playheadYear.value === null) return 1
-  return Math.max(0, Math.min(1, (playheadYear.value - activeXMin.value) / (activeXMax.value - activeXMin.value)))
-})
 
 const liveProxyFrame = computed(() => {
   const frames = liveProxyEnsemble.value?.medianFrames
@@ -251,11 +243,10 @@ function onScrubYear(ev) {
 onMounted(() => {
   if (props.embedded) return
   isHydrated.value = true
-  runProxySimulation()
+  void runProxySimulation()
 })
 
 onBeforeUnmount(() => {
-  if (shareResetTimer) clearTimeout(shareResetTimer)
   if (debounceTimer) clearTimeout(debounceTimer)
   stopPlayback()
   if (simWorker) {
@@ -263,29 +254,6 @@ onBeforeUnmount(() => {
     simWorker = null
   }
 })
-async function sharePage() {
-  if (typeof window === "undefined") return
-  const url = window.location.href
-  const title = k("title")
-  const text = `${k("highlight.free")} ${k("highlight.act")}`
-  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-    try {
-      await navigator.share({ title, text, url })
-      return
-    } catch (err) {
-      if (err?.name === "AbortError") return
-      // Share unavailable; fall back to clipboard copy.
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(url)
-    shareCopied.value = true
-    clearTimeout(shareResetTimer)
-    shareResetTimer = setTimeout(() => { shareCopied.value = false }, 2600)
-  } catch {
-    // Ignore clipboard failure in restricted contexts.
-  }
-}
 
 const COLORS = { early: "#00a383", typical: "#6b0080", late: "#e0621f", hyper: "#b81d3a", fixed: "#8a8390", purple: "#6b0080" }
 const ORDER = ["early", "typical", "late"]
@@ -438,7 +406,6 @@ const charts = computed(() => {
       : yUsersMax > 1e9
         ? [0, 5e8, 1e9, 1.5e9, 2e9, 2.5e9].map(v => ({ v, label: compactShort(v) }))
         : [0, 2.5e8, 5e8, 7.5e8, 1e9].map(v => ({ v, label: compactShort(v) }))
-  const endTypicalPrice = typ.price.at(-1) ?? milestones.year40Price
   return [
   {
     id: "adoption",

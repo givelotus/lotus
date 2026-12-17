@@ -58,7 +58,7 @@ export function resolveHistoryRowDisplay(record, { contacts = {}, note = '' } = 
   }
 
   // Primary row title
-  let title = '';
+  let title;
   let avatarName = '';
   if (record?.purpose === 'coin-renewal') {
     title = activityCopy.renewalTitle;

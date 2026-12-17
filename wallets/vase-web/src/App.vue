@@ -101,7 +101,7 @@ function setExample() {
 function review() {
   try {
     payment.value = preparePayment(recipient.value, amount.value, balance.value);
-    show('review');
+    void show('review');
   } catch (failure) {
     error.value = failure.message;
   }
@@ -116,13 +116,13 @@ function simulate() {
   recipient.value = '';
   amount.value = '';
   receiptReturnScreen.value = 'home';
-  show('receipt');
+  void show('receipt');
 }
 
 function openReceipt(id) {
   receipt.value = receipts.value.find(row => row.id === id);
   receiptReturnScreen.value = 'history';
-  show('receipt');
+  void show('receipt');
 }
 
 function home() {
@@ -131,12 +131,12 @@ function home() {
   payment.value = null;
   confirmingReset.value = false;
   receiptReturnScreen.value = 'home';
-  show('home');
+  void show('home');
 }
 
 function goBack() {
   if (screen.value === 'receipt' && receiptReturnScreen.value === 'history') {
-    show('history');
+    void show('history');
     return;
   }
   home();
@@ -171,7 +171,7 @@ if (port) {
     if (message.type !== 'review' || screen.value !== 'loading') return;
     approval.value = message;
     payment.value = message.payment;
-    show('review');
+    void show('review');
   });
   port.onDisconnect.addListener(() => show('unavailable'));
 
@@ -180,7 +180,7 @@ if (port) {
 function decide(approved) {
   if (screen.value !== 'review' || !approval.value) return;
   port.postMessage({ approved });
-  show('loading');
+  void show('loading');
 }
 </script>
 

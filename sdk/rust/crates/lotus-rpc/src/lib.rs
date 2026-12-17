@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
-use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 #[cfg(feature = "raw-result")]
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use thiserror::Error;
 
 /// Authentication mode for [`RpcClient`].
@@ -217,7 +217,11 @@ impl RpcClient {
     }
 
     /// `getblock <hash> <verbosity>` with a block hash in digest order.
-    pub async fn getblock_by_digest(&self, hash: &Hash32, verbosity: u8) -> Result<Value, RpcError> {
+    pub async fn getblock_by_digest(
+        &self,
+        hash: &Hash32,
+        verbosity: u8,
+    ) -> Result<Value, RpcError> {
         self.getblock(&self.hash_text_order.format(hash), verbosity)
             .await
     }
@@ -314,7 +318,11 @@ mod tests {
                     let body_str = req_str.split("\r\n\r\n").nth(1).unwrap_or("");
                     let json_body: Value = serde_json::from_str(body_str).unwrap_or(Value::Null);
                     let (status, resp_body) = h(req_str, json_body);
-                    let reason = if status == 200 { "OK" } else { "Internal Server Error" };
+                    let reason = if status == 200 {
+                        "OK"
+                    } else {
+                        "Internal Server Error"
+                    };
                     let resp = format!(
                         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
                         resp_body.len()
@@ -348,7 +356,10 @@ mod tests {
                 "gettxout" if params[1] == 1 => assert_eq!(params[0], digest_hex),
                 "sendrawtransaction" => {
                     assert_eq!(*params, json!([raw_tx_hex]));
-                    return (200, json!({"result": reversed_hex, "id": body["id"]}).to_string());
+                    return (
+                        200,
+                        json!({"result": reversed_hex, "id": body["id"]}).to_string(),
+                    );
                 }
                 "testmempoolaccept" => assert_eq!(*params, json!([[raw_tx_hex]])),
                 "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
@@ -363,7 +374,10 @@ mod tests {
         assert_eq!(client.hash_text_order(), NodeHashTextOrder::Reversed);
         assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
         assert_eq!(
-            client.getblockmonetarystate_by_digest(&digest).await.unwrap()[0],
+            client
+                .getblockmonetarystate_by_digest(&digest)
+                .await
+                .unwrap()[0],
             reversed_hex
         );
         assert_eq!(
@@ -381,7 +395,10 @@ mod tests {
                 .unwrap()[0],
             reversed_hex
         );
-        assert_eq!(client.sendrawtransaction(raw_tx_hex).await.unwrap(), reversed_hex);
+        assert_eq!(
+            client.sendrawtransaction(raw_tx_hex).await.unwrap(),
+            reversed_hex
+        );
         assert_eq!(
             client.testmempoolaccept(&[raw_tx_hex]).await.unwrap()[0][0],
             raw_tx_hex
@@ -419,7 +436,10 @@ mod tests {
             digest_hex
         );
         assert_eq!(
-            digest_client.testmempoolaccept(&[raw_tx_hex]).await.unwrap()[0][0],
+            digest_client
+                .testmempoolaccept(&[raw_tx_hex])
+                .await
+                .unwrap()[0][0],
             raw_tx_hex
         );
         assert_eq!(digest_client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
@@ -504,7 +524,10 @@ mod tests {
         assert_eq!(raw.get(), format!(r#"{{ "value" : {XPI} }}"#));
         let output: Output<'_> = serde_json::from_str(raw.get()).unwrap();
         assert_eq!(output.value.get(), XPI);
-        let raw = client.call_raw("getblocktemplate", json!([])).await.unwrap();
+        let raw = client
+            .call_raw("getblocktemplate", json!([]))
+            .await
+            .unwrap();
         let template: Value = serde_json::from_str(raw.get()).unwrap();
         assert_eq!(template["coinbasevalue"].as_u64(), Some(ATOMS));
         let raw = client
@@ -517,11 +540,15 @@ mod tests {
             Err(RpcError::MissingResult)
         ));
         assert!(matches!(
-            client.call_raw("sendrawtransaction", json!(["deadbeef"])).await,
+            client
+                .call_raw("sendrawtransaction", json!(["deadbeef"]))
+                .await,
             Err(RpcError::Rpc { code: -26, .. })
         ));
         assert!(matches!(
-            client.call_raw("getrawtransaction", json!(["00Aa", false])).await,
+            client
+                .call_raw("getrawtransaction", json!(["00Aa", false]))
+                .await,
             Err(RpcError::HttpStatus { status: 500, .. })
         ));
     }

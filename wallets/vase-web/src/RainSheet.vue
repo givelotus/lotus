@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue';
 import { dustMargin } from '@givelotus/lotus-wallet';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { isPaymentCodeAddress, truncateContactAddress } from './contacts.js';
-import { formatAtomsInput } from './live-amount.js';
 import { parseLiveRecipient } from './live-payment.js';
 import { formatXpiUsdEstimate } from './price-reference.js';
 import {

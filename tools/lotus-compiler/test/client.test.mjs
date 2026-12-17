@@ -86,7 +86,7 @@ function wrapDeepProxy(value) {
   if (value === null || typeof value !== 'object') return value;
   if (value instanceof Uint8Array) {
     return new Proxy(value, {
-      get(target, prop, receiver) {
+      get(target, prop, _receiver) {
         const res = Reflect.get(target, prop, target);
         return typeof res === 'function' ? res.bind(target) : res;
       },

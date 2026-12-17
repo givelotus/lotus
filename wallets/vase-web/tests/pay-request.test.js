@@ -41,7 +41,6 @@ import {
   encryptPayreqEnvelopeBytes,
   generatePayreqId,
   payreqTopicHashHex,
-  signPayreqInboxAuthHeaders,
   verifyPayreqInboxAuthHeaders,
 } from '../src/rapture-cbor.js';
 import {

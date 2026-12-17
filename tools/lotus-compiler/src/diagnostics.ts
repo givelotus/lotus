@@ -412,7 +412,7 @@ function excerpt(file: SourceFile, marks: Mark[], gutter: number, paint: Paint):
     for (let l = first; l <= lastLine; l++) if (lastLine - first < MAX_SPAN_LINES || l < first + 2 || l > lastLine - 2) touched.push(l);
     for (const l of touched) {
       const start = file.lineStarts[l]!, text = file.lineText(l), lineEnd = start + encoder.encode(text).length;
-      let from = l === first ? m.span.start - start : encoder.encode(text).length - encoder.encode(text.trimStart()).length;
+      const from = l === first ? m.span.start - start : encoder.encode(text).length - encoder.encode(text.trimStart()).length;
       let to = l === lastLine ? Math.min(m.span.end, lineEnd) - start : lineEnd - start;
       if (to < from) to = from;
       rows.push({ line: l, mark: m, from, to, last: l === lastLine });

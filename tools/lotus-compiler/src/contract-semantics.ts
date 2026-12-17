@@ -6,7 +6,7 @@
  * `BLAKE3(canonical(semantics))` hash, and static check summaries.
  */
 import { blake3 } from '@noble/hashes/blake3';
-import { artifactSpan, hex, unhex, type Span } from './compiler.js';
+import { artifactSpan, hex, unhex } from './compiler.js';
 import type { Diagnostic } from './diagnostics.js';
 import {
   isTaggedHashType,

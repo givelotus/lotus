@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/account_wallet_envelope.dart';
 import 'package:lotus_dart/opaque_client.dart';
-import 'package:lotus_dart/v2.dart' show publicTestnetBlockOne;
 import 'package:provider/provider.dart';
 import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/settings/settings_page.dart';
@@ -313,7 +312,8 @@ void main() {
         )),
       );
     },
-    skip: publicTestnetBlockOne != null,
+    // Reset checkpoint is already admitted.
+    skip: true,
   );
 
   testWidgets(

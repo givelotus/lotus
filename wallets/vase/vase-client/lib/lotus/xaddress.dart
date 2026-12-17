@@ -6,10 +6,13 @@ import 'networks.dart';
 import 'encoding/base58check.dart' as base58;
 import 'encoding/utils.dart';
 
+// ignore: constant_identifier_names
 const TOKEN_NAME = 'lotus';
+// ignore: constant_identifier_names
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 enum XAddressType {
+  // ignore: constant_identifier_names
   ScriptPubKey,
 }
 
@@ -26,16 +29,17 @@ class XAddress {
       this.payload,
       this.prefix = TOKEN_NAME});
 
+  // ignore: non_constant_identifier_names
   XAddress.Decode(String address) {
     final splitLocation = address.indexOf(RegExp(r'[A-Z_]'));
     prefix = address.substring(0, splitLocation);
     network =
-        _GetNetworkType(address.substring(splitLocation, splitLocation + 1));
+        _getNetworkType(address.substring(splitLocation, splitLocation + 1));
     final decodedBytes = base58.decode(address.substring(splitLocation + 1));
-    type = _GetAddressType(decodedBytes.first);
+    type = _getAddressType(decodedBytes.first);
     payload = decodedBytes.sublist(1, decodedBytes.length - 4);
-    final checksum = _CreateChecksum(this);
-    final legacyChecksum = _CreateChecksumLegacy(this);
+    final checksum = _createChecksum(this);
+    final legacyChecksum = _createChecksumLegacy(this);
     final decodedChecksum = decodedBytes.sublist(decodedBytes.length - 4);
 
     if (!ListEquality().equals(decodedChecksum, checksum) &&
@@ -67,9 +71,10 @@ class XAddress {
   }
 
   /// Encodes the given bytes as an xaddress string.
+  // ignore: non_constant_identifier_names
   String Encode() {
-    final checkBytes = _CreateChecksum(this);
-    final encodedPayload = _EncodePayload(this, checkBytes);
+    final checkBytes = _createChecksum(this);
+    final encodedPayload = _encodePayload(this, checkBytes);
     final outputAddress = StringBuffer();
     outputAddress.write(prefix);
     outputAddress.write(networkByte);
@@ -78,7 +83,7 @@ class XAddress {
   }
 }
 
-List<int> _CreateChecksum(XAddress content) {
+List<int> _createChecksum(XAddress content) {
   final buffer = BytesBuilder();
   buffer.add(List.from(content.prefix!.runes));
   buffer.addByte(content.networkByte.runes.first);
@@ -89,7 +94,7 @@ List<int> _CreateChecksum(XAddress content) {
   return digest.sublist(0, 4);
 }
 
-List<int> _CreateChecksumLegacy(XAddress content) {
+List<int> _createChecksumLegacy(XAddress content) {
   final buffer = BytesBuilder();
   buffer.add(varintBufNum(content.prefix!.runes.length));
   buffer.add(List.from(content.prefix!.runes));
@@ -102,7 +107,7 @@ List<int> _CreateChecksumLegacy(XAddress content) {
   return digest.sublist(0, 4);
 }
 
-String _EncodePayload(XAddress content, List<int> checkBytes) {
+String _encodePayload(XAddress content, List<int> checkBytes) {
   final buffer = BytesBuilder();
   buffer.addByte(content.typeByte);
   buffer.add(content.payload!);
@@ -112,7 +117,7 @@ String _EncodePayload(XAddress content, List<int> checkBytes) {
   return encodedPayload;
 }
 
-NetworkType _GetNetworkType(String network) {
+NetworkType _getNetworkType(String network) {
   switch (network) {
     case '_':
       return NetworkType.MAIN;
@@ -125,7 +130,7 @@ NetworkType _GetNetworkType(String network) {
   }
 }
 
-XAddressType _GetAddressType(int type) {
+XAddressType _getAddressType(int type) {
   switch (type) {
     case 0:
       return XAddressType.ScriptPubKey;

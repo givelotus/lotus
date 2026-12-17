@@ -8,7 +8,7 @@ import { blake3 } from '@noble/hashes/blake3';
 import { concat, hex, tagged } from '../dist/compiler.js';
 import { P03_OPCODES } from '../dist/opcodes.js';
 import { optimizeInstructions } from '../dist/optimizer.js';
-import { evaluateViewScript, isViewOpcode, viewNumber } from '../dist/view-vm.js';
+import { evaluateViewScript, isViewOpcode } from '../dist/view-vm.js';
 import {
   EMPTY_SMT_NODE,
   MAX_ELEMENT_BYTES,

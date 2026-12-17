@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -24,10 +23,15 @@ import 'package:vase/wallet/wallet.dart';
 
 // Historical markers are read only. An upgrade or later import cannot erase
 // the former wallet, rewrite its history or expose its balance as current XPI.
+// ignore: constant_identifier_names
 const SCHEMA_VERSION_KEY = 'schema_version';
+// ignore: constant_identifier_names
 const CURRENT_SCHEMA_VERSION = '3';
+// ignore: constant_identifier_names
 const STORAGE_SEED_KEY = 'seed';
+// ignore: constant_identifier_names
 const STORAGE_PASSWORD_KEY = 'password';
+// ignore: constant_identifier_names
 const STORAGE_XPUB_KEY = 'rootKey';
 const storageBalanceKey = 'balance_v2';
 const currentWalletStorageKey = 'vase_lotus_wallet_1';
@@ -94,10 +98,9 @@ class WalletModel with ChangeNotifier {
     this.chronik, {
     this.network = config.v2Network,
     FlutterSecureStorage? storage,
-    Future<Wallet> Function(String?, String?)? walletFactory,
+    this._walletFactory,
     bool initialize = true,
-  }) : _storage = storage ?? walletSecureStorage,
-       _walletFactory = walletFactory {
+  }) : _storage = storage ?? walletSecureStorage {
     if (initialize) unawaited(initializeModel());
   }
 

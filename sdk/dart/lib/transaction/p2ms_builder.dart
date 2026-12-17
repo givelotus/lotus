@@ -11,10 +11,10 @@ import 'unlocking_script_builder.dart';
 import 'signed_unlock_builder.dart';
 
 /// ** P2PMS (multisig) locking Script (output script / scriptPubkey) ***
-mixin P2MSLockMixin on _P2MSLockBuilder implements LockingScriptBuilder {
+mixin P2MSLockMixin on P2MSLockBuilderBase implements LockingScriptBuilder {
   @override
   BCHScript getScriptPubkey() {
-    if (publicKeys == null || requiredSigs == 0) {
+    if (requiredSigs == 0) {
       return BCHScript();
     }
 
@@ -51,40 +51,36 @@ mixin P2MSLockMixin on _P2MSLockBuilder implements LockingScriptBuilder {
   }
 }
 
-abstract class _P2MSLockBuilder implements LockingScriptBuilder {
+abstract class P2MSLockBuilderBase implements LockingScriptBuilder {
   List<BCHPublicKey> publicKeys;
   int requiredSigs;
   bool sorting;
 
-  _P2MSLockBuilder(this.publicKeys, this.requiredSigs, this.sorting);
+  P2MSLockBuilderBase(this.publicKeys, this.requiredSigs, this.sorting);
 
   @override
   void fromScript(BCHScript script) {
-    if (script != null && script.buffer != null) {
-      var chunkList = script.chunks;
+    var chunkList = script.chunks;
 
-      if (chunkList[chunkList.length - 1].opcodenum !=
-          OpCodes.OP_CHECKMULTISIG) {
-        throw ScriptException(
-          'Malformed multisig script. OP_CHECKMULTISIG is missing.',
-        );
-      }
-
-      var keyCount = chunkList[0].opcodenum! - 80;
-
-      publicKeys = <BCHPublicKey>[];
-      for (var i = 1; i < keyCount + 1; i++) {
-        publicKeys.add(BCHPublicKey.fromDER(chunkList[i].buf));
-      }
-
-      requiredSigs = chunkList[keyCount + 1].opcodenum! - 80;
-    } else {
-      throw ScriptException('Invalid Script or Malformed Script.');
+    if (chunkList[chunkList.length - 1].opcodenum !=
+        OpCodes.OP_CHECKMULTISIG) {
+      throw ScriptException(
+        'Malformed multisig script. OP_CHECKMULTISIG is missing.',
+      );
     }
+
+    var keyCount = chunkList[0].opcodenum! - 80;
+
+    publicKeys = <BCHPublicKey>[];
+    for (var i = 1; i < keyCount + 1; i++) {
+      publicKeys.add(BCHPublicKey.fromDER(chunkList[i].buf));
+    }
+
+    requiredSigs = chunkList[keyCount + 1].opcodenum! - 80;
   }
 }
 
-class P2MSLockBuilder extends _P2MSLockBuilder with P2MSLockMixin {
+class P2MSLockBuilder extends P2MSLockBuilderBase with P2MSLockMixin {
   P2MSLockBuilder(
     List<BCHPublicKey> publicKeys,
     int requiredSigs, {
@@ -93,7 +89,7 @@ class P2MSLockBuilder extends _P2MSLockBuilder with P2MSLockMixin {
 }
 
 /// ** P2MS (multisig) unlocking Script (scriptSig / Input script) ***
-mixin P2MSUnlockMixin on _P2MSUnlockBuilder implements UnlockingScriptBuilder {
+mixin P2MSUnlockMixin on P2MSUnlockBuilderBase implements UnlockingScriptBuilder {
   @override
   BCHScript getScriptSig() {
     var multiSigs = signatures.fold(
@@ -114,16 +110,16 @@ mixin P2MSUnlockMixin on _P2MSUnlockBuilder implements UnlockingScriptBuilder {
 /// Make consecutive calls to the signInput() function to had the signatures
 /// added to the [SignedUnlockBuilder] instance associated with the [Transaction].
 ///
-abstract class _P2MSUnlockBuilder extends SignedUnlockBuilder
+abstract class P2MSUnlockBuilderBase extends SignedUnlockBuilder
     implements UnlockingScriptBuilder {
   @override
   List<BCHSignature> signatures = <BCHSignature>[];
 
-  _P2MSUnlockBuilder();
+  P2MSUnlockBuilderBase();
 
   @override
   void fromScript(BCHScript? script) {
-    if (script != null && script.buffer != null) {
+    if (script != null) {
       var chunkList = script.chunks;
 
       // skip first chunk. typically OP_O
@@ -138,7 +134,7 @@ abstract class _P2MSUnlockBuilder extends SignedUnlockBuilder
   BCHScript? get scriptSig => getScriptSig();
 }
 
-class P2MSUnlockBuilder extends _P2MSUnlockBuilder with P2MSUnlockMixin {
+class P2MSUnlockBuilder extends P2MSUnlockBuilderBase with P2MSUnlockMixin {
   // Expect the Signature to be injected after the fact. Input Signing is a
   // weird one.
   P2MSUnlockBuilder() : super();

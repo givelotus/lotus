@@ -18,6 +18,7 @@ export type TomlValue = string | string[];
 export type TomlDocument = Map<string, Map<string, TomlValue>>;
 
 const KEY = /^[A-Za-z0-9_-]+$/;
+// eslint-disable-next-line no-control-regex
 const STRING = /^"([^"\\\x00-\x1f\x7f]*)"/;
 
 export function parseTomlSubset(text: string, file: string): TomlDocument {
@@ -29,6 +30,7 @@ export function parseTomlSubset(text: string, file: string): TomlDocument {
     const lineNo = index + 1;
     const fail = (message: string): never => { throw new Error(`${file}:${lineNo}: ${message}`); };
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    // eslint-disable-next-line no-control-regex
     if (/[\x00-\x08\x0a-\x1f\x7f\t]/.test(line)) fail('control or tab character');
     let rest = line.trim();
     if (rest === '' || rest.startsWith('#')) return;

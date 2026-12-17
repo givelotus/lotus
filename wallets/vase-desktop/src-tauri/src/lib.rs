@@ -25,10 +25,7 @@ fn keyring_get_or_create_kek(
 }
 
 #[tauri::command]
-fn keyring_get_kek(
-    slot: String,
-    state: State<'_, KeyringState>,
-) -> Result<Option<String>, String> {
+fn keyring_get_kek(slot: String, state: State<'_, KeyringState>) -> Result<Option<String>, String> {
     let kek = state
         .service
         .get_kek(&slot)

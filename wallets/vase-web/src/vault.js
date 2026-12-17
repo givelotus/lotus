@@ -108,10 +108,10 @@ async function readSeed(sealed, password, checkpoint, mode, chainId, { allowCros
   } catch (error) {
     if (error.message === 'checkpoint') {
       throw new Error(previousTestnetCheckpoints(chainId).includes(backupCheckpoint)
-        ? resetTestnetBackupMessage : 'This backup belongs to a different Lotus test network.');
+        ? resetTestnetBackupMessage : 'This backup belongs to a different Lotus test network.', { cause: error });
     }
-    if (mode === 'unlock') throw new Error('Incorrect password. Try again.');
-    throw new Error('Could not open the backup. Check your password and backup file.');
+    if (mode === 'unlock') throw new Error('Incorrect password. Try again.', { cause: error });
+    throw new Error('Could not open the backup. Check your password and backup file.', { cause: error });
   }
   return seed;
 }

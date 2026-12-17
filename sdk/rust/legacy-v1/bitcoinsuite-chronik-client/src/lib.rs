@@ -45,36 +45,44 @@ pub struct PluginEndpoint<'payload, 'client> {
     client: &'client ChronikClient,
 }
 
-#[derive(Debug, Error, ErrorMeta, PartialEq)]
-pub enum ChronikClientError {
-    #[critical()]
-    #[error("`url` cannot end with '/', got: {0}")]
-    CannotHaveTrailingSlashInUrl(String),
+mod error_types {
+    // thiserror 1.x Display macro binds `ChronikError::error` without reading it.
+    #![allow(unused_assignments)]
+    use super::*;
 
-    #[critical()]
-    #[error("`url` must start with 'https://' or 'http://', got: {0}")]
-    InvalidUrlSchema(String),
+    #[derive(Debug, Error, ErrorMeta, PartialEq)]
+    pub enum ChronikClientError {
+        #[critical()]
+        #[error("`url` cannot end with '/', got: {0}")]
+        CannotHaveTrailingSlashInUrl(String),
 
-    #[critical()]
-    #[error("HTTP request error")]
-    HttpRequestError,
+        #[critical()]
+        #[error("`url` must start with 'https://' or 'http://', got: {0}")]
+        InvalidUrlSchema(String),
 
-    #[critical()]
-    #[error("Unexpected text message: {0}")]
-    UnexpectedWsTextMessage(String),
+        #[critical()]
+        #[error("HTTP request error")]
+        HttpRequestError,
 
-    #[critical()]
-    #[error("Chronik error ({status_code}): {error_msg}")]
-    ChronikError {
-        status_code: StatusCode,
-        error: proto::Error,
-        error_msg: String,
-    },
+        #[critical()]
+        #[error("Unexpected text message: {0}")]
+        UnexpectedWsTextMessage(String),
 
-    #[critical()]
-    #[error("Invalid protobuf: {0}")]
-    InvalidProtobuf(String),
+        #[critical()]
+        #[error("Chronik error ({status_code}): {error_msg}")]
+        ChronikError {
+            status_code: StatusCode,
+            error: proto::Error,
+            error_msg: String,
+        },
+
+        #[critical()]
+        #[error("Invalid protobuf: {0}")]
+        InvalidProtobuf(String),
+    }
 }
+
+pub use error_types::ChronikClientError;
 
 use self::ChronikClientError::*;
 

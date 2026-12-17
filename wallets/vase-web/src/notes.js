@@ -23,15 +23,31 @@ export function paymentNotesStorageKey(checkpoint) {
   return typeof checkpoint === 'string' && checkpoint ? `vase-payment-notes:1:${checkpoint}` : '';
 }
 
+function replaceControlRunWithSpace(value) {
+  let out = '';
+  let inRun = false;
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) {
+      if (!inRun) out += ' ';
+      inRun = true;
+    } else {
+      out += ch;
+      inRun = false;
+    }
+  }
+  return out;
+}
+
 export function cleanNote(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, NOTE_MAX_LENGTH).trim()
+    ? replaceControlRunWithSpace(value).trim().slice(0, NOTE_MAX_LENGTH).trim()
     : '';
 }
 
 export function cleanTag(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, TAG_MAX_LENGTH).trim()
+    ? replaceControlRunWithSpace(value).trim().slice(0, TAG_MAX_LENGTH).trim()
     : '';
 }
 

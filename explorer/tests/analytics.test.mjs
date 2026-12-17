@@ -20,7 +20,7 @@ const wait = async predicate => {
   assert.ok(predicate(),'Timed out waiting for analytics state');
 };
 function clientFor(calls, options={}) {
-  return new Client('http://127.0.0.1:9090', async (url, init) => {
+  return new Client('http://127.0.0.1:9090', async (url) => {
     const u=new URL(url);
     const path=u.pathname.replace('/api/v1/explorer','');
     calls.push({path, params:u.searchParams});

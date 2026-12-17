@@ -11,8 +11,9 @@ import { NormalizedOpenHandle, OpenHandleError } from './types.js';
  */
 export const OPEN_HANDLE_LOCALPART_REGEX = /^(?:_|[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)$/;
 
-const ASCII_WHITESPACE_TRIM_REGEX = /^[\x20\x09\x0a\x0d]+|[\x20\x09\x0a\x0d]+$/g;
+const ASCII_WHITESPACE_TRIM_REGEX = /^[ \t\n\r]+|[ \t\n\r]+$/g;
 const DOMAIN_LABEL_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+// eslint-disable-next-line no-control-regex
 const FORBIDDEN_RAW_DOMAIN_CHARS = /[\x00-\x20\x7f/?#:@[\]\\]/;
 
 /**

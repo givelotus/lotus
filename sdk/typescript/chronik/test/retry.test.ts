@@ -7,7 +7,7 @@ import {
   runWithSnapshotRetry,
 } from "../src/index.ts";
 
-test("isTransientSnapshotError matches stale_snapshot / snapshot-expired errors only", () => {
+void test("isTransientSnapshotError matches stale_snapshot / snapshot-expired errors only", () => {
   assert.equal(isTransientSnapshotError(new LotusSnapshotExpired()), true);
 
   const named = new Error("The confirmed index snapshot expired");
@@ -32,7 +32,7 @@ test("isTransientSnapshotError matches stale_snapshot / snapshot-expired errors 
   assert.equal(isTransientSnapshotError(null), false);
 });
 
-test("runWithSnapshotRetry silently retries transient stale_snapshot errors with backoff", async () => {
+void test("runWithSnapshotRetry silently retries transient stale_snapshot errors with backoff", async () => {
   let attempts = 0;
   const slept: number[] = [];
 
@@ -57,7 +57,7 @@ test("runWithSnapshotRetry silently retries transient stale_snapshot errors with
   assert.deepEqual(slept, DEFAULT_SNAPSHOT_RETRY_DELAYS_MS.slice(0, 2));
 });
 
-test("runWithSnapshotRetry rethrows after exhausting maxRetries", async () => {
+void test("runWithSnapshotRetry rethrows after exhausting maxRetries", async () => {
   let attempts = 0;
   const slept: number[] = [];
 
@@ -82,7 +82,7 @@ test("runWithSnapshotRetry rethrows after exhausting maxRetries", async () => {
   assert.deepEqual(slept, [...DEFAULT_SNAPSHOT_RETRY_DELAYS_MS]);
 });
 
-test("runWithSnapshotRetry does not retry genuine checkpoint or chain mismatches", async () => {
+void test("runWithSnapshotRetry does not retry genuine checkpoint or chain mismatches", async () => {
   let attempts = 0;
   const slept: number[] = [];
 
@@ -107,7 +107,7 @@ test("runWithSnapshotRetry does not retry genuine checkpoint or chain mismatches
   assert.deepEqual(slept, []);
 });
 
-test("runWithSnapshotRetry respects AbortSignal", async () => {
+void test("runWithSnapshotRetry respects AbortSignal", async () => {
   const controller = new AbortController();
   let attempts = 0;
 

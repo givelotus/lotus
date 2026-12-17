@@ -232,7 +232,7 @@ export function readServiceWorkerRelease(
 }
 
 function defaultEnvironment(): PwaUpdateEnvironment {
-  let storage: StorageLike | null = null;
+  let storage: StorageLike | null;
   try {
     storage = globalThis.sessionStorage ?? null;
   } catch {

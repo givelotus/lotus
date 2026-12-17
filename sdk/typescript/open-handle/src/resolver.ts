@@ -377,7 +377,7 @@ export async function discoverOpenHandleDomain(
     }
   } else {
     // 'https-first' (browser/PWA mode per §5.2)
-    let wellKnownNotFound = false;
+    let wellKnownNotFound: boolean;
     try {
       const wkResult = await discoverViaWellKnownHandle(domain, options);
       if (wkResult.status === 'found') {

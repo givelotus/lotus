@@ -19,7 +19,8 @@
     "app/**/*.vue",
     "tests/**/*.ts",
     "vite.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "nuxt.config.ts"
   ],
   "exclude": ["dist", "node_modules", ".nuxt"]
 }

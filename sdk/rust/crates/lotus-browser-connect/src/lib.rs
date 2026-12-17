@@ -297,9 +297,7 @@ pub fn validate_nonce(nonce: &str) -> Result<(), AuthError> {
 }
 
 fn is_lower_hex(s: &str, expected_len: usize) -> bool {
-    s.len() == expected_len
-        && s.bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    s.len() == expected_len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Validate a CAIP-2 chain identifier and reject retired Lotus mainnet identities.
@@ -465,7 +463,10 @@ pub fn create_challenge(opts: CreateChallengeOptions) -> Result<Challenge, AuthE
         .map_err(|e| AuthError::Internal(format!("getrandom nonce: {e}")))?;
     let nonce = URL_SAFE_NO_PAD.encode(nonce_raw);
 
-    let now = opts.now.unwrap_or_else(Timestamp::now).truncate_to_seconds();
+    let now = opts
+        .now
+        .unwrap_or_else(Timestamp::now)
+        .truncate_to_seconds();
     let expires = now.add_secs(ttl);
 
     Ok(Challenge {
@@ -653,9 +654,7 @@ pub fn parse_auth_result(raw: &[u8], max_bytes: usize) -> Result<AuthResult, Aut
     })
 }
 
-fn parse_customer_info(
-    mut map: BTreeMap<String, StrictValue>,
-) -> Result<CustomerInfo, AuthError> {
+fn parse_customer_info(mut map: BTreeMap<String, StrictValue>) -> Result<CustomerInfo, AuthError> {
     const ALLOWED: &[&str] = &["name", "email", "phone", "shippingAddress", "custom"];
     for key in map.keys() {
         if !ALLOWED.contains(&key.as_str()) {
@@ -1032,9 +1031,15 @@ mod tests {
         let want_digest = "f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978";
         let want_sig = "c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f";
 
-        let digest =
-            challenge_digest(origin, nonce, issued_at, expires_at, AuthAction::Login, false)
-                .unwrap();
+        let digest = challenge_digest(
+            origin,
+            nonce,
+            issued_at,
+            expires_at,
+            AuthAction::Login,
+            false,
+        )
+        .unwrap();
         assert_eq!(hex::encode(digest), want_digest);
 
         let (got_pub, got_sig) = sign_bip340_zero_aux(want_priv, &digest);
@@ -1064,8 +1069,14 @@ mod tests {
         let verified = verify_auth(&raw, &opts).unwrap();
         assert_eq!(verified.pubkey, want_pub);
         assert_eq!(verified.digest_hex, want_digest);
-        assert!(verified.chain_addresses.unwrap().contains_key(FIXTURE_CAIP2));
-        assert_eq!(verified.customer_info.unwrap().email.as_deref(), Some("ada@example.org"));
+        assert!(verified
+            .chain_addresses
+            .unwrap()
+            .contains_key(FIXTURE_CAIP2));
+        assert_eq!(
+            verified.customer_info.unwrap().email.as_deref(),
+            Some("ada@example.org")
+        );
     }
 
     #[test]
@@ -1079,9 +1090,15 @@ mod tests {
         let want_digest = "dea092c32ade201e1d0406e345bfa4e358c9230e7a45a3d97f48e9d19eda51e6";
         let want_sig = "b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3";
 
-        let digest =
-            challenge_digest(origin, nonce, issued_at, expires_at, AuthAction::Login, false)
-                .unwrap();
+        let digest = challenge_digest(
+            origin,
+            nonce,
+            issued_at,
+            expires_at,
+            AuthAction::Login,
+            false,
+        )
+        .unwrap();
         assert_eq!(hex::encode(digest), want_digest);
 
         let (got_pub, got_sig) = sign_bip340_zero_aux(want_priv, &digest);
@@ -1113,15 +1130,47 @@ mod tests {
         opts.now = Some(parse_rfc3339_utc("2026-12-08T00:01:00Z").unwrap());
 
         let bad_cases: Vec<Vec<u8>> = vec![
-            valid_base.replacen(r#""action":"login""#, r#""action":"login","action":"signup""#, 1).into_bytes(),
-            valid_base.replacen(r#""action":"login""#, r#""action":"login","\u0061ction":"login""#, 1).into_bytes(),
-            valid_base.replacen(r#""action":"login""#, r#""action":"login","extra":1"#, 1).into_bytes(),
-            valid_base.replacen(r#""action":"login""#, r#""action":"login","__proto__":{}"#, 1).into_bytes(),
+            valid_base
+                .replacen(
+                    r#""action":"login""#,
+                    r#""action":"login","action":"signup""#,
+                    1,
+                )
+                .into_bytes(),
+            valid_base
+                .replacen(
+                    r#""action":"login""#,
+                    r#""action":"login","\u0061ction":"login""#,
+                    1,
+                )
+                .into_bytes(),
+            valid_base
+                .replacen(r#""action":"login""#, r#""action":"login","extra":1"#, 1)
+                .into_bytes(),
+            valid_base
+                .replacen(
+                    r#""action":"login""#,
+                    r#""action":"login","__proto__":{}"#,
+                    1,
+                )
+                .into_bytes(),
             vec![b' '; 4097],
             vec![b'{', b'"', b'a', b'"', b':', b'"', 0xff, 0xfe, b'"', b'}'],
             format!("{valid_base} {{}}").into_bytes(),
-            valid_base.replacen(r#""action":"login""#, r#""action":"login","chainAddresses":{"bip122:lotus":"xpi1abc"}"#, 1).into_bytes(),
-            valid_base.replacen(r#""0123456789abcdef0123456789abcdef""#, r#"" 0123456789abcdef0123456789abcdef ""#, 1).into_bytes(),
+            valid_base
+                .replacen(
+                    r#""action":"login""#,
+                    r#""action":"login","chainAddresses":{"bip122:lotus":"xpi1abc"}"#,
+                    1,
+                )
+                .into_bytes(),
+            valid_base
+                .replacen(
+                    r#""0123456789abcdef0123456789abcdef""#,
+                    r#"" 0123456789abcdef0123456789abcdef ""#,
+                    1,
+                )
+                .into_bytes(),
         ];
 
         for raw in bad_cases {
@@ -1276,13 +1325,22 @@ mod tests {
         assert!(qr.complete_callback(&cb_raw, &v_opts).is_err());
 
         let poll2 = qr
-            .poll(&created.session_id, &created.poll_token, Some(now.add_secs(15)))
+            .poll(
+                &created.session_id,
+                &created.poll_token,
+                Some(now.add_secs(15)),
+            )
             .unwrap();
         assert_eq!(poll2.status, QrSessionStatus::Approved);
         let comp = poll2.completion_token.unwrap();
 
         assert!(matches!(
-            qr.redeem(&created.session_id, "wrong-token", &comp, Some(now.add_secs(16))),
+            qr.redeem(
+                &created.session_id,
+                "wrong-token",
+                &comp,
+                Some(now.add_secs(16))
+            ),
             Err(AuthError::Unauthorized(_))
         ));
         let redeemed = qr

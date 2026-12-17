@@ -156,7 +156,7 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,checkpoint,
     try {remote=await api.get(scope);}
     catch(failure){
       if(!(failure instanceof BackupServiceError)||failure.status!==503)throw failure;
-      if(!allowUnreadableReplacement)throw new Error('The server backup is unreadable or unavailable. Recover locally, or explicitly confirm deletion and recreation of the unreadable backup.');
+      if(!allowUnreadableReplacement)throw new Error('The server backup is unreadable or unavailable. Recover locally, or explicitly confirm deletion and recreation of the unreadable backup.', { cause: failure });
       // The old encrypted server record cannot be read. First ensure a
       // verified local recovery exists. Only then delete the exact fresh
       // listed revision on the user's separate destructive confirmation.
@@ -164,7 +164,7 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,checkpoint,
       localOpened=await recoverLocalFromCode(scope,prior,recovered,credential,checkpoint);
       ensureCurrent();
       const tombstone=await api.delete(scope,latest.revision);
-      if(!tombstone.deleted||tombstone.revision!==latest.revision+1)throw new Error('The unreadable backup deletion could not be verified.');
+      if(!tombstone.deleted||tombstone.revision!==latest.revision+1)throw new Error('The unreadable backup deletion could not be verified.', { cause: failure });
       ensureCurrent();
       const current=inspectAccountWallet(checkpoint);
       synced=await saveAccountWallet(scope,current.envelope,credential,{slot:checkpoint,expected:current,revision:tombstone.revision,synced:true,deleted:true});

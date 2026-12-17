@@ -8,9 +8,9 @@ const publicTestnetGenesis =
 const publicTestnetChainId = testnetSigningChainId;
 const publicTestnetProfileId = 'lotus-testnet';
 const publicTestnetSigningProfileId = 'lotus-testnet';
-const String? publicTestnetIndexProfile =
+const String publicTestnetIndexProfile =
     "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87";
-const String? publicTestnetBlockOne =
+const String publicTestnetBlockOne =
     "6808bc5191b3ea47fec340f0551e483962bb596c3b883d41ff7ba64b02000000";
 const publicTestnetCaip2 = 'bip122:00000003bcd153666757a5cfe795200b';
 const publicTestnetRpcGenesisByteOrder = 'reverse-native';

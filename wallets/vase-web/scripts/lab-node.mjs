@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
-import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';

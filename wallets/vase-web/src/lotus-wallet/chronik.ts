@@ -551,7 +551,7 @@ export function chronikLotusIndexer(params: {
       }
       if (error instanceof ChronikHttpError && error.status === 404) {
         if (error.code !== "not_in_covered_chain") {
-          throw new Error("Lotus Chronik confirmation route unavailable");
+          throw new Error("Lotus Chronik confirmation route unavailable", { cause: error });
         }
         const details = error.details as
           | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }

@@ -573,7 +573,7 @@ class _SaveAfterSendSheetState extends State<SaveAfterSendSheet> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: candidates.length,
-                      separatorBuilder: (_, __) => const Divider(
+                      separatorBuilder: (_, _) => const Divider(
                         height: 1,
                         color: LotusTokens.darkBorderSubtle,
                       ),

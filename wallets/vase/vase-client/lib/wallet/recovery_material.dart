@@ -29,13 +29,15 @@ Uint8List _unhex(String value, int length) {
 /// Existing mnemonic wallets keep their original BIP39 derivation unchanged.
 Uint8List walletSeedBytes(String material, String passphrase) {
   if (material.startsWith(_rootPrefix)) {
-    if (passphrase.isNotEmpty)
+    if (passphrase.isNotEmpty) {
       throw const FormatException('Unexpected passphrase');
+    }
     return _unhex(material.substring(_rootPrefix.length), 32);
   }
   if (material.startsWith(_seedPrefix)) {
-    if (passphrase.isNotEmpty)
+    if (passphrase.isNotEmpty) {
       throw const FormatException('Unexpected passphrase');
+    }
     return _unhex(material.substring(_seedPrefix.length), 64);
   }
   // Do not normalize persisted phrases or passphrases. Import UI validates words.

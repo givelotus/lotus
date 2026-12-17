@@ -46,6 +46,7 @@ export interface Lrc20TokenBundle {
 
 const HEX_32_RE = /^[0-9a-f]{64}$/;
 const SYMBOL_RE = /^[A-Z0-9][A-Z0-9._-]{0,15}$/;
+// eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
 function assertCleanString(value: unknown, field: string, minLen: number, maxLen: number): string {

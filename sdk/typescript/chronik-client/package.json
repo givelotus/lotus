@@ -52,6 +52,7 @@
     "proto:gen": "node scripts/gen-proto.mjs",
     "proto:check": "node scripts/gen-proto.mjs --check",
     "build": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node scripts/cjs-package-marker.mjs",
+    "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.ts"
   },
@@ -59,9 +60,13 @@
     "@bufbuild/protobuf": "^2.2.5"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "ts-proto": "^2.7.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0"
   },
   "engines": {
     "node": ">=22.0.0"

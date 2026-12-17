@@ -65,7 +65,7 @@ function cover(start: Span, end: Span): Span {
 export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
   const encoded = new TextEncoder().encode(source);
   if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%&|^~@]/gy;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()[\]:;,.!+*\-=/%&|^~@]/gy;
   const out: Token[] = [];
   let pos = 0;
   while (pos < source.length) {

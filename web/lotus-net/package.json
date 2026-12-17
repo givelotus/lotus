@@ -6,6 +6,7 @@
     "dev": "nuxt dev --host 127.0.0.1",
     "generate": "nuxt generate",
     "build": "nuxt build",
+    "lint": "npx nuxt prepare && eslint .",
     "pregenerate": "npm run prepare:site",
     "postgenerate": "node scripts/check-escaping.mjs && node scripts/sitemap.mjs && node scripts/install-citizens-edge.mjs",
     "stage:citizens-edge": "node scripts/install-citizens-edge.mjs --force",
@@ -42,7 +43,14 @@
     "vue-router": "^5.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
     "github-slugger": "2.0.0",
-    "markdown-it": "15.0.3"
+    "globals": "^17.15.0",
+    "markdown-it": "15.0.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vue-eslint-parser": "^10.5.1"
   }
 }

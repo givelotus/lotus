@@ -74,7 +74,7 @@ class HDPrivateKey extends CKDSerializer {
   HDPrivateKey.fromSeed(String seed, NetworkType networkType) {
     // I = HMAC-SHA512(Key = "Bitcoin seed", Data = S)
     var I = HDUtils.hmacSha512WithKey(
-      utf8.encode('Bitcoin seed') as Uint8List,
+      utf8.encode('Bitcoin seed'),
       HEX.decode(seed) as Uint8List,
     );
 

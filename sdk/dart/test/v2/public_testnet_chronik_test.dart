@@ -17,10 +17,8 @@ final fixtureBlockOne = '23' * 32;
 void main() {
   test(
     'holds public requests until the reset checkpoint is admitted',
+    skip: 'Reset checkpoint is already admitted',
     () async {
-      if (publicTestnetBlockOne != null && publicTestnetIndexProfile != null) {
-        return;
-      }
       final client = ChronikV2Client.publicTestnet(
         client: MockClient(
           (_) async => fail('the public gateway was contacted'),

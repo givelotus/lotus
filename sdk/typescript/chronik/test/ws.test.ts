@@ -7,7 +7,7 @@ import {
   type ChronikWsMessage,
 } from "../src/index.ts";
 
-test("validatedSameOriginChronikUrl accepts exact same-origin http/https and rejects cross-origin", () => {
+void test("validatedSameOriginChronikUrl accepts exact same-origin http/https and rejects cross-origin", () => {
   assert.equal(
     validatedSameOriginChronikUrl("https://wallet.lotus.net", "https://wallet.lotus.net"),
     "https://wallet.lotus.net/chronik"
@@ -27,7 +27,7 @@ test("validatedSameOriginChronikUrl accepts exact same-origin http/https and rej
   );
 });
 
-test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, and unsubscribes on close", async () => {
+void test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, and unsubscribes on close", async () => {
   const injectedHash = "ab" + "cd".repeat(31);
   let capturedUrl = "";
   let capturedConfig: ChronikWsConfig | undefined;
@@ -86,7 +86,7 @@ test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, a
   assert.equal(closed, true);
 });
 
-test("subscribeChronikBlocks supports explicit url option for Node/direct deployments", async () => {
+void test("subscribeChronikBlocks supports explicit url option for Node/direct deployments", async () => {
   let capturedUrl = "";
   const sub = subscribeChronikBlocks({
     url: "http://127.0.0.1:8332/chronik/",
@@ -112,7 +112,7 @@ test("subscribeChronikBlocks supports explicit url option for Node/direct deploy
   sub.close();
 });
 
-test("subscribeChronikBlocks fails gracefully and reconnects with backoff when WS is unavailable", async () => {
+void test("subscribeChronikBlocks fails gracefully and reconnects with backoff when WS is unavailable", async () => {
   let attempts = 0;
   let reconnected = 0;
   let activeConfig: ChronikWsConfig | undefined;

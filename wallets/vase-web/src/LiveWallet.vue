@@ -680,11 +680,6 @@ const receiptFeeAtoms = computed(() => {
   }
   return null;
 });
-function formatTruncatedTxid(txid) {
-  if (typeof txid !== 'string' || txid.length <= 22) return txid || '';
-  return `${txid.slice(0, 10)}\u2026${txid.slice(-8)}`;
-}
-
 function refreshContacts() {
   savedContacts.value = listContacts(props.checkpoint);
   contactsByAddress.value = getContactsMap(props.checkpoint);
@@ -921,7 +916,6 @@ const pluginPackages = [
   },
 ];
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
-const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
 const visiblePayments = computed(() => {
   if (!history.value) return undefined;
   const query = normalizedPaymentId.value;
@@ -1433,7 +1427,7 @@ function compose(address = '') {
   payment.value = undefined;
   externalRequest.value = false;
   insufficientBalanceHint.value = false;
-  show('send');
+  void show('send');
 }
 
 function composeScanned(request) {
@@ -1476,7 +1470,7 @@ function home() {
   paymentIntent.value = null;
   manualCheckoutReturn.value = null;
   insufficientBalanceHint.value = false;
-  show('home');
+  void show('home');
 }
 
 async function fillMaxAmount() {
@@ -1679,17 +1673,17 @@ async function send(event) {
       if (!signedId && mounted && failure instanceof LotusSnapshotExpired) {
         payment.value = undefined;
         await show(paymentIntent.value ? 'intent' : 'send');
-        throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
+        throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.', { cause: failure });
       }
       if (mounted && failure instanceof LotusFeeChangedError) {
         await backToReview(failure.actualFee);
         throw new Error(failure.refused
           ? 'The network fee went up, so this payment was not sent. Review the new total, then send again.'
-          : 'The fee changed. Review the updated total before sending.');
+          : 'The fee changed. Review the updated total before sending.', { cause: failure });
       }
       if (mounted && failure instanceof NativeTransactionRefusedError) {
         await backToReview(quoted.feeAtoms);
-        throw new Error('The network refused this payment, so it was not sent and your balance is unchanged. Review it and try again.');
+        throw new Error('The network refused this payment, so it was not sent and your balance is unchanged. Review it and try again.', { cause: failure });
       }
       if (signedId && mounted) await readReceipt(signedId).catch(() => {});
       throw failure;
@@ -1757,7 +1751,6 @@ const contactDetailStatus = ref('');
 const contactAddressCopied = ref(false);
 const confirmRemoveContact = ref(false);
 let contactCopyTimer;
-const scannedContactHint = ref(false);
 
 const filteredContacts = computed(() => filterContacts(savedContacts.value, contactSearch.value));
 const recipientSuggestions = computed(() => {
@@ -1835,15 +1828,15 @@ function onBodyTouchEnd(event) {
 function navigatePrimaryTab(tab) {
   if (tab === 'home') { home(); return; }
   if (tab === 'send') { if (walletReady.value && !busy.value && !unresolved.value) compose(); return; }
-  if (tab === 'receive') { if (walletReady.value && !busy.value) receive(); return; }
+  if (tab === 'receive') { if (walletReady.value && !busy.value) void receive(); return; }
   if (tab === 'contacts') {
     contactFormError.value = '';
     contactFormStatus.value = '';
     showAddContactForm.value = false;
-    show('contacts');
+    void show('contacts');
     return;
   }
-  if (tab === 'more' || tab === 'settings') { show('more'); }
+  if (tab === 'more' || tab === 'settings') { void show('more'); }
 }
 
 function toggleAddContactForm() {
@@ -2047,13 +2040,13 @@ function onDismissNotificationBanner() {
 
 function onRemoteWalletStateSynced() {
   refreshContacts();
-  notesByTxid.value = getNotesMap(props.checkpoint);
+  refreshNotes();
   refreshPendingOutgoingGifts();
 }
 
 onMounted(() => {
   didMount=true;
-  try { window.scrollTo(0, 0); } catch {}
+  try { window.scrollTo(0, 0); } catch { /* ignore */ }
   refreshContacts();
   refreshPasswordRecipesVault();
   refreshPendingOutgoingGifts();

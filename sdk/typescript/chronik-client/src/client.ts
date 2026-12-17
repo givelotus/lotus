@@ -733,31 +733,27 @@ export class ChronikClient {
       skipTokenChecks,
       finalizationTimeoutSecs,
     }).finish()
-    try {
-      const { value } = await this.transport.broadcast({
-        path: '/broadcast-tx',
-        body,
-        decode: bytes => ({
-          txid: this.encodeCoreHash(CoreProto.BroadcastTxResponse.decode(bytes).txid),
-        }),
-        decodeError: resp => {
-          const decoded = decodeCoreError(resp)
-          if (resp.status === 400 && decoded?.message) {
-            throw new ChronikBroadcastRefusedError(decoded.message, {
-              status: 400,
-              path: '/broadcast-tx',
-              url: resp.url,
-            })
-          }
-          return decoded
-        },
-        strategy: options?.broadcastStrategy,
-        options,
-      })
-      return value
-    } catch (err) {
-      throw err
-    }
+    const { value } = await this.transport.broadcast({
+      path: '/broadcast-tx',
+      body,
+      decode: bytes => ({
+        txid: this.encodeCoreHash(CoreProto.BroadcastTxResponse.decode(bytes).txid),
+      }),
+      decodeError: resp => {
+        const decoded = decodeCoreError(resp)
+        if (resp.status === 400 && decoded?.message) {
+          throw new ChronikBroadcastRefusedError(decoded.message, {
+            status: 400,
+            path: '/broadcast-tx',
+            url: resp.url,
+          })
+        }
+        return decoded
+      },
+      strategy: options?.broadcastStrategy,
+      options,
+    })
+    return value
   }
 
   async broadcastTxs(
