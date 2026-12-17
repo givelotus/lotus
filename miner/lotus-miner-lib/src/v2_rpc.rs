@@ -26,7 +26,8 @@ use reqwest::{
 use serde_json::{json, Value};
 
 use crate::v2_header::{
-    decode_compact, header_bits, meets_target, target_from_rpc_hex, HEADER_LEN, NONCE_OFFSET,
+    decode_compact, header_bits, id_to_display_hex, meets_target, target_from_rpc_hex, HEADER_LEN,
+    NONCE_OFFSET,
 };
 use crate::v2_search::SearchJob;
 
@@ -333,6 +334,12 @@ impl NetworkJob {
             .unwrap_or_default()
             .trim()
             .to_string();
+        if !prev_block_hash.is_empty() {
+            let parent = id_to_display_hex(header[..32].try_into()?);
+            if !prev_block_hash.eq_ignore_ascii_case(&parent) {
+                bail!("mining job prev_block_hash differs from header parent");
+            }
+        }
         Ok(Self {
             search: SearchJob::new(header, &chain_id, share_target),
             network_target,
@@ -803,6 +810,22 @@ mod tests {
         assert!(format_worker_id("txpi1pqqqq", Some(&"a".repeat(33))).is_err());
         assert!(format_worker_id("txpi1pqqqq?foo=1", None).is_err());
         assert!(format_worker_id("txpi1pqqqq.rig1", Some("rig2")).is_err());
+    }
+
+    #[test]
+    fn pool_parent_matches_header_in_display_order() {
+        let mut job = sample_pool_job("txpi1pqqqq.rig1");
+        let mut header = hex::decode(job["header_hex"].as_str().unwrap()).unwrap();
+        for (i, byte) in header[..32].iter_mut().enumerate() {
+            *byte = i as u8;
+        }
+        job["header_hex"] = json!(hex::encode(&header));
+        job["header"] = job["header_hex"].clone();
+        job["prev_block_hash"] = json!(hex::encode(&header[..32]));
+        assert!(NetworkJob::from_pool_job(&job, None).is_err());
+        job["prev_block_hash"] =
+            json!("1F1E1D1C1B1A191817161514131211100F0E0D0C0B0A09080706050403020100");
+        NetworkJob::from_pool_job(&job, None).unwrap();
     }
 
     #[test]
