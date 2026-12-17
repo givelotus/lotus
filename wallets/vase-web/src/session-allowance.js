@@ -1,10 +1,65 @@
 import {
+  WalletConnectError,
+  isOriginAttestation,
   normalizeOrigin,
   validateSessionAllowancePayload,
 } from '@givelotus/browser-connect/wallet';
 
 export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
 export const MAX_ALLOWANCES_PER_ORIGIN = 32;
+export const DEFAULT_UNVERIFIED_RELAYED_MAX_TX_PER_MINUTE = 30;
+const DAPP_PUB_HEX_RE = /^[0-9a-f]{64}$/i;
+const VELOCITY_WINDOW_MS = 60_000;
+
+/**
+ * Compute a deterministic storage key for an `unverified-relayed` session
+ * allowance bound strictly to `(sessionId, dappPub)` and optional pinned
+ * contract roots. NEVER uses `claimedOrigin` so unverified relayed sessions
+ * can never collide with or share browser-attested per-origin allowances.
+ */
+export function makeRelayedAllowanceScopeKey(sessionId, dappPub, allowedBranchRoots) {
+  const cleanSessionId = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const cleanDappPub = typeof dappPub === 'string' ? dappPub.trim().toLowerCase() : '';
+  if (!cleanSessionId || !DAPP_PUB_HEX_RE.test(cleanDappPub)) {
+    throw new WalletConnectError(
+      'invalid_request',
+      'Unverified relayed session allowance requires valid sessionId and 64-hex dappPub.',
+    );
+  }
+  const base = `relayed:${cleanSessionId}:${cleanDappPub}`;
+  if (Array.isArray(allowedBranchRoots) && allowedBranchRoots.length > 0) {
+    const roots = [
+      ...new Set(allowedBranchRoots.map((r) => String(r).trim().toLowerCase()).filter(Boolean)),
+    ].sort();
+    if (roots.length > 0) {
+      return `${base}#roots:${roots.join(',')}`;
+    }
+  }
+  return base;
+}
+
+/**
+ * Validate `unverified-relayed` allowance constraints (spec §6.2):
+ * - Forbids silent `payment` and `burn` allowances.
+ * - Requires contract-scoped (`contractCall`) with pinned `allowedBranchRoots`.
+ */
+export function assertUnverifiedRelayedAllowanceAllowed(allowedKinds, allowedBranchRoots) {
+  if (!Array.isArray(allowedKinds) || allowedKinds.length === 0) {
+    throw new WalletConnectError('invalid_request', 'Allowance requires at least one allowed kind.');
+  }
+  if (allowedKinds.includes('payment') || allowedKinds.includes('burn')) {
+    throw new WalletConnectError(
+      'invalid_request',
+      'Silent payment and burn allowances are forbidden for unverified remote sites.',
+    );
+  }
+  if (!Array.isArray(allowedBranchRoots) || allowedBranchRoots.length === 0) {
+    throw new WalletConnectError(
+      'invalid_request',
+      'Unverified remote sites require pinned contract branch roots for session allowances.',
+    );
+  }
+}
 
 /**
  * Compute a deterministic storage key for a scoped session allowance so
@@ -265,6 +320,10 @@ function toGrant(rec) {
     grantedAt: rec.grantedAt,
     expiresAt: rec.expiresAt,
     ...(rec.label ? { label: rec.label } : {}),
+    ...(rec.attestationKind ? { attestationKind: rec.attestationKind } : {}),
+    ...(rec.sessionId ? { sessionId: rec.sessionId } : {}),
+    ...(rec.dappPub ? { dappPub: rec.dappPub } : {}),
+    ...(rec.maxTxPerMinute ? { maxTxPerMinute: rec.maxTxPerMinute } : {}),
   });
 }
 
@@ -284,6 +343,9 @@ function toStatus(origin, rec, currentNow) {
     active: true,
     scopeKey: rec.scopeKey || makeAllowanceScopeKey(rec.origin, rec.allowedBranchRoots),
     origin: rec.origin,
+    ...(rec.attestationKind ? { attestationKind: rec.attestationKind } : {}),
+    ...(rec.sessionId ? { sessionId: rec.sessionId } : {}),
+    ...(rec.dappPub ? { dappPub: rec.dappPub } : {}),
     grant: toGrant(rec),
     spentTotalAtoms: rec.spentTotalAtoms,
     remainingAtoms,
@@ -320,6 +382,18 @@ export function createSessionAllowanceStore({
   const entries = new Map();
   const listeners = new Set();
   let pendingPersist = Promise.resolve();
+  // Single-writer FIFO async spend mutex: serializes concurrent spend checks,
+  // deductions, and flushes to prevent TOCTOU burst overspends on mobile wake.
+  let spendMutexTail = Promise.resolve();
+
+  function withSpendMutex(fn) {
+    const run = spendMutexTail.then(() => fn());
+    spendMutexTail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
 
   function applySerializedMap(parsed) {
     if (!parsed || typeof parsed !== 'object') return false;
@@ -365,8 +439,11 @@ export function createSessionAllowanceStore({
 
   function persistToStorage() {
     const obj = {};
-    for (const [origin, rec] of entries.entries()) {
-      obj[origin] = serializeRecord(rec);
+    for (const [scopeKey, rec] of entries.entries()) {
+      // Hard invariant (spec §6.2): unverified-relayed allowances are bound strictly
+      // to the live (sessionId, dappPub) in memory and NEVER persisted to sessionStorage.
+      if (rec.attestationKind === 'unverified-relayed') continue;
+      obj[scopeKey] = serializeRecord(rec);
     }
     if (storage?.setItem) {
       try {
@@ -424,11 +501,13 @@ export function createSessionAllowanceStore({
 
   /**
    * Grant (or replace) a scoped session allowance bound strictly to `verifiedOrigin`
-   * and (when pinned) its contract branch roots. Multiple rooms/contracts on the
-   * same origin coexist independently without overwriting each other.
+   * (or `(sessionId, dappPub)` for `unverified-relayed` sessions) and (when pinned)
+   * its contract branch roots. Multiple rooms/contracts on the same origin coexist
+   * independently without overwriting each other.
    */
-  function grantAllowance(verifiedOrigin, request, currentNow = now()) {
-    const origin = normalizeOrigin(verifiedOrigin);
+  function grantAllowance(verifiedOrigin, request, currentNow = now(), options = {}) {
+    const attestation = isOriginAttestation(options?.attestation) ? options.attestation : null;
+    const isUnverifiedRelayed = attestation?.kind === 'unverified-relayed';
     let scopedRequest = request;
     if (request && typeof request === 'object' && 'allowedContractRoots' in request) {
       const { allowedContractRoots, ...rest } = request;
@@ -438,10 +517,58 @@ export function createSessionAllowanceStore({
       };
     }
     const validated = validateSessionAllowancePayload(scopedRequest, currentNow);
+
+    if (isUnverifiedRelayed) {
+      assertUnverifiedRelayedAllowanceAllowed(validated.allowedKinds, validated.allowedBranchRoots);
+      const sessionId = attestation.sessionId;
+      const dappPub = typeof options.dappPub === 'string' ? options.dappPub.trim().toLowerCase() : '';
+      const scopeKey = makeRelayedAllowanceScopeKey(sessionId, dappPub, validated.allowedBranchRoots);
+      const displayOrigin = attestation.claimedOrigin || `relay:${sessionId.slice(0, 12)}`;
+      const maxTxPerMinute =
+        Number.isSafeInteger(options.maxTxPerMinute) && options.maxTxPerMinute > 0
+          ? options.maxTxPerMinute
+          : DEFAULT_UNVERIFIED_RELAYED_MAX_TX_PER_MINUTE;
+      const rec = {
+        scopeKey,
+        origin: displayOrigin,
+        attestationKind: 'unverified-relayed',
+        sessionId,
+        dappPub,
+        ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
+        maxPerTxAtoms: validated.maxPerTxAtoms,
+        maxTotalAtoms: validated.maxTotalAtoms,
+        allowedKinds: validated.allowedKinds,
+        ...(validated.allowedBranchRoots ? { allowedBranchRoots: validated.allowedBranchRoots } : {}),
+        ...(validated.allowedMethods ? { allowedMethods: validated.allowedMethods } : {}),
+        grantedAt: Math.floor(currentNow),
+        expiresAt: validated.expiresAt,
+        ...(validated.label ? { label: validated.label } : {}),
+        spentTotalAtoms: 0n,
+        txCount: 0,
+        maxTxPerMinute,
+        recentTxTimestamps: [],
+      };
+      entries.set(scopeKey, rec);
+      notify();
+      return toStatus(displayOrigin, rec, currentNow);
+    }
+
+    const origin = normalizeOrigin(
+      attestation?.kind === 'domain-attested' || attestation?.kind === 'browser-attested'
+        ? attestation.origin
+        : verifiedOrigin,
+    );
     const scopeKey = makeAllowanceScopeKey(origin, validated.allowedBranchRoots);
     const rec = {
       scopeKey,
       origin,
+      ...(attestation ? { attestationKind: attestation.kind } : {}),
+      ...(typeof options.sessionId === 'string' && options.sessionId.trim()
+        ? { sessionId: options.sessionId.trim() }
+        : {}),
+      ...(typeof options.dappPub === 'string' && DAPP_PUB_HEX_RE.test(options.dappPub.trim())
+        ? { dappPub: options.dappPub.trim().toLowerCase() }
+        : {}),
       ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
       maxPerTxAtoms: validated.maxPerTxAtoms,
       maxTotalAtoms: validated.maxTotalAtoms,
@@ -453,12 +580,45 @@ export function createSessionAllowanceStore({
       ...(validated.label ? { label: validated.label } : {}),
       spentTotalAtoms: 0n,
       txCount: 0,
+      ...(Number.isSafeInteger(options.maxTxPerMinute) && options.maxTxPerMinute > 0
+        ? { maxTxPerMinute: options.maxTxPerMinute, recentTxTimestamps: [] }
+        : {}),
     };
     entries.set(scopeKey, rec);
     enforceOriginCap(origin);
     persistToStorage();
     notify();
     return toStatus(origin, rec, currentNow);
+  }
+
+  function findActiveRecordsForRelayedSession(sessionId, dappPub, currentNow, { branchRoot } = {}) {
+    let pruned = false;
+    const matches = [];
+    const cleanSessionId = typeof sessionId === 'string' ? sessionId.trim() : '';
+    const cleanDappPub = typeof dappPub === 'string' ? dappPub.trim().toLowerCase() : '';
+    if (!cleanSessionId || !DAPP_PUB_HEX_RE.test(cleanDappPub)) return [];
+    const targetRoot =
+      typeof branchRoot === 'string' && branchRoot.trim() ? branchRoot.trim().toLowerCase() : null;
+    for (const [key, rec] of entries.entries()) {
+      if (rec.attestationKind !== 'unverified-relayed') continue;
+      if (rec.sessionId !== cleanSessionId || rec.dappPub !== cleanDappPub) continue;
+      if (currentNow >= rec.expiresAt) {
+        entries.delete(key);
+        pruned = true;
+        continue;
+      }
+      if (targetRoot) {
+        if (!rec.allowedBranchRoots || !rec.allowedBranchRoots.includes(targetRoot)) {
+          continue;
+        }
+      }
+      matches.push(rec);
+    }
+    if (pruned) {
+      notify();
+    }
+    matches.sort((a, b) => b.grantedAt - a.grantedAt);
+    return matches;
   }
 
   function findActiveRecordsForOrigin(origin, currentNow, { branchRoot } = {}) {
@@ -468,6 +628,8 @@ export function createSessionAllowanceStore({
       ? branchRoot.trim().toLowerCase()
       : null;
     for (const [key, rec] of entries.entries()) {
+      // Never match unverified-relayed records by origin string.
+      if (rec.attestationKind === 'unverified-relayed') continue;
       if (rec.origin !== origin) continue;
       if (currentNow >= rec.expiresAt) {
         entries.delete(key);
@@ -496,9 +658,25 @@ export function createSessionAllowanceStore({
   }
 
   function getAllowanceForOrigin(verifiedOrigin, currentNow = now(), options = {}) {
+    const attestation = isOriginAttestation(options?.attestation) ? options.attestation : null;
+    if (attestation?.kind === 'unverified-relayed') {
+      const active = findActiveRecordsForRelayedSession(
+        attestation.sessionId,
+        options.dappPub,
+        currentNow,
+        options,
+      );
+      if (active.length === 0) return null;
+      const displayOrigin = attestation.claimedOrigin || `relay:${attestation.sessionId.slice(0, 12)}`;
+      return toStatus(displayOrigin, active[0], currentNow);
+    }
     let origin;
     try {
-      origin = normalizeOrigin(verifiedOrigin);
+      origin = normalizeOrigin(
+        attestation?.kind === 'domain-attested' || attestation?.kind === 'browser-attested'
+          ? attestation.origin
+          : verifiedOrigin,
+      );
     } catch {
       return null;
     }
@@ -508,7 +686,22 @@ export function createSessionAllowanceStore({
   }
 
   function getAllowanceStatusForOrigin(verifiedOrigin, currentNow = now(), options = {}) {
-    const origin = normalizeOrigin(verifiedOrigin);
+    const attestation = isOriginAttestation(options?.attestation) ? options.attestation : null;
+    if (attestation?.kind === 'unverified-relayed') {
+      const active = findActiveRecordsForRelayedSession(
+        attestation.sessionId,
+        options.dappPub,
+        currentNow,
+        options,
+      );
+      const displayOrigin = attestation.claimedOrigin || `relay:${attestation.sessionId.slice(0, 12)}`;
+      return toStatus(displayOrigin, active[0] ?? null, currentNow);
+    }
+    const origin = normalizeOrigin(
+      attestation?.kind === 'domain-attested' || attestation?.kind === 'browser-attested'
+        ? attestation.origin
+        : verifiedOrigin,
+    );
     const active = findActiveRecordsForOrigin(origin, currentNow, options);
     return toStatus(origin, active[0] ?? null, currentNow);
   }
@@ -525,6 +718,12 @@ export function createSessionAllowanceStore({
   }
 
   function revokeAllowance(verifiedOrigin, scopeKey = undefined) {
+    if (typeof scopeKey === 'string' && scopeKey.startsWith('relayed:')) {
+      if (!entries.has(scopeKey)) return false;
+      entries.delete(scopeKey);
+      notify();
+      return true;
+    }
     let origin;
     try {
       origin = normalizeOrigin(verifiedOrigin);
@@ -541,6 +740,7 @@ export function createSessionAllowanceStore({
     }
     let deleted = false;
     for (const [key, rec] of entries.entries()) {
+      if (rec.attestationKind === 'unverified-relayed') continue;
       if (rec.origin === origin) {
         entries.delete(key);
         deleted = true;
@@ -550,6 +750,51 @@ export function createSessionAllowanceStore({
       persistToStorage();
       notify();
     }
+    return deleted;
+  }
+
+  /**
+   * Immediately destroy all allowances bound to a relayed session (called on
+   * disconnect, 1-tap Revoke, or duplicate-seq security violation).
+   */
+  function revokeRelayedSession(sessionId, dappPub = undefined) {
+    const cleanSessionId = typeof sessionId === 'string' ? sessionId.trim() : '';
+    if (!cleanSessionId) return false;
+    const cleanDappPub =
+      typeof dappPub === 'string' && dappPub.trim() ? dappPub.trim().toLowerCase() : null;
+    let deleted = false;
+    let deletedPersistent = false;
+    for (const [key, rec] of entries.entries()) {
+      if (rec.sessionId !== cleanSessionId) continue;
+      if (cleanDappPub && rec.dappPub && rec.dappPub !== cleanDappPub) continue;
+      entries.delete(key);
+      deleted = true;
+      if (rec.attestationKind !== 'unverified-relayed') {
+        deletedPersistent = true;
+      }
+    }
+    if (deletedPersistent) persistToStorage();
+    if (deleted) notify();
+    return deleted;
+  }
+
+  /**
+   * Immediately destroy all relayed session allowances (called on wallet lock).
+   */
+  function revokeAllRelayedSessions() {
+    let deleted = false;
+    let deletedPersistent = false;
+    for (const [key, rec] of entries.entries()) {
+      if (rec.attestationKind === 'unverified-relayed' || rec.sessionId) {
+        entries.delete(key);
+        deleted = true;
+        if (rec.attestationKind !== 'unverified-relayed') {
+          deletedPersistent = true;
+        }
+      }
+    }
+    if (deletedPersistent) persistToStorage();
+    if (deleted) notify();
     return deleted;
   }
 
@@ -570,6 +815,8 @@ export function createSessionAllowanceStore({
    */
   function checkAndConsumeAllowance({
     origin: verifiedOrigin,
+    attestation = null,
+    dappPub = undefined,
     caip2,
     kind,
     netOutflowAtoms = 0n,
@@ -581,23 +828,61 @@ export function createSessionAllowanceStore({
     hasRequestedCustomerInfo = false,
     currentNow = now(),
   }) {
-    // 1. Exact verified origin match — collect all records for this origin
+    const validAttestation = isOriginAttestation(attestation) ? attestation : null;
+    const isUnverifiedRelayed = validAttestation?.kind === 'unverified-relayed';
+
+    // Hard invariant (spec §6.2): unverified-relayed origins NEVER allow silent
+    // payment or burn allowances, and NEVER consult per-origin browser-attested grants.
+    if (isUnverifiedRelayed && (kind === 'payment' || kind === 'burn')) {
+      return { allowed: false, reason: 'unverified_origin_kind_forbidden' };
+    }
+
     let origin;
-    try {
-      origin = normalizeOrigin(verifiedOrigin);
-    } catch {
-      return { allowed: false, reason: 'invalid_origin' };
-    }
+    let candidates;
+    if (isUnverifiedRelayed) {
+      const sessionId = validAttestation.sessionId;
+      const cleanDappPub = typeof dappPub === 'string' ? dappPub.trim().toLowerCase() : '';
+      if (!DAPP_PUB_HEX_RE.test(cleanDappPub)) {
+        return { allowed: false, reason: 'invalid_relayed_session' };
+      }
+      origin = validAttestation.claimedOrigin || `relay:${sessionId.slice(0, 12)}`;
+      const hadAnyForSession = [...entries.values()].some(
+        (r) =>
+          r.attestationKind === 'unverified-relayed' &&
+          r.sessionId === sessionId &&
+          r.dappPub === cleanDappPub,
+      );
+      if (!hadAnyForSession) {
+        return { allowed: false, reason: 'no_allowance' };
+      }
+      candidates = findActiveRecordsForRelayedSession(sessionId, cleanDappPub, currentNow);
+      if (candidates.length === 0) {
+        return { allowed: false, reason: 'expired' };
+      }
+    } else {
+      // 1. Exact verified origin match — collect all non-unverified records for this origin
+      try {
+        origin = normalizeOrigin(
+          validAttestation?.kind === 'domain-attested' || validAttestation?.kind === 'browser-attested'
+            ? validAttestation.origin
+            : verifiedOrigin,
+        );
+      } catch {
+        return { allowed: false, reason: 'invalid_origin' };
+      }
 
-    const hadAnyForOrigin = [...entries.values()].some((r) => r.origin === origin);
-    if (!hadAnyForOrigin) {
-      return { allowed: false, reason: 'no_allowance' };
-    }
+      const hadAnyForOrigin = [...entries.values()].some(
+        (r) => r.attestationKind !== 'unverified-relayed' && r.origin === origin,
+      );
+      if (!hadAnyForOrigin) {
+        return { allowed: false, reason: 'no_allowance' };
+      }
 
-    // 2. Expiry check (prune expired records for this origin)
-    const candidates = findActiveRecordsForOrigin(origin, currentNow);
-    if (candidates.length === 0) {
-      return { allowed: false, reason: 'expired' };
+      // 2. Expiry check (prune expired records for this origin)
+      candidates = findActiveRecordsForOrigin(origin, currentNow);
+      if (candidates.length === 0) {
+        return { allowed: false, reason: 'expired' };
+      }
     }
 
     // Never silently share off-chain customer profile data
@@ -629,6 +914,7 @@ export function createSessionAllowanceStore({
     // Evaluate each active allowance for this origin; pick the first that passes all invariants.
     // Track the most specific failure reason if none match.
     const REASON_PRIORITY = {
+      velocity_cap_exceeded: 7,
       total_cap_exceeded: 6,
       per_tx_cap_exceeded: 5,
       method_not_allowed: 4,
@@ -683,6 +969,14 @@ export function createSessionAllowanceStore({
         recordFailure({ allowed: false, reason: 'total_cap_exceeded' });
         continue;
       }
+      if (rec.maxTxPerMinute && Array.isArray(rec.recentTxTimestamps)) {
+        const cutoff = currentNow - VELOCITY_WINDOW_MS;
+        rec.recentTxTimestamps = rec.recentTxTimestamps.filter((ts) => ts > cutoff);
+        if (rec.recentTxTimestamps.length >= rec.maxTxPerMinute) {
+          recordFailure({ allowed: false, reason: 'velocity_cap_exceeded' });
+          continue;
+        }
+      }
       matchedRec = rec;
       break;
     }
@@ -694,7 +988,14 @@ export function createSessionAllowanceStore({
     // Atomically deduct from the matched scoped record before broadcast
     matchedRec.spentTotalAtoms += txSpendAtoms;
     matchedRec.txCount += 1;
-    persistToStorage();
+    let recordedTs = null;
+    if (matchedRec.maxTxPerMinute && Array.isArray(matchedRec.recentTxTimestamps)) {
+      recordedTs = currentNow;
+      matchedRec.recentTxTimestamps.push(recordedTs);
+    }
+    if (matchedRec.attestationKind !== 'unverified-relayed') {
+      persistToStorage();
+    }
     notify();
 
     let refunded = false;
@@ -709,7 +1010,13 @@ export function createSessionAllowanceStore({
             ? matchedRec.spentTotalAtoms - txSpendAtoms
             : 0n;
         matchedRec.txCount = matchedRec.txCount > 0 ? matchedRec.txCount - 1 : 0;
-        persistToStorage();
+        if (recordedTs !== null && Array.isArray(matchedRec.recentTxTimestamps)) {
+          const idx = matchedRec.recentTxTimestamps.lastIndexOf(recordedTs);
+          if (idx >= 0) matchedRec.recentTxTimestamps.splice(idx, 1);
+        }
+        if (matchedRec.attestationKind !== 'unverified-relayed') {
+          persistToStorage();
+        }
         notify();
       }
     };
@@ -720,6 +1027,23 @@ export function createSessionAllowanceStore({
       refund,
       status: toStatus(origin, matchedRec, currentNow),
     };
+  }
+
+  /**
+   * Single-writer mutex-protected async variant of `checkAndConsumeAllowance`.
+   * Awaits `ready()`, acquires the FIFO spend mutex, runs the check/deduction,
+   * flushes storage, and releases the mutex so concurrent burst requests on
+   * mobile wake can NEVER race or overspend `maxTotalAtoms`.
+   */
+  function checkAndConsumeAllowanceAsync(params) {
+    return withSpendMutex(async () => {
+      await hydrated;
+      const result = checkAndConsumeAllowance(params);
+      if (result.allowed) {
+        await pendingPersist;
+      }
+      return result;
+    });
   }
 
   function hydrateFromSerializedMap(parsed, { replace = false } = {}) {
@@ -739,9 +1063,10 @@ export function createSessionAllowanceStore({
 
   function exportSerializedMap(currentNow = now()) {
     const obj = {};
-    for (const [origin, rec] of entries.entries()) {
+    for (const [scopeKey, rec] of entries.entries()) {
+      if (rec.attestationKind === 'unverified-relayed') continue;
       if (currentNow < rec.expiresAt) {
-        obj[origin] = serializeRecord(rec);
+        obj[scopeKey] = serializeRecord(rec);
       }
     }
     return obj;
@@ -755,11 +1080,15 @@ export function createSessionAllowanceStore({
   return {
     ready: () => hydrated,
     flush: () => pendingPersist,
+    withSpendMutex,
     hydrateFromSerializedMap,
     exportSerializedMap,
     grantAllowance,
     checkAndConsumeAllowance,
+    checkAndConsumeAllowanceAsync,
     revokeAllowance,
+    revokeRelayedSession,
+    revokeAllRelayedSessions,
     listActiveAllowances,
     getAllowanceForOrigin,
     getAllowanceStatusForOrigin,

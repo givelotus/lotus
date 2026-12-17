@@ -58,6 +58,9 @@ import {
 } from './local-passkey.js';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { CLAIM_CREATE_NOTICE, CLAIM_UNLOCK_NOTICE, claimWalletNotice, clearClaimEntryUrl } from './claim-entry.js';
+import { createRelayLeader } from './relay-leader.js';
+import { defaultRelaySessionManager } from './relay-wallet-session.js';
+import { defaultSessionAllowanceStore } from './session-allowance.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 // Lazy-load heavy secondary views & wallet engine modules so initial extension
@@ -66,6 +69,8 @@ const AuthApproval = defineAsyncComponent(() => import('./AuthApproval.vue'));
 const MessageSignApproval = defineAsyncComponent(() => import('./MessageSignApproval.vue'));
 const CheckoutApproval = defineAsyncComponent(() => import('./CheckoutApproval.vue'));
 const SessionAllowanceBanner = defineAsyncComponent(() => import('./SessionAllowanceBanner.vue'));
+const RelaySessionBanner = defineAsyncComponent(() => import('./RelaySessionBanner.vue'));
+const RelayPairingApproval = defineAsyncComponent(() => import('./RelayPairingApproval.vue'));
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
 const UiPasswordStrength = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiPasswordStrength));
 const WalletPairing = defineAsyncComponent(() => import('./WalletPairing.vue'));
@@ -109,6 +114,7 @@ const props = defineProps({
   paymentEntry: Object,
   claimEntry: Object,
   connectEntry: Boolean,
+  relayEntry: Object,
   extApproval: Boolean,
   extSilent: Boolean,
 });
@@ -116,18 +122,23 @@ const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
 const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApproval || props.extSilent));
-const connectMissingOpener = ref(Boolean(props.connectEntry && !props.extApproval && !window.opener));
+const connectMissingOpener = ref(Boolean(props.connectEntry && !props.relayEntry && !props.extApproval && !window.opener));
 const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
 const connectIntentApproval = ref(null);
 const connectSignMessageApproval = ref(null);
+const relayPairingApproval = ref(null);
+const relayHandoffComplete = ref(false);
+const relayEntryError = ref(props.relayEntry?.error || '');
 const connectBusy = ref(false);
 const connectRemember = ref(false);
 const connectStatus = ref('');
 const accountUnsupportedMessage = ref('');
 const signedInSites = ref([]);
 let connectSession = null;
+let relayLeader = null;
 let pendingApprovalResolve = null;
+let pendingRelayProposeResolve = null;
 const sessionLockName = (props.extApproval || props.extSilent) ? 'vase-extension-approval' : 'vase-live-wallet-session';
 
 const checkpoint = ref('');
@@ -636,6 +647,24 @@ function decideSignMessage(approved) {
   const finish = pendingSignMessageResolve;
   finish({ approved });
 }
+function requestRelayPairingApproval(proposal) {
+  return new Promise((resolve) => {
+    relayPairingApproval.value = proposal;
+    connectBusy.value = false;
+    pendingRelayProposeResolve = (decision) => {
+      pendingRelayProposeResolve = null;
+      relayPairingApproval.value = null;
+      connectBusy.value = false;
+      resolve(decision);
+    };
+  });
+}
+function decideRelayPairing(approved) {
+  if (!pendingRelayProposeResolve) return;
+  connectBusy.value = true;
+  const finish = pendingRelayProposeResolve;
+  finish({ approved });
+}
 function closeConnectWindow() {
   connectSession?.close();
   if (typeof window !== 'undefined' && typeof window.close === 'function') {
@@ -739,8 +768,43 @@ function startAuthBridge() {
     });
   } else if (props.extApproval) {
     connectSession = startExtensionApprovalSession(handlers);
-  } else if (props.connectEntry && !connectMissingOpener.value) {
+  } else if (props.connectEntry && !props.relayEntry && !connectMissingOpener.value) {
     connectSession = startOpenerAuthSession({ win: window, ...handlers });
+  }
+
+  if (!props.extSilent && !props.extApproval && !relayLeader) {
+    const startRelayedPairing = (pairingPayload) => {
+      defaultRelaySessionManager.startPairingSession({
+        parsedPairing: pairingPayload,
+        getOptions,
+        onPropose: requestRelayPairingApproval,
+        onSecurityViolation: ({ message }) => {
+          relayEntryError.value = message || 'Remote connection terminated due to a security violation.';
+        },
+      });
+    };
+    relayLeader = createRelayLeader({
+      onPairingHandoff: startRelayedPairing,
+      onRevokeSession: (sessionId) => {
+        void defaultRelaySessionManager.revokeSession(sessionId, 'peer_tab_revoked');
+      },
+      onWalletLocked: () => {
+        void defaultRelaySessionManager.revokeAll('wallet_locked');
+        defaultSessionAllowanceStore.revokeAllRelayedSessions();
+      },
+    });
+    if (props.relayEntry?.parsed) {
+      void relayLeader.handoffOrBecomeLeader(props.relayEntry.parsed).then((outcome) => {
+        if (outcome.handedOff) {
+          relayHandoffComplete.value = true;
+          if (typeof window !== 'undefined' && typeof window.close === 'function') {
+            window.close();
+          }
+        }
+      });
+    } else {
+      void relayLeader.tryAcquireLeadership();
+    }
   }
 }
 async function init() {
@@ -911,6 +975,13 @@ function lock(options) {
   pendingSignMessageResolve = null;
   pendingSignMessage?.({ approved: false });
   connectSignMessageApproval.value = null;
+  const pendingRelay = pendingRelayProposeResolve;
+  pendingRelayProposeResolve = null;
+  pendingRelay?.({ approved: false });
+  relayPairingApproval.value = null;
+  void defaultRelaySessionManager.revokeAll('wallet_locked');
+  defaultSessionAllowanceStore.revokeAllRelayedSessions();
+  relayLeader?.broadcastWalletLocked();
   connectBusy.value = false;
   accountNotice.value='';
   generation++;
@@ -1377,6 +1448,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible);
   connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
   connectSession = null;
+  relayLeader?.close();
+  relayLeader = null;
   lock({ clearExtensionSession: !isExtensionOrigin });
 });
 </script>
@@ -1392,6 +1465,16 @@ onBeforeUnmount(() => {
     <p role="alert" class="error">{{ paymentLinkError }}</p>
     <a href="/">Open Vase wallet</a>
   </main>
+  <main v-else-if="relayHandoffComplete" class="wallet panel wallet-access" data-testid="relay-handoff-complete">
+    <h1>Sent to your open Vase tab</h1>
+    <p role="status">Your pairing request was forwarded to your already-open Vase wallet tab. You can close this tab.</p>
+    <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="relayEntryError" class="wallet panel wallet-access" data-testid="relay-entry-error">
+    <h1>Connection link unavailable</h1>
+    <p role="alert" class="error">{{ relayEntryError }}</p>
+    <a href="/">Open Vase wallet</a>
+  </main>
   <main v-else-if="connectMissingOpener" class="wallet panel wallet-access">
     <h1>Sign-in request expired</h1>
     <p role="alert" class="error">Return to the website you were signing in to and start the sign-in request again.</p>
@@ -1405,7 +1488,18 @@ onBeforeUnmount(() => {
       <button type="button" data-testid="account-unsupported-close" @click="closeConnectWindow">Close</button>
     </div>
   </main>
+  <main v-else-if="seed && relayPairingApproval" class="wallet panel wallet-access">
+    <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
+    <SessionAllowanceBanner />
+    <RelayPairingApproval
+      :proposal="relayPairingApproval"
+      :busy="connectBusy"
+      @approve="decideRelayPairing(true)"
+      @cancel="decideRelayPairing(false)"
+    />
+  </main>
   <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
+    <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
     <CheckoutApproval
       :kind="connectIntentApproval.kind"
@@ -1460,6 +1554,7 @@ onBeforeUnmount(() => {
     />
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+    <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
