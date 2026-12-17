@@ -17,6 +17,11 @@ Uint8List _hex(String h) => Uint8List.fromList([
 ]);
 
 void main() {
+  test('wide constant algorithm selectors preserve data multisig counts', () {
+    final script = _hex('00614e4e1000000000000000100000000000000000fd644e');
+    expect(staticInvocationCu(script, const [], 1, 1), BigInt.from(49516));
+  });
+
   final vectors =
       (jsonDecode(File(_vectors).readAsStringSync())
               as Map<String, dynamic>)['vectors']

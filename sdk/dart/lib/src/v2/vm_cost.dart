@@ -385,7 +385,7 @@ BigInt _tweakMerkleCu(_Ins? previous, int? proofBound) {
   _Ins? before,
   _Ins? earlier,
 ) {
-  if (_literal(previous) == null) return null;
+  if (previous?.data?.length != 16 && _literal(previous) == null) return null;
   return _multisigCounts(before, earlier);
 }
 
