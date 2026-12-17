@@ -11,7 +11,10 @@ import {
   validateBrowserConnectRequest,
 } from '../extension/background.js';
 import { VAULT_SESSION_STORAGE_KEY } from '../src/extension-vault-session.js';
-import { SESSION_ALLOWANCE_STORAGE_KEY } from '../src/session-allowance.js';
+import {
+  SESSION_ALLOWANCE_STORAGE_KEY,
+  createSessionAllowanceStore,
+} from '../src/session-allowance.js';
 
 const TOKEN_ID = 'ab'.repeat(32);
 const TOKEN_CAIP19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, TOKEN_ID);
@@ -1875,3 +1878,178 @@ test('Compound opt-in sessionAllowance on wallet_fulfillIntent: atomic grant aft
     }
   });
 });
+
+test('multi-allowance per origin: simultaneous rooms coexist independently without overwriting each other', () => {
+    const clock = 1_750_000_000_000;
+    const PARLOR_ORIGIN = 'https://games.lotus.net';
+    const ROOT_CHESS = 'aa'.repeat(32);
+    const ROOT_GO = 'bb'.repeat(32);
+    const ROOT_DICE = 'cc'.repeat(32);
+
+    const store = createSessionAllowanceStore({ storage: null, extensionSessionStorage: null, now: () => clock });
+
+    const chessGrant = store.grantAllowance(
+      PARLOR_ORIGIN,
+      {
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 100_000n,
+        maxTotalAtoms: 500_000n,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots: [ROOT_CHESS],
+        allowedMethods: ['move'],
+        expiresAt: clock + 3_600_000,
+        label: 'Lotus Chess #1',
+      },
+      clock,
+    );
+    const goGrant = store.grantAllowance(
+      PARLOR_ORIGIN,
+      {
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 200_000n,
+        maxTotalAtoms: 1_000_000n,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots: [ROOT_GO],
+        allowedMethods: ['play_stone'],
+        expiresAt: clock + 3_600_000,
+        label: 'Lotus Go #2',
+      },
+      clock + 1000,
+    );
+
+    assert.notEqual(chessGrant.scopeKey, goGrant.scopeKey);
+    assert.equal(store.listActiveAllowances(clock + 1000).length, 2, 'Both rooms coexist on same origin');
+
+    // Spend on Chess #1 succeeds and does NOT consume Go #2 budget
+    const chessSpend = store.checkAndConsumeAllowance({
+      origin: PARLOR_ORIGIN,
+      caip2: LOTUS_REGTEST_CAIP2,
+      kind: 'contractCall',
+      netOutflowAtoms: 50_000n,
+      maxFeeAtoms: 5_000n,
+      branchRoots: [ROOT_CHESS],
+      methodName: 'move',
+      walletChecksPassed: true,
+      currentNow: clock + 2000,
+    });
+    assert.equal(chessSpend.allowed, true);
+    assert.equal(chessSpend.status.spentTotalAtoms, 55_000n);
+
+    // Spend on Go #2 succeeds independently
+    const goSpend = store.checkAndConsumeAllowance({
+      origin: PARLOR_ORIGIN,
+      caip2: LOTUS_REGTEST_CAIP2,
+      kind: 'contractCall',
+      netOutflowAtoms: 100_000n,
+      maxFeeAtoms: 5_000n,
+      branchRoots: [ROOT_GO],
+      methodName: 'play_stone',
+      walletChecksPassed: true,
+      currentNow: clock + 3000,
+    });
+    assert.equal(goSpend.allowed, true);
+    assert.equal(goSpend.status.spentTotalAtoms, 105_000n);
+
+    // Unapproved third contract (Dice) on same origin is still rejected
+    const diceAttempt = store.checkAndConsumeAllowance({
+      origin: PARLOR_ORIGIN,
+      caip2: LOTUS_REGTEST_CAIP2,
+      kind: 'contractCall',
+      netOutflowAtoms: 10_000n,
+      maxFeeAtoms: 1_000n,
+      branchRoots: [ROOT_DICE],
+      methodName: 'place_bet',
+      walletChecksPassed: true,
+      currentNow: clock + 4000,
+    });
+    assert.equal(diceAttempt.allowed, false);
+
+    // Refund on Chess #1 only refunds Chess #1
+    chessSpend.refund();
+    assert.equal(
+      store.getAllowanceForOrigin(PARLOR_ORIGIN, clock + 4000, { branchRoot: ROOT_CHESS }).spentTotalAtoms,
+      0n,
+    );
+    assert.equal(
+      store.getAllowanceForOrigin(PARLOR_ORIGIN, clock + 4000, { branchRoot: ROOT_GO }).spentTotalAtoms,
+      105_000n,
+    );
+
+    // Background pre-check (canAttemptSilentFulfill) matches both Chess #1 and Go #2 from serialized map
+    const serialized = store.exportSerializedMap(clock + 4000);
+    const sessionData = {
+      [VAULT_SESSION_STORAGE_KEY]: {
+        version: 1,
+        seedHex: '11'.repeat(32),
+        checkpoint: 'cp-1',
+        expiresAt: clock + 3_600_000,
+      },
+      [SESSION_ALLOWANCE_STORAGE_KEY]: serialized,
+    };
+    assert.equal(
+      canAttemptSilentFulfill(
+        {
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          intent: {
+            kind: 'contractCall',
+            method: 'move',
+            artifact: { policy: { root: ROOT_CHESS } },
+            maxFeeAtoms: '5000',
+          },
+        },
+        PARLOR_ORIGIN,
+        sessionData,
+        clock + 4000,
+      ),
+      true,
+      'Background silent pre-check must match Chess #1',
+    );
+    assert.equal(
+      canAttemptSilentFulfill(
+        {
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          intent: {
+            kind: 'contractCall',
+            method: 'play_stone',
+            artifact: { policy: { root: ROOT_GO } },
+            maxFeeAtoms: '5000',
+          },
+        },
+        PARLOR_ORIGIN,
+        sessionData,
+        clock + 4000,
+      ),
+      true,
+      'Background silent pre-check must match Go #2',
+    );
+    assert.equal(
+      canAttemptSilentFulfill(
+        {
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          intent: {
+            kind: 'contractCall',
+            method: 'place_bet',
+            artifact: { policy: { root: ROOT_DICE } },
+            maxFeeAtoms: '5000',
+          },
+        },
+        PARLOR_ORIGIN,
+        sessionData,
+        clock + 4000,
+      ),
+      false,
+      'Background silent pre-check must reject unapproved contract',
+    );
+
+    // Revoking Chess #1 by scopeKey leaves Go #2 intact
+    assert.equal(store.revokeAllowance(PARLOR_ORIGIN, chessGrant.scopeKey), true);
+    assert.equal(store.listActiveAllowances(clock + 5000).length, 1);
+    assert.equal(store.listActiveAllowances(clock + 5000)[0].scopeKey, goGrant.scopeKey);
+
+    // Revoking by origin without scopeKey revokes all remaining allowances for that origin
+    assert.equal(store.revokeAllowance(PARLOR_ORIGIN), true);
+    assert.equal(store.listActiveAllowances(clock + 5000).length, 0);
+  });
