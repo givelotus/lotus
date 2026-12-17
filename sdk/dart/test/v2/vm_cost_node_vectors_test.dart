@@ -17,6 +17,16 @@ Uint8List _hex(String h) => Uint8List.fromList([
 ]);
 
 void main() {
+  test('ENUMERATE charges the count width up to one KiB', () {
+    BigInt cost(List<int> stack) =>
+        staticInvocationCu(_hex('696a'), stack, 1, 1);
+    final full = cost([1024]);
+    expect(cost([0]), full - BigInt.one);
+    expect(cost([16]), full);
+    expect(cost([8192]), full);
+    expect(cost([]), full);
+  });
+
   BigInt charge(String hex) => staticInvocationCu(_hex(hex), const [], 1, 1);
 
   test('success stops scanning before structure checks and charges bytes', () {

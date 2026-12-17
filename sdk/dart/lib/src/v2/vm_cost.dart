@@ -1386,6 +1386,10 @@ BigInt staticInvocationCu(
           earlier = null;
 
         case _LoopNode():
+          final countSize =
+              (starting is _KnownState && starting.main.isNotEmpty)
+              ? math.min(starting.main.last, _maxNumeric)
+              : _maxNumeric;
           final _StackState entry =
               (starting is _KnownState && starting.main.isNotEmpty)
               ? _KnownState(
@@ -1472,7 +1476,7 @@ BigInt staticInvocationCu(
           }
 
           part =
-              _charge(0x69, const [16], const []) +
+              _charge(0x69, [countSize], const []) +
               BigInt.from(bound) *
                   (_charge(0x6a, const [], const []) + body.cost);
           worstPart =

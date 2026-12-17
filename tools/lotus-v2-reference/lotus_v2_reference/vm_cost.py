@@ -885,7 +885,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                         exits[depth] = _merge(exits.get(depth), exit_state)
                 previous = before = earlier = None
             else:
-                loop_entry = starting
+                count_size = (min(starting.main[-1], MAX_NUMERIC_BYTES)
+                              if starting.main else MAX_NUMERIC_BYTES)
                 loop_entry = (SizeState(starting.main[:-1], starting.alt)
                               if starting.main is not None and starting.main else UNKNOWN)
                 bound = _loop_bound(previous, input_count, output_count)
@@ -916,7 +917,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     body = SizeCharge(_checked_cost(body.worst_cost, U128_MAX), UNKNOWN,
                                       {depth: UNKNOWN for depth in body.exits}, body.worst_cost)
                     post = UNKNOWN
-                part = charge(node.opcode, (16,), ())
+                part = charge(node.opcode, (count_size,), ())
                 iteration = _checked_cost(charge(0x6a, (), ()) + body.cost, U128_MAX)
                 part = _checked_cost(part + _checked_cost(bound * iteration, U128_MAX), U128_MAX)
                 worst_part = (charge(node.opcode, (limit,) * 6, (limit,) * 4, enforce=False) +

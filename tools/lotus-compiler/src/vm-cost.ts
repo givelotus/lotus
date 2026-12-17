@@ -598,6 +598,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         for (const source of [left.exits, right.exits]) for (const [d, s] of source) exits.set(d, merge(exits.get(d), s)!);
         previous = before = earlier = undefined;
       } else {
+        const countSize = Math.min(starting?.main.at(-1) ?? MAX_NUMERIC, MAX_NUMERIC);
         const entry: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
         const lit = previous && !previous.data && previous.op === 0xc9 ? inputCount
           : previous && !previous.data && previous.op === 0xca ? outputCount : literal(previous);
@@ -620,7 +621,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
           } else { body = blowUp(second); post = UNKNOWN; }
         } else if (joined === undefined) post = merge(entry, localBreak);
         else { body = blowUp(body); post = UNKNOWN; }
-        part = charge(0x69, [16], []) + BigInt(bound) * (charge(0x6a, [], []) + body.cost);
+        part = charge(0x69, [countSize], []) + BigInt(bound) * (charge(0x6a, [], []) + body.cost);
         worstPart = charge(0x69, Array(6).fill(LIMIT), Array(4).fill(LIMIT)) + BigInt(bound) * (charge(0x6a, [], []) + body.worst);
         current = current !== undefined ? post : undefined;
         for (const [d, s] of body.exits) if (d > 1) exits.set(d - 1, merge(exits.get(d - 1), s)!);
