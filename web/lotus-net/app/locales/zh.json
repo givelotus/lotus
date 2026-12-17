@@ -2322,7 +2322,12 @@
       "challengeFailed": "无法创建待签名消息。",
       "bindFailed": "无法验证签名。",
       "removeFailed": "无法移除绑定。"
-    }
+    },
+    "verifyWithVase": "使用 Vase 验证并绑定",
+    "signAndBindWithVase": "使用 Vase 签名并绑定",
+    "vaseFlowHint": "连接你的 Vase 扩展程序以自动签署绑定证明，无需复制或粘贴。",
+    "vaseAddressReady": "已检测到 Vase 地址。点击“使用 Vase 签名并绑定”以批准签名。",
+    "manualFallbackSummary": "或手动验证（CLI / 复制粘贴）"
   },
   "citizenCardOrder": {
     "heading": "获取双面亮面实体卡，方便派发或放置在各个场所",

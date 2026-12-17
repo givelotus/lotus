@@ -17,13 +17,14 @@ export interface HandshakeAckOptions {
   readonly name?: string
   readonly icon?: string
   readonly supportedChains?: readonly string[]
+  readonly methods?: readonly string[]
 }
 
 export function handshakeAck(options: HandshakeAckOptions = {}) {
   return {
     protocol: BROWSER_CONNECT_PROTOCOL,
     type: 'handshake-ack' as const,
-    methods: [...AUTH_METHODS],
+    methods: [...(options.methods ?? AUTH_METHODS)],
     authTag: BROWSER_CONNECT_AUTH_SCHEME,
     ...(options.walletId ? { walletId: options.walletId } : {}),
     ...(options.name ? { name: options.name } : {}),

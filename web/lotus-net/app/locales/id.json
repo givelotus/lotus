@@ -2322,7 +2322,12 @@
       "challengeFailed": "Tidak dapat membuat pesan untuk ditandatangani.",
       "bindFailed": "Tidak dapat memverifikasi tanda tangan.",
       "removeFailed": "Tidak dapat menghapus hubungan."
-    }
+    },
+    "verifyWithVase": "Verifikasi & tautkan dengan Vase",
+    "signAndBindWithVase": "Tandatangani & tautkan dengan Vase",
+    "vaseFlowHint": "Terhubung ke ekstensi Vase Anda untuk menandatangani bukti penautan secara otomatis — tanpa perlu salin atau tempel.",
+    "vaseAddressReady": "Alamat Vase terdeteksi. Klik “Tandatangani & tautkan dengan Vase” untuk menyetujui tanda tangan.",
+    "manualFallbackSummary": "Atau verifikasi manual (CLI / salin & tempel)"
   },
   "citizenCardOrder": {
     "heading": "Dapatkan kartu dua sisi mengilap untuk dibagikan atau ditinggalkan di berbagai tempat",

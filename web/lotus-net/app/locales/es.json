@@ -2322,7 +2322,12 @@
       "challengeFailed": "No se pudo crear el mensaje para firmar.",
       "bindFailed": "No se pudo verificar la firma.",
       "removeFailed": "No se pudo quitar la vinculación."
-    }
+    },
+    "verifyWithVase": "Verificar y vincular con Vase",
+    "signAndBindWithVase": "Firmar y vincular con Vase",
+    "vaseFlowHint": "Se conecta a tu extensión Vase para firmar la prueba de vinculación automáticamente, sin copiar ni pegar.",
+    "vaseAddressReady": "Dirección de Vase detectada. Haz clic en «Firmar y vincular con Vase» para aprobar la firma.",
+    "manualFallbackSummary": "O verificar manualmente (CLI / copiar y pegar)"
   },
   "citizenCardOrder": {
     "heading": "Consigue tarjetas brillantes a doble cara para repartir o dejar en locales",

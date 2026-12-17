@@ -10,6 +10,7 @@ import {
   validateFulfillIntentRequest,
   validateSessionAllowanceControlRequest,
   validateSessionAllowanceRequest,
+  validateSignMessageRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
 import {
@@ -34,6 +35,7 @@ export const SUPPORTED_METHODS = Object.freeze([
   ] : []),
   'wallet_authenticate',
   'wallet_disconnect',
+  'wallet_signMessage',
 ]);
 export { CUSTOMER_INFO_FIELDS };
 export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
@@ -301,6 +303,10 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
 
   if (request.method === 'wallet_authenticate' || request.method === 'wallet_disconnect') {
     return validateAuthRequest(request, now);
+  }
+
+  if (request.method === 'wallet_signMessage') {
+    return validateSignMessageRequest(request);
   }
 
   if (request.method === 'wallet_fulfillIntent') {

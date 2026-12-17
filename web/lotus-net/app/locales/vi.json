@@ -2322,7 +2322,12 @@
       "challengeFailed": "Không thể tạo thông điệp để ký.",
       "bindFailed": "Không thể xác minh chữ ký.",
       "removeFailed": "Không thể gỡ liên kết."
-    }
+    },
+    "verifyWithVase": "Xác minh & liên kết bằng Vase",
+    "signAndBindWithVase": "Ký & liên kết bằng Vase",
+    "vaseFlowHint": "Kết nối với tiện ích mở rộng Vase để tự động ký bằng chứng liên kết — không cần sao chép hay dán.",
+    "vaseAddressReady": "Đã nhận diện địa chỉ Vase. Nhấn “Ký & liên kết bằng Vase” để xác nhận chữ ký.",
+    "manualFallbackSummary": "Hoặc xác minh thủ công (CLI / sao chép & dán)"
   },
   "citizenCardOrder": {
     "heading": "Nhận thẻ bóng 2 mặt để phát tay hoặc đặt tại các địa điểm",

@@ -2322,7 +2322,12 @@
       "challengeFailed": "서명할 메시지를 만들 수 없습니다.",
       "bindFailed": "서명을 확인할 수 없습니다.",
       "removeFailed": "연결을 해제할 수 없습니다."
-    }
+    },
+    "verifyWithVase": "Vase로 확인 및 연결",
+    "signAndBindWithVase": "Vase로 서명 및 연결",
+    "vaseFlowHint": "Vase 확장 프로그램에 연결하여 복사·붙여넣기 없이 연결 증명에 자동으로 서명합니다.",
+    "vaseAddressReady": "Vase 주소를 확인했습니다. “Vase로 서명 및 연결”을 클릭하여 서명을 승인하세요.",
+    "manualFallbackSummary": "또는 수동으로 확인 (CLI / 복사 및 붙여넣기)"
   },
   "citizenCardOrder": {
     "heading": "나누어 주거나 비치할 유광 양면 카드 받기",

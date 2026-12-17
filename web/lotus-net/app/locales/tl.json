@@ -2322,7 +2322,12 @@
       "challengeFailed": "Hindi makagawa ng mensaheng pipirmahan.",
       "bindFailed": "Hindi ma-verify ang signature.",
       "removeFailed": "Hindi maalis ang binding."
-    }
+    },
+    "verifyWithVase": "I-verify at i-bind gamit ang Vase",
+    "signAndBindWithVase": "Pirmahan at i-bind gamit ang Vase",
+    "vaseFlowHint": "Kumokonekta sa iyong Vase extension upang awtomatikong pirmahan ang patunay ng pag-bind — hindi kailangang mag-copy at mag-paste.",
+    "vaseAddressReady": "Natukoy ang Vase address. I-click ang “Pirmahan at i-bind gamit ang Vase” upang aprubahan ang pirma.",
+    "manualFallbackSummary": "O mag-verify nang mano-mano (CLI / copy & paste)"
   },
   "citizenCardOrder": {
     "heading": "Kumuha ng makintab na 2-sided na mga card upang ipamigay o iwan sa mga lugar",

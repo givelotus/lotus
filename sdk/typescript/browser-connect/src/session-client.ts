@@ -10,6 +10,8 @@ import {
   validateRequestedChains,
   validateRequestedCustomerInfo,
   validateSessionAllowancePayload,
+  validateSignMessageParams,
+  validateSignMessageResult,
 } from './protocol.js'
 import {
   ALLOWED_AUTH_ACTIONS,
@@ -37,6 +39,9 @@ import {
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResult,
   type WalletRequestSessionAllowanceRequest,
+  type WalletSignMessageOptions,
+  type WalletSignMessageRequest,
+  type WalletSignMessageResult,
 } from './types.js'
 import { isTrustedPortEvent } from './wallet-transport.js'
 
@@ -670,6 +675,40 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             timeoutMs: authOptions.timeoutMs,
           })
         },
+        async signMessage(signOptions: WalletSignMessageOptions): Promise<WalletSignMessageResult> {
+          let params
+          try {
+            params = validateSignMessageParams({
+              message: signOptions.message,
+              ...(signOptions.address !== undefined ? { address: signOptions.address } : {}),
+              ...(signOptions.network !== undefined ? { network: signOptions.network } : {}),
+            })
+          } catch (err) {
+            throw new BrowserConnectError(
+              'INVALID_REQUEST',
+              err instanceof Error ? err.message : 'Invalid wallet_signMessage options.',
+              err,
+            )
+          }
+          const req: WalletSignMessageRequest = {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: generateRequestId(),
+            method: 'wallet_signMessage',
+            params,
+          }
+          const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+            timeoutMs: signOptions.timeoutMs,
+          })
+          try {
+            return validateSignMessageResult(raw)
+          } catch (err) {
+            throw new BrowserConnectError(
+              'INVALID_RESPONSE',
+              err instanceof Error ? err.message : 'Invalid wallet_signMessage response.',
+              raw,
+            )
+          }
+        },
         pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
           const intent = buildPaymentIntent(payOptions)
           return fulfillIntentMethod({
@@ -875,6 +914,28 @@ export async function authenticate(
   })
   try {
     return await session.authenticate(options)
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: open a stealth `browser-connect/1` session, run
+ * `wallet_signMessage` (`lotus-chain-bound-compact-ecdsa-v1`), and close the session.
+ */
+export async function signMessage(
+  options: WalletSignMessageOptions & ConnectWalletOptions,
+): Promise<WalletSignMessageResult> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains,
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.signMessage(options)
   } finally {
     session.close()
   }

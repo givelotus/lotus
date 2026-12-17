@@ -2322,7 +2322,12 @@
       "challengeFailed": "Could not create a signing message.",
       "bindFailed": "Could not verify the signature.",
       "removeFailed": "Could not remove the binding."
-    }
+    },
+    "verifyWithVase": "Verify & bind with Vase",
+    "signAndBindWithVase": "Sign & bind with Vase",
+    "vaseFlowHint": "Connects to your Vase extension to sign the binding proof automatically — no copying or pasting required.",
+    "vaseAddressReady": "Vase address detected. Click “Sign & bind with Vase” to approve the signature.",
+    "manualFallbackSummary": "Or verify manually (CLI / copy & paste)"
   },
   "citizenCardOrder": {
     "heading": "Get glossy 2-sided cards to hand out or leave places",
