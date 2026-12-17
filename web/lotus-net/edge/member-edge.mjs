@@ -1043,7 +1043,7 @@ function handleSamplesGamesRedirect(env, url) {
     return jsonError(503, 'Lotus Games Parlor is temporarily unavailable.')
   }
   const target = new URL(samplesOrigin)
-  target.pathname = url.pathname
+  target.pathname = url.pathname.replace(/^\/samples(?=\/games(?:\/|$))/, '') || '/games/'
   target.search = url.search
   return Response.redirect(target.toString(), 302)
 }

@@ -1702,11 +1702,11 @@ test('forwards signed-in @handle binding routes with Safari Origin: null support
   }
 })
 
-test('redirects /samples/games/* directly to https://samples.lotus.net without proxying', async () => {
+test('redirects /samples/games/* directly to https://samples.lotus.net/games/* without proxying', async () => {
   const res = await worker.fetch(
     new Request(`${SITE_ORIGIN}/samples/games/lobby?game=chess`, { method: 'GET' }),
     {},
   )
   assert.equal(res.status, 302)
-  assert.equal(res.headers.get('location'), 'https://samples.lotus.net/samples/games/lobby?game=chess')
+  assert.equal(res.headers.get('location'), 'https://samples.lotus.net/games/lobby?game=chess')
 })
