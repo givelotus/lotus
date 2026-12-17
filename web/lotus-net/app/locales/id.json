@@ -146,7 +146,8 @@
     "privacy": "Kebijakan Privasi",
     "toursGroup": "Tur",
     "economicTour": "Tur Ekonomi",
-    "featuresTour": "Tur Fitur"
+    "featuresTour": "Tur Fitur",
+    "samples": "Sampel"
   },
   "language": {
     "label": "Bahasa",
@@ -1148,6 +1149,13 @@
         "body": "Perpesanan pribadi terenkripsi dan forum dengan pembayaran XPI native serta prangko anti-spam, sehingga orang asing membayar untuk menghubungi Anda alih-alih iklan atau algoritma yang mengatur linimasa Anda.",
         "primaryLink": "Kunjungi rapture.im ↗",
         "secondaryLink": "Cara kerjanya"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Game & Aplikasi Referensi Langsung di Testnet",
+        "body": "Mainkan 31 game on-chain, jelajahi Kingdom of Lotusia, coba checkout cetak 1-klik Vase di Booby Trap, dan uji papan peringkat pembakaran terverifikasi secara langsung di testnet Lotus.",
+        "primaryLink": "Buka Lotus Samples ↗",
+        "secondaryLink": "Masuk ke Games Parlor ↗"
       }
     },
     "cta": {

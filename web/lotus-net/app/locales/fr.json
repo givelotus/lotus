@@ -146,7 +146,8 @@
     "privacy": "Politique de confidentialité",
     "toursGroup": "Visites",
     "economicTour": "Visite économique",
-    "featuresTour": "Visite des fonctionnalités"
+    "featuresTour": "Visite des fonctionnalités",
+    "samples": "Exemples"
   },
   "language": {
     "label": "Langue",
@@ -1148,6 +1149,13 @@
         "body": "Messagerie privée chiffrée et forums avec paiements natifs en XPI et timbres antispam, afin que les inconnus paient pour vous joindre au lieu de laisser la publicité ou les algorithmes dicter votre fil.",
         "primaryLink": "Visiter rapture.im ↗",
         "secondaryLink": "Comment ça fonctionne"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Jeux et applications de référence en direct sur Testnet",
+        "body": "Jouez à 31 jeux on-chain, explorez Kingdom of Lotusia, essayez le paiement en 1 clic Vase sur Booby Trap et vérifiez les classements de destruction prouvables en direct sur le testnet Lotus.",
+        "primaryLink": "Ouvrir Lotus Samples ↗",
+        "secondaryLink": "Entrer dans le salon de jeux ↗"
       }
     },
     "cta": {

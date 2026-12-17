@@ -146,7 +146,8 @@
     "privacy": "隐私政策",
     "toursGroup": "导览",
     "economicTour": "经济导览",
-    "featuresTour": "特性导览"
+    "featuresTour": "特性导览",
+    "samples": "示例应用"
   },
   "language": {
     "label": "语言",
@@ -1148,6 +1149,13 @@
         "body": "加密私密聊天与论坛，内置原生 XPI 支付和防垃圾邮票——陌生人必须付费才能联系你，而不是由广告和算法操控你的信息流。",
         "primaryLink": "访问 rapture.im ↗",
         "secondaryLink": "了解工作原理"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "测试网实时游戏与参考应用",
+        "body": "在 Lotus 测试网上畅玩 31 款链上棋牌与桌游，探索 Kingdom of Lotusia，体验 Booby Trap 的 Vase 一键结账，以及可验证的链上销毁排行榜。",
+        "primaryLink": "打开 Lotus Samples ↗",
+        "secondaryLink": "进入游戏大厅 ↗"
       }
     },
     "cta": {

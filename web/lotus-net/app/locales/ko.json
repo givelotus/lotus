@@ -146,7 +146,8 @@
     "privacy": "개인정보 처리방침",
     "toursGroup": "투어",
     "economicTour": "경제 투어",
-    "featuresTour": "기능 투어"
+    "featuresTour": "기능 투어",
+    "samples": "샘플"
   },
   "language": {
     "label": "언어",
@@ -1148,6 +1149,13 @@
         "body": "네이티브 XPI 결제와 스팸 방지 스탬프를 갖춘 암호화 비공개 메신저와 포럼. 광고나 알고리즘이 피드를 조종하는 대신, 낯선 사람이 당신에게 연락하려면 소액을 지불합니다.",
         "primaryLink": "rapture.im 방문하기 ↗",
         "secondaryLink": "작동 원리"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "라이브 테스트넷 게임 및 레퍼런스 앱",
+        "body": "31종의 온체인 게임, Kingdom of Lotusia, Booby Trap의 Vase 원클릭 결제, 검증 가능한 소각 리더보드를 Lotus 테스트넷에서 바로 체험해 보세요.",
+        "primaryLink": "Lotus Samples 열기 ↗",
+        "secondaryLink": "게임 팔러 입장 ↗"
       }
     },
     "cta": {

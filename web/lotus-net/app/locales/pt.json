@@ -146,7 +146,8 @@
     "privacy": "Política de Privacidade",
     "toursGroup": "Tours",
     "economicTour": "Tour Econômico",
-    "featuresTour": "Tour de Recursos"
+    "featuresTour": "Tour de Recursos",
+    "samples": "Exemplos"
   },
   "language": {
     "label": "Idioma",
@@ -1148,6 +1149,13 @@
         "body": "Mensagens privadas criptografadas e fóruns com pagamentos nativos em XPI e selos antispam, para que desconhecidos paguem para falar com você em vez de anúncios ou algoritmos comandarem seu feed.",
         "primaryLink": "Visitar rapture.im ↗",
         "secondaryLink": "Como funciona"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Jogos e aplicativos de referência ao vivo na Testnet",
+        "body": "Jogue 31 jogos on-chain, explore Kingdom of Lotusia, teste o checkout em 1 clique com Vase no Booby Trap e verifique rankings de queima comprováveis ao vivo na testnet da Lotus.",
+        "primaryLink": "Abrir Lotus Samples ↗",
+        "secondaryLink": "Entrar no salão de jogos ↗"
       }
     },
     "cta": {

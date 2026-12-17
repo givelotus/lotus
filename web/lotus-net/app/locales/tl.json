@@ -146,7 +146,8 @@
     "privacy": "Patakaran sa Privacy",
     "toursGroup": "Mga Tour",
     "economicTour": "Economic Tour",
-    "featuresTour": "Features Tour"
+    "featuresTour": "Features Tour",
+    "samples": "Mga Halimbawa"
   },
   "language": {
     "label": "Wika",
@@ -1148,6 +1149,13 @@
         "body": "Naka-encrypt na pribadong pagmemensahe at mga forum na may built-in na bayad sa XPI at anti-spam stamp, kaya nagbabayad ang mga estranghero para maabot ka sa halip na mga ad o algorithm ang magpatakbo ng iyong feed.",
         "primaryLink": "Bisitahin ang rapture.im ↗",
         "secondaryLink": "Paano ito gumagana"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Mga Live na Laro at Reference App sa Testnet",
+        "body": "Maglaro ng 31 on-chain parlor games, galugarin ang Kingdom of Lotusia, subukan ang 1-click Vase checkout ng Booby Trap, at subukan ang mga nabe-verify na burn leaderboard nang live sa Lotus testnet.",
+        "primaryLink": "Buksan ang Lotus Samples ↗",
+        "secondaryLink": "Pumasok sa Games Parlor ↗"
       }
     },
     "cta": {
