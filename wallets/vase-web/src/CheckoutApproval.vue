@@ -100,6 +100,27 @@ const contractTokenDeltas = computed(() => {
     };
   });
 });
+const ROUTE_LABELS = { amm: 'AMM', 'limit-book': 'Limit Book', 'cross-chain': 'Cross-Chain' };
+const tradePreview = computed(() => {
+  const tp = props.contractCall?.tradePreview;
+  if (!isContractCall.value || !tp || typeof tp !== 'object') return null;
+  if (tp.kind !== 'swap' && tp.kind !== 'prediction') return null;
+  return tp;
+});
+const tradeRouteLabel = computed(() => ROUTE_LABELS[tradePreview.value?.route] ?? '');
+const tradeRoi = computed(() => {
+  const roi = tradePreview.value?.roiPercent;
+  if (typeof roi !== 'number' || !Number.isFinite(roi)) return '';
+  return `${roi >= 0 ? '+' : ''}${roi.toFixed(roi % 1 === 0 ? 0 : 1)}%`;
+});
+const tradeSide = computed(() => {
+  const tp = tradePreview.value;
+  if (tp?.kind !== 'prediction') return '';
+  const verb = tp.side === 'sell' ? 'Sell' : 'Buy';
+  const outcome = tp.outcome === 'NO' ? 'NO' : 'YES';
+  return `${verb} ${outcome} @ ${tp.priceCents}¢`;
+});
+
 const contractWalletChecks = computed(() => props.contractCall?.walletChecks ?? { total: 0, passed: 0, checks: [] });
 const contractProvenance = computed(() => props.contractCall?.provenance ?? null);
 const allowanceAllowedKindsText = computed(() => {
@@ -411,6 +432,61 @@ function submitApproval() {
     </div>
 
     <div v-else-if="isContractCall" class="checkout-summary-card">
+      <div v-if="tradePreview?.kind === 'swap'" class="trade-preview" data-testid="trade-preview-swap">
+        <div class="trade-preview-badges">
+          <span v-if="tradeRouteLabel" class="trade-pill" data-testid="trade-route">{{ tradeRouteLabel }}</span>
+          <span v-if="tradePreview.verifiedToken" class="trade-pill trade-pill--verified" data-testid="trade-verified">
+            ✓ Verified Token · StandardTransferRules
+          </span>
+        </div>
+        <div class="trade-legs">
+          <div class="trade-leg">
+            <span class="muted">You pay</span>
+            <strong>{{ tradePreview.pay?.amountText }} {{ tradePreview.pay?.symbol }}</strong>
+          </div>
+          <span class="trade-arrow" aria-hidden="true">→</span>
+          <div class="trade-leg">
+            <span class="muted">You receive (min after slippage)</span>
+            <strong class="checkout-delta-pos">{{ tradePreview.receive?.minAmountText }} {{ tradePreview.receive?.symbol }}</strong>
+          </div>
+        </div>
+        <div v-if="tradePreview.lpFeeText" class="checkout-row">
+          <span class="muted">Liquidity provider fee</span>
+          <span>{{ tradePreview.lpFeeText }}</span>
+        </div>
+        <div v-if="tradePreview.networkFeeText" class="checkout-row">
+          <span class="muted">Network fee</span>
+          <span>{{ tradePreview.networkFeeText }}</span>
+        </div>
+      </div>
+      <div v-else-if="tradePreview?.kind === 'prediction'" class="trade-preview" data-testid="trade-preview-prediction">
+        <div class="trade-preview-badges">
+          <span class="trade-pill" :class="tradePreview.outcome === 'NO' ? 'trade-pill--no' : 'trade-pill--yes'">{{ tradeSide }}</span>
+        </div>
+        <div class="trade-legs">
+          <div class="trade-leg">
+            <span class="muted">Cost</span>
+            <strong>{{ tradePreview.costText }}</strong>
+          </div>
+          <span class="trade-arrow" aria-hidden="true">→</span>
+          <div class="trade-leg">
+            <span class="muted">Potential payout</span>
+            <strong class="checkout-delta-pos">{{ tradePreview.payoutText }}<template v-if="tradeRoi"> ({{ tradeRoi }})</template></strong>
+          </div>
+        </div>
+        <div v-if="tradePreview.resolutionDate" class="checkout-row">
+          <span class="muted">Resolves</span>
+          <span>{{ tradePreview.resolutionDate }}</span>
+        </div>
+        <div v-if="tradePreview.oracle" class="checkout-row">
+          <span class="muted">Oracle</span>
+          <span>{{ tradePreview.oracle }}</span>
+        </div>
+        <div v-if="tradePreview.refundDate" class="checkout-row">
+          <span class="muted">Automatic refund if unresolved</span>
+          <span>{{ tradePreview.refundDate }}</span>
+        </div>
+      </div>
       <div class="checkout-row">
         <span class="muted">Contract</span>
         <strong class="mono">{{ contractCall.contractName }}.{{ contractCall.methodName }}()</strong>
@@ -709,6 +785,15 @@ function submitApproval() {
 </template>
 
 <style scoped>
+.trade-preview { display: flex; flex-direction: column; gap: 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--ui-border, rgba(255,255,255,0.12)); margin-bottom: 0.5rem; }
+.trade-preview-badges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.trade-pill { font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.6rem; border-radius: 999px; background: rgba(255,255,255,0.1); }
+.trade-pill--verified, .trade-pill--yes { background: rgba(34,197,94,0.18); color: #4ade80; }
+.trade-pill--no { background: rgba(239,68,68,0.18); color: #f87171; }
+.trade-legs { display: flex; align-items: center; gap: 0.75rem; }
+.trade-leg { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
+.trade-arrow { font-size: 1.25rem; opacity: 0.7; }
+
 .checkout-approval {
   display: flex;
   flex-direction: column;
