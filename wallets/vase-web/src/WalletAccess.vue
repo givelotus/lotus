@@ -666,6 +666,13 @@ function startAuthBridge() {
         },
         approve: requestSignMessageApproval,
       },
+      crossChain: {
+        getSeed: () => activeSeed(),
+        getWallet: async () => {
+          const current = activeSeed();
+          return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+        },
+      },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
         getWallet: async () => {
           const current = activeSeed();
