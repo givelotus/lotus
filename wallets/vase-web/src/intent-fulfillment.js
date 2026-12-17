@@ -12,6 +12,7 @@ import {
   validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
+import { defaultCouponDropStore } from './coupon-drops.js';
 import {
   defaultSessionAllowanceStore,
   resolveSessionAllowanceCaps,
@@ -49,6 +50,7 @@ export async function handleFulfillIntentRequest(
     getOriginSigner,
     approve,
     allowanceStore = defaultSessionAllowanceStore,
+    couponStore = defaultCouponDropStore,
     assertLive,
     now = () => Date.now(),
   } = {},
@@ -196,6 +198,15 @@ export async function handleFulfillIntentRequest(
 
     let customerInfo;
     let effectiveCompoundAllowance = null;
+    let redeemedCouponTokenId;
+    const matchingCoupons =
+      intent.kind === 'payment' && verifiedOrigin && couponStore
+        ? couponStore.findMatchingCoupons({
+            origin: verifiedOrigin,
+            acceptedCouponTokenIds: intent.acceptedCouponTokenIds,
+            now: now(),
+          })
+        : [];
     if (!allowanceReservation) {
       const sessionAllowancePreview = compoundAllowance
         ? {
@@ -256,6 +267,13 @@ export async function handleFulfillIntentRequest(
                 : {}),
               ...(intent.memo ? { memo: intent.memo } : {}),
               ...(intent.orderId ? { orderId: intent.orderId } : {}),
+              ...(intent.kind === 'payment' && intent.acceptedCouponTokenIds
+                ? { acceptedCouponTokenIds: intent.acceptedCouponTokenIds }
+                : {}),
+              ...(intent.kind === 'payment' && intent.couponDiscountXpi
+                ? { couponDiscountXpi: intent.couponDiscountXpi }
+                : {}),
+              ...(matchingCoupons.length > 0 ? { matchingCoupons } : {}),
               ...(validated.requestedCustomerInfo
                 ? { requestedCustomerInfo: validated.requestedCustomerInfo }
                 : {}),
@@ -277,6 +295,17 @@ export async function handleFulfillIntentRequest(
           decision.customerInfo,
           validated.requestedCustomerInfo,
         );
+      }
+
+      if (
+        intent.kind === 'payment' &&
+        typeof decision.redeemedCouponTokenId === 'string' &&
+        /^[0-9a-f]{64}$/i.test(decision.redeemedCouponTokenId)
+      ) {
+        const chosenId = decision.redeemedCouponTokenId.toLowerCase();
+        if (matchingCoupons.some((coupon) => coupon.tokenId === chosenId)) {
+          redeemedCouponTokenId = chosenId;
+        }
       }
 
       if (compoundAllowance && decision.grantSessionAllowance !== false) {
@@ -381,6 +410,7 @@ export async function handleFulfillIntentRequest(
       broadcast: tx.broadcast !== false,
       ...(customerInfo ? { customerInfo } : {}),
       ...(grantedSessionAllowance ? { sessionAllowance: grantedSessionAllowance } : {}),
+      ...(redeemedCouponTokenId ? { redeemedCouponTokenId } : {}),
     };
     return successResponse(validated.id, result);
   } catch (error) {

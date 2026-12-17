@@ -615,6 +615,9 @@ function decideIntent(approved, extra = {}) {
     ...(extra?.editedSessionAllowance
       ? { editedSessionAllowance: extra.editedSessionAllowance }
       : {}),
+    ...(extra?.redeemedCouponTokenId
+      ? { redeemedCouponTokenId: extra.redeemedCouponTokenId }
+      : {}),
   });
 }
 let pendingSignMessageResolve = null;
@@ -671,6 +674,15 @@ function startAuthBridge() {
         getWallet: async () => {
           const current = activeSeed();
           return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+        },
+      },
+      couponDrops: {
+        getSeed: () => activeSeed(),
+        getChain: async () => {
+          const { LOTUS_REGTEST, LOTUS_TESTNET } = await import('@givelotus/nakamoto/lotus');
+          const prefix = network?.value?.addressPrefix;
+          if (prefix === 'rxpi') return LOTUS_REGTEST;
+          return LOTUS_TESTNET;
         },
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
@@ -1416,6 +1428,8 @@ onBeforeUnmount(() => {
       :order-id="connectIntentApproval.orderId || ''"
       :broadcast="connectIntentApproval.broadcast !== false"
       :requested-customer-info="connectIntentApproval.requestedCustomerInfo || null"
+      :matching-coupons="connectIntentApproval.matchingCoupons || []"
+      :coupon-discount-xpi="connectIntentApproval.couponDiscountXpi || ''"
       :busy="connectBusy"
       @approve="decideIntent(true, $event)"
       @cancel="decideIntent(false)"

@@ -121,7 +121,15 @@ export interface WalletSignMessageResponse {
   result: WalletSignMessageResult
 }
 
-export interface PaymentIntentPayload {
+import {
+  type AnnounceCouponDropResponse,
+  type CouponRedemptionSpec,
+  type CouponTokenBundle,
+  type OriginDropAddressOptions,
+  type OriginDropAddressResponse,
+} from './coupon-drops.js'
+
+export interface PaymentIntentPayload extends CouponRedemptionSpec {
   kind: 'payment'
   recipient: string
   amountAtoms: bigint
@@ -364,6 +372,10 @@ export interface PayOptions {
   requestedCustomerInfo?: RequestedCustomerInfo
   /** Optional scoped session allowance to grant atomically after this payment succeeds. */
   sessionAllowance?: SessionAllowanceRequest
+  /** Optional list of 64-hex coupon token IDs accepted by the merchant for this payment. */
+  acceptedCouponTokenIds?: string[]
+  /** Optional human-readable XPI discount label shown when a matching coupon is applied. */
+  couponDiscountXpi?: string
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
 }
@@ -472,6 +484,8 @@ export interface WalletFulfillIntentResult {
   broadcast?: boolean
   customerInfo?: CustomerInfoPayload
   sessionAllowance?: SessionAllowanceStatus
+  /** Selected 64-hex coupon token ID when the user toggled a matching coupon at checkout. */
+  redeemedCouponTokenId?: string
 }
 
 export interface WalletFulfillIntentResponse {
@@ -521,6 +535,11 @@ export interface BrowserConnectSession {
   requestAllowance(options: SessionAllowanceOptions): Promise<SessionAllowanceStatus>
   revokeAllowance(options?: RequestOptions): Promise<SessionAllowanceRevokeResult>
   getAllowanceStatus(options?: RequestOptions): Promise<SessionAllowanceStatus>
+  getOriginDropAddress(options?: OriginDropAddressOptions): Promise<OriginDropAddressResponse>
+  announceCouponDrop(
+    bundle: CouponTokenBundle,
+    options?: RequestOptions,
+  ): Promise<AnnounceCouponDropResponse>
   close(): void
   onClose(callback: (reason?: string) => void): () => void
 }
