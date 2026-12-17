@@ -32,6 +32,14 @@ import {
 } from './protocol.js'
 import { DEFAULT_MAX_JSON_BYTES, parseStrictJson } from './strict-json.js'
 
+export {
+  checkSessionAllowanceScope,
+  matchesSessionAllowanceScope,
+  type SessionAllowanceGrantLike,
+  type SessionAllowanceMatchContext,
+  type SessionAllowanceMatchResult,
+} from './protocol.js'
+
 export interface AuthGrant {
   readonly origin: string
   readonly pubkey: string

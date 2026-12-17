@@ -159,6 +159,64 @@ export interface ContractCallReadSpec {
   prevIndex: number
 }
 
+export type TradeRouteLabel = 'AMM' | 'Limit Book' | 'Cross-Chain'
+
+export type PredictionSide = 'YES' | 'NO'
+
+export type PredictionAction = 'buy' | 'sell' | 'redeem'
+
+export interface SwapTradePreview {
+  kind: 'swap'
+  /** Asset being spent (symbol, tokenId, or CAIP-19 identifier). */
+  payAsset: string
+  /** Amount being spent in atomic base units (decimal string, bigint, or safe integer). */
+  payAmountAtoms: bigint | string | number
+  /** Human-readable spend summary (e.g. `10,000 XPI`). */
+  payDisplay: string
+  /** Asset being received (symbol, tokenId, or CAIP-19 identifier). */
+  receiveAsset: string
+  /** Expected output amount in atomic base units. */
+  receiveAmountAtoms: bigint | string | number
+  /** Minimum acceptable output amount in atomic base units after slippage. */
+  receiveMinAtoms: bigint | string | number
+  /** Human-readable receive summary (e.g. `~420.50 TOKEN`). */
+  receiveDisplay: string
+  /** Slippage tolerance in basis points (`0..10000`). */
+  slippageBps: number
+  /** Liquidity pool / venue fee in basis points (`0..10000`). */
+  poolFeeBps: number
+  /** Execution venue route label. */
+  routeLabel: TradeRouteLabel
+  /** Whether the output token matches verified standard transfer rules. */
+  verifiedToken?: boolean
+  /** Optional plain-English safety summary (e.g. `No freeze · No transfer tax`). */
+  safetySummary?: string
+}
+
+export interface PredictionTradePreview {
+  kind: 'prediction'
+  /** Human-readable market question/title. */
+  marketTitle: string
+  /** Binary outcome side (`YES` or `NO`). */
+  side: PredictionSide
+  /** Market action (`buy`, `sell`, or `redeem`). */
+  action: PredictionAction
+  /** Share price in cents (`0..100`). */
+  priceCents: number
+  /** Total cost in atomic base units (`0` allowed for `redeem`). */
+  costAtoms: bigint | string | number
+  /** Maximum payout in atomic base units if the position wins. */
+  maxPayoutAtoms: bigint | string | number
+  /** Market resolution timestamp in Unix seconds. */
+  resolvesAtUnix: number
+  /** Name of the resolving oracle or quorum. */
+  oracleName: string
+  /** Unconditional timeout refund timestamp in Unix seconds (`>= resolvesAtUnix`). */
+  refundAfterUnix: number
+}
+
+export type ContractCallTradePreview = SwapTradePreview | PredictionTradePreview
+
 export interface ContractCallIntentPayload {
   kind: 'contractCall'
   /** Compiled `lotus/contract-artifact/2` JSON object (with optional `semantics`). */
@@ -177,6 +235,8 @@ export interface ContractCallIntentPayload {
   lock?: bigint
   /** Optional maximum fee in atoms enforced by the wallet before signing. */
   maxFeeAtoms?: bigint
+  /** Optional structured market trade preview metadata rendered by wallet approval sheets. */
+  tradePreview?: ContractCallTradePreview
   /** Optional off-chain summary (max 140 chars). */
   memo?: string
   /** Optional off-chain reference ID. */
@@ -209,6 +269,8 @@ export interface CallContractOptions {
   lock?: bigint | string | number
   /** Optional maximum fee in atoms enforced by the wallet before signing. */
   maxFeeAtoms?: bigint | string | number
+  /** Optional structured market trade preview metadata rendered by wallet approval sheets. */
+  tradePreview?: ContractCallTradePreview
   /** Optional off-chain summary (max 140 chars). */
   memo?: string
   /** Optional off-chain reference ID. */
@@ -286,10 +348,14 @@ export interface SessionAllowanceRequest {
   caip2?: string
   /** Hard cap in atoms per individual transaction. */
   maxPerTxAtoms: bigint | string | number
+  /** Optional hard cap in atoms per individual `contractCall` invocation. */
+  maxPerCallAtoms?: bigint | string | number
   /** Hard cumulative cap in atoms across the session. */
   maxTotalAtoms: bigint | string | number
   /** Intent kinds eligible for silent execution while inside budget. */
   allowedKinds: SessionAllowanceIntentKind[]
+  /** Optional allowlist of 32-byte (64-hex) contract policy roots for `contractCall`. */
+  allowedContractRoots?: string[]
   /** Optional allowlist of 32-byte (64-hex) MAST branch roots for `contractCall`. */
   allowedBranchRoots?: string[]
   /** Optional allowlist of contract method names for `contractCall`. */
@@ -310,8 +376,10 @@ export interface SessionAllowanceGrant {
   origin: string
   caip2?: string
   maxPerTxAtoms: bigint
+  maxPerCallAtoms?: bigint | string
   maxTotalAtoms: bigint
   allowedKinds: readonly SessionAllowanceIntentKind[]
+  allowedContractRoots?: readonly string[]
   allowedBranchRoots?: readonly string[]
   allowedMethods?: readonly string[]
   grantedAt: number
@@ -340,8 +408,10 @@ export interface WalletRequestSessionAllowanceRequest {
   method: 'wallet_requestSessionAllowance'
   caip2?: string
   maxPerTxAtoms: bigint
+  maxPerCallAtoms?: bigint
   maxTotalAtoms: bigint
   allowedKinds: SessionAllowanceIntentKind[]
+  allowedContractRoots?: string[]
   allowedBranchRoots?: string[]
   allowedMethods?: string[]
   expiresAt?: number

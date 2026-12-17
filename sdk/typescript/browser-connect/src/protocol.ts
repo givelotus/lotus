@@ -900,11 +900,59 @@ export const SESSION_ALLOWANCE_MAX_BRANCH_ROOTS = 32
 export const SESSION_ALLOWANCE_MAX_METHODS = 32
 export const SESSION_ALLOWANCE_MAX_LABEL_LENGTH = 80
 
+export const TRADE_PREVIEW_ROUTE_LABELS = Object.freeze([
+  'AMM',
+  'Limit Book',
+  'Cross-Chain',
+] as const)
+export type TradePreviewRouteLabel = (typeof TRADE_PREVIEW_ROUTE_LABELS)[number]
+
+export const TRADE_PREVIEW_PREDICTION_SIDES = Object.freeze(['YES', 'NO'] as const)
+export type TradePreviewPredictionSide = (typeof TRADE_PREVIEW_PREDICTION_SIDES)[number]
+
+export const TRADE_PREVIEW_PREDICTION_ACTIONS = Object.freeze(['buy', 'sell', 'redeem'] as const)
+export type TradePreviewPredictionAction = (typeof TRADE_PREVIEW_PREDICTION_ACTIONS)[number]
+
+export interface ValidatedSwapTradePreview {
+  readonly kind: 'swap'
+  readonly payAsset: string
+  readonly payAmountAtoms: string
+  readonly payDisplay: string
+  readonly receiveAsset: string
+  readonly receiveAmountAtoms: string
+  readonly receiveMinAtoms: string
+  readonly receiveDisplay: string
+  readonly slippageBps: number
+  readonly poolFeeBps: number
+  readonly routeLabel: TradePreviewRouteLabel
+  readonly verifiedToken?: boolean
+  readonly safetySummary?: string
+}
+
+export interface ValidatedPredictionTradePreview {
+  readonly kind: 'prediction'
+  readonly marketTitle: string
+  readonly side: TradePreviewPredictionSide
+  readonly action: TradePreviewPredictionAction
+  readonly priceCents: number
+  readonly costAtoms: string
+  readonly maxPayoutAtoms: string
+  readonly resolvesAtUnix: number
+  readonly oracleName: string
+  readonly refundAfterUnix: number
+}
+
+export type ValidatedContractCallTradePreview =
+  | ValidatedSwapTradePreview
+  | ValidatedPredictionTradePreview
+
 export interface ValidatedSessionAllowancePayload {
   readonly caip2?: string
   readonly maxPerTxAtoms: bigint
+  readonly maxPerCallAtoms?: bigint
   readonly maxTotalAtoms: bigint
   readonly allowedKinds: readonly SessionAllowanceKind[]
+  readonly allowedContractRoots?: readonly string[]
   readonly allowedBranchRoots?: readonly string[]
   readonly allowedMethods?: readonly string[]
   readonly expiresAt: number
@@ -989,6 +1037,7 @@ export interface ValidatedContractCallIntent {
   readonly outputs?: readonly ValidatedContractCallOutput[]
   readonly lock?: bigint
   readonly maxFeeAtoms?: bigint
+  readonly tradePreview?: ValidatedContractCallTradePreview
   readonly memo?: string
   readonly orderId?: string
   readonly expiresAt?: number
@@ -1369,6 +1418,163 @@ function validateContractCallRead(raw: unknown, index: number): ValidatedContrac
   return Object.freeze({ prevTxid, prevIndex })
 }
 
+function validatePreviewText(
+  value: unknown,
+  label: string,
+  maxLength: number,
+): string {
+  if (
+    typeof value !== 'string' ||
+    value.trim().length === 0 ||
+    value.length > maxLength ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid(`${label} must be a single-line string of 1..${maxLength} characters.`)
+  }
+  return value.trim()
+}
+
+function validateBps(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 10_000) {
+    throw invalid(`${label} must be an integer between 0 and 10000 basis points.`)
+  }
+  return value
+}
+
+function validateUnixSeconds(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw invalid(`${label} must be a positive integer Unix timestamp in seconds.`)
+  }
+  return value
+}
+
+/**
+ * Validate structured market trade preview metadata attached to a `contractCall`
+ * intent (`kind: 'swap'` or `kind: 'prediction'`).
+ */
+export function validateContractCallTradePreview(
+  preview: unknown,
+): ValidatedContractCallTradePreview {
+  const obj = assertPlainRecord(preview, 'Invalid contractCall tradePreview.')
+  if (obj.kind === 'swap') {
+    const payAsset = validatePreviewText(obj.payAsset, 'tradePreview.payAsset', 128)
+    const payAmountAtoms = parseIntentAmountAtoms(
+      obj.payAmountAtoms,
+      false,
+      'tradePreview.payAmountAtoms',
+    )
+    const payDisplay = validatePreviewText(obj.payDisplay, 'tradePreview.payDisplay', 80)
+    const receiveAsset = validatePreviewText(obj.receiveAsset, 'tradePreview.receiveAsset', 128)
+    const receiveAmountAtoms = parseIntentAmountAtoms(
+      obj.receiveAmountAtoms,
+      false,
+      'tradePreview.receiveAmountAtoms',
+    )
+    const receiveMinAtoms = parseIntentAmountAtoms(
+      obj.receiveMinAtoms,
+      true,
+      'tradePreview.receiveMinAtoms',
+    )
+    if (receiveMinAtoms > receiveAmountAtoms) {
+      throw invalid('tradePreview.receiveMinAtoms cannot exceed tradePreview.receiveAmountAtoms.')
+    }
+    const receiveDisplay = validatePreviewText(
+      obj.receiveDisplay,
+      'tradePreview.receiveDisplay',
+      80,
+    )
+    const slippageBps = validateBps(obj.slippageBps, 'tradePreview.slippageBps')
+    const poolFeeBps = validateBps(obj.poolFeeBps, 'tradePreview.poolFeeBps')
+    if (
+      typeof obj.routeLabel !== 'string' ||
+      !(TRADE_PREVIEW_ROUTE_LABELS as readonly string[]).includes(obj.routeLabel)
+    ) {
+      throw invalid(
+        `tradePreview.routeLabel must be one of: ${TRADE_PREVIEW_ROUTE_LABELS.join(', ')}.`,
+      )
+    }
+    const routeLabel = obj.routeLabel as TradePreviewRouteLabel
+    if (obj.verifiedToken !== undefined && typeof obj.verifiedToken !== 'boolean') {
+      throw invalid('tradePreview.verifiedToken must be a boolean.')
+    }
+    const safetySummary =
+      obj.safetySummary !== undefined
+        ? validatePreviewText(obj.safetySummary, 'tradePreview.safetySummary', 160)
+        : undefined
+    return Object.freeze({
+      kind: 'swap',
+      payAsset,
+      payAmountAtoms: payAmountAtoms.toString(),
+      payDisplay,
+      receiveAsset,
+      receiveAmountAtoms: receiveAmountAtoms.toString(),
+      receiveMinAtoms: receiveMinAtoms.toString(),
+      receiveDisplay,
+      slippageBps,
+      poolFeeBps,
+      routeLabel,
+      ...(obj.verifiedToken !== undefined ? { verifiedToken: obj.verifiedToken } : {}),
+      ...(safetySummary !== undefined ? { safetySummary } : {}),
+    })
+  }
+
+  if (obj.kind === 'prediction') {
+    const marketTitle = validatePreviewText(obj.marketTitle, 'tradePreview.marketTitle', 160)
+    if (
+      typeof obj.side !== 'string' ||
+      !(TRADE_PREVIEW_PREDICTION_SIDES as readonly string[]).includes(obj.side)
+    ) {
+      throw invalid('tradePreview.side must be "YES" or "NO".')
+    }
+    const side = obj.side as TradePreviewPredictionSide
+    if (
+      typeof obj.action !== 'string' ||
+      !(TRADE_PREVIEW_PREDICTION_ACTIONS as readonly string[]).includes(obj.action)
+    ) {
+      throw invalid('tradePreview.action must be "buy", "sell", or "redeem".')
+    }
+    const action = obj.action as TradePreviewPredictionAction
+    if (
+      typeof obj.priceCents !== 'number' ||
+      !Number.isFinite(obj.priceCents) ||
+      obj.priceCents < 0 ||
+      obj.priceCents > 100
+    ) {
+      throw invalid('tradePreview.priceCents must be a finite number between 0 and 100.')
+    }
+    const costAtoms = parseIntentAmountAtoms(
+      obj.costAtoms,
+      action === 'redeem',
+      'tradePreview.costAtoms',
+    )
+    const maxPayoutAtoms = parseIntentAmountAtoms(
+      obj.maxPayoutAtoms,
+      false,
+      'tradePreview.maxPayoutAtoms',
+    )
+    const resolvesAtUnix = validateUnixSeconds(obj.resolvesAtUnix, 'tradePreview.resolvesAtUnix')
+    const oracleName = validatePreviewText(obj.oracleName, 'tradePreview.oracleName', 80)
+    const refundAfterUnix = validateUnixSeconds(obj.refundAfterUnix, 'tradePreview.refundAfterUnix')
+    if (refundAfterUnix < resolvesAtUnix) {
+      throw invalid('tradePreview.refundAfterUnix must be greater than or equal to resolvesAtUnix.')
+    }
+    return Object.freeze({
+      kind: 'prediction',
+      marketTitle,
+      side,
+      action,
+      priceCents: obj.priceCents,
+      costAtoms: costAtoms.toString(),
+      maxPayoutAtoms: maxPayoutAtoms.toString(),
+      resolvesAtUnix,
+      oracleName,
+      refundAfterUnix,
+    })
+  }
+
+  throw invalid('tradePreview.kind must be "swap" or "prediction".')
+}
+
 /**
  * Validate a `kind: 'contractCall'` intent payload for invoking a compiled
  * `lotus/contract-artifact/2` smart contract method.
@@ -1513,6 +1719,9 @@ export function validateContractCallIntent(
     maxFeeAtoms = parseIntentAmountAtoms(obj.maxFeeAtoms, true, 'Contract call maxFeeAtoms')
   }
 
+  const tradePreview =
+    obj.tradePreview !== undefined ? validateContractCallTradePreview(obj.tradePreview) : undefined
+
   const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Contract call', now)
   return Object.freeze({
     kind: 'contractCall',
@@ -1524,6 +1733,7 @@ export function validateContractCallIntent(
     ...(outputs !== undefined ? { outputs } : {}),
     ...(lock !== undefined ? { lock } : {}),
     ...(maxFeeAtoms !== undefined ? { maxFeeAtoms } : {}),
+    ...(tradePreview !== undefined ? { tradePreview } : {}),
     ...(memo !== undefined ? { memo } : {}),
     ...(orderId !== undefined ? { orderId } : {}),
     ...(expiresAt !== undefined ? { expiresAt } : {}),
@@ -1607,6 +1817,17 @@ export function validateSessionAllowancePayload(
   if (maxPerTxAtoms > maxTotalAtoms) {
     throw invalid('Allowance maxPerTxAtoms cannot exceed maxTotalAtoms.')
   }
+  let maxPerCallAtoms: bigint | undefined
+  if (obj.maxPerCallAtoms !== undefined) {
+    maxPerCallAtoms = parseIntentAmountAtoms(
+      obj.maxPerCallAtoms,
+      false,
+      'Allowance maxPerCallAtoms',
+    )
+    if (maxPerCallAtoms > maxTotalAtoms) {
+      throw invalid('Allowance maxPerCallAtoms cannot exceed maxTotalAtoms.')
+    }
+  }
   if (!Array.isArray(obj.allowedKinds) || obj.allowedKinds.length === 0) {
     throw invalid('Allowance allowedKinds must be a non-empty array.')
   }
@@ -1621,6 +1842,26 @@ export function validateSessionAllowancePayload(
     seenKinds.add(kind as SessionAllowanceKind)
   }
   const allowedKinds = Object.freeze([...seenKinds])
+
+  let allowedContractRoots: readonly string[] | undefined
+  if (obj.allowedContractRoots !== undefined) {
+    if (
+      !Array.isArray(obj.allowedContractRoots) ||
+      obj.allowedContractRoots.length === 0 ||
+      obj.allowedContractRoots.length > SESSION_ALLOWANCE_MAX_BRANCH_ROOTS
+    ) {
+      throw invalid(
+        `allowedContractRoots must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_BRANCH_ROOTS} 32-byte hex roots.`,
+      )
+    }
+    const seenContractRoots = new Set<string>()
+    for (let i = 0; i < obj.allowedContractRoots.length; i++) {
+      seenContractRoots.add(
+        validateHex32(obj.allowedContractRoots[i], `allowedContractRoots[${i}]`),
+      )
+    }
+    allowedContractRoots = Object.freeze([...seenContractRoots])
+  }
 
   let allowedBranchRoots: readonly string[] | undefined
   if (obj.allowedBranchRoots !== undefined) {
@@ -1663,9 +1904,12 @@ export function validateSessionAllowancePayload(
   }
 
   if (options.requireScopedContractCall && seenKinds.has('contractCall')) {
-    if (!allowedBranchRoots || allowedBranchRoots.length === 0) {
+    const hasRoots =
+      (allowedContractRoots !== undefined && allowedContractRoots.length > 0) ||
+      (allowedBranchRoots !== undefined && allowedBranchRoots.length > 0)
+    if (!hasRoots) {
       throw invalid(
-        'Session allowance including contractCall must specify non-empty allowedBranchRoots.',
+        'Session allowance including contractCall must specify non-empty allowedContractRoots or allowedBranchRoots.',
       )
     }
     if (!allowedMethods || allowedMethods.length === 0) {
@@ -1711,8 +1955,10 @@ export function validateSessionAllowancePayload(
   return Object.freeze({
     ...(caip2 !== undefined ? { caip2 } : {}),
     maxPerTxAtoms,
+    ...(maxPerCallAtoms !== undefined ? { maxPerCallAtoms } : {}),
     maxTotalAtoms,
     allowedKinds,
+    ...(allowedContractRoots !== undefined ? { allowedContractRoots } : {}),
     ...(allowedBranchRoots !== undefined ? { allowedBranchRoots } : {}),
     ...(allowedMethods !== undefined ? { allowedMethods } : {}),
     expiresAt,
@@ -1775,4 +2021,323 @@ export function validateSessionAllowanceControlRequest(
     id: obj.id,
     method: obj.method,
   })
+}
+
+export interface SessionAllowanceGrantLike {
+  readonly origin?: string
+  readonly caip2?: string
+  readonly maxPerTxAtoms: bigint | string | number
+  readonly maxPerCallAtoms?: bigint | string | number
+  readonly maxTotalAtoms: bigint | string | number
+  readonly allowedKinds: readonly SessionAllowanceKind[]
+  readonly allowedContractRoots?: readonly string[]
+  readonly allowedBranchRoots?: readonly string[]
+  readonly allowedMethods?: readonly string[]
+  readonly expiresAt: number
+}
+
+export interface SessionAllowanceMatchContext {
+  /** Current wall-clock time in epoch milliseconds (defaults to `Date.now()`). */
+  readonly now?: number
+  /** Cumulative atoms already spent under this grant (defaults to `0n`). */
+  readonly spentTotalAtoms?: bigint | string | number
+  /** Optional remaining budget override (enforced alongside `maxTotalAtoms - spentTotalAtoms`). */
+  readonly remainingAtoms?: bigint | string | number
+  /** Optional CAIP-2 chain ID of the incoming request (must match `grant.caip2` when set). */
+  readonly caip2?: string
+  /** Optional verified caller origin of the incoming request (must match `grant.origin` when set). */
+  readonly origin?: string
+  /** Optional explicit total spend atoms for this intent (computed from intent if omitted). */
+  readonly spendAtoms?: bigint | string | number
+}
+
+export interface SessionAllowanceMatchResult {
+  readonly allowed: boolean
+  readonly reason?: string
+}
+
+function tryParseNonNegativeAtoms(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value >= 0n ? value : null
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    return BigInt(value.trim())
+  }
+  return null
+}
+
+function normalizeRootAllowlist(roots: readonly string[] | undefined): Set<string> | null {
+  if (!Array.isArray(roots) || roots.length === 0) return null
+  const out = new Set<string>()
+  for (const r of roots) {
+    if (typeof r !== 'string' || !HEX_32_RE.test(r)) return null
+    out.add(r.toLowerCase())
+  }
+  return out
+}
+
+function computeIntentSpendAtoms(
+  intent: Record<string, unknown>,
+  explicitSpendAtoms: unknown,
+): bigint | null {
+  if (explicitSpendAtoms !== undefined) {
+    return tryParseNonNegativeAtoms(explicitSpendAtoms)
+  }
+  if (intent.kind === 'payment' || intent.kind === 'burn') {
+    return tryParseNonNegativeAtoms(intent.amountAtoms)
+  }
+  if (intent.kind === 'contractCall') {
+    let total = 0n
+    if (Array.isArray(intent.outputs)) {
+      for (const out of intent.outputs) {
+        if (typeof out !== 'object' || out === null || Array.isArray(out)) return null
+        const v = tryParseNonNegativeAtoms((out as Record<string, unknown>).value)
+        if (v === null) return null
+        total += v
+      }
+    }
+    if (intent.maxFeeAtoms !== undefined) {
+      const fee = tryParseNonNegativeAtoms(intent.maxFeeAtoms)
+      if (fee === null) return null
+      total += fee
+    }
+    if (
+      intent.tradePreview !== undefined &&
+      typeof intent.tradePreview === 'object' &&
+      intent.tradePreview !== null &&
+      !Array.isArray(intent.tradePreview)
+    ) {
+      const preview = intent.tradePreview as Record<string, unknown>
+      if (preview.kind === 'swap') {
+        const pay = tryParseNonNegativeAtoms(preview.payAmountAtoms)
+        if (pay === null) return null
+        if (pay > total) total = pay
+      } else if (preview.kind === 'prediction') {
+        const cost = tryParseNonNegativeAtoms(preview.costAtoms)
+        if (cost === null) return null
+        if (cost > total) total = cost
+      }
+    }
+    return total
+  }
+  return null
+}
+
+/**
+ * Strictly verify whether an incoming intent is permitted under an active
+ * `SessionAllowanceGrant`, returning `{ allowed, reason }`.
+ *
+ * Security invariants enforced:
+ * - Rejects expired grants (`now >= grant.expiresAt`) and expired intents.
+ * - Rejects origin or CAIP-2 mismatches when provided.
+ * - Rejects any `contractCall` whose artifact is missing/invalid, whose
+ *   `artifact.policy.root` is not in the grant's contract-root allowlist
+ *   (`allowedContractRoots` / `allowedBranchRoots`), or whose `method` is not
+ *   in `allowedMethods`. Unscoped `contractCall` grants are NEVER permitted.
+ * - Enforces `maxPerTxAtoms`, `maxPerCallAtoms`, and remaining `maxTotalAtoms`.
+ */
+export function checkSessionAllowanceScope(
+  grant: SessionAllowanceGrantLike | null | undefined,
+  intent: unknown,
+  context: SessionAllowanceMatchContext = {},
+): SessionAllowanceMatchResult {
+  if (typeof grant !== 'object' || grant === null || Array.isArray(grant)) {
+    return Object.freeze({ allowed: false, reason: 'Missing or invalid session allowance grant.' })
+  }
+  if (typeof intent !== 'object' || intent === null || Array.isArray(intent)) {
+    return Object.freeze({ allowed: false, reason: 'Missing or invalid intent payload.' })
+  }
+  const now = context.now ?? Date.now()
+  if (typeof grant.expiresAt !== 'number' || !Number.isFinite(grant.expiresAt) || now >= grant.expiresAt) {
+    return Object.freeze({ allowed: false, reason: 'Session allowance grant has expired.' })
+  }
+  if (
+    context.origin !== undefined &&
+    grant.origin !== undefined &&
+    context.origin !== grant.origin
+  ) {
+    return Object.freeze({ allowed: false, reason: 'Caller origin does not match grant origin.' })
+  }
+  if (grant.caip2 !== undefined && context.caip2 !== undefined && context.caip2 !== grant.caip2) {
+    return Object.freeze({ allowed: false, reason: 'Request caip2 does not match grant caip2.' })
+  }
+
+  const intentObj = intent as Record<string, unknown>
+  if (
+    intentObj.expiresAt !== undefined &&
+    (typeof intentObj.expiresAt !== 'number' ||
+      !Number.isFinite(intentObj.expiresAt) ||
+      intentObj.expiresAt <= now)
+  ) {
+    return Object.freeze({ allowed: false, reason: 'Intent quote has expired.' })
+  }
+
+  const kind = intentObj.kind
+  if (
+    typeof kind !== 'string' ||
+    !Array.isArray(grant.allowedKinds) ||
+    !(grant.allowedKinds as readonly string[]).includes(kind)
+  ) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent kind "${String(kind)}" is not permitted by this session allowance.`,
+    })
+  }
+
+  if (kind === 'contractCall') {
+    const rawArtifact = intentObj.artifact
+    if (
+      rawArtifact === null ||
+      typeof rawArtifact !== 'object' ||
+      Array.isArray(rawArtifact) ||
+      Object.prototype.hasOwnProperty.call(rawArtifact, '__proto__') ||
+      Object.prototype.hasOwnProperty.call(rawArtifact, 'prototype')
+    ) {
+      return Object.freeze({ allowed: false, reason: 'Invalid contractCall artifact.' })
+    }
+    const artifact = rawArtifact as Record<string, unknown>
+    if (artifact.schema !== 'lotus/contract-artifact/2') {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Unsupported contractCall artifact schema.',
+      })
+    }
+    const policy = artifact.policy
+    if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
+      return Object.freeze({ allowed: false, reason: 'Contract artifact is missing policy.' })
+    }
+    const rawRoot = (policy as Record<string, unknown>).root
+    if (typeof rawRoot !== 'string' || !HEX_32_RE.test(rawRoot)) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract artifact policy.root must be a 32-byte hex root.',
+      })
+    }
+    const artifactRoot = rawRoot.toLowerCase()
+
+    const hasContractRoots = grant.allowedContractRoots !== undefined
+    const hasBranchRoots = grant.allowedBranchRoots !== undefined
+    if (!hasContractRoots && !hasBranchRoots) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract call session allowance must specify allowedContractRoots or allowedBranchRoots.',
+      })
+    }
+    if (hasContractRoots) {
+      const contractRootSet = normalizeRootAllowlist(grant.allowedContractRoots)
+      if (!contractRootSet || !contractRootSet.has(artifactRoot)) {
+        return Object.freeze({
+          allowed: false,
+          reason: `Contract root "${artifactRoot}" is not in allowedContractRoots.`,
+        })
+      }
+    }
+    if (hasBranchRoots) {
+      const branchRootSet = normalizeRootAllowlist(grant.allowedBranchRoots)
+      if (!branchRootSet || !branchRootSet.has(artifactRoot)) {
+        return Object.freeze({
+          allowed: false,
+          reason: `Contract root "${artifactRoot}" is not in allowedBranchRoots.`,
+        })
+      }
+    }
+
+    const method = intentObj.method
+    if (typeof method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(method)) {
+      return Object.freeze({ allowed: false, reason: 'Invalid contractCall method name.' })
+    }
+    if (!Array.isArray(grant.allowedMethods) || grant.allowedMethods.length === 0) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract call session allowance must specify non-empty allowedMethods.',
+      })
+    }
+    if (!grant.allowedMethods.includes(method)) {
+      return Object.freeze({
+        allowed: false,
+        reason: `Contract method "${method}" is not in allowedMethods.`,
+      })
+    }
+  }
+
+  const maxPerTxAtoms = tryParseNonNegativeAtoms(grant.maxPerTxAtoms)
+  const maxTotalAtoms = tryParseNonNegativeAtoms(grant.maxTotalAtoms)
+  if (maxPerTxAtoms === null || maxPerTxAtoms <= 0n || maxTotalAtoms === null || maxTotalAtoms <= 0n) {
+    return Object.freeze({ allowed: false, reason: 'Invalid session allowance caps.' })
+  }
+  if (maxPerTxAtoms > maxTotalAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: 'Grant maxPerTxAtoms exceeds maxTotalAtoms.',
+    })
+  }
+
+  let maxPerCallAtoms: bigint | undefined
+  if (grant.maxPerCallAtoms !== undefined) {
+    const parsed = tryParseNonNegativeAtoms(grant.maxPerCallAtoms)
+    if (parsed === null || parsed <= 0n || parsed > maxTotalAtoms) {
+      return Object.freeze({ allowed: false, reason: 'Invalid grant maxPerCallAtoms.' })
+    }
+    maxPerCallAtoms = parsed
+  }
+
+  const spendAtoms = computeIntentSpendAtoms(intentObj, context.spendAtoms)
+  if (spendAtoms === null) {
+    return Object.freeze({ allowed: false, reason: 'Unable to determine intent spend atoms.' })
+  }
+
+  if (spendAtoms > maxPerTxAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds maxPerTxAtoms (${maxPerTxAtoms.toString()}).`,
+    })
+  }
+  if (maxPerCallAtoms !== undefined && spendAtoms > maxPerCallAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds maxPerCallAtoms (${maxPerCallAtoms.toString()}).`,
+    })
+  }
+
+  const spentTotalAtoms =
+    context.spentTotalAtoms !== undefined
+      ? tryParseNonNegativeAtoms(context.spentTotalAtoms)
+      : 0n
+  if (spentTotalAtoms === null) {
+    return Object.freeze({ allowed: false, reason: 'Invalid spentTotalAtoms.' })
+  }
+  let remainingAtoms = maxTotalAtoms - spentTotalAtoms
+  if (context.remainingAtoms !== undefined) {
+    const explicitRemaining = tryParseNonNegativeAtoms(context.remainingAtoms)
+    if (explicitRemaining === null) {
+      return Object.freeze({ allowed: false, reason: 'Invalid remainingAtoms.' })
+    }
+    if (explicitRemaining < remainingAtoms) {
+      remainingAtoms = explicitRemaining
+    }
+  }
+  if (remainingAtoms < 0n || spendAtoms > remainingAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds remaining session allowance (${remainingAtoms < 0n ? '0' : remainingAtoms.toString()}).`,
+    })
+  }
+
+  return Object.freeze({ allowed: true })
+}
+
+/**
+ * Boolean predicate wrapper over {@link checkSessionAllowanceScope}.
+ * Strictly returns `false` for any `contractCall` whose artifact root is not in
+ * `allowedContractRoots` / `allowedBranchRoots`, whose method is not in
+ * `allowedMethods`, or whose spend exceeds `maxPerCallAtoms`, `maxPerTxAtoms`,
+ * remaining allowance cap, or grant `expiresAt`.
+ */
+export function matchesSessionAllowanceScope(
+  grant: SessionAllowanceGrantLike | null | undefined,
+  intent: unknown,
+  context: SessionAllowanceMatchContext = {},
+): boolean {
+  return checkSessionAllowanceScope(grant, intent, context).allowed
 }
