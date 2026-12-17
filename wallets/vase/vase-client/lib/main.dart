@@ -10,6 +10,9 @@ import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
+import 'package:vase/features/connect/relay_approval_sheet.dart';
+import 'package:vase/features/connect/relay_session_banner.dart';
+import 'package:vase/features/connect/relay_session_manager.dart';
 import 'package:vase/features/gift/gift_claim_crypto.dart';
 import 'package:vase/features/gift/gift_claim_sheet.dart';
 import 'package:vase/features/home/home_page.dart';
@@ -43,6 +46,8 @@ Future<void> main() async {
   final chronik = await openConfiguredChronik();
   final biometricLock = BiometricLockService();
   await biometricLock.load();
+  final relaySessionManager = RelaySessionManager()
+    ..attachBiometricLock(biometricLock);
   runApp(
     MultiProvider(
       providers: [
@@ -51,6 +56,9 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => NumpadModel()),
         ChangeNotifierProvider<BiometricLockService>.value(
           value: biometricLock,
+        ),
+        ChangeNotifierProvider<RelaySessionManager>.value(
+          value: relaySessionManager,
         ),
       ],
       child: VaseApp(
@@ -92,10 +100,13 @@ class _VaseAppState extends State<VaseApp> {
     var opensPairing = false;
     String? initialPairingCode;
     String? initialGiftLink;
+    String? initialRelayPairingLink;
     BrowserConnectRequest? initialConnect;
     if (widget.initialPaymentLink case final link?) {
       if (isGiftClaimLink(link)) {
         initialGiftLink = link;
+      } else if (isRelayPairingLink(link)) {
+        initialRelayPairingLink = link;
       } else if (isBrowserConnectLink(link)) {
         try {
           initialConnect = parseBrowserConnectLink(link);
@@ -151,6 +162,14 @@ class _VaseAppState extends State<VaseApp> {
         }
       });
     }
+    if (initialRelayPairingLink case final relayLink?) {
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(handleRelayPairingUri(ctx, relayLink));
+        }
+      });
+    }
     _links = widget.paymentLinks?.listen(
       _receiveLink,
       onError: (_) {
@@ -200,6 +219,15 @@ class _VaseAppState extends State<VaseApp> {
         final ctx = _router.routerDelegate.navigatorKey.currentContext;
         if (ctx != null && ctx.mounted) {
           unawaited(showGiftClaimSheet(ctx, rawLink: link));
+        }
+      });
+      return;
+    }
+    if (isRelayPairingLink(link)) {
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(handleRelayPairingUri(ctx, link));
         }
       });
       return;
@@ -294,6 +322,12 @@ class _VaseAppState extends State<VaseApp> {
         theme: AppTheme.lotusTheme,
         routerConfig: _router,
         scaffoldMessengerKey: _messenger,
+        builder: (context, child) => Column(
+          children: [
+            const RelaySessionBanner(),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        ),
       ),
     ),
   );
