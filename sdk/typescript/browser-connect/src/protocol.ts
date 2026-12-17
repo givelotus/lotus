@@ -1002,6 +1002,8 @@ export interface ValidatedPaymentIntent {
   readonly memo?: string
   readonly orderId?: string
   readonly expiresAt?: number
+  readonly acceptedCouponTokenIds?: readonly string[]
+  readonly couponDiscountXpi?: string
 }
 
 export interface ValidatedBurnIntent {
@@ -1266,6 +1268,40 @@ export function validatePaymentIntent(
   const asset =
     obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
   const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Payment', now)
+  let acceptedCouponTokenIds: readonly string[] | undefined
+  if (obj.acceptedCouponTokenIds !== undefined) {
+    if (
+      !Array.isArray(obj.acceptedCouponTokenIds) ||
+      obj.acceptedCouponTokenIds.length === 0 ||
+      obj.acceptedCouponTokenIds.length > 32
+    ) {
+      throw invalid('Payment acceptedCouponTokenIds must be an array of 1..32 64-hex token IDs.')
+    }
+    const seen = new Set<string>()
+    const normalized: string[] = []
+    for (const rawId of obj.acceptedCouponTokenIds) {
+      if (typeof rawId !== 'string' || !HEX_32_RE.test(rawId.toLowerCase())) {
+        throw invalid('Payment acceptedCouponTokenIds entries must be 64-character hex strings.')
+      }
+      const lower = rawId.toLowerCase()
+      if (!seen.has(lower)) {
+        seen.add(lower)
+        normalized.push(lower)
+      }
+    }
+    acceptedCouponTokenIds = Object.freeze(normalized)
+  }
+  let couponDiscountXpi: string | undefined
+  if (obj.couponDiscountXpi !== undefined) {
+    if (typeof obj.couponDiscountXpi !== 'string') {
+      throw invalid('Payment couponDiscountXpi must be a string.')
+    }
+    const trimmed = obj.couponDiscountXpi.trim()
+    if (trimmed.length === 0 || trimmed.length > 32 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+      throw invalid('Payment couponDiscountXpi must be 1..32 printable characters.')
+    }
+    couponDiscountXpi = trimmed
+  }
   return Object.freeze({
     kind: 'payment',
     recipient,
@@ -1274,6 +1310,8 @@ export function validatePaymentIntent(
     ...(memo !== undefined ? { memo } : {}),
     ...(orderId !== undefined ? { orderId } : {}),
     ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(acceptedCouponTokenIds !== undefined ? { acceptedCouponTokenIds } : {}),
+    ...(couponDiscountXpi !== undefined ? { couponDiscountXpi } : {}),
   })
 }
 

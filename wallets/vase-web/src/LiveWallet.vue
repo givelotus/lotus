@@ -43,6 +43,8 @@ import {
 } from './push-client.js';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
+import PassesDrawer from './PassesDrawer.vue';
+import { defaultCouponDropStore } from './coupon-drops.js';
 import { UiDialog, UiDrawer } from '@givelotus/ui';
 import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
@@ -302,6 +304,12 @@ const inboxUnreadCount = computed(() => inboxItems.value.filter(item => !item.re
 const saveContactPrompt = ref(null);
 const saveContactPromptStatus = ref('');
 const rainOpen = ref(false);
+const passesOpen = ref(false);
+const activePassesCount = ref(defaultCouponDropStore.listPasses().length);
+let unsubscribeCouponDrops = null;
+function refreshPassesCount() {
+  activePassesCount.value = defaultCouponDropStore.listPasses().length;
+}
 const giftOpen = ref(Boolean(props.claimEntry));
 const giftMode = ref(props.claimEntry ? 'claim' : 'create');
 const paymentLinksAvailable = supportsGiftClaim(paymentChain);
@@ -2066,9 +2074,13 @@ onMounted(() => {
     // Ignore malformed query string.
   }
   if (screen.value === 'history') title.value?.focus();
+  refreshPassesCount();
+  unsubscribeCouponDrops = defaultCouponDropStore.subscribe(refreshPassesCount);
   maybeInitialSync();
 });
 onBeforeUnmount(() => {
+  unsubscribeCouponDrops?.();
+  unsubscribeCouponDrops = null;
   window.removeEventListener('message', onExtensionPairingHint);
   window.removeEventListener(WALLET_STATE_SYNCED_EVENT, onRemoteWalletStateSynced);
   mounted = false;
@@ -2258,6 +2270,15 @@ onBeforeUnmount(() => {
             <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
             <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
             <button type="button" class="secondary" :disabled="!walletReady || busy || !!unresolved" data-testid="open-rain-btn" @click="rainOpen = true">Lotus Rain</button>
+            <button
+              v-if="activePassesCount > 0"
+              type="button"
+              class="secondary home-passes-pill"
+              data-testid="home-passes-pill"
+              @click="passesOpen = true"
+            >
+              Passes · {{ activePassesCount }}
+            </button>
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
@@ -2788,6 +2809,22 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
+          <button type="button" class="more-row" data-testid="more-passes-coupons" @click="passesOpen = true">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Passes &amp; Coupons</span>
+              <span class="more-row-subtitle">{{ activePassesCount > 0 ? `${activePassesCount} verified ${activePassesCount === 1 ? 'pass' : 'passes'}` : 'Per-origin merchant coupons' }}</span>
+            </span>
+            <span v-if="activePassesCount > 0" class="more-status-pill">
+              {{ activePassesCount }}
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
           <button type="button" class="more-row" @click="show('more-shipping')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
@@ -3284,6 +3321,12 @@ onBeforeUnmount(() => {
       @close="(detail) => { giftOpen = false; refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); if (detail?.returnHome) void show('home'); }"
       @switch-mode="(nextMode) => { giftMode = nextMode; }"
       @complete="() => { refreshContacts(); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); void sync(); }"
+    />
+
+    <PassesDrawer
+      :open="passesOpen"
+      @close="passesOpen = false"
+      @change="refreshPassesCount"
     />
 
     <UiDrawer

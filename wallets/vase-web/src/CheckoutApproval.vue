@@ -29,6 +29,8 @@ const props = defineProps({
   broadcast: { type: Boolean, default: true },
   requestedCustomerInfo: { type: Object, default: null },
   savedProfile: { type: Object, default: null },
+  matchingCoupons: { type: Array, default: () => [] },
+  couponDiscountXpi: { type: String, default: '' },
   busy: { type: Boolean, default: false },
   errorMessage: { type: String, default: '' },
 });
@@ -198,6 +200,34 @@ const validationError = ref('');
 const grantCompoundAllowance = ref(true);
 const allowanceMaxPerTxInput = ref('');
 const allowanceMaxTotalInput = ref('');
+const applyCoupon = ref(false);
+const selectedCouponTokenId = ref('');
+
+const availableCoupons = computed(() =>
+  props.kind === 'payment' && Array.isArray(props.matchingCoupons)
+    ? props.matchingCoupons.filter((c) => c && typeof c.tokenId === 'string')
+    : [],
+);
+const activeCoupon = computed(
+  () =>
+    availableCoupons.value.find((c) => c.tokenId === selectedCouponTokenId.value) ??
+    availableCoupons.value[0] ??
+    null,
+);
+
+watch(
+  availableCoupons,
+  (coupons) => {
+    if (coupons.length > 0) {
+      applyCoupon.value = true;
+      selectedCouponTokenId.value = coupons[0].tokenId;
+    } else {
+      applyCoupon.value = false;
+      selectedCouponTokenId.value = '';
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => props.sessionAllowance,
@@ -321,11 +351,16 @@ function submitApproval() {
       compoundExtra = { grantSessionAllowance: false };
     }
   }
+  const couponExtra =
+    applyCoupon.value && activeCoupon.value
+      ? { redeemedCouponTokenId: activeCoupon.value.tokenId }
+      : {};
   if (!hasRequestedInfo.value) {
     emit('approve', {
       customerInfo: undefined,
       ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
       ...compoundExtra,
+      ...couponExtra,
     });
     return;
   }
@@ -340,6 +375,7 @@ function submitApproval() {
     customerInfo: pickRequestedCustomerInfo(check.normalized, requestedFields.value),
     ...(sessionAllowanceOverride ? { sessionAllowance: sessionAllowanceOverride } : {}),
     ...compoundExtra,
+    ...couponExtra,
   });
 }
 </script>
@@ -625,6 +661,45 @@ function submitApproval() {
       <p class="small muted checkout-broadcast-note">
         {{ broadcast ? 'Vase signs and broadcasts this Lotus transaction.' : 'Vase signs this Lotus transaction and returns it to the requesting site to broadcast.' }}
       </p>
+    </div>
+
+    <div
+      v-if="activeCoupon"
+      class="checkout-summary-card checkout-coupon-card"
+      data-testid="checkout-coupon-card"
+    >
+      <label class="checkout-coupon-toggle">
+        <input
+          v-model="applyCoupon"
+          type="checkbox"
+          :disabled="busy"
+          data-testid="apply-coupon-checkbox"
+        >
+        <span class="checkout-coupon-label">
+          <strong>Apply {{ activeCoupon.metadata?.name || 'Coupon' }}</strong>
+          <span
+            v-if="activeCoupon.discountLabel || couponDiscountXpi"
+            class="checkout-coupon-badge"
+          >
+            {{ activeCoupon.discountLabel || couponDiscountXpi }}
+          </span>
+        </span>
+      </label>
+      <p v-if="activeCoupon.metadata?.description" class="small muted checkout-coupon-desc">
+        {{ activeCoupon.metadata.description }}
+      </p>
+      <label v-if="availableCoupons.length > 1" class="checkout-field small">
+        <span class="muted">Choose coupon</span>
+        <select v-model="selectedCouponTokenId" :disabled="busy || !applyCoupon">
+          <option
+            v-for="coupon in availableCoupons"
+            :key="coupon.tokenId"
+            :value="coupon.tokenId"
+          >
+            {{ coupon.metadata?.name || coupon.tokenId.slice(0, 10) }}{{ coupon.discountLabel ? ` · ${coupon.discountLabel}` : '' }}
+          </option>
+        </select>
+      </label>
     </div>
 
     <div
@@ -1023,5 +1098,37 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
 }
 .checkout-actions > button {
   flex: 1 1 0;
+}
+.checkout-coupon-card {
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  background: linear-gradient(135deg, rgba(244, 114, 182, 0.12), rgba(19, 24, 34, 0.92));
+  gap: 0.4rem;
+}
+.checkout-coupon-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.checkout-coupon-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.checkout-coupon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #fce7f3;
+  background: rgba(244, 114, 182, 0.24);
+  border: 1px solid rgba(244, 114, 182, 0.4);
+}
+.checkout-coupon-desc {
+  margin: 0;
+  padding-left: 1.55rem;
 }
 </style>

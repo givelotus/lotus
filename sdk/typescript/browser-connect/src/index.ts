@@ -55,11 +55,13 @@ export {
 } from './types.js'
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
 export {
+  announceCouponDrop,
   authenticate,
   burn,
   callContract,
   connectWallet,
   fulfillIntent,
+  getOriginDropAddress,
   getSessionAllowanceStatus,
   pay,
   requestSessionAllowance,
@@ -95,3 +97,4 @@ export {
   type UniversalResponseMode,
 } from './universal-links.js'
 export * from './cross-chain.js'
+export * from './coupon-drops.js'

@@ -17,11 +17,13 @@ export {
 } from './auth-client.js'
 
 export {
+  announceCouponDrop,
   authenticate,
   burn,
   callContract,
   connectWallet,
   fulfillIntent,
+  getOriginDropAddress,
   getSessionAllowanceStatus,
   pay,
   requestSessionAllowance,
@@ -174,3 +176,4 @@ export {
 } from './types.js'
 
 export * from './cross-chain.js'
+export * from './coupon-drops.js'

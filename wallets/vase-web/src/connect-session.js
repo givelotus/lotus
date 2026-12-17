@@ -24,6 +24,11 @@ import {
   handleCrossChainRpcRequest,
   isCrossChainRpcMethod,
 } from './cross-chain-rpc.js';
+import {
+  COUPON_DROP_RPC_METHODS,
+  handleCouponDropRpcRequest,
+  isCouponDropRpcMethod,
+} from './coupon-drops.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 
@@ -96,7 +101,12 @@ export function startOpenerAuthSession({
       const isAllowanceControl =
         data?.method === 'wallet_revokeSessionAllowance' ||
         data?.method === 'wallet_getSessionAllowanceStatus';
-      if (data?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
+      if (
+        data?.method === 'wallet_disconnect' ||
+        isAllowanceControl ||
+        isCouponDropRpcMethod(data?.method) ||
+        (await options.keys.isUnlocked())
+      ) {
         void processPending();
       } else {
         onState?.('locked');
@@ -113,6 +123,7 @@ export function startOpenerAuthSession({
           'wallet_disconnect',
           'wallet_signMessage',
           ...CROSS_CHAIN_RPC_METHODS,
+          ...COUPON_DROP_RPC_METHODS,
         ],
       }),
     );
@@ -182,7 +193,13 @@ export function startOpenerAuthSession({
                     { verifiedOrigin: pendingOrigin, signal: controller.signal },
                     { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
                   )
-                : await handleAuthRequest(
+                : isCouponDropRpcMethod(request?.method)
+                  ? await handleCouponDropRpcRequest(
+                      request,
+                      { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                      { walletName: 'Vase', assertLive: options.assertLive, ...(options.couponDrops ?? {}) },
+                    )
+                  : await handleAuthRequest(
                     request,
                     { verifiedOrigin: pendingOrigin, signal: controller.signal },
                     { walletName: 'Vase', ...options },
@@ -304,10 +321,16 @@ export function startExtensionApprovalSession({
             }
           : options.fulfillIntent;
       const response =
-        silentOnly &&
-        (item.request?.method !== 'wallet_fulfillIntent' ||
-          item.request?.sessionAllowance !== undefined ||
-          !fulfillOptions)
+        isCouponDropRpcMethod(item.request?.method)
+          ? await handleCouponDropRpcRequest(
+              item.request,
+              { verifiedOrigin: item.origin, signal: controller.signal },
+              { walletName: 'Vase', assertLive: options.assertLive, ...(options.couponDrops ?? {}) },
+            )
+          : silentOnly &&
+            (item.request?.method !== 'wallet_fulfillIntent' ||
+              item.request?.sessionAllowance !== undefined ||
+              !fulfillOptions)
           ? ((interactiveRequired = true), errorResponse(item.id, new WalletConnectError('user_rejected'), 'Vase'))
           : SESSION_ALLOWANCE_METHODS.has(item.request?.method) && fulfillOptions
             ? await handleSessionAllowanceRequest(
@@ -418,6 +441,7 @@ export function startExtensionApprovalSession({
         req?.request?.method === 'wallet_signMessage' ||
         req?.request?.method === 'wallet_fulfillIntent' ||
         isCrossChainRpcMethod(req?.request?.method) ||
+        isCouponDropRpcMethod(req?.request?.method) ||
         SESSION_ALLOWANCE_METHODS.has(req?.request?.method),
     );
     if (!next) return;
@@ -461,9 +485,10 @@ export function startExtensionApprovalSession({
       next.request?.method === 'wallet_getSessionAllowanceStatus';
     if (silentOnly) {
       if (
-        next.request?.method === 'wallet_fulfillIntent' &&
-        next.request?.sessionAllowance === undefined &&
-        (await options.keys.isUnlocked())
+        isCouponDropRpcMethod(next.request?.method) ||
+        (next.request?.method === 'wallet_fulfillIntent' &&
+          next.request?.sessionAllowance === undefined &&
+          (await options.keys.isUnlocked()))
       ) {
         void processPending();
       } else {
@@ -479,7 +504,12 @@ export function startExtensionApprovalSession({
       }
       return;
     }
-    if (next.request?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
+    if (
+      next.request?.method === 'wallet_disconnect' ||
+      isAllowanceControl ||
+      isCouponDropRpcMethod(next.request?.method) ||
+      (await options.keys.isUnlocked())
+    ) {
       void processPending();
     } else {
       onState?.('locked');

@@ -1,5 +1,16 @@
 import { validateAuthNonce } from './challenge.js'
 import {
+  ANNOUNCE_COUPON_DROP_METHOD,
+  COUPON_DROP_MAX_ROTATION_INDEX,
+  ORIGIN_DROP_ADDRESS_METHOD,
+  type AnnounceCouponDropRequest,
+  type AnnounceCouponDropResponse,
+  type CouponTokenBundle,
+  type OriginDropAddressOptions,
+  type OriginDropAddressRequest,
+  type OriginDropAddressResponse,
+} from './coupon-drops.js'
+import {
   AUTH_MAX_LIFETIME_MS,
   formatUtcTimestamp,
   parseTimestamp,
@@ -231,6 +242,12 @@ function buildPaymentIntent(options: PayOptions): PaymentIntentPayload {
   if (options.memo !== undefined) intent.memo = options.memo
   if (options.orderId !== undefined) intent.orderId = options.orderId
   if (options.expiresAt !== undefined) intent.expiresAt = options.expiresAt
+  if (options.acceptedCouponTokenIds !== undefined) {
+    intent.acceptedCouponTokenIds = [...options.acceptedCouponTokenIds]
+  }
+  if (options.couponDiscountXpi !== undefined) {
+    intent.couponDiscountXpi = options.couponDiscountXpi
+  }
   return intent
 }
 
@@ -772,6 +789,65 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             reqOptions,
           )
         },
+        getOriginDropAddress(
+          dropOptions: OriginDropAddressOptions = {},
+        ): Promise<OriginDropAddressResponse> {
+          if (dropOptions.caip2 !== undefined) {
+            try {
+              validateCaip2ChainId(dropOptions.caip2)
+            } catch (err) {
+              throw new BrowserConnectError(
+                'INVALID_REQUEST',
+                err instanceof Error ? err.message : 'Invalid caip2 chain identifier.',
+              )
+            }
+          }
+          if (
+            dropOptions.rotationIndex !== undefined &&
+            (!Number.isSafeInteger(dropOptions.rotationIndex) ||
+              dropOptions.rotationIndex < 0 ||
+              dropOptions.rotationIndex > COUPON_DROP_MAX_ROTATION_INDEX)
+          ) {
+            throw new BrowserConnectError(
+              'INVALID_REQUEST',
+              `rotationIndex must be an integer in 0..${COUPON_DROP_MAX_ROTATION_INDEX}.`,
+            )
+          }
+          const req: OriginDropAddressRequest = {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: generateRequestId(),
+            method: ORIGIN_DROP_ADDRESS_METHOD,
+            ...(dropOptions.caip2 !== undefined ? { caip2: dropOptions.caip2 } : {}),
+            ...(dropOptions.rotationIndex !== undefined
+              ? { rotationIndex: dropOptions.rotationIndex }
+              : {}),
+          }
+          return request<OriginDropAddressResponse>(
+            req as unknown as Record<string, unknown>,
+            { timeoutMs: dropOptions.timeoutMs },
+          )
+        },
+        announceCouponDrop(
+          bundle: CouponTokenBundle,
+          reqOptions?: RequestOptions,
+        ): Promise<AnnounceCouponDropResponse> {
+          if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
+            throw new BrowserConnectError(
+              'INVALID_REQUEST',
+              'Coupon bundle must be an object.',
+            )
+          }
+          const req: AnnounceCouponDropRequest = {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: generateRequestId(),
+            method: ANNOUNCE_COUPON_DROP_METHOD,
+            bundle,
+          }
+          return request<AnnounceCouponDropResponse>(
+            req as unknown as Record<string, unknown>,
+            { timeoutMs: reqOptions?.timeoutMs },
+          )
+        },
         close() {
           closeSession('Session closed by client.')
         },
@@ -1092,6 +1168,56 @@ export async function getSessionAllowanceStatus(
   })
   try {
     return await session.getAllowanceStatus({ timeoutMs: options.timeoutMs })
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: passively query the user's opt-in unlinkable per-origin
+ * Lotus coupon drop address (`origin_drop_address`) without triggering a popup.
+ */
+export async function getOriginDropAddress(
+  options: OriginDropAddressOptions & ConnectWalletOptions = {},
+): Promise<OriginDropAddressResponse> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains ?? (options.caip2 ? [options.caip2] : undefined),
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.getOriginDropAddress({
+      caip2: options.caip2,
+      rotationIndex: options.rotationIndex,
+      timeoutMs: options.timeoutMs,
+    })
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: hand the wallet a verifiable `lotus/token-bundle/1`
+ * coupon bundle (`announce_coupon_drop`) after dropping a coupon to the
+ * site's per-origin drop address.
+ */
+export async function announceCouponDrop(
+  bundle: CouponTokenBundle,
+  options: RequestOptions & ConnectWalletOptions = {},
+): Promise<AnnounceCouponDropResponse> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains,
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.announceCouponDrop(bundle, { timeoutMs: options.timeoutMs })
   } finally {
     session.close()
   }
