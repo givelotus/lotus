@@ -4099,7 +4099,11 @@
       "copied": "Nakopya",
       "showing": "Ipinapakita ang {start}–{end} sa {total}",
       "previous": "Nakaraan",
-      "next": "Susunod"
+      "next": "Susunod",
+      "showingLoaded": "Ipinapakita ang {count} sa {total}",
+      "loadMore": "Mag-load pa",
+      "loadingMore": "Naglo-load pa ng mga kandidato…",
+      "allLoaded": "Na-load na ang lahat ng resulta"
     },
     "errors": {
       "startFailed": "Hindi masimulan ang trabaho ngayon. Pakisubukan muli maya-maya.",

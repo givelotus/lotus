@@ -4099,7 +4099,11 @@
       "copied": "Disalin",
       "showing": "Menampilkan {start}–{end} dari {total}",
       "previous": "Sebelumnya",
-      "next": "Berikutnya"
+      "next": "Berikutnya",
+      "showingLoaded": "Menampilkan {count} dari {total}",
+      "loadMore": "Muat lainnya",
+      "loadingMore": "Memuat lebih banyak kandidat…",
+      "allLoaded": "Semua hasil telah dimuat"
     },
     "errors": {
       "startFailed": "Tidak dapat memulai pekerjaan saat ini. Silakan coba lagi sebentar lagi.",

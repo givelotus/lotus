@@ -4099,7 +4099,11 @@
       "copied": "Đã sao chép",
       "showing": "Đang hiển thị {start}–{end} trong tổng số {total}",
       "previous": "Trước",
-      "next": "Tiếp"
+      "next": "Tiếp",
+      "showingLoaded": "Hiển thị {count} / {total}",
+      "loadMore": "Tải thêm",
+      "loadingMore": "Đang tải thêm ứng viên…",
+      "allLoaded": "Đã tải tất cả kết quả"
     },
     "errors": {
       "startFailed": "Không thể bắt đầu ngay lúc này. Vui lòng thử lại sau giây lát.",
