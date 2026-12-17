@@ -288,6 +288,7 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
         ...(options.outputs !== undefined ? { outputs: options.outputs } : {}),
         ...(options.lock !== undefined ? { lock: options.lock } : {}),
         ...(options.maxFeeAtoms !== undefined ? { maxFeeAtoms: options.maxFeeAtoms } : {}),
+        ...(options.tradePreview !== undefined ? { tradePreview: options.tradePreview } : {}),
         ...(options.memo !== undefined ? { memo: options.memo } : {}),
         ...(options.orderId !== undefined ? { orderId: options.orderId } : {}),
         ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
@@ -347,6 +348,7 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
   }
   if (validated.lock !== undefined) intent.lock = validated.lock
   if (validated.maxFeeAtoms !== undefined) intent.maxFeeAtoms = validated.maxFeeAtoms
+  if (validated.tradePreview !== undefined) intent.tradePreview = { ...validated.tradePreview }
   if (validated.memo !== undefined) intent.memo = validated.memo
   if (validated.orderId !== undefined) intent.orderId = validated.orderId
   if (validated.expiresAt !== undefined) intent.expiresAt = validated.expiresAt
@@ -396,8 +398,14 @@ function buildFulfillIntentRequest(
     request.sessionAllowance = {
       ...(validatedAllowance.caip2 !== undefined ? { caip2: validatedAllowance.caip2 } : {}),
       maxPerTxAtoms: validatedAllowance.maxPerTxAtoms,
+      ...(validatedAllowance.maxPerCallAtoms !== undefined
+        ? { maxPerCallAtoms: validatedAllowance.maxPerCallAtoms }
+        : {}),
       maxTotalAtoms: validatedAllowance.maxTotalAtoms,
       allowedKinds: [...validatedAllowance.allowedKinds],
+      ...(validatedAllowance.allowedContractRoots !== undefined
+        ? { allowedContractRoots: [...validatedAllowance.allowedContractRoots] }
+        : {}),
       ...(validatedAllowance.allowedBranchRoots !== undefined
         ? { allowedBranchRoots: [...validatedAllowance.allowedBranchRoots] }
         : {}),
@@ -420,8 +428,14 @@ function buildRequestSessionAllowanceRequest(
     validated = validateSessionAllowancePayload({
       ...(options.caip2 !== undefined ? { caip2: options.caip2 } : {}),
       maxPerTxAtoms: options.maxPerTxAtoms,
+      ...(options.maxPerCallAtoms !== undefined
+        ? { maxPerCallAtoms: options.maxPerCallAtoms }
+        : {}),
       maxTotalAtoms: options.maxTotalAtoms,
       allowedKinds: options.allowedKinds,
+      ...(options.allowedContractRoots !== undefined
+        ? { allowedContractRoots: options.allowedContractRoots }
+        : {}),
       ...(options.allowedBranchRoots !== undefined
         ? { allowedBranchRoots: options.allowedBranchRoots }
         : {}),
@@ -443,8 +457,14 @@ function buildRequestSessionAllowanceRequest(
     method: 'wallet_requestSessionAllowance',
     ...(validated.caip2 !== undefined ? { caip2: validated.caip2 } : {}),
     maxPerTxAtoms: validated.maxPerTxAtoms,
+    ...(validated.maxPerCallAtoms !== undefined
+      ? { maxPerCallAtoms: validated.maxPerCallAtoms }
+      : {}),
     maxTotalAtoms: validated.maxTotalAtoms,
     allowedKinds: [...validated.allowedKinds],
+    ...(validated.allowedContractRoots !== undefined
+      ? { allowedContractRoots: [...validated.allowedContractRoots] }
+      : {}),
     ...(validated.allowedBranchRoots !== undefined
       ? { allowedBranchRoots: [...validated.allowedBranchRoots] }
       : {}),
