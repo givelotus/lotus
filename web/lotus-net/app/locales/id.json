@@ -586,6 +586,12 @@
       },
       "closing": "Aturan yang tepat ada di dalam spesifikasi. Jika halaman ini dan simpul suatu saat berbeda, simpul yang benar, dan kami ingin tahu soal itu.",
       "cta": "Baca spesifikasi"
+    },
+    "video": {
+      "eyebrow": "Tontonan Lanjutan",
+      "heading": "Mengapa reformasi moneter harus didahulukan",
+      "intro": "Penciptaan uang sebagai utang mendorong harga rumah yang tak terjangkau, kesenjangan kekayaan yang makin dalam, dan krisis perbankan yang berulang. Ceramah ini menjelaskan mengapa memperbaiki cara uang masuk ke ekonomi harus berada di puncak agenda publik.",
+      "title": "Mengapa Reformasi Moneter Harus Menjadi Isu Nomor Satu Anda"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Tekanan kejahatan (lebih rendah lebih baik) dan pembentukan keluarga (lebih tinggi lebih baik), indeks 100 di Bulan 0.",
       "healthEcologyAria": "Kesehatan bayi dan kepedulian ekologi dari waktu ke waktu",
       "healthEcologyCaption": "Indeks kesehatan bayi dan kepedulian ekologi (lebih tinggi lebih baik), indeks 100 di Bulan 0."
+    },
+    "video": {
+      "eyebrow": "Tontonan Lanjutan",
+      "heading": "Uang kredit modern menurut penjelasannya sendiri",
+      "intro": "Mendengarkan ekonom terkemuka Teori Moneter Modern menjelaskan cara kerja mata uang berdaulat dan kredit bank dalam praktik membuat simulasi ini berpijak pada mekanisme moneter nyata, bukan argumen karikatur.",
+      "title": "L. Randall Wray: Teori Uang Modern untuk Pemula"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Tidak dapat memulai pekerjaan saat ini. Silakan coba lagi sebentar lagi.",
       "workerFailed": "Pekerjaan browser berhenti tak terduga. Tekan Mulai untuk mencoba lagi."
     }
+  },
+  "video": {
+    "playLabel": "Putar {title}",
+    "watchExternal": "Tonton di YouTube ↗",
+    "privacyNote": "Sematkan ramah privasi. Tidak ada yang dimuat dari YouTube sampai Anda mengeklik Putar."
   }
 }

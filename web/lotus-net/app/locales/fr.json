@@ -586,6 +586,12 @@
       },
       "closing": "Les règles exactes figurent dans les spécifications. Si cette page et le nœud devaient un jour se contredire, c’est le nœud qui a raison, et nous voudrions le savoir.",
       "cta": "Lire les spécifications"
+    },
+    "video": {
+      "eyebrow": "À regarder aussi",
+      "heading": "Pourquoi la réforme monétaire passe en premier",
+      "intro": "Créer la monnaie sous forme de dette alimente la flambée du logement, le creusement des écarts de patrimoine et des crises bancaires répétées. Cette conférence explique pourquoi réformer la création monétaire doit figurer en tête des priorités.",
+      "title": "Pourquoi la réforme monétaire doit devenir votre priorité numéro un"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Pression criminelle (plus bas = mieux) et formation familiale (plus haut = mieux), base 100 au Mois 0.",
       "healthEcologyAria": "Santé infantile et préservation écologique dans le temps",
       "healthEcologyCaption": "Indices de santé infantile et de préservation écologique (plus haut = mieux), base 100 au Mois 0."
+    },
+    "video": {
+      "eyebrow": "À regarder aussi",
+      "heading": "La monnaie de crédit moderne expliquée par ses défenseurs",
+      "intro": "Entendre un économiste de référence de la Théorie Monétaire Moderne décrire comment fonctionnent en pratique la monnaie souveraine et le crédit bancaire ancre la simulation dans la mécanique monétaire réelle plutôt que dans une caricature.",
+      "title": "L. Randall Wray : La Théorie Monétaire Moderne pour les débutants"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Impossible de démarrer le travail pour le moment. Veuillez réessayer dans un instant.",
       "workerFailed": "Le travail dans le navigateur s’est arrêté de manière inattendue. Cliquez sur Commencer pour réessayer."
     }
+  },
+  "video": {
+    "playLabel": "Lire {title}",
+    "watchExternal": "Regarder sur YouTube ↗",
+    "privacyNote": "Intégration respectueuse de la vie privée. Rien ne se charge depuis YouTube tant que vous ne cliquez pas sur Lecture."
   }
 }

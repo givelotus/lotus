@@ -586,6 +586,12 @@
       },
       "closing": "Các quy tắc chính xác nằm trong phần đặc tả. Nếu trang này và node có lúc nào mâu thuẫn, node là đúng, và chúng tôi muốn được biết.",
       "cta": "Đọc đặc tả"
+    },
+    "video": {
+      "eyebrow": "Xem thêm",
+      "heading": "Vì sao cải cách tiền tệ phải đứng hàng đầu",
+      "intro": "Việc tạo ra tiền dưới dạng nợ đẩy giá nhà vượt tầm với, đào sâu khoảng cách giàu nghèo và gây ra các cuộc khủng hoảng ngân hàng lặp đi lặp lại. Bài nói chuyện này giải thích vì sao sửa cách tiền đi vào nền kinh tế cần đứng đầu chương trình nghị sự công cộng.",
+      "title": "Vì sao cải cách tiền tệ phải trở thành vấn đề số một của bạn"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Áp lực tội phạm (thấp hơn tốt hơn) và hình thành gia đình (cao hơn tốt hơn), chuẩn 100 ở Tháng 0.",
       "healthEcologyAria": "Sức khỏe trẻ em và bảo vệ sinh thái theo thời gian",
       "healthEcologyCaption": "Chỉ số sức khỏe trẻ em và bảo vệ sinh thái (cao hơn tốt hơn), chuẩn 100 ở Tháng 0."
+    },
+    "video": {
+      "eyebrow": "Xem thêm",
+      "heading": "Tiền tín dụng hiện đại qua lời người trong cuộc",
+      "intro": "Lắng nghe một nhà kinh tế hàng đầu về Lý thuyết Tiền tệ Hiện đại mô tả cách tiền tệ chủ quyền và tín dụng ngân hàng vận hành ngoài thực tế giúp mô phỏng bám sát cơ chế tiền tệ thật thay vì dựng hình nộm.",
+      "title": "L. Randall Wray: Lý thuyết Tiền tệ Hiện đại cho người mới bắt đầu"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Không thể bắt đầu ngay lúc này. Vui lòng thử lại sau giây lát.",
       "workerFailed": "Hoạt động trên trình duyệt đã dừng đột ngột. Nhấn Bắt đầu để thử lại."
     }
+  },
+  "video": {
+    "playLabel": "Phát {title}",
+    "watchExternal": "Xem trên YouTube ↗",
+    "privacyNote": "Nhúng tăng cường quyền riêng tư. Không có dữ liệu nào tải từ YouTube cho đến khi bạn nhấn Phát."
   }
 }

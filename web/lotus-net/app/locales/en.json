@@ -586,6 +586,12 @@
       },
       "closing": "The exact rules are in the specifications. Should this page and the node ever disagree, the node is right, and we would like to know about it.",
       "cta": "Read the specifications"
+    },
+    "video": {
+      "eyebrow": "Further Watching",
+      "heading": "Why monetary reform comes first",
+      "intro": "Creating money as debt drives unaffordable housing, deeper wealth gaps, and repeated banking crises. This talk explains why fixing how money enters the economy belongs at the top of the public agenda.",
+      "title": "Why Monetary Reform Must Become Your Number One Issue"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Downstream crime pressure (lower is better) and family formation (higher is better), indexed to 100 at Month 0.",
       "healthEcologyAria": "Infant health and ecological stewardship over time",
       "healthEcologyCaption": "Downstream infant health and ecological stewardship indices (higher is better), indexed to 100 at Month 0."
+    },
+    "video": {
+      "eyebrow": "Further Watching",
+      "heading": "Modern credit-money in its own words",
+      "intro": "Hearing a leading Modern Monetary Theory economist describe how sovereign currency and bank credit work in practice grounds the simulation in real monetary mechanics rather than a strawman.",
+      "title": "L. Randall Wray: Modern Money Theory for Beginners"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Could not start work right now. Please try again in a moment.",
       "workerFailed": "Browser work stopped unexpectedly. Press Start to try again."
     }
+  },
+  "video": {
+    "playLabel": "Play {title}",
+    "watchExternal": "Watch on YouTube ↗",
+    "privacyNote": "Privacy-enhanced embed. Nothing loads from YouTube until you click Play."
   }
 }
