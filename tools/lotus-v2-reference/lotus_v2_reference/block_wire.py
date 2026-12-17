@@ -32,6 +32,7 @@ def complete_transaction_root(txs, profile, chain_id):
 
 
 def decode_block_wire(wire: bytes, profile: TxProfile, chain_id: bytes) -> FramedBlock:
+    """Decode ordinary blocks at height 1 and above. Mainnet genesis has a symbolic version 1 transaction outside this profile."""
     reader = Reader(wire)
     header = parse_header(reader.take(HEADER_SIZE))
     if header.size != len(wire):

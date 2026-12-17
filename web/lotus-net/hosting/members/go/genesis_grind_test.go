@@ -30,16 +30,16 @@ block id  = BLAKE3("Lotus/blockid" || 0x00 || header bytes 0..31 || work hash), 
 test vectors:
   nonce 0
     work hash  34bfedd6f40398e9b4bf3683273bf6759b79fc7a46e8f0c4aef4eec63abfaa12
-    block id   e7d72443da3d81484a053d461ba23896e4b8a6a61fc64f438f1e2c5db5bdce76
+    block id   76cebdb55d2c1e8f434fc61fa6a6b8e49638a21b463d054a48813dda4324d7e7
   nonce 1
     work hash  1410bda51db9db5e1ea99bd256ec3e4a61fd356c90e5ae8b3440bc93afd91fc7
-    block id   693a70adc510a92932cbd2725d0432ad6f0779adeb103a22f1d1aed9ee352232
+    block id   322235eed9aed1f1223a10ebad79076fad32045d72d2cb3229a910c5ad703a69
   nonce 81985529216486895
     work hash  b535243bdba3f01b5d7053c99f5e2c5fe243231b063db1ece4d03c3debc1a3e7
-    block id   cb8bf4163dae6d7832cd5238a379cb5990f2e46f704665e1b57c0c3d95ad4227
+    block id   2742ad953d0c7cb5e16546706fe4f29059cb79a33852cd32786dae3d16f48bcb
   nonce 18446744073709551615
     work hash  f3308fc9f5844447a28eaf34e2f44471777770819a3db67ba32a0afaf5da9120
-    block id   51da5b21f00883115f8fa6b4700e26c435203ac6cd717061500d6201ac38acff
+    block id   ffac38ac01620d50617071cdc63a2035c4260e70b4a68f5f118308f0215bda51
 `
 
 func mustParseGenesisWork(t *testing.T) *parsedGenesisWork {
@@ -437,7 +437,7 @@ func TestGenesisGrindShareVerificationRejectionAndBestSelection(t *testing.T) {
 			TotalShares      int64 `json:"total_shares"`
 			ContributorCount int64 `json:"contributor_count"`
 		} `json:"job"`
-		Best *genesisBestJSON          `json:"best"`
+		Best    *genesisBestJSON          `json:"best"`
 		Entries []genesisLeaderboardEntry `json:"entries"`
 	}
 	_ = json.Unmarshal(rr.Body.Bytes(), &lb)
@@ -740,7 +740,7 @@ func TestGenesisGrindPostgresIntegration(t *testing.T) {
 	}
 }
 
-// exactMainnetGenesisWorkOutput is the verbatim output of `mainnet_genesis_work`
+// exactMainnetGenesisWorkOutput uses display-order block IDs with the output of `mainnet_genesis_work`
 // from lotusd staging/testnet-reset commit 33cc97a225ee50509a671db54300cb98f66b6aa0.
 const exactMainnetGenesisWorkOutput = `mainnet genesis header, 134 bytes, nonce 0:
   00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000000000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
@@ -757,22 +757,22 @@ test vectors:
     header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000000000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
     work input 3008281af890296b00000000000000000000a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
     work hash  34bfedd6f40398e9b4bf3683273bf6759b79fc7a46e8f0c4aef4eec63abfaa12
-    block id   e7d72443da3d81484a053d461ba23896e4b8a6a61fc64f438f1e2c5db5bdce76
+    block id   76cebdb55d2c1e8f434fc61fa6a6b8e49638a21b463d054a48813dda4324d7e7
   nonce 1
     header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000010000000000000002000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
     work input 3008281af890296b00000100000000000000a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
     work hash  1410bda51db9db5e1ea99bd256ec3e4a61fd356c90e5ae8b3440bc93afd91fc7
-    block id   693a70adc510a92932cbd2725d0432ad6f0779adeb103a22f1d1aed9ee352232
+    block id   322235eed9aed1f1223a10ebad79076fad32045d72d2cb3229a910c5ad703a69
   nonce 81985529216486895
     header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000efcdab896745230102000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
     work input 3008281af890296b0000efcdab8967452301a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
     work hash  b535243bdba3f01b5d7053c99f5e2c5fe243231b063db1ece4d03c3debc1a3e7
-    block id   cb8bf4163dae6d7832cd5238a379cb5990f2e46f704665e1b57c0c3d95ad4227
+    block id   2742ad953d0c7cb5e16546706fe4f29059cb79a33852cd32786dae3d16f48bcb
   nonce 18446744073709551615
     header     00000000000000000000000000000000000000000000000000000000000000003008281af890296b0000ffffffffffffffff02000000f6010000000000000000000000000000119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad70903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20
     work input 3008281af890296b0000ffffffffffffffffa6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28
     work hash  f3308fc9f5844447a28eaf34e2f44471777770819a3db67ba32a0afaf5da9120
-    block id   51da5b21f00883115f8fa6b4700e26c435203ac6cd717061500d6201ac38acff
+    block id   ffac38ac01620d50617071cdc63a2035c4260e70b4a68f5f118308f0215bda51
 `
 
 // makeLeadingZeroBitsTarget returns a 32-byte little-endian uint256 target with
@@ -985,6 +985,7 @@ func TestGenesisEndToEndDryRun(t *testing.T) {
 		LotusdCommit      string  `json:"lotusd_commit"`
 		LotusdTree        string  `json:"lotusd_tree"`
 		ChosenNonce       *string `json:"chosen_nonce"`
+		ChosenIDDisplay   *string `json:"chosen_id_display"`
 		ChosenID          *string `json:"chosen_id"`
 		FinderDisplayName string  `json:"finder_display_name"`
 		TotalShares       int64   `json:"total_shares"`
@@ -1008,6 +1009,10 @@ func TestGenesisEndToEndDryRun(t *testing.T) {
 	}
 	if closeResp.ChosenNonce == nil || *closeResp.ChosenNonce != strconv.FormatUint(wantWinnerNonce, 10) {
 		t.Fatalf("chosen_nonce = %v, want %d", closeResp.ChosenNonce, wantWinnerNonce)
+	}
+	display := reverseBytes32(wantWinnerID)
+	if closeResp.ChosenIDDisplay == nil || *closeResp.ChosenIDDisplay != hex.EncodeToString(display[:]) {
+		t.Fatalf("chosen_id_display = %v, want %x", closeResp.ChosenIDDisplay, display)
 	}
 	if closeResp.ChosenID == nil || *closeResp.ChosenID != hex.EncodeToString(wantWinnerID[:]) {
 		t.Fatalf("chosen_id = %v, want %x", closeResp.ChosenID, wantWinnerID)

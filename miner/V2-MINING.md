@@ -1,13 +1,9 @@
 # V2 miner integration path
 
-`lotus-miner-cli --protocol v2` mines Lotus V2 against lotusd (the testnet reset line; see below),
-either through its built-in pool (`getminingjob`/`submitminingshare`, the default)
-or solo (`getrawunsolvedblock`/`submitblock`). It uses the OpenCL search kernel
-`kernels/lotus_v2_search.cl` or a CPU fallback (`--v2-device cpu`). The GUI and
-the V1 and Dogecoin modes are unchanged. Usage is in
-`docs/lotus-v2/guides/mining.md`. On 2026-11-11 the daemon accepted regtest blocks
-from both GPU and CPU in both modes, and an Apple M5 Max measured 2.2 GH/s
-(`daemon/docs/evidence/miner-v2-hashrate.md`).
+`lotus-miner-cli` gets Lotus work over HTTP from the built-in pool.
+Use `--network testnet` or `--pool-url` with a pool address and set
+`--mine-to-address` to your payout address. See the
+[mining guide](../docs/lotus/guides/mining.md).
 
 Target strings from the daemon are big-endian integers (`getchainconfig`
 `targetbyteorder: "big"`). The miner reverses them into raw little-endian bytes
@@ -27,12 +23,6 @@ Checked on 2026-12-12 against a regtest node built from the reset line
   reset regtest genesis id `40c4d549...33a5` (chain id of `Lotus regtest`).
 - `getchainconfig` names the algorithm `lotus-blockid`; a pool job carries
   `"protocol": 1`, a number. Earlier values are refused.
-- Solo mode searches at `rtt.nexttarget` of `getrawunsolvedblock` when present:
-  once Avalanche has finalized a block, nodes park a block above it
-  (`policy-bad-rtt`). The target rises with time, and the miner refetches each
-  poll interval. On regtest the node reports a real-time target once it has
-  receive times for 17 ancestors, so solo blocks there take far more hashes
-  than the regtest bits require. The miner does not hold a block for later.
 - In pool mode the node's pool applies the real-time target and may hold a
   block; `block_found` is then false. The miner refetches on such a share and
   does not count it as a block.

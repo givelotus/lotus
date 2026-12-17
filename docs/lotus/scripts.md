@@ -1273,7 +1273,7 @@ In `Unknown` all three bounds are MAX_ELEMENT_BYTES and MODEXP's `bits` is 8,192
 | MUL | `min(2048, clamp(bound(a), 16, 1024) + clamp(bound(b), 16, 1024))`: a product is as wide as it needs to be, up to the sum of its operands' widths, so two 16-byte operands give a bound of 32, and every later instruction is charged by that bound (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
 | ADDCARRY, SUBCARRY | low limb `clamp(max(bound(a), bound(b)), 16, 1024)`, carry/borrow `16` |
 | MUL128_WIDE | both limbs `clamp(max(bound(a), bound(b)), 16, 1024)` (with quadratic limb surcharge `(limbs_a * limbs_b - 1) * 16` operand bytes when `limbs_a * limbs_b > 1`) |
-| MULMOD, MODEXP, MODINV | `clamp(bound(m), 16, 1024)`, with the modular surcharge below added as an operand |
+| MULMOD, MODEXP, MODINV | `clamp(bound(m), 16, 1024)`, with the [modular surcharge](#modular-surcharge) added as an operand |
 | RAWLEFTBITSHIFT | the shifted operand's bound |
 | hashes, LEAFHASH, NODEHASH, MERKLEROOT_SORTED, MERKLEROOT_INDEXED, SMT_ROOT, TXID, OUTPOINTTXID, CHAINID, SIGHASH, BRANCHROOT, token IDs, branch roots | 32 |
 | WOTS_PK, TWEAK_MERKLE | `16` when the immediately preceding instruction pushes a valid constant `params` with `n_code == 0`; `32` otherwise (including absent or invalid constant `params`). `SizeState` stays `Known` |

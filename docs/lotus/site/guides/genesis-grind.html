@@ -311,8 +311,8 @@
 <h2 id="2-get-the-header-from-the-node">2. Get the header from the node</h2>
 <p>Build <code>test_bitcoin</code> from that lotusd commit and run the disabled test by name:</p>
 <pre><code class="language-sh">./src/test/test_bitcoin --run_test=lotus_v2_genesis_tests/mainnet_genesis_work</code></pre>
-<p>It prints the 134-byte header with nonce 0 (268 hex digits), the body hash (64 hex digits) and four test vectors. Copy the header and the body hash. The nonce is header bytes 42..49; the miner overwrites it, so the header's own nonce does not matter.</p>
-<p>As a number, a raw 32-byte block id is <strong>little endian</strong>: the last raw byte is the most significant. Standalone hash text in the node (<code>preview.10</code>+, RPC, REST, Chronik URLs/JSON, WS strings, logs, <code>decodepsbt</code>, and <code>mainnet_genesis_work</code>) and in <code>lotus-miner-cli</code> is byte-reversed so a valid block id starts with leading zeros (<code>00000003…554150</code> for testnet), matching big-endian targets and lexicographical ordering. Binary forms (header bytes, body hash, wire, disk, binary Protobuf) always stay raw.</p>
+<p>It prints the 134-byte header with nonce 0 (268 hex digits), the body hash (64 hex digits) and four test vectors. Copy the header and the raw body hash unchanged. The nonce is header bytes 42..49; the miner overwrites it, so the header's own nonce does not matter.</p>
+<p>As a number, a raw 32-byte block id is <strong>little endian</strong>: the last raw byte is the most significant. Standalone hash text in the node (<code>preview.10</code>+, RPC, REST, Chronik URLs/JSON, WS strings, logs, <code>decodepsbt</code>, and <code>mainnet_genesis_work</code>) and in <code>lotus-miner-cli</code> is byte-reversed so a valid block id starts with leading zeros (<code>00000003…554150</code> for testnet), matching big-endian targets and lexicographical ordering. The work vectors pair a raw work hash with a display-order block ID. The miner keeps the raw body hash in the results file heading. Resume with the original file and the same header and body hash. Leave the header, wire, disk and binary Protobuf bytes unchanged.</p>
 <h2 id="3-prepare-a-rented-linux-nvidia-machine">3. Prepare a rented Linux NVIDIA machine</h2>
 <p>Use an image that already has the NVIDIA driver, for example Ubuntu 22.04 or 24.04 with the provider's CUDA image. CUDA itself is not needed, but the driver's OpenCL library is.</p>
 <pre><code class="language-sh">sudo apt-get update
@@ -365,10 +365,10 @@ tail -f genesis-slot*.log</code></pre>
 <h3 id="resume-after-a-stop">Resume after a stop</h3>
 <p>The results file records <code># next N remaining M</code> at every report. Rerun the same command with <code>--start-nonce N --nonce-count M</code> and the <strong>same</strong> <code>--results-file</code>. The miner re-hashes every result in the file, keeps the best as its starting point, and refuses a file made for a different header or body hash.</p>
 <h3 id="pick-the-winner">Pick the winner</h3>
-<p>The best nonce is the one with the numerically lowest id across all results files. Do not sort the id column as text. Compare the reversed bytes:</p>
+<p>The best nonce is the one with the numerically lowest id across all results files. The miner writes each ID most significant byte first. Compare the displayed IDs directly as hexadecimal numbers.</p>
 <pre><code class="language-sh">python3 -c &#x27;import sys
 rows = [l.split() for f in sys.argv[1:] for l in open(f) if l[:1].isdigit()]
-print(*min(rows, key=lambda r: bytes.fromhex(r[1])[::-1]))&#x27; genesis-slot*.txt</code></pre>
+print(*min(rows, key=lambda r: int(r[1], 16)))&#x27; genesis-slot*.txt</code></pre>
 <h2 id="5-verify-the-winning-nonce-with-the-node">5. Verify the winning nonce with the node</h2>
 <p>With the same <code>test_bitcoin</code> as in step 2:</p>
 <pre><code class="language-sh">LOTUS_GENESIS_NONCE=&lt;nonce&gt; ./src/test/test_bitcoin \

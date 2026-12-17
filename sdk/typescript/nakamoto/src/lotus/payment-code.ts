@@ -798,7 +798,9 @@ async function fetchBranchHistory(
       pinnedToken = page.snapshot_token
     }
     items.push(
-      ...page.items.map(item => branchHistoryItem(item, 'confirmed', hashOrder)),
+      ...page.items.map(item =>
+        branchHistoryItem(item, 'confirmed', hashOrder),
+      ),
     )
     unconfirmedItems.push(
       ...pending.map(item => branchHistoryItem(item, 'unconfirmed', hashOrder)),

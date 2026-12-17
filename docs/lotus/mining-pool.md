@@ -25,7 +25,7 @@ The authenticated node JSON-RPC interface exposes these methods. The table gives
 - The route handlers do not run the JSON-RPC authentication check.
 - They send wildcard CORS response headers.
 - Treat access to this listener as operator-controlled.
-- A `-publicbind` listener serves only its public paths and answers these routes with HTTP 404.
+- The pool registers the three routes below on `-publicbind`. Check routing separately if the listener also uses a fallback.
 
 | Method and path | Request | Response |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | --- | --- |
 | `worker`, `worker_id` | Worker string. `worker` wins. An empty value means `default`. |
 | `longpoll` | `1` or `true` waits for a change of the active tip before building the job. |
-| `timeout_ms` | Long-poll wait in milliseconds, clamped to 10 through 60,000. Default 15,000. |
+| `timeout_ms` | Long-poll wait in milliseconds, clamped to 10 through 30,000. Default 15,000. The server adds up to 10% jitter in either direction and clamps again. |
 | `sse`, `format` | `sse=1`, `sse=true` or `format=sse` selects SSE as `Accept: text/event-stream` does. |
 
 ### Errors
@@ -70,7 +70,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | Job fields | Representation and meaning |
 | --- | --- |
 | `protocol`, `worker_id`, `height` | The integer `1`, resolved worker string, candidate block height as an integer. |
-| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1 and a 64-slot ring retains recent jobs. |
+| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes and can be evicted earlier. |
 | `header_hex`, `header` | Identical lowercase hex encodings of the serialized 134-byte header. |
 | `prev_block_hash`, `body_hash`, `chain_id` | Parent in RPC display order, raw body commitment bytes, and raw chain-ID bytes, respectively, all as hex. Use header bytes 0-31 as the raw parent input to proof of work. |
 | `bits`, `time` | Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian. |
@@ -79,7 +79,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | `coinbase_tx_hex`, `coinbase_outputs` | Version-7 coinbase serialization and ordered output descriptions. Each description has integer `value_sats` in atomic units, `script_hex` containing the native wire output bytes for the amount and branch/path policy, and `branch_root` in standalone text hash order (byte-reversed on `reverse-native` nodes; raw digest order on `preview.7`). |
 | `operator_fee_bps`, `operator_address`, `operator_commission_sats`, `worker_reward_sats` | Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job. |
 
-A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by 5% to 15% when the average interval is under 80% of `-pooltargetspacing`, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).
+A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by up to 75% on mainnet and testnet (15% on regtest) when the average interval is under 80% of `-pooltargetspacing`, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).
 
 ## Work and submission
 
@@ -96,19 +96,19 @@ A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps 
 - Always prefix hex with `0x`.
 - Keep the original time unless rolling it deliberately.
 - If rolling time, hash and submit the same unsigned 48-bit timestamp.
-- The interface accepts a 64-bit value and serializes only its lowest 48 bits.
+- Time must be between the job time and 60 seconds later, inclusive.
 - Candidate blocks must pass ordinary block time validation, and the job's compact target remains fixed.
 
-- The daemon checks the worker's current share target at submission time.
-- An intervening accepted share can change that target.
+- The daemon checks the share target issued with the job. A job target is never harder than its network target.
+- An intervening accepted share can change the target for later jobs.
 - Fetch fresh work after a share or a tip change.
 - Each job accepts the submitting worker's assigned prefix or an all-zero high 24-bit prefix.
-- The job tracks duplicates by full nonce after a share is accepted, regardless of the submitted time.
+- Each job tracks accepted shares by time and nonce.
 - Job IDs and nonce records live in memory: they restart from 1 with the node, so fetch a new job after reconnecting.
 
 | Result field | Meaning |
 | --- | --- |
-| `accepted`, `reason` | Share acceptance and a reason string: `accepted` on success. Rejections are `job-not-found` for an absent or evicted job, `duplicate-share`, `nonce-prefix-mismatch` and `high-hash`. |
+| `accepted`, `reason` | Share acceptance and a reason string: `accepted` on success. Rejections are `job-not-found` for an absent, stale, full or differently owned job, `time-out-of-range`, `duplicate-share`, `nonce-prefix-mismatch` and `high-hash`. |
 | `block_found`, `block_hash` | `block_found` is true only if this share's block joined the active chain during the same call; `block_hash` is then its hash and otherwise null. A share block may be held (see real-time targeting) or lose to another block. Check the chain separately for confirmation. |
 | `share_hash`, `share_target` | Computed digest, when available, and target in integer display order. On an accepted share, `share_target` reflects the worker target after any vardiff adjustment. |
 | `accepted_shares`, `rejected_shares` | Per-worker counters. |

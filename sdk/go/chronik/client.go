@@ -3,7 +3,6 @@ package chronik
 import (
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,7 +121,7 @@ func (c *Client) ScriptUTXOs(ctx context.Context, scriptType ScriptType, payload
 // BranchUTXOs fetches all UTXOs locked to a 32-byte Lotus branch root via
 // GET /script/branch/{branchRootHex}/utxos.
 func (c *Client) BranchUTXOs(ctx context.Context, branchRoot [32]byte) ([]UTXO, error) {
-	return c.ScriptUTXOs(ctx, ScriptTypeBranch, hex.EncodeToString(branchRoot[:]))
+	return c.ScriptUTXOs(ctx, ScriptTypeBranch, FormatHash(branchRoot[:], HashOrderReverseNative))
 }
 
 // AddressUTXOs fetches all UTXOs locked to a Lotus address.

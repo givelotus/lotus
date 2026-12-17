@@ -40,15 +40,15 @@ import (
 var genesisGrindMigration string
 
 const (
-	genesisHeaderLen        = 134
-	genesisDefaultNonceOff  = 42
-	genesisDefaultNonceLen  = 8
-	genesisIDFunctionName   = "blake3:Lotus/header/work+Lotus/blockid"
-	genesisDefaultChunkSize = uint64(1) << 36 // 68,719,476,736 nonces per assignment
-	genesisDefaultLeaseTTL  = 10 * time.Minute
-	genesisMaxSharesPerReq  = 256
-	genesisMaxWorkerLabel   = 64
-	genesisMaxLeaderboard        = 100
+	genesisHeaderLen              = 134
+	genesisDefaultNonceOff        = 42
+	genesisDefaultNonceLen        = 8
+	genesisIDFunctionName         = "blake3:Lotus/header/work+Lotus/blockid"
+	genesisDefaultChunkSize       = uint64(1) << 36 // 68,719,476,736 nonces per assignment
+	genesisDefaultLeaseTTL        = 10 * time.Minute
+	genesisMaxSharesPerReq        = 256
+	genesisMaxWorkerLabel         = 64
+	genesisMaxLeaderboard         = 100
 	genesisCandidatesDefaultLimit = 25
 	genesisCandidatesMaxLimit     = 100
 	genesisCandidatesMaxOffset    = 100000
@@ -67,13 +67,13 @@ const (
 )
 
 var (
-	errGenesisNoJob              = errors.New("no genesis job available")
-	errGenesisJobClosed          = errors.New("genesis job is closed")
-	errGenesisJobExists          = errors.New("genesis job for this header already exists")
-	errGenesisRangeExhausted     = errors.New("genesis nonce space exhausted")
-	errGenesisAssignmentNotFound = errors.New("genesis assignment not found")
+	errGenesisNoJob               = errors.New("no genesis job available")
+	errGenesisJobClosed           = errors.New("genesis job is closed")
+	errGenesisJobExists           = errors.New("genesis job for this header already exists")
+	errGenesisRangeExhausted      = errors.New("genesis nonce space exhausted")
+	errGenesisAssignmentNotFound  = errors.New("genesis assignment not found")
 	errGenesisAssignmentForbidden = errors.New("genesis assignment belongs to another account")
-	errGenesisAssignmentExpired  = errors.New("genesis assignment expired or reissued")
+	errGenesisAssignmentExpired   = errors.New("genesis assignment expired or reissued")
 )
 
 // defaultGenesisShareTarget returns a 32-byte little-endian uint256 share
@@ -291,7 +291,7 @@ func parseMainnetGenesisWork(text string) (*parsedGenesisWork, error) {
 					if err != nil || len(raw) != 32 {
 						return nil, fmt.Errorf("invalid vector block id %q", m[1])
 					}
-					copy(currentVec.BlockID[:], raw)
+					currentVec.BlockID = reverseBytes32([32]byte(raw))
 					hasBlockID = true
 					continue
 				}
@@ -2040,14 +2040,14 @@ type genesisRateBucket struct {
 }
 
 type genesisRateLimiter struct {
-	mu           sync.Mutex
-	ipPerMin     float64
-	ipBurst      float64
-	acctPerMin   float64
-	acctBurst    float64
-	ipBuckets    map[string]*genesisRateBucket
-	acctBuckets  map[string]*genesisRateBucket
-	lastPrune    time.Time
+	mu          sync.Mutex
+	ipPerMin    float64
+	ipBurst     float64
+	acctPerMin  float64
+	acctBurst   float64
+	ipBuckets   map[string]*genesisRateBucket
+	acctBuckets map[string]*genesisRateBucket
+	lastPrune   time.Time
 }
 
 func newGenesisRateLimiter(ipPerMin, ipBurst, acctPerMin, acctBurst int) *genesisRateLimiter {
@@ -2861,7 +2861,7 @@ func (g *genesisGrindService) handleOperatorClose(w http.ResponseWriter, r *http
 		return
 	}
 
-	var chosenNonce, chosenID, chosenAt *string
+	var chosenNonce, chosenID, chosenIDDisplay, chosenAt *string
 	if res.Job.ChosenNonce != nil {
 		s := strconv.FormatUint(*res.Job.ChosenNonce, 10)
 		chosenNonce = &s
@@ -2869,6 +2869,9 @@ func (g *genesisGrindService) handleOperatorClose(w http.ResponseWriter, r *http
 	if res.Job.ChosenID != nil {
 		s := hex.EncodeToString(res.Job.ChosenID[:])
 		chosenID = &s
+		display := reverseBytes32(*res.Job.ChosenID)
+		displayHex := hex.EncodeToString(display[:])
+		chosenIDDisplay = &displayHex
 	}
 	if res.Job.ChosenAt != nil {
 		s := res.Job.ChosenAt.UTC().Format(time.RFC3339)
@@ -2888,6 +2891,7 @@ func (g *genesisGrindService) handleOperatorClose(w http.ResponseWriter, r *http
 		"chosen_at":           chosenAt,
 		"chosen_nonce":        chosenNonce,
 		"chosen_id":           chosenID,
+		"chosen_id_display":   chosenIDDisplay,
 		"finder_display_name": res.FinderDisplayName,
 		"total_shares":        res.TotalShares,
 		"contributor_count":   res.ContributorCount,

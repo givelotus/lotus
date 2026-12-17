@@ -322,3 +322,30 @@ func TestChronikWebSocketAndReorgEvents(t *testing.T) {
 		t.Fatalf("expected 3 subscriptions sent, got %d", subCount.Load())
 	}
 }
+
+func TestBranchRootURLOrder(t *testing.T) {
+	addr, err := address.Decode("xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := addr.BranchRoot()
+	var display [32]byte
+	for i, b := range root {
+		display[31-i] = b
+	}
+	want := "/script/branch/" + hex.EncodeToString(display[:]) + "/utxos"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != want {
+			t.Errorf("got %s, want %s", r.URL.Path, want)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL)
+	if _, err := c.AddressUTXOs(context.Background(), addr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.BranchUTXOs(context.Background(), root); err != nil {
+		t.Fatal(err)
+	}
+}

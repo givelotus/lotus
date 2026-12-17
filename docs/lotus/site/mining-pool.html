@@ -316,8 +316,13 @@
 
     <article>
       <h1 id="lotus-built-in-mining-pool-protocol">Lotus built-in mining pool protocol</h1>
-<p>This specification describes the node-owned pool that pays its workers from shares it has kept and not yet paid. It is written against the node's integration branch at commit <code>52c999accb1ef480c0e78ce9330b25e4f66de8ee</code> (<code>src/node/mining_pool.cpp</code>, <code>src/node/pool_payout.cpp</code>, <code>src/rpc/mining.cpp</code>, <code>src/httprpc.cpp</code>). The pool is an application interface. Block proof of work and validity are governed by the chain rules. <a href="decisions/header-and-mining.html">Header and mining rules</a> · <a href="guides/mining.html">GPU mining guide</a></p>
-<p>Hashes that the pool shows (<code>prev_block_hash</code>, <code>block_hash</code>, <code>share_hash</code>) and the two targets are in the node's RPC display form today. Spec rule C04 in <a href="consensus.html">consensus.md</a> puts every hash in digest order; the node changes to that form in a separate piece of work, and this document then changes with it. Header bytes and the <code>body_hash</code> and <code>chain_id</code> fields are raw bytes already.</p>
+<p>The node has a mining pool built in. It hands out jobs over JSON-RPC and HTTP, accepts shares, and pays its workers directly in the coinbase of each block it finds, from the shares it has kept and not yet paid. It holds no funds. Block proof of work and validity follow the <a href="blocks.html">block rules</a>; see also the <a href="guides/mining.html">GPU mining guide</a>.</p>
+<p>The node implements the pool in <code>src/node/mining_pool.cpp</code>, <code>src/node/pool_payout.cpp</code>, <code>src/rpc/mining.cpp</code> and <code>src/httprpc.cpp</code>.</p>
+<h2 id="hash-display-order">Hash display order</h2>
+<ul>
+<li>Standalone hashes in text forms — <code>prev_block_hash</code>, <code>block_hash</code>, <code>share_hash</code>, and <code>coinbase_outputs[].branch_root</code> — follow the node's standalone text hash order: byte-reversed (<code>reverse-native</code>) on mainnet, regtest, and nodes from <code>d77e93ddce</code> onward, and raw digest order (<code>native</code>) on <code>preview.7</code> live testnet until upgraded via <code>rpc_genesis_byte_order</code>. The two targets remain most-significant-digit-first numbers.</li>
+<li>Binary structures and domain constants — <code>header_hex</code>, <code>coinbase_tx_hex</code>, <code>script_hex</code>, <code>body_hash</code>, and <code>chain_id</code> — stay in raw bytes.</li>
+</ul>
 <h2 id="transport">Transport</h2>
 <p>The authenticated node JSON-RPC interface exposes these methods. The table gives positional parameters in order.</p>
 <div class="table-wrap"><table><thead><tr>
@@ -346,7 +351,14 @@
 <td>Worker status and an observation of pool activity.</td>
 </tr>
 </tbody></table></div>
-<p>The daemon also serves three routes on its RPC HTTP listener. The listener's IP access policy applies to them. The route handlers do not run the JSON-RPC authentication check. They send wildcard CORS response headers. Treat access to this listener as operator-controlled. A <code>-publicbind</code> listener serves only its public paths and answers these routes with HTTP 404.</p>
+<ul>
+<li>The daemon also serves three routes on its RPC HTTP listener.</li>
+<li>The listener's IP access policy applies to them.</li>
+<li>The route handlers do not run the JSON-RPC authentication check.</li>
+<li>They send wildcard CORS response headers.</li>
+<li>Treat access to this listener as operator-controlled.</li>
+<li>The pool registers the three routes below on <code>-publicbind</code>. Check routing separately if the listener also uses a fallback.</li>
+</ul>
 <div class="table-wrap"><table><thead><tr>
 <th>Method and path</th>
 <th>Request</th>
@@ -383,18 +395,38 @@
 </tr>
 <tr>
 <td><code>timeout_ms</code></td>
-<td>Long-poll wait in milliseconds, clamped to 10 through 60,000. Default 15,000.</td>
+<td>Long-poll wait in milliseconds, clamped to 10 through 30,000. Default 15,000. The server adds up to 10% jitter in either direction and clamps again.</td>
 </tr>
 <tr>
 <td><code>sse</code>, <code>format</code></td>
 <td><code>sse=1</code>, <code>sse=true</code> or <code>format=sse</code> selects SSE as <code>Accept: text/event-stream</code> does.</td>
 </tr>
 </tbody></table></div>
-<p>The routes accept <code>OPTIONS</code>. An unsupported method receives HTTP 405. Disabled or unavailable pools return HTTP 503 with a JSON body <code>error</code> of <code>mining-pool-disabled</code> or <code>mining-pool-unavailable</code> and a <code>code</code> of <code>disabled</code> or <code>unavailable</code>. The named RPCs return an RPC error in those cases. When the chain moves while a job is being built, the job request is asked to retry: the RPC returns error code -28 (<code>RPC_IN_WARMUP</code>), and <code>/pool/jobs</code> returns HTTP 503 with <code>Retry-After: 1</code> and a <code>code</code> of <code>retry</code>. Ask again. Invalid submit JSON, job ID or nonce return HTTP 400 with <code>accepted: false</code> and a <code>reason</code> of <code>invalid-json</code>, <code>invalid-job-id</code> or <code>invalid-nonce</code>. Other exceptions return HTTP 500. RPC parse failures return an RPC error. A native share rejection is a normal result object.</p>
-<p>The pool exists only on a node that runs with <code>-server=1</code>; it is on by default there, and <code>-miningpool=0</code> turns it off. The Lotus Node browser wallet consumes these JSON-RPC methods through its application RPC client. Review of the terms in that client is application behavior. Stratum has a separate design proposal. <a href="../../wallets/node-pwa/src/lib/browser-pool-miner.js">Browser pool client</a> · <a href="guides/mining-stratum.html">Stratum design</a></p>
+<h3 id="errors">Errors</h3>
+<ul>
+<li>The routes accept <code>OPTIONS</code>. An unsupported method receives HTTP 405.</li>
+<li>A disabled or unavailable pool returns HTTP 503 with a JSON body <code>error</code> of <code>mining-pool-disabled</code> or <code>mining-pool-unavailable</code> and a <code>code</code> of <code>disabled</code> or <code>unavailable</code>. The named RPCs return an RPC error in those cases.</li>
+<li>While the node is in initial block download, <code>/pool/jobs</code> returns HTTP 503 with <code>Retry-After: 10</code> and a <code>code</code> of <code>initial_sync</code>; <code>getminingjob</code> returns <code>RPC_CLIENT_IN_INITIAL_DOWNLOAD</code>.</li>
+<li>When the chain moves while a job is being built, the request is to be retried: <code>getminingjob</code> returns error code -28 (<code>RPC_IN_WARMUP</code>), and <code>/pool/jobs</code> returns HTTP 503 with <code>Retry-After: 1</code> and a <code>code</code> of <code>retry</code>. Ask again.</li>
+<li>Each peer address may make 240 requests to the pool routes in a sliding 60-second window. Beyond that the node returns HTTP 429 with <code>Retry-After</code>, an <code>error</code> of <code>rate-limited</code> and a <code>code</code> of <code>retry</code>.</li>
+<li><code>POST /pool/submit</code> refuses a body larger than 4,096 bytes (<code>POOL_MAX_SUBMIT_BODY</code>) with HTTP 413 and a <code>reason</code> of <code>body-too-large</code>.</li>
+<li>Invalid submit JSON, job ID or nonce return HTTP 400 with <code>accepted: false</code> and a <code>reason</code> of <code>invalid-json</code>, <code>invalid-job-id</code> or <code>invalid-nonce</code>.</li>
+<li>Other exceptions return HTTP 500. RPC parse failures return an RPC error. A share rejection is a normal result object.</li>
+</ul>
+<h3 id="enabling-the-pool">Enabling the pool</h3>
+<ul>
+<li>The pool exists only on a node that runs with <code>-server=1</code>. It is on by default there, and <code>-miningpool=0</code> turns it off.</li>
+<li>The Lotus Node browser wallet uses these JSON-RPC methods through its application RPC client (<a href="../../wallets/node-pwa/src/lib/browser-pool-miner.js">browser pool client</a>).</li>
+</ul>
 <h2 id="worker-and-job-identity">Worker and job identity</h2>
-<p>A worker ID is a string and the full string identifies its share target, counters, and nonce prefix. The empty string resolves to <code>default</code>. An address worker supplies a native address for the active network, optionally followed by <code>.rig</code> or another suffix. The part before the first dot selects the native output policy. Distinct full IDs may pay the same policy. Job creation and share submission reject wrong-network and malformed native addresses, legacy addresses, and script hex when resolving the worker payout. The reserved <code>default</code>, <code>sub:&lt;label&gt;</code>, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's <code>IsHex</code> check.</p>
-<p>Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix. A job slot itself contains the frozen block template and coinbase.</p>
+<ul>
+<li>A worker ID is a string. The full string identifies its share target, counters and nonce prefix. The empty string resolves to <code>default</code>.</li>
+<li>An address worker supplies a native address for the active network, optionally followed by <code>.rig</code> or another suffix. The part before the first dot selects the native output policy. Distinct full IDs may pay the same policy.</li>
+<li>Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.</li>
+<li>The reserved <code>default</code>, <code>sub:&lt;label&gt;</code>, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's <code>IsHex</code> check.</li>
+<li>Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.</li>
+<li>A job slot holds the frozen block template and coinbase.</li>
+</ul>
 <div class="table-wrap"><table><thead><tr>
 <th>Job fields</th>
 <th>Representation and meaning</th>
@@ -405,7 +437,7 @@
 </tr>
 <tr>
 <td><code>job_id</code>, <code>job_id_num</code></td>
-<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1 and a 64-slot ring retains recent jobs.</td>
+<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes and can be evicted earlier.</td>
 </tr>
 <tr>
 <td><code>header_hex</code>, <code>header</code></td>
@@ -429,25 +461,48 @@
 </tr>
 <tr>
 <td><code>coinbase_tx_hex</code>, <code>coinbase_outputs</code></td>
-<td>Version-7 coinbase serialization and ordered output descriptions. Each description has integer <code>value_sats</code> in atomic units, <code>script_hex</code> containing the native wire output bytes for the amount and branch/path policy, and <code>branch_root</code> in raw native byte order.</td>
+<td>Version-7 coinbase serialization and ordered output descriptions. Each description has integer <code>value_sats</code> in atomic units, <code>script_hex</code> containing the native wire output bytes for the amount and branch/path policy, and <code>branch_root</code> in standalone text hash order (byte-reversed on <code>reverse-native</code> nodes; raw digest order on <code>preview.7</code>).</td>
 </tr>
 <tr>
 <td><code>operator_fee_bps</code>, <code>operator_address</code>, <code>operator_commission_sats</code>, <code>worker_reward_sats</code></td>
 <td>Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job.</td>
 </tr>
 </tbody></table></div>
-<p>A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by 5% to 15% when the average interval is under 80% of <code>-pooltargetspacing</code>, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).</p>
+<p>A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by up to 75% on mainnet and testnet (15% on regtest) when the average interval is under 80% of <code>-pooltargetspacing</code>, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).</p>
 <h2 id="work-and-submission">Work and submission</h2>
-<p>Check the chain and proof-of-work descriptor from <code>getchainconfig</code> before mining. Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in <a href="decisions/header-and-mining.html">P04</a>. The job lets the miner keep the template body unchanged and search the low 40 nonce bits under its assigned prefix. In the serialized header, the compact target occupies bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49, all little-endian. The numeric proof-of-work digest is the block ID interpreted as an unsigned little-endian 256-bit integer, with an inclusive target comparison. RPC display order reverses the raw digest bytes.</p>
-<p>Submit the issued decimal job string and the same worker ID. Send the nonce (and <code>ntime</code>, and <code>job_id</code>) as an unsigned decimal string, as <code>0x</code> followed by hex digits, or as a JSON integer where the caller can preserve all bits. A string without <code>0x</code> that holds only digits is decimal; a string without <code>0x</code> that holds any of the letters a to f is read as hex. Always prefix hex with <code>0x</code>. Keep the original time unless rolling it deliberately. If rolling time, hash and submit the same unsigned 48-bit timestamp. The interface accepts a 64-bit value and serializes only its lowest 48 bits. Candidate blocks must pass ordinary block time validation, and the job's compact target remains fixed.</p>
-<p>The daemon checks the worker's current share target at submission time. An intervening accepted share can change that target. Fetch fresh work after a share or a tip change. Each job accepts the submitting worker's assigned prefix or an all-zero high 24-bit prefix. The job tracks duplicates by full nonce after a share is accepted, regardless of the submitted time. Job IDs and nonce records live in memory: they restart from 1 with the node, so fetch a new job after reconnecting.</p>
+<ul>
+<li>Check the chain and proof-of-work descriptor from <code>getchainconfig</code> before mining.</li>
+<li>Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in the <a href="blocks.html#headers">header rules</a> and <a href="serialization.html">Serialization formats</a>.</li>
+<li>The job lets the miner keep the template body unchanged and search the low 40 nonce bits under its assigned prefix.</li>
+<li>In the serialized header, the compact target occupies bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49, all little-endian.</li>
+<li>The numeric proof-of-work digest is the block ID interpreted as an unsigned little-endian 256-bit integer, with an inclusive target comparison.</li>
+<li>RPC display order reverses the raw digest bytes.</li>
+</ul>
+<ul>
+<li>Submit the issued decimal job string and the same worker ID.</li>
+<li>Send the nonce (and <code>ntime</code>, and <code>job_id</code>) as an unsigned decimal string, as <code>0x</code> followed by hex digits, or as a JSON integer where the caller can preserve all bits.</li>
+<li>A string without <code>0x</code> that holds only digits is decimal; a string without <code>0x</code> that holds any of the letters a to f is read as hex.</li>
+<li>Always prefix hex with <code>0x</code>.</li>
+<li>Keep the original time unless rolling it deliberately.</li>
+<li>If rolling time, hash and submit the same unsigned 48-bit timestamp.</li>
+<li>Time must be between the job time and 60 seconds later, inclusive.</li>
+<li>Candidate blocks must pass ordinary block time validation, and the job's compact target remains fixed.</li>
+</ul>
+<ul>
+<li>The daemon checks the share target issued with the job. A job target is never harder than its network target.</li>
+<li>An intervening accepted share can change the target for later jobs.</li>
+<li>Fetch fresh work after a share or a tip change.</li>
+<li>Each job accepts the submitting worker's assigned prefix or an all-zero high 24-bit prefix.</li>
+<li>Each job tracks accepted shares by time and nonce.</li>
+<li>Job IDs and nonce records live in memory: they restart from 1 with the node, so fetch a new job after reconnecting.</li>
+</ul>
 <div class="table-wrap"><table><thead><tr>
 <th>Result field</th>
 <th>Meaning</th>
 </tr></thead><tbody>
 <tr>
 <td><code>accepted</code>, <code>reason</code></td>
-<td>Share acceptance and a reason string: <code>accepted</code> on success. Rejections are <code>job-not-found</code> for an absent or evicted job, <code>duplicate-share</code>, <code>nonce-prefix-mismatch</code> and <code>high-hash</code>.</td>
+<td>Share acceptance and a reason string: <code>accepted</code> on success. Rejections are <code>job-not-found</code> for an absent, stale, full or differently owned job, <code>time-out-of-range</code>, <code>duplicate-share</code>, <code>nonce-prefix-mismatch</code> and <code>high-hash</code>.</td>
 </tr>
 <tr>
 <td><code>block_found</code>, <code>block_hash</code></td>
@@ -469,7 +524,15 @@
 <p><code>accepted: true, block_found: false</code> can mean a share met only the share target, that its block is held for the real-time target, or that its block did not join the chain. An accepted share is unpaid work either way.</p>
 <h2 id="payout-calculation">Payout calculation</h2>
 <p>The node creates a version-7 coinbase and computes its transaction and state commitments before issuing work. The outputs and values are visible in the issued coinbase, and the coinbase of a block the pool finds is the coinbase of the job that found it.</p>
-<p>The pool pays workers directly in the coinbase of each block it finds, and that is all it does with money. It holds no funds and owes none. What it keeps is work: the shares it has not paid. A share is kept until a block pays for it, and it is paid once. A share's weight is its difficulty: the proof-of-work limit divided by the share target, in units of 1/65536 (at least one unit, at most 2^48). A recipient is a payout address; all workers of one address are one recipient. A round is the work between two blocks of the pool.</p>
+<ul>
+<li>The pool pays workers directly in the coinbase of each block it finds, and that is all it does with money.</li>
+<li>It holds no funds and owes none.</li>
+<li>What it keeps is work: the shares it has not paid.</li>
+<li>A share is kept until a block pays for it, and it is paid once.</li>
+<li>A share's weight is its difficulty: the proof-of-work limit divided by the share target, in units of 1/65536 (at least one unit, at most 2^48).</li>
+<li>A recipient is a payout address; all workers of one address are one recipient.</li>
+<li>A round is the work between two blocks of the pool.</li>
+</ul>
 <ul>
 <li><code>-server</code> enables the RPC service. The built-in pool defaults to enabled with it and can be disabled with <code>-miningpool=0</code>. Job generation requires a valid native <code>-pooladdress</code> for the active network, including for address workers. The address receives fallback payouts. The target adapts from recent share intervals toward <code>-pooltargetspacing</code> seconds, default five.</li>
 <li>Commission is set by the operator with <code>-poolfeepercent</code> from 0 to 100, at most two decimal places, default 5. It is <code>floor(miner_atoms * fee_bps / 10,000)</code> of the miners' part of the coinbase, which is what is left after the staking reward winner and the treasury slate take their shares. A commission under the block's dust limit is not taken. It is paid to <code>-poolfeeaddress</code>, or, without one, to the network's fund address; a treasury vote never moves it. The rest is the worker reward <code>R</code>. A pool with a nonzero fee and no usable fee address creates no jobs.</li>
@@ -485,9 +548,21 @@
 <li><strong>Remainder.</strong> The few atoms the division leaves go to the recipient with the most work paid (of equals, the lowest address root).</li>
 </ol>
 <p>The worker outputs sum to exactly <code>R</code>, each is at least the dust limit, and the coinbase is never over its size or output limit. A job is always created, however many workers there are. When the pool has no unpaid work that can be paid, the job pays the worker asking for it. When <code>R</code> itself is below the dust limit no worker is paid and the coinbase does not claim it.</p>
-<p>An accepted share adds its weight to the unpaid work of its recipient, to be paid by <strong>later jobs</strong>; the share that seals a job cannot change that job's outputs. The work a block pays for is taken from the unpaid shares when the block is on the chain, and not before. A block that is reorganised out gives its work back; jobs that found no block, and blocks found by others, change nothing. After 100 blocks (when its coinbase matures) a pool block is final. Subscriber work (<code>sub:</code> workers) adds 25 telemetry cents per unit of accepted weight and pays the pool address like any symbolic worker.</p>
+<ul>
+<li>An accepted share adds its weight to the unpaid work of its recipient, to be paid by <strong>later jobs</strong>; the share that seals a job cannot change that job's outputs.</li>
+<li>The work a block pays for is taken from the unpaid shares when the block is on the chain, and not before.</li>
+<li>A block that is reorganised out gives its work back; jobs that found no block, and blocks found by others, change nothing.</li>
+<li>After 100 blocks (when its coinbase matures) a pool block is final.</li>
+<li>Subscriber work (<code>sub:</code> workers) adds 25 telemetry cents per unit of accepted weight and pays the pool address like any symbolic worker.</li>
+</ul>
 <h3 id="what-is-kept-and-what-can-be-lost">What is kept, and what can be lost</h3>
-<p>Unpaid shares are kept by recipient and round, as weights. They are written to <code>pool_unpaid_shares.dat</code> in the node's data directory when the pool finds a block, when the chain changes under one of its blocks, on shutdown, and otherwise at most every 30 seconds; a crash can lose the shares of the last 30 seconds. The file has a version and a checksum and is replaced whole. A node does not start its pool on a file it cannot read: restore the file, or move it away to start with no unpaid shares. Jobs, workers, counters and nonce records are not kept and start again after a restart.</p>
+<ul>
+<li>Unpaid shares are kept by recipient and round, as weights.</li>
+<li>They are written to <code>pool_unpaid_shares.dat</code> in the node's data directory when the pool finds a block, when the chain changes under one of its blocks, on shutdown, and otherwise at most every 30 seconds; a crash can lose the shares of the last 30 seconds.</li>
+<li>The file has a version and a checksum and is replaced whole.</li>
+<li>A node does not start its pool on a file it cannot read: restore the file, or move it away to start with no unpaid shares.</li>
+<li>Jobs, workers, counters and nonce records are not kept and start again after a restart.</li>
+</ul>
 <p>What is kept is bounded:</p>
 <ul>
 <li>A recipient's work is kept by round for 16 rounds; later shares join its newest round.</li>
@@ -498,11 +573,25 @@
 <p>Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. A miner that leaves a pool that goes on is paid; the miners of a pool that ends lose its unpaid work.</p>
 <h2 id="real-time-targeting">Real-time targeting</h2>
 <p>A node with a finalized tip holds every new block to a real-time target as well as to the network target: the block's hash must not exceed a target that starts far below the network's and grows with the seconds since the node received the block's parent. A block that arrives too soon for its hash is parked.</p>
-<p>The pool asks the node's own rule before it submits a block. A share that meets the network target and the real-time target is submitted at once. A share that meets the network target only is held: the pool keeps the block with the lowest hash found on the current tip (for blocks on different parents, the one from the newer job) and submits it in the second the real-time target reaches that hash, which it checks every second and on every share. If another block becomes the tip first, the held block is dropped; its shares stay unpaid for later pool blocks. A held block is not kept across a restart. <code>-enablertt=0</code> turns the rule off for the node and the pool together.</p>
+<ul>
+<li>The pool asks the node's own rule before it submits a block.</li>
+<li>A share that meets the network target and the real-time target is submitted at once.</li>
+<li>A share that meets the network target only is held: the pool keeps the block with the lowest hash found on the current tip (for blocks on different parents, the one from the newer job) and submits it in the second the real-time target reaches that hash, which it checks every second and on every share.</li>
+<li>If another block becomes the tip first, the held block is dropped; its shares stay unpaid for later pool blocks.</li>
+<li>A held block is not kept across a restart.</li>
+<li><code>-enablertt=0</code> turns the rule off for the node and the pool together.</li>
+</ul>
 <p>The share is accepted and counted whether or not its block is held. The reply says <code>block_found</code> only if that share's block joined the chain in the same call. A held block shows as <code>block_held</code> in pool status; when the chain has the block, <code>blocks_found</code> and the finder's <code>worker_blocks_found</code> go up.</p>
 <h2 id="statistics">Statistics</h2>
 <p>Pool status (<code>getpoolinfo</code>, <code>GET /pool/stats</code>) includes <code>enabled</code>, <code>payout_ready</code>, <code>payout_error</code>, <code>pool_address</code>, <code>operator_fee_bps</code>, <code>operator_address</code>, <code>active_operations</code>, <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code>, <code>block_held</code>, <code>total_accepted_shares</code>, <code>total_rejected_shares</code>, <code>total_work</code>, <code>unpaid_recipients</code>, <code>unpaid_weight</code>, <code>payout_round</code> and <code>target_spacing_sec</code>. <code>unpaid_recipients</code> is how many addresses have unpaid work; <code>unpaid_weight</code> is its total weight, a decimal string because it can be too large for a client that reads JSON numbers as doubles; <code>payout_round</code> is how many of the pool's blocks have paid. <code>active_workers</code> counts worker records, and hashrates estimate work from targets and observed share intervals.</p>
-<p>Worker status (<code>getpoolworker</code>, <code>GET /pool/stats?worker=</code>) includes <code>worker_id</code>, <code>nonce_prefix</code>, <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>, plus the pool-wide observations <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code> and <code>unpaid_recipients</code>. Known workers also return <code>nonce_prefix_hex</code>. It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job. These change with every share the pool accepts. An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target. Reading its stats leaves it unregistered.</p>
+<ul>
+<li>Worker status (<code>getpoolworker</code>, <code>GET /pool/stats?worker=</code>) includes <code>worker_id</code>, <code>nonce_prefix</code>, <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>, plus the pool-wide observations <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code> and <code>unpaid_recipients</code>.</li>
+<li>Known workers also return <code>nonce_prefix_hex</code>.</li>
+<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job.</li>
+<li>These change with every share the pool accepts.</li>
+<li>An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.</li>
+<li>Reading its stats leaves it unregistered.</li>
+</ul>
 <h2 id="implementation-references">Implementation references</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>Path</th>

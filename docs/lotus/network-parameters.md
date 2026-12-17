@@ -43,6 +43,8 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 
 ### Mainnet launch values
 
+The mainnet genesis block contains a version 7 coinbase with “In the beginning was the Logos” and the Lotus Legacy genesis ID. A symbolic version 1 “Returned to sender” transaction references output zero of the Bitcoin genesis coinbase. Both 50 XPI outputs name the Bitcoin genesis key. Neither enters the coin set or supply. This exception applies only to the configured genesis block.
+
 The mainnet genesis nonce and genesis block id are set at launch, when the genesis block is ground.
 
 - The nonce is the one found by the launch deadline that gives the lowest block id.
