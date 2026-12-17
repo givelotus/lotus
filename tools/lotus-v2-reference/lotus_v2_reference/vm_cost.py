@@ -55,9 +55,9 @@ def _same_height(a: SizeState, b: SizeState) -> bool:
 def _loop_bound(previous: Instruction | None, input_count: int, output_count: int) -> int:
     """P05 static loop bound, read from the instruction that pushes it."""
     if previous is not None and previous.data is None and previous.opcode == 0xc9:
-        return input_count
+        return min(256, input_count)
     if previous is not None and previous.data is None and previous.opcode == 0xca:
-        return output_count
+        return min(256, output_count)
     literal = _literal(previous)
     return literal if literal is not None and 0 <= literal <= 256 else 256
 

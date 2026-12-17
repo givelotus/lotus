@@ -59,6 +59,12 @@ class SizeCostTests(unittest.TestCase):
                                selected=wide_profile).cost, 1 + 16 + 812)
         self.assertEqual(sized("f0").state.main, (1,))
 
+    def test_transaction_count_loops_stop_at_256(self):
+        for script in ("c969796a4e", "ca69796a4e"):
+            with self.subTest(script=script):
+                self.assertEqual(sized(script, inputs=300, outputs=300).cost,
+                                 sized(script, inputs=256, outputs=256).cost)
+
     def test_loop_bounds_and_break_height(self):
         # N(1) ENUMERATE DROP ENDENUMERATE N(1): the literal bound is 1.
         no_growth = sized("4e69796a4e")
