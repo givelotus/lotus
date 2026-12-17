@@ -5,7 +5,8 @@ import (
 	"io/fs"
 )
 
-//go:embed webui
+// all: includes underscore-prefixed subdirectories such as Nuxt's _nuxt/ assets.
+//go:embed all:webui
 var embeddedWebUIRoot embed.FS
 
 func embeddedWebUI() fs.FS {
