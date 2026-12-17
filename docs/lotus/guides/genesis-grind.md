@@ -27,7 +27,7 @@ Build `test_bitcoin` from that lotusd commit and run the disabled test by name:
 ```
 
 It prints the 134-byte header with nonce 0 (268 hex digits), the body hash (64 hex
-digits) and four test vectors. Copy the header and the body hash. The nonce is header
+digits) and four test vectors. Copy the header and the raw body hash unchanged. The nonce is header
 bytes 42..49; the miner overwrites it, so the header's own nonce does not matter.
 
 As a number, a raw 32-byte block id is **little endian**: the last raw byte is
@@ -35,8 +35,10 @@ the most significant. Standalone hash text in the node (`preview.10`+, RPC, REST
 Chronik URLs/JSON, WS strings, logs, `decodepsbt`, and `mainnet_genesis_work`)
 and in `lotus-miner-cli` is byte-reversed so a valid block id starts with
 leading zeros (`00000003…554150` for testnet), matching big-endian targets and
-lexicographical ordering. Binary forms (header bytes, body hash, wire, disk,
-binary Protobuf) always stay raw.
+lexicographical ordering. The work vectors pair a raw work hash with a
+display-order block ID. The miner keeps the raw body hash in the results
+file heading. Resume with the original file and the same header and body
+hash. Leave the header, wire, disk and binary Protobuf bytes unchanged.
 
 ## 3. Prepare a rented Linux NVIDIA machine
 

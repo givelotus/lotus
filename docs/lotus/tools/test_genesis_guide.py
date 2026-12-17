@@ -22,3 +22,8 @@ class GenesisGuideTest(unittest.TestCase):
             text=True, capture_output=True, check=True,
         )
         self.assertEqual(result.stdout.strip(), f"7 {low}")
+
+    def test_work_and_resume_conventions(self):
+        text = (DOCS / "guides/genesis-grind.md").read_text()
+        for phrase in ("raw body hash", "raw work hash", "display-order block ID"):
+            self.assertIn(phrase, text)
