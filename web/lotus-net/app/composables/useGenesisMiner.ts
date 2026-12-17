@@ -46,6 +46,28 @@ export interface GenesisLeaderboardEntry {
   best_nonce: string | null
 }
 
+export interface GenesisCandidate {
+  rank: number
+  nonce: string
+  block_id: string
+  block_id_display: string
+  leading_zero_bits: number
+  display_name: string
+  submitted_at: string
+}
+
+export type CandidateSort = 'best' | 'recent'
+
+interface CandidatesResponse {
+  job_id: number | string
+  total: number
+  limit: number
+  offset: number
+  sort: CandidateSort
+  q: string
+  candidates: GenesisCandidate[]
+}
+
 interface JobResponse {
   job: GenesisJob | null
   account: GenesisAccount | null
@@ -98,6 +120,7 @@ export type MinerStatusCode =
 const RETRY_DELAYS_MS = [250, 750, 1500, 3000, 6000, 15_000]
 const PROGRESS_PUSH_INTERVAL_MS = 15_000
 const LEADERBOARD_POLL_INTERVAL_MS = 15_000
+const CANDIDATES_PAGE_SIZE = 25
 const PAUSE_STORAGE_KEY = 'lotus.genesis.pauseWhenHidden'
 const API_BASE = '/api/v1/citizens/genesis'
 
@@ -158,6 +181,14 @@ export function useGenesisMiner() {
     total_hashes: 0,
     contributor_count: 0,
   })
+  const candidates = ref<GenesisCandidate[]>([])
+  const candidatesTotal = ref(0)
+  const candidatesLimit = ref(CANDIDATES_PAGE_SIZE)
+  const candidatesOffset = ref(0)
+  const candidatesSort = ref<CandidateSort>('best')
+  const candidatesQuery = ref('')
+  const candidatesLoading = ref(false)
+  const candidatesError = ref(false)
 
   const running = ref(false)
   const pausedByTab = ref(false)
@@ -185,6 +216,7 @@ export function useGenesisMiner() {
   let progressTimer: ReturnType<typeof setInterval> | null = null
   let leaderboardTimer: ReturnType<typeof setInterval> | null = null
   let clockTimer: ReturnType<typeof setInterval> | null = null
+  let candidatesRequestSeq = 0
 
   const closesAtMs = computed(() => {
     if (!job.value?.closes_at) return null
@@ -293,8 +325,83 @@ export function useGenesisMiner() {
     }
   }
 
+  async function refreshCandidates(opts?: { resetOffset?: boolean }) {
+    if (opts?.resetOffset) {
+      candidatesOffset.value = 0
+    }
+    if (!job.value) {
+      candidates.value = []
+      candidatesTotal.value = 0
+      candidatesError.value = false
+      candidatesLoading.value = false
+      return
+    }
+
+    const seq = ++candidatesRequestSeq
+    candidatesLoading.value = true
+    candidatesError.value = false
+
+    const params = new URLSearchParams({
+      limit: String(candidatesLimit.value),
+      offset: String(candidatesOffset.value),
+      sort: candidatesSort.value,
+    })
+    if (candidatesQuery.value) {
+      params.set('q', candidatesQuery.value)
+    }
+
+    try {
+      const data = await apiFetch<CandidatesResponse>(`/candidates?${params.toString()}`)
+      if (seq !== candidatesRequestSeq) return
+      candidates.value = Array.isArray(data.candidates) ? data.candidates : []
+      candidatesTotal.value = typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : 0
+      candidatesLimit.value = typeof data.limit === 'number' && data.limit > 0 ? data.limit : CANDIDATES_PAGE_SIZE
+      candidatesOffset.value = typeof data.offset === 'number' && data.offset >= 0 ? data.offset : candidatesOffset.value
+    } catch {
+      if (seq !== candidatesRequestSeq) return
+      candidatesError.value = true
+    } finally {
+      if (seq === candidatesRequestSeq) {
+        candidatesLoading.value = false
+      }
+    }
+  }
+
+  function setCandidatesSort(nextSort: CandidateSort) {
+    if (candidatesSort.value === nextSort) return
+    candidatesSort.value = nextSort
+    candidatesOffset.value = 0
+    void refreshCandidates()
+  }
+
+  function setCandidatesQuery(nextQuery: string) {
+    const normalized = nextQuery.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
+    if (candidatesQuery.value === normalized && candidatesOffset.value === 0) return
+    candidatesQuery.value = normalized
+    candidatesOffset.value = 0
+    void refreshCandidates()
+  }
+
+  function nextCandidatesPage() {
+    if (candidatesOffset.value + candidatesLimit.value >= candidatesTotal.value) return
+    candidatesOffset.value += candidatesLimit.value
+    void refreshCandidates()
+  }
+
+  function prevCandidatesPage() {
+    if (candidatesOffset.value <= 0) return
+    candidatesOffset.value = Math.max(0, candidatesOffset.value - candidatesLimit.value)
+    void refreshCandidates()
+  }
+
   async function refreshAll() {
     await Promise.all([refreshJob(), refreshLeaderboard()])
+    if (job.value) {
+      await refreshCandidates()
+    } else {
+      candidates.value = []
+      candidatesTotal.value = 0
+    }
     if (!running.value) {
       if (!job.value) statusCode.value = 'waiting'
       else if (isJobClosed.value) statusCode.value = 'closed'
@@ -380,6 +487,9 @@ export function useGenesisMiner() {
           }
           if (res.accepted > 0) {
             void refreshLeaderboard()
+            if (candidatesOffset.value === 0) {
+              void refreshCandidates()
+            }
           }
         } catch (err) {
           if (isAuthError(err)) {
@@ -734,6 +844,14 @@ export function useGenesisMiner() {
     best,
     leaderboard,
     totals,
+    candidates,
+    candidatesTotal,
+    candidatesLimit,
+    candidatesOffset,
+    candidatesSort,
+    candidatesQuery,
+    candidatesLoading,
+    candidatesError,
     running,
     pausedByTab,
     pauseWhenHidden,
@@ -752,5 +870,10 @@ export function useGenesisMiner() {
     startMining,
     stopMining,
     refreshAll,
+    refreshCandidates,
+    setCandidatesSort,
+    setCandidatesQuery,
+    nextCandidatesPage,
+    prevCandidatesPage,
   }
 }

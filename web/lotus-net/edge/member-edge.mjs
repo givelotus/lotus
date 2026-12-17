@@ -648,6 +648,23 @@ function matchAllowedRoute(url, method, env) {
     return { kind: 'browser', route }
   }
 
+  if (route === 'GET /api/v1/citizens/genesis/candidates') {
+    if (!url.search) return { kind: 'browser', route }
+    const entries = Array.from(url.searchParams)
+    if (entries.length > 4) return null
+    const seen = new Set()
+    for (const [k, v] of entries) {
+      if (seen.has(k)) return null
+      seen.add(k)
+      if (k === 'limit' && /^\d{1,3}$/.test(v)) continue
+      if (k === 'offset' && /^\d{1,6}$/.test(v)) continue
+      if (k === 'sort' && /^(best|recent)$/.test(v)) continue
+      if (k === 'q' && /^[0-9a-fA-F]{1,64}$/.test(v)) continue
+      return null
+    }
+    return { kind: 'browser', route }
+  }
+
   if (url.search) return null
 
   if (ALLOWED_NO_QUERY_ROUTES.has(route)) {

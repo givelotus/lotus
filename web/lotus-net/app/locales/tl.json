@@ -4074,6 +4074,33 @@
       "colWork": "Kabuuang trabaho",
       "colBest": "Pinakamagandang resulta"
     },
+    "candidates": {
+      "title": "Mga nahanap na kandidato",
+      "subtitle": "Bawat beripikadong kandidatong block na nahanap ng mga Citizens sa paglulunsad na ito. I-click ang anumang block ID para kopyahin.",
+      "sortAria": "Ayusin ang mga nahanap na kandidato",
+      "sortBest": "Pinakamahusay muna",
+      "sortRecent": "Pinakabago",
+      "refresh": "I-refresh",
+      "searchLabel": "Salain ayon sa block ID",
+      "searchPlaceholder": "00000000 o abc",
+      "searchSubmit": "Hanapin",
+      "searchClear": "I-clear",
+      "searchHint": "Mga numerong 0–9 at letrang a–f lang ang ginagamit sa mga block ID.",
+      "loading": "Nilo-load ang mga nahanap na kandidato…",
+      "loadError": "Hindi ma-load ang mga nahanap na kandidato ngayon. Subukang mag-refresh mamaya.",
+      "empty": "Wala pang nahanap na kandidatong block.",
+      "emptySearch": "Walang kandidatong block na tumugma sa “{query}”.",
+      "colRank": "Ranggo",
+      "colBlockId": "ID ng kandidatong block",
+      "colFinder": "Nahanap ni",
+      "colTime": "Oras ng pagkahanap",
+      "zeroBits": "{count} zero bits",
+      "copyAria": "Kopyahin ang buong block ID na {id}",
+      "copied": "Nakopya",
+      "showing": "Ipinapakita ang {start}–{end} sa {total}",
+      "previous": "Nakaraan",
+      "next": "Susunod"
+    },
     "errors": {
       "startFailed": "Hindi masimulan ang trabaho ngayon. Pakisubukan muli maya-maya.",
       "workerFailed": "Biglang huminto ang trabaho sa browser. Pindutin ang Simulan upang subukang muli."

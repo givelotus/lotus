@@ -4074,6 +4074,33 @@
       "colWork": "Travail total",
       "colBest": "Meilleur résultat"
     },
+    "candidates": {
+      "title": "Candidats trouvés",
+      "subtitle": "Chaque bloc candidat vérifié trouvé par les Citizens pendant cette recherche de lancement. Cliquez sur un identifiant de bloc pour le copier.",
+      "sortAria": "Trier les candidats trouvés",
+      "sortBest": "Meilleurs d’abord",
+      "sortRecent": "Plus récents",
+      "refresh": "Actualiser",
+      "searchLabel": "Filtrer par identifiant de bloc",
+      "searchPlaceholder": "00000000 ou abc",
+      "searchSubmit": "Rechercher",
+      "searchClear": "Effacer",
+      "searchHint": "Les identifiants de bloc utilisent uniquement les chiffres 0–9 et les lettres a–f.",
+      "loading": "Chargement des candidats trouvés…",
+      "loadError": "Impossible de charger les candidats trouvés pour le moment. Réessayez d’actualiser dans un instant.",
+      "empty": "Aucun bloc candidat n’a encore été trouvé.",
+      "emptySearch": "Aucun bloc candidat ne correspond à « {query} ».",
+      "colRank": "Rang",
+      "colBlockId": "Identifiant du bloc candidat",
+      "colFinder": "Trouvé par",
+      "colTime": "Trouvé le",
+      "zeroBits": "{count} bits à zéro",
+      "copyAria": "Copier l’identifiant complet du bloc {id}",
+      "copied": "Copié",
+      "showing": "Affichage de {start}–{end} sur {total}",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
     "errors": {
       "startFailed": "Impossible de démarrer le travail pour le moment. Veuillez réessayer dans un instant.",
       "workerFailed": "Le travail dans le navigateur s’est arrêté de manière inattendue. Cliquez sur Commencer pour réessayer."

@@ -1497,3 +1497,55 @@ test('accepts Safari Origin: null only with Sec-Fetch-Site: same-origin and forw
     assert.equal(seen.length, 1)
   })
 })
+
+test('allows GET /api/v1/citizens/genesis/candidates with validated query params and rejects invalid or unknown params', async () => {
+  const env = configuredEnv()
+  const forwardedUrls = []
+
+  await withMockFetch(async (url) => {
+    forwardedUrls.push(String(url))
+    return Response.json({ job_id: 1, total: 0, limit: 25, offset: 0, sort: 'best', q: '', candidates: [] })
+  }, async () => {
+    const allowedUrls = [
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=25&offset=0&sort=best`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=100&offset=50&sort=recent&q=0000aBcD10605`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=${'f'.repeat(64)}`,
+    ]
+    for (const url of allowedUrls) {
+      const res = await worker.fetch(
+        new Request(url, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+        env,
+      )
+      assert.equal(res.status, 200, `expected 200 for ${url}`)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+    }
+    assert.equal(forwardedUrls.length, allowedUrls.length)
+    assert.equal(forwardedUrls[2], `${CITIZENS_ORIGIN}/api/v1/citizens/genesis/candidates?limit=100&offset=50&sort=recent&q=0000aBcD10605`)
+
+    const rejectedRequests = [
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates`, {
+        method: 'POST',
+        headers: { origin: SITE_ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.40' },
+        body: '{}',
+      }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?foo=bar`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=abc`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=1000`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?offset=-1`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?offset=1000000`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=oldest`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=zzzz`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=${'a'.repeat(65)}`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=best&sort=recent`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+    ]
+    for (const req of rejectedRequests) {
+      const res = await worker.fetch(req, env)
+      assert.equal(res.status, 404, `expected 404 for ${req.method} ${req.url}`)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+    }
+    assert.equal(forwardedUrls.length, allowedUrls.length, 'rejected requests must not reach upstream')
+  })
+})

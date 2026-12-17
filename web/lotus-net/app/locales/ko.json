@@ -4074,6 +4074,33 @@
       "colWork": "총 작업량",
       "colBest": "최고 결과"
     },
+    "candidates": {
+      "title": "발견된 후보 블록",
+      "subtitle": "이번 출시 탐색에서 Citizens가 찾아낸 검증된 후보 블록 목록입니다. 블록 ID를 클릭하면 복사할 수 있습니다.",
+      "sortAria": "발견된 후보 블록 정렬",
+      "sortBest": "최우수순",
+      "sortRecent": "최신순",
+      "refresh": "새로고침",
+      "searchLabel": "블록 ID로 검색",
+      "searchPlaceholder": "00000000 또는 abc",
+      "searchSubmit": "검색",
+      "searchClear": "지우기",
+      "searchHint": "블록 ID에는 숫자 0–9와 문자 a–f만 사용됩니다.",
+      "loading": "발견된 후보 블록을 불러오는 중…",
+      "loadError": "지금은 후보 블록을 불러올 수 없습니다. 잠시 후 새로고침해 보세요.",
+      "empty": "아직 발견된 후보 블록이 없습니다.",
+      "emptySearch": "“{query}”와 일치하는 후보 블록이 없습니다.",
+      "colRank": "순위",
+      "colBlockId": "후보 블록 ID",
+      "colFinder": "발견자",
+      "colTime": "발견 시각",
+      "zeroBits": "앞자리 0 비트 {count}개",
+      "copyAria": "전체 블록 ID {id} 복사",
+      "copied": "복사됨",
+      "showing": "전체 {total}개 중 {start}–{end} 표시",
+      "previous": "이전",
+      "next": "다음"
+    },
     "errors": {
       "startFailed": "지금 작업을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
       "workerFailed": "브라우저 작업이 예기치 않게 중지되었습니다. 시작을 눌러 다시 시도해 주세요."

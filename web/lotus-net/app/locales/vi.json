@@ -4074,6 +4074,33 @@
       "colWork": "Tổng công việc",
       "colBest": "Kết quả tốt nhất"
     },
+    "candidates": {
+      "title": "Các khối ứng viên đã tìm thấy",
+      "subtitle": "Mọi khối ứng viên đã xác minh mà Citizens tìm thấy trong đợt tìm kiếm khởi chạy này. Nhấn vào mã khối bất kỳ để sao chép.",
+      "sortAria": "Sắp xếp các khối ứng viên đã tìm thấy",
+      "sortBest": "Tốt nhất trước",
+      "sortRecent": "Mới nhất",
+      "refresh": "Làm mới",
+      "searchLabel": "Lọc theo mã khối",
+      "searchPlaceholder": "00000000 hoặc abc",
+      "searchSubmit": "Tìm",
+      "searchClear": "Xóa",
+      "searchHint": "Mã khối chỉ dùng chữ số 0–9 và chữ cái a–f.",
+      "loading": "Đang tải các khối ứng viên…",
+      "loadError": "Hiện không thể tải danh sách khối ứng viên. Hãy thử làm mới sau giây lát.",
+      "empty": "Chưa tìm thấy khối ứng viên nào.",
+      "emptySearch": "Không có khối ứng viên nào khớp với “{query}”.",
+      "colRank": "Hạng",
+      "colBlockId": "Mã khối ứng viên",
+      "colFinder": "Người tìm thấy",
+      "colTime": "Thời điểm tìm thấy",
+      "zeroBits": "{count} bit 0",
+      "copyAria": "Sao chép toàn bộ mã khối {id}",
+      "copied": "Đã sao chép",
+      "showing": "Đang hiển thị {start}–{end} trong tổng số {total}",
+      "previous": "Trước",
+      "next": "Tiếp"
+    },
     "errors": {
       "startFailed": "Không thể bắt đầu ngay lúc này. Vui lòng thử lại sau giây lát.",
       "workerFailed": "Hoạt động trên trình duyệt đã dừng đột ngột. Nhấn Bắt đầu để thử lại."

@@ -4074,6 +4074,33 @@
       "colWork": "Trabalho total",
       "colBest": "Melhor resultado"
     },
+    "candidates": {
+      "title": "Candidatos encontrados",
+      "subtitle": "Cada bloco candidato verificado encontrado por Citizens durante esta busca de lançamento. Clique em qualquer ID de bloco para copiá-lo.",
+      "sortAria": "Ordenar candidatos encontrados",
+      "sortBest": "Melhores primeiro",
+      "sortRecent": "Mais recentes",
+      "refresh": "Atualizar",
+      "searchLabel": "Filtrar por ID de bloco",
+      "searchPlaceholder": "00000000 ou abc",
+      "searchSubmit": "Buscar",
+      "searchClear": "Limpar",
+      "searchHint": "IDs de bloco usam apenas dígitos 0–9 e letras a–f.",
+      "loading": "Carregando candidatos encontrados…",
+      "loadError": "Não foi possível carregar os candidatos encontrados agora. Tente atualizar em instantes.",
+      "empty": "Nenhum bloco candidato foi encontrado ainda.",
+      "emptySearch": "Nenhum bloco candidato correspondeu a “{query}”.",
+      "colRank": "Posição",
+      "colBlockId": "ID do bloco candidato",
+      "colFinder": "Encontrado por",
+      "colTime": "Encontrado em",
+      "zeroBits": "{count} bits zero",
+      "copyAria": "Copiar o ID completo do bloco {id}",
+      "copied": "Copiado",
+      "showing": "Mostrando {start}–{end} de {total}",
+      "previous": "Anterior",
+      "next": "Próxima"
+    },
     "errors": {
       "startFailed": "Não foi possível iniciar o trabalho agora. Tente novamente em instantes.",
       "workerFailed": "O trabalho no navegador parou inesperadamente. Clique em Começar para tentar novamente."

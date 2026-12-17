@@ -4074,6 +4074,33 @@
       "colWork": "Gesamtarbeit",
       "colBest": "Bestes Ergebnis"
     },
+    "candidates": {
+      "title": "Gefundene Kandidaten",
+      "subtitle": "Jeder geprüfte Kandidatenblock, den Citizens bei dieser Startsuche gefunden haben. Klicke auf eine Block-ID, um sie zu kopieren.",
+      "sortAria": "Gefundene Kandidaten sortieren",
+      "sortBest": "Beste zuerst",
+      "sortRecent": "Neueste zuerst",
+      "refresh": "Aktualisieren",
+      "searchLabel": "Nach Block-ID filtern",
+      "searchPlaceholder": "00000000 oder abc",
+      "searchSubmit": "Suchen",
+      "searchClear": "Leeren",
+      "searchHint": "Block-IDs verwenden nur die Ziffern 0–9 und die Buchstaben a–f.",
+      "loading": "Gefundene Kandidaten werden geladen…",
+      "loadError": "Gefundene Kandidaten konnten gerade nicht geladen werden. Versuche es gleich noch einmal.",
+      "empty": "Es wurden noch keine Kandidatenblöcke gefunden.",
+      "emptySearch": "Keine Kandidatenblöcke passen zu „{query}“.",
+      "colRank": "Rang",
+      "colBlockId": "Kandidaten-Block-ID",
+      "colFinder": "Gefunden von",
+      "colTime": "Gefunden am",
+      "zeroBits": "{count} Nullbits",
+      "copyAria": "Vollständige Block-ID {id} kopieren",
+      "copied": "Kopiert",
+      "showing": "Zeige {start}–{end} von {total}",
+      "previous": "Zurück",
+      "next": "Weiter"
+    },
     "errors": {
       "startFailed": "Die Arbeit konnte gerade nicht gestartet werden. Bitte versuche es gleich noch einmal.",
       "workerFailed": "Die Browser-Arbeit wurde unerwartet gestoppt. Klicke auf Starten, um es erneut zu versuchen."

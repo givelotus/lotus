@@ -1036,3 +1036,282 @@ func TestGenesisEndToEndDryRun(t *testing.T) {
 		closeResp.LotusdCommit, closeResp.HeaderDigest, *closeResp.ChosenNonce, *closeResp.ChosenID, recompWork,
 		closeResp.FinderDisplayName, aliceShares, bobShares, closeResp.TotalShares, closeResp.ContributorCount)
 }
+
+func TestCountLeadingZeroBitsBE(t *testing.T) {
+	cases := []struct {
+		name string
+		hex  string
+		want int
+	}{
+		{"all_zeros", strings.Repeat("00", 32), 256},
+		{"msb_set", "80" + strings.Repeat("00", 31), 0},
+		{"1_bit", "40" + strings.Repeat("ff", 31), 1},
+		{"10_bits", "003f" + strings.Repeat("ff", 30), 10},
+		{"25_bits", "0000007f" + strings.Repeat("ff", 28), 25},
+		{"29_bits", "00000007" + strings.Repeat("ff", 28), 29},
+		{"32_bits", "00000000ff" + strings.Repeat("00", 27), 32},
+	}
+	for _, tc := range cases {
+		raw, err := hex.DecodeString(tc.hex)
+		if err != nil || len(raw) != 32 {
+			t.Fatalf("%s: bad hex", tc.name)
+		}
+		var be [32]byte
+		copy(be[:], raw)
+		if got := countLeadingZeroBitsBE(be); got != tc.want {
+			t.Errorf("%s: countLeadingZeroBitsBE = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestGenesisCandidatesEndpoint(t *testing.T) {
+	// 1. No job exists -> 200 OK with job_id=0, total=0, candidates=[].
+	emptyStore := newMemGenesisGrindStore()
+	emptySvc := newGenesisGrindService(genesisGrindConfig{
+		Store:               emptyStore,
+		TrustClientIPHeader: true,
+		RateLimiter:         newGenesisRateLimiter(1000, 1000, 1000, 1000),
+	})
+	emptyMux := http.NewServeMux()
+	emptySvc.registerRaw(emptyMux)
+
+	rr := doGenesisReq(t, emptyMux, http.MethodGet, genesisCandidatesPath, "", "198.51.100.1", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("no-job candidates status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var emptyResp struct {
+		JobID      int64                   `json:"job_id"`
+		Total      int64                   `json:"total"`
+		Limit      int                     `json:"limit"`
+		Offset     int                     `json:"offset"`
+		Sort       string                  `json:"sort"`
+		Q          string                  `json:"q"`
+		Candidates []genesisCandidateEntry `json:"candidates"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &emptyResp); err != nil {
+		t.Fatalf("unmarshal no-job resp: %v", err)
+	}
+	if emptyResp.JobID != 0 || emptyResp.Total != 0 || emptyResp.Limit != 25 || emptyResp.Offset != 0 || emptyResp.Sort != "best" || emptyResp.Q != "" || emptyResp.Candidates == nil || len(emptyResp.Candidates) != 0 {
+		t.Fatalf("unexpected no-job response: %+v", emptyResp)
+	}
+
+	// 2. Populated job with deterministic shares submitted at distinct timestamps.
+	target := makeEasyShareTarget(0xff) // accept all nonces so we can submit several shares cleanly
+	store, _, mux, now, job := newTestGenesisHarness(t, target, newGenesisRateLimiter(1000, 1000, 1000, 1000))
+
+	acctAlice := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	acctBob := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	store.SetDisplayName(acctAlice, "Alice")
+	// Leave Bob without a profile display name -> must fall back to Citizen #bbbbbbbb (never email).
+
+	aAlice, err := store.AcquireAssignment(context.Background(), job.ID, acctAlice, "a-worker", 500, 10*time.Minute, *now)
+	if err != nil {
+		t.Fatalf("AcquireAssignment Alice: %v", err)
+	}
+	aBob, err := store.AcquireAssignment(context.Background(), job.ID, acctBob, "b-worker", 500, 10*time.Minute, *now)
+	if err != nil {
+		t.Fatalf("AcquireAssignment Bob: %v", err)
+	}
+
+	// Submit 6 shares across Alice and Bob at increasing timestamps.
+	type submittedItem struct {
+		nonce       uint64
+		blockID     [32]byte
+		blockIDBE   [32]byte
+		displayHex  string
+		displayName string
+		submittedAt time.Time
+	}
+	submissions := []struct {
+		acctID      string
+		assignID    int64
+		nonce       uint64
+		displayName string
+		offsetSec   int
+	}{
+		{acctAlice, aAlice.ID, 10, "Alice", 1},
+		{acctBob, aBob.ID, 510, "Citizen #bbbbbbbb", 2},
+		{acctAlice, aAlice.ID, 11, "Alice", 3},
+		{acctBob, aBob.ID, 511, "Citizen #bbbbbbbb", 4},
+		{acctAlice, aAlice.ID, 12, "Alice", 5},
+		{acctBob, aBob.ID, 512, "Citizen #bbbbbbbb", 6},
+	}
+	var items []submittedItem
+	for _, sub := range submissions {
+		_, bid, err := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, job.NonceOffset, sub.nonce)
+		if err != nil {
+			t.Fatalf("computeGenesisWorkAndID(%d): %v", sub.nonce, err)
+		}
+		ts := now.Add(time.Duration(sub.offsetSec) * time.Second)
+		accepted, err := store.SubmitShares(context.Background(), job.ID, sub.assignID, sub.acctID, []verifiedGenesisShare{{Nonce: sub.nonce, BlockID: bid}}, 100, 10*time.Minute, ts)
+		if err != nil || accepted != 1 {
+			t.Fatalf("SubmitShares nonce=%d: accepted=%d err=%v", sub.nonce, accepted, err)
+		}
+		be := reverseBytes32(bid)
+		items = append(items, submittedItem{
+			nonce:       sub.nonce,
+			blockID:     bid,
+			blockIDBE:   be,
+			displayHex:  hex.EncodeToString(be[:]),
+			displayName: sub.displayName,
+			submittedAt: ts,
+		})
+	}
+
+	type candidatesResp struct {
+		JobID      int64                   `json:"job_id"`
+		Total      int64                   `json:"total"`
+		Limit      int                     `json:"limit"`
+		Offset     int                     `json:"offset"`
+		Sort       string                  `json:"sort"`
+		Q          string                  `json:"q"`
+		Candidates []genesisCandidateEntry `json:"candidates"`
+	}
+
+	// 3. Default sort=best ordering, leading_zero_bits accuracy, and display-name-only privacy.
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath, "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=best status = %d: %s", rr.Code, rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), "@") {
+		t.Fatalf("candidates response must never contain email addresses: %s", rr.Body.String())
+	}
+	var bestResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &bestResp); err != nil {
+		t.Fatalf("unmarshal sort=best: %v", err)
+	}
+	if bestResp.JobID != job.ID || bestResp.Total != 6 || bestResp.Limit != 25 || bestResp.Offset != 0 || bestResp.Sort != "best" || len(bestResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=best metadata: %+v", bestResp)
+	}
+	for i, c := range bestResp.Candidates {
+		if c.Rank != i+1 {
+			t.Fatalf("candidate[%d].rank = %d, want %d", i, c.Rank, i+1)
+		}
+		if len(c.BlockID) != 64 || len(c.BlockIDDisplay) != 64 {
+			t.Fatalf("candidate[%d] invalid hex lengths: id=%d display=%d", i, len(c.BlockID), len(c.BlockIDDisplay))
+		}
+		rawWire, err := hex.DecodeString(c.BlockID)
+		if err != nil || len(rawWire) != 32 {
+			t.Fatalf("candidate[%d] invalid wire hex", i)
+		}
+		var wire32 [32]byte
+		copy(wire32[:], rawWire)
+		be32 := reverseBytes32(wire32)
+		if c.BlockIDDisplay != hex.EncodeToString(be32[:]) {
+			t.Fatalf("candidate[%d] block_id_display %s != reversed wire %x", i, c.BlockIDDisplay, be32)
+		}
+		if wantZeros := countLeadingZeroBitsBE(be32); c.LeadingZeroBits != wantZeros {
+			t.Fatalf("candidate[%d] leading_zero_bits = %d, want %d", i, c.LeadingZeroBits, wantZeros)
+		}
+		if i > 0 && bestResp.Candidates[i-1].BlockIDDisplay > c.BlockIDDisplay {
+			t.Fatalf("sort=best not ascending at %d: %s > %s", i, bestResp.Candidates[i-1].BlockIDDisplay, c.BlockIDDisplay)
+		}
+		if c.DisplayName != "Alice" && c.DisplayName != "Citizen #bbbbbbbb" {
+			t.Fatalf("unexpected display_name %q", c.DisplayName)
+		}
+	}
+
+	// 4. sort=recent ordering (most recent first).
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=recent", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("sort=recent status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var recentResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &recentResp); err != nil {
+		t.Fatalf("unmarshal sort=recent: %v", err)
+	}
+	if recentResp.Sort != "recent" || len(recentResp.Candidates) != 6 {
+		t.Fatalf("unexpected sort=recent metadata: %+v", recentResp)
+	}
+	wantRecentNonces := []string{"512", "12", "511", "11", "510", "10"}
+	for i, wantNonce := range wantRecentNonces {
+		if recentResp.Candidates[i].Nonce != wantNonce {
+			t.Fatalf("recent[%d].nonce = %s, want %s", i, recentResp.Candidates[i].Nonce, wantNonce)
+		}
+	}
+
+	// 5. limit & offset pagination.
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?sort=best&limit=2&offset=2", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pagination status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var pageResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &pageResp); err != nil {
+		t.Fatalf("unmarshal pagination: %v", err)
+	}
+	if pageResp.Total != 6 || pageResp.Limit != 2 || pageResp.Offset != 2 || len(pageResp.Candidates) != 2 {
+		t.Fatalf("unexpected pagination response: %+v", pageResp)
+	}
+	if pageResp.Candidates[0].Rank != 3 || pageResp.Candidates[1].Rank != 4 {
+		t.Fatalf("pagination ranks = [%d,%d], want [3,4]", pageResp.Candidates[0].Rank, pageResp.Candidates[1].Rank)
+	}
+	if pageResp.Candidates[0].Nonce != bestResp.Candidates[2].Nonce || pageResp.Candidates[1].Nonce != bestResp.Candidates[3].Nonce {
+		t.Fatalf("pagination items mismatch: got [%s,%s], want [%s,%s]",
+			pageResp.Candidates[0].Nonce, pageResp.Candidates[1].Nonce,
+			bestResp.Candidates[2].Nonce, bestResp.Candidates[3].Nonce)
+	}
+
+	// Offset past end returns empty slice (not null) with accurate total.
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?limit=2&offset=100", "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("past-end offset status = %d", rr.Code)
+	}
+	var pastEndResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &pastEndResp); err != nil {
+		t.Fatalf("unmarshal past-end: %v", err)
+	}
+	if pastEndResp.Total != 6 || pastEndResp.Candidates == nil || len(pastEndResp.Candidates) != 0 {
+		t.Fatalf("unexpected past-end response: %+v", pastEndResp)
+	}
+
+	// 6. Case-insensitive hex substring filtering on block_id_display.
+	targetSub := strings.ToUpper(items[2].displayHex[8:20])
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+"?q="+targetSub, "", "198.51.100.10", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("q filter status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var filterResp candidatesResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &filterResp); err != nil {
+		t.Fatalf("unmarshal q filter: %v", err)
+	}
+	if filterResp.Q != strings.ToLower(targetSub) || filterResp.Total < 1 || len(filterResp.Candidates) < 1 {
+		t.Fatalf("expected match for %q, got %+v", targetSub, filterResp)
+	}
+	foundTarget := false
+	for _, c := range filterResp.Candidates {
+		if !strings.Contains(c.BlockIDDisplay, strings.ToLower(targetSub)) {
+			t.Fatalf("filtered candidate %s does not contain %s", c.BlockIDDisplay, strings.ToLower(targetSub))
+		}
+		if c.Nonce == strconv.FormatUint(items[2].nonce, 10) {
+			foundTarget = true
+		}
+	}
+	if !foundTarget {
+		t.Fatalf("expected nonce %d in filtered results", items[2].nonce)
+	}
+
+	// 7. Invalid query parameters -> 400 Bad Request.
+	invalidQueries := []string{
+		"?limit=0",
+		"?limit=101",
+		"?limit=-5",
+		"?limit=abc",
+		"?limit=",
+		"?offset=-1",
+		"?offset=100001",
+		"?offset=xyz",
+		"?sort=oldest",
+		"?sort=",
+		"?q=zzzz",
+		"?q=",
+		"?q=" + strings.Repeat("a", 65),
+		"?foo=bar",
+		"?limit=10&limit=20",
+	}
+	for _, qs := range invalidQueries {
+		rr = doGenesisReq(t, mux, http.MethodGet, genesisCandidatesPath+qs, "", "198.51.100.10", "", nil)
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("invalid query %q status = %d, want 400 (body=%s)", qs, rr.Code, rr.Body.String())
+		}
+	}
+}

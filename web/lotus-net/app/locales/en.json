@@ -4074,6 +4074,33 @@
       "colWork": "Total work",
       "colBest": "Best result"
     },
+    "candidates": {
+      "title": "Found candidates",
+      "subtitle": "Every verified candidate block found by Citizens during this launch search. Click any block ID to copy it.",
+      "sortAria": "Sort found candidates",
+      "sortBest": "Best first",
+      "sortRecent": "Most recent",
+      "refresh": "Refresh",
+      "searchLabel": "Filter by block ID",
+      "searchPlaceholder": "00000000 or abc",
+      "searchSubmit": "Search",
+      "searchClear": "Clear",
+      "searchHint": "Only digits 0–9 and letters a–f are used in block IDs.",
+      "loading": "Loading found candidates…",
+      "loadError": "Could not load found candidates right now. Try refreshing in a moment.",
+      "empty": "No candidate blocks have been found yet.",
+      "emptySearch": "No candidate blocks matched “{query}”.",
+      "colRank": "Rank",
+      "colBlockId": "Candidate block ID",
+      "colFinder": "Found by",
+      "colTime": "Time found",
+      "zeroBits": "{count} zero bits",
+      "copyAria": "Copy full block ID {id}",
+      "copied": "Copied",
+      "showing": "Showing {start}–{end} of {total}",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "errors": {
       "startFailed": "Could not start work right now. Please try again in a moment.",
       "workerFailed": "Browser work stopped unexpectedly. Press Start to try again."
