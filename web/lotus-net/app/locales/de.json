@@ -586,6 +586,12 @@
       },
       "closing": "Die genauen Regeln stehen in den Spezifikationen. Sollten diese Seite und der Node einmal voneinander abweichen, hat der Node recht, und wir würden das gern erfahren.",
       "cta": "Spezifikationen lesen"
+    },
+    "video": {
+      "eyebrow": "Weiterführendes Video",
+      "heading": "Warum Geldreform an erster Stelle steht",
+      "intro": "Geldschöpfung als Schuld treibt unbezahlbaren Wohnraum, tiefere Vermögensklüfte und wiederkehrende Bankenkrisen an. Dieser Vortrag erklärt, warum die Reform der Geldschöpfung ganz oben auf die öffentliche Agenda gehört.",
+      "title": "Warum Geldreform dein wichtigstes Thema werden muss"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Kriminalitätsdruck (niedriger ist besser) und Familiengründung (höher ist besser), Basis 100 in Monat 0.",
       "healthEcologyAria": "Säuglingsgesundheit und ökologische Verantwortung im Zeitverlauf",
       "healthEcologyCaption": "Indizes für Säuglingsgesundheit und ökologische Verantwortung (höher ist besser), Basis 100 in Monat 0."
+    },
+    "video": {
+      "eyebrow": "Weiterführendes Video",
+      "heading": "Modernes Kreditgeld in eigenen Worten",
+      "intro": "Einem führenden Ökonomen der Modern Monetary Theory zuzuhören, wie staatliches Geld und Bankkredit in der Praxis funktionieren, verankert die Simulation in realer Geldmechanik statt in einem Strohmann.",
+      "title": "L. Randall Wray: Modern Money Theory für Einsteiger"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Die Arbeit konnte gerade nicht gestartet werden. Bitte versuche es gleich noch einmal.",
       "workerFailed": "Die Browser-Arbeit wurde unerwartet gestoppt. Klicke auf Starten, um es erneut zu versuchen."
     }
+  },
+  "video": {
+    "playLabel": "{title} abspielen",
+    "watchExternal": "Auf YouTube ansehen ↗",
+    "privacyNote": "Datenschutzfreundliche Einbettung. Erst nach einem Klick auf Wiedergabe werden Inhalte von YouTube geladen."
   }
 }

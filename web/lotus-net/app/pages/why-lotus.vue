@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n"
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui"
 import LotusAccordion from "../components/ui/LotusAccordion.vue"
 import LotusCard from "../components/ui/LotusCard.vue"
+import YouTubeEmbed from "../components/YouTubeEmbed.vue"
 
 const lp = useLocalizedHref()
 const { t } = useI18n({ useScope: "global" })
@@ -863,6 +864,28 @@ const btcChangesAccordion = computed(() => [
     <div class="tour-footer-hint">
       <span class="tour-key-hint">{{ t("tourPage.chrome.keyHint") }}</span>
     </div>
+
+    <!-- Further Watching -->
+    <section
+      id="further-watching"
+      class="why-video-section"
+      aria-labelledby="why-video-heading"
+    >
+      <p class="tour-eyebrow">{{ t("whyLotus.video.eyebrow") }}</p>
+      <h2 id="why-video-heading" class="why-video-heading">
+        {{ t("whyLotus.video.heading") }}
+      </h2>
+      <p class="why-video-intro">{{ t("whyLotus.video.intro") }}</p>
+      <YouTubeEmbed
+        video-id="vEU13R5jt1w"
+        :title="t('whyLotus.video.title')"
+        channel="argusfest"
+        thumbnail="/images/videos/vEU13R5jt1w.jpg"
+        :play-label="t('video.playLabel', { title: t('whyLotus.video.title') })"
+        :watch-external-label="t('video.watchExternal')"
+        :privacy-note="t('video.privacyNote')"
+      />
+    </section>
   </main>
 </template>
 
@@ -1413,6 +1436,31 @@ const btcChangesAccordion = computed(() => [
 .tour-key-hint {
   font-size: 0.8rem;
   color: #70647a;
+}
+
+.why-video-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #ece3f0;
+}
+
+.why-video-heading {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.why-video-intro {
+  margin: 0 0 0.25rem;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  color: #3f3547;
+  max-width: 72ch;
 }
 
 @media (max-width: 48rem) {

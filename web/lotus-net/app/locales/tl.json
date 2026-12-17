@@ -586,6 +586,12 @@
       },
       "closing": "Nasa mga espesipikasyon ang eksaktong mga tuntunin. Kung sakaling magkaiba ang pahinang ito at ang node, ang node ang tama, at gusto naming malaman iyon.",
       "cta": "Basahin ang mga espesipikasyon"
+    },
+    "video": {
+      "eyebrow": "Karagdagang Panonoorin",
+      "heading": "Bakit nauuna ang reporma sa pananalapi",
+      "intro": "Ang paggawa ng pera bilang utang ay nagtutulak ng hindi abot-kayang pabahay, mas malalim na agwat sa yaman, at paulit-ulit na krisis sa bangko. Ipinapaliwanag ng talumpating ito kung bakit dapat nasa tuktok ng pampublikong agenda ang pag-aayos kung paano pumapasok ang pera sa ekonomiya.",
+      "title": "Bakit Dapat Maging Numero Unong Isyu Mo ang Reporma sa Pananalapi"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Presyon ng krimen (mas mababa mas mabuti) at pagbuo ng pamilya (mas mataas mas mabuti), base 100 sa Buwan 0.",
       "healthEcologyAria": "Kalusugan ng sanggol at pangangalaga sa ekolohiya sa paglipas ng panahon",
       "healthEcologyCaption": "Mga indeks ng kalusugan ng sanggol at ekolohiya (mas mataas mas mabuti), base 100 sa Buwan 0."
+    },
+    "video": {
+      "eyebrow": "Karagdagang Panonoorin",
+      "heading": "Ang makabagong credit-money sa sarili nitong mga salita",
+      "intro": "Ang pakikinig sa isang nangungunang ekonomista ng Modern Monetary Theory habang ipinapaliwanag niya kung paano aktwal na gumagana ang soberanong pera at kredito ng bangko ay nag-uugat sa simulation sa totoong mekaniks ng pera sa halip na isang strawman.",
+      "title": "L. Randall Wray: Modern Money Theory para sa mga Baguhan"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Hindi masimulan ang trabaho ngayon. Pakisubukan muli maya-maya.",
       "workerFailed": "Biglang huminto ang trabaho sa browser. Pindutin ang Simulan upang subukang muli."
     }
+  },
+  "video": {
+    "playLabel": "I-play ang {title}",
+    "watchExternal": "Panoorin sa YouTube ↗",
+    "privacyNote": "Embed na may dagdag na privacy. Walang nilo-load mula sa YouTube hanggang sa i-click mo ang Play."
   }
 }

@@ -13,6 +13,7 @@ import AbmAgentGrid, {
 import AbmSvgChart, {
   type AbmChartSeries,
 } from "../components/abm/AbmSvgChart.vue";
+import YouTubeEmbed from "../components/YouTubeEmbed.vue";
 import {
   CREDIT_MONEY_PRESETS,
   DEFAULT_CREDIT_MONEY_PARAMS,
@@ -2168,6 +2169,28 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
           </div>
         </LotusCard>
 
+        <!-- Further Watching: Modern Credit-Money Lecture -->
+        <LotusCard
+          id="further-watching"
+          variant="default"
+          padding="lg"
+          as="section"
+          class="cm-prose cm-video-card"
+        >
+          <p class="cm-video-eyebrow">{{ t("creditMoney.video.eyebrow") }}</p>
+          <h2>{{ t("creditMoney.video.heading") }}</h2>
+          <p>{{ t("creditMoney.video.intro") }}</p>
+          <YouTubeEmbed
+            video-id="E5JTn7GS4oA"
+            :title="t('creditMoney.video.title')"
+            channel="St. Francis College"
+            thumbnail="/images/videos/E5JTn7GS4oA.jpg"
+            :play-label="t('video.playLabel', { title: t('creditMoney.video.title') })"
+            :watch-external-label="t('video.watchExternal')"
+            :privacy-note="t('video.privacyNote')"
+          />
+        </LotusCard>
+
         <!-- Narrative 3: Verified Peer-Reviewed References -->
         <LotusCard variant="subtle" padding="lg" as="section" class="cm-prose">
           <h2>{{ t("creditMoney.after.refsHeading") }}</h2>
@@ -2229,6 +2252,19 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 <style scoped>
 .cm-page {
   outline: none;
+}
+
+.cm-video-eyebrow {
+  margin: 0 0 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--purple);
+}
+
+.cm-video-card :deep(.yt-embed) {
+  margin-top: 0.75rem;
 }
 
 .cm-controls-head {

@@ -586,6 +586,12 @@
       },
       "closing": "As regras exatas estão nas especificações. Se esta página e o nó algum dia divergirem, o nó está certo, e gostaríamos de saber.",
       "cta": "Ler as especificações"
+    },
+    "video": {
+      "eyebrow": "Para continuar assistindo",
+      "heading": "Por que a reforma monetária vem primeiro",
+      "intro": "Criar dinheiro como dívida impulsiona moradia inacessível, desigualdade mais profunda e crises bancárias repetidas. Esta palestra explica por que corrigir como o dinheiro entra na economia deve estar no topo da agenda pública.",
+      "title": "Por que a reforma monetária deve se tornar sua prioridade número um"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Pressão criminal (menor é melhor) e formação familiar (maior é melhor), índice 100 no Mês 0.",
       "healthEcologyAria": "Saúde infantil e cuidado ecológico ao longo do tempo",
       "healthEcologyCaption": "Índices de saúde infantil e cuidado ecológico (maior é melhor), índice 100 no Mês 0."
+    },
+    "video": {
+      "eyebrow": "Para continuar assistindo",
+      "heading": "O dinheiro de crédito moderno em suas próprias palavras",
+      "intro": "Ouvir um renomado economista da Teoria Monetária Moderna explicar como a moeda soberana e o crédito bancário funcionam na prática ancora a simulação na mecânica monetária real, e não em um espantalho.",
+      "title": "L. Randall Wray: Teoria Monetária Moderna para iniciantes"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "Não foi possível iniciar o trabalho agora. Tente novamente em instantes.",
       "workerFailed": "O trabalho no navegador parou inesperadamente. Clique em Começar para tentar novamente."
     }
+  },
+  "video": {
+    "playLabel": "Reproduzir {title}",
+    "watchExternal": "Assistir no YouTube ↗",
+    "privacyNote": "Incorporação com privacidade reforçada. Nada é carregado do YouTube até você clicar em reproduzir."
   }
 }

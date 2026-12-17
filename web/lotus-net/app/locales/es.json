@@ -586,6 +586,12 @@
       },
       "closing": "Las reglas exactas están en las especificaciones. Si esta página y el nodo alguna vez no coinciden, el nodo tiene razón, y nos gustaría saberlo.",
       "cta": "Leer las especificaciones"
+    },
+    "video": {
+      "eyebrow": "Para seguir viendo",
+      "heading": "Por qué la reforma monetaria va primero",
+      "intro": "Crear dinero como deuda impulsa la vivienda inaccesible, brechas de riqueza más profundas y crisis bancarias repetidas. Esta charla explica por qué corregir cómo entra el dinero en la economía debe estar en lo más alto de la agenda pública.",
+      "title": "Por qué la reforma monetaria debe convertirse en tu tema número uno"
     }
   },
   "downloads": {
@@ -2579,6 +2585,12 @@
       "crimeFamilyCaption": "Presión delictiva (menor es mejor) y formación familiar (mayor es mejor), base 100 en el Mes 0.",
       "healthEcologyAria": "Salud infantil y cuidado ecológico en el tiempo",
       "healthEcologyCaption": "Índices de salud infantil y cuidado ecológico (mayor es mejor), base 100 en el Mes 0."
+    },
+    "video": {
+      "eyebrow": "Para seguir viendo",
+      "heading": "El dinero crediticio moderno en sus propias palabras",
+      "intro": "Escuchar a un destacado economista de la Teoría Monetaria Moderna describir cómo funcionan en la práctica la moneda soberana y el crédito bancario ancla la simulación en la mecánica monetaria real y no en una caricatura.",
+      "title": "L. Randall Wray: Teoría Monetaria Moderna para principiantes"
     }
   },
   "bitcoinEconomics": {
@@ -4153,5 +4165,10 @@
       "startFailed": "No se pudo iniciar el trabajo ahora mismo. Inténtalo de nuevo en un momento.",
       "workerFailed": "El trabajo en el navegador se detuvo de forma inesperada. Pulsa Empezar para reintentar."
     }
+  },
+  "video": {
+    "playLabel": "Reproducir {title}",
+    "watchExternal": "Ver en YouTube ↗",
+    "privacyNote": "Inserción con privacidad reforzada. Nada se carga desde YouTube hasta que haces clic en reproducir."
   }
 }
