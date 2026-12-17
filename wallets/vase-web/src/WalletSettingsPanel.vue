@@ -163,31 +163,34 @@ onMounted(() => {
 </script>
 
 <template>
-  <section v-if="section === 'server'" class="exact-balance-card settings-panel-card" aria-label="Unified Vase server">
-    <p class="small muted">Server</p>
-    <p class="small">
-      Used for device pairing, encrypted inbox, push notifications, AVU rates, and backups (<code>/api/v1/*</code>).
+  <section v-if="section === 'server'" class="exact-balance-card settings-panel-card settings-panel-card--compact" aria-label="Unified Vase server">
+    <div class="settings-server-header">
+      <p class="small muted">Server</p>
+      <p class="small muted">Active host: <strong>{{ serverDisplayHost }}</strong></p>
+    </div>
+    <p class="small settings-server-desc">
+      Pairing, inbox, push alerts, AVU rates &amp; backups (<code>/api/v1/*</code>).
     </p>
     <form class="settings-server-form" @submit.prevent="saveServerOrigin">
-      <label for="vase-unified-server-url">Server URL</label>
+      <label for="vase-unified-server-url" class="settings-server-label">Server URL</label>
       <input
         id="vase-unified-server-url"
         v-model="serverInput"
         type="url"
         autocomplete="off"
         spellcheck="false"
+        class="settings-server-input"
         :placeholder="DEFAULT_VASE_SERVER_ORIGIN"
         data-testid="settings-server-input"
       >
-      <p class="small muted">Active host: <strong>{{ serverDisplayHost }}</strong></p>
       <p v-if="serverError" role="alert" class="error small">{{ serverError }}</p>
       <p v-if="serverStatus" role="status" class="small muted">{{ serverStatus }}</p>
-      <div class="actions">
-        <button type="submit" class="secondary" data-testid="settings-server-save">Save server</button>
+      <div class="actions settings-server-actions">
+        <button type="submit" class="secondary settings-server-btn" data-testid="settings-server-save">Save server</button>
         <button
           v-if="!isDefaultServer"
           type="button"
-          class="text-button"
+          class="text-button settings-server-btn"
           data-testid="settings-server-reset"
           @click="resetServer"
         >
@@ -314,9 +317,42 @@ onMounted(() => {
   display: grid;
   gap: 0.75rem;
 }
+.settings-panel-card--compact {
+  gap: 0.4rem;
+  margin-bottom: 0;
+  padding: 0.65rem 0.85rem;
+}
+.settings-server-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.settings-server-header p,
+.settings-server-desc {
+  margin: 0;
+}
 .settings-server-form {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
+}
+.settings-server-label {
+  margin: 0;
+  font-size: 0.78rem;
+}
+.settings-server-input {
+  min-height: 38px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.88rem;
+}
+.settings-server-actions {
+  margin-top: 0.1rem;
+}
+.settings-server-btn {
+  min-height: 38px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.86rem;
 }
 .settings-toggle-row {
   display: flex;
