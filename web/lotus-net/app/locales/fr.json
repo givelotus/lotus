@@ -4083,7 +4083,11 @@
       "stop": "Arrêter",
       "pausedNotice": "En pause tant que cet onglet est masqué. Le travail reprend automatiquement à votre retour.",
       "pauseHiddenLabel": "Mettre en pause quand cet onglet est masqué",
-      "pauseHiddenDesc": "Cesse d’utiliser votre ordinateur lorsque vous passez à un autre onglet ou une autre fenêtre."
+      "pauseHiddenDesc": "Cesse d’utiliser votre ordinateur lorsque vous passez à un autre onglet ou une autre fenêtre.",
+      "intensityLabel": "Intensité",
+      "intensityValue": "{value} %",
+      "intensityValueText": "Intensité de {value} %",
+      "intensityDesc": "Une intensité plus faible laisse davantage de capacité à vos autres applications."
     },
     "metrics": {
       "deviceSpeed": "Vitesse de cet appareil",

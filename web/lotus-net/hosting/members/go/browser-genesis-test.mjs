@@ -262,10 +262,11 @@ try {
     }
   }
 
-  // Reload page and verify Closed / Final Result UI shows exact winning block ID and finder.
+  // Reload page and verify Closed / Final Result UI shows exact winning block ID (display hex) and finder.
+  const displayChosenId = closeExport.chosen_id.match(/../g).reverse().join('')
   await alice.page.reload()
   await alice.page.getByText('Launch search complete', { exact: true }).waitFor()
-  await alice.page.getByText(closeExport.chosen_id, { exact: true }).waitFor()
+  await alice.page.getByText(displayChosenId, { exact: true }).waitFor()
   await alice.page.getByText(`Found by ${closeExport.finder_display_name}`).first().waitFor()
 
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`)

@@ -4083,7 +4083,11 @@
       "stop": "Stoppen",
       "pausedNotice": "Pausiert, solange dieser Tab verborgen ist. Bei Rückkehr geht es automatisch weiter.",
       "pauseHiddenLabel": "Pausieren, wenn dieser Tab verborgen ist",
-      "pauseHiddenDesc": "Beendet die Nutzung deines Computers, sobald du zu einem anderen Tab oder Fenster wechselst."
+      "pauseHiddenDesc": "Beendet die Nutzung deines Computers, sobald du zu einem anderen Tab oder Fenster wechselst.",
+      "intensityLabel": "Intensität",
+      "intensityValue": "{value} %",
+      "intensityValueText": "{value} % Intensität",
+      "intensityDesc": "Eine geringere Intensität lässt mehr Leistung für deine anderen Apps frei."
     },
     "metrics": {
       "deviceSpeed": "Geschwindigkeit dieses Geräts",

@@ -4083,7 +4083,11 @@
       "stop": "停止",
       "pausedNotice": "このタブが非表示の間は一時停止しています。戻ると自動的に再開します。",
       "pauseHiddenLabel": "このタブが非表示のときに一時停止する",
-      "pauseHiddenDesc": "別のタブやウィンドウに切り替えたときにコンピューターの使用を止めます。"
+      "pauseHiddenDesc": "別のタブやウィンドウに切り替えたときにコンピューターの使用を止めます。",
+      "intensityLabel": "負荷レベル",
+      "intensityValue": "{value}%",
+      "intensityValueText": "負荷レベル {value}%",
+      "intensityDesc": "負荷を低くすると、他のアプリのための余力をより多く残せます。"
     },
     "metrics": {
       "deviceSpeed": "この端末の速度",

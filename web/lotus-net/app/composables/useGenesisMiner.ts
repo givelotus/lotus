@@ -122,7 +122,17 @@ const PROGRESS_PUSH_INTERVAL_MS = 15_000
 const LEADERBOARD_POLL_INTERVAL_MS = 15_000
 const CANDIDATES_PAGE_SIZE = 50
 const PAUSE_STORAGE_KEY = 'lotus.genesis.pauseWhenHidden'
+const INTENSITY_STORAGE_KEY = 'lotus.citizens.genesis.intensity'
+const DEFAULT_INTENSITY = 50
+const MIN_INTENSITY = 10
+const MAX_INTENSITY = 100
 const API_BASE = '/api/v1/citizens/genesis'
+
+function clampIntensity(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(num)) return DEFAULT_INTENSITY
+  return Math.max(MIN_INTENSITY, Math.min(MAX_INTENSITY, Math.round(num)))
+}
 
 function isTransientError(err: unknown): boolean {
   const e = err as { statusCode?: number; status?: number; name?: string } | null
@@ -195,6 +205,7 @@ export function useGenesisMiner() {
   const running = ref(false)
   const pausedByTab = ref(false)
   const pauseWhenHidden = ref(true)
+  const intensity = ref<number>(DEFAULT_INTENSITY)
   const mode = ref<'idle' | 'gpu' | 'cpu'>('idle')
   const speed = ref(0)
   const sessionHashes = ref(0)
@@ -414,6 +425,10 @@ export function useGenesisMiner() {
         candidatesLoadingMore.value = false
       }
     }
+  }
+
+  function setIntensity(value: number) {
+    intensity.value = clampIntensity(value)
   }
 
   function setCandidatesSort(nextSort: CandidateSort) {
@@ -757,6 +772,7 @@ export function useGenesisMiner() {
 
     worker.postMessage({
       type: 'start',
+      intensity: intensity.value,
       job: {
         headerHex: job.value.header_hex,
         bodyHashHex: job.value.body_hash_hex,
@@ -813,6 +829,22 @@ export function useGenesisMiner() {
     }
   }
 
+  watch(intensity, (val) => {
+    const clamped = clampIntensity(val)
+    if (clamped !== val) {
+      intensity.value = clamped
+      return
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(INTENSITY_STORAGE_KEY, String(clamped))
+      } catch {}
+    }
+    if (running.value && worker) {
+      worker.postMessage({ type: 'intensity', value: clamped })
+    }
+  })
+
   watch(pauseWhenHidden, (val) => {
     if (typeof localStorage !== 'undefined') {
       try {
@@ -840,6 +872,8 @@ export function useGenesisMiner() {
       try {
         const saved = localStorage.getItem(PAUSE_STORAGE_KEY)
         if (saved === '0') pauseWhenHidden.value = false
+        const savedIntensity = localStorage.getItem(INTENSITY_STORAGE_KEY)
+        if (savedIntensity !== null) intensity.value = clampIntensity(savedIntensity)
       } catch {}
     }
     if (typeof document !== 'undefined') {
@@ -892,6 +926,7 @@ export function useGenesisMiner() {
     running,
     pausedByTab,
     pauseWhenHidden,
+    intensity,
     mode,
     speed,
     sessionHashes,
@@ -906,6 +941,7 @@ export function useGenesisMiner() {
     isJobClosed,
     startMining,
     stopMining,
+    setIntensity,
     refreshAll,
     refreshCandidates,
     loadMoreCandidates,

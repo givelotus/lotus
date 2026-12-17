@@ -4083,7 +4083,11 @@
       "stop": "Ihinto",
       "pausedNotice": "Naka-pause habang nakatago ang tab na ito. Awtomatikong magpapatuloy ang trabaho kapag bumalik ka.",
       "pauseHiddenLabel": "I-pause kapag nakatago ang tab na ito",
-      "pauseHiddenDesc": "Humihinto sa paggamit ng iyong computer kapag lumipat ka sa ibang tab o window."
+      "pauseHiddenDesc": "Humihinto sa paggamit ng iyong computer kapag lumipat ka sa ibang tab o window.",
+      "intensityLabel": "Lakas",
+      "intensityValue": "{value}%",
+      "intensityValueText": "{value}% lakas",
+      "intensityDesc": "Ang mas mababang lakas ay nag-iiwan ng mas malaking kapasidad para sa iba mong app."
     },
     "metrics": {
       "deviceSpeed": "Bilis ng device na ito",

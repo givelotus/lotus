@@ -4083,7 +4083,11 @@
       "stop": "Detener",
       "pausedNotice": "En pausa mientras esta pestaña está oculta. El trabajo se reanuda automáticamente al volver.",
       "pauseHiddenLabel": "Pausar cuando esta pestaña esté oculta",
-      "pauseHiddenDesc": "Deja de usar tu computadora cuando cambias a otra pestaña o ventana."
+      "pauseHiddenDesc": "Deja de usar tu computadora cuando cambias a otra pestaña o ventana.",
+      "intensityLabel": "Intensidad",
+      "intensityValue": "{value} %",
+      "intensityValueText": "{value} % de intensidad",
+      "intensityDesc": "Una menor intensidad deja más capacidad disponible para tus otras aplicaciones."
     },
     "metrics": {
       "deviceSpeed": "Velocidad de este dispositivo",

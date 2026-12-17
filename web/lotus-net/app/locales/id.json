@@ -4083,7 +4083,11 @@
       "stop": "Berhenti",
       "pausedNotice": "Dijeda saat tab ini tersembunyi. Pekerjaan dilanjutkan otomatis saat kamu kembali.",
       "pauseHiddenLabel": "Jeda saat tab ini disembunyikan",
-      "pauseHiddenDesc": "Berhenti memakai komputermu saat beralih ke tab atau jendela lain."
+      "pauseHiddenDesc": "Berhenti memakai komputermu saat beralih ke tab atau jendela lain.",
+      "intensityLabel": "Intensitas",
+      "intensityValue": "{value}%",
+      "intensityValueText": "Intensitas {value}%",
+      "intensityDesc": "Intensitas yang lebih rendah menyisakan lebih banyak kapasitas untuk aplikasi lain Anda."
     },
     "metrics": {
       "deviceSpeed": "Kecepatan perangkat ini",
