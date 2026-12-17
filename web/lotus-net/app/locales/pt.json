@@ -2322,7 +2322,12 @@
       "challengeFailed": "Não foi possível criar a mensagem para assinar.",
       "bindFailed": "Não foi possível verificar a assinatura.",
       "removeFailed": "Não foi possível remover o vínculo."
-    }
+    },
+    "verifyWithVase": "Verificar e vincular com o Vase",
+    "signAndBindWithVase": "Assinar e vincular com o Vase",
+    "vaseFlowHint": "Conecta-se à sua extensão Vase para assinar a prova de vinculação automaticamente — sem precisar copiar ou colar.",
+    "vaseAddressReady": "Endereço do Vase detectado. Clique em “Assinar e vincular com o Vase” para aprovar a assinatura.",
+    "manualFallbackSummary": "Ou verificar manualmente (CLI / copiar e colar)"
   },
   "citizenCardOrder": {
     "heading": "Receba cartões brilhantes frente e verso para distribuir ou deixar em locais",

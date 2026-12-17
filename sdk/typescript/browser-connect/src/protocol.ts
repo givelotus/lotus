@@ -18,6 +18,15 @@ import {
 export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
 export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
+export const LOTUS_MESSAGE_SIGNING_SCHEME = 'lotus-chain-bound-compact-ecdsa-v1' as const
+export const SIGN_MESSAGE_METHOD = 'wallet_signMessage' as const
+export const LOTUS_MESSAGE_SIGNING_NETWORKS = Object.freeze([
+  'mainnet',
+  'testnet',
+  'regtest',
+] as const)
+export type WalletSignMessageNetwork = (typeof LOTUS_MESSAGE_SIGNING_NETWORKS)[number]
+export const SIGN_MESSAGE_MAX_BYTES = 65_536
 
 export {
   LOTUS_MAINNET_CAIP2,
@@ -2340,4 +2349,156 @@ export function matchesSessionAllowanceScope(
   context: SessionAllowanceMatchContext = {},
 ): boolean {
   return checkSessionAllowanceScope(grant, intent, context).allowed
+}
+
+// ---------------------------------------------------------------------------
+// Application message signing (`wallet_signMessage`, `lotus-chain-bound-compact-ecdsa-v1`)
+// ---------------------------------------------------------------------------
+
+const SIGN_MESSAGE_BASE64_RE = /^[A-Za-z0-9+/]{87}=$/
+const SIGN_MESSAGE_PUBKEY_HEX_RE = /^[0-9a-f]{64}$/
+const SIGN_MESSAGE_ADDRESS_RE = /^(?:xpi|txpi|rxpi)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{61}$/i
+
+export interface WalletSignMessageParams {
+  readonly address?: string
+  readonly message: string
+  readonly network?: WalletSignMessageNetwork | string
+}
+
+export interface WalletSignMessageRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_MESSAGE_METHOD
+  readonly params: WalletSignMessageParams
+}
+
+export interface ValidatedSignMessageParams {
+  readonly address?: string
+  readonly message: string
+  readonly network?: WalletSignMessageNetwork
+}
+
+export interface ValidatedSignMessageRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_MESSAGE_METHOD
+  readonly params: ValidatedSignMessageParams
+}
+
+export interface WalletSignMessageResult {
+  readonly signature: string
+  readonly address: string
+  readonly pubkey: string
+  readonly scheme: typeof LOTUS_MESSAGE_SIGNING_SCHEME
+}
+
+export function validateSignMessageParams(value: unknown): ValidatedSignMessageParams {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['message'],
+      optional: ['address', 'network'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage params.')
+  }
+
+  // Exact UTF-8 preservation per docs/lotus/message-signing.md:
+  // never trim, normalize, or alter line endings of `message`.
+  if (typeof obj.message !== 'string') {
+    throw invalid('wallet_signMessage params.message must be a string.')
+  }
+  const messageBytes = new TextEncoder().encode(obj.message)
+  if (messageBytes.byteLength > SIGN_MESSAGE_MAX_BYTES) {
+    throw invalid(`wallet_signMessage params.message exceeds ${SIGN_MESSAGE_MAX_BYTES} bytes.`)
+  }
+
+  let address: string | undefined
+  if (obj.address !== undefined) {
+    if (typeof obj.address !== 'string') {
+      throw invalid('wallet_signMessage params.address must be a string.')
+    }
+    const trimmed = obj.address.trim()
+    if (!trimmed || trimmed.length > 128 || !SIGN_MESSAGE_ADDRESS_RE.test(trimmed)) {
+      throw invalid('wallet_signMessage params.address must be a valid Lotus address.')
+    }
+    address = trimmed.toLowerCase()
+  }
+
+  let network: WalletSignMessageNetwork | undefined
+  if (obj.network !== undefined) {
+    if (typeof obj.network !== 'string') {
+      throw invalid('wallet_signMessage params.network must be a string.')
+    }
+    const normalizedNet = obj.network.trim().toLowerCase()
+    if (!(LOTUS_MESSAGE_SIGNING_NETWORKS as readonly string[]).includes(normalizedNet)) {
+      throw invalid('wallet_signMessage params.network must be mainnet, testnet, or regtest.')
+    }
+    network = normalizedNet as WalletSignMessageNetwork
+  }
+
+  return Object.freeze({
+    message: obj.message,
+    ...(address !== undefined ? { address } : {}),
+    ...(network !== undefined ? { network } : {}),
+  })
+}
+
+export function validateSignMessageRequest(request: unknown): ValidatedSignMessageRequest {
+  let envelope: Record<string, unknown>
+  try {
+    envelope = assertExactObject(request, {
+      required: ['protocol', 'id', 'method', 'params'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage request envelope.')
+  }
+  if (envelope.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Invalid protocol.')
+  }
+  if (typeof envelope.id !== 'string' || !REQUEST_ID_RE.test(envelope.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (envelope.method !== SIGN_MESSAGE_METHOD) {
+    throw new WalletConnectError('unsupported_method')
+  }
+  const params = validateSignMessageParams(envelope.params)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: envelope.id,
+    method: SIGN_MESSAGE_METHOD,
+    params,
+  })
+}
+
+export function validateSignMessageResult(value: unknown): WalletSignMessageResult {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['signature', 'address', 'pubkey', 'scheme'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage result.')
+  }
+  if (obj.scheme !== LOTUS_MESSAGE_SIGNING_SCHEME) {
+    throw invalid('Unexpected message signing scheme.')
+  }
+  if (typeof obj.signature !== 'string' || !SIGN_MESSAGE_BASE64_RE.test(obj.signature)) {
+    throw invalid('Invalid compact message signature encoding.')
+  }
+  if (
+    typeof obj.address !== 'string' ||
+    !SIGN_MESSAGE_ADDRESS_RE.test(obj.address.trim())
+  ) {
+    throw invalid('Invalid signing address in result.')
+  }
+  if (typeof obj.pubkey !== 'string' || !SIGN_MESSAGE_PUBKEY_HEX_RE.test(obj.pubkey)) {
+    throw invalid('Invalid x-only pubkey in result.')
+  }
+  return Object.freeze({
+    signature: obj.signature,
+    address: obj.address.trim().toLowerCase(),
+    pubkey: obj.pubkey,
+    scheme: LOTUS_MESSAGE_SIGNING_SCHEME,
+  })
 }

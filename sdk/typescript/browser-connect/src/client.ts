@@ -6,12 +6,14 @@ export {
   createWalletConnectMessages,
   disconnectWallet,
   requestWalletAuth,
+  requestWalletSignMessage,
   type WalletAuthChallengeInput,
   type WalletAuthOptions,
   type WalletConnectErrorCode,
   type WalletConnectTransport,
   type WalletDisconnectOptions,
   type WalletOffer,
+  type WalletSignMessageClientOptions,
 } from './auth-client.js'
 
 export {
@@ -24,6 +26,7 @@ export {
   pay,
   requestSessionAllowance,
   revokeSessionAllowance,
+  signMessage,
 } from './session-client.js'
 
 export {
@@ -51,10 +54,14 @@ export {
   CUSTOMER_INFO_FIELDS,
   LOTUS_MAINNET_CAIP2,
   LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER,
+  LOTUS_MESSAGE_SIGNING_NETWORKS,
+  LOTUS_MESSAGE_SIGNING_SCHEME,
   LOTUS_REGTEST_CAIP2,
   LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER,
   LOTUS_TESTNET_CAIP2,
   LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER,
+  SIGN_MESSAGE_MAX_BYTES,
+  SIGN_MESSAGE_METHOD,
   type LotusRpcGenesisByteOrder,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
   SESSION_ALLOWANCE_ALLOWED_KINDS,
@@ -81,6 +88,9 @@ export {
   validateSessionAllowanceControlRequest,
   validateSessionAllowancePayload,
   validateSessionAllowanceRequest,
+  validateSignMessageParams,
+  validateSignMessageRequest,
+  validateSignMessageResult,
   type AuthAction,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -107,9 +117,15 @@ export {
   type ValidatedSessionAllowanceControlRequest,
   type ValidatedSessionAllowancePayload,
   type ValidatedSessionAllowanceRequest,
+  type ValidatedSignMessageParams,
+  type ValidatedSignMessageRequest,
   type ValidatedSwapTradePreview,
   type WalletAuthenticateAction,
   type WalletAuthenticateResult,
+  type WalletSignMessageNetwork,
+  type WalletSignMessageParams,
+  type WalletSignMessageRequest,
+  type WalletSignMessageResult,
 } from './protocol.js'
 
 export {
@@ -153,6 +169,8 @@ export {
   type WalletFulfillIntentResult,
   type WalletIntentPayload,
   type WalletRequestSessionAllowanceRequest,
+  type WalletSignMessageOptions,
+  type WalletSignMessageResponse,
 } from './types.js'
 
 export * from './cross-chain.js'

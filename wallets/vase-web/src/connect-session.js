@@ -19,6 +19,7 @@ import {
   handleFulfillIntentRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
+import { handleSignMessageRequest } from './lotus-message-signing.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 
 const SESSION_ALLOWANCE_METHODS = new Set([
@@ -98,7 +99,13 @@ export function startOpenerAuthSession({
     };
     port.onmessageerror = () => close();
     port.start();
-    port.postMessage(handshakeAck({ walletId: 'vase-web', name: 'Vase' }));
+    port.postMessage(
+      handshakeAck({
+        walletId: 'vase-web',
+        name: 'Vase',
+        methods: ['wallet_authenticate', 'wallet_disconnect', 'wallet_signMessage'],
+      }),
+    );
   });
 
   function closePortOnly() {
@@ -153,11 +160,17 @@ export function startOpenerAuthSession({
                 { verifiedOrigin: pendingOrigin, signal: controller.signal },
                 { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
               )
-            : await handleAuthRequest(
-                request,
-                { verifiedOrigin: pendingOrigin, signal: controller.signal },
-                { walletName: 'Vase', ...options },
-              );
+            : request?.method === 'wallet_signMessage' && options.signMessage
+              ? await handleSignMessageRequest(
+                  request,
+                  { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                  { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
+                )
+              : await handleAuthRequest(
+                  request,
+                  { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                  { walletName: 'Vase', ...options },
+                );
       if (!closed) {
         port.postMessage(response);
       }
@@ -297,11 +310,17 @@ export function startExtensionApprovalSession({
                   { verifiedOrigin: item.origin, signal: controller.signal },
                   { walletName: 'Vase', assertLive: options.assertLive, ...fulfillOptions },
                 )
-              : await handleAuthRequest(
-                  item.request,
-                  { verifiedOrigin: item.origin, signal: controller.signal },
-                  { walletName: 'Vase', ...options },
-                );
+              : item.request?.method === 'wallet_signMessage' && options.signMessage
+                ? await handleSignMessageRequest(
+                    item.request,
+                    { verifiedOrigin: item.origin, signal: controller.signal },
+                    { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
+                  )
+                : await handleAuthRequest(
+                    item.request,
+                    { verifiedOrigin: item.origin, signal: controller.signal },
+                    { walletName: 'Vase', ...options },
+                  );
       if (!closed) {
         if ('result' in response) {
           let sessionSync;
@@ -374,6 +393,7 @@ export function startExtensionApprovalSession({
       (req) =>
         req?.request?.method === 'wallet_authenticate' ||
         req?.request?.method === 'wallet_disconnect' ||
+        req?.request?.method === 'wallet_signMessage' ||
         req?.request?.method === 'wallet_fulfillIntent' ||
         SESSION_ALLOWANCE_METHODS.has(req?.request?.method),
     );

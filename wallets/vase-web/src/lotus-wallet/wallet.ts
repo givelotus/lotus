@@ -1338,6 +1338,51 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return { raw: this.addressAt(0, this.state.receiveIndex) };
   }
 
+  /**
+   * Resolve a Lotus type-1 signing address belonging to this wallet.
+   * When `requestedAddress` is omitted, selects the wallet's active receive address.
+   */
+  resolveMessageSigningAddress(requestedAddress?: string): {
+    address: string;
+    branch: 0 | 1;
+    index: number;
+  } {
+    if (requestedAddress === undefined || requestedAddress.trim() === "") {
+      return {
+        address: this.addressAt(0, this.state.receiveIndex),
+        branch: 0,
+        index: this.state.receiveIndex,
+      };
+    }
+    const target = requestedAddress.trim().toLowerCase();
+    const maxReceive = Math.max(this.state.receiveIndex + 20, 40);
+    for (let i = 0; i <= maxReceive; i += 1) {
+      if (this.addressAt(0, i) === target) {
+        return { address: target, branch: 0, index: i };
+      }
+    }
+    const maxChange = Math.max(this.state.changeIndex + 20, 40);
+    for (let i = 0; i <= maxChange; i += 1) {
+      if (this.addressAt(1, i) === target) {
+        return { address: target, branch: 1, index: i };
+      }
+    }
+    throw new Error("The requested address does not belong to this wallet.");
+  }
+
+  /**
+   * Execute `fn` with the 32-byte private key for `(branch, index)` and
+   * immediately zero the key buffer before returning.
+   */
+  withAddressSecret<T>(branch: 0 | 1, index: number, fn: (secret: Uint8Array) => T): T {
+    const secret = this.secretAt(branch, index);
+    try {
+      return fn(secret);
+    } finally {
+      secret.fill(0);
+    }
+  }
+
   async getReceiveAddress(): Promise<ChainAddress> {
     await this.sync();
     return { raw: this.addressAt(0, this.state.receiveIndex) };

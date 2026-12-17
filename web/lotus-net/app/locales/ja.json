@@ -2322,7 +2322,12 @@
       "challengeFailed": "署名用メッセージを作成できませんでした。",
       "bindFailed": "署名を検証できませんでした。",
       "removeFailed": "紐付けを解除できませんでした。"
-    }
+    },
+    "verifyWithVase": "Vase で確認して連携する",
+    "signAndBindWithVase": "Vase で署名して連携する",
+    "vaseFlowHint": "Vase 拡張機能に接続し、コピー＆ペーストなしで連携証明を自動的に署名します。",
+    "vaseAddressReady": "Vase のアドレスを検出しました。「Vase で署名して連携する」をクリックして署名を承認してください。",
+    "manualFallbackSummary": "または手動で確認する（CLI / コピー＆ペースト）"
   },
   "citizenCardOrder": {
     "heading": "手渡しや設置用の光沢両面カードを手に入れる",

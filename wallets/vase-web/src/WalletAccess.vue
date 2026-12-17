@@ -64,6 +64,7 @@ import lotusIconUrl from '../public/lotus-icon.png';
 // Lazy-load heavy secondary views & wallet engine modules so initial extension
 // pop-open parses only the lightweight unlock/create shell.
 const AuthApproval = defineAsyncComponent(() => import('./AuthApproval.vue'));
+const MessageSignApproval = defineAsyncComponent(() => import('./MessageSignApproval.vue'));
 const CheckoutApproval = defineAsyncComponent(() => import('./CheckoutApproval.vue'));
 const SessionAllowanceBanner = defineAsyncComponent(() => import('./SessionAllowanceBanner.vue'));
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
@@ -120,6 +121,7 @@ const connectMissingOpener = ref(Boolean(props.connectEntry && !props.extApprova
 const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
 const connectIntentApproval = ref(null);
+const connectSignMessageApproval = ref(null);
 const connectBusy = ref(false);
 const connectRemember = ref(false);
 const connectStatus = ref('');
@@ -615,6 +617,28 @@ function decideIntent(approved, extra = {}) {
       : {}),
   });
 }
+let pendingSignMessageResolve = null;
+function requestSignMessageApproval(approval, signal) {
+  return new Promise((resolve) => {
+    connectSignMessageApproval.value = approval;
+    connectBusy.value = false;
+    const finish = (decision) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (pendingSignMessageResolve === finish) pendingSignMessageResolve = null;
+      connectSignMessageApproval.value = null;
+      resolve(decision);
+    };
+    const onAbort = () => finish({ approved: false });
+    pendingSignMessageResolve = finish;
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+function decideSignMessage(approved) {
+  if (!pendingSignMessageResolve) return;
+  connectBusy.value = true;
+  const finish = pendingSignMessageResolve;
+  finish({ approved });
+}
 function closeConnectWindow() {
   connectSession?.close();
   if (typeof window !== 'undefined' && typeof window.close === 'function') {
@@ -634,6 +658,13 @@ function startAuthBridge() {
         if (activeGen !== generation || !activeSeed()) {
           throw new WalletConnectError('wallet_locked');
         }
+      },
+      signMessage: {
+        getWallet: async () => {
+          const current = activeSeed();
+          return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+        },
+        approve: requestSignMessageApproval,
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
         getWallet: async () => {
@@ -863,6 +894,10 @@ function lock(options) {
   pendingIntentResolve = null;
   pendingIntent?.({ approved: false });
   connectIntentApproval.value = null;
+  const pendingSignMessage = pendingSignMessageResolve;
+  pendingSignMessageResolve = null;
+  pendingSignMessage?.({ approved: false });
+  connectSignMessageApproval.value = null;
   connectBusy.value = false;
   accountNotice.value='';
   generation++;
@@ -1396,6 +1431,18 @@ onBeforeUnmount(() => {
         <span>Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)</span>
       </label>
     </AuthApproval>
+  </main>
+  <main v-else-if="seed && connectSignMessageApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
+    <MessageSignApproval
+      :origin="connectSignMessageApproval.origin"
+      :address="connectSignMessageApproval.address"
+      :network="connectSignMessageApproval.network"
+      :message="connectSignMessageApproval.message"
+      :response-mode="extApproval ? 'message-channel' : 'fragment'"
+      :busy="connectBusy"
+      @approve="decideSignMessage(true)"
+      @cancel="decideSignMessage(false)"
+    />
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <SessionAllowanceBanner />

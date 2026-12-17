@@ -16,9 +16,13 @@ import {
   validateNonce,
   validateRequestedChains,
   validateRequestedCustomerInfo,
+  validateSignMessageParams,
+  validateSignMessageResult,
   validateStatement,
   type WalletAuthenticateResult,
   type WalletConnectErrorCode,
+  type WalletSignMessageParams,
+  type WalletSignMessageResult,
 } from './protocol.js'
 import { assertExactObject } from './strict-json.js'
 import { isTrustedPortEvent } from './wallet-transport.js'
@@ -93,6 +97,24 @@ export interface WalletDisconnectOptions {
   readonly preferredWalletId?: string
   readonly selectWallet?: WalletAuthOptions['selectWallet']
   readonly offerTimeoutMs?: number
+  readonly signal?: AbortSignal
+}
+
+export interface WalletSignMessageClientOptions {
+  /**
+   * Message payload (or async factory invoked AFTER the synchronous click-gated
+   * extension probe / `window.open` so user activation and popup blockers stay happy).
+   */
+  readonly params:
+    | WalletSignMessageParams
+    | (() => WalletSignMessageParams | Promise<WalletSignMessageParams>)
+  readonly transport?: WalletConnectTransport | 'auto'
+  readonly walletUrl?: string
+  readonly walletName?: string
+  readonly preferredWalletId?: string
+  readonly selectWallet?: WalletAuthOptions['selectWallet']
+  readonly offerTimeoutMs?: number
+  readonly timeoutMs?: number
   readonly signal?: AbortSignal
 }
 
@@ -838,6 +860,130 @@ export async function disconnectWallet(options: WalletDisconnectOptions = {}): P
     if (session) {
       session.close()
     } else if (plan.popup && !plan.popup.closed) {
+      plan.popup.close()
+    }
+  }
+}
+
+/**
+ * Request a `browser-connect/1` `wallet_signMessage` (`lotus-chain-bound-compact-ecdsa-v1`)
+ * signature from an installed extension or hosted `/connect` web wallet.
+ * MUST be called directly inside a user click handler so the synchronous
+ * extension probe runs while `navigator.userActivation.isActive` is true.
+ */
+export async function requestWalletSignMessage(
+  options: WalletSignMessageClientOptions,
+): Promise<WalletSignMessageResult> {
+  if (typeof options.params !== 'function') {
+    try {
+      validateSignMessageParams(options.params)
+    } catch (error) {
+      throw new WalletConnectClientError(
+        'invalid_request',
+        error instanceof Error ? error.message : undefined,
+        options.walletName,
+      )
+    }
+  }
+
+  const plan = runSyncEntryGate(options)
+  const nav = attachNavigationAbort(plan.win, options.signal)
+
+  let session: PortSession | undefined
+  let keepPopupOpen = false
+  try {
+    const sessionPromise =
+      plan.mode === 'extension'
+        ? openExtension(plan.win, plan.expectedOrigin, {
+            preferredWalletId: options.preferredWalletId,
+            selectWallet: options.selectWallet,
+            offerTimeoutMs: options.offerTimeoutMs,
+            signal: nav.signal,
+            walletName: options.walletName,
+          })
+        : openWebWithPopup(
+            plan.win,
+            plan.popup!,
+            plan.walletOrigin!,
+            undefined,
+            nav.signal,
+            options.walletName,
+          )
+
+    const paramsPromise = Promise.resolve().then(() =>
+      typeof options.params === 'function' ? options.params() : options.params,
+    )
+
+    const [openedSession, rawParams] = await Promise.all([sessionPromise, paramsPromise])
+    session = openedSession
+
+    if (
+      Array.isArray(session.methods) &&
+      session.methods.length > 0 &&
+      !session.methods.includes('wallet_signMessage')
+    ) {
+      throw new WalletConnectClientError(
+        'unsupported_method',
+        undefined,
+        options.walletName,
+      )
+    }
+
+    let validatedParams
+    try {
+      validatedParams = validateSignMessageParams(rawParams)
+    } catch (error) {
+      throw new WalletConnectClientError(
+        'invalid_request',
+        error instanceof Error ? error.message : undefined,
+        options.walletName,
+      )
+    }
+
+    const timeoutMs =
+      typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+        ? options.timeoutMs
+        : 90_000
+    const rawResult = await call<unknown>(
+      session,
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: newId(),
+        method: 'wallet_signMessage',
+        params: validatedParams,
+      },
+      Date.now() + timeoutMs,
+      nav.signal,
+      options.walletName,
+    )
+    let result: WalletSignMessageResult
+    try {
+      result = validateSignMessageResult(rawResult)
+    } catch (error) {
+      throw new WalletConnectClientError(
+        'invalid_request',
+        error instanceof Error ? error.message : undefined,
+        options.walletName,
+      )
+    }
+    if (validatedParams.address && result.address !== validatedParams.address) {
+      throw new WalletConnectClientError(
+        'invalid_request',
+        'Wallet returned a signature for a different address than requested.',
+        options.walletName,
+      )
+    }
+    return result
+  } catch (error) {
+    if (error instanceof WalletConnectClientError && error.code === 'account_unsupported') {
+      keepPopupOpen = true
+    }
+    throw error
+  } finally {
+    nav.cleanup()
+    if (session) {
+      session.close({ keepPopupOpen })
+    } else if (plan.popup && !keepPopupOpen && !plan.popup.closed) {
       plan.popup.close()
     }
   }

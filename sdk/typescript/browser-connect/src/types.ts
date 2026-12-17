@@ -3,6 +3,7 @@ import {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
   type CustomerShippingAddress,
@@ -10,12 +11,17 @@ import {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletSignMessageNetwork,
+  type WalletSignMessageParams,
+  type WalletSignMessageRequest,
+  type WalletSignMessageResult,
 } from './protocol.js'
 
 export {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
   type CustomerShippingAddress,
@@ -23,6 +29,10 @@ export {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletSignMessageNetwork,
+  type WalletSignMessageParams,
+  type WalletSignMessageRequest,
+  type WalletSignMessageResult,
 }
 
 export const ALLOWED_AUTH_ACTIONS = AUTH_ACTIONS
@@ -92,6 +102,23 @@ export interface WalletAuthenticateResponse {
   protocol: typeof BROWSER_CONNECT_PROTOCOL
   id: string
   result: WalletAuthenticateResult
+}
+
+export interface WalletSignMessageOptions {
+  /** Optional Lotus type-1 address to sign for; if omitted, the wallet uses its active receiving address. */
+  address?: string
+  /** Exact UTF-8 message string to sign (no trimming or normalization). */
+  message: string
+  /** Optional Lotus network (`mainnet`, `testnet`, or `regtest`) to enforce chain binding. */
+  network?: WalletSignMessageNetwork
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletSignMessageResponse {
+  protocol: typeof BROWSER_CONNECT_PROTOCOL
+  id: string
+  result: WalletSignMessageResult
 }
 
 export interface PaymentIntentPayload {
@@ -486,6 +513,7 @@ export interface BrowserConnectSession {
     options?: RequestOptions,
   ): Promise<TResult>
   authenticate(options: WalletAuthenticateOptions): Promise<WalletAuthenticateResult>
+  signMessage(options: WalletSignMessageOptions): Promise<WalletSignMessageResult>
   pay(options: PayOptions): Promise<WalletFulfillIntentResult>
   burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
   callContract(options: CallContractOptions): Promise<WalletFulfillIntentResult>

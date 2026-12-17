@@ -46,6 +46,12 @@ export {
   type WalletFulfillIntentResult,
   type WalletIntentPayload,
   type WalletRequestSessionAllowanceRequest,
+  type WalletSignMessageNetwork,
+  type WalletSignMessageOptions,
+  type WalletSignMessageParams,
+  type WalletSignMessageRequest,
+  type WalletSignMessageResponse,
+  type WalletSignMessageResult,
 } from './types.js'
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
 export {
@@ -58,16 +64,19 @@ export {
   pay,
   requestSessionAllowance,
   revokeSessionAllowance,
+  signMessage,
 } from './session-client.js'
 export {
   WalletConnectClientError,
   disconnectWallet,
   requestWalletAuth,
+  requestWalletSignMessage,
   type WalletAuthChallengeInput,
   type WalletAuthOptions,
   type WalletConnectTransport,
   type WalletDisconnectOptions,
   type WalletOffer,
+  type WalletSignMessageClientOptions,
 } from './auth-client.js'
 export {
   DEFAULT_AUTH_UNIVERSAL_BASE,

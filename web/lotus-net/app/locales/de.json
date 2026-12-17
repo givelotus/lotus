@@ -2322,7 +2322,12 @@
       "challengeFailed": "Die Signaturnachricht konnte nicht erstellt werden.",
       "bindFailed": "Die Signatur konnte nicht verifiziert werden.",
       "removeFailed": "Die Verknüpfung konnte nicht entfernt werden."
-    }
+    },
+    "verifyWithVase": "Mit Vase bestätigen & verknüpfen",
+    "signAndBindWithVase": "Mit Vase signieren & verknüpfen",
+    "vaseFlowHint": "Verbindet sich mit deiner Vase-Erweiterung, um den Verknüpfungsnachweis automatisch zu signieren – ganz ohne Kopieren und Einfügen.",
+    "vaseAddressReady": "Vase-Adresse erkannt. Klicke auf „Mit Vase signieren & verknüpfen“, um die Signatur zu bestätigen.",
+    "manualFallbackSummary": "Oder manuell bestätigen (CLI / Kopieren & Einfügen)"
   },
   "citizenCardOrder": {
     "heading": "Hol dir beidseitige Hochglanzkarten zum Verteilen oder Auslegen",
