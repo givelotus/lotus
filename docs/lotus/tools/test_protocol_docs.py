@@ -30,3 +30,13 @@ class ProtocolDocsTest(unittest.TestCase):
                 self.assertIn(term, text)
         self.assertNotIn("64-slot ring", text)
         self.assertNotIn("answers these routes with HTTP 404", text)
+
+    def test_vm_reference_notes(self):
+        import json
+
+        entries = json.loads((DOCS / "tools/opcodes.json").read_text())["opcodes"]
+        reference = DOCS.parents[1] / "tools/lotus-v2-reference/lotus_v2_reference/vm.py"
+        self.assertIn(f"{len(entries)} assigned bytes", reference.read_text().splitlines()[2])
+        self.assertNotIn("rule rule", (DOCS / "conformance.md").read_text())
+        self.assertNotIn("modular surcharge below", (DOCS / "scripts.md").read_text())
+        self.assertIn("no result bytes", (DOCS / "costs-and-fees.md").read_text())
