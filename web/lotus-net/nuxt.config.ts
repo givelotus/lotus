@@ -251,6 +251,7 @@ export default defineNuxtConfig({
       firstFundsPilot: memberPilot && process.env.LOTUS_MEMBER_FIRST_FUNDS === "1",
       publicCitizens,
       publicMining,
+      citizensApiOrigin: publicCitizens ? (process.env.LOTUS_CITIZENS_API_ORIGIN ?? "https://citizens.lotus.net") : "",
       opaqueServerKeys,
       sharedAccountAuth: publicCitizens && process.env.LOTUS_SHARED_ACCOUNT_AUTH === "1",
       mailboxEnrollment: publicCitizens || (memberPilot && process.env.LOTUS_CITIZENS_MAILBOX_ENROLLMENT === "1"),

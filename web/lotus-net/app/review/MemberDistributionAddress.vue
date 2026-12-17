@@ -2,6 +2,7 @@
 const props = defineProps({ session: { type: String, required: true }, showUnavailable: Boolean })
 const emit = defineEmits(['ready', 'session-changed', 'request-state'])
 const endpoint = '/api/member/distribution-address'
+const { fetch: citizensFetch } = useCitizensApi()
 const sessionHeaders = () => ({ 'x-lotus-distribution-session': props.session })
 const saved = ref(null)
 const address = ref('')
@@ -56,7 +57,7 @@ async function refresh(source = 'initial') {
   error.value = ''
   if (source === 'manual') message.value = ''
   try {
-    const state = await $fetch(endpoint, { cache: 'no-store', retry: 0, headers: sessionHeaders() })
+    const state = await citizensFetch(endpoint, { cache: 'no-store', retry: 0, headers: sessionHeaders() })
     if (source === 'return') previousFocus = document.activeElement
     unavailable.value = false
     saved.value = state
@@ -100,7 +101,7 @@ async function save(nextAddress, event) {
   error.value = ''
   try {
     const { profile, revision } = saved.value
-    const next = await $fetch(endpoint, {
+    const next = await citizensFetch(endpoint, {
       method: 'PUT', retry: 0, headers: sessionHeaders(), body: { profileId: profile.id, checkpoint: profile.checkpoint, revision, address: nextAddress },
     })
     saved.value = { ...next, wallet: saved.value.wallet }
@@ -127,7 +128,7 @@ async function changeRequest() {
   error.value = ''
   message.value = ''
   try {
-    const result = await $fetch(endpoint, {
+    const result = await citizensFetch(endpoint, {
       method: 'POST', retry: 0, headers: sessionHeaders(),
       body: { checkpoint: profile.checkpoint, revision, requestId: request?.id ?? null },
     })

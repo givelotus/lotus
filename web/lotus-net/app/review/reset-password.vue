@@ -5,6 +5,7 @@ import './citizens-theme.css'
 import { createSharedAccountClient } from './shared-account.mjs'
 const { t } = useI18n({ useScope: 'global' })
 const { sharedAccountAuth } = useRuntimeConfig().public
+const { fetch: citizensFetch } = useCitizensApi()
 const accountClient = createSharedAccountClient()
 useHead({
   title: 'Reset your Lotus password',
@@ -55,7 +56,7 @@ async function resetPassword() {
       const session = await accountClient.registerOpaque(password.value, { purpose: 'reset', token, recoveryAcknowledged: true })
       session.exportKey.fill(0)
     } else {
-      await $fetch('/api/auth/reset-password', {
+      await citizensFetch('/api/auth/reset-password', {
         method: 'POST',
         body: { token, newPassword: password.value },
       })

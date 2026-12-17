@@ -122,12 +122,22 @@ export function createAccountClient({
   credentials = globalThis.navigator?.credentials, cryptoImpl = globalThis.crypto,
   expectedServerKey,
 } = {}) {
-  // The account API is same-origin, including on the Vase proxy. An absolute
-  // URL can only name the current origin in a browser; never forward session
-  // credentials or authentication messages to a caller-selected origin.
+  // The account API is either same-origin or an explicit HTTPS subdomain of
+  // the current site (e.g. https://citizens.lotus.net from https://lotus.net);
+  // never forward session credentials or authentication messages to an
+  // unrelated origin.
+  let crossOrigin = false
   if (baseURL && globalThis.location?.origin) {
     const parsed = new URL(baseURL, globalThis.location.origin)
-    if (parsed.origin !== globalThis.location.origin || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new TypeError('Account API must be same-origin')
+    const page = new URL(globalThis.location.origin)
+    const sameOrigin = parsed.origin === page.origin
+    const trustedSubdomain = page.protocol === 'https:' && parsed.protocol === 'https:'
+      && page.port === '' && parsed.port === ''
+      && parsed.hostname.endsWith('.' + page.hostname)
+    if ((!sameOrigin && !trustedSubdomain) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      throw new TypeError('Account API must be same-origin or a trusted HTTPS subdomain')
+    }
+    crossOrigin = !sameOrigin
   }
   const base = baseURL.replace(/\/$/, '')
   let opaquePromise
@@ -144,7 +154,9 @@ export function createAccountClient({
       try {
         response = await fetchImpl(base + '/api/auth/' + path, {
           method: body === undefined ? 'GET' : 'POST',
-          mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+          mode: crossOrigin ? 'cors' : 'same-origin',
+          credentials: crossOrigin ? 'include' : 'same-origin',
+          cache: 'no-store',
           redirect: 'error', referrerPolicy: 'same-origin', signal: controller.signal,
           ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
         })

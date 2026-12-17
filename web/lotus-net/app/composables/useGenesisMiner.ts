@@ -307,8 +307,10 @@ export function useGenesisMiner() {
     return Math.max(serverShares, sessionShares.value)
   })
 
+  const { fetch: citizensFetch } = useCitizensApi()
+
   function apiFetch<T>(path: string, options: Record<string, unknown> = {}): Promise<T> {
-    return $fetch<T>(`${API_BASE}${path}`, {
+    return citizensFetch<T>(`${API_BASE}${path}`, {
       cache: 'no-store',
       retry: 0,
       credentials: 'include',

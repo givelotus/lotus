@@ -28,6 +28,7 @@ const router = useRouter()
 // Mailbox proof is transient: never retain it in browser storage or show it in markup.
 const emailChangeToken = shallowRef('')
 const { hostedReview: reviewBuild, publicCitizens, localMemberPilot, firstFundsPilot, mailboxEnrollment, sharedAccountAuth } = useRuntimeConfig().public
+const { origin: citizensApiOrigin, fetch: citizensFetch } = useCitizensApi()
 const hostedReview = reviewBuild || publicCitizens
 if (publicCitizens) useHead({ script: [{
   key: 'citizens-entry',
@@ -232,7 +233,7 @@ const displayedEdition = computed(() => {
 
 async function loadPatreon() {
   try {
-    patreon.value = await $fetch('/api/member/patreon', { retry: 0 })
+    patreon.value = await citizensFetch('/api/member/patreon', { retry: 0 })
   } catch {
     patreon.value = null
   }
@@ -244,7 +245,7 @@ async function connectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    const result = await $fetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
+    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
     if (result?.authorizeUrl) location.assign(result.authorizeUrl)
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not start Patreon connection.'
@@ -259,7 +260,7 @@ async function togglePatreonTitle(checked) {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    patreon.value = await $fetch('/api/member/patreon/title', {
+    patreon.value = await citizensFetch('/api/member/patreon/title', {
       method: 'POST',
       retry: 0,
       body: { showTitle: Boolean(checked) },
@@ -280,7 +281,7 @@ async function disconnectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    patreon.value = await $fetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
+    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
     patreonMessage.value = 'Patreon disconnected. Your Lotusia Citizens membership is unchanged.'
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not disconnect Patreon.'
@@ -409,7 +410,7 @@ function dismissEmailChangeLink() {
 async function emailChanged() {
   dismissEmailChangeLink()
   try {
-    showMember(await $fetch('/api/member', { retry: 0 }))
+    showMember(await citizensFetch('/api/member', { retry: 0 }))
     message.value = t('accountSecurity.emailChanged')
     void router.replace({ hash: '#account-security' })
   } catch { await accountSessionChanged() }
@@ -448,7 +449,7 @@ async function resolveEnrollmentEmail() {
   const token = enrollmentToken
   if (!token) return
   try {
-    const result = await $fetch('/api/auth/enrollment-details', { method: 'POST', retry: 0, body: { token } })
+    const result = await citizensFetch('/api/auth/enrollment-details', { method: 'POST', retry: 0, body: { token } })
     if (enrollmentToken === token) enrollmentEmail.value = result.email
   } catch (failure) {
     if (enrollmentToken !== token) return
@@ -465,7 +466,7 @@ onBeforeUnmount(() => {
 
 onNuxtReady(async () => {
   const root = document.documentElement
-  const knownGuest = publicCitizens && root.hasAttribute('data-citizens-guest')
+  const knownGuest = publicCitizens && !citizensApiOrigin && root.hasAttribute('data-citizens-guest')
   readEmailChangeLink()
   const fromEnrollmentLink = readEnrollmentLink()
   if (mailboxEnrollment) window.addEventListener('hashchange', handleEnrollmentHash)
@@ -506,7 +507,7 @@ onNuxtReady(async () => {
   try {
     if (!knownGuest) {
       try {
-        showMember(await $fetch('/api/member', { retry: 0 }))
+        showMember(await citizensFetch('/api/member', { retry: 0 }))
         if (member.value) await loadPatreon()
       } catch (failure) {
         if (failure.status !== 401 && failure.statusCode !== 401) throw failure
@@ -659,7 +660,7 @@ async function submit(event, signupCard = false) {
   message.value = ''
   try {
     if (submittedMode === 'recover') {
-      await $fetch('/api/auth/request-password-reset', {
+      await citizensFetch('/api/auth/request-password-reset', {
         method: 'POST',
         body: { email: email.value.trim() },
       })
@@ -679,11 +680,11 @@ async function submit(event, signupCard = false) {
         password.value = ''
         enrollmentToken = ''
         enrollmentEmail.value = ''
-        showMember(await $fetch('/api/member'))
+        showMember(await citizensFetch('/api/member'))
         mode.value = 'signin'
         message.value = t('accountSecurity.enrolled')
       } else {
-        await $fetch('/api/auth/complete-enrollment', {
+        await citizensFetch('/api/auth/complete-enrollment', {
           method: 'POST',
           retry: 0,
           body: {
@@ -701,7 +702,7 @@ async function submit(event, signupCard = false) {
         await switchMode('inbox')
         return
       }
-      await $fetch('/api/auth/start-enrollment', {
+      await citizensFetch('/api/auth/start-enrollment', {
         method: 'POST',
         retry: 0,
         body: { email: address },
@@ -710,13 +711,13 @@ async function submit(event, signupCard = false) {
       requestedAt = Date.now()
       await switchMode('inbox')
     } else if (submittedMode === 'verify') {
-      await $fetch('/api/auth/send-verification-email', {
+      await citizensFetch('/api/auth/send-verification-email', {
         method: 'POST',
         body: { email: email.value.trim(), callbackURL: verificationReturn.value },
       })
       message.value = 'If the account still needs verification, check for a new link.'
     } else if (submittedMode === 'signup') {
-      await $fetch('/api/auth/sign-up/email', {
+      await citizensFetch('/api/auth/sign-up/email', {
         method: 'POST',
         body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationReturn.value },
       })
@@ -727,12 +728,12 @@ async function submit(event, signupCard = false) {
         const session = await accountClient.loginOpaque(email.value, password.value)
         session.exportKey.fill(0)
       } else {
-        await $fetch('/api/auth/sign-in/email', {
+        await citizensFetch('/api/auth/sign-in/email', {
           method: 'POST',
           body: { email: email.value.trim(), password: password.value },
         })
       }
-      showMember(await $fetch('/api/member'))
+      showMember(await citizensFetch('/api/member'))
       password.value = ''
       await nextTick()
       const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
@@ -781,7 +782,7 @@ async function signInPasskey() {
     const session = await accountClient.loginPasskey()
     session.prfKey?.fill(0)
     password.value = ''
-    showMember(await $fetch('/api/member'))
+    showMember(await citizensFetch('/api/member'))
     await nextTick()
     if (accountDestination.value) focusAccountDestination()
   } catch {
@@ -838,7 +839,7 @@ function startVaseQrPolling(challenge) {
     }
     try {
       const headers = challenge.pollToken ? { 'X-Lotus-Vase-Poll': challenge.pollToken } : undefined
-      const res = await $fetch(`/api/member/vase-auth/status?challengeId=${encodeURIComponent(challengeId)}`, {
+      const res = await citizensFetch(`/api/member/vase-auth/status?challengeId=${encodeURIComponent(challengeId)}`, {
         method: 'GET',
         headers,
         retry: 0,
@@ -846,7 +847,7 @@ function startVaseQrPolling(challenge) {
       if (res?.status === 'approved') {
         closeVaseQrModal()
         password.value = ''
-        showMember(await $fetch('/api/member'))
+        showMember(await citizensFetch('/api/member'))
         await nextTick()
         if (accountDestination.value) focusAccountDestination()
       } else if (res?.status === 'expired') {
@@ -864,7 +865,7 @@ async function refreshVaseQrChallenge() {
   busy.value = true
   error.value = ''
   try {
-    const challenge = await $fetch('/api/member/vase-auth/challenge', {
+    const challenge = await citizensFetch('/api/member/vase-auth/challenge', {
       method: 'POST',
       body: { action: 'login' },
       retry: 0,
@@ -897,7 +898,7 @@ async function consumeVaseFragmentAuth() {
   busy.value = true
   error.value = ''
   try {
-    await $fetch('/api/member/vase-auth/verify', {
+    await citizensFetch('/api/member/vase-auth/verify', {
       method: 'POST',
       body: {
         scheme: authResult.scheme,
@@ -913,7 +914,7 @@ async function consumeVaseFragmentAuth() {
       retry: 0,
     })
     password.value = ''
-    showMember(await $fetch('/api/member'))
+    showMember(await citizensFetch('/api/member'))
     await nextTick()
     if (accountDestination.value) focusAccountDestination()
   } catch {
@@ -934,7 +935,7 @@ async function signInWithVase() {
   let challenge = null
   const fetchChallenge = async () => {
     if (!challenge) {
-      challenge = await $fetch('/api/member/vase-auth/challenge', {
+      challenge = await citizensFetch('/api/member/vase-auth/challenge', {
         method: 'POST',
         body: { action: 'login' },
         retry: 0,
@@ -969,7 +970,7 @@ async function signInWithVase() {
       }
       throw extErr
     }
-    await $fetch('/api/member/vase-auth/verify', {
+    await citizensFetch('/api/member/vase-auth/verify', {
       method: 'POST',
       body: {
         scheme: authResult.scheme,
@@ -985,7 +986,7 @@ async function signInWithVase() {
       retry: 0,
     })
     password.value = ''
-    showMember(await $fetch('/api/member'))
+    showMember(await citizensFetch('/api/member'))
     await nextTick()
     if (accountDestination.value) focusAccountDestination()
   } catch (err) {
@@ -1004,7 +1005,7 @@ async function retryService() {
   busy.value = true
   error.value = ''
   try {
-    showMember(await $fetch('/api/member', { retry: 0 }))
+    showMember(await citizensFetch('/api/member', { retry: 0 }))
     serviceUnavailable.value = false
   } catch (failure) {
     if (failure.status === 401 || failure.statusCode === 401) {
@@ -1025,7 +1026,7 @@ async function save() {
   message.value = ''
   try {
     const scope = account.updatesSession
-    const saved = await $fetch('/api/member', {
+    const saved = await citizensFetch('/api/member', {
       method: 'PUT', retry: 0,
       ...(scope && { headers: { 'x-lotus-updates-session': scope } }),
       body: { subscribed: subscribed.value },
@@ -1066,7 +1067,7 @@ async function signOut() {
   busy.value = true
   error.value = ''
   try {
-    await $fetch('/api/auth/sign-out', { method: 'POST', body: {} })
+    await citizensFetch('/api/auth/sign-out', { method: 'POST', body: {} })
     await clearSignedInState()
     message.value = 'You signed out.'
   } catch {
@@ -1102,7 +1103,7 @@ async function sponsor(action, body = {}, returnKind = '') {
   if (!returnKind) sponsorMessage.value = ''
   try {
     const scope = account.sponsorshipSession
-    const result = await $fetch('/api/member/sponsorship/' + action, {
+    const result = await citizensFetch('/api/member/sponsorship/' + action, {
       method: 'POST', body, retry: 0,
       ...(scope && { headers: { 'x-lotus-sponsorship-session': scope } }),
     })

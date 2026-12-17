@@ -11,6 +11,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['session-changed', 'mining-active'])
 const { t } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
 const endpoint = '/api/member/mining'
 const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview: previewHosted, publicMining } = useRuntimeConfig().public
 const hostedReview = previewHosted || publicMining
@@ -69,7 +70,7 @@ let profileRequested = false
 
 async function requestMining(path, options = {}) {
   try {
-    return await $fetch(path, {
+    return await citizensFetch(path, {
       cache: 'no-store', retry: 0,
       ...options,
       headers: props.session ? { 'x-lotus-mining-session': props.session } : undefined,

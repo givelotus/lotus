@@ -8,6 +8,7 @@ import UiFormField from '../components/ui/UiFormField.vue'
 const props = defineProps({ email: { type: String, required: true }, separateMining: Boolean, showWallet: Boolean, showMining: Boolean, miningUrl: String })
 const emit = defineEmits(['session-changed'])
 const { t } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
 const endpoint = '/api/member/wallet-address'
 const { publicWallet, reviewPeerWallet } = useRuntimeConfig().public
 const walletURL = publicWallet || reviewPeerWallet
@@ -74,7 +75,7 @@ async function load() {
   lifetime.signal.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(abort, 10_000)
   try {
-    useAddressState(await $fetch(endpoint, { signal: request.signal, retry: 0 }))
+    useAddressState(await citizensFetch(endpoint, { signal: request.signal, retry: 0 }))
   } catch (failure) {
     if (!lifetime.signal.aborted && !sessionChanged(failure)) loadError.value = 'Could not load the receiving address. Try again.'
   } finally {
@@ -127,7 +128,7 @@ async function cancelAddressEdit() {
 async function fetchPayouts(path, options) {
   const scope = saved.value?.scope
   try {
-    const page = await $fetch(path, options)
+    const page = await citizensFetch(path, options)
     if (page.scope !== scope || saved.value?.scope !== scope) {
       throw { data: { error: 'The saved Vase address changed. Refresh your account.' } }
     }
@@ -146,7 +147,7 @@ async function save(value) {
   loadError.value = ''
   formError.value = ''
   try {
-    const next = await $fetch(endpoint, {
+    const next = await citizensFetch(endpoint, {
       method: 'PUT', body: { address: value, scope }, signal: lifetime.signal,
     })
     if (!useAddressState(next)) return

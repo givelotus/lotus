@@ -30,10 +30,8 @@
     "/de/",
     "/hi",
     "/hi/",
-    "/api",
-    "/api/*",
-    "/citizens",
-    "/citizens/*",
+    "/api/network-pulse",
+    "/citizens/@*",
     "/samples/games",
     "/samples/games/*"
   ],

@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import CitizenHandleBinding from './CitizenHandleBinding.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
 
 const props = defineProps({
   preferredEdition: { type: String, default: '' },
@@ -192,7 +193,7 @@ function selectBackMode(mode) {
 async function loadProfile() {
   loading.value = true
   try {
-    const res = await $fetch('/api/member/profile', { retry: 0 })
+    const res = await citizensFetch('/api/member/profile', { retry: 0 })
     configured.value = res?.configured !== false
     applyResponse(res)
     emitCurrent()
@@ -235,7 +236,7 @@ async function saveProfile() {
       showStamps: showStamps.value,
       links: links.value.filter(l => l.label.trim() || l.url.trim()),
     }
-    const res = await $fetch('/api/member/profile', {
+    const res = await citizensFetch('/api/member/profile', {
       method: 'PUT',
       body,
       retry: 0,
