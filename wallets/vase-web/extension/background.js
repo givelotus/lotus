@@ -98,101 +98,132 @@ export function canAttemptSilentFulfill(request, verifiedOrigin, sessionData, cu
   }
 
   const allowances = sessionData?.[SESSION_ALLOWANCE_STORAGE_KEY];
-  const rec = allowances && typeof allowances === 'object' ? allowances[origin] : null;
-  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
-    return false;
-  }
-  if (typeof rec.expiresAt !== 'number' || !Number.isFinite(rec.expiresAt) || currentNow >= rec.expiresAt) {
-    return false;
-  }
-  if (rec.caip2 && request.caip2 && rec.caip2 !== request.caip2) {
-    return false;
-  }
-  if (!Array.isArray(rec.allowedKinds) || !rec.allowedKinds.includes(intent.kind)) {
+  if (!allowances || typeof allowances !== 'object' || Array.isArray(allowances)) {
     return false;
   }
 
-  let maxPerTxAtoms;
-  let maxTotalAtoms;
-  let spentTotalAtoms;
-  try {
-    maxPerTxAtoms = BigInt(rec.maxPerTxAtoms);
-    maxTotalAtoms = BigInt(rec.maxTotalAtoms);
-    spentTotalAtoms = BigInt(rec.spentTotalAtoms ?? '0');
-  } catch {
-    return false;
+  // Collect all allowance records belonging to this verified origin (supports both
+  // legacy `{ [origin]: rec }` and multi-allowance `{ [origin#roots:...]: rec }` maps).
+  const originRecords = [];
+  for (const [key, value] of Object.entries(allowances)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    let recOrigin = null;
+    if (typeof value.origin === 'string' && value.origin) {
+      try {
+        recOrigin = normalizeOrigin(value.origin);
+      } catch {
+        continue;
+      }
+    } else {
+      try {
+        recOrigin = normalizeOrigin(key);
+      } catch {
+        continue;
+      }
+    }
+    if (recOrigin === origin) {
+      originRecords.push(value);
+    }
   }
-  if (
-    maxPerTxAtoms <= 0n ||
-    maxTotalAtoms <= 0n ||
-    maxPerTxAtoms > maxTotalAtoms ||
-    spentTotalAtoms < 0n ||
-    spentTotalAtoms >= maxTotalAtoms
-  ) {
+  if (originRecords.length === 0) {
     return false;
   }
 
-  if (intent.kind === 'payment' || intent.kind === 'burn') {
-    if (intent.asset || intent.tokenId) {
+  const matchesRecord = (rec) => {
+    if (typeof rec.expiresAt !== 'number' || !Number.isFinite(rec.expiresAt) || currentNow >= rec.expiresAt) {
       return false;
     }
-    if (intent.amountAtoms !== undefined) {
-      try {
-        const amt = BigInt(intent.amountAtoms);
-        if (amt < 0n || amt > maxPerTxAtoms || spentTotalAtoms + amt > maxTotalAtoms) {
+    if (rec.caip2 && request.caip2 && rec.caip2 !== request.caip2) {
+      return false;
+    }
+    if (!Array.isArray(rec.allowedKinds) || !rec.allowedKinds.includes(intent.kind)) {
+      return false;
+    }
+
+    let maxPerTxAtoms;
+    let maxTotalAtoms;
+    let spentTotalAtoms;
+    try {
+      maxPerTxAtoms = BigInt(rec.maxPerTxAtoms);
+      maxTotalAtoms = BigInt(rec.maxTotalAtoms);
+      spentTotalAtoms = BigInt(rec.spentTotalAtoms ?? '0');
+    } catch {
+      return false;
+    }
+    if (
+      maxPerTxAtoms <= 0n ||
+      maxTotalAtoms <= 0n ||
+      maxPerTxAtoms > maxTotalAtoms ||
+      spentTotalAtoms < 0n ||
+      spentTotalAtoms >= maxTotalAtoms
+    ) {
+      return false;
+    }
+
+    if (intent.kind === 'payment' || intent.kind === 'burn') {
+      if (intent.asset || intent.tokenId) {
+        return false;
+      }
+      if (intent.amountAtoms !== undefined) {
+        try {
+          const amt = BigInt(intent.amountAtoms);
+          if (amt < 0n || amt > maxPerTxAtoms || spentTotalAtoms + amt > maxTotalAtoms) {
+            return false;
+          }
+        } catch {
           return false;
         }
-      } catch {
-        return false;
       }
+      return true;
     }
-    return true;
-  }
 
-  if (intent.kind === 'contractCall') {
-    if (Array.isArray(rec.allowedMethods) && rec.allowedMethods.length > 0) {
-      if (typeof intent.method !== 'string' || !rec.allowedMethods.includes(intent.method)) {
-        return false;
+    if (intent.kind === 'contractCall') {
+      if (Array.isArray(rec.allowedMethods) && rec.allowedMethods.length > 0) {
+        if (typeof intent.method !== 'string' || !rec.allowedMethods.includes(intent.method)) {
+          return false;
+        }
       }
-    }
-    if (Array.isArray(rec.allowedBranchRoots) && rec.allowedBranchRoots.length > 0) {
-      const roots = new Set();
-      if (typeof intent.artifact?.policy?.root === 'string' && intent.artifact.policy.root) {
-        roots.add(intent.artifact.policy.root.toLowerCase());
-      }
-      if (Array.isArray(intent.contractInputs)) {
-        for (const ci of intent.contractInputs) {
-          if (Array.isArray(ci?.coin?.branches)) {
-            for (const b of ci.coin.branches) {
-              if (typeof b === 'string' && b) roots.add(b.toLowerCase());
+      if (Array.isArray(rec.allowedBranchRoots) && rec.allowedBranchRoots.length > 0) {
+        const roots = new Set();
+        if (typeof intent.artifact?.policy?.root === 'string' && intent.artifact.policy.root) {
+          roots.add(intent.artifact.policy.root.toLowerCase());
+        }
+        if (Array.isArray(intent.contractInputs)) {
+          for (const ci of intent.contractInputs) {
+            if (Array.isArray(ci?.coin?.branches)) {
+              for (const b of ci.coin.branches) {
+                if (typeof b === 'string' && b) roots.add(b.toLowerCase());
+              }
             }
           }
         }
+        if (roots.size === 0) {
+          return false;
+        }
+        const allowSet = new Set(rec.allowedBranchRoots.map((r) => String(r).toLowerCase()));
+        for (const root of roots) {
+          if (!allowSet.has(root)) {
+            return false;
+          }
+        }
       }
-      if (roots.size === 0) {
-        return false;
-      }
-      const allowSet = new Set(rec.allowedBranchRoots.map((r) => String(r).toLowerCase()));
-      for (const root of roots) {
-        if (!allowSet.has(root)) {
+      if (intent.maxFeeAtoms !== undefined) {
+        try {
+          const maxFee = BigInt(intent.maxFeeAtoms);
+          if (maxFee < 0n || maxFee > maxPerTxAtoms || spentTotalAtoms + maxFee > maxTotalAtoms) {
+            return false;
+          }
+        } catch {
           return false;
         }
       }
+      return true;
     }
-    if (intent.maxFeeAtoms !== undefined) {
-      try {
-        const maxFee = BigInt(intent.maxFeeAtoms);
-        if (maxFee < 0n || maxFee > maxPerTxAtoms || spentTotalAtoms + maxFee > maxTotalAtoms) {
-          return false;
-        }
-      } catch {
-        return false;
-      }
-    }
-    return true;
-  }
 
-  return false;
+    return false;
+  };
+
+  return originRecords.some(matchesRecord);
 }
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');

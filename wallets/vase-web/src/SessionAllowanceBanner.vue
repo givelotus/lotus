@@ -10,8 +10,8 @@ function refresh() {
   allowances.value = defaultSessionAllowanceStore.listActiveAllowances();
 }
 
-function revoke(origin) {
-  defaultSessionAllowanceStore.revokeAllowance(origin);
+function revoke(entry) {
+  defaultSessionAllowanceStore.revokeAllowance(entry.origin, entry.scopeKey);
 }
 
 onMounted(() => {
@@ -35,7 +35,7 @@ onBeforeUnmount(() => {
   >
     <div
       v-for="entry in allowances"
-      :key="entry.origin"
+      :key="entry.scopeKey || entry.origin"
       class="session-allowance-item"
       data-testid="session-allowance-item"
     >
@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
         type="button"
         class="secondary session-allowance-revoke"
         data-testid="session-allowance-revoke"
-        @click="revoke(entry.origin)"
+        @click="revoke(entry)"
       >
         Revoke
       </button>

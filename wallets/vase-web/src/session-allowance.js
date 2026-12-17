@@ -4,6 +4,23 @@ import {
 } from '@givelotus/browser-connect/wallet';
 
 export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
+export const MAX_ALLOWANCES_PER_ORIGIN = 32;
+
+/**
+ * Compute a deterministic storage key for a scoped session allowance so
+ * multiple contracts/rooms on the same origin (e.g. two simultaneous parlor
+ * matches) coexist without overwriting each other.
+ */
+export function makeAllowanceScopeKey(origin, allowedBranchRoots) {
+  const normalizedOrigin = normalizeOrigin(origin);
+  if (Array.isArray(allowedBranchRoots) && allowedBranchRoots.length > 0) {
+    const roots = [...new Set(allowedBranchRoots.map((r) => String(r).trim().toLowerCase()).filter(Boolean))].sort();
+    if (roots.length > 0) {
+      return `${normalizedOrigin}#roots:${roots.join(',')}`;
+    }
+  }
+  return normalizedOrigin;
+}
 const CONTRACT_METHOD_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/;
 const ATOMS_PER_XPI = 1_000_000n;
 
@@ -163,6 +180,7 @@ function getDefaultSessionStorage() {
 
 function serializeRecord(rec) {
   return {
+    scopeKey: rec.scopeKey || makeAllowanceScopeKey(rec.origin, rec.allowedBranchRoots),
     origin: rec.origin,
     ...(rec.caip2 ? { caip2: rec.caip2 } : {}),
     maxPerTxAtoms: rec.maxPerTxAtoms.toString(),
@@ -209,15 +227,18 @@ function deserializeRecord(raw) {
     ) {
       return null;
     }
+    const allowedBranchRoots =
+      Array.isArray(raw.allowedBranchRoots) && raw.allowedBranchRoots.length > 0
+        ? Object.freeze([...new Set(raw.allowedBranchRoots.map((r) => String(r).toLowerCase()))])
+        : undefined;
     return {
+      scopeKey: makeAllowanceScopeKey(origin, allowedBranchRoots),
       origin,
       ...(typeof raw.caip2 === 'string' && raw.caip2 ? { caip2: raw.caip2 } : {}),
       maxPerTxAtoms,
       maxTotalAtoms,
       allowedKinds: Object.freeze([...raw.allowedKinds]),
-      ...(Array.isArray(raw.allowedBranchRoots) && raw.allowedBranchRoots.length > 0
-        ? { allowedBranchRoots: Object.freeze(raw.allowedBranchRoots.map((r) => String(r).toLowerCase())) }
-        : {}),
+      ...(allowedBranchRoots ? { allowedBranchRoots } : {}),
       ...(Array.isArray(raw.allowedMethods) && raw.allowedMethods.length > 0
         ? { allowedMethods: Object.freeze([...new Set(raw.allowedMethods)]) }
         : {}),
@@ -261,6 +282,7 @@ function toStatus(origin, rec, currentNow) {
     rec.maxTotalAtoms > rec.spentTotalAtoms ? rec.maxTotalAtoms - rec.spentTotalAtoms : 0n;
   return Object.freeze({
     active: true,
+    scopeKey: rec.scopeKey || makeAllowanceScopeKey(rec.origin, rec.allowedBranchRoots),
     origin: rec.origin,
     grant: toGrant(rec),
     spentTotalAtoms: rec.spentTotalAtoms,
@@ -306,9 +328,10 @@ export function createSessionAllowanceStore({
     for (const value of Object.values(parsed)) {
       const rec = deserializeRecord(value);
       if (rec && currentNow < rec.expiresAt) {
-        const existing = entries.get(rec.origin);
+        const key = rec.scopeKey;
+        const existing = entries.get(key);
         if (!existing || rec.grantedAt >= existing.grantedAt) {
-          entries.set(rec.origin, rec);
+          entries.set(key, rec);
           changed = true;
         }
       }
@@ -386,8 +409,23 @@ export function createSessionAllowanceStore({
 
   loadFromStorage();
 
+  function enforceOriginCap(origin) {
+    const forOrigin = [];
+    for (const rec of entries.values()) {
+      if (rec.origin === origin) forOrigin.push(rec);
+    }
+    if (forOrigin.length <= MAX_ALLOWANCES_PER_ORIGIN) return;
+    forOrigin.sort((a, b) => a.grantedAt - b.grantedAt);
+    const excess = forOrigin.length - MAX_ALLOWANCES_PER_ORIGIN;
+    for (let i = 0; i < excess; i++) {
+      entries.delete(forOrigin[i].scopeKey);
+    }
+  }
+
   /**
-   * Grant (or replace) a scoped session allowance bound strictly to `verifiedOrigin`.
+   * Grant (or replace) a scoped session allowance bound strictly to `verifiedOrigin`
+   * and (when pinned) its contract branch roots. Multiple rooms/contracts on the
+   * same origin coexist independently without overwriting each other.
    */
   function grantAllowance(verifiedOrigin, request, currentNow = now()) {
     const origin = normalizeOrigin(verifiedOrigin);
@@ -400,7 +438,9 @@ export function createSessionAllowanceStore({
       };
     }
     const validated = validateSessionAllowancePayload(scopedRequest, currentNow);
+    const scopeKey = makeAllowanceScopeKey(origin, validated.allowedBranchRoots);
     const rec = {
+      scopeKey,
       origin,
       ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
       maxPerTxAtoms: validated.maxPerTxAtoms,
@@ -414,61 +454,98 @@ export function createSessionAllowanceStore({
       spentTotalAtoms: 0n,
       txCount: 0,
     };
-    entries.set(origin, rec);
+    entries.set(scopeKey, rec);
+    enforceOriginCap(origin);
     persistToStorage();
     notify();
     return toStatus(origin, rec, currentNow);
   }
 
-  function getAllowanceForOrigin(verifiedOrigin, currentNow = now()) {
+  function findActiveRecordsForOrigin(origin, currentNow, { branchRoot } = {}) {
+    let pruned = false;
+    const matches = [];
+    const targetRoot = typeof branchRoot === 'string' && branchRoot.trim()
+      ? branchRoot.trim().toLowerCase()
+      : null;
+    for (const [key, rec] of entries.entries()) {
+      if (rec.origin !== origin) continue;
+      if (currentNow >= rec.expiresAt) {
+        entries.delete(key);
+        pruned = true;
+        continue;
+      }
+      if (targetRoot) {
+        if (!rec.allowedBranchRoots || !rec.allowedBranchRoots.includes(targetRoot)) {
+          continue;
+        }
+      }
+      matches.push(rec);
+    }
+    if (pruned) {
+      persistToStorage();
+      notify();
+    }
+    // Most recently granted first; contract-scoped grants take precedence over unscoped.
+    matches.sort((a, b) => {
+      const aScoped = a.allowedBranchRoots?.length ? 1 : 0;
+      const bScoped = b.allowedBranchRoots?.length ? 1 : 0;
+      if (aScoped !== bScoped) return bScoped - aScoped;
+      return b.grantedAt - a.grantedAt;
+    });
+    return matches;
+  }
+
+  function getAllowanceForOrigin(verifiedOrigin, currentNow = now(), options = {}) {
     let origin;
     try {
       origin = normalizeOrigin(verifiedOrigin);
     } catch {
       return null;
     }
-    const rec = entries.get(origin);
-    if (!rec) return null;
-    if (currentNow >= rec.expiresAt) {
-      entries.delete(origin);
-      persistToStorage();
-      notify();
-      return null;
-    }
-    return toStatus(origin, rec, currentNow);
+    const active = findActiveRecordsForOrigin(origin, currentNow, options);
+    if (active.length === 0) return null;
+    return toStatus(origin, active[0], currentNow);
   }
 
-  function getAllowanceStatusForOrigin(verifiedOrigin, currentNow = now()) {
+  function getAllowanceStatusForOrigin(verifiedOrigin, currentNow = now(), options = {}) {
     const origin = normalizeOrigin(verifiedOrigin);
-    const rec = entries.get(origin);
-    if (rec && currentNow >= rec.expiresAt) {
-      entries.delete(origin);
-      persistToStorage();
-      notify();
-      return toStatus(origin, null, currentNow);
-    }
-    return toStatus(origin, rec ?? null, currentNow);
+    const active = findActiveRecordsForOrigin(origin, currentNow, options);
+    return toStatus(origin, active[0] ?? null, currentNow);
   }
 
   function listActiveAllowances(currentNow = now()) {
     pruneExpired(currentNow);
     const list = [];
-    for (const [origin, rec] of entries.entries()) {
+    for (const rec of entries.values()) {
       if (currentNow < rec.expiresAt) {
-        list.push(toStatus(origin, rec, currentNow));
+        list.push(toStatus(rec.origin, rec, currentNow));
       }
     }
     return list;
   }
 
-  function revokeAllowance(verifiedOrigin) {
+  function revokeAllowance(verifiedOrigin, scopeKey = undefined) {
     let origin;
     try {
       origin = normalizeOrigin(verifiedOrigin);
     } catch {
       return false;
     }
-    const deleted = entries.delete(origin);
+    if (typeof scopeKey === 'string' && scopeKey.length > 0) {
+      const rec = entries.get(scopeKey);
+      if (!rec || rec.origin !== origin) return false;
+      entries.delete(scopeKey);
+      persistToStorage();
+      notify();
+      return true;
+    }
+    let deleted = false;
+    for (const [key, rec] of entries.entries()) {
+      if (rec.origin === origin) {
+        entries.delete(key);
+        deleted = true;
+      }
+    }
     if (deleted) {
       persistToStorage();
       notify();
@@ -504,29 +581,23 @@ export function createSessionAllowanceStore({
     hasRequestedCustomerInfo = false,
     currentNow = now(),
   }) {
-    // 1. Exact verified origin match
+    // 1. Exact verified origin match — collect all records for this origin
     let origin;
     try {
       origin = normalizeOrigin(verifiedOrigin);
     } catch {
       return { allowed: false, reason: 'invalid_origin' };
     }
-    const rec = entries.get(origin);
-    if (!rec) {
+
+    const hadAnyForOrigin = [...entries.values()].some((r) => r.origin === origin);
+    if (!hadAnyForOrigin) {
       return { allowed: false, reason: 'no_allowance' };
     }
 
-    // 2. Expiry check
-    if (currentNow >= rec.expiresAt) {
-      entries.delete(origin);
-      persistToStorage();
-      notify();
+    // 2. Expiry check (prune expired records for this origin)
+    const candidates = findActiveRecordsForOrigin(origin, currentNow);
+    if (candidates.length === 0) {
       return { allowed: false, reason: 'expired' };
-    }
-
-    // Chain scope check (when grant pinned a CAIP-2 chain)
-    if (rec.caip2 && caip2 && rec.caip2 !== caip2) {
-      return { allowed: false, reason: 'chain_mismatch' };
     }
 
     // Never silently share off-chain customer profile data
@@ -534,42 +605,12 @@ export function createSessionAllowanceStore({
       return { allowed: false, reason: 'customer_info_requested' };
     }
 
-    // 3. Allowed intent kind check
-    if (!rec.allowedKinds.includes(kind)) {
-      return { allowed: false, reason: 'kind_not_allowed' };
-    }
-
     // 7. No unexpected token outflow outside explicit XPI allowance
     if (hasTokenOutflow) {
       return { allowed: false, reason: 'token_outflow_not_allowed' };
     }
 
-    // 4. Contract call checks: all walletChecks passed + branch root allowlist
-    if (kind === 'contractCall') {
-      if (walletChecksPassed !== true) {
-        return { allowed: false, reason: 'wallet_checks_failed' };
-      }
-      const scope = evaluateContractCallScope(
-        {
-          allowedContractRoots: rec.allowedBranchRoots,
-          allowedMethods: rec.allowedMethods,
-          maxPerCallAtoms: rec.maxPerTxAtoms,
-        },
-        {
-          contractRoots: branchRoots,
-          methodName,
-          spendAtoms:
-            typeof netOutflowAtoms === 'bigint' && typeof maxFeeAtoms === 'bigint'
-              ? netOutflowAtoms + maxFeeAtoms
-              : undefined,
-        },
-      );
-      if (!scope.allowed && scope.reason !== 'per_call_cap_exceeded') {
-        return scope;
-      }
-    }
-
-    // 5 & 6. Per-tx cap and cumulative session cap
+    // Validate spend amounts once
     if (
       typeof netOutflowAtoms !== 'bigint' ||
       netOutflowAtoms < 0n ||
@@ -579,28 +620,95 @@ export function createSessionAllowanceStore({
       return { allowed: false, reason: 'invalid_spend_amount' };
     }
     const txSpendAtoms = netOutflowAtoms + maxFeeAtoms;
-    if (txSpendAtoms > rec.maxPerTxAtoms) {
-      return { allowed: false, reason: 'per_tx_cap_exceeded' };
-    }
-    if (rec.spentTotalAtoms + txSpendAtoms > rec.maxTotalAtoms) {
-      return { allowed: false, reason: 'total_cap_exceeded' };
+
+    // 4a. Contract call walletChecks invariant applies regardless of grant
+    if (kind === 'contractCall' && walletChecksPassed !== true) {
+      return { allowed: false, reason: 'wallet_checks_failed' };
     }
 
-    // Atomically deduct before broadcast
-    rec.spentTotalAtoms += txSpendAtoms;
-    rec.txCount += 1;
+    // Evaluate each active allowance for this origin; pick the first that passes all invariants.
+    // Track the most specific failure reason if none match.
+    const REASON_PRIORITY = {
+      total_cap_exceeded: 6,
+      per_tx_cap_exceeded: 5,
+      method_not_allowed: 4,
+      branch_root_not_allowed: 3,
+      contract_root_not_allowed: 3,
+      kind_not_allowed: 2,
+      chain_mismatch: 1,
+    };
+    let bestFailure = null;
+    let bestPriority = -1;
+    const recordFailure = (res) => {
+      const p = REASON_PRIORITY[res.reason] ?? 0;
+      if (p > bestPriority) {
+        bestPriority = p;
+        bestFailure = res;
+      }
+    };
+
+    let matchedRec = null;
+    for (const rec of candidates) {
+      if (rec.caip2 && caip2 && rec.caip2 !== caip2) {
+        recordFailure({ allowed: false, reason: 'chain_mismatch' });
+        continue;
+      }
+      if (!rec.allowedKinds.includes(kind)) {
+        recordFailure({ allowed: false, reason: 'kind_not_allowed' });
+        continue;
+      }
+      if (kind === 'contractCall') {
+        const scope = evaluateContractCallScope(
+          {
+            allowedContractRoots: rec.allowedBranchRoots,
+            allowedMethods: rec.allowedMethods,
+            maxPerCallAtoms: rec.maxPerTxAtoms,
+          },
+          {
+            contractRoots: branchRoots,
+            methodName,
+            spendAtoms: txSpendAtoms,
+          },
+        );
+        if (!scope.allowed && scope.reason !== 'per_call_cap_exceeded') {
+          recordFailure(scope);
+          continue;
+        }
+      }
+      if (txSpendAtoms > rec.maxPerTxAtoms) {
+        recordFailure({ allowed: false, reason: 'per_tx_cap_exceeded' });
+        continue;
+      }
+      if (rec.spentTotalAtoms + txSpendAtoms > rec.maxTotalAtoms) {
+        recordFailure({ allowed: false, reason: 'total_cap_exceeded' });
+        continue;
+      }
+      matchedRec = rec;
+      break;
+    }
+
+    if (!matchedRec) {
+      return bestFailure ?? { allowed: false, reason: 'no_allowance' };
+    }
+
+    // Atomically deduct from the matched scoped record before broadcast
+    matchedRec.spentTotalAtoms += txSpendAtoms;
+    matchedRec.txCount += 1;
     persistToStorage();
     notify();
 
     let refunded = false;
+    const matchedKey = matchedRec.scopeKey;
     const refund = () => {
       if (refunded) return;
       refunded = true;
-      const current = entries.get(origin);
-      if (current === rec) {
-        rec.spentTotalAtoms =
-          rec.spentTotalAtoms >= txSpendAtoms ? rec.spentTotalAtoms - txSpendAtoms : 0n;
-        rec.txCount = rec.txCount > 0 ? rec.txCount - 1 : 0;
+      const current = entries.get(matchedKey);
+      if (current === matchedRec) {
+        matchedRec.spentTotalAtoms =
+          matchedRec.spentTotalAtoms >= txSpendAtoms
+            ? matchedRec.spentTotalAtoms - txSpendAtoms
+            : 0n;
+        matchedRec.txCount = matchedRec.txCount > 0 ? matchedRec.txCount - 1 : 0;
         persistToStorage();
         notify();
       }
@@ -610,7 +718,7 @@ export function createSessionAllowanceStore({
       allowed: true,
       consumedAtoms: txSpendAtoms,
       refund,
-      status: toStatus(origin, rec, currentNow),
+      status: toStatus(origin, matchedRec, currentNow),
     };
   }
 
