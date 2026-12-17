@@ -393,6 +393,8 @@ pub struct Submission {
     pub accepted: bool,
     pub block_found: bool,
     pub reason: String,
+    /// Updated worker share target returned by the pool, if present (raw little-endian bytes).
+    pub share_target: Option<[u8; 32]>,
 }
 
 /// HTTP client for a Lotus node's built-in mining pool (or public relay such
@@ -557,10 +559,15 @@ impl PoolClient {
         let text = response.text().await?;
         if let Ok(reply) = serde_json::from_str::<Value>(&text) {
             if let Some(accepted) = reply.get("accepted").and_then(Value::as_bool) {
+                let share_target = reply
+                    .get("share_target")
+                    .and_then(Value::as_str)
+                    .and_then(|hex_target| target_from_rpc_hex(hex_target).ok());
                 return Ok(Submission {
                     accepted,
                     block_found: reply["block_found"] == true,
                     reason: reply["reason"].as_str().unwrap_or_default().to_string(),
+                    share_target,
                 });
             }
         }
@@ -1130,5 +1137,45 @@ mod tests {
         let lp_job = lp_task.await.unwrap().unwrap();
         assert_eq!(lp_job.job_id, "3");
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn submit_parses_optional_share_target() {
+        let worker = "txpi1pqqqq.rig1";
+        let job = NetworkJob::from_pool_job(&sample_pool_job(worker), None).unwrap();
+        let mut tighter = [0xff; 32];
+        tighter[31] = 0x3f;
+        let tighter_hex = target_to_rpc_hex(&tighter);
+        let (base_url, _recorded) = spawn_mock_pool(vec![
+            (
+                200,
+                vec![],
+                json!({
+                    "accepted": true,
+                    "block_found": false,
+                    "reason": "accepted",
+                    "share_target": tighter_hex,
+                })
+                .to_string(),
+            ),
+            (
+                200,
+                vec![],
+                json!({
+                    "accepted": true,
+                    "block_found": false,
+                    "reason": "accepted",
+                })
+                .to_string(),
+            ),
+        ])
+        .await;
+
+        let client = PoolClient::new(&base_url).unwrap();
+        let with_target = client.submit(&job, (1u64 << 40) + 1).await.unwrap();
+        assert_eq!(with_target.share_target, Some(tighter));
+
+        let without_target = client.submit(&job, (1u64 << 40) + 2).await.unwrap();
+        assert_eq!(without_target.share_target, None);
     }
 }

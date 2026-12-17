@@ -203,7 +203,16 @@ pub struct AfterSubmit {
     pub stop: bool,
 }
 
-pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
+/// True when `candidate` is strictly tighter (numerically smaller) than `current`.
+fn is_tighter_target(candidate: &[u8; 32], current: &[u8; 32]) -> bool {
+    candidate.iter().rev().cmp(current.iter().rev()).is_lt()
+}
+
+pub fn after_submit(
+    is_block: bool,
+    current_share_target: &[u8; 32],
+    result: &Submission,
+) -> AfterSubmit {
     if result.accepted && (result.block_found || is_block) {
         // This job's block is taken (or held by the pool); any other block
         // in the batch is for the same height.
@@ -213,8 +222,15 @@ pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
         };
     }
     if result.accepted {
+        // If vardiff tightened the worker's share target on this accepted share,
+        // fetch a fresh job immediately so we stop mining against the stale
+        // easier target.
+        let tightened = result
+            .share_target
+            .as_ref()
+            .is_some_and(|next| is_tighter_target(next, current_share_target));
         return AfterSubmit {
-            refetch: false,
+            refetch: tightened,
             stop: false,
         };
     }
@@ -612,7 +628,7 @@ pub async fn run_cancellable(
                     ));
                 }
                 control.sync_from(&stats);
-                let next = after_submit(is_block, &result);
+                let next = after_submit(is_block, &job.search.target, &result);
                 refetch |= next.refetch;
                 if next.stop {
                     break;
@@ -970,34 +986,72 @@ mod tests {
 
     #[test]
     fn a_tightened_share_target_refetches_at_once() {
+        let current = target(4);
         let rejected = |reason: &str| Submission {
             accepted: false,
             block_found: false,
             reason: reason.to_string(),
+            share_target: None,
         };
-        let next = after_submit(false, &rejected("high-hash"));
+        let next = after_submit(false, &current, &rejected("high-hash"));
         assert!(next.refetch && !next.stop);
-        assert!(after_submit(false, &rejected("job-not-found")).refetch);
-        assert!(after_submit(true, &rejected("duplicate")).refetch);
-        assert!(!after_submit(false, &rejected("duplicate")).refetch);
+        assert!(after_submit(false, &current, &rejected("job-not-found")).refetch);
+        assert!(after_submit(true, &current, &rejected("duplicate")).refetch);
+        assert!(!after_submit(false, &current, &rejected("duplicate")).refetch);
         let accepted = Submission {
             accepted: true,
             block_found: false,
             reason: String::new(),
+            share_target: None,
         };
         assert_eq!(
-            after_submit(false, &accepted),
+            after_submit(false, &current, &accepted),
             AfterSubmit {
                 refetch: false,
                 stop: false
             }
         );
-        assert!(after_submit(true, &accepted).stop);
+        // Unchanged or looser share_target keeps mining the current job.
+        let same_target = Submission {
+            share_target: Some(current),
+            ..accepted.clone()
+        };
+        assert_eq!(
+            after_submit(false, &current, &same_target),
+            AfterSubmit {
+                refetch: false,
+                stop: false
+            }
+        );
+        let looser_target = Submission {
+            share_target: Some(target(2)),
+            ..accepted.clone()
+        };
+        assert_eq!(
+            after_submit(false, &current, &looser_target),
+            AfterSubmit {
+                refetch: false,
+                stop: false
+            }
+        );
+        // Strictly tighter share_target triggers an immediate job refetch.
+        let tighter_target = Submission {
+            share_target: Some(target(6)),
+            ..accepted.clone()
+        };
+        assert_eq!(
+            after_submit(false, &current, &tighter_target),
+            AfterSubmit {
+                refetch: true,
+                stop: false
+            }
+        );
+        assert!(after_submit(true, &current, &accepted).stop);
         let found = Submission {
             block_found: true,
             ..accepted
         };
-        assert!(after_submit(false, &found).stop);
+        assert!(after_submit(false, &current, &found).stop);
     }
 
     fn mock_job_json(worker: &str, job_id: &str, height: u64, prev_byte: u8, bits: u32) -> String {
