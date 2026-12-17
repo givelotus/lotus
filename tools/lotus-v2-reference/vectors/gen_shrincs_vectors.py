@@ -158,6 +158,18 @@ def main() -> None:
     bad("empty_signature", "uxmss_d4_ctr0", sig=b"")
     bad("one_byte_signature", "uxmss_d4_ctr0", sig=b"\xff")
 
+    # Sign once per path with a distinct key and a nonempty BIP 363
+    # context. The VM always uses the empty context, even for profile 7.
+    sk, pk = key("context", U, 2)
+    msg = message("context/msg", 32)
+    for path, ctr, algorithms in (("stateful", 0, (7, 8)),
+                                  ("stateless", None, (7, 9))):
+        sig = shrincs.shrincs_sign(msg, b"x", sk, ctr, None)
+        assert shrincs.shrincs_verify(msg, sig, b"x", pk)
+        for algorithm in algorithms:
+            bad(f"nonempty_context_{path}_{algorithm}", "uxmss_d4_ctr0",
+                algorithm=algorithm, pk=pk, msg=msg, sig=sig)
+
     out = {
         "spec": "BIP 363 v0.2.0",
         "bip_commit": BIP_COMMIT,
