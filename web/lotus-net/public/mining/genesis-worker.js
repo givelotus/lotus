@@ -26,16 +26,24 @@ const PROGRESS_INTERVAL_MS = 250
 const CPU_SLICE_TARGET_MS = 40
 const INITIAL_CPU_BATCH = 2048
 const MAX_CPU_BATCH = 131072
+const isIntensity = (value) => Number.isInteger(value) && value > 0 && value <= 100
 
 let running = false
 let stopRequested = false
 let paused = false
+let intensity = 50
 let currentJob = null
 let currentAssignment = null
 let pendingAssignment = null
 let wakeResolve = null
+let wakeCooldown = null
 
 function wake() {
+  if (wakeCooldown) {
+    const fn = wakeCooldown
+    wakeCooldown = null
+    fn()
+  }
   if (wakeResolve) {
     const fn = wakeResolve
     wakeResolve = null
@@ -47,6 +55,23 @@ function waitForWake() {
   return new Promise((resolve) => {
     wakeResolve = resolve
   })
+}
+
+async function waitForIntensity(activeMs, work) {
+  const finished = performance.now()
+  while (intensity < 100 && !stopRequested && !paused && (!work || work === currentAssignment)) {
+    const remaining = finished + (activeMs * (100 - intensity)) / intensity - performance.now()
+    if (remaining <= 0) return
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        if (wakeCooldown === done) wakeCooldown = null
+        resolve()
+      }
+      const timer = setTimeout(done, remaining)
+      wakeCooldown = done
+    })
+  }
 }
 
 function yieldTurn() {
@@ -65,7 +90,7 @@ function batchLimitForTarget(fullBatch, targetBytes) {
   const highWord = new DataView(targetBytes.buffer, targetBytes.byteOffset, 32).getUint32(28, true)
   const hitProbability = (highWord + 1) / 0x100000000
   const hitBound = Math.floor((MAX_BATCH_HITS / 4) / hitProbability)
-  return Math.max(MIN_BATCH, Math.min(hitBound, fullBatch))
+  return Math.max(MIN_BATCH, Math.min(hitBound, Math.floor((fullBatch * intensity) / 100)))
 }
 
 function adjustBatch(fullBatch, count, elapsedMs, maxBatch, targetMs) {
@@ -194,10 +219,19 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
       let windowStarted = performance.now()
       let windowHashes = 0
       let lastReport = windowStarted
+      let lastIntensity = intensity
       lastCompleted = 0
 
       while (!stopRequested && !lost && !paused && work === currentAssignment && (dispatchNonce < work.end || inFlight.length > 0)) {
-        const targetDepth = overflowLimit === MAX_GPU_BATCH && work.end - work.cursor > BigInt(MIN_BATCH) ? NUM_SLOTS : 1
+        if (lastIntensity !== intensity) {
+          windowStarted = performance.now()
+          windowHashes = 0
+          lastIntensity = intensity
+        }
+        const targetDepth =
+          intensity >= 100 && overflowLimit === MAX_GPU_BATCH && work.end - work.cursor > BigInt(MIN_BATCH)
+            ? NUM_SLOTS
+            : 1
         while (
           inFlight.length < targetDepth &&
           freeSlots.length > 0 &&
@@ -251,6 +285,7 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
         }
 
         const completed = performance.now()
+        const elapsed = Math.max(0, completed - Math.max(entry.submitted, lastCompleted))
         const batchMs = Math.max(0, completed - entry.submitted) / entry.depth
         lastCompleted = completed
         const copy = new Uint8Array(entry.slot.readback.getMappedRange(0, SEARCH_RESULT_BYTES)).slice()
@@ -274,6 +309,7 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
           overflowLimit = Math.max(MIN_BATCH, Math.floor(entry.count / 2))
           await discardInFlight()
           dispatchNonce = work.cursor
+          await waitForIntensity(elapsed, work)
           continue
         }
 
@@ -332,6 +368,8 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
             speed,
           })
         }
+
+        await waitForIntensity(elapsed, work)
       }
 
       await discardInFlight()
@@ -379,10 +417,17 @@ async function runCpuLoop(header, bodyHash, shareTarget, state) {
     let windowStarted = performance.now()
     let windowHashes = 0
     let lastReport = windowStarted
+    let lastIntensity = intensity
 
     while (!stopRequested && !paused && work === currentAssignment && work.cursor < work.end) {
+      if (lastIntensity !== intensity) {
+        windowStarted = performance.now()
+        windowHashes = 0
+        lastIntensity = intensity
+      }
       const remaining = work.end - work.cursor
-      const count = Number(remaining < BigInt(batchSize) ? remaining : BigInt(batchSize))
+      const desired = Math.max(MIN_BATCH, Math.floor((batchSize * intensity) / 100))
+      const count = Number(remaining < BigInt(desired) ? remaining : BigInt(desired))
       const t0 = performance.now()
       const res = scanner(work.cursor, count, shareTarget, bestWords)
       const elapsedMs = performance.now() - t0
@@ -429,7 +474,11 @@ async function runCpuLoop(header, bodyHash, shareTarget, state) {
         })
       }
 
-      await yieldTurn()
+      if (intensity < 100) {
+        await waitForIntensity(elapsedMs, work)
+      } else {
+        await yieldTurn()
+      }
     }
 
     if (stopRequested) break
@@ -510,12 +559,17 @@ async function startSession(job, assignment) {
     currentAssignment = null
     pendingAssignment = null
     wakeResolve = null
+    wakeCooldown = null
   }
 }
 
 self.onmessage = ({ data }) => {
   if (!data || typeof data !== 'object') return
-  if (data.type === 'start' && !running) {
+  if (data.type === 'intensity' && isIntensity(data.value)) {
+    intensity = data.value
+    wakeCooldown?.()
+  } else if (data.type === 'start' && !running) {
+    if (isIntensity(data.intensity)) intensity = data.intensity
     void startSession(data.job, data.assignment)
   } else if (data.type === 'assignment' && running) {
     const parsed = parseAssignment(data.assignment)

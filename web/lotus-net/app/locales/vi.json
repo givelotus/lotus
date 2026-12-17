@@ -4083,7 +4083,11 @@
       "stop": "Dừng lại",
       "pausedNotice": "Đang tạm dừng khi tab này bị ẩn. Công việc sẽ tự động tiếp tục khi bạn quay lại.",
       "pauseHiddenLabel": "Tạm dừng khi ẩn tab này",
-      "pauseHiddenDesc": "Ngừng sử dụng máy tính khi bạn chuyển sang tab hoặc cửa sổ khác."
+      "pauseHiddenDesc": "Ngừng sử dụng máy tính khi bạn chuyển sang tab hoặc cửa sổ khác.",
+      "intensityLabel": "Cường độ",
+      "intensityValue": "{value}%",
+      "intensityValueText": "Cường độ {value}%",
+      "intensityDesc": "Mức cường độ thấp hơn sẽ chừa thêm tài nguyên cho các ứng dụng khác của bạn."
     },
     "metrics": {
       "deviceSpeed": "Tốc độ thiết bị này",

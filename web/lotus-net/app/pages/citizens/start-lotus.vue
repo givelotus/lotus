@@ -32,6 +32,7 @@ const {
   running,
   pausedByTab,
   pauseWhenHidden,
+  intensity,
   mode,
   speed,
   accountBestId,
@@ -44,6 +45,7 @@ const {
   isJobClosed,
   startMining,
   stopMining,
+  setIntensity,
   refreshCandidates,
   loadMoreCandidates,
   setCandidatesSort,
@@ -237,6 +239,12 @@ function formatCandidateId(id: string): string {
   return `${id.slice(0, 18)}…${id.slice(-6)}`
 }
 
+function handleIntensityInput(event: Event) {
+  const target = event.target as HTMLInputElement | null
+  if (!target) return
+  setIntensity(Number(target.value))
+}
+
 function handleSortChange(nextSort: 'best' | 'recent') {
   if (candidatesSort.value === nextSort) return
   resetCandidatesScroll()
@@ -414,6 +422,31 @@ onBeforeUnmount(() => {
             >
               {{ t('genesisPage.controls.stop') }}
             </LotusButton>
+          </div>
+
+          <div class="gl-intensity-row">
+            <div class="gl-intensity-head">
+              <label for="genesis-mining-intensity" class="gl-intensity-label">
+                {{ t('genesisPage.controls.intensityLabel') }}
+              </label>
+              <span class="gl-intensity-value">
+                {{ t('genesisPage.controls.intensityValue', { value: intensity }) }}
+              </span>
+            </div>
+            <input
+              id="genesis-mining-intensity"
+              type="range"
+              min="10"
+              max="100"
+              step="5"
+              :value="intensity"
+              :aria-valuetext="t('genesisPage.controls.intensityValueText', { value: intensity })"
+              class="gl-intensity-slider"
+              @input="handleIntensityInput"
+            />
+            <p class="gl-intensity-desc">
+              {{ t('genesisPage.controls.intensityDesc') }}
+            </p>
           </div>
 
           <div class="gl-toggle-row">
@@ -885,6 +918,55 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
+}
+
+.gl-intensity-row {
+  display: grid;
+  gap: 0.35rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #eadfeb;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.gl-intensity-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gl-intensity-label {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #1f1426;
+}
+
+.gl-intensity-value {
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--purple, #6b0080);
+}
+
+.gl-intensity-slider {
+  inline-size: 100%;
+  max-width: 100%;
+  min-block-size: 28px;
+  margin: 0;
+  accent-color: var(--purple, #6b0080);
+  cursor: pointer;
+}
+
+.gl-intensity-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #5d4d68;
 }
 
 .gl-toggle-row {

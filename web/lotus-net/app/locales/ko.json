@@ -4083,7 +4083,11 @@
       "stop": "중지",
       "pausedNotice": "이 탭이 숨겨져 있는 동안 일시정지됩니다. 돌아오면 자동으로 재개됩니다.",
       "pauseHiddenLabel": "이 탭이 숨겨지면 일시정지",
-      "pauseHiddenDesc": "다른 탭이나 창으로 전환하면 컴퓨터 사용을 멈춥니다."
+      "pauseHiddenDesc": "다른 탭이나 창으로 전환하면 컴퓨터 사용을 멈춥니다.",
+      "intensityLabel": "강도",
+      "intensityValue": "{value}%",
+      "intensityValueText": "강도 {value}%",
+      "intensityDesc": "강도를 낮추면 다른 앱을 위한 여유 성능이 더 많이 남습니다."
     },
     "metrics": {
       "deviceSpeed": "이 기기의 속도",

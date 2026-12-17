@@ -4083,7 +4083,11 @@
       "stop": "Parar",
       "pausedNotice": "Pausado enquanto esta aba está oculta. O trabalho recomeça automaticamente ao voltar.",
       "pauseHiddenLabel": "Pausar quando esta aba estiver oculta",
-      "pauseHiddenDesc": "Para de usar seu computador quando você muda para outra aba ou janela."
+      "pauseHiddenDesc": "Para de usar seu computador quando você muda para outra aba ou janela.",
+      "intensityLabel": "Intensidade",
+      "intensityValue": "{value}%",
+      "intensityValueText": "{value}% de intensidade",
+      "intensityDesc": "Uma intensidade menor deixa mais capacidade livre para seus outros aplicativos."
     },
     "metrics": {
       "deviceSpeed": "Velocidade deste dispositivo",

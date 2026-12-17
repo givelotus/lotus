@@ -4083,7 +4083,11 @@
       "stop": "停止",
       "pausedNotice": "当前标签页在后台时已暂停，切回后会自动继续。",
       "pauseHiddenLabel": "隐藏此标签页时暂停",
-      "pauseHiddenDesc": "切换到其他标签页或窗口时停止占用电脑资源。"
+      "pauseHiddenDesc": "切换到其他标签页或窗口时停止占用电脑资源。",
+      "intensityLabel": "强度",
+      "intensityValue": "{value}%",
+      "intensityValueText": "{value}% 强度",
+      "intensityDesc": "较低的强度会为你的其他应用保留更多性能余量。"
     },
     "metrics": {
       "deviceSpeed": "当前设备速度",

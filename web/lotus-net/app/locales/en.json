@@ -4083,7 +4083,11 @@
       "stop": "Stop",
       "pausedNotice": "Paused while this tab is hidden. Work resumes automatically when you return.",
       "pauseHiddenLabel": "Pause when this tab is hidden",
-      "pauseHiddenDesc": "Stops using your computer when you switch to another tab or window."
+      "pauseHiddenDesc": "Stops using your computer when you switch to another tab or window.",
+      "intensityLabel": "Intensity",
+      "intensityValue": "{value}%",
+      "intensityValueText": "{value}% intensity",
+      "intensityDesc": "Lower intensity leaves more capacity for your other apps."
     },
     "metrics": {
       "deviceSpeed": "This device’s speed",
