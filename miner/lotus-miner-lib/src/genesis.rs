@@ -732,7 +732,7 @@ pub(crate) mod tests {
         file.note("next 2 remaining 5").unwrap();
         drop(file);
         let (_, best) = ResultsFile::open(&path, &work, 2).unwrap();
-        // Ids are displayed big-endian: nonce 1 starts with 8e, nonce 0 with 9c,
+        // Ids are displayed big-endian: nonce 1 starts with 32, nonce 0 with 76,
         // so nonce 1 is the best and its printed id sorts first.
         assert_eq!(best, Some(a));
         assert!(id_to_display_hex(&a.id) < id_to_display_hex(&b.id));

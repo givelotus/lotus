@@ -1,4 +1,4 @@
-// CHECKSHRINCS (0xfb) and CHECKSHRINCSVERIFY (0xfc), BIP 363 v0.2.0: the
+// CHECKDATASIG and CHECKDATAMULTISIG profiles 7–9, BIP 363 v0.2.0: the
 // shared vectors through the TypeScript verifier and both VM forms, script
 // errors for malformed operands, the static charge against the reference
 // model, edition gating, the client's framing check, and the two gallery
