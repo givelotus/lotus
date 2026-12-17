@@ -19,6 +19,11 @@ import {
   handleFulfillIntentRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
+import {
+  CROSS_CHAIN_RPC_METHODS,
+  handleCrossChainRpcRequest,
+  isCrossChainRpcMethod,
+} from './cross-chain-rpc.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 
@@ -103,7 +108,12 @@ export function startOpenerAuthSession({
       handshakeAck({
         walletId: 'vase-web',
         name: 'Vase',
-        methods: ['wallet_authenticate', 'wallet_disconnect', 'wallet_signMessage'],
+        methods: [
+          'wallet_authenticate',
+          'wallet_disconnect',
+          'wallet_signMessage',
+          ...CROSS_CHAIN_RPC_METHODS,
+        ],
       }),
     );
   });
@@ -166,11 +176,17 @@ export function startOpenerAuthSession({
                   { verifiedOrigin: pendingOrigin, signal: controller.signal },
                   { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
                 )
-              : await handleAuthRequest(
-                  request,
-                  { verifiedOrigin: pendingOrigin, signal: controller.signal },
-                  { walletName: 'Vase', ...options },
-                );
+              : isCrossChainRpcMethod(request?.method) && options.crossChain
+                ? await handleCrossChainRpcRequest(
+                    request,
+                    { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                    { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                  )
+                : await handleAuthRequest(
+                    request,
+                    { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                    { walletName: 'Vase', ...options },
+                  );
       if (!closed) {
         port.postMessage(response);
       }
@@ -316,11 +332,17 @@ export function startExtensionApprovalSession({
                     { verifiedOrigin: item.origin, signal: controller.signal },
                     { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
                   )
-                : await handleAuthRequest(
-                    item.request,
-                    { verifiedOrigin: item.origin, signal: controller.signal },
-                    { walletName: 'Vase', ...options },
-                  );
+                : isCrossChainRpcMethod(item.request?.method) && options.crossChain
+                  ? await handleCrossChainRpcRequest(
+                      item.request,
+                      { verifiedOrigin: item.origin, signal: controller.signal },
+                      { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                    )
+                  : await handleAuthRequest(
+                      item.request,
+                      { verifiedOrigin: item.origin, signal: controller.signal },
+                      { walletName: 'Vase', ...options },
+                    );
       if (!closed) {
         if ('result' in response) {
           let sessionSync;
@@ -395,6 +417,7 @@ export function startExtensionApprovalSession({
         req?.request?.method === 'wallet_disconnect' ||
         req?.request?.method === 'wallet_signMessage' ||
         req?.request?.method === 'wallet_fulfillIntent' ||
+        isCrossChainRpcMethod(req?.request?.method) ||
         SESSION_ALLOWANCE_METHODS.has(req?.request?.method),
     );
     if (!next) return;

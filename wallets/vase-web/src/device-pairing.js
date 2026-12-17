@@ -55,6 +55,7 @@ import {
   savePaymentAnnotation,
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
+import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
@@ -70,8 +71,24 @@ const TXID_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const MAX_PAIRED_CONTACTS = 500;
 const MAX_PAIRED_TX_NOTES = 1000;
 const MAX_PAIRED_PENDING_GIFTS = 200;
+const MAX_PAIRED_PENDING_SWAPS = 100;
 const MAX_PAIRED_BLOCKED_SENDERS = 500;
+// Proto3 optional extension field 12 (wire type 2: length-delimited UTF-8 JSON)
+// appended after WalletStateBundle fields 1..11; older readers safely skip it.
+const PENDING_SWAPS_PROTO_FIELD = 12;
+const PENDING_SWAPS_PROTO_TAG = (PENDING_SWAPS_PROTO_FIELD << 3) | 2;
+const MAX_STATE_BUNDLE_BYTES = 256 * 1024;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const FORBIDDEN_SWAP_SYNC_KEYS = new Set([
+  'preimage',
+  'preimageHex',
+  'secret',
+  'secretKey',
+  'privateKey',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -542,6 +559,7 @@ export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
   }));
 
   const pendingGifts = listPendingGifts(checkpoint, storage);
+  const pendingSwaps = listAllSwaps({ storage });
   const blockedSenders = getBlockedSenders(checkpoint, storage);
   const customServerUrl = getVaseServerOrigin(storage);
   const passwordRecipesVault =
@@ -555,6 +573,7 @@ export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
     txNotes: overrides.txNotes ?? txNotes,
     shippingProfile: overrides.shippingProfile ?? null,
     pendingGifts: overrides.pendingGifts ?? pendingGifts,
+    pendingSwaps: overrides.pendingSwaps ?? pendingSwaps,
     blockedSenders: overrides.blockedSenders ?? blockedSenders,
     preferences: {
       activeNetwork: checkpoint || '',
@@ -565,6 +584,103 @@ export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
     },
     passwordRecipesVault,
   };
+}
+
+function encodeProtoVarint(value) {
+  let n = value >>> 0;
+  const out = [];
+  while (n >= 0x80) {
+    out.push((n & 0x7f) | 0x80);
+    n >>>= 7;
+  }
+  out.push(n);
+  return Uint8Array.from(out);
+}
+
+function sanitizePendingSwapRecords(records) {
+  if (!Array.isArray(records) || records.length === 0) return [];
+  const clean = [];
+  for (const raw of records) {
+    if (clean.length >= MAX_PAIRED_PENDING_SWAPS) break;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
+    if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
+    const item = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
+        item[k] = v;
+      }
+    }
+    clean.push(item);
+  }
+  return clean;
+}
+
+function appendPendingSwapsProtoField(baseBytes, pendingSwaps) {
+  const clean = sanitizePendingSwapRecords(pendingSwaps);
+  if (clean.length === 0) return baseBytes;
+  const payload = textEncoder.encode(JSON.stringify(clean));
+  const lenBytes = encodeProtoVarint(payload.byteLength);
+  const totalLen = baseBytes.byteLength + 1 + lenBytes.byteLength + payload.byteLength;
+  if (totalLen > MAX_STATE_BUNDLE_BYTES) {
+    throw new Error(`WalletStateBundle with pending swaps exceeds ${MAX_STATE_BUNDLE_BYTES} bytes.`);
+  }
+  const combined = new Uint8Array(totalLen);
+  combined.set(baseBytes, 0);
+  combined[baseBytes.byteLength] = PENDING_SWAPS_PROTO_TAG;
+  combined.set(lenBytes, baseBytes.byteLength + 1);
+  combined.set(payload, baseBytes.byteLength + 1 + lenBytes.byteLength);
+  return combined;
+}
+
+function readPendingSwapsProtoField(protoBytes) {
+  if (!(protoBytes instanceof Uint8Array) || protoBytes.byteLength === 0) return [];
+  let offset = 0;
+  const readVarint = () => {
+    let result = 0n;
+    let shift = 0n;
+    while (offset < protoBytes.byteLength) {
+      const b = protoBytes[offset++];
+      result |= BigInt(b & 0x7f) << shift;
+      if ((b & 0x80) === 0) return result;
+      shift += 7n;
+      if (shift > 63n) return null;
+    }
+    return null;
+  };
+  let found = null;
+  while (offset < protoBytes.byteLength) {
+    const tag = readVarint();
+    if (tag === null) break;
+    const fieldNumber = Number(tag >> 3n);
+    const wireType = Number(tag & 7n);
+    if (wireType === 0) {
+      if (readVarint() === null) break;
+    } else if (wireType === 1) {
+      offset += 8;
+    } else if (wireType === 2) {
+      const lenBig = readVarint();
+      if (lenBig === null) break;
+      const len = Number(lenBig);
+      if (len < 0 || offset + len > protoBytes.byteLength) break;
+      if (fieldNumber === PENDING_SWAPS_PROTO_FIELD) {
+        found = protoBytes.subarray(offset, offset + len);
+      }
+      offset += len;
+    } else if (wireType === 5) {
+      offset += 4;
+    } else {
+      break;
+    }
+  }
+  if (!found || found.byteLength === 0) return [];
+  try {
+    const parsed = JSON.parse(textDecoder.decode(found));
+    return sanitizePendingSwapRecords(parsed);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -581,6 +697,7 @@ export function buildVaseStateBundleBytes({
   txNotes = [],
   shippingProfile = null,
   pendingGifts = [],
+  pendingSwaps = [],
   blockedSenders = [],
   preferences = null,
   passwordRecipesVault = null,
@@ -618,7 +735,7 @@ export function buildVaseStateBundleBytes({
       : undefined;
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  return encodeWalletStateBundle({
+  const encoded = encodeWalletStateBundle({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
@@ -631,6 +748,7 @@ export function buildVaseStateBundleBytes({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
+  return appendPendingSwapsProtoField(encoded, pendingSwaps);
 }
 
 /**
@@ -645,6 +763,7 @@ export function buildVasePairingBundle({
   txNotes = [],
   shippingProfile = null,
   pendingGifts = [],
+  pendingSwaps = [],
   blockedSenders = [],
   preferences = null,
   passwordRecipesVault = null,
@@ -680,7 +799,7 @@ export function buildVasePairingBundle({
   };
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  return encodeWalletStateBundleFramed({
+  const encoded = encodeWalletStateBundleFramed({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
@@ -693,6 +812,7 @@ export function buildVasePairingBundle({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
+  return appendPendingSwapsProtoField(encoded, pendingSwaps);
 }
 
 function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true } = {}) {
@@ -756,7 +876,10 @@ function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true
  */
 export function parseVaseStateBundleBytes(bytes, expectedCheckpoint = '') {
   const decoded = decodeWalletStateBundle(bytes);
-  return parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: false });
+  return {
+    ...parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: false }),
+    pendingSwaps: readPendingSwapsProtoField(bytes),
+  };
 }
 
 /**
@@ -767,7 +890,10 @@ export function parseVasePairingBundle(raw, expectedCheckpoint) {
   // 1. New `"VSB\x01"` protobuf wire format
   if (isWalletStateBundleFramed(raw)) {
     const decoded = decodeWalletStateBundleFramed(raw);
-    return parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: true });
+    return {
+      ...parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: true }),
+      pendingSwaps: readPendingSwapsProtoField(raw.subarray(WALLET_STATE_BUNDLE_MAGIC.byteLength)),
+    };
   }
 
   // 2. Legacy JSON fallback (either raw UTF-8 bytes starting with '{' (0x7b) or already parsed object)
@@ -848,6 +974,7 @@ export async function applyVasePairingBundleData(
     txNotes = [],
     shippingProfile = {},
     pendingGifts = [],
+    pendingSwaps = [],
     blockedSenders = [],
     preferences = null,
     passwordRecipesVault = null,
@@ -995,10 +1122,13 @@ export async function applyVasePairingBundleData(
     }
   }
 
+  const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage, replaceWallet });
+
   return {
     contactsImported,
     txNotesImported,
     pendingGiftsImported,
+    ...(pendingSwapsImported > 0 ? { pendingSwapsImported } : {}),
     blockedSendersImported,
     shippingImported,
     passwordRecipesImported,

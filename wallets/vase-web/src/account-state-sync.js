@@ -62,6 +62,7 @@ export async function syncAccountStateToCloud({
     txNotes: localState.txNotes,
     shippingProfile: localState.shippingProfile,
     pendingGifts: localState.pendingGifts,
+    pendingSwaps: localState.pendingSwaps,
     blockedSenders: localState.blockedSenders,
     preferences: localState.preferences,
     passwordRecipesVault: localState.passwordRecipesVault,

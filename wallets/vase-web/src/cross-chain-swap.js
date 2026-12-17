@@ -160,6 +160,26 @@ function writeLedger(storage, ledger) {
   notifyWalletStateDirty();
 }
 
+const FORBIDDEN_SWAP_KEYS = new Set([
+  'preimage',
+  'preimageHex',
+  'secret',
+  'secretKey',
+  'privateKey',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function stripSecretSwapFields(swap) {
+  const clean = {};
+  for (const [k, v] of Object.entries(swap)) {
+    if (FORBIDDEN_SWAP_KEYS.has(k) || v === undefined) continue;
+    clean[k] = v;
+  }
+  return clean;
+}
+
 /** Persist a pending swap (non-secret metadata only) and mark wallet state dirty for cloud sync. */
 export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.now } = {}) {
   if (!swap || typeof swap !== 'object') throw new TypeError('swap record required');
@@ -173,7 +193,7 @@ export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.n
   const ledger = readLedger(storage);
   const existing = ledger[swap.swapId];
   const record = {
-    ...swap,
+    ...stripSecretSwapFields(swap),
     state,
     createdAtMs: existing?.createdAtMs ?? now(),
     updatedAtMs: now(),
@@ -183,10 +203,15 @@ export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.n
   return { ...record };
 }
 
-export function listPendingSwaps({ storage = defaultStorage() } = {}) {
+export function listAllSwaps({ storage = defaultStorage() } = {}) {
   return Object.values(readLedger(storage))
-    .filter((s) => s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed')
-    .sort((a, b) => a.createdAtMs - b.createdAtMs);
+    .filter((s) => s && typeof s === 'object' && typeof s.swapId === 'string')
+    .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+}
+
+export function listPendingSwaps({ storage = defaultStorage() } = {}) {
+  return listAllSwaps({ storage })
+    .filter((s) => s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed');
 }
 
 export function updateSwapState(swapId, state, patch = {}, { storage = defaultStorage(), now = Date.now } = {}) {
@@ -194,7 +219,7 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   const ledger = readLedger(storage);
   const existing = ledger[swapId];
   if (!existing) return null;
-  const record = { ...existing, ...patch, swapId, state, updatedAtMs: now() };
+  const record = { ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() };
   ledger[swapId] = record;
   writeLedger(storage, ledger);
   return { ...record };
@@ -206,4 +231,50 @@ export function removePendingSwap(swapId, { storage = defaultStorage() } = {}) {
   delete ledger[swapId];
   writeLedger(storage, ledger);
   return true;
+}
+
+/**
+ * Merge swap records restored from encrypted cloud state (`StateCiphertext`) or
+ * device pairing without overwriting newer local updates unless `replaceWallet`
+ * is true. Strips any secret fields defensively.
+ */
+export function mergeSwapRecords(records, { storage = defaultStorage(), replaceWallet = false } = {}) {
+  if (!Array.isArray(records) || records.length === 0) return 0;
+  const ledger = readLedger(storage);
+  let imported = 0;
+  for (const raw of records) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    if (typeof raw.swapId !== 'string' || !SWAP_ID_RE.test(raw.swapId)) continue;
+    if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
+    const state = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
+    const incomingUpdated =
+      typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
+        ? Math.trunc(raw.updatedAtMs)
+        : 0;
+    const incomingCreated =
+      typeof raw.createdAtMs === 'number' && Number.isFinite(raw.createdAtMs)
+        ? Math.trunc(raw.createdAtMs)
+        : incomingUpdated;
+    const local = ledger[raw.swapId];
+    const localUpdated =
+      typeof local?.updatedAtMs === 'number' && Number.isFinite(local.updatedAtMs)
+        ? Math.trunc(local.updatedAtMs)
+        : 0;
+    if (!replaceWallet && local && localUpdated > 0 && incomingUpdated > 0 && incomingUpdated < localUpdated) {
+      continue;
+    }
+    ledger[raw.swapId] = {
+      ...stripSecretSwapFields(raw),
+      swapId: raw.swapId,
+      foreignChain: raw.foreignChain,
+      state,
+      createdAtMs: local?.createdAtMs ?? (incomingCreated || Date.now()),
+      updatedAtMs: Math.max(localUpdated, incomingUpdated) || Date.now(),
+    };
+    imported += 1;
+  }
+  if (imported > 0) {
+    writeLedger(storage, ledger);
+  }
+  return imported;
 }
