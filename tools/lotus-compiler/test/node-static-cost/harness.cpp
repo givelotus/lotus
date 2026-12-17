@@ -2,7 +2,7 @@
 // schedule: script bytes plus the size pass of src/lotus_v2/vm_cost.inc.
 // It includes vm.cpp to reach the size pass, which has no public entry point.
 //
-// One case per line on standard input: SCRIPTHEX SIZES INPUTS OUTPUTS, where
+// One case per line on standard input: SCRIPTHEX SIZES INPUTS OUTPUTS [OUTPUT_RECORD_BYTES], where
 // SIZES is a comma-separated list of argument sizes or "-". Each line prints
 // the charge, AUTO for a script that succeeds on scan, or ERR and the reason.
 // See generate.mjs for how to build it against a lotusd checkout.
@@ -30,8 +30,11 @@ std::string ChargeLine(const std::string &line) {
         while (std::getline(list, item, ','))
             args.emplace_back(std::stoul(item), 0);
     }
-    const VmProfile vm{8192, 64, 8192, 1000, 1000, 1 << 20, 64, 1000000};
-    const VmCostProfile cost = ApprovedVmCostProfile(VmCostUnits(1) << 40);
+    const VmProfile vm{10000, 65535, 8192, 1000, 1000, 65536, 64, 1000000};
+    if (script.size() > vm.max_script_bytes) return "ERR script limit";
+    VmCostProfile cost = ApprovedVmCostProfile(VmCostUnits(1) << 40);
+    size_t record_bytes;
+    if (in >> record_bytes) cost.field_sizes[0xe7] = {record_bytes};
     try {
         std::vector<Instruction> code;
         if (Scan(script, vm, code, false, false)) return "AUTO";

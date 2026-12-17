@@ -31,9 +31,9 @@ WIRE_BYTE = r.WIRE_BYTE
 EMPTY_SCRIPT_CHARGE = r.SIG_BIP340
 
 
-def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
+def approved_vm_profile(max_script_bytes: int = 10000, max_arguments: int = 65535,
                         max_element_bytes: int = 8192, max_stack_items: int = 1000,
-                        max_altstack_items: int = 1000, max_vm_bytes: int = 1 << 20,
+                        max_altstack_items: int = 1000, max_vm_bytes: int = 65536,
                         max_ast_depth: int = 64,
                         max_invocation_cost: int = r.INVOCATION_CAP) -> VMProfile:
     """The approved opcode charges of `resources` as a VMProfile."""
@@ -94,8 +94,13 @@ def static_invocation_charges(tx, vm: VMProfile, output_profile) -> list[int]:
             try:
                 if len(w.script) > vm.max_script_bytes or len(w.arguments) > vm.max_arguments:
                     raise VMError("invocation framing limit")
+                sizes = tuple(map(len, w.arguments))
+                initial = sizes + ((16,) if inp.flags == 3 else ())
+                if (len(initial) > vm.max_stack_items
+                        or any(size > vm.max_element_bytes for size in initial)
+                        or sum(sizes) > vm.max_vm_bytes):
+                    raise VMError("initial stack limit")
                 if not success_scan(w.script, vm):
-                    initial = tuple(map(len, w.arguments)) + ((16,) if inp.flags == 3 else ())
                     cost += static_size_cost(
                         decode(w.script, vm), vm, initial_sizes=initial,
                         script_length=len(w.script), input_count=len(tx.inputs),

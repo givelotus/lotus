@@ -59,6 +59,24 @@ class SizeCostTests(unittest.TestCase):
                                selected=wide_profile).cost, 1 + 16 + 812)
         self.assertEqual(sized("f0").state.main, (1,))
 
+    def test_enumerate_charges_the_numeric_width_of_its_count(self):
+        vm = VMProfile(512, 8, 8192, 16, 8, 65536, 8, 10_000_000, 1,
+                       {op: price for op in ASSIGNED})
+        for initial, width in (((32,), 32), ((1024,), 1024), ((8192,), 1024)):
+            with self.subTest(initial=initial):
+                cost = sized("69796a4e", initial=initial, selected=vm).cost
+                self.assertEqual(cost, 1 + width + 256 * (1 + 17) + 17)
+        # An empty stack or unknown state still reserves a full numeric operand.
+        for prefix in ("", "79"):
+            self.assertEqual(sized(prefix + "696a", selected=vm).cost
+                             - sized(prefix, selected=vm).cost, 1 + 1024 + 256)
+
+    def test_transaction_count_loops_stop_at_256(self):
+        for script in ("c969796a4e", "ca69796a4e"):
+            with self.subTest(script=script):
+                self.assertEqual(sized(script, inputs=300, outputs=300).cost,
+                                 sized(script, inputs=256, outputs=256).cost)
+
     def test_loop_bounds_and_break_height(self):
         # N(1) ENUMERATE DROP ENDENUMERATE N(1): the literal bound is 1.
         no_growth = sized("4e69796a4e")

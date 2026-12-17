@@ -16,7 +16,7 @@ import { sha512 } from '@noble/hashes/sha512';
 import { blake3 } from '@noble/hashes/blake3';
 import { keccak_256, sha3_256 } from '@noble/hashes/sha3';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
-import { MAX_MONEY, outputPolicyLimits } from './limits.js';
+import { MAX_ARGUMENTS, MAX_SCRIPT_BYTES, MAX_STACK_ITEMS, MAX_VM_BYTES, MAX_MONEY, outputPolicyLimits } from './limits.js';
 import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
@@ -37,11 +37,9 @@ export const MIN_NUMERIC_BYTES = 16;
 export const MAX_NUMERIC_BYTES = 1024;
 export const MAX_MUL_BYTES = 2048;
 export const MAX_ELEMENT_BYTES = 8192;
-export const MAX_SCRIPT_BYTES = 8192;
-export const MAX_STACK_ITEMS = 1000;
+export { MAX_ARGUMENTS, MAX_SCRIPT_BYTES, MAX_STACK_ITEMS, MAX_VM_BYTES };
 export const MAX_ALTSTACK_ITEMS = 1000;
-export const MAX_ARGUMENTS = 64;
-export const MAX_VM_BYTES = 1 << 20;
+const MAX_STEPS = 1_000_000;
 export const MAX_AST_DEPTH = 64;
 export const MAX_LOOP_NESTING = 2;
 export const MAX_LOOP_BOUND = 256;
@@ -1598,7 +1596,7 @@ export function decodeTransaction(
   wire: Uint8Array,
   opts?: { maxArguments?: number },
 ): VmTransaction {
-  const maxArguments = opts?.maxArguments ?? 1024;
+  const maxArguments = opts?.maxArguments ?? MAX_ARGUMENTS;
   const reader = new WireReader(wire);
   const version = reader.u32();
   if (version !== 7) throw new VMError(`unsupported tx version ${version}`);
@@ -1607,7 +1605,7 @@ export function decodeTransaction(
   if (lockKind > 2 || (lockKind === 0 && lock !== 0n)) throw new VMError('invalid tx lock');
   const inputCount = reader.u16();
   const outputCount = reader.u16();
-  if (inputCount === 0 || outputCount === 0) throw new VMError('empty transaction inputs or outputs');
+  if (inputCount === 0) throw new VMError('empty transaction inputs');
 
   const readWitness = (): VmWitness => {
     const script = reader.bytesField(MAX_SCRIPT_BYTES);
@@ -1680,9 +1678,10 @@ export function decodeTransaction(
   const seen = new Set<string>();
   for (const item of [...inputs, ...reads]) {
     const key = `${hex(item.prevTxid)}:${item.prevIndex}`;
-    if (reads.length && seen.has(key)) throw new VMError('repeated outpoint');
+    if (seen.has(key)) throw new VMError('repeated outpoint');
     seen.add(key);
   }
+  if (!outputCount && inputs.some((inp) => inp.flags === 2)) throw new VMError('coinbase shape');
   if (reads.length && inputs.some((inp) => inp.flags === 2)) {
     throw new VMError('a coinbase has no read inputs');
   }
@@ -1911,6 +1910,40 @@ export function authenticatedContext(
 // Core VM evaluator
 // ---------------------------------------------------------------------------
 
+function outputFieldSizes(outputs: readonly VmOutput[], hints: FieldSizes = {}): FieldSizes {
+  const records = outputs.map(output => encodeVmOutput(output).length);
+  const paths: number[] = [];
+  for (const output of outputs) {
+    output.paths.forEach((path, slot) => {
+      // Valid paths have a one-byte count and one byte per branch index.
+      paths[slot] = Math.max(paths[slot] ?? 0, 1 + path.length);
+    });
+  }
+
+  const fields = { ...hints };
+  for (const op of [0xe6, 0xe7] as const) {
+    const actual = op === 0xe6 ? paths : records;
+    const sizes = hints[op];
+    if (!sizes?.length) {
+      fields[op] = actual;
+      continue;
+    }
+    if (op === 0xe7 && sizes.length !== records.length) throw new VMError('field-size hint count');
+    // For an unlisted path slot the estimator uses the widest supplied bound.
+    let widest = 0;
+    for (const size of sizes) {
+      if (!Number.isInteger(size) || size < 0 || size > MAX_ELEMENT_BYTES) {
+        throw new VMError('invalid field-size bound');
+      }
+      widest = Math.max(widest, size);
+    }
+    if (actual.some((size, i) => (sizes[i] ?? widest) < size)) {
+      throw new VMError('field-size hint below authenticated field');
+    }
+  }
+  return fields;
+}
+
 export function evaluateScript(
   script: Uint8Array,
   args: readonly Uint8Array[],
@@ -1920,6 +1953,7 @@ export function evaluateScript(
   const signing = options.signing;
   const allowEmitLog = options.allowEmitLog ?? false;
   const maxCost = options.maxInvocationCost ?? DEFAULT_MAX_INVOCATION_COST;
+  const fieldSizes = invocation ? outputFieldSizes(invocation.outputs, options.fieldSizes) : options.fieldSizes;
 
   let inputCount: number;
   let outputCount: number;
@@ -1954,20 +1988,17 @@ export function evaluateScript(
   ) {
     throw new VMError('signing and invocation identities disagree');
   }
+  const mint = invocation?.invocationKind === 'mint';
+  const initialBytes = args.reduce((sum, arg) => sum + arg.length, mint ? MIN_NUMERIC_BYTES : 0);
+  if (args.length + Number(mint) > MAX_STACK_ITEMS || initialBytes > MAX_VM_BYTES) {
+    throw new VMError('initial stack exceeds bounds');
+  }
   const initial: Uint8Array[] = args.map((a) => Uint8Array.from(a));
-  if (invocation && invocation.invocationKind === 'mint') {
+  if (mint) {
     if (invocation.mintDelta === undefined || invocation.mintDelta <= 0n) {
       throw new VMError('mint delta must be positive N');
     }
     initial.push(vmNumber(invocation.mintDelta));
-  }
-  let initialBytes = 0;
-  for (const item of initial) {
-    if (item.length > MAX_ELEMENT_BYTES) throw new VMError('initial element exceeds bound');
-    initialBytes += item.length;
-  }
-  if (initial.length > MAX_STACK_ITEMS || initialBytes > MAX_VM_BYTES) {
-    throw new VMError('initial stack exceeds bounds');
   }
   if (signing && (signing.outputCount !== outputCount || signing.inputIndex >= inputCount)) {
     throw new VMError('signing context indices disagree with invocation counts');
@@ -2000,7 +2031,7 @@ export function evaluateScript(
       initial.map((x) => x.length),
       inputCount,
       outputCount,
-      options.fieldSizes,
+      fieldSizes,
     );
     if (chargedCost > maxCost) throw new VMError('static cost exceeds bound');
   }
@@ -2167,11 +2198,16 @@ export function evaluateScript(
     records.push({ kind: 'claim', amount: claim, matches: matched });
   };
 
+  let steps = 0;
+  const tick = () => {
+    if (++steps > MAX_STEPS) fail('step bound exceeded');
+  };
   const execute = (nodes: readonly VmNode[], activeLoops: number): number => {
     for (const node of nodes) {
       currentOffset = node.start;
       currentOpcode = node.opcode;
       try {
+        tick();
         if (node.kind === 'cond') {
           let condition = vmBoolean(pop());
           if (node.opcode === 0x62) condition = !condition;
@@ -2184,6 +2220,7 @@ export function evaluateScript(
           if (bound < 0n || bound > BigInt(MAX_LOOP_BOUND)) fail('loop bound outside 0..256');
           const count = Number(bound);
           for (let i = 0; i < count; i++) {
+            tick();
             push(vmNumber(BigInt(i)));
             const signal = execute(node.body, activeLoops + 1);
             if (signal !== 0) {

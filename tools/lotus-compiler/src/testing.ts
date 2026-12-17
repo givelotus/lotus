@@ -43,7 +43,7 @@ import {
 
 export type AnyContractArtifact = GenericContractArtifact | RuntimeContractArtifact;
 
-export const MAX_METHOD_SCRIPT_BYTES = MAX_SCRIPT_BYTES; // 8,192
+export const MAX_METHOD_SCRIPT_BYTES = MAX_SCRIPT_BYTES;
 export const MAX_METHOD_OPCODES = 4096;
 export const MAX_METHOD_STATIC_CU = Number(DEFAULT_MAX_INVOCATION_COST); // 1,000,000
 

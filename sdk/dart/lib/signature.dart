@@ -22,6 +22,7 @@ class BCHSignature {
   BigInt? _s;
   String? _rHex;
   String? _sHex;
+
   /// The [SighashType] value that was detected with [fromTxFormat()] constructor
   /// or forced for [toTxFormat()].
   int nhashtype = 0;

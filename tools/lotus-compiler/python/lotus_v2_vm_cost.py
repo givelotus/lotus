@@ -74,31 +74,56 @@ def _charge(op: int, operands, results) -> int:
     return f[0] + ceil((f[1] * sum(operands) + f[2] * sum(results)) / 1024)
 
 
+# Unassigned one-byte opcodes. All EXT2 selectors also succeed automatically.
+SUCCESS = frozenset((0x5E, 0x5F, 0x67, 0x68, 0x6E, 0x6F, 0x82, 0x87, 0xFB, 0xFC))
+
+
 def _decode(script: bytes):
+    if len(script) > 10_000:
+        raise ValueError("script exceeds explicit bound")
     items = []
     i = 0
     while i < len(script):
         op = script[i]
         i += 1
-        if 1 <= op <= 75:
-            items.append((op, script[i:i + op]))
-            i += op
-        elif op == 0x4C:
-            n = script[i]
-            i += 1
-            if n == 0xFD:
-                n = script[i] | (script[i + 1] << 8)
-                i += 2
-            elif n >= 0xFE:
-                raise ValueError("PUSHDATA longer than an element")
+        if op == 0xFF:
+            if i == len(script):
+                raise ValueError("truncated EXT2")
+            return None
+        if op == 0x6C:
+            raise ValueError("EMITLOG is invalid on-chain")
+        if op in SUCCESS:
+            return None
+        if 1 <= op <= 0x4C:
+            n = op
+            if op == 0x4C:
+                if i == len(script):
+                    raise ValueError("truncated PUSHDATA")
+                n = script[i]
+                i += 1
+                if n == 0xFD:
+                    if i + 2 > len(script):
+                        raise ValueError("truncated CompactSize")
+                    n = script[i] | (script[i + 1] << 8)
+                    i += 2
+                    if n < 0xFD:
+                        raise ValueError("nonminimal CompactSize")
+                elif n >= 0xFE or 1 <= n <= 75:
+                    raise ValueError("invalid PUSHDATA length")
+            if n > LIMIT or i + n > len(script):
+                raise ValueError("invalid push size")
             items.append((op, script[i:i + n]))
             i += n
         else:
             items.append((op, None))
     cursor = 0
 
-    def sequence(stops):
+    def sequence(stops, depth=0, loops=0):
         nonlocal cursor
+        if depth > 64:
+            raise ValueError("AST depth exceeded")
+        if loops > 2:
+            raise ValueError("loop nesting exceeds two")
         nodes = []
         while cursor < len(items):
             ins = items[cursor]
@@ -109,15 +134,15 @@ def _decode(script: bytes):
                     raise ValueError("unmatched structure delimiter")
                 return nodes, op
             if op in (0x61, 0x62):
-                then, end = sequence((0x63, 0x64))
+                then, end = sequence((0x63, 0x64), depth + 1, loops)
                 other, has_else = [], end == 0x63
                 if end == 0x63:
-                    other, end = sequence((0x64,))
+                    other, end = sequence((0x64,), depth + 1, loops)
                 if end != 0x64:
                     raise ValueError("unclosed IF")
                 nodes.append(("cond", op, then, other, has_else))
             elif op == 0x69:
-                body, end = sequence((0x6A,))
+                body, end = sequence((0x6A,), depth + 1, loops + 1)
                 if end != 0x6A:
                     raise ValueError("unclosed ENUMERATE")
                 nodes.append(("loop", body))
@@ -371,6 +396,8 @@ def _same_height(a, b) -> bool:
 def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_count: int,
                          fields: dict[int, list[int]] | None = None) -> int:
     ast = _decode(script)
+    if ast is None:
+        return len(script)
     fields = fields or {}
 
     def scan(op):
@@ -774,6 +801,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                         exit_to(d, s)
                 previous = before = earlier = None
             else:
+                count_size = min(starting[0][-1], MAX_NUMERIC) if starting is not None and starting[0] else MAX_NUMERIC
                 entry = drop(starting, 1)
                 prev_op = previous[1] if previous is not None and previous[2] is None else None
                 lit = input_count if prev_op == 0xC9 else output_count if prev_op == 0xCA else _literal(previous)
@@ -801,7 +829,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 else:
                     body, post = blow_up(body), None
                 step = _charge(0x6A, [], [])
-                part = _charge(0x69, [16], []) + bound * (step + body[0])
+                part = _charge(0x69, [count_size], []) + bound * (step + body[0])
                 worst_part = _charge(0x69, [LIMIT] * 6, [LIMIT] * 4) + bound * (step + body[3])
                 current = post if current is not _ABSENT else _ABSENT
                 for d, s in body[2].items():

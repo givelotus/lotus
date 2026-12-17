@@ -138,7 +138,7 @@ def main(argv=None):
                               tip=anchor['block_id'],height=anchor['height'],service_epoch=current['service_epoch'],
                               generation=current['generation'])
                 require(current['coverage']['complete'] and current['capabilities']['accepted_pool'] is False,'HTTP status scope mismatch')
-                require(unb64(binding['chain_id'])==native['chain_id'] and unb64(binding['profile_id'])==native['profile_digest'] and anchor['height']==str(native['height']),'HTTP/native profile or height mismatch')
+                require(unb64(binding['chain_id'])==native['chain_id'] and base64.b64decode(binding['profile_id'])==local.native_profile_digest(native) and anchor['height']==str(native['height']),'HTTP/native profile or height mismatch')
                 roots=sorted({json.loads(path.read_text())['policy']['root'] for path in output.glob('payment-artifact-*.json')})
                 key=(tip,tuple(roots))
                 if not roots or (key in self.audited and not force):return

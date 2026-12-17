@@ -11,12 +11,13 @@
  * Only opcodes that read nothing but the stack are here. No transaction,
  * coin, signature, lock, clock or loop opcode exists in this machine, and the
  * compiler rejects a view whose script contains any other opcode, so a view
- * cannot observe anything it was not given. A script has at most 8,192 bytes
+ * cannot observe anything it was not given. A script has at most 10,000 bytes
  * and no loop, so it runs at most once through each instruction.
  */
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
 import { keccak_256, sha3_256 } from '@noble/hashes/sha3';
+import { MAX_ARGUMENTS, MAX_SCRIPT_BYTES, MAX_STACK_ITEMS, MAX_VM_BYTES } from './limits.js';
 import { concat, cs, tagged } from './compiler.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 
@@ -25,7 +26,7 @@ export class ViewError extends Error {
 }
 
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
-const MAX_ELEMENT = 8192, MAX_STACK = 1000, MAX_ARGS = 64, MAX_VM_BYTES = 1 << 20, MAX_SCRIPT = 8192, MAX_DEPTH = 64, MAX_STATE_ITEMS = 64;
+const MAX_ELEMENT = 8192, MAX_DEPTH = 64, MAX_STATE_ITEMS = 64;
 
 const PURE: Record<number, string> = {
   0x00: 'ZERO', 0x4c: 'PUSHDATA', 0x60: 'NOP', 0x61: 'IF', 0x62: 'NOTIF', 0x63: 'ELSE', 0x64: 'ENDIF', 0x65: 'VERIFY',
@@ -52,7 +53,7 @@ export type DecodedInstruction = { op: number; data?: Uint8Array; start: number;
 
 /** Instruction boundaries of a script, with push data. Rejects truncated or noncanonical pushes. */
 export function decodeScript(script: Uint8Array): DecodedInstruction[] {
-  if (script.length > MAX_SCRIPT) throw new ViewError('script exceeds 8192 bytes');
+  if (script.length > MAX_SCRIPT_BYTES) throw new ViewError(`script exceeds ${MAX_SCRIPT_BYTES} bytes`);
   const out: DecodedInstruction[] = [];
   let pos = 0;
   while (pos < script.length) {
@@ -250,11 +251,14 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
     }
     if (!isViewOpcode(ins.op)) throw new ViewError(`opcode 0x${ins.op.toString(16).padStart(2, '0')} is not available to a view`);
   }
-  if (args.length > MAX_ARGS || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');
+  if (args.length > MAX_ARGUMENTS || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');
+  if (args.length > MAX_STACK_ITEMS || args.reduce((sum, arg) => sum + arg.length, 0) > MAX_VM_BYTES) {
+    throw new ViewError('initial stack exceeds bounds');
+  }
   const stack: Uint8Array[] = args.map(arg => Uint8Array.from(arg));
   const alt: Uint8Array[] = [];
   const push = (value: Uint8Array, target = stack): void => {
-    if (value.length > MAX_ELEMENT || target.length >= MAX_STACK) throw new ViewError('stack bound exceeded');
+    if (value.length > MAX_ELEMENT || target.length >= MAX_STACK_ITEMS) throw new ViewError('stack bound exceeded');
     let bytes = value.length;
     for (const item of stack) bytes += item.length;
     for (const item of alt) bytes += item.length;

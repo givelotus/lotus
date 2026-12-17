@@ -148,7 +148,7 @@ done
 
 echo "[4/5] Starting Explorer V2 Server (explorer) on http://127.0.0.1:${EXPLORER_PORT} ..."
 node "${REPO_ROOT}/explorer/server.mjs" \
-  --port "${EXPLORER_PORT}" \
+  --workbench --port "${EXPLORER_PORT}" \
   --api "http://127.0.0.1:${WORKBENCH_PORT}" >"${RUN_DIR}/explorer.log" 2>&1 &
 echo $! > "${RUN_DIR}/explorer.pid"
 

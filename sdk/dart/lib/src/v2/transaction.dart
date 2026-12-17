@@ -634,7 +634,7 @@ class V2Transaction {
     required this.outputs,
   }) : lock = lock ?? BigInt.zero,
        reads = List<LotusReadInput>.unmodifiable(reads) {
-    _check(moneyRange: true);
+    _check(building: true);
   }
 
   /// A transaction as decoded from the wire. The node's decoder takes any
@@ -647,10 +647,10 @@ class V2Transaction {
     required this.reads,
     required this.outputs,
   }) {
-    _check(moneyRange: false);
+    _check(building: false);
   }
 
-  void _check({required bool moneyRange}) {
+  void _check({required bool building}) {
     final kind = (lock & BigInt.from(255)).toInt();
     if (lock.isNegative ||
         lock.bitLength > 64 ||
@@ -660,13 +660,13 @@ class V2Transaction {
     }
     if (inputs.isEmpty ||
         inputs.length + reads.length > maxV2Inputs ||
-        outputs.isEmpty ||
+        (building && outputs.isEmpty) ||
         outputs.length > maxV2Outputs) {
       throw const V2FormatException('transaction counts');
     }
     // A transaction built here keeps every output value, and the native
     // total, within MoneyRange.
-    if (moneyRange) {
+    if (building) {
       var nativeTotal = BigInt.zero;
       for (final o in outputs) {
         if (o.value > maxMoney) throw const V2FormatException('output value');

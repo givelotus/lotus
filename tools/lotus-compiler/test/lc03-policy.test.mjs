@@ -356,7 +356,11 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
     outputs: [{ ...change, flags: 1, value: delta, tokenId: selected.tokenId }],
     change: { output: change },
   };
-  const plan = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, context, mint.arguments));
+  const withoutReads = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, context, mint.arguments));
+  const reads = [{ prevTxid: 'ab'.repeat(32), prevIndex: 3 }];
+  const plan = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, { ...context, reads }, mint.arguments));
+  assert.deepEqual(plan.intent.reads, reads);
+  assert.equal(plan.unsignedWire.length, withoutReads.unsignedWire.length + 41);
   const request = plan.requests.find(item => item.inputIndex === 1);
   assert.deepEqual([request.mode, request.branchIndex, request.tokenId, request.positiveDelta, request.leaf],
     [0, undefined, selected.tokenId, delta, selected.leaf]);
@@ -377,7 +381,7 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
       assert.ok(Number.isSafeInteger(number));
       return number;
     }));
-    assert.deepEqual(py('mint-plan', { witness: mint, context, signatures }), { ok: expected });
+    assert.deepEqual(py('mint-plan', { witness: mint, context: { ...context, reads }, signatures }), { ok: expected });
   }
 
   const reference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));

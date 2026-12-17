@@ -211,11 +211,11 @@ def encode_read_input(read: ReadInput) -> bytes:
 
 def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     _valid_profile(profile)
-    # C06: every transaction, ordinary or coinbase, has at least one output.
+    # Ordinary transactions with no outputs fail validation after decoding.
     # Reads count towards the input cap.
     if (not isinstance(tx, Transaction) or not tx.inputs or not isinstance(tx.reads, tuple)
             or len(tx.inputs) + len(tx.reads) > profile.max_inputs
-            or not tx.outputs or len(tx.outputs) > profile.max_outputs or type(tx.lock) is not int
+            or len(tx.outputs) > profile.max_outputs or type(tx.lock) is not int
             or not 0 <= tx.lock <= 2**64 - 1 or (tx.lock & 255) > 2
             or ((tx.lock & 255) == 0 and tx.lock != 0)):
         raise SigningError("transaction header")
@@ -612,7 +612,7 @@ def decode_transaction(frame: bytes, profile: TxProfile) -> Transaction:
         input_count = reader.integer(2)
         output_count = reader.integer(2)
         if (input_count == 0 or input_count > profile.max_inputs
-                or output_count == 0 or output_count > profile.max_outputs):
+                or output_count > profile.max_outputs):
             raise DecodeError("transaction count")
         inputs: list[Input] = []
         reads: list[ReadInput] = []
