@@ -316,22 +316,95 @@
 
     <article>
       <h1 id="lotus-partially-signed-transactions">Lotus partially signed transactions</h1>
-<p>Status: provisional wallet interchange profile 1, subject to testnet revision. This is an application format, not a consensus change or a threshold-signature protocol. FROST and other multiparty signing protocols are outside its scope. The authoritative specification lives with the Lotus specifications in this monorepo. Daemon copies under <code>doc/standards</code> are implementation mirrors. Browser and web-application transport of binary <code>0x4c560001</code> PSBT documents over W3C <code>MessagePort</code> channels is specified in <a href="browser-connect.html">browser-connect.md</a>.</p>
+<p>The Lotus PSBT profile is the wallet interchange format for building and signing a native transaction among several parties. It is an application format, not a consensus rule or a threshold-signature protocol; FROST and other multiparty signing protocols are outside it. This page specifies the container, the field registry, coin authentication, signing, combination, finalization and extraction. Browser transport of binary <code>0x4c560001</code> PSBT documents over W3C <code>MessagePort</code> channels is in <a href="browser-connect.html">browser-connect.md</a>.</p>
 <h2 id="relationship-to-bitcoin-psbt">Relationship to Bitcoin PSBT</h2>
-<p>The container uses <a href="https://bips.dev/174/">BIP174</a>'s magic <code>70736274ff</code>, CompactSize key/value records, zero-terminated global/input/output maps, proprietary keys, and creator/updater/signer/combiner/finalizer/extractor roles. Unknown fields are preserved. Bitcoin PSBT and native Lotus PSBT are distinct formats inside that container.</p>
-<p><a href="https://bips.dev/370/">BIP370</a> assigns PSBT version 2 and reconstructs Bitcoin transactions using required per-output Bitcoin amount/script fields. Lotus outputs have unsigned amounts, optional asset/state commitments, branches and paths; its transaction lock is 64 bits. Those fields cannot truthfully be represented as Bitcoin outputs. This profile therefore uses its own explicit version and native transaction template, not fabricated Bitcoin scriptPubKeys. It reuses the count field encodings where their meaning is identical.</p>
-<p><a href="https://bips.dev/371/">BIP371</a> carries Bitcoin Taproot signing metadata. Native Lotus BIP340 signatures do not imply Bitcoin Taproot semantics: Lotus uses its own leaf hashes, invocation selectors and sighash. Consequently BIP371's Taproot signature and control-block fields are not reused.</p>
-<p>Implementations MUST distinguish PSBT version from transaction version. Here PSBT version is <code>0x4c560001</code> (four value bytes <code>0100564c</code>); transaction version is 7. This locally assigned version is not a Bitcoin BIP registration. A native document MUST NOT contain <code>PSBT_GLOBAL_UNSIGNED_TX</code> (<code>00</code>). Thus the existing ABC PSBT parser, which requires that field, rejects it even though that parser does not recognize <code>PSBT_GLOBAL_VERSION</code>. A dispatch layer MUST inspect and validate the global map before selecting a parser; it MUST NOT retry failed native parsing/signing as legacy PSBT. Legacy transaction PSBTs retain their existing format and cannot spend native coins.</p>
-<h2 id="framing-and-limits">Framing and limits</h2>
-<p><code>CS(n)</code> is shortest-form Bitcoin CompactSize; <code>Bytes(b) = CS(len(b)) || b</code>. Every integer below marked <code>u16</code>, <code>u32</code> or <code>u64</code> is little-endian. Hashes are 32 raw digest bytes, without display reversal. Keys are byte strings, beginning with a minimally encoded CompactSize type. A map is repeated <code>Bytes(key) || Bytes(value)</code> followed by one <code>00</code> separator.</p>
-<p>Require exactly one global map, then the declared input maps and output maps, with no trailing bytes. Duplicate complete keys reject even when values are equal. Reject nonminimal lengths/types/proprietary subtypes, truncation, incorrect field widths, unexpected keydata, and counts inconsistent with the template. Serialize maps in unsigned lexicographic byte order of complete keys; readers accept any map order. Preserve unknown keys and values byte-for-byte, although record ordering may change.</p>
-<p>Profile limits are 16,777,216 bytes per complete binary PSBT, 1,024 bytes per key, 8,388,608 bytes per value, and 4,096 records per map. Check remaining bytes and all size arithmetic before allocation. Base64 wrappers must enforce the corresponding decoded limit. Native consensus/profile limits additionally apply, including C06's 1..256 inputs and 0..256 outputs, at most <code>MAX_OUTPUT_BRANCHES</code> (C09) witnesses per spend, 8,192 script bytes (<code>C09</code>, <code>P05</code>; legacy bridge <code>CoinOutput</code> <code>scriptPubKey</code> up to 10,000 bytes), 64 branch siblings, 64 arguments per witness, and 8,192 bytes per argument. An implementation may advertise stricter resource limits; it MUST report rejection rather than silently discard data.</p>
-<p>All global standard keys except <code>04</code>, <code>05</code>, <code>fb</code>, and <code>fc</code> reject in this profile. All standard input/output keys except <code>fc</code> reject. This deliberately avoids confusing legacy UTXOs, final scriptSigs, or Taproot data with native fields. Unassigned standard types are not an extension mechanism for this profile. Unknown proprietary identifiers are opaque and preserved. Within the <code>lotus-v2</code> identifier, unknown subtypes below <code>0x80</code> reject; subtypes <code>0x80..</code> are noncritical opaque metadata, preserved and never used to authorize signing. A future critical semantic extension requires a new recognized subtype and an explicit implementation update, or a new PSBT version.</p>
-<h2 id="exact-field-registry">Exact field registry</h2>
-<p>A proprietary key is <code>fc || 08 || ASCII(&quot;lotus-v2&quot;) || CS(subtype) || keydata</code>. The identifier's eight bytes are <code>6c6f7475732d7632</code>. Table type/subtype values are hexadecimal. Subtypes are independent in each map. Unless specified, keydata is empty. <code>w</code> denotes a zero-based witness position in the input's selected path, not a branch number; <code>a</code> is a zero-based argument position. <code>slot = w:u16 || a:u16</code>.</p>
+<ul>
+<li>The container uses <a href="https://bips.dev/174/">BIP174</a>'s magic <code>70736274ff</code>, CompactSize key/value records, zero-terminated global/input/output maps, proprietary keys, and the creator/updater/signer/combiner/finalizer/extractor roles. Unknown fields are preserved.</li>
+<li><a href="https://bips.dev/370/">BIP370</a> (PSBT version 2) rebuilds Bitcoin transactions from per-output Bitcoin amount and script fields. Lotus outputs carry unsigned amounts, optional token and state commitments, branches and paths, and a 64-bit lock, which Bitcoin outputs cannot represent. This profile therefore has its own version and a native transaction template, not fabricated scriptPubKeys. It reuses the count field encodings where their meaning is identical.</li>
+<li><a href="https://bips.dev/371/">BIP371</a>'s Taproot fields are not reused: Lotus has its own leaf hashes, invocation selectors and sighash.</li>
+</ul>
+<h3 id="versions">Versions</h3>
+<ul>
+<li>PSBT version is <code>0x4c560001</code> (four value bytes <code>0100564c</code>); transaction version is 7. The PSBT version is a local assignment, not a Bitcoin BIP registration.</li>
+<li>A native document MUST NOT contain <code>PSBT_GLOBAL_UNSIGNED_TX</code> (<code>00</code>). A BIP174 parser, which requires that field and does not recognize <code>PSBT_GLOBAL_VERSION</code>, therefore rejects it.</li>
+<li>A dispatcher MUST validate the global map before choosing a parser, and MUST NOT retry a failed native document as a BIP174 PSBT.</li>
+</ul>
+<h2 id="framing">Framing</h2>
+<p><code>CS(n)</code> is shortest-form CompactSize; <code>Bytes(b) = CS(len(b)) || b</code>. Integers marked <code>u16</code>, <code>u32</code> or <code>u64</code> are little-endian. Hashes are 32 raw digest bytes. A key begins with a minimally encoded CompactSize type. A map is repeated <code>Bytes(key) || Bytes(value)</code> followed by one <code>00</code> separator.</p>
+<ul>
+<li>A document is exactly one global map, then the declared input maps and output maps, with no trailing bytes.</li>
+<li>Duplicate complete keys reject, even with equal values.</li>
+<li>Nonminimal lengths, types or proprietary subtypes, truncation, wrong field widths, unexpected keydata, and counts inconsistent with the template reject.</li>
+<li>Maps are written in unsigned lexicographic order of complete keys; readers accept any order.</li>
+<li>Unknown keys and values are preserved byte-for-byte; record order may change.</li>
+</ul>
+<h3 id="limits">Limits</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Limit</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Complete binary PSBT</td>
+<td>16,777,216 bytes (<code>MAX_NATIVE_PSBT_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Key</td>
+<td>1,024 bytes (<code>MAX_NATIVE_PSBT_KEY_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Value</td>
+<td>8,388,608 bytes (<code>MAX_NATIVE_PSBT_VALUE_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Records per map</td>
+<td>4,096 (<code>MAX_NATIVE_PSBT_MAP_ENTRIES</code>)</td>
+</tr>
+<tr>
+<td>Inputs</td>
+<td>1 to 256</td>
+</tr>
+<tr>
+<td>Outputs</td>
+<td>1 to 256 (a transaction with none rejects, <code>bad-txns-vout-empty</code>)</td>
+</tr>
+<tr>
+<td>Witnesses per input</td>
+<td>16; a spend's path also holds at most <code>MAX_OUTPUT_BRANCHES</code> (4) branches</td>
+</tr>
+<tr>
+<td>Script bytes</td>
+<td>10,000</td>
+</tr>
+<tr>
+<td>Branch siblings</td>
+<td>64</td>
+</tr>
+<tr>
+<td>Arguments per witness</td>
+<td>65,535</td>
+</tr>
+<tr>
+<td>Bytes per argument</td>
+<td>8,192</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Remaining bytes and all size arithmetic are checked before allocation. Base64 wrappers enforce the corresponding decoded limit.</li>
+<li>An implementation may set stricter limits; it MUST report rejection rather than silently drop data.</li>
+</ul>
+<h3 id="keys">Keys</h3>
+<ul>
+<li>All global standard keys except <code>04</code>, <code>05</code>, <code>fb</code> and <code>fc</code> reject. All standard input and output keys except <code>fc</code> reject. This keeps Bitcoin UTXO, final scriptSig and Taproot data out of native fields.</li>
+<li>Unassigned standard types are not an extension mechanism.</li>
+<li>Unknown proprietary identifiers are opaque and preserved.</li>
+<li>Within the <code>lotus-v2</code> identifier, unknown subtypes below <code>0x80</code> reject; subtypes <code>0x80</code> and above are noncritical opaque metadata, preserved and never used to authorize signing.</li>
+<li>A new critical field needs a new recognized subtype and an implementation update, or a new PSBT version.</li>
+</ul>
+<h2 id="field-registry">Field registry</h2>
+<p>A proprietary key is <code>fc || 08 || ASCII(&quot;lotus-v2&quot;) || CS(subtype) || keydata</code>. The identifier's eight bytes are <code>6c6f7475732d7632</code>; this is a fixed wire identifier. Type and subtype values are hexadecimal. Subtypes are independent in each map. Unless stated, keydata is empty. <code>w</code> is a zero-based witness position in the input's selected path, not a branch number; <code>a</code> is a zero-based argument position; <code>slot = w:u16 || a:u16</code>.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Map</th>
-<th>Key/type or subtype</th>
+<th>Key type or subtype</th>
 <th>Name</th>
 <th>Value</th>
 </tr></thead><tbody>
@@ -345,7 +418,7 @@
 <td>Global</td>
 <td>standard <code>04</code></td>
 <td>INPUT_COUNT, required</td>
-<td><code>CS(input_count)</code></td>
+<td><code>CS(input_count)</code>, counting spend inputs only</td>
 </tr>
 <tr>
 <td>Global</td>
@@ -363,25 +436,25 @@
 <td>Global</td>
 <td>proprietary <code>02</code></td>
 <td>TX_TEMPLATE, required</td>
-<td>Canonical full v7 transaction wire, with every witness argument vector empty</td>
+<td>Canonical full version-7 transaction wire, every witness argument vector empty</td>
 </tr>
 <tr>
 <td>Global</td>
 <td>proprietary <code>03</code></td>
 <td>UTXO_ROOT, optional</td>
-<td>32-byte proposed authentication root; never self-authenticating</td>
+<td>A claimed 32-byte coin-tree root; never self-authenticating</td>
 </tr>
 <tr>
 <td>Input</td>
 <td>proprietary <code>01</code></td>
-<td>COIN, optional while incomplete; required to sign/finalize</td>
-<td>Full canonical Coin-v2 bytes, including outpoint and all metadata</td>
+<td>COIN, optional while incomplete; required to sign or finalize</td>
+<td>Full canonical coin bytes, including outpoint and all metadata</td>
 </tr>
 <tr>
 <td>Input</td>
 <td>proprietary <code>02</code>, keydata <code>w:u16</code></td>
 <td>ARGUMENTS</td>
-<td><code>CS(count) || Bytes(arg[0]) || ...</code>; signature slots contain empty bytes</td>
+<td><code>CS(count) || Bytes(arg[0]) || ...</code>; signature slots hold empty bytes</td>
 </tr>
 <tr>
 <td>Input</td>
@@ -393,13 +466,13 @@
 <td>Input</td>
 <td>proprietary <code>04</code>, keydata <code>slot</code></td>
 <td>PARTIAL_SIG</td>
-<td>Signature bytes to insert at the requested slot</td>
+<td>Signature bytes for the requested slot</td>
 </tr>
 <tr>
 <td>Input</td>
 <td>proprietary <code>05</code>, keydata <code>w:u16</code></td>
 <td>FINAL_ARGUMENTS</td>
-<td>Complete argument vector, same encoding as ARGUMENTS</td>
+<td>Complete argument vector, encoded as ARGUMENTS</td>
 </tr>
 <tr>
 <td>Input</td>
@@ -420,29 +493,147 @@
 <td>Same origin encoding; a change hint, not a proof of change</td>
 </tr>
 </tbody></table></div>
-<p><code>KEY_ORIGIN</code> public keys use valid compressed secp256k1 SEC encoding. For native BIP340 signing derive the indicated key and compare its x-coordinate with the 32-byte request key, applying BIP340 scalar normalization. Fingerprints and paths are untrusted hints, not authority to derive or sign arbitrary keys. A signer MUST reconstruct and compare the entire output policy using its own wallet descriptor/program and derive the recipient/change identification independently. No address text or key-origin record replaces an output policy. Unknown metadata has no effect on that comparison.</p>
-<p><code>scheme=0</code> is native BIP340: key length 32; mode 0, 1 or 2. <code>scheme=1</code> is legacy bridge ECDSA and <code>scheme=2</code> is legacy bridge Schnorr: key length 33 or 65, valid SEC encoding; mode 0, 1 or 2. Other schemes/modes reject. Schemes 1/2 are valid only for a resolved legacy P2SH coin. Scheme 0 applies to native coins and the existing legacy P2PKH bridge: for that bridge, the template witness script and siblings are empty, path/witness position is zero, the argument vector is exactly <code>[empty_signature_slot, compressed_SEC_pubkey]</code>, and the request key is that SEC key's 32-byte x-coordinate. Verify the full compressed key hashes to the legacy P2PKH coin before signing. No other legacy script is authorized by scheme 0. An implementation may support only scheme 0, but MUST reject signing or finalization requests for unsupported schemes, never reinterpret them.</p>
-<p>The template MUST round-trip exactly through the native v7 codec, including its 16-byte prefix (<code>version:u32</code>, <code>lock:u64</code>, counts <code>u16,u16</code>). Every input must have spend flags <code>01</code>; coinbase <code>02</code> and mint <code>03</code> reject in profile 1. Token transfers without mint inputs are representable; minting requires a future profile with authenticated accounting/delta rules. The transaction's scripts, membership proofs, path indices, outpoints, sequences, lock, output order and all output bytes are fixed by the template. The zero-argument full serialization is intentional; it is not <code>EncodeInputCore</code> bytes substituted into the full-wire grammar. Outputs require no duplicate per-output record.</p>
-<p><code>ARGUMENTS</code> and <code>FINAL_ARGUMENTS</code> keydata must name existing witness positions. An incomplete creator may omit argument vectors, requests and coins. A signing request requires ARGUMENTS for that witness, an in-range argument index, and an empty argument at that slot. PARTIAL_SIG requires the matching request; there is only one request/key per slot. Before any signing or finalization, every witness must have ARGUMENTS (including an explicit zero count when appropriate), and every input must have COIN. All non-signature arguments must already be fixed. Importers must not guess which arbitrary arguments are signatures; a raw transaction converter either receives explicit slot metadata or rejects nonempty witness arguments. It may convert a transaction whose argument vectors are all empty into an incomplete document.</p>
-<h2 id="coin-authentication-and-signing">Coin authentication and signing</h2>
-<p>COIN is precisely <code>EncodeCoin</code>/<code>DecodeCoinBytes</code> from <code>sparse_state</code>:</p>
+<h3 id="key-origins">Key origins</h3>
+<ul>
+<li><code>KEY_ORIGIN</code> public keys are valid compressed SEC encodings. For BIP340 signing, derive the key and compare its x-coordinate with the 32-byte request key, after BIP340 normalization.</li>
+<li>Fingerprints and paths are untrusted hints, not authority to derive or sign arbitrary keys.</li>
+<li>A signer MUST rebuild and compare the whole output policy from its own wallet descriptor or program, and identify recipient and change itself. No address text or key-origin record replaces an output policy. Unknown metadata has no effect on that comparison.</li>
+</ul>
+<h3 id="signing-schemes">Signing schemes</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Scheme</th>
+<th>Meaning</th>
+<th>Key</th>
+<th>Modes</th>
+<th>Coins</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>BIP340</td>
+<td>32 bytes</td>
+<td>0, 1, 2</td>
+<td>Every coin</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Other schemes and modes reject.</li>
+</ul>
+<h3 id="template">Template</h3>
+<ul>
+<li>The template MUST round-trip exactly through the native transaction codec, including its 16-byte prefix (<code>version:u32</code>, <code>lock:u64</code>, counts <code>u16,u16</code>).</li>
+<li>Every input has flags <code>01</code> (spend). Coinbase (<code>02</code>), mint (<code>03</code>) and expired-spend (<code>04</code>) inputs reject. Token transfers without mint inputs are representable.</li>
+<li>Read inputs (<code>05</code>) are carried in the template and have no input map. <code>INPUT_COUNT</code> and the input maps count the spend inputs only; the template's <code>input_count</code> also counts its reads. A signer needs no coin for a read: every mode signs over the reads' outpoints, which fix the coins read. A signer whose policy depends on what a read coin holds looks that coin up itself.</li>
+<li>Scripts, membership proofs, path indices, outpoints, sequences, lock, output order and all output bytes are fixed by the template. Outputs have no per-output record.</li>
+<li>The template is the full serialization with empty arguments; it is not <code>EncodeInputCore</code> bytes.</li>
+</ul>
+<h3 id="arguments-and-requests">Arguments and requests</h3>
+<ul>
+<li><code>ARGUMENTS</code> and <code>FINAL_ARGUMENTS</code> keydata must name existing witness positions. An incomplete creator may omit argument vectors, requests and coins.</li>
+<li>A signing request needs ARGUMENTS for its witness, an in-range argument index, and an empty argument at that slot. PARTIAL_SIG needs the matching request; there is one request and one key per slot.</li>
+<li>Before any signing or finalization, every witness has ARGUMENTS (an explicit zero count where needed), every input has COIN, and every non-signature argument is fixed.</li>
+<li>Importers never guess which arguments are signatures. A raw-transaction converter either gets explicit slot metadata or rejects nonempty witness arguments; a transaction whose argument vectors are all empty converts to an incomplete document.</li>
+</ul>
+<h3 id="multisig-witnesses">Multisig witnesses</h3>
+<p>For a witness whose script is exactly the m-of-n <code>CHECKMULTISIG</code> template (<code>&lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code>):</p>
+<ul>
+<li>The request slot's argument index names a key of the script, not an argument: <code>a</code> is the key's index, and the request key must equal that script key.</li>
+<li>ARGUMENTS for the witness must be <code>1 + m</code> empty arguments: the bitfield and m signatures, all still empty.</li>
+<li>Every request of the witness uses scheme 0 and the same mode, so the spend can be priced before anyone signs.</li>
+<li>Any m of the requested keys may answer. The finalizer builds the bitfield and the m signatures in ascending key order; of more than m signatures it uses those of the m lowest keys.</li>
+<li>A document finalized once keeps the signers it was finalized with, even if more sign later.</li>
+</ul>
+<h2 id="coin-authentication">Coin authentication</h2>
+<p>COIN is exactly the coin encoding of the coin tree (<a href="serialization.html">Serialization formats</a>):</p>
 <pre><code>prev_txid:32 || prev_index:u32 || Bytes(CoinOutput)
 || creation_height:u64 || creation_parent_mtp:u64 || coinbase:u8
 || encoding_version:u8 (=2) || fee_per_output:u64 || expiration_height:u64</code></pre>
-<p>Its maximum is 10,085 bytes and the metadata suffix is 34 bytes. The last 17 bytes are the version and fee/expiry provenance extension. Native CoinOutput uses the canonical native output codec; a legacy CoinOutput is <code>80 || value:u64 || Bytes(scriptPubKey)</code>. Burn coins reject. Require exact canonical round-trip and embedded outpoint equality with the template input. Never replace absent provenance with fabricated zero metadata.</p>
-<p>COIN_PROOF supplies a Present <code>CoinProof</code> for that COIN: use the input outpoint as query, that exact coin as leaf, bitmap bit d set for each split depth d on the path, and siblings in deepest-first order. Require sibling_count = popcount(bitmap), at most 256, and exact consumption, then run the P02 membership verifier (presence 1), which hashes each split node with its depth and the query key's bits below that depth. UTXO_ROOT must exist if any proof exists. Neither a correct proof to an attacker-selected root nor a parent transaction alone authenticates the full coin metadata or current unspent status. A signer MUST obtain the trusted chain identity and full coin records or UTXO root independently, through its own validated chainstate, previously verified header/state commitments, or an explicitly provisioned trusted snapshot. It must compare the supplied root and coin bytes with that trusted source. A PSBT flag asserting authenticity is not permitted. A transport-only updater can retain unauthenticated data, but must not report it as signing-ready.</p>
-<p>A verified inclusion proof authenticates a coin at its trusted root, not its unspent status forever. Expiry, maturity, locks and current availability must be checked against independently obtained validation context. The transaction signatures commit CoinOutput via CoinsRoot/OwnInputHash, not creation height, parent MTP, coinbase or fee/expiry metadata. Never claim those metadata are signature-bound. This distinction is why full Coin and its authentication are separate from the sighash coin encoding.</p>
-<p>Before signing, verify ChainID against the selected local chain, authenticate ALL input coins, validate each selected path and script/proof membership, resolve witness position to the actual branch index, and apply ordinary non-signature transaction rules. Compute totals separately per asset with checked u128 arithmetic; native fee is native input total minus native output total, not a token-unit sum. Present recipient amounts, burns, fees, locks, change and requested signing scope. Validate the signing key's role against a policy the signer actually understands; a SIGN_REQUEST alone is not permission to sign arbitrary bytecode or an arbitrary externally supplied digest. Unsupported script policy must fail closed in automated signing.</p>
-<p>Use the existing <code>PrepareSigningContextChecked</code> and <code>SigningMessage</code> with resolved CoinOutput values, the template's fixed scripts/proofs, actual input and witness positions, and no mint delta. Mode 0 commits TxID and CoinsRoot; mode 1 commits own input/coin and every output; mode 2 commits own input/coin and the output at the same input index. Modes 1/2 also bind version and lock; all bind ChainID and the invocation selector. Mode 2 requires that output to exist. Partial modes require explicit wallet/user policy authorization and must not be described as approving other inputs or the complete fee.</p>
-<p>Native mode 0 signatures are exactly 64 bytes; modes 1/2 are 64 BIP340 bytes followed by the one-byte mode. A 65-byte signature ending in <code>00</code> rejects. Legacy P2PKH bridge signatures use this same BIP340 form. Legacy P2SH bridge signatures use the existing bridge checker and selector, including the legacy coin script/redeem-script binding; appended hash types are exactly <code>41</code>, <code>c1</code>, <code>c3</code> for modes 0, 1, 2 respectively. Legacy P2SH Schnorr is not BIP340. Never sign a v7 bridge input with the legacy transaction digest routine. P2SH redeem scripts remain in the native witness's fixed script/core, not substituted after a signature has been collected.</p>
-<h2 id="combination-finalization-and-extraction">Combination, finalization and extraction</h2>
-<p>A combiner requires equal VERSION, ChainID, and byte-identical TX_TEMPLATE; TxID equality alone is insufficient. Missing metadata may be added, but any same complete key with different value is a conflict, including unknown proprietary fields. Equal repeated keys across documents coalesce; duplicate keys within one document already reject. Validate the combined result again. COIN, existing argument vectors, requests, origins and roots are not replaced. No joining inputs, reordering outputs or changing core fields after signing is defined. Mode 1/2 signatures could authorize other transactions at the consensus layer; importing them into a changed template requires a new reviewed signing workflow, not a permissive combiner.</p>
-<p>A finalizer verifies every supplied partial signature against its requested key, scheme, mode and freshly computed invocation digest before inserting it. It copies ARGUMENTS, replaces only declared signature slots, and requires all requested signatures. No argument, request, or core field is inferred from a signature's length. Each FINAL_ARGUMENTS must exactly equal this construction; non-signature bytes cannot change. If already present it must match, otherwise reject. Preserve ARGUMENTS, requests, signatures, coins, proofs and unknown fields even after finalization, so independent extractors can verify the result. This intentionally differs from PSBT cleanup of fields that Bitcoin finalizers no longer need.</p>
-<p>A final marker is not proof of validity. A native finalizer/extractor must reconstruct the full transaction, verify all signatures and execute all required branches through the consensus-equivalent ordinary validation path, with authenticated coins and applicable chain context. Missing data, unsupported policies/schemes, stale or unavailable required context, script failure, fee/accounting failure, missing signatures, and mismatched final vectors cannot be reported as complete. Parsing and combining may succeed for incomplete documents; extraction may not. Native no-signature programs can finalize if their explicit arguments satisfy full validation.</p>
-<p>Only arguments differ between template and extracted transaction. Recompute and require unchanged TxID. Recompute TxHash from the final full wire; it normally changes when arguments are filled. Recheck current node acceptance before broadcast; successful offline extraction never guarantees future mempool or block acceptance.</p>
-<h2 id="implementation-and-evidence-boundary">Implementation and evidence boundary</h2>
-<p>The source audit for this profile uses combined405 (<code>b2c08f5c</code>, tree <code>6913271</code>) native transaction/signing/output/sparse-state code and legacy <code>src/script/bridge_checker.*</code> plus <code>CScriptCheck::CheckLegacyBridgeInput</code>. Existing ABC <code>src/psbt.*</code> only provides legacy PSBT processing. This specification does not assert native RPC support exists. Use a separate native container/dispatch path and reuse shared map framing and the established consensus codecs, rather than routing native signatures through <code>ProduceSignature</code> or <code>final_script_sig</code>.</p>
-<p>The independent framing/schema fixtures are in <code>examples/psbt-profile-vectors.json</code>, checked by <code>tools/psbt_profile_checks.py</code>. They exercise container/schema rejection and round-trip preservation; they do not establish cryptographic signature, UTXO proof or VM correctness. Implementation tests must additionally exercise a genuine native standard-program coin, mixed native/legacy bridge inputs, authenticated coin substitution, wrong ChainID, altered core/proofs, all three modes, per-slot signature conflicts, unknown metadata preservation, final argument tampering, and full extraction/validation. Coinbase/mint rejection is required; legacy wrapped unsatisfiable mining outputs are not valid native signing fixtures.</p>
+<ul>
+<li>Its maximum is 298 bytes (<code>MAX_NATIVE_COIN_BYTES</code>) and the metadata suffix is 34 bytes (<code>COIN_METADATA_BYTES</code>). The last 17 bytes are the version and the fee and expiry provenance.</li>
+<li>CoinOutput uses the output codec.</li>
+<li>Burn coins reject. The bytes must round-trip exactly, and the embedded outpoint must equal the template input's. Absent provenance is never replaced with zero metadata.</li>
+</ul>
+<h3 id="coin-proofs">Coin proofs</h3>
+<ul>
+<li>COIN_PROOF is a presence proof for that COIN: the input outpoint is the query, the coin is the leaf, bitmap bit <code>d</code> is set for each split depth <code>d</code> on the path, and siblings are deepest first.</li>
+<li><code>sibling_count = popcount(bitmap)</code>, at most 256, consumed exactly. The coin-tree membership verifier (presence 1) hashes each split node with its depth and the query key's bits below that depth.</li>
+<li>UTXO_ROOT must be present if any proof is.</li>
+</ul>
+<h3 id="trust">Trust</h3>
+<ul>
+<li>A correct proof to an attacker-chosen root, or a parent transaction alone, authenticates neither the coin metadata nor its unspent status.</li>
+<li>A signer MUST obtain the chain identity and the coin records or coin-tree root from its own validated chainstate, verified header and state commitments, or an explicitly provisioned trusted snapshot, and compare them with the document. No PSBT flag can assert authenticity.</li>
+<li>A transport-only updater may carry unauthenticated data, but must not report it as ready to sign.</li>
+<li>An inclusion proof authenticates a coin at its root, not its unspent status forever. Expiry, maturity, locks and availability are checked against independently obtained context.</li>
+<li>Signatures commit CoinOutput through CoinsRoot or OwnInputHash, not creation height, parent MTP, coinbase flag or fee and expiry metadata. Those metadata are not signature-bound, which is why the full coin and its authentication are separate from the sighash coin encoding.</li>
+</ul>
+<h2 id="signing">Signing</h2>
+<p>Before signing, a signer:</p>
+<ul>
+<li>checks ChainID against its selected chain;</li>
+<li>authenticates ALL input coins;</li>
+<li>validates each selected path and script/proof membership, and resolves each witness position to its branch index;</li>
+<li>applies the non-signature transaction rules;</li>
+<li>totals each asset separately with checked u128 arithmetic; the native fee is native inputs minus native outputs, never a token-unit sum;</li>
+<li>shows recipient amounts, burns, fees, locks, change and the signing scope;</li>
+<li>checks the signing key's role against a policy it understands. A SIGN_REQUEST is not permission to sign arbitrary bytecode or an externally supplied digest; an unknown script policy fails closed in automated signing.</li>
+</ul>
+<p>The digest comes from <code>PrepareSigningContextChecked</code> and <code>SigningMessage</code> with the resolved CoinOutput values, the template's scripts and proofs, the actual input and witness positions, and no mint delta.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Mode</th>
+<th>Commits</th>
+<th>Signature</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>TxID and CoinsRoot</td>
+<td>64 bytes</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Own input and coin, every output, version and lock</td>
+<td>64 BIP340 bytes, then <code>01</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Own input and coin, the output at the same index, version and lock</td>
+<td>64 BIP340 bytes, then <code>02</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Every mode binds ChainID and the invocation selector. Mode 2 requires that output to exist.</li>
+<li>A 65-byte signature ending in <code>00</code> rejects.</li>
+<li>Partial modes need explicit wallet or user authorization and must not be described as approving other inputs or the complete fee.</li>
+</ul>
+<h2 id="combination">Combination</h2>
+<ul>
+<li>A combiner requires equal VERSION, ChainID and byte-identical TX_TEMPLATE; equal TxIDs are not enough.</li>
+<li>Missing metadata may be added. The same complete key with a different value is a conflict, unknown proprietary fields included. Equal repeated keys across documents coalesce.</li>
+<li>The combined result is validated again. COIN, argument vectors, requests, origins and roots are never replaced.</li>
+<li>Joining inputs, reordering outputs or changing core fields after signing is not defined. Mode 1 and 2 signatures could authorize other transactions, so moving them into a changed template is a new signing, not a combination.</li>
+</ul>
+<h2 id="finalization">Finalization</h2>
+<ul>
+<li>A finalizer verifies every partial signature against its requested key, scheme, mode and a freshly computed invocation digest before inserting it.</li>
+<li>It copies ARGUMENTS, replaces only declared signature slots, and requires every requested signature (for a multisig witness, m of them). Nothing is inferred from a signature's length.</li>
+<li>Each FINAL_ARGUMENTS must equal this construction exactly; non-signature bytes cannot change. If already present it must match, else the document rejects.</li>
+<li>ARGUMENTS, requests, signatures, coins, proofs and unknown fields are kept after finalization, so independent extractors can verify the result. Unlike Bitcoin PSBT, nothing is cleaned up.</li>
+</ul>
+<h2 id="extraction">Extraction</h2>
+<ul>
+<li>A final marker is not proof of validity. An extractor rebuilds the full transaction, verifies every signature and runs every required branch through ordinary validation, with authenticated coins and chain context.</li>
+<li>Missing data, unsupported policies or schemes, stale context, script failure, accounting failure, missing signatures and mismatched final vectors are never reported as complete. Parsing and combining may succeed for incomplete documents; extraction may not.</li>
+<li>Native programs without signatures can finalize if their explicit arguments pass full validation.</li>
+<li>Only arguments differ between template and extracted transaction. The TxID must be unchanged. TxHash is recomputed from the final wire and normally changes.</li>
+<li>Recheck node acceptance before broadcast; offline extraction never guarantees mempool or block acceptance.</li>
+</ul>
+<h2 id="node-rpcs">Node RPCs</h2>
+<p>The node dispatches native documents in <code>decodepsbt</code>, <code>combinepsbt</code>, <code>finalizepsbt</code>, <code>converttopsbt</code> and <code>utxoupdatepsbt</code>, and in the wallet's <code>walletprocesspsbt</code>; <code>walletcreatefundednativepsbt</code> creates one. Native documents use their own container path with the shared map framing and the consensus codecs, never <code>ProduceSignature</code> or <code>final_script_sig</code>.</p>
+<h2 id="conformance-tests">Conformance tests</h2>
+<ul>
+<li><code>examples/psbt-profile-vectors.json</code>, checked by <code>tools/psbt_profile_checks.py</code>, covers container and schema rejection and round-trip preservation. It does not test signatures, coin proofs or the VM.</li>
+<li>The node's <code>src/lotus_v2/psbt_test/profile_vectors.json</code> is checked by <code>psbt_test/check_vectors.py</code>.</li>
+<li>Implementation tests must cover a native standard-program coin, coin substitution, wrong ChainID, altered core fields or proofs, all three modes, per-slot signature conflicts, unknown metadata preservation, final-argument tampering, and full extraction and validation. Coinbase and mint rejection is required.</li>
+</ul>
 <hr/>
 <h2 id="references">References</h2>
 <ol>

@@ -103,8 +103,8 @@ Each further keyhash input adds 728 `cu`.
 | `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, m signatures of one message against m of n keys of one profile | **the profile's price above, for its form, for each of the m signatures**, `price · m`; nothing for the n keys or the message beyond their pushes. 64 signatures when m is not a constant; 64 signatures of the form's Ed25519 price (3,161,600 plain, 2,624,000 VERIFY) when the algorithm is not a constant |
 | `BLS_G1_MSM`, k terms | **300 + 1,300 · k**; 83,500 (64 terms) when k is not a constant |
 | `BLS_PAIRING_CHECK`, k pairs | **3,600 + 2,600 · k**; 45,200 (16 pairs) when k is not a constant |
-| SHRINCS stateless verification, either form (`CHECKSHRINCS`, `CHECKSHRINCSVERIFY`) | **8,000**, plus the message charge below |
-| SHRINCS stateful verification, either form | **800 + 2** per authentication-path level, plus the message charge below |
+| SHRINCS stateless verification, either form (`CHECKDATASIG` / `CHECKDATASIGVERIFY` profiles 7 and 9, `L ≥ 5,777`) | **8,000**, plus the message charge below |
+| SHRINCS stateful verification, either form (`CHECKDATASIG` / `CHECKDATASIGVERIFY` profile 8, or profiles 7 and 9 with `L < 5,777`) | **800 + 2** per authentication-path level, plus the message charge below |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | Other VM opcodes | The [opcode charges](#opcode-charges) below |
 | Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
@@ -113,9 +113,9 @@ A VERIFY form's check is deferred and may be batched ([signature results](script
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
-For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 6
+For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 9
 pushed by the immediately preceding instruction in the same sequence selects the
-corresponding cost in the table. Charge the form's dearest profile, its
+corresponding cost in the table (profiles 7 to 9 use the SHRINCS formula below). Charge the form's dearest profile, its
 Ed25519 price, when the selector cannot be established this way.
 
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
@@ -123,15 +123,15 @@ For `CHECKDATAMULTISIG` and `CHECKDATAMULTISIGVERIFY`, the counts and the algori
 For `BLS_G1_MSM` and `BLS_PAIRING_CHECK`, k is a count literal in range (1 to 64 terms, 1 to 16 pairs) pushed by the immediately preceding instruction in the same sequence; otherwise the charge is for the most terms or pairs. The operand bytes are not charged beyond their pushes.
 A proven selector still applies when the operand sizes require their fallback.
 
-For `CHECKSHRINCS` and `CHECKSHRINCSVERIFY`, with L, m and c the size pass's bounds on the signature, message and context (8,192 for a bound it does not have), and the mode a constant pushed by the immediately preceding instruction:
+For SHRINCS in `CHECKDATASIG(VERIFY)` and `CHECKDATAMULTISIG(VERIFY)` (algorithms 7, 8, and 9, with empty BIP 363 context), with L and m the size pass's bounds on the signature and message (8,192 for a bound it does not have; for `CHECKDATAMULTISIG`, `L = max_{i=1..m_sigs} bound(sig_i)`), and the algorithm a constant pushed by the immediately preceding instruction:
 
 ```text
-stateless = mode ≠ 1 and L ≥ 5,777
+stateless = algorithm ≠ 8 and L ≥ 5,777
 V         = stateless ? 8,000 : 800 + 2 · min(255, L ≥ 532 ? ⌊(L − 532) / 16⌋ : 0)
-cost      = V + ⌈5 · (m + min(c, 255)) / 1024⌉
+cost      = V + ⌈5 · m / 1024⌉
 ```
 
-A mode that is not such a constant is charged as mode 0. The stateful price follows the signature's length, which fixes the leaf's depth in the FXMSS tree: a 548-byte signature (the first leaf) is 802 `cu`, the deepest, 4,615 bytes, 1,310. Mode 1 caps a script at the stateful price whatever the bound; mode 2 and mode 0 with a signature that may be 5,777 bytes pay the stateless one. `CHECKSHRINCS` is checked inline and `CHECKSHRINCSVERIFY` is deferred to the block's signature batch, one item per check verified in parallel; the price covers a batch of one, so both forms cost the same ([CHECKSHRINCS](scripts.md#checkshrincs)). The four constants are calibrated by the lotusd test `test_vm_cost_work` (group `shrincs`).
+An algorithm that is not such a constant keeps `CHECKDATASIG`'s Ed25519 fallback price (49,400 plain / 41,000 VERIFY). The stateful price follows the signature's length, which fixes the leaf's depth in the FXMSS tree: a 548-byte signature (the first leaf) is 802 `cu`, the deepest, 4,615 bytes, 1,310. Algorithm 8 caps a script at the stateful price whatever the bound; algorithm 9 and algorithm 7 with a signature that may be 5,777 bytes pay the stateless one. Plain forms are checked inline and VERIFY forms are deferred to the block's signature batch, one item per check verified in parallel; the price covers a batch of one, so both forms cost the same ([SHRINCS profiles](scripts.md#shrincs-profiles)). The four constants are calibrated by the lotusd test `test_vm_cost_work` (group `shrincs`).
 
 Measurement: the `shrincs` group on lotusd at load average 12, each row timed as a ratio to the reference hash timed beside it (114 to 130 ns), each form 64 times, three runs. A price must be at least 1.5 × the row's time ÷ the hash time. The worst case is about 2,800 SHA-256 compressions on the stateless path and 510 + depth on the stateful one.
 
@@ -165,7 +165,7 @@ An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte b
 | `MULMOD`, `MODEXP` | 3 | 3 | 1 |
 | `MODINV` | 3 | 4 | 1 |
 | `SHA256` | 3 | 5 | 0 |
-| `KECCAK256` | 3 | 16 | 0 |
+| `KECCAK256`, `SHA3_256` | 3 | 16 | 0 |
 | `HASH256` | 4 | 5 | 0 |
 | `BLAKE3`, `STATEHASH` | 2 | 11 | 0 |
 | `LEAFHASH` | 2 | 14 | 0 |
@@ -207,7 +207,7 @@ Worked examples: BIP 363 WOTS+C (`n=16, b=4, L=32, S=240`) costs `504 cu`; BIP 3
 
 ### How the weights were measured
 
-`POPCOUNT` uses portable 64-bit SWAR bit counting and is charged `{1, 6, 0}` (`6 cu` per operand KiB, `0` per result KiB), leaving more than 2× headroom on baseline x86-64 without `-mpopcnt` in the `c2d-highcpu-32` run (build 9439). `KECCAK256` measured 9.2 to 10.5 reference hashes per KiB (the Keccak-f permutation in portable C, 7.5 permutations per KiB), so its coefficient is 16; its base covers the one permutation of a message shorter than the 136-byte rate.
+`POPCOUNT` uses portable 64-bit SWAR bit counting and is charged `{1, 6, 0}` (`6 cu` per operand KiB, `0` per result KiB), leaving more than 2× headroom on baseline x86-64 without `-mpopcnt` in the `c2d-highcpu-32` run (build 9439). `KECCAK256` and `SHA3_256` share the Keccak-f[1600] sponge (differing only in the final domain padding byte, `0x01` vs `0x06`) and measured 9.2 to 10.5 reference hashes per KiB (7.5 permutations per KiB), so both have coefficient 16 and base 3.
 
 `BLS_G1_MSM` and `BLS_PAIRING_CHECK` were measured with `lotusd`'s `test_vm_cost_work` (`bls` group, blst 0.3.17's assembly) with every point decoded and checked to be in its subgroup across four shapes at each count (distinct points, one point repeated, a point beside its negation, one scalar repeated; repeated points are the slowest for the bucket method). The bucket method shares work across terms, so one term is the dearest per term and the per-term price is set by the small counts; the fixed charge covers decoding and the final exponentiation. On the clean `c2d-highcpu-32` host (AMD EPYC Milan, SMT off, cost unit 201.1 ns; TeamCity build 9439), `BLS_G1_MSM` stayed within `300 + 1,300 · k` and `BLS_PAIRING_CHECK` was raised to `3,600 + 2,600 · k`, leaving all 415 benchmark rows at or above 1.5× measured time.
 

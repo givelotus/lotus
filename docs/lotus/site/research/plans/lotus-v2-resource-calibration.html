@@ -326,29 +326,22 @@
 <td><a href="#1-what-one-cu-is-worth">1</a></td>
 </tr>
 <tr>
-<td><code>CHECKSIG</code>, <code>CHECKDATASIG</code> BIP340 (0) and ECDSA secp256k1 (3), <code>CHECKDATASIGVERIFY</code> (3)</td>
-<td><strong>210 cu</strong>, signing preimage included</td>
+<td><code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIG</code> and <code>CHECKMULTISIGVERIFY</code> per signature, <code>CHECKDATASIG</code> and <code>CHECKDATASIGVERIFY</code> BIP340 (0) and ECDSA secp256k1 (3)</td>
+<td><strong>210 cu</strong>, signing preimage included; both forms, since a deferred check may be alone in its batch</td>
 <td>50,000</td>
 <td></td>
 <td><a href="#3-the-primitive-schedule">3</a></td>
 </tr>
 <tr>
-<td><code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIGVERIFY</code> per signature, <code>CHECKDATASIGVERIFY</code> BIP340 (0), checked in a batch</td>
-<td><strong>150 cu</strong></td>
+<td><code>CHECKDATASIGVERIFY</code> Ed25519 (2), deferred</td>
+<td><strong>41,000 cu</strong>, a batch of one</td>
 <td></td>
 <td></td>
 <td>3</td>
 </tr>
 <tr>
-<td><code>CHECKDATASIGVERIFY</code> Ed25519 (2), checked in a batch</td>
-<td><strong>32,000 cu</strong></td>
-<td></td>
-<td></td>
-<td>3</td>
-</tr>
-<tr>
-<td><code>CHECKDATASIG</code> ECDSA P-256 (1)</td>
-<td><strong>620 cu</strong></td>
+<td><code>CHECKDATASIG</code> and <code>CHECKDATASIGVERIFY</code> ECDSA P-256 (1)</td>
+<td><strong>720 cu</strong></td>
 <td>50,000</td>
 <td></td>
 <td>3</td>
@@ -771,7 +764,7 @@
 <td>ECDSA P-256 (<code>CHECKDATASIG</code> 1)</td>
 <td>40.9 µs</td>
 <td>614</td>
-<td><strong>620</strong></td>
+<td><strong>720</strong>, after the 2026-12-15 measurement below</td>
 </tr>
 <tr>
 <td>Ed25519 (<code>CHECKDATASIG</code> 2)</td>
@@ -780,41 +773,90 @@
 <td><strong>49,200</strong> until gate 2</td>
 </tr>
 </tbody></table></div>
-<p>The VERIFY forms (owner decision of 2026-12-15) are deferred and checked after the script: BIP340 and Ed25519 in a batch, the ECDSA profiles one by one in parallel. They were measured in batches by lotusd's <code>test_vm_cost_work</code> (group <code>batch</code>), as ⌈1.5 × t ÷ t(hash)⌉ per signature:</p>
+<p>The VERIFY forms (owner decision of 2026-12-15) are deferred and checked after the script: BIP340 and Ed25519 in a batch, the ECDSA profiles one by one in parallel. A price must cover the costliest batch its charge can be checked in. A block, or the acceptance of one transaction into the mempool, can hold a single deferred signature, so the VERIFY prices are set by a batch of one. No recorded argument prices them amortised: this note already declined to price batch verification in (section 1), because a failed batch falls back to single checks.</p>
+<p>Recalibration of 2026-12-15, before preview.6. lotusd's <code>test_vm_cost_work</code> (group <code>batch</code>), Release build, one binary, five runs, on the calibration machine (Apple M5 Max, 18 cores) with two unrelated processes holding a core each at 100% (load average 4.7 to 9.8). Each row is ⌈1.5 × t ÷ t(hash)⌉ per signature, median of the five runs, with t(hash) the reference hash timed in the same runs (113 to 144 ns). One signature per script, the shape of a payment's witness; "plain" is checked at once, the other columns are the VERIFY form deferred in batches of that size:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Check</th>
+<th>Plain</th>
 <th>Batch of 1</th>
+<th>2</th>
+<th>4</th>
+<th>8</th>
 <th>64</th>
 <th>1,024</th>
 <th>8,192</th>
 <th>Price</th>
 </tr></thead><tbody>
 <tr>
-<td>BIP340 (<code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIGVERIFY</code>, <code>CHECKDATASIGVERIFY</code> 0)</td>
-<td>249</td>
-<td>179</td>
-<td>143</td>
-<td>126</td>
-<td><strong>150</strong></td>
+<td>BIP340 (<code>CHECKDATASIG(VERIFY)</code> 0)</td>
+<td>207</td>
+<td>207</td>
+<td>208</td>
+<td>208</td>
+<td>208</td>
+<td>195</td>
+<td>159</td>
+<td>145</td>
+<td><strong>210</strong> both forms</td>
 </tr>
 <tr>
-<td>Ed25519 (<code>CHECKDATASIGVERIFY</code> 2)</td>
-<td>39,564</td>
-<td>30,494</td>
-<td></td>
-<td></td>
-<td><strong>32,000</strong></td>
+<td>BIP340 with its signing preimage (<code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>)</td>
+<td>239</td>
+<td>251</td>
+<td>235</td>
+<td>234</td>
+<td>232</td>
+<td>220</td>
+<td>182</td>
+<td>169</td>
+<td><strong>210</strong> both forms, plus its key push</td>
 </tr>
 <tr>
-<td>ECDSA P-256 and secp256k1 (<code>CHECKDATASIGVERIFY</code> 1, 3)</td>
-<td>no batch: the plain measurement</td>
-<td></td>
-<td></td>
-<td></td>
-<td><strong>620</strong>, <strong>210</strong></td>
+<td>Ed25519 (2)</td>
+<td>48,468</td>
+<td>40,083</td>
+<td>35,438</td>
+<td>31,870</td>
+<td>32,137</td>
+<td>29,527</td>
+<td>29,576</td>
+<td>31,494</td>
+<td><strong>49,400</strong> plain, <strong>41,000</strong> VERIFY</td>
+</tr>
+<tr>
+<td>ECDSA P-256 (1)</td>
+<td>682</td>
+<td>683</td>
+<td>678</td>
+<td>682</td>
+<td>694</td>
+<td>666</td>
+<td>674</td>
+<td>686</td>
+<td><strong>720</strong> both forms</td>
+</tr>
+<tr>
+<td>ECDSA secp256k1 (3)</td>
+<td>213</td>
+<td>208</td>
+<td>211</td>
+<td>208</td>
+<td>209</td>
+<td>209</td>
+<td>212</td>
+<td>210</td>
+<td><strong>210</strong> both forms</td>
 </tr>
 </tbody></table></div>
-<p>The VERIFY prices keep the 1.5 margin at block scale. A lone deferred check is above its price with the margin. Without it the Ed25519 one is about 26,400 cu, below 32,000; the BIP340 one measured 137 to 166 cu across runs, around its price of 150. The ECDSA rows of the same runs measured above their plain prices under load (P-256 664 against 620); they are a recalibration item for both forms.</p>
+<p>Ranges across the five runs, for the columns that set a price: BIP340 batch of 1, 199 to 225; Ed25519 batch of 1, 39,567 to 46,696; P-256, 630 to 726; secp256k1 ECDSA, 199 to 237. In 64-check loops, which spread one invocation over 64 signatures, the plain checks measured 190 (BIP340), 653 (P-256), 47,207 (Ed25519) and 216 (secp256k1 ECDSA), and P-256 deferred in a batch of 64 measured 703, its highest median.</p>
+<ul>
+<li>BIP340: a deferred check alone costs what an inline one does. Batching starts to pay only at about a thousand signatures, so the VERIFY forms save nothing at the batch sizes a price must cover and share the plain price.</li>
+<li>Below eight signatures the batch equation was slower than single checks (an earlier set of the same runs measured 223 for a batch of two and 212 for four, against 207 alone). lotusd now checks a BIP340 batch of fewer than eight one by one, which gives the 208s above; the verdict and the bisection of a failed batch are unchanged.</li>
+<li>Ed25519: the batch equation shares the doublings of [S]B and [h]A even for one signature, so a deferred check alone is about 17% cheaper than the strict single verifier, and it is priced at 41,000.</li>
+<li>The CHECKSIG rows include the per-input signing preimage and the script around the check; the key push is charged separately, so the 239 to 251 measured is covered by 210 plus the push and the script bytes (charged 280 for the measured script).</li>
+<li>ECDSA has no batch: its deferred and plain checks cost the same, and P-256, measured above its former price of 620 in every row, is 720.</li>
+</ul>
+<p>The earlier VERIFY prices (BIP340 150, Ed25519 32,000, measured in block-scale batches) are withdrawn.</p>
 <p><code>CHECKDATASIG</code> should be charged by its selector when the instruction just before it pushes a constant 0..3, and at the most expensive profile otherwise. P03 already says a nonconstant selector pays the maximum. The size pass already reads the preceding constant for <code>NUM2BIN</code>, <code>PICK</code> and loop bounds, so this uses the same mechanism. Without it, every BIP340 <code>CHECKDATASIG</code> would pay the Ed25519 price.</p>
 <h3 id="vm-opcodes">VM opcodes</h3>
 <p>Size-dependent charges are counted <strong>per KiB</strong>, not per byte:</p>
@@ -955,7 +997,7 @@
 <td>68–234 ns per step</td>
 </tr>
 </tbody></table></div>
-<p><code>fit_opcodes()</code> in <code>resources.py</code> checks <strong>77 measured cases</strong> against this table, and every one of them is covered. That is a statement about the cases measured, not about every operand. The review found one case the first version missed, <code>SQRT</code> of 16 bytes (5 cu needed, 4 charged). That led to adding the 16-byte rows for every numeric opcode, <code>MOD</code>, <code>SPLIT</code>, <code>INVERT</code>, <code>LESSSWAP</code>, <code>DROP</code>, loop iterations, <code>CHECKSIG</code> with its preimage, <code>SIGHASH</code>, introspection, <code>ENFORCEOUTPUT</code>, the success scan and transaction preparation. Three coefficients rose as a result: <code>SQRT</code>'s base (3 to 4), <code>DIV</code>/<code>MOD</code> (22 to 24 per KiB) and the default operand term (0 to 1 per KiB). The tightest fits are <code>CHECKSIG</code> with its preimage (205 needed, 212 charged with its key push), P-256 (614, 620), <code>SQRT</code> at 16 bytes (5, 5) and <code>HASH256</code> at 1 KiB (9, 9). Some cases are overcharged by design: <code>DIV</code> of 1 KiB by 1 KiB costs 62 cu and is charged about 1,600, because P05's quadratic surcharge assumes the worst divisor shape.</p>
+<p><code>fit_opcodes()</code> in <code>resources.py</code> checks <strong>77 measured cases</strong> against this table, and every one of them is covered. That is a statement about the cases measured, not about every operand. The review found one case the first version missed, <code>SQRT</code> of 16 bytes (5 cu needed, 4 charged). That led to adding the 16-byte rows for every numeric opcode, <code>MOD</code>, <code>SPLIT</code>, <code>INVERT</code>, <code>LESSSWAP</code>, <code>DROP</code>, loop iterations, <code>CHECKSIG</code> with its preimage, <code>SIGHASH</code>, introspection, <code>ENFORCEOUTPUT</code>, the success scan and transaction preparation. Three coefficients rose as a result: <code>SQRT</code>'s base (3 to 4), <code>DIV</code>/<code>MOD</code> (22 to 24 per KiB) and the default operand term (0 to 1 per KiB). The tightest fits are <code>CHECKSIG</code> with its preimage (205 needed, 212 charged with its key push), P-256 (614, 620 at the time; 720 since 2026-12-15), <code>SQRT</code> at 16 bytes (5, 5) and <code>HASH256</code> at 1 KiB (9, 9). Some cases are overcharged by design: <code>DIV</code> of 1 KiB by 1 KiB costs 62 cu and is charged about 1,600, because P05's quadratic surcharge assumes the worst divisor shape.</p>
 <p><strong>Still not measured:</strong></p>
 <ul>
 <li>the phase-2 assignment of <code>ENFORCEOUTPUT</code> claims (deferred checks);</li>

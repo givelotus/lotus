@@ -1021,12 +1021,17 @@
 <td>N(a) N(m) → N_len(m)(a⁻¹ mod m), the x in <a href="#modular-arithmetic">0, m) with a·x ≡ 1; m ≤ 0 or gcd(a, m) ≠ 1 rejects ([Modular arithmetic</a>)</td>
 </tr>
 </tbody></table></div>
-<h3 id="cryptography-b5-c7-fd-fe">Cryptography (<code>b5</code>–<code>c7</code>, <code>fd</code>, <code>fe</code>)</h3>
+<h3 id="cryptography-84-b5-c7-fd-fe">Cryptography (<code>84</code>, <code>b5</code>–<code>c7</code>, <code>fd</code>, <code>fe</code>)</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Hex</th>
 <th>Instruction</th>
 <th>Stack effect / meaning (rightmost is top)</th>
 </tr></thead><tbody>
+<tr>
+<td>84</td>
+<td>SHA3_256</td>
+<td>bytes → SHA3-256(bytes), 32 bytes, FIPS 202 (padding <code>0x06 … 0x80</code>, <a href="#keccak-256">Keccak-256 and SHA3-256</a>)</td>
+</tr>
 <tr>
 <td>b5</td>
 <td>WOTS_PK</td>
@@ -1125,7 +1130,7 @@
 <tr>
 <td>c6</td>
 <td>CHECKDATASIGVERIFY</td>
-<td>signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1 and 3 later in parallel, 4 to 6 inline</td>
+<td>signature message public_key N(algorithm) → empty: CHECKDATASIG's checks, and a signature that does not verify fails the script; profiles 0 and 2 may be checked in a batch, 1, 3, and 7 to 9 later in parallel, 4 to 6 inline</td>
 </tr>
 <tr>
 <td>c7</td>
@@ -1428,26 +1433,9 @@
 <td>a_1 b_1 ... a_k b_k N(k) → Boolean (<code>1 ≤ k ≤ 16</code>): whether e(a_1, b_1) · ... · e(a_k, b_k) is one; each a_i a 48-byte G1 point, each b_i a 96-byte G2 point</td>
 </tr>
 </tbody></table></div>
-<h3 id="shrincs-fb-fc">SHRINCS (<code>fb</code>–<code>fc</code>)</h3>
-<div class="table-wrap"><table><thead><tr>
-<th>Hex</th>
-<th>Instruction</th>
-<th>Stack effect / meaning (rightmost is top)</th>
-</tr></thead><tbody>
-<tr>
-<td>fb</td>
-<td>CHECKSHRINCS</td>
-<td>signature message context public_key N(mode) → Boolean: a BIP 363 SHRINCS signature over the message and context; mode 0 accepts either path, 1 only the stateful path, 2 only the stateless path; any signature that does not verify pushes false (<a href="#checkshrincs">below</a>)</td>
-</tr>
-<tr>
-<td>fc</td>
-<td>CHECKSHRINCSVERIFY</td>
-<td>signature message context public_key N(mode) → empty: CHECKSHRINCS's checks, and a signature that does not verify fails the script; checked later in the block's signature batch</td>
-</tr>
-</tbody></table></div>
 <h3 id="unassigned-bytes">Unassigned bytes</h3>
-<p>247 bytes are assigned, including <code>EMITLOG</code> <code>0x6c</code> as <code>OP_INVALID</code> and <code>EXT2</code> <code>0xff</code>. The 9 single-byte success opcodes are:</p>
-<pre><code class="language-text">5e 5f 67 68 6e 6f 82 84 87</code></pre>
+<p>246 bytes are assigned, including <code>EMITLOG</code> <code>0x6c</code> as <code>OP_INVALID</code> and <code>EXT2</code> <code>0xff</code>. The 10 single-byte success opcodes are:</p>
+<pre><code class="language-text">5e 5f 67 68 6e 6f 82 87 fb fc</code></pre>
 <ul>
 <li>The suffix N is decimal: byte 5e is <code>OP_SUCCESS_94</code>.</li>
 <li>A new opcode avoids bytes that name a legacy opcode a working legacy script can contain. A P2SH coin spent through the legacy bridge reveals its legacy redeem script as the input's script, and the transaction's static charge prices it as a VM script; a legacy hashlock <code>SHA256 &lt;h&gt; EQUAL</code> would be priced as whatever <code>87</code> names. So <code>MODEXP</code> and <code>MODINV</code> are <code>f9</code> and <code>fa</code>, which name no legacy opcode, and <code>MULMOD</code> is <code>83</code>, legacy <code>INVERT</code>, which no legacy script that runs contains.</li>
@@ -1493,7 +1481,8 @@
 </ul>
 <h3 id="keccak-256">Keccak-256</h3>
 <ul>
-<li>KECCAK256 is Keccak-256 as Ethereum uses it: the Keccak-f[1600] sponge with rate 1,088 bits and capacity 512 bits, padding <code>0x01 … 0x80</code>. SHA3-256 (FIPS 202) uses the same sponge with padding <code>0x06 … 0x80</code>, so the two differ on every input. Keccak-256 of the empty string is <code>c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470</code>.</li>
+<li>KECCAK256 (<code>b7</code>) is Keccak-256 as Ethereum uses it: the Keccak-f[1600] sponge with rate 1,088 bits and capacity 512 bits, padding <code>0x01 … 0x80</code>. Keccak-256 of the empty string is <code>c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470</code>.</li>
+<li>SHA3_256 (<code>84</code>) is FIPS 202 SHA3-256: the same Keccak-f[1600] sponge with standard SHA-3 padding <code>0x06 … 0x80</code>, so the two differ on every input. SHA3-256 of the empty string is <code>a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a</code>. Both opcodes have the same static charge (<code>3 + 16/KiB</code>). Nothing else from the SHA-3 family (no SHAKE, no other digest lengths) is assigned.</li>
 <li>It is provided for Ethereum compatibility: addresses (the last 20 bytes of Keccak-256 of the 64-byte uncompressed key), <code>personal_sign</code> and typed-data digests, and Ethereum's Merkle–Patricia proofs. Lotus's own hashes remain BLAKE3 and SHA-256.</li>
 <li>It is not a Merkle-root <code>hash_alg</code>: selectors 0 to 3 are closed and anything else is a script error, so a fifth selector would be a new rule, not a free slot.</li>
 </ul>
@@ -1983,7 +1972,7 @@
 <li>Require <code>len(leaf) == n</code>, <code>len(pk_seed) == n</code>, <code>len(adrs_base) == 22</code>, <code>len(auth_path) % n == 0</code>, <code>k = len(auth_path) / n &lt;= 255</code>, and no height overflow (<code>start_height + k &lt;= 255</code> for <code>adrs_mode == 0</code>; <code>uint64(start_height) + k &lt;= UINT32_MAX</code> for <code>adrs_mode == 1</code>).</li>
 <li>If <code>hash_leaf == 1</code>, set <code>node = H_n(seed_pad || adrs_base || leaf)</code>, else <code>node = leaf</code>. When <code>k == 0</code>, push <code>node</code> directly. Otherwise, for <code>j in 0..k-1</code>, let <code>right = ((start_index &gt;&gt; j) &amp; 1) == 1</code>, update <code>adrs</code> height to <code>start_height + j + 1</code> and index to <code>start_index &gt;&gt; (j + 1)</code>, set <code>node = H_n(seed_pad || adrs || (right ? sibling || node : node || sibling))</code>, and push the <code>n</code>-byte <code>node</code>.</li>
 </ul>
-<p><strong>Stateful hash-based wallet hazards on Lotus:</strong> These apply to SHRINCS wallets built on <code>CHECKSHRINCS</code> as much as to scripts built from these primitives (<a href="#shrincs-wallets">SHRINCS wallets</a>). Reusing a WOTS+C leaf (<code>w=16, L=32, S=240</code>) on two distinct messages reduces 2-signature <code>H_grind</code> forgery to a median of <span class="math-inline">$2^{38.6}$</span> SHA-256 hashes (5th percentile <span class="math-inline">$2^{31.7}$</span>, seconds on a single GPU)—far faster than Lotus's 2-minute block interval—and the leak occurs on the wire regardless of which conflicting transaction wins a Snowstorm vote. Wallets MUST persist state increments before signing (store-then-sign), re-broadcast only persisted raw signed transaction bytes (never rebuild/re-sign with a changed lock height), verify UTXO inclusion proofs against PoW <code>utxo_root</code> when reading on-chain counters remotely, and default to the stateless fallback path on seed restore (or apply a skip-ahead margin <span class="math-inline">$M \ge 16$</span>). See <code>docs/lotus/research/pq-hash-signatures-design.md</code> for full wallet patterns and analysis.</p>
+<p><strong>Stateful hash-based wallet hazards on Lotus:</strong> These apply to SHRINCS wallets built on <code>CHECKDATASIG</code> algorithms 7–9 as much as to scripts built from these primitives (<a href="#shrincs-wallets">SHRINCS wallets</a>). Reusing a WOTS+C leaf (<code>w=16, L=32, S=240</code>) on two distinct messages reduces 2-signature <code>H_grind</code> forgery to a median of <span class="math-inline">$2^{38.6}$</span> SHA-256 hashes (5th percentile <span class="math-inline">$2^{31.7}$</span>, seconds on a single GPU)—far faster than Lotus's 2-minute block interval—and the leak occurs on the wire regardless of which conflicting transaction wins a Snowstorm vote. Wallets MUST persist state increments before signing (store-then-sign), re-broadcast only persisted raw signed transaction bytes (never rebuild/re-sign with a changed lock height), verify UTXO inclusion proofs against PoW <code>utxo_root</code> when reading on-chain counters remotely, and default to the stateless fallback path on seed restore (or apply a skip-ahead margin <span class="math-inline">$M \ge 16$</span>). See <code>docs/lotus/research/pq-hash-signatures-design.md</code> for full wallet patterns and analysis.</p>
 <h3 id="lessswap">LESSSWAP</h3>
 <p>LESSSWAP is a general ordering operation on byte strings. It reads each operand as an unsigned little-endian integer, so the last byte is the most significant, which is the byte order of every integer in this specification and the order branch-tree nodes use.</p>
 <ul>
@@ -2081,7 +2070,7 @@
 <p>CHECKSIG verifies the stack signature against <strong>these 32 message bytes</strong>, using the BIP340 algorithm unmodified (including its SHA256-based challenge calculation). Do not substitute BLAKE3 inside BIP340 because Lotus uses BLAKE3 for its message construction. No current block hash/height/time, coin confirmation metadata, witness arguments (including signatures) or TxHash enters this preimage. Reorganizations still require rechecking contextual validity and caches.</p>
 <p>CHECKSIG stack order is <code>[..., signature, public_key]</code>; it consumes both and pushes canonical int128 Boolean. Public key is exactly 32-byte BIP340 x-only encoding; an invalid key encoding is a script error. The signature operand verifies only if it is 64 or 65 bytes as defined above, of which the first 64 are the BIP340 signature, and that signature verifies. Any signature that does not verify, the empty one, one of another length or mode byte and a correctly sized failing one alike, pushes false. CHECKSIGVERIFY makes the same checks, pushes nothing, and fails the script on a signature that does not verify; its checks may be deferred to a batch (<a href="#signature-results">Signature results</a>, owner decision of 2026-12-15). Wallets must not reuse signing nonces across messages or signature algorithms. <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki">BIP340</a> defines the signature algorithm; this page defines Lotus's message.</p>
 <h3 id="signature-results">Signature results</h3>
-<p>The rules below cover every signature opcode, all seven <code>CHECKDATASIG</code> profiles and both SHRINCS paths.</p>
+<p>The rules below cover every signature opcode and all ten <code>CHECKDATASIG</code> profiles (including both SHRINCS paths).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Form</th>
 <th>Opcodes</th>
@@ -2090,28 +2079,28 @@
 </tr></thead><tbody>
 <tr>
 <td>Plain</td>
-<td><code>CHECKSIG</code> <code>bb</code>, <code>CHECKDATASIG</code> <code>bd</code>, <code>CHECKMULTISIG</code> <code>c4</code>, <code>CHECKDATAMULTISIG</code> <code>fd</code>, <code>CHECKSHRINCS</code> <code>fb</code></td>
+<td><code>CHECKSIG</code> <code>bb</code>, <code>CHECKDATASIG</code> <code>bd</code>, <code>CHECKMULTISIG</code> <code>c4</code>, <code>CHECKDATAMULTISIG</code> <code>fd</code></td>
 <td>pushes false</td>
 <td>inline</td>
 </tr>
 <tr>
 <td>VERIFY</td>
-<td><code>CHECKSIGVERIFY</code> <code>bc</code>, <code>CHECKDATASIGVERIFY</code> <code>c6</code>, <code>CHECKMULTISIGVERIFY</code> <code>c5</code>, <code>CHECKDATAMULTISIGVERIFY</code> <code>fe</code>, <code>CHECKSHRINCSVERIFY</code> <code>fc</code></td>
+<td><code>CHECKSIGVERIFY</code> <code>bc</code>, <code>CHECKDATASIGVERIFY</code> <code>c6</code>, <code>CHECKMULTISIGVERIFY</code> <code>c5</code>, <code>CHECKDATAMULTISIGVERIFY</code> <code>fe</code></td>
 <td>fails the script; the opcode pushes nothing</td>
-<td>deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles and SHRINCS one by one in parallel; inline: the three ML-DSA profiles</td>
+<td>deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles and SHRINCS (profiles 7 to 9) one by one in parallel; inline: the three ML-DSA profiles</td>
 </tr>
 </tbody></table></div>
 <p>The price of each form and profile is in the <a href="costs-and-fees.html#cost-schedule">cost schedule</a>.</p>
 <ul>
 <li>"Does not verify" covers every signature operand: the empty one, one of the wrong size, an unknown or misused mode byte (an explicit <code>00</code>, a partial mode in a mint, mode 02 without a paired output) and a correctly encoded one that fails the check.</li>
-<li>Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for the two multisig opcodes), the counts and the bitfield, and for SHRINCS the mode, a key that is not 48 bytes and a context over 255 bytes.</li>
+<li>Every other operand that is malformed is a script error in both forms: the algorithm, the message width (32 bytes for profiles 0 to 6; arbitrary length up to <code>MAX_ELEMENT_BYTES</code> for profiles 7 to 9), a key that is not well formed for its profile (a selected key, for the two multisig opcodes), the counts and the bitfield.</li>
 <li>There is no abstain value. A contract that wants a "did not sign" outcome reads the plain form's false; the caller can supply the empty signature.</li>
 <li>A VERIFY form is exact under deferral because its result never reaches the script: a failing signature fails the invocation whenever it is found. The node checks the batch after the script; if the batch fails it checks each signature alone, so a batch never accepts what a single check rejects and never rejects what it accepts. Ed25519 uses the batch equation with random weights (the first weight 1, the others 128 bits) over the same strict decoding and subgroup checks as the single check.</li>
 <li>A plain form's result can be observed, so it is checked inline. An implementation may defer a plain <code>CHECKSIG</code> or <code>CHECKMULTISIG</code> that is the script's last instruction, since its result is the final stack and a false there fails the invocation anyway. That is an optimisation that cannot be observed: the result and the price are those of the inline check.</li>
 <li>No opcode's behaviour or price depends on the instruction after it.</li>
 <li>A VERIFY price covers a batch of one, the smallest batch a deferred check can land in. A BIP340 or ECDSA check alone costs what an inline one does, so those forms cost the same as their plain forms; deferring BIP340 checks only saves work in batches of about a thousand, which the price does not assume. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is cheaper.</li>
 <li>ML-DSA (profiles 4 to 6) has no batch equation, so <code>CHECKDATASIGVERIFY</code> checks it inline, when the instruction runs, and a signature that does not verify fails the script there. Its two forms cost the same.</li>
-<li>SHRINCS has no batch equation either, but its VERIFY form is still deferred: <code>CHECKSHRINCSVERIFY</code> adds one item per check to the block's signature batch, and those items are verified one by one in parallel. <code>CHECKSHRINCS</code> is checked inline. The price covers a batch of one, so the two forms cost the same.</li>
+<li>SHRINCS (profiles 7 to 9) has no batch equation either, but its VERIFY forms (<code>CHECKDATASIGVERIFY</code> and <code>CHECKDATAMULTISIGVERIFY</code>) are still deferred: each check adds one item to the block's signature batch, and those items are verified one by one in parallel. Plain <code>CHECKDATASIG</code> and <code>CHECKDATAMULTISIG</code> are checked inline. The price covers a batch of one, so both forms cost the same.</li>
 </ul>
 <h3 id="checkmultisig">CHECKMULTISIG</h3>
 <p><code>CHECKMULTISIG</code> (<code>c4</code>) checks m signatures against m of n public keys in one instruction. It uses the bitfield design of the 2019 Bitcoin Cash Schnorr multisignature upgrade: the spender states which keys signed, and each signature is checked against exactly one key. Nothing is tried against a second key.</p>
@@ -2207,13 +2196,13 @@
 <p><strong>Before this assignment</strong> byte <code>c4</code> was <code>OP_SUCCESS_196</code>: a script containing it succeeded without running. No network had launched with that meaning in use.</p>
 <p>Shared test vectors: <code>tools/lotus-v2-reference/vectors/checkmultisig_vectors.json</code>, checked by the reference model and by the node's unit tests.</p>
 <h3 id="checkdatasig-profiles">CHECKDATASIG profiles</h3>
-<p>Message operand is exactly 32 bytes for every defined profile (0..6). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..6 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.</p>
+<p>Message operand is exactly 32 bytes for profiles 0..6, and arbitrary length up to <code>MAX_ELEMENT_BYTES</code> for profiles 7..9 (SHRINCS). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..9 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.</p>
 <p>The selectors are fixed at genesis. An unknown selector is a script error, not a success, so a selector cannot be added as a soft fork: old nodes would reject what new nodes accept. After launch a new algorithm is a new selector in a node released six months ahead (<a href="#soft-fork-contract">extension points</a>).</p>
 <p><strong>Result rule.</strong> Apply these steps in order; a step that fails is a script error.</p>
 <ol>
-<li>The algorithm is 0..6 and the message is exactly 32 bytes.</li>
-<li>The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding; for profiles 4 to 6, its size alone, since every byte string of that size decodes as a key (FIPS 204 <code>pkDecode</code> cannot fail). A malformed key is a script error whatever the signature, the empty signature included.</li>
-<li>The signature verifies if it is exactly the profile's size (64 bytes for profiles 0 to 3, 2,420 for profile 4, 3,309 for profile 5, 4,627 for profile 6) and verifies under the profile, including its scalar, point canonicality and subgroup checks, or for ML-DSA its hint encoding and norm bound. <code>CHECKDATASIG</code> (<code>bd</code>) pushes true if it does and false if it does not: an empty signature, one of another size and a failing signature of the right size all push false. <code>CHECKDATASIGVERIFY</code> (<code>c6</code>) pushes nothing if it does and fails the script if it does not.</li>
+<li>The algorithm is 0..9; for profiles 0..6 the message is exactly 32 bytes.</li>
+<li>The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding; for profiles 4 to 6 and 7 to 9, its size alone (48 bytes for SHRINCS). A malformed key is a script error whatever the signature, the empty signature included.</li>
+<li>The signature verifies if it matches the profile's framing (64 bytes for profiles 0 to 3, 2,420 for profile 4, 3,309 for profile 5, 4,627 for profile 6, or BIP 363 framing for profiles 7 to 9) and verifies under the profile, including its scalar, point canonicality and subgroup checks, or for ML-DSA its hint encoding and norm bound, or for SHRINCS its path restriction. <code>CHECKDATASIG</code> (<code>bd</code>) pushes true if it does and false if it does not: an empty signature, one of another size and a failing signature of the right size all push false. <code>CHECKDATASIGVERIFY</code> (<code>c6</code>) pushes nothing if it does and fails the script if it does not.</li>
 </ol>
 <p>The rule for every signature opcode is in <a href="#signature-results">Signature results</a>. An Ed25519 key that decodes but is not in the prime-order subgroup (for example the 32 zero bytes) is well formed for step 2, and no signature verifies against it.</p>
 <ul>
@@ -2224,8 +2213,11 @@
 <li><strong>4:</strong> ML-DSA-44 (<a href="https://csrc.nist.gov/pubs/fips/204/final">FIPS 204</a>), 1,312-byte public key, 2,420-byte signature. <code>ML-DSA.Verify(pk, M, σ, ctx)</code> of FIPS 204 Algorithm 3, the pure variant, with the empty context: the message signed is <code>M&#x27; = 0x00 ‖ 0x00 ‖ M</code>, where M is the 32-byte message operand. Not HashML-DSA. Signature decoding follows FIPS 204 exactly: <code>HintBitUnpack</code> (Algorithm 21) rejects hint counts that decrease or exceed ω, indices that do not increase within a polynomial, and nonzero padding, and the signature fails unless ‖z‖∞ &lt; γ1 − β. A signature made with a nonempty context does not verify.</li>
 <li><strong>5:</strong> ML-DSA-65 (FIPS 204), 1,952-byte public key, 3,309-byte signature, under the same rules as profile 4.</li>
 <li><strong>6:</strong> ML-DSA-87 (FIPS 204, NIST security category 5), 2,592-byte public key, 4,627-byte signature, under the same rules as profile 4.</li>
+<li><strong>7:</strong> BIP 363 SHRINCS (v0.2.0, commit <code>0e04c857ad30c1fd26f7875e1981f64cf35f0c91</code>), 48-byte public key, empty BIP 363 context (<code>&quot;&quot;</code>), arbitrary-length message up to <code>MAX_ELEMENT_BYTES</code>, accepting either path (548 to 4,615-byte stateful FXMSS signature or 5,777-byte stateless signature; <a href="#shrincs-profiles">SHRINCS profiles</a>).</li>
+<li><strong>8:</strong> BIP 363 SHRINCS, stateful path only (refuses indicator <code>0xff</code>).</li>
+<li><strong>9:</strong> BIP 363 SHRINCS, stateless path only (requires indicator <code>0xff</code> and 5,777 bytes).</li>
 </ul>
-<p><strong>Choosing a post-quantum scheme.</strong> ML-DSA's security rests on lattice problems, Module-LWE and Module-SIS, that are believed hard but not proven so, as BIP340's rests on the discrete logarithm problem. The hash-based options assume only that their hash function is secure: BIP 363 SHRINCS through <code>CHECKSHRINCS</code> and <code>CHECKSHRINCSVERIFY</code> (<code>fb</code>/<code>fc</code>, <a href="#checkshrincs">below</a>), and one-time Winternitz keys and Merkle trees through <code>WOTS_PK</code> and <code>TWEAK_MERKLE</code>. They are the conservative choice. A script can also require two schemes at once, for example a BIP340 signature and an ML-DSA signature over the same signing message, so that a coin stays safe unless both schemes break; the compiler gallery's <code>hybrid-wallet.lotus</code> is such a coin.</p>
+<p><strong>Choosing a post-quantum scheme.</strong> ML-DSA's security rests on lattice problems, Module-LWE and Module-SIS, that are believed hard but not proven so, as BIP340's rests on the discrete logarithm problem. The hash-based options assume only that their hash function is secure: BIP 363 SHRINCS through <code>CHECKDATASIG</code> / <code>CHECKDATAMULTISIG</code> profiles 7 to 9 (<a href="#shrincs-profiles">below</a>), and one-time Winternitz keys and Merkle trees through <code>WOTS_PK</code> and <code>TWEAK_MERKLE</code>. They are the conservative choice. A script can also require two schemes at once, for example a BIP340 signature and an ML-DSA signature over the same signing message, so that a coin stays safe unless both schemes break; the compiler gallery's <code>hybrid-wallet.lotus</code> is such a coin.</p>
 <p>Dedicated key types and explicit algorithm selection prevent a 64-byte signature from ambiguously selecting two algorithms. An on-device WebAuthn assertion additionally requires the application's challenge/origin/authenticator policy and cannot be reduced to the existence of P-256 verification.</p>
 <h3 id="post-quantum-spends">Post-quantum spends</h3>
 <p>A coin can be locked to an ML-DSA key with no other cryptography: <code>SIGHASH</code> puts the input's signing message on the stack, and <code>CHECKDATASIGVERIFY</code> checks the ML-DSA signature over it.</p>
@@ -2266,9 +2258,9 @@ script:            0 SIGHASH &lt;ML-DSA public key&gt; N(4) CHECKDATASIGVERIFY 1
 <p>The order is <code>CHECKMULTISIG</code>'s, with the message placed between the signatures and the keys, where <code>CHECKDATASIG</code> places it between its signature and its key, and with the algorithm on top, where <code>CHECKDATASIG</code> has it. A script normally holds everything from the message up, <code>0 SIGHASH &lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; N(algorithm) CHECKDATAMULTISIGVERIFY</code>, so the operands the script fixes are one contiguous run of its code and the witness supplies only <code>bitfield, sig_1, ..., sig_m</code>, in that order, as for <code>CHECKMULTISIG</code>. The counts and the algorithm are the three instructions before the opcode, where the size pass reads them.</p>
 <p><strong>Rule.</strong> Apply these steps in order. A step that fails is a script error.</p>
 <ol>
-<li>Pop <code>N(algorithm)</code>, then <code>N(n)</code>, then <code>N(m)</code>. Require the algorithm in 0..6, <code>1 ≤ n ≤ 64</code> and <code>1 ≤ m ≤ n</code>.</li>
+<li>Pop <code>N(algorithm)</code>, then <code>N(n)</code>, then <code>N(m)</code>. Require the algorithm in 0..9, <code>1 ≤ n ≤ 64</code> and <code>1 ≤ m ≤ n</code>.</li>
 <li>Require <code>n + m + 2</code> further stack items. Pop the n keys (<code>key_n</code> is on top), then the message, then the m signatures (<code>sig_m</code> is on top), then the bitfield.</li>
-<li>The message must be exactly 32 bytes. Every key must be exactly the profile's key size: 32 bytes for profiles 0 and 2, 33 for profiles 1 and 3, 1,312 for profile 4, 1,952 for profile 5 and 2,592 for profile 6.</li>
+<li>For profiles 0..6 the message must be exactly 32 bytes; for profiles 7..9 (SHRINCS) the message may be any length up to <code>MAX_ELEMENT_BYTES</code>. Every key must be exactly the profile's key size: 32 bytes for profiles 0 and 2, 33 for profiles 1 and 3, 1,312 for profile 4, 1,952 for profile 5, 2,592 for profile 6, and 48 for profiles 7 to 9.</li>
 <li>The bitfield follows <code>CHECKMULTISIG</code>'s rule: exactly <code>ceil(n / 8)</code> bytes, bit <code>i</code> selecting <code>key_(i+1)</code>, every bit at position n or above zero, exactly m bits set.</li>
 <li>Pair the signatures with the selected keys in ascending key order and check each pair, in that order, exactly as <code>CHECKDATASIG</code> checks its signature and key under the profile, against the one message (<a href="#checkdatasig-profiles">CHECKDATASIG profiles</a>). A selected key that is not well formed for the profile is a script error, even after a signature that did not verify. A signature of the wrong size or one that fails makes the result false.</li>
 <li><code>CHECKDATAMULTISIG</code> pushes <code>N(1)</code> if all m signatures verify and <code>N(0)</code> otherwise. <code>CHECKDATAMULTISIGVERIFY</code> pushes nothing if all m verify and fails the script otherwise.</li>
@@ -2278,9 +2270,9 @@ script:            0 SIGHASH &lt;ML-DSA public key&gt; N(4) CHECKDATASIGVERIFY 1
 <li>An unselected key is only length-checked, as in <code>CHECKMULTISIG</code>; a malformed key in one position does not stop the other keys from spending.</li>
 <li>One algorithm covers all n keys. A policy that mixes schemes combines single checks or several multisig instructions.</li>
 <li>Positions are counted, not keys: a key listed twice and selected twice needs a signature for each position.</li>
-<li><code>CHECKDATAMULTISIG</code> is checked inline. <code>CHECKDATAMULTISIGVERIFY</code> defers its signatures as <code>CHECKDATASIGVERIFY</code> defers its profile: profiles 0 and 2 in a batch, 1 and 3 later in parallel, 4 to 6 inline (<a href="#signature-results">Signature results</a>).</li>
+<li><code>CHECKDATAMULTISIG</code> is checked inline. <code>CHECKDATAMULTISIGVERIFY</code> defers its signatures as <code>CHECKDATASIGVERIFY</code> defers its profile: profiles 0 and 2 in a batch, 1, 3, and 7 to 9 later in parallel, 4 to 6 inline (<a href="#signature-results">Signature results</a>).</li>
 </ul>
-<p><strong>Charge.</strong> The static charge of the instruction is the profile's <code>CHECKDATASIG</code> price for its form (<a href="costs-and-fees.html#cost-schedule">cost schedule</a>) for each of the m signatures: <code>price · m</code>. The keys and the message cost nothing beyond the pushes that put them on the stack. The size pass reads the counts and the algorithm when the three instructions immediately before the opcode are constants (a constant opcode or a 16-byte push), m first and the algorithm last. If m is computed, the instruction is charged for 64 signatures of its profile; if the algorithm is computed, the counts are not read either and it is charged for 64 signatures of its form's dearest profile, Ed25519: 3,161,600 <code>cu</code> plain and 2,624,000 <code>cu</code> VERIFY, above the node's per-invocation cap of 1,000,000 <code>cu</code>, so such a script cannot be spent on the node. A compiler always emits the three constants.</p>
+<p><strong>Charge.</strong> The static charge of the instruction is the profile's <code>CHECKDATASIG</code> price for its form (<a href="costs-and-fees.html#cost-schedule">cost schedule</a>) for each of the m signatures: <code>price · m</code>. For SHRINCS profiles 7 to 9, <code>price</code> is evaluated with <code>max_L = max_{i=1..m} bound(sig_i)</code> (or <code>MAX_ELEMENT_BYTES</code> when unknown) and the message bound <code>m_len</code>. The keys and the message cost nothing beyond the pushes that put them on the stack. The size pass reads the counts and the algorithm when the three instructions immediately before the opcode are constants (a constant opcode or a 16-byte push), m first and the algorithm last. If m is computed, the instruction is charged for 64 signatures of its profile; if the algorithm is computed, the counts are not read either and it is charged for 64 signatures of its form's dearest profile, Ed25519: 3,161,600 <code>cu</code> plain and 2,624,000 <code>cu</code> VERIFY, above the node's per-invocation cap of 1,000,000 <code>cu</code>, so such a script cannot be spent on the node. A compiler always emits the three constants.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Profile</th>
 <th>Price per signature, plain / VERIFY (<code>cu</code>)</th>
@@ -2312,6 +2304,10 @@ script:            0 SIGHASH &lt;ML-DSA public key&gt; N(4) CHECKDATASIGVERIFY 1
 <tr>
 <td>6, ML-DSA-87</td>
 <td>2,000 / 2,000</td>
+</tr>
+<tr>
+<td>7, 8, 9, SHRINCS</td>
+<td><code>V + ⌈5 · msg / 1024⌉</code> (800–1,310 stateful; 8,000 stateless) / same</td>
 </tr>
 </tbody></table></div>
 <p>The largest ML-DSA policy whose keys and signatures fit the VM's 65,536 stack bytes is 17-of-17 for ML-DSA-44, 12-of-12 for ML-DSA-65 and 9-of-9 for ML-DSA-87 (nine 4,627-byte signatures and nine 2,592-byte keys are 64,971 bytes, 65,053 with the message, the bitfield and the three constants, each pushed as a 16-byte number; a tenth pair would pass the limit). Every key and signature is within the 8,192-byte element limit, and nine ML-DSA-87 signatures cost 18,000 <code>cu</code> in either form, far below the node's per-invocation cap of 1,000,000 <code>cu</code>. The stack is the bound only when the keys arrive as arguments: a script that holds its keys, as below, fits at most seven ML-DSA-44, five ML-DSA-65 or three ML-DSA-87 keys within the node's 10,000-byte script limit.</p>
@@ -2384,24 +2380,21 @@ m of n:    witness  &lt;bitfield&gt; &lt;sig_1&gt; ... &lt;sig_m&gt;
 </tbody></table></div>
 <p>The script charge is one unit per script byte, 2 for each of the five constants, 1 for each key's push and 1 more per started KiB of key, 5 for <code>SIGHASH</code>, and two signatures at the profile's VERIFY price.</p>
 <p><strong>Why the signature-check family stays BIP340 only.</strong> The common spend is one BIP340 key: <code>&lt;key&gt; CHECKSIG</code> is a 34-byte script with no algorithm selector and no message operand, and the node verifies it, and batches it, without running a general data check. Carrying every scheme in that family would put a selector on every signature check, or one opcode per scheme for each of the four signature-check opcodes. The data family carries every scheme instead: it already takes an explicit message and an explicit algorithm, so a transaction signature in another scheme costs one <code>SIGHASH</code> and one constant, and a new profile, when one is added, is a new selector for two opcode families rather than a set of new opcodes.</p>
-<h3 id="checkshrincs">CHECKSHRINCS</h3>
-<p><code>CHECKSHRINCS</code> (<code>fb</code>) verifies a <a href="https://github.com/bitcoin/bips/blob/0e04c857ad30c1fd26f7875e1981f64cf35f0c91/bip-0363.mediawiki">BIP 363</a> SHRINCS signature: SHRINCS v0.2.0, at BIP commit <code>0e04c857ad30c1fd26f7875e1981f64cf35f0c91</code>. A SHRINCS key is one 48-byte public key with two ways to sign: a stateful path (an FXMSS tree of WOTS+C one-time leaves, balanced or unbalanced, 548 to 4,615 bytes; in an unbalanced tree the first signatures are the smallest) and a stateless path (SPHINCS+-style, exactly 5,777 bytes, first byte <code>ff</code>) for when the wallet's state is lost or uncertain.</p>
-<pre><code class="language-text">signature  message  context  public_key  N(mode)   →   Boolean</code></pre>
-<p><code>CHECKSHRINCSVERIFY</code> (<code>fc</code>) takes the same operands and pushes nothing.</p>
-<p><strong>Rule.</strong> Apply these steps in order; a step that fails is a script error.</p>
-<ol>
-<li>Pop <code>N(mode)</code>. It is a canonical <code>Numeric</code> in <code>{0, 1, 2}</code>: 0 accepts either path, 1 only the stateful path, 2 only the stateless path.</li>
-<li>Pop the public key, the context, the message and the signature. The key is exactly 48 bytes (<code>PK.seed ‖ SL.root ‖ SF.root</code>, 16 bytes each) and the context at most 255 bytes. The message may be any length up to the item limit.</li>
-<li>The signature verifies if it verifies under BIP 363's <code>shrincs_verify</code> for this key, message and context, and its path is one the mode accepts. <code>CHECKSHRINCS</code> pushes true if it does and false if it does not; <code>CHECKSHRINCSVERIFY</code> pushes nothing if it does and fails the script if it does not. An empty signature, one of a length no path has, one whose path the mode refuses and a failing one of the right length all do not verify.</li>
-</ol>
-<p>The verifier is BIP 363's. At FXMSS levels 32 and above the ancestor index is 0, because the BIP defines <code>x &gt;&gt; n</code> as 0 when n is at least the width of x. The C library <a href="https://github.com/SHRINCS/libshrincs">libshrincs</a> at commit <code>e33b4a62a686330f68b043e1c75ff70deeb8db71</code> is not the reference: it implements only the WOTS+C leaf, not the trees or the stateless path, and pads its grinding hash with <code>zeros(4)</code> where the BIP has <code>zeros(8)</code>, so its leaf signatures do not verify under the BIP. The BIP's <code>shrincs.py</code> is normative. Shared vectors: <code>tools/lotus-v2-reference/vectors/shrincs_vectors.json</code>, checked by the reference model, the compiler's VM and the node.</p>
-<p><strong>Charge.</strong> One price for both forms, read from the operand bounds of the size pass (a missing bound counts as 8,192) and the constant mode just before the opcode:</p>
-<pre><code class="language-text">V    = 8,000                               if mode ≠ 1 and L ≥ 5,777 (stateless)
+<h3 id="shrincs-profiles">SHRINCS profiles</h3>
+<p><code>CHECKDATASIG</code> (<code>bd</code>), <code>CHECKDATASIGVERIFY</code> (<code>c6</code>), <code>CHECKDATAMULTISIG</code> (<code>fd</code>), and <code>CHECKDATAMULTISIGVERIFY</code> (<code>fe</code>) verify <a href="https://github.com/bitcoin/bips/blob/0e04c857ad30c1fd26f7875e1981f64cf35f0c91/bip-0363.mediawiki">BIP 363</a> SHRINCS signatures (v0.2.0, at BIP commit <code>0e04c857ad30c1fd26f7875e1981f64cf35f0c91</code>) as algorithms <strong>7</strong> (either path), <strong>8</strong> (stateful path only), and <strong>9</strong> (stateless path only), with the BIP 363 context string fixed to empty (<code>&quot;&quot;</code>). A SHRINCS key is one 48-byte public key (<code>PK.seed ‖ SL.root ‖ SF.root</code>, 16 bytes each) with two ways to sign: a stateful path (an FXMSS tree of WOTS+C one-time leaves, balanced or unbalanced, 548 to 4,615 bytes; in an unbalanced tree the first signatures are the smallest) and a stateless path (SPHINCS+-style, exactly 5,777 bytes, first byte <code>ff</code>) for when the wallet's state is lost or uncertain.</p>
+<ul>
+<li>Algorithms 7, 8, and 9 accept an arbitrary-length <code>message</code> up to <code>MAX_ELEMENT_BYTES</code> (unlike profiles 0..6, which require 32 bytes).</li>
+<li>A public key that is not 48 bytes is a script error. An empty signature, one of a length no path has, one whose path the algorithm refuses (indicator <code>ff</code> under algorithm 8, or any non-<code>ff</code> indicator under algorithm 9), and a failing signature all do not verify.</li>
+<li>Bytes <code>fb</code> and <code>fc</code> are unassigned (<code>OP_SUCCESS_251</code>, <code>OP_SUCCESS_252</code>).</li>
+</ul>
+<p>The verifier is BIP 363's with empty context <code>&quot;&quot;</code>. At FXMSS levels 32 and above the ancestor index is 0, because the BIP defines <code>x &gt;&gt; n</code> as 0 when n is at least the width of x. The C library <a href="https://github.com/SHRINCS/libshrincs">libshrincs</a> at commit <code>e33b4a62a686330f68b043e1c75ff70deeb8db71</code> is not the reference: it implements only the WOTS+C leaf, not the trees or the stateless path, and pads its grinding hash with <code>zeros(4)</code> where the BIP has <code>zeros(8)</code>, so its leaf signatures do not verify under the BIP. The BIP's <code>shrincs.py</code> is normative. Shared vectors: <code>tools/lotus-v2-reference/vectors/shrincs_vectors.json</code>, checked by the reference model, the compiler's VM and the node.</p>
+<p><strong>Charge.</strong> One price per signature for both plain and VERIFY forms, read from the operand bounds of the size pass (a missing bound counts as 8,192) and the constant algorithm (7, 8, or 9) pushed just before the opcode:</p>
+<pre><code class="language-text">V    = 8,000                               if algorithm ∈ {7, 9} and L ≥ 5,777 (stateless)
      = 800 + 2 · min(255, ⌊(L − 532)/16⌋)  otherwise (stateful; 0 levels when L &lt; 532)
-cost = V + ⌈5 · (m + min(c, 255)) / 1024⌉</code></pre>
-<p>L is the signature bound, m the message bound, c the context bound. A mode that is not a constant pushed just before the opcode is charged as mode 0. See the <a href="costs-and-fees.html#cost-schedule">cost schedule</a>.</p>
+cost = V + ⌈5 · m / 1024⌉</code></pre>
+<p>L is the signature bound (for <code>CHECKDATAMULTISIG</code>, <code>max_{i=1..m} bound(sig_i)</code>) and m is the message bound. An algorithm that is not a constant pushed just before the opcode keeps <code>CHECKDATASIG</code>'s fallback price (Ed25519: 49,400 plain / 41,000 VERIFY, which exceeds every SHRINCS price). See the <a href="costs-and-fees.html#cost-schedule">cost schedule</a>.</p>
 <h3 id="shrincs-wallets">SHRINCS wallets</h3>
-<p>A SHRINCS coin is <code>0 SIGHASH &quot;&quot; &lt;key&gt; N(0) CHECKSHRINCSVERIFY 1</code>: the input's signing message, the empty context, mode 0. The compiler gallery has it as <code>shrincs-wallet.lotus</code>, and a contract client fills its signature from a wallet that lists <code>shrincs-signature</code> in <code>walletSignatureEncodings</code>.</p>
+<p>A SHRINCS coin is <code>0 SIGHASH &lt;key&gt; N(7) CHECKDATASIGVERIFY 1</code>: the input's signing message, algorithm 7 (either path, empty BIP 363 context). The compiler gallery has it as <code>shrincs-wallet.lotus</code>, and a contract client fills its signature from a wallet that lists <code>shrincs-signature</code> in <code>walletSignatureEncodings</code>.</p>
 <p>The stateful path is cheap and small only while each leaf signs once. Reusing a WOTS+C leaf on two messages lets anyone forge a third in seconds (<a href="#hash-based-signature-primitives">hazards</a>). A wallet:</p>
 <ul>
 <li>keeps one key, one chain and one state counter. With the empty context a signature is not bound to anything outside the transaction, so using the key elsewhere with a separate counter is leaf reuse;</li>
