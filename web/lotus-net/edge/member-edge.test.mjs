@@ -1549,3 +1549,150 @@ test('allows GET /api/v1/citizens/genesis/candidates with validated query params
     assert.equal(forwardedUrls.length, allowedUrls.length, 'rejected requests must not reach upstream')
   })
 })
+
+test('serves public @handle lookups with open CORS, no cookies and bounded caching', async () => {
+  const env = configuredEnv()
+  const pkh = 'a'.repeat(64)
+  const record = { handle: 'alice', verified: true }
+  for (const path of [
+    '/api/v1/citizens/handles/alice',
+    '/api/v1/citizens/handles/@alice',
+    '/api/v1/citizens/handles/%40Alice',
+    `/api/v1/citizens/handles?owner_pkh=${pkh}`,
+    `/api/v1/citizens/handles?address=xpi1p${'q'.repeat(60)}`,
+  ]) {
+    let captured
+    await withMockFetch(async (url, init) => {
+      captured = { url: String(url), headers: new Headers(init.headers), method: init.method }
+      return new Response(JSON.stringify(record), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'public, max-age=30',
+          'set-cookie': '__Host-lotus.citizens_session=leak; Path=/; Secure; HttpOnly',
+        },
+      })
+    }, async () => {
+      const res = await worker.fetch(
+        new Request(`${SITE_ORIGIN}${path}`, {
+          method: 'GET',
+          headers: {
+            origin: 'https://kingdom.example',
+            cookie: '__Host-lotus.citizens_session=must_not_forward',
+            'cf-connecting-ip': '203.0.113.50',
+          },
+        }),
+        env,
+      )
+      assert.equal(res.status, 200, path)
+      assert.equal(res.headers.get('access-control-allow-origin'), '*')
+      assert.equal(res.headers.get('access-control-allow-credentials'), null)
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=30')
+      assert.equal(res.headers.get('set-cookie'), null)
+      assert.equal(captured.headers.get('cookie'), null)
+      assert.equal(captured.headers.get('origin'), null)
+      assert.equal(captured.headers.get('x-lotus-client-ip'), '203.0.113.50')
+      assert.equal(captured.method, 'GET')
+      assert.ok(captured.url.includes('/api/v1/citizens/handles'))
+    })
+  }
+})
+
+test('answers @handle lookup preflight at the edge without calling the account service', async () => {
+  const env = configuredEnv()
+  await withMockFetch(async () => {
+    throw new Error('preflight must not reach the account service')
+  }, async () => {
+    for (const path of ['/api/v1/citizens/handles', '/api/v1/citizens/handles/alice']) {
+      const res = await worker.fetch(
+        new Request(`${SITE_ORIGIN}${path}`, {
+          method: 'OPTIONS',
+          headers: { origin: 'https://kingdom.example', 'access-control-request-method': 'GET' },
+        }),
+        env,
+      )
+      assert.equal(res.status, 204)
+      assert.equal(res.headers.get('access-control-allow-origin'), '*')
+      assert.match(res.headers.get('access-control-allow-methods'), /GET/)
+    }
+  })
+})
+
+test('rejects malformed or write @handle lookups and keeps /me private', async () => {
+  const env = configuredEnv()
+  const pkh = 'a'.repeat(64)
+  const cases = [
+    ['GET', `/api/v1/citizens/handles?owner_pkh=${pkh.toUpperCase()}`],
+    ['GET', '/api/v1/citizens/handles?owner_pkh=abc'],
+    ['GET', `/api/v1/citizens/handles?owner_pkh=${pkh}&address=xpi1q`],
+    ['GET', '/api/v1/citizens/handles'],
+    ['GET', '/api/v1/citizens/handles?handle=alice'],
+    ['GET', '/api/v1/citizens/handles/alice?x=1'],
+    ['GET', '/api/v1/citizens/handles/a'],
+    ['GET', '/api/v1/citizens/handles/alice/extra'],
+    ['GET', '/api/v1/citizens/handles/..%2Fme'],
+    ['POST', '/api/v1/citizens/handles/alice'],
+    ['PUT', '/api/v1/citizens/handles/alice'],
+    ['DELETE', '/api/v1/citizens/handles/alice'],
+    ['HEAD', '/api/v1/citizens/handles/alice'],
+    ['POST', '/api/v1/citizens/handles/me/other'],
+  ]
+  await withMockFetch(async () => {
+    throw new Error('must not reach the account service')
+  }, async () => {
+    for (const [method, path] of cases) {
+      const res = await worker.fetch(new Request(`${SITE_ORIGIN}${path}`, { method }), env)
+      assert.equal(res.status, 404, `${method} ${path}`)
+    }
+    // Signed-in routes are same-origin only and never get a CORS wildcard.
+    const cross = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/handles/me`, { method: 'GET', headers: { origin: 'https://kingdom.example' } }),
+      env,
+    )
+    assert.equal(cross.status, 403)
+    assert.equal(cross.headers.get('access-control-allow-origin'), null)
+  })
+})
+
+test('forwards signed-in @handle binding routes with Safari Origin: null support', async () => {
+  const env = configuredEnv()
+  const routes = [
+    ['GET', '/api/v1/citizens/handles/me'],
+    ['POST', '/api/v1/citizens/handles/me/challenge'],
+    ['POST', '/api/v1/citizens/handles/me/bind'],
+    ['DELETE', '/api/v1/citizens/handles/me/bind'],
+  ]
+  for (const [method, path] of routes) {
+    let captured
+    await withMockFetch(async (_url, init) => {
+      captured = new Headers(init.headers)
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    }, async () => {
+      const headers = {
+        cookie: '__Host-lotus.citizens_session=session_value_1234567890abcdef1234567890abcdef',
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.51',
+      }
+      if (method !== 'GET') {
+        headers.origin = 'null'
+        headers['sec-fetch-site'] = 'same-origin'
+      }
+      const res = await worker.fetch(
+        new Request(`${SITE_ORIGIN}${path}`, { method, headers, body: method === 'POST' ? '{}' : undefined }),
+        env,
+      )
+      assert.equal(res.status, 200, `${method} ${path}`)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+      assert.equal(res.headers.get('access-control-allow-origin'), null)
+      if (method !== 'GET') assert.equal(captured.get('origin'), SITE_ORIGIN)
+    })
+    // Cross-site writes and non-JSON bodies are refused before the account service.
+    if (method !== 'GET') {
+      const bad = await worker.fetch(
+        new Request(`${SITE_ORIGIN}${path}`, { method, headers: { origin: 'https://kingdom.example', 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined }),
+        env,
+      )
+      assert.equal(bad.status, 403, `${method} ${path} cross-site`)
+    }
+  }
+})
