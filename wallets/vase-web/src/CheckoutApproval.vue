@@ -248,6 +248,7 @@ const allowanceCapValidation = computed(() => {
     error: '',
     maxPerTxAtoms: resolved.maxPerTxAtoms,
     maxTotalAtoms: resolved.maxTotalAtoms,
+    exceedsRequested: Boolean(resolved.exceedsRequested),
   };
 });
 
@@ -397,7 +398,15 @@ function submitApproval() {
         </div>
       </div>
       <p class="small muted checkout-cap-hint">
-        Requested max: {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. You can lower either cap.
+        Site requested: {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. Adjust either cap to whatever you want.
+      </p>
+      <p
+        v-if="allowanceCapValidation.valid && allowanceCapValidation.exceedsRequested"
+        role="status"
+        class="small checkout-cap-warn"
+        data-testid="session-cap-above-requested"
+      >
+        Above the site’s requested budget — you are granting a higher spending limit.
       </p>
       <p
         v-if="!allowanceCapValidation.valid"
@@ -695,7 +704,15 @@ function submitApproval() {
           </div>
         </div>
         <p class="small muted checkout-cap-hint">
-          Max {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. Lower either cap or uncheck to fund only.
+          Site requested {{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }} / tx · {{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }} total. Adjust either cap or uncheck to fund only.
+        </p>
+        <p
+          v-if="allowanceCapValidation.valid && allowanceCapValidation.exceedsRequested"
+          role="status"
+          class="small checkout-cap-warn"
+          data-testid="compound-cap-above-requested"
+        >
+          Above the site’s requested budget — you are granting a higher spending limit.
         </p>
         <p
           v-if="!allowanceCapValidation.valid"
@@ -886,6 +903,16 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.3;
+}
+.checkout-cap-warn {
+  margin: 0.35rem 0 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
 .checkout-cap-error {
   margin: 0;

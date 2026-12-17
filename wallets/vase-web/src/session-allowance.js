@@ -87,8 +87,8 @@ export function parseXpiInputToAtoms(raw) {
 
 /**
  * Validate user-edited session allowance caps against the site's requested caps.
- * Users may lower either cap, but may never raise caps above the request, set
- * per-tx above total, or approve zero/negative/malformed values.
+ * Users may lower or raise either cap to any positive XPI amount, as long as
+ * per-tx does not exceed total and values are valid positive bigints.
  */
 export function resolveSessionAllowanceCaps(requested, override = null) {
   if (
@@ -107,6 +107,7 @@ export function resolveSessionAllowanceCaps(requested, override = null) {
       valid: true,
       maxPerTxAtoms: requested.maxPerTxAtoms,
       maxTotalAtoms: requested.maxTotalAtoms,
+      exceedsRequested: false,
     };
   }
   if (typeof override !== 'object' || Array.isArray(override)) {
@@ -136,18 +137,6 @@ export function resolveSessionAllowanceCaps(requested, override = null) {
   if (maxTotalAtoms <= 0n) {
     return { valid: false, error: 'Total session cap must be greater than 0 XPI.' };
   }
-  if (maxPerTxAtoms > requested.maxPerTxAtoms) {
-    return {
-      valid: false,
-      error: 'Per-transaction cap cannot exceed the site’s requested limit.',
-    };
-  }
-  if (maxTotalAtoms > requested.maxTotalAtoms) {
-    return {
-      valid: false,
-      error: 'Total session cap cannot exceed the site’s requested limit.',
-    };
-  }
   if (maxPerTxAtoms > maxTotalAtoms) {
     return {
       valid: false,
@@ -155,7 +144,10 @@ export function resolveSessionAllowanceCaps(requested, override = null) {
     };
   }
 
-  return { valid: true, maxPerTxAtoms, maxTotalAtoms };
+  const exceedsRequested =
+    maxPerTxAtoms > requested.maxPerTxAtoms || maxTotalAtoms > requested.maxTotalAtoms;
+
+  return { valid: true, maxPerTxAtoms, maxTotalAtoms, exceedsRequested };
 }
 
 function getDefaultSessionStorage() {
