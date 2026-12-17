@@ -172,3 +172,23 @@ export {
   type EstimateMaxFeeOptions,
   type StateHashOptions,
 } from './client.js';
+export {
+  DEFAULT_ETH_KEY_VAULT_DOMAIN,
+  ETH_KEY_VAULT_PRIMARY_TYPE,
+  ETH_KEY_VAULT_TYPEHASH,
+  ETH_KEY_VAULT_TYPE_STRING,
+  SECP256K1_HALF_ORDER,
+  SECP256K1_ORDER,
+  buildEthKeyVaultTypedData,
+  compressSecp256k1Pubkey,
+  computeEip712DomainSeparator,
+  computeEthKeyVaultDigest,
+  computeEthKeyVaultStructHash,
+  ethAddressFromUncompressedPubkey,
+  ethKeyVaultBindings,
+  normalizeLowS,
+  prepareEthKeyVaultSignature,
+  stripEcdsaRecoveryByte,
+  type EthKeyVaultDomain,
+  type EthKeyVaultTypedData,
+} from './eth-key-vault.js';

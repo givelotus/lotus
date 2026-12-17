@@ -180,6 +180,13 @@ two raw scripts rebuilt on the opcode:
 | Ethereum address check | 9 B, 29 cu | 4,246 B, 55,564 cu |
 | `personal_sign` check | 90 B, 478 cu | 8,569 B, 111,431 cu |
 | `EthereumSigner.spend` (compiled) | 146 B, 609 cu | — |
+| `EthKeyVault.spend` (EIP-712 `eth_signTypedData_v4`, compiled) | 207 B, 698 cu | — |
+
+`eth-key-vault.lotus` extends the same `KECCAK256` + `CHECKDATASIGVERIFY` (profile 3)
+address-binding pattern to EIP-712 `eth_signTypedData_v4` (`keccak256(0x1901 || domain_separator || keccak256(typehash || sighash(0)))`),
+with browser-safe TypeScript helpers in `@givelotus/compiler/eth-key-vault`
+(`buildEthKeyVaultTypedData`, `stripEcdsaRecoveryByte`, `normalizeLowS`,
+`prepareEthKeyVaultSignature`) tested in `test/eth-key-vault.test.mjs`.
 
 ## BLS12-381 proofs
 
