@@ -449,34 +449,32 @@ pub(crate) mod tests {
     use super::*;
     use crate::v2_search::CpuSearcher;
 
-    /// The node's mainnet genesis work and test vectors as printed by
-    /// `lotus_v2_genesis_tests/mainnet_genesis_work` (a December 2026 build;
-    /// the frozen mainnet header may differ, these stay a known vector).
+    /// Mainnet genesis work printed by the preview.10 node at nonce zero.
     pub const MAINNET_HEADER: &str = concat!(
         "0000000000000000000000000000000000000000000000000000000000000000",
         "3008281af890296b00000000000000000000",
-        "020000000f010000000000000000000000000000",
-        "91d941b0445271757488d9cac5d4a59dc4fbfcdec93b83b95dcfdb943d7659f0",
+        "02000000f6010000000000000000000000000000",
+        "119390bb19df0984475eadf13104e16aa09ae701c2ef6b6d6f75f13ae45d8ad7",
         "0903891305da0028aab09a31d523ca4fe6eff7c7615d68dea586c50e1c219a20"
     );
     pub const MAINNET_BODY: &str =
-        "6d716b9af11d1edaf9068aaf61ace19aab02d24b845a3c20caf7d1ef7fdc3a9f";
+        "a6d5ba28d30dea216ffd1fbe5ef2a27b81fd9f99fb0255cd6c387a11647c9f28";
     pub const MAINNET_VECTORS: [(u64, &str); 4] = [
         (
             0,
-            "9c014c9d67e766e2c2862bcd0024e83a824d61ecb0696a1875c11bdf7a3cf610",
+            "76cebdb55d2c1e8f434fc61fa6a6b8e49638a21b463d054a48813dda4324d7e7",
         ),
         (
             1,
-            "8e2a7b2de36d48e7ad23bbb7692fb87ce1d6b8ec064ef76904296cb304844013",
+            "322235eed9aed1f1223a10ebad79076fad32045d72d2cb3229a910c5ad703a69",
         ),
         (
             0x0123_4567_89ab_cdef,
-            "8597703872d80b8450de4ccfd3f4f4b4319886c34f369a0a92d66eb16b1c9abd",
+            "2742ad953d0c7cb5e16546706fe4f29059cb79a33852cd32786dae3d16f48bcb",
         ),
         (
             u64::MAX,
-            "1716740a115366ba742e778ae69df65d3919e10a361548aa906e54de24994733",
+            "ffac38ac01620d50617071cdc63a2035c4260e70b4a68f5f118308f0215bda51",
         ),
     ];
 
@@ -574,6 +572,11 @@ pub(crate) mod tests {
     #[test]
     fn cpu_reproduces_the_node_mainnet_vectors() {
         let work = mainnet_work();
+        // The two symbolic transactions bring the block size to 502 bytes.
+        assert_eq!(
+            u64::from_le_bytes(work.header[54..62].try_into().unwrap()),
+            502
+        );
         for (nonce, id) in MAINNET_VECTORS {
             assert_eq!(
                 id_to_display_hex(&work.block_id(nonce)),
