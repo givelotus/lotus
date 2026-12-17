@@ -7,8 +7,7 @@ import { test } from 'node:test';
 // chain_ids_are_derived_from_the_network_names) and
 // test/functional/test_framework/blocktools.py (GENESIS_BLOCK_HEADER).
 // Standalone hash text order follows each profile's rpc_genesis_byte_order:
-// mainnet starts byte-reversed, regtest follows d77e93ddce (reverse-native),
-// and live testnet remains native (preview.7) until upgraded.
+// mainnet, testnet (preview.10), and regtest all use reverse-native.
 const NODE = {
   mainnet: {
     chainId: '36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab',
@@ -17,7 +16,7 @@ const NODE = {
   testnet: {
     genesis: '5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000',
     chainId: '351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806',
-    rpcOrder: 'native',
+    rpcOrder: 'reverse-native',
   },
   regtest: {
     genesis: 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440',

@@ -240,7 +240,7 @@ func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
 			page, err := index.page(t.Context(), runProfile, minedTestAddress, "")
 			if name == "valid" || name == "valid-reverse-native" {
 				wantTxID := txid
-				if name == "valid-reverse-native" {
+				if runProfile.rpcHashOrder == "reverse-native" {
 					wantTxID = reversedTxid
 				}
 				if err != nil || len(page.Payouts) != 1 || page.Payouts[0].TxID != wantTxID ||

@@ -51,12 +51,14 @@ pub fn work_and_id(header: &[u8], body_hash: &[u8; 32]) -> ([u8; 32], [u8; 32]) 
     (work_hash, tagged_hash(ID_LABEL, &id_payload))
 }
 
-/// A BlockID as the node prints it: the hex of its bytes in order (the
-/// node never writes a hash byte-reversed). As a number it is little endian,
-/// so the lowest id is not the lowest string; compare with
-/// [`meets_target`] or the reversed bytes.
+/// A BlockID as the node prints it: the 32 bytes reversed into big-endian
+/// hexadecimal order (matching `getblockhash` and `rpc_genesis_byte_order:
+/// "reverse-native"`). Because both display hex and little-endian numeric order
+/// place the most-significant byte first, lower ids sort earlier.
 pub fn id_to_display_hex(id: &[u8; 32]) -> String {
-    hex::encode(id)
+    let mut bytes = *id;
+    bytes.reverse();
+    hex::encode(bytes)
 }
 
 /// Compare the raw 32-byte hashes as little-endian unsigned integers.
@@ -243,8 +245,8 @@ mod tests {
 
     /// The regtest genesis block of the reset node: its header from
     /// `test/functional/test_framework/blocktools.py` and the chain id of
-    /// "Lotus regtest". The node prints the id with its bytes in order, so
-    /// `getblockhash 0` is the hex of the raw digest (`a5333ff9...c440`).
+    /// "Lotus regtest". The node prints the id byte-reversed, so
+    /// `getblockhash 0` is `40c4d549...33a5`.
     #[test]
     fn reset_regtest_genesis_block_id() {
         let header = hex::decode(concat!(
@@ -263,7 +265,7 @@ mod tests {
         let id = hashes(&header, &chain_id).unwrap().2;
         assert_eq!(
             id_to_display_hex(&id),
-            "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440"
+            "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5"
         );
     }
 

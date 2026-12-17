@@ -92,7 +92,7 @@ pub struct Best {
 
 impl Best {
     /// `nonce id`: the nonce in decimal (as `LOTUS_GENESIS_NONCE` takes it)
-    /// and the id as the node prints it (its bytes in order).
+    /// and the id as the node prints it (byte-reversed hex).
     pub fn line(&self) -> String {
         format!("{} {}", self.nonce, id_to_display_hex(&self.id))
     }
@@ -464,19 +464,19 @@ pub(crate) mod tests {
     pub const MAINNET_VECTORS: [(u64, &str); 4] = [
         (
             0,
-            "10f63c7adf1bc175186a69b0ec614d823ae82400cd2b86c2e266e7679d4c019c",
+            "9c014c9d67e766e2c2862bcd0024e83a824d61ecb0696a1875c11bdf7a3cf610",
         ),
         (
             1,
-            "13408404b36c290469f74e06ecb8d6e17cb82f69b7bb23ade7486de32d7b2a8e",
+            "8e2a7b2de36d48e7ad23bbb7692fb87ce1d6b8ec064ef76904296cb304844013",
         ),
         (
             0x0123_4567_89ab_cdef,
-            "bd9a1c6bb16ed6920a9a364fc3869831b4f4f4d3cf4cde50840bd87238709785",
+            "8597703872d80b8450de4ccfd3f4f4b4319886c34f369a0a92d66eb16b1c9abd",
         ),
         (
             u64::MAX,
-            "33479924de546e90aa4815360ae119395df69de68a772e74ba6653110a741617",
+            "1716740a115366ba742e778ae69df65d3919e10a361548aa906e54de24994733",
         ),
     ];
 
@@ -492,7 +492,7 @@ pub(crate) mod tests {
     pub const TESTNET_CHAIN_ID: &str =
         "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806";
     pub const TESTNET_NONCE: u64 = 901_469_460;
-    pub const TESTNET_ID: &str = "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000";
+    pub const TESTNET_ID: &str = "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150";
 
     pub fn mainnet_work() -> GenesisWork {
         GenesisWork::from_hex(MAINNET_HEADER, MAINNET_BODY).unwrap()
@@ -729,10 +729,10 @@ pub(crate) mod tests {
         file.note("next 2 remaining 5").unwrap();
         drop(file);
         let (_, best) = ResultsFile::open(&path, &work, 2).unwrap();
-        // Ids are little endian: nonce 1's id ends in 8e, nonce 0's in 9c,
-        // so nonce 1 is the best though its printed id sorts after.
+        // Ids are displayed big-endian: nonce 1 starts with 8e, nonce 0 with 9c,
+        // so nonce 1 is the best and its printed id sorts first.
         assert_eq!(best, Some(a));
-        assert!(id_to_display_hex(&b.id) < id_to_display_hex(&a.id));
+        assert!(id_to_display_hex(&a.id) < id_to_display_hex(&b.id));
 
         // Other work is refused.
         let other = testnet_work();
@@ -777,7 +777,7 @@ pub(crate) mod tests {
                 .hash_nonces(&work.header, &chain_id, &[0xff; 32], nonce, 1)
                 .unwrap();
             assert_eq!(id_to_display_hex(&got[0].block_id), id, "nonce {nonce}");
-            let target: [u8; 32] = hex::decode(id).unwrap().try_into().unwrap();
+            let target = target_from_rpc_hex(id).unwrap();
             let start = nonce.min(u64::MAX - 3);
             let job = work.job(target);
             let (hits, overflowed) = gpu.search_capped(&job, start, 4).unwrap();
@@ -837,7 +837,7 @@ pub(crate) mod tests {
             parse_target_number("0000000500000000000000000000000000000000000000000000000000000000")
                 .unwrap();
         // The testnet genesis id meets its own target 0x1d050000.
-        let testnet_id: [u8; 32] = hex::decode(TESTNET_ID).unwrap().try_into().unwrap();
+        let testnet_id = target_from_rpc_hex(TESTNET_ID).unwrap();
         assert!(crate::v2_header::meets_target(&testnet_id, &target));
         assert_eq!(
             target,

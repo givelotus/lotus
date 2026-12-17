@@ -59,17 +59,17 @@
       "native_address_hrp": "txpi",
       "native_transaction_version": 7,
       "native_commitment_profile": "historical",
-      "genesis_rpc_hex": "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000",
+      "genesis_rpc_hex": "00000000847b57404820e16c3f539f35b56a75b8312d7d0f0bafa3f971563873",
       "genesis_chronik_hex": "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000",
       "signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
-      "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",
-      "rpc_genesis_byte_order": "native",
+      "caip2": "bip122:00000000847b57404820e16c3f539f35",
+      "rpc_genesis_byte_order": "reverse-native",
       "extension_signing_enabled": true,
       "source_commit": "81854d7c802842f165da86273480f8d73f8021cd",
       "source_tree": "eba045e638193568d440d5645696b4254cf35d59",
       "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",
       "chronik_index_profile_id": "7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4",
-      "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
+      "block_1_rpc_hex": "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
     },
     "lotus-mainnet": {
       "status": "uncommissioned-mainnet",
@@ -91,16 +91,16 @@
       "native_address_hrp": "txpi",
       "native_transaction_version": 7,
       "native_commitment_profile": "reset",
-      "genesis_rpc_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "genesis_rpc_hex": "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150",
       "genesis_chronik_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
-      "caip2": "bip122:5041555a85275ac0428b7aa9c65b65f7",
-      "rpc_genesis_byte_order": "native",
+      "caip2": "bip122:00000003bcd153666757a5cfe795200b",
+      "rpc_genesis_byte_order": "reverse-native",
       "extension_signing_enabled": true,
-      "source_commit": "cda82be7e17140bfa9df7230b6bda974de1629c9",
-      "source_tree": "6b1073da5e1ffcf49e3eac7889a8213777c5dd65",
-      "daemon_sha256": "61b9f0441a55060100461a82527cd558638c1d02e07f9e831648f2e9816482a1",
+      "source_commit": "ea88680735e5d970d1758b9bdfb8dd5d0c70a4a1",
+      "source_tree": "ba6ab67a1189dc9eb3ff01243fc321c4262fc439",
+      "daemon_sha256": "15f353ca37f063f1028f9b69d594ed60a1774261e2a30ab7f1ba6cc0b06284f1",
       "chronik_index_profile_id": "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87",
-      "block_1_rpc_hex": "9b6886908cfee568dd161e2f589f04420e73686254d55a9f54e07cea02000000"
+      "block_1_rpc_hex": "000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868"
     }
   }
 }

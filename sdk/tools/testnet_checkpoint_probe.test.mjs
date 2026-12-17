@@ -20,8 +20,11 @@ test('the reset testnet is admitted by its own block-one checkpoint, never the p
 
   // Signing offline needs no endpoint, so the plain descriptor carries no probe.
   assert.deepEqual(LOTUS_TESTNET.identityProbes, []);
-  const reversed = Buffer.from(reset.block_1_rpc_hex, 'hex').reverse().toString('hex');
-  for (const [order, expected] of [['native', reset.block_1_rpc_hex], ['reverse-native', reversed]]) {
+  const rawBlockOne = reset.rpc_genesis_byte_order === 'reverse-native'
+    ? Buffer.from(reset.block_1_rpc_hex, 'hex').reverse().toString('hex')
+    : reset.block_1_rpc_hex;
+  const reversedBlockOne = Buffer.from(rawBlockOne, 'hex').reverse().toString('hex');
+  for (const [order, expected] of [['native', rawBlockOne], ['reverse-native', reversedBlockOne]]) {
     assert.deepEqual(lotusPublicTestnetDescriptor(order).identityProbes,
       [{ kind: 'block-hash', capability: 'chronik', height: 1, expected }]);
   }

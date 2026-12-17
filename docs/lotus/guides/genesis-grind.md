@@ -31,15 +31,12 @@ digits) and four test vectors. Copy the header and the body hash. The nonce is h
 bytes 42..49; the miner overwrites it, so the header's own nonce does not matter.
 
 As a number, a raw 32-byte block id is **little endian**: the last raw byte is
-the most significant. Standalone hash text in the node (`d77e93ddce`+, RPC, REST,
-Chronik URLs/JSON, WS strings, logs, `decodepsbt`, and `mainnet_genesis_work`) is
-byte-reversed so a valid block id starts with leading zeros (`00000003…554150`
-for testnet), matching big-endian targets; `preview.7` printed raw digest order
-(`5041555a…bc03000000`) and live testnet switches via `rpc_genesis_byte_order`
-when upgraded. Binary forms (header bytes, body hash, wire, disk, binary
-Protobuf) always stay raw. `lotus-miner-cli` prints the raw digest bytes (which
-end in zeros, such as `…a7b600000000`) and compares ids numerically as
-little-endian integers.
+the most significant. Standalone hash text in the node (`preview.10`+, RPC, REST,
+Chronik URLs/JSON, WS strings, logs, `decodepsbt`, and `mainnet_genesis_work`)
+and in `lotus-miner-cli` is byte-reversed so a valid block id starts with
+leading zeros (`00000003…554150` for testnet), matching big-endian targets and
+lexicographical ordering. Binary forms (header bytes, body hash, wire, disk,
+binary Protobuf) always stay raw.
 
 ## 3. Prepare a rented Linux NVIDIA machine
 
@@ -161,10 +158,9 @@ LOTUS_GENESIS_NONCE=<nonce> ./src/test/test_bitcoin \
 # nonce <nonce> block id <id>
 ```
 
-The id it prints must equal the miner's id (byte-reversed on `d77e93ddce`+
-builds, or byte-for-byte on `preview.7`). Then set `MAINNET_GENESIS_NONCE` and
-`MAINNET_GENESIS_ID` in `src/kernel/chainparams.cpp`. That is node work and goes
-through the lotusd release process.
+The id it prints must equal the miner's id byte-for-byte. Then set
+`MAINNET_GENESIS_NONCE` and `MAINNET_GENESIS_ID` in `src/kernel/chainparams.cpp`.
+That is node work and goes through the lotusd release process.
 
 ## What to expect
 
@@ -172,4 +168,4 @@ On the Apple M5 Max, the grind runs at about 1.1 GH/s while the machine is under
 other load (about 2.2 GH/s idle, per the mining guide). NVIDIA and AMD rates have
 not been measured. After `h` hashes in total, the best id is about `2^256 / h`. For
 example, 8 cards at 3 GH/s for 5 days is about 2^53 hashes, so the best id's top
-53 bits are zero: about 13 zero hex digits at the end of the printed id.
+53 bits are zero: about 13 leading zero hex digits at the start of the printed id.

@@ -531,7 +531,9 @@ test('a reset testnet is accepted from the gateway at runtime and a disagreeing 
 
   const identity = hostedGatewayIdentity(bundled, id, reset);
   const chainProfile = gatewayChainProfile(bundled, identity);
-  assert.equal(chainProfile.genesis_chronik_hex, reset.genesis);
+  const expectedChronikGenesis = bundled.rpc_genesis_byte_order === 'reverse-native'
+    ? reverse(reset.genesis) : reset.genesis;
+  assert.equal(chainProfile.genesis_chronik_hex, expectedChronikGenesis);
   assert.equal(chainProfile.chronik_index_profile_id, reset.indexProfile);
   assert.equal(chainProfile.block_1_rpc_hex, reset.checkpoint);
   assert.equal(chainProfile.caip2, `bip122:${reset.genesis.slice(0, 32)}`);
@@ -1047,7 +1049,7 @@ test('the loopback gateway picks up new RPC authentication after a daemon restar
 test('hosted gateway runtime identity upgrades cleanly between native and reverse-native orders', async t => {
   const id = profiles.active_profiles.testnet;
   const bundled = selectVaseTestnetProfile(id, true);
-  assert.equal(bundled.rpc_genesis_byte_order, 'native');
+  assert.equal(bundled.rpc_genesis_byte_order, 'reverse-native');
   const chronikGenesis = '14' + 'c3'.repeat(27) + '00000000';
   const chronikBlockOne = '42' + '8b'.repeat(29) + '0000';
   const chronikTip = '5d'.repeat(31) + 'f1';

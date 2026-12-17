@@ -970,7 +970,7 @@ test('createForTestnet and createForMainnet honor both native and reverse-native
     });
 
     for (const [label, factory, profileId, defaultOrder] of [
-      ['testnet', LotusWallet.createForTestnet.bind(LotusWallet), 'lotus-testnet-fixture', 'native'],
+      ['testnet', LotusWallet.createForTestnet.bind(LotusWallet), 'lotus-testnet-fixture', 'reverse-native'],
       ['mainnet', LotusWallet.createForMainnet.bind(LotusWallet), 'lotus-mainnet-fixture', 'reverse-native'],
     ]) {
       for (const explicitOrder of [undefined, 'reverse-native', 'native']) {
