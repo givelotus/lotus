@@ -62,6 +62,11 @@
     "./token-metadata": "./dist/token-metadata.js",
     "./diff": "./dist/diff.js",
     "./attestation": "./dist/attestation.js",
+    "./eth-key-vault": {
+      "types": "./dist/eth-key-vault.d.ts",
+      "import": "./dist/eth-key-vault.js",
+      "default": "./dist/eth-key-vault.js"
+    },
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
