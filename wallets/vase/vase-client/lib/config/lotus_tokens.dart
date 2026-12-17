@@ -9,24 +9,24 @@ abstract final class LotusTokens {
   static const String version = '1.0.0';
 
   // Dark theme colors
-  static const Color darkSurfaceBg = Color(0xFF0F1115);
-  static const Color darkSurfacePaper = Color(0xFF171A21);
-  static const Color darkSurfaceSubtle = Color(0xFF1C2029);
-  static const Color darkSurfaceMuted = Color(0xFF232834);
-  static const Color darkSurfaceElevated = Color(0xFF1F2430);
-  static const Color darkSurfaceOverlay = Color(0xB805070A);
-  static const Color darkInkPrimary = Color(0xFFF4F4F5);
-  static const Color darkInkSecondary = Color(0xFFD4D4D8);
-  static const Color darkInkMuted = Color(0xFFA1A1AA);
-  static const Color darkInkOnAccent = Color(0xFF0F1115);
-  static const Color darkBorderDefault = Color(0xFF2A2F3D);
-  static const Color darkBorderStrong = Color(0xFF41485C);
-  static const Color darkBorderSubtle = Color(0xFF1E222D);
-  static const Color darkAccentPrimary = Color(0xFFC084FC);
-  static const Color darkAccentHover = Color(0xFFD8B4FE);
-  static const Color darkAccentText = Color(0xFFD8B4FE);
-  static const Color darkAccentBg = Color(0xFF2B193D);
-  static const Color darkAccentBorder = Color(0xFF6B3899);
+  static const Color darkSurfaceBg = Color(0xFF0B0E14);
+  static const Color darkSurfacePaper = Color(0xFF131822);
+  static const Color darkSurfaceSubtle = Color(0xFF0D1118);
+  static const Color darkSurfaceMuted = Color(0xFF1C2333);
+  static const Color darkSurfaceElevated = Color(0xFF181F2C);
+  static const Color darkSurfaceOverlay = Color(0x9E06080C);
+  static const Color darkInkPrimary = Color(0xFFF8FAFC);
+  static const Color darkInkSecondary = Color(0xFFCBD5E1);
+  static const Color darkInkMuted = Color(0xFF94A3B8);
+  static const Color darkInkOnAccent = Color(0xFF0B0E14);
+  static const Color darkBorderDefault = Color(0x17FFFFFF);
+  static const Color darkBorderStrong = Color(0x29FFFFFF);
+  static const Color darkBorderSubtle = Color(0x0DFFFFFF);
+  static const Color darkAccentPrimary = Color(0xFFE85D99);
+  static const Color darkAccentHover = Color(0xFFF472B6);
+  static const Color darkAccentText = Color(0xFFF472B6);
+  static const Color darkAccentBg = Color(0xFF2A1424);
+  static const Color darkAccentBorder = Color(0xFF8A3562);
   static const Color darkSemanticSuccess = Color(0xFF34D399);
   static const Color darkSemanticSuccessText = Color(0xFF6EE7B7);
   static const Color darkSemanticSuccessBg = Color(0xFF112A22);
@@ -47,7 +47,7 @@ abstract final class LotusTokens {
   static const Color darkSemanticRoseText = Color(0xFFFDA4AF);
   static const Color darkSemanticRoseBg = Color(0xFF2C181E);
   static const Color darkSemanticRoseBorder = Color(0xFF632A39);
-  static const Color darkFocusColor = Color(0xFF38BDF8);
+  static const Color darkFocusColor = Color(0xFFF472B6);
 
   // Light theme colors
   static const Color lightSurfaceBg = Color(0xFFFAF9F6);
