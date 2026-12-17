@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
 
 const props = defineProps({
   edition: { type: String, default: 'citizen' },
@@ -47,7 +48,7 @@ const nextDateText = computed(() => {
 async function loadOrders() {
   loading.value = true
   try {
-    state.value = await $fetch('/api/member/card-orders', { retry: 0 })
+    state.value = await citizensFetch('/api/member/card-orders', { retry: 0 })
   } catch {
     state.value = { configured: false, eligible: false, canOrderNow: false, orders: [] }
   } finally {
@@ -61,7 +62,7 @@ async function submitOrder() {
   okMessage.value = ''
   errMessage.value = ''
   try {
-    const res = await $fetch('/api/member/card-orders', {
+    const res = await citizensFetch('/api/member/card-orders', {
       method: 'POST',
       body: {
         edition: props.edition,

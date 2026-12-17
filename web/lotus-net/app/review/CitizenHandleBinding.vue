@@ -15,6 +15,7 @@ const props = defineProps({
 })
 
 const { t } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
 
 const loading = ref(true)
 const unavailable = ref(false)
@@ -68,7 +69,7 @@ async function api(path, options = {}) {
   if (init.method && init.method !== 'GET') {
     init.headers = { 'Content-Type': 'application/json', ...(init.headers || {}) }
   }
-  return $fetch(`/api/v1/citizens/handles/${path}`, init)
+  return citizensFetch(`/api/v1/citizens/handles/${path}`, init)
 }
 
 async function load() {
@@ -184,7 +185,7 @@ async function verifyAndBindWithVase() {
         walletName: 'Vase',
         requestedChains: targetCaip2 ? [targetCaip2] : [],
         challenge: async () => {
-          const ch = await $fetch('/api/member/vase-auth/challenge', {
+          const ch = await citizensFetch('/api/member/vase-auth/challenge', {
             method: 'POST',
             body: { action: 'login' },
             retry: 0,

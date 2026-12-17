@@ -149,13 +149,14 @@ function downloadVcard() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const { fetch: citizensFetch } = useCitizensApi()
 let loadSeq = 0
 const verifiedBinding = ref(null)
 
 async function loadVerified(h, seq) {
   verifiedBinding.value = null
   try {
-    const res = await $fetch(`/api/v1/citizens/handles/${encodeURIComponent(h)}`, { retry: 0 })
+    const res = await citizensFetch(`/api/v1/citizens/handles/${encodeURIComponent(h)}`, { retry: 0 })
     if (seq === loadSeq && res?.verified) verifiedBinding.value = res
   } catch {
     // 404 means the handle is not bound to a wallet.
@@ -178,7 +179,7 @@ async function loadProfile() {
     return
   }
   try {
-    const res = await $fetch(`/api/citizens/profile?handle=${encodeURIComponent(handle.value)}`, { retry: 0 })
+    const res = await citizensFetch(`/api/citizens/profile?handle=${encodeURIComponent(handle.value)}`, { retry: 0 })
     if (seq !== loadSeq) return
     profile.value = res
     loadVerified(handle.value, seq)

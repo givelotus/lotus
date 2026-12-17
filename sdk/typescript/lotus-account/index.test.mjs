@@ -197,3 +197,34 @@ test('AccountError surfaces sanitized server error messages instead of generic f
     return true
   })
 })
+
+test('createAccountClient allows trusted HTTPS subdomain with CORS credentials and rejects unrelated origins', async () => {
+  const prevLocation = globalThis.location
+  globalThis.location = { origin: 'https://lotus.net' }
+  try {
+    assert.throws(() => createAccountClient({ baseURL: 'https://evil.example' }), TypeError)
+    assert.throws(() => createAccountClient({ baseURL: 'http://citizens.lotus.net' }), TypeError)
+    let seen
+    const session = {
+      sessionId: '10000000-0000-4000-8000-000000000040',
+      authenticatedAt: '2026-12-05T00:00:00Z',
+      expiresAt: '2026-12-06T00:00:00Z',
+      method: 'strong',
+      current: true,
+    }
+    const client = createAccountClient({
+      baseURL: 'https://citizens.lotus.net',
+      fetchImpl: async (url, init) => {
+        seen = { url, init }
+        return Response.json({ sessions: [session] })
+      },
+    })
+    assert.deepEqual(await client.listSessions(), [session])
+    assert.equal(seen.url, 'https://citizens.lotus.net/api/auth/sessions')
+    assert.equal(seen.init.mode, 'cors')
+    assert.equal(seen.init.credentials, 'include')
+  } finally {
+    if (prevLocation === undefined) delete globalThis.location
+    else globalThis.location = prevLocation
+  }
+})

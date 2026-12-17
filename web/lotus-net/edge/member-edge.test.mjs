@@ -44,17 +44,15 @@ async function withMockFetch(handler, fn) {
   }
 }
 
-test('_routes.json only intercepts homepages, /api, /citizens, and /samples/games routes', async () => {
+test('_routes.json only intercepts homepages, /api/network-pulse, /citizens/@*, and /samples/games routes', async () => {
   const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url), 'utf8'))
   const locales = ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']
   assert.equal(routes.version, 1)
   assert.deepEqual(routes.include, [
     '/',
     ...locales.flatMap(code => [`/${code}`, `/${code}/`]),
-    '/api',
-    '/api/*',
-    '/citizens',
-    '/citizens/*',
+    '/api/network-pulse',
+    '/citizens/@*',
     '/samples/games',
     '/samples/games/*',
   ])
