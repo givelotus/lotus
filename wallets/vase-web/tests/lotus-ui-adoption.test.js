@@ -584,9 +584,9 @@ test('Send composer prevents clipped recipient placeholder and provides one-tap 
   assert.match(
     describeRecipientValidationError('txpi1pk35kwqcnfkqxpsrv577gn606anx2w66gn6uzgy7f565nwp6efqq4g47nzhl', {
       expectedPrefix: 'rxpi',
-      networkName: 'Local Lotus network',
+      networkName: 'Local Lotus regtest',
     }),
-    /Lotus Testnet \(txpi1…\).*Local Lotus network \(expects rxpi1…\)/,
+    /Lotus Testnet \(txpi1…\).*Local Lotus regtest \(expects rxpi1…\)/,
   );
   assert.match(
     describeRecipientValidationError('lotus_16PSJM5h9', { expectedPrefix: 'txpi', networkName: 'Lotus Testnet' }),
