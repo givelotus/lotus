@@ -94,9 +94,11 @@ def static_invocation_charges(tx, vm: VMProfile, output_profile) -> list[int]:
             try:
                 if len(w.script) > vm.max_script_bytes or len(w.arguments) > vm.max_arguments:
                     raise VMError("invocation framing limit")
-                initial = tuple(map(len, w.arguments)) + ((16,) if inp.flags == 3 else ())
+                sizes = tuple(map(len, w.arguments))
+                initial = sizes + ((16,) if inp.flags == 3 else ())
                 if (len(initial) > vm.max_stack_items
-                        or any(size > vm.max_element_bytes for size in initial)):
+                        or any(size > vm.max_element_bytes for size in initial)
+                        or sum(sizes) > vm.max_vm_bytes):
                     raise VMError("initial stack limit")
                 if not success_scan(w.script, vm):
                     cost += static_size_cost(

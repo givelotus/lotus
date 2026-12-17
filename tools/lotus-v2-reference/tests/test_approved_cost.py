@@ -3,12 +3,11 @@
 import unittest
 from dataclasses import replace
 
-from lotus_v2_reference.vm import VMError, evaluate
-
 from lotus_v2_reference import approved_cost as ac
 from lotus_v2_reference import resources as r
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile
 from lotus_v2_reference.signing import Input, Transaction, TxProfile, Witness, encode_transaction
+from lotus_v2_reference.vm import VMError, evaluate
 
 OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -43,6 +42,12 @@ class LaunchCost(unittest.TestCase):
                 tx = spend(b"\x4e", args)
                 tx = replace(tx, inputs=(replace(tx.inputs[0], flags=flags),))
                 self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [1])
+
+    def test_argument_byte_limit_before_static_charging(self):
+        args = (bytes(8192),) * 8
+        for extra, charge in ((b"", 3), (b"x", 1)):
+            tx = spend(b"\x4e", args + (extra,))
+            self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [charge])
 
     def test_standard_payment(self):
         tx = spend(KEYHASH)
