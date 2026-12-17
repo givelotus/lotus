@@ -74,7 +74,7 @@ try{
         for(const [width,height] of viewports){
           await page.setViewportSize({width,height});
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' document overflow '+width);
-          assert.equal(await page.locator('.workspace-content').evaluate(el=>el.scrollWidth<=el.clientWidth),true,label+' workspace overflow '+width);
+          assert.equal(await page.locator('.explorer-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true,label+' workspace overflow '+width);
         }
       }
       await checkWidths('overview');
