@@ -1,4 +1,4 @@
-"""POPCOUNT (0x97) and KECCAK256 (0xb7) against the shared vectors."""
+"""POPCOUNT (0x97), KECCAK256 (0xb7), and SHA3_256 (0x84) against the shared vectors."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from lotus_v2_reference.approved_cost import approved_vm_profile
-from lotus_v2_reference.keccak import keccak256
+from lotus_v2_reference.keccak import keccak256, sha3_256
 from lotus_v2_reference.resources import OpCharge, recommended_opcodes
 from lotus_v2_reference.vm import VMError, decode, evaluate
 from lotus_v2_reference.vm_cost import static_size_cost
@@ -40,6 +40,9 @@ class PopcountKeccakTests(unittest.TestCase):
     def test_keccak_vectors(self):
         self.check_rows(VECTORS["keccak256"])
 
+    def test_sha3_256_vectors(self):
+        self.check_rows(VECTORS["sha3_256"])
+
     def test_underflow(self):
         for row in VECTORS["errors"]:
             with self.subTest(row["name"]), self.assertRaises(VMError):
@@ -50,32 +53,11 @@ class PopcountKeccakTests(unittest.TestCase):
         for n in (0, 1, 135, 136, 137, 500):
             data = bytes(rng.randrange(256) for _ in range(n))
             self.assertNotEqual(keccak256(data), hashlib.sha3_256(data).digest())
-
-    def test_keccak_matches_sha3_sponge_with_keccak_padding(self):
-        # hashlib's SHA3-256 shares the permutation; feeding it the same
-        # message with SHA3 framing must differ only by padding, so check the
-        # reference's permutation against the FIPS 202 vector instead.
-        from lotus_v2_reference import keccak as k
-
-        def sha3(data: bytes) -> bytes:
-            padded = bytearray(data) + b"\x06"
-            while len(padded) % k.RATE_BYTES:
-                padded.append(0)
-            padded[-1] |= 0x80
-            lanes = [[0] * 5 for _ in range(5)]
-            for off in range(0, len(padded), k.RATE_BYTES):
-                for i in range(k.RATE_BYTES // 8):
-                    lanes[i % 5][i // 5] ^= int.from_bytes(padded[off + 8 * i:off + 8 * i + 8], "little")
-                k.keccak_f(lanes)
-            return b"".join(lanes[i % 5][i // 5].to_bytes(8, "little") for i in range(4))
-
-        rng = random.Random(11)
-        for n in (0, 3, 135, 136, 137, 1000):
-            data = bytes(rng.randrange(256) for _ in range(n))
-            self.assertEqual(sha3(data), hashlib.sha3_256(data).digest())
+            self.assertEqual(sha3_256(data), hashlib.sha3_256(data).digest())
 
     def test_schedule(self):
         schedule = recommended_opcodes()
+        self.assertEqual(schedule[0x84], OpCharge(3, 16, 0))
         self.assertEqual(schedule[0xb7], OpCharge(3, 16, 0))
         self.assertEqual(schedule[0x97], OpCharge(1, 6, 0))
 

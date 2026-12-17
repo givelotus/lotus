@@ -139,7 +139,7 @@ class CheckDataSigRuleTests(unittest.TestCase):
         self.assertFalse(_run(high, _P256_MSG, _P256_KEY, 1))
 
     def test_unknown_algorithm_is_an_error_under_both(self):
-        for algorithm in (-1, 7, 255):
+        for algorithm in (-1, 10, 255):
             with self.assertRaisesRegex(VMError, "CHECKDATASIG algorithm"):
                 _run(bytes(64), bytes(32), bytes(33), algorithm)
 

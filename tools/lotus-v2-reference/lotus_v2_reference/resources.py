@@ -217,6 +217,7 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         # POPCOUNT (0x97): 64-bit SWAR popcount; 6 cu/KiB leaves >2x headroom
         # on x86-64 baseline (-m64 without -mpopcnt) from benchmark build 9439.
         0x97: OpCharge(1, 6, 0),  # POPCOUNT
+        0x84: OpCharge(3, 16, 0),  # SHA3_256: FIPS 202, same sponge as KECCAK256
         0xb7: OpCharge(3, 16, 0),  # KECCAK256: 9.2-10.5 H_ref per KiB
         # MULMOD, MODEXP and MODINV: the operands include the limb surcharge
         # from vm_cost.modular_surcharge.
@@ -296,31 +297,30 @@ BLS_PAIRING_MAX_PAIRS = 16
 def roll_depth_cost(depth: int) -> int:
     """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
     return depth // 32
-# CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363 v0.2.0: one price
-# for both forms (the VERIFY form is checked alone, a batch of one). With
-# operand bounds sig L, msg m and ctx c and the constant mode just before the
-# opcode: the stateless price when the mode is not the constant 1 and
-# L >= 5,777, otherwise SHRINCS_STATEFUL + SHRINCS_LEVEL * D with
-# D = min(255, max(0, (L - 532) // 16)) authentication-path levels; plus
-# ceil(SHRINCS_MESSAGE_PER_KIB * (m + min(c, 255)) / 1024) for hashing the
-# message. Calibrated by lotusd test_vm_cost_work, shrincs group.
+# SHRINCS (BIP 363 v0.2.0) in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY)
+# as algorithms 7 (either), 8 (stateful only), and 9 (stateless only), with
+# empty BIP 363 context. One price for both plain and VERIFY forms. With
+# operand bounds sig L and msg m and constant algorithm: the stateless price
+# when algorithm is 7 or 9 and L >= 5,777, otherwise
+# SHRINCS_STATEFUL + SHRINCS_LEVEL * D with D = min(255, max(0, (L - 532) // 16))
+# authentication-path levels; plus ceil(SHRINCS_MESSAGE_PER_KIB * m / 1024)
+# for hashing the message. Calibrated by lotusd test_vm_cost_work, shrincs group.
 SHRINCS_STATELESS = 8_000
 SHRINCS_STATEFUL = 800
 SHRINCS_LEVEL = 2
 SHRINCS_MESSAGE_PER_KIB = 5
 SHRINCS_SL_SIGNATURE = 5_777
-SHRINCS_CTX_MAX = 255
 
 
-def shrincs_charge(selector: int | None, sig: int, msg: int, ctx: int) -> int:
-    """The static charge of CHECKSHRINCS / CHECKSHRINCSVERIFY from the
-    signature, message and context bounds and the constant mode, if any."""
-    if selector != 1 and sig >= SHRINCS_SL_SIGNATURE:
+def shrincs_charge(algorithm: int | None, sig: int, msg: int) -> int:
+    """The static charge of a SHRINCS signature check (algorithms 7, 8, 9)
+    from the signature and message bounds and the constant algorithm."""
+    if algorithm != 8 and sig >= SHRINCS_SL_SIGNATURE:
         verify = SHRINCS_STATELESS
     else:
         levels = min(255, (sig - 532) // 16 if sig >= 532 else 0)
         verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * levels
-    message = -(-SHRINCS_MESSAGE_PER_KIB * (msg + min(ctx, SHRINCS_CTX_MAX)) // 1024)
+    message = -(-SHRINCS_MESSAGE_PER_KIB * msg // 1024)
     return verify + message
 
 
@@ -344,10 +344,12 @@ STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)
 
 
 def checkdatasig_charge(selector: int | None, ed25519: int = SIG_ED25519_TARGET,
-                       verify: bool = False) -> int:
+                       verify: bool = False, *, sig: int = 8192, msg: int = 8192) -> int:
     """By the constant selector pushed just before CHECKDATASIG (or, with
     `verify`, CHECKDATASIGVERIFY), else the most expensive profile (P03: a
     nonconstant selector pays the maximum)."""
+    if selector in (7, 8, 9):
+        return shrincs_charge(selector, sig, msg)
     if verify:
         table = {0: SIG_BIP340_VERIFY, 1: SIG_P256_VERIFY, 2: SIG_ED25519_VERIFY,
                  3: SIG_ECDSA_K1_VERIFY, 4: SIG_MLDSA44_VERIFY, 5: SIG_MLDSA65_VERIFY,

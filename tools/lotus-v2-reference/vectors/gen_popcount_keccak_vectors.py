@@ -1,4 +1,4 @@
-"""Shared test vectors for POPCOUNT (0x97) and KECCAK256 (0xb7).
+"""Shared test vectors for POPCOUNT (0x97), KECCAK256 (0xb7), and SHA3_256 (0x84).
 
 Each row is a script that runs the opcode on its argument and compares the
 result with the expected value (EQUAL), with the static charge the approved
@@ -16,16 +16,27 @@ tools/lotus-v2-reference:
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 from lotus_v2_reference.approved_cost import approved_vm_profile
-from lotus_v2_reference.keccak import keccak256
+from lotus_v2_reference.keccak import keccak256, sha3_256
 from lotus_v2_reference.vm import decode, evaluate, number
 from lotus_v2_reference.vm_cost import static_size_cost
 
 OUTPUT_FILE = Path(__file__).resolve().parent / "popcount_keccak_vectors.json"
-OP_POPCOUNT, OP_KECCAK256, OP_EQUAL = 0x97, 0xB7, 0x91
+OP_POPCOUNT, OP_KECCAK256, OP_SHA3_256, OP_EQUAL = 0x97, 0xB7, 0x84, 0x91
+
+# Independent FIPS 202 / NIST CAVP SHA3-256 vectors.
+SHA3_KNOWN = {
+    b"": "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+    b"abc": "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+    b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq":
+        "41c0dba2a9d6240849100376a8235e2c82e1b9998a999e21db32dd97496d3376",
+    b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu":
+        "916f6061fe879741ca6469b43971dfdb28b1a32dc36cb3254e812be27aad1d18",
+}
 
 # Independent of the reference module: digests from @noble/hashes.
 KNOWN = {
@@ -90,6 +101,19 @@ def build() -> dict:
         assert keccak256(data).hex() == digest, n
         keccak.append(row(f"keccak256 patterned {n}", OP_KECCAK256, data,
                           bytes.fromhex(digest)))
+    sha3 = []
+    for data, digest in SHA3_KNOWN.items():
+        assert sha3_256(data).hex() == digest
+        assert hashlib.sha3_256(data).hexdigest() == digest
+        label = data.decode() if len(data) <= 16 else f"len {len(data)}"
+        sha3.append(row(f"sha3_256 {label!r}", OP_SHA3_256, data,
+                        bytes.fromhex(digest)))
+    for n in PATTERNED:
+        data = patterned(n)
+        digest = hashlib.sha3_256(data).hexdigest()
+        assert sha3_256(data).hex() == digest, n
+        sha3.append(row(f"sha3_256 patterned {n}", OP_SHA3_256, data,
+                        bytes.fromhex(digest)))
     popcount = []
     for name, data in (("empty", b""), ("zero byte", b"\x00"), ("one", b"\x01"),
                        ("ff", b"\xff"), ("8001", b"\x80\x01"),
@@ -98,12 +122,13 @@ def build() -> dict:
                        ("zeros 8192", bytes(8192))):
         bits = sum(bin(b).count("1") for b in data)
         popcount.append(row(f"popcount {name}", OP_POPCOUNT, data, number(bits)))
-    # Underflow is a script error in both opcodes.
+    # Underflow is a script error in all three opcodes.
     errors = [{"name": "popcount empty stack", "script_hex": "974e", "args_hex": []},
-              {"name": "keccak256 empty stack", "script_hex": "b74e", "args_hex": []}]
+              {"name": "keccak256 empty stack", "script_hex": "b74e", "args_hex": []},
+              {"name": "sha3_256 empty stack", "script_hex": "844e", "args_hex": []}]
     return {"schema": "lotus/popcount-keccak-vectors/1",
-            "opcodes": {"POPCOUNT": "97", "KECCAK256": "b7"},
-            "popcount": popcount, "keccak256": keccak, "errors": errors}
+            "opcodes": {"POPCOUNT": "97", "KECCAK256": "b7", "SHA3_256": "84"},
+            "popcount": popcount, "keccak256": keccak, "sha3_256": sha3, "errors": errors}
 
 
 if __name__ == "__main__":

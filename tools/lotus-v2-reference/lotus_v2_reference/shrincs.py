@@ -1,5 +1,6 @@
-"""BIP 363 (SHRINCS) v0.2.0 signature verification for CHECKSHRINCS (fb)
-and CHECKSHRINCSVERIFY (fc).
+"""BIP 363 (SHRINCS) v0.2.0 signature verification for CHECKDATASIG(VERIFY)
+and CHECKDATAMULTISIG(VERIFY) algorithms 7 (either), 8 (stateful only),
+and 9 (stateless only), with empty BIP 363 context.
 
 The rule is ``shrincs_verify`` of BIP 363 at bitcoin/bips commit
 0e04c857ad30c1fd26f7875e1981f64cf35f0c91 (bip-0363/impl/shrincs.py, vendored

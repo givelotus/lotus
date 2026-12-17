@@ -100,7 +100,7 @@ class DataMultisig(unittest.TestCase):
         rows = {r["name"]: r for r in self.data["rows"]}
         expected = {
             "m = 0 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG counts",
-            "algorithm 7 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG algorithm",
+            "algorithm 10 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG algorithm",
             "message of 31 bytes (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG message width",
             "bitfield empty (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG bitfield width",
             "bit beyond n (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG bitfield range",
