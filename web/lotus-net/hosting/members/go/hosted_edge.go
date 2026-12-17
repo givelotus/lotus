@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	hostedSessionCookie = "__Host-lotus.citizens_session"
-	hostedEdgeHeader    = "X-Lotus-Citizens-Edge"
-	hostedVisitorHeader = "X-Lotus-Client-Ip"
+	hostedSessionCookie     = "__Host-lotus.citizens_session"
+	hostedEdgeHeader        = "X-Lotus-Citizens-Edge"
+	hostedVisitorHeader     = "X-Lotus-Client-Ip"
+	cloudflareVisitorHeader = "CF-Connecting-IP"
 )
 
 type hostedEdge struct {
@@ -21,6 +22,7 @@ type hostedEdge struct {
 	walletOrigin       *url.URL
 	localQualification bool
 	upstreamHosts      map[string]struct{}
+	directHosts        map[string]struct{}
 	secret             [32]byte
 }
 
@@ -79,32 +81,117 @@ func hostname(host string) bool {
 	return true
 }
 
-func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
-	if _, ok := edge.upstreamHosts[r.Host]; !ok {
-		return netip.Addr{}, false
+func (edge *hostedEdge) configureDirectHosts(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return nil
 	}
-	secrets := r.Header.Values(hostedEdgeHeader)
-	visitors := r.Header.Values(hostedVisitorHeader)
-	if len(secrets) != 1 || len(secrets[0]) != 43 || len(visitors) != 1 || len(visitors[0]) > 45 {
-		return netip.Addr{}, false
+	hosts, err := parseUpstreamHosts(raw, edge.browserOrigin.Host)
+	if err != nil {
+		return errors.New("Citizens requires a separate hosted direct API hostname")
 	}
-	raw, err := tokenEncoding.Strict().DecodeString(secrets[0])
-	if err != nil || subtle.ConstantTimeCompare(raw, edge.secret[:]) != 1 {
-		return netip.Addr{}, false
+	edge.directHosts = hosts
+	return nil
+}
+
+func (edge *hostedEdge) isDirectHost(host string) bool {
+	if edge == nil || len(edge.directHosts) == 0 {
+		return false
 	}
-	visitor, err := netip.ParseAddr(visitors[0])
+	_, ok := edge.directHosts[host]
+	return ok
+}
+
+func (edge *hostedEdge) originAllowedForPath(origin, path string) bool {
+	if origin == edge.browserOrigin.String() {
+		return true
+	}
+	return edge.walletOrigin != nil && origin == edge.walletOrigin.String() && strings.HasPrefix(path, "/api/auth/")
+}
+
+func parseDirectVisitorIP(r *http.Request) (netip.Addr, bool) {
+	if cfHeaders := r.Header.Values(cloudflareVisitorHeader); len(cfHeaders) > 0 {
+		if len(cfHeaders) != 1 || len(cfHeaders[0]) > 45 {
+			return netip.Addr{}, false
+		}
+		visitor, err := netip.ParseAddr(strings.TrimSpace(cfHeaders[0]))
+		if err != nil || visitor.Zone() != "" {
+			return netip.Addr{}, false
+		}
+		return visitor.Unmap(), true
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		host = strings.TrimSpace(r.RemoteAddr)
+	}
+	visitor, err := netip.ParseAddr(host)
 	if err != nil || visitor.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	return visitor.Unmap(), true
+}
+
+func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
+	var visitor netip.Addr
+	if _, ok := edge.upstreamHosts[r.Host]; ok {
+		secrets := r.Header.Values(hostedEdgeHeader)
+		visitors := r.Header.Values(hostedVisitorHeader)
+		if len(secrets) != 1 || len(secrets[0]) != 43 || len(visitors) != 1 || len(visitors[0]) > 45 {
+			return netip.Addr{}, false
+		}
+		raw, err := tokenEncoding.Strict().DecodeString(secrets[0])
+		if err != nil || subtle.ConstantTimeCompare(raw, edge.secret[:]) != 1 {
+			return netip.Addr{}, false
+		}
+		parsed, err := netip.ParseAddr(visitors[0])
+		if err != nil || parsed.Zone() != "" {
+			return netip.Addr{}, false
+		}
+		visitor = parsed.Unmap()
+	} else if edge.isDirectHost(r.Host) {
+		parsed, ok := parseDirectVisitorIP(r)
+		if !ok {
+			return netip.Addr{}, false
+		}
+		visitor = parsed
+	} else {
 		return netip.Addr{}, false
 	}
 
 	origins := r.Header.Values("Origin")
-	if len(origins) == 0 && r.Method == http.MethodGet {
-		return visitor.Unmap(), true
+	if len(origins) == 0 && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		return visitor, true
 	}
-	if len(origins) == 1 && (origins[0] == edge.browserOrigin.String() || (edge.walletOrigin != nil && origins[0] == edge.walletOrigin.String() && strings.HasPrefix(r.URL.Path, "/api/auth/"))) {
-		return visitor.Unmap(), true
+	if len(origins) == 1 && edge.originAllowedForPath(origins[0], r.URL.Path) {
+		return visitor, true
 	}
 	return netip.Addr{}, false
+}
+
+func (edge *hostedEdge) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !edge.isDirectHost(r.Host) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Add("Vary", "Origin")
+		origins := r.Header.Values("Origin")
+		allowed := len(origins) == 1 && edge.originAllowedForPath(origins[0], r.URL.Path)
+		if allowed {
+			w.Header().Set("Access-Control-Allow-Origin", origins[0])
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			if r.Method == http.MethodOptions {
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Lotus-Updates-Session, X-Lotus-Distribution-Session, X-Lotus-Mining-Session, X-Lotus-Sponsorship-Session")
+				w.Header().Set("Access-Control-Max-Age", "86400")
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		} else if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (edge *hostedEdge) originAllowed(origin string) bool {

@@ -2179,9 +2179,11 @@ func (g *genesisGrindService) registerRaw(mux *http.ServeMux) {
 
 func (g *genesisGrindService) clientIP(r *http.Request) string {
 	if g.cfg.TrustClientIPHeader {
-		if raw := strings.TrimSpace(r.Header.Get(hostedVisitorHeader)); raw != "" {
-			if addr, err := netip.ParseAddr(raw); err == nil && addr.Zone() == "" {
-				return addr.Unmap().String()
+		for _, hdr := range []string{hostedVisitorHeader, cloudflareVisitorHeader} {
+			if raw := strings.TrimSpace(r.Header.Get(hdr)); raw != "" {
+				if addr, err := netip.ParseAddr(raw); err == nil && addr.Zone() == "" {
+					return addr.Unmap().String()
+				}
 			}
 		}
 	}
