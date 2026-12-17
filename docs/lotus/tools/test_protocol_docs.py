@@ -40,3 +40,14 @@ class ProtocolDocsTest(unittest.TestCase):
         self.assertNotIn("rule rule", (DOCS / "conformance.md").read_text())
         self.assertNotIn("modular surcharge below", (DOCS / "scripts.md").read_text())
         self.assertIn("no result bytes", (DOCS / "costs-and-fees.md").read_text())
+
+    def test_snowstorm_admits_reader_of_frozen_spend(self):
+        for name in ("transactions.md", "site/transactions.html"):
+            text = (DOCS / name).read_text()
+            self.assertNotIn("Snowstorm refuses a new reader of a coin that a frozen batch spends", text)
+            self.assertIn("admits a new reader of a coin that a frozen batch spends", text)
+        for name in ("rationale.md", "site/rationale.html"):
+            text = (DOCS / name).read_text()
+            self.assertNotIn("Snowstorm refuses a reader of a coin a frozen batch spends", text)
+        for name in ("conformance.md", "site/conformance.html"):
+            self.assertNotIn("rejection of read-only inputs", (DOCS / name).read_text())
