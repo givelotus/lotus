@@ -123,7 +123,7 @@ if pkg_touched "sdk/dart"; then
   echo "[pre-push] sdk/dart: dart analyze --fatal-infos"
   (
     cd sdk/dart
-    dart analyze --fatal-infos
+    env -u GIT_DIR -u GIT_WORK_TREE dart analyze --fatal-infos
   )
 fi
 
@@ -132,7 +132,7 @@ if [[ -d "wallets/vase/vase-client" ]] && pkg_touched "wallets/vase/vase-client"
   echo "[pre-push] wallets/vase/vase-client: flutter analyze --fatal-infos"
   (
     cd wallets/vase/vase-client
-    flutter analyze --fatal-infos
+    env -u GIT_DIR -u GIT_WORK_TREE flutter analyze --fatal-infos
   )
 fi
 
