@@ -237,7 +237,7 @@ export function verifyAuthResponse(
     }
   }
 
-  let valid = false
+  let valid: boolean
   try {
     valid = schnorr.verify(hexToBytes(result.signature), digest, hexToBytes(result.pubkey))
   } catch {

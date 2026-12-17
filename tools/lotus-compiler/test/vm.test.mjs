@@ -12,16 +12,13 @@ import {
   VMError,
   authenticatedContext,
   branchLeafHash,
-  branchNodeHash,
   checkDeferred,
   decodeTransaction,
   decodeVmOutput,
-  encodeVmOutput,
   evaluateScript,
   evaluateTransaction,
   maxClaimFlow,
   parseOutputTemplate,
-  requiresBranch,
   stateHash,
   successScan,
   vmNumber,
@@ -47,7 +44,7 @@ test('cross-validates 100% of checkmultisig_vectors.json (sighash, static cost, 
   for (const c of vectors.cases) {
     const tx = decodeTransaction(unhex(c.transaction), { maxArguments });
     const coin = decodeVmOutput(unhex(c.coin));
-    const { invocation, signing } = authenticatedContext(tx, chainId, [coin], 0, 0);
+    const { signing } = authenticatedContext(tx, chainId, [coin], 0, 0);
 
     // Cross-validate all 3 sighash modes
     for (let mode = 0; mode <= 2; mode++) {
@@ -57,9 +54,6 @@ test('cross-validates 100% of checkmultisig_vectors.json (sighash, static cost, 
         `sighash mode ${mode} mismatch on "${c.name}"`,
       );
     }
-
-    const script = unhex(c.script);
-    const args = c.arguments.map((a) => unhex(a));
 
     if (c.valid) {
       const res = evaluateTransaction(tx, chainId, [coin], { maxArguments });

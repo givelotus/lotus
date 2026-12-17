@@ -419,7 +419,7 @@ function sanitizePendingGiftRecords(pendingGifts) {
         : typeof item.id === 'string' && item.id.trim()
           ? item.id.trim()
           : `${txid}:${vout}`;
-    let amountAtoms = 0n;
+    let amountAtoms;
     try {
       const rawAmt = item.amountAtoms ?? item.giftAtoms ?? 0n;
       amountAtoms = typeof rawAmt === 'bigint' ? rawAmt : BigInt(rawAmt);

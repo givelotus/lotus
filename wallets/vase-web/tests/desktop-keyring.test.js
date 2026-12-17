@@ -239,7 +239,7 @@ test('low-level desktop keyring helpers roundtrip and delete KEK', async () => {
   assert.equal(await getDesktopKek(slot, { tauriInvoke: mock.invoke }), null);
 });
 
-test('walletOrigin and walletCheckpoint work cleanly on tauri://localhost and http://tauri.localhost', async (t) => {
+test('walletOrigin and walletCheckpoint work cleanly on tauri://localhost and http://tauri.localhost', async () => {
   const identity = fixtureIdentity();
   for (const originUrl of ['tauri://localhost/index.html', 'http://tauri.localhost/index.html']) {
     const prevWalletOrigin = process.env.VITE_VASE_WALLET_ORIGIN;

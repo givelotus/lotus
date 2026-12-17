@@ -49,11 +49,10 @@ class BiometricLockService extends ChangeNotifier {
     FlutterSecureStorage? storage,
     this.gracePeriod = defaultBiometricGracePeriod,
     DateTime Function()? clock,
-    TargetPlatform? platformOverride,
+    this._platformOverride,
   }) : _localAuth = localAuth ?? LocalAuthentication(),
        _storage = storage ?? walletSecureStorage,
-       _clock = clock ?? DateTime.now,
-       _platformOverride = platformOverride;
+       _clock = clock ?? DateTime.now;
 
   final LocalAuthentication _localAuth;
   final FlutterSecureStorage _storage;

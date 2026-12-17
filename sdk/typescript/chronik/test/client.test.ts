@@ -80,13 +80,13 @@ function stubChronik(overrides: Partial<LotusChronikClientLike> = {}): LotusChro
   };
 }
 
-test("reverseHex32 reverses 32-byte lowercase hex and rejects malformed inputs", () => {
+void test("reverseHex32 reverses 32-byte lowercase hex and rejects malformed inputs", () => {
   assert.equal(reverseHex32(CHECKPOINT_RPC), CHECKPOINT_WIRE);
   assert.throws(() => reverseHex32("abcd"), /32-byte lowercase hex/);
   assert.throws(() => reverseHex32("AA".repeat(32)), /32-byte lowercase hex/);
 });
 
-test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, timestamps, and tx fencing", async () => {
+void test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, timestamps, and tx fencing", async () => {
   let blockFetches = 0;
   const mockFetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
@@ -316,7 +316,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
   assert.ok(nativePaths.includes(`/v2/explorer/v1/transactions/by-id/${TXID_1}`));
 });
 
-test("native snapshot throws LotusSnapshotExpired on HTTP 409 stale_snapshot and retries 503", async () => {
+void test("native snapshot throws LotusSnapshotExpired on HTTP 409 stale_snapshot and retries 503", async () => {
   let statusCalls = 0;
   const mockFetch: typeof fetch = async (input) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
@@ -369,7 +369,7 @@ test("native snapshot throws LotusSnapshotExpired on HTTP 409 stale_snapshot and
   );
 });
 
-test("broadcast classifies HTTP 400 refusals as LotusBroadcastRefused and rethrows unknown errors", async () => {
+void test("broadcast classifies HTTP 400 refusals as LotusBroadcastRefused and rethrows unknown errors", async () => {
   const refusedClient = createLotusChronikClient({
     url: "https://chronik.example",
     chronikClient: stubChronik({
@@ -404,7 +404,7 @@ test("broadcast classifies HTTP 400 refusals as LotusBroadcastRefused and rethro
   );
 });
 
-test("legacy fallback mode queries /v2/status and /v2/branches/utxos when nativeRead is omitted", async () => {
+void test("legacy fallback mode queries /v2/status and /v2/branches/utxos when nativeRead is omitted", async () => {
   const mockFetch: typeof fetch = async (input) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     if (url.pathname === "/v2/status") {

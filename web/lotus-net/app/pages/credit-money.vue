@@ -394,17 +394,10 @@ const annualizedInflationPct = computed(() => {
   return (Math.pow(latest.value.realCostIndex / 100, 12 / m) - 1) * 100;
 });
 
-const lotusAnnualizedInflationPct = computed(() => {
-  const m = latest.value.month;
-  if (m <= 0 || latest.value.lotus.realCostIndex <= 0) return 0;
-  return (Math.pow(latest.value.lotus.realCostIndex / 100, 12 / m) - 1) * 100;
-});
-
 const kpis = computed<AbmKpi[]>(() => {
   const cur = latest.value;
   const cmp = compareLotus.value;
   const infRate = `${annualizedInflationPct.value.toFixed(1)}%/yr`;
-  const lotusInfRate = `${lotusAnnualizedInflationPct.value.toFixed(1)}%/yr`;
   return [
     {
       label: t("creditMoney.kpis.underwaterLabel"),

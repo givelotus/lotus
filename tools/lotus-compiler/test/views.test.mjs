@@ -24,8 +24,8 @@ const code = (fn) => { try { fn(); } catch (error) { return error.diagnostics?.[
 // Everything a coin commits to: the policy and every method script and proof.
 const consensus = (artifact) => JSON.stringify({ policy: artifact.policy,
   methods: artifact.methods.map(m => ({ name: m.name, scriptHex: m.scriptHex, leaf: m.leaf, proof: m.proof, root: m.root })) });
-const withoutViews = (artifact) => { const { views, source, ...rest } = artifact; return JSON.stringify(rest); };
-const stripViews = (source) => source.replace(/\n(    \/\/[^\n]*\n)*    view [\s\S]*?\n    \}/g, '');
+const withoutViews = (artifact) => { const { views: _views, source: _source, ...rest } = artifact; return JSON.stringify(rest); };
+const stripViews = (source) => source.replace(/\n( {4}\/\/[^\n]*\n)* {4}view [\s\S]*?\n {4}\}/g, '');
 
 test('adding, changing or removing a view leaves every script byte and the root unchanged', () => {
   for (const [file, build] of [['vesting.lotus', vesting], ['fixed-price-sale.lotus', sale]]) {
@@ -320,7 +320,7 @@ contract C<k: Int> {
     view other_root(): ContractRootHash { return contract_root(Other); }
 }`;
   const compile = (src) => compileContract(src, { contract: 'C', bindings: { C: { k: 5n }, Other: {} } });
-  const withView = compile(source), without = compile(source.replace(/\n    view [^\n]*/, ''));
+  const withView = compile(source), without = compile(source.replace(/\n {4}view [^\n]*/, ''));
   assert.equal(consensus(withView), consensus(without));
   assert.equal(withView.views.length, 1);
   assert.deepEqual(Object.keys(withView).filter(k => k !== 'views' && k !== 'source').map(k => JSON.stringify(withView[k])),

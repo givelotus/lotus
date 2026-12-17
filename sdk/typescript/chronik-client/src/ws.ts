@@ -409,36 +409,38 @@ export class ChronikWsEndpoint {
       this.config.onConnect?.(wsUrl)
     }
 
-    socket.onmessage = async (ev: { data: unknown }) => {
-      if (this.ws !== socket || this.manuallyClosed) return
-      try {
-        const msg = await decodeWsMessageData(ev.data, this.config.coreHashOrder)
+    socket.onmessage = (ev: { data: unknown }) => {
+      void (async () => {
         if (this.ws !== socket || this.manuallyClosed) return
-        if (msg === undefined) return
-        if (
-          msg.type === 'Block' &&
-          msg.msgType === 'BLK_CONNECTED' &&
-          this.config.crossCheckBlock
-        ) {
-          const ok = await this.config.crossCheckBlock({
-            blockHash: msg.blockHash,
-            blockHeight: msg.blockHeight,
-            sourceWsUrl: wsUrl,
-          })
+        try {
+          const msg = await decodeWsMessageData(ev.data, this.config.coreHashOrder)
           if (this.ws !== socket || this.manuallyClosed) return
-          if (!ok) {
-            this.config.onError?.(
-              new Error(
-                `Block header cross-check failed for height ${msg.blockHeight} (${msg.blockHash}) from ${wsUrl}`,
-              ),
-            )
-            return
+          if (msg === undefined) return
+          if (
+            msg.type === 'Block' &&
+            msg.msgType === 'BLK_CONNECTED' &&
+            this.config.crossCheckBlock
+          ) {
+            const ok = await this.config.crossCheckBlock({
+              blockHash: msg.blockHash,
+              blockHeight: msg.blockHeight,
+              sourceWsUrl: wsUrl,
+            })
+            if (this.ws !== socket || this.manuallyClosed) return
+            if (!ok) {
+              this.config.onError?.(
+                new Error(
+                  `Block header cross-check failed for height ${msg.blockHeight} (${msg.blockHash}) from ${wsUrl}`,
+                ),
+              )
+              return
+            }
           }
+          this.config.onMessage?.(msg)
+        } catch (err) {
+          if (this.ws === socket && !this.manuallyClosed) this.config.onError?.(err)
         }
-        this.config.onMessage?.(msg)
-      } catch (err) {
-        if (this.ws === socket && !this.manuallyClosed) this.config.onError?.(err)
-      }
+      })()
     }
 
     socket.onerror = (err: unknown) => {

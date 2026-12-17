@@ -21,7 +21,7 @@ import {
   stateHash,
   vmNumber,
 } from '../dist/vm.js';
-import { hex, unhex, bytes, concat, uint } from '../dist/compiler.js';
+import { unhex, concat } from '../dist/compiler.js';
 
 const encoder = new TextEncoder();
 

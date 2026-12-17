@@ -10,11 +10,11 @@ import '../signature.dart';
 import '../encoding/utils.dart';
 
 /// ** P2PMS (multisig) locking Script (output script / scriptPubkey) ***
-mixin P2SHLockMixin on _P2SHLockBuilder implements LockingScriptBuilder {
+mixin P2SHLockMixin on P2SHLockBuilderBase implements LockingScriptBuilder {
   @override
   BCHScript getScriptPubkey() {
     // OP_HASH160 <the script hash> OP_EQUAL
-    if (scriptHash == null || scriptHash.isEmpty) {
+    if (scriptHash.isEmpty) {
       return BCHScript();
     }
 
@@ -28,10 +28,10 @@ mixin P2SHLockMixin on _P2SHLockBuilder implements LockingScriptBuilder {
   }
 }
 
-abstract class _P2SHLockBuilder implements LockingScriptBuilder {
+abstract class P2SHLockBuilderBase implements LockingScriptBuilder {
   String scriptHash;
 
-  _P2SHLockBuilder(this.scriptHash);
+  P2SHLockBuilderBase(this.scriptHash);
 
   /// In this case our fromScript() method won't assume that we are being passed
   /// a P2SH formatted script. I.e. the usual format of `OP_HASH160 <hash> OP_EQUAL`
@@ -40,23 +40,19 @@ abstract class _P2SHLockBuilder implements LockingScriptBuilder {
   /// [script] - Arbitrary script for which we want to generate a P2SH locking script
   @override
   void fromScript(BCHScript script) {
-    if (script != null && script.buffer != null) {
-      // create a hash of the serialized script
-      var hash = hash160(HEX.decode(script.toHex()));
+    // create a hash of the serialized script
+    var hash = hash160(HEX.decode(script.toHex()));
 
-      scriptHash = HEX.encode(hash);
-    } else {
-      throw ScriptException('Invalid Script or Malformed Script.');
-    }
+    scriptHash = HEX.encode(hash);
   }
 }
 
-class P2SHLockBuilder extends _P2SHLockBuilder with P2SHLockMixin {
-  P2SHLockBuilder(String hash) : super(hash);
+class P2SHLockBuilder extends P2SHLockBuilderBase with P2SHLockMixin {
+  P2SHLockBuilder(super.hash);
 }
 
 /// P2SH unlocking Script
-mixin P2SHUnlockMixin on _P2SHUnlockBuilder implements UnlockingScriptBuilder {
+mixin P2SHUnlockMixin on P2SHUnlockBuilderBase implements UnlockingScriptBuilder {
   @override
   BCHScript? getScriptSig() {
     return script;
@@ -67,18 +63,18 @@ mixin P2SHUnlockMixin on _P2SHUnlockBuilder implements UnlockingScriptBuilder {
 /// Make consecutive calls to the signInput() function to had the signatures
 /// added to the [SignedUnlockBuilder] instance associated with the [Transaction].
 ///
-abstract class _P2SHUnlockBuilder extends SignedUnlockBuilder
+abstract class P2SHUnlockBuilderBase extends SignedUnlockBuilder
     implements UnlockingScriptBuilder {
   @override
   List<BCHSignature> signatures = <BCHSignature>[];
 
   BCHScript? script;
 
-  _P2SHUnlockBuilder();
+  P2SHUnlockBuilderBase();
 
   @override
   void fromScript(BCHScript? script) {
-    if (script != null && script.buffer != null) {
+    if (script != null) {
       this.script = script;
     } else {
       throw ScriptException('Invalid Script or Malformed Script.');
@@ -88,6 +84,6 @@ abstract class _P2SHUnlockBuilder extends SignedUnlockBuilder
   BCHScript? get scriptSig => getScriptSig();
 }
 
-class P2SHUnlockBuilder extends _P2SHUnlockBuilder with P2SHUnlockMixin {
+class P2SHUnlockBuilder extends P2SHUnlockBuilderBase with P2SHUnlockMixin {
   P2SHUnlockBuilder() : super();
 }

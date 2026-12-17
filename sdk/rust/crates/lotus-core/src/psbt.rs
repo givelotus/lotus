@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::hash::{Hash32, encode_compact_size, encode_length_prefixed};
+use crate::hash::{encode_compact_size, encode_length_prefixed, Hash32};
 use crate::tx::{
-    CoinOutput, Cursor, INPUT_FLAG_SPEND, InputAuth, MAX_ARG_BYTES, MAX_WITNESS_ARGS, OutPoint,
-    SigMode, Transaction, TxError,
+    CoinOutput, Cursor, InputAuth, OutPoint, SigMode, Transaction, TxError, INPUT_FLAG_SPEND,
+    MAX_ARG_BYTES, MAX_WITNESS_ARGS,
 };
 
 /// BIP-174 container magic bytes (`"psbt\xff"`).
@@ -542,10 +542,14 @@ fn decode_arg_vector(bytes: &[u8]) -> Result<Vec<Vec<u8>>, PsbtError> {
 
 fn validate_key_origin(keydata: &[u8], value: &[u8]) -> Result<(), PsbtError> {
     if keydata.len() != 33 || (keydata[0] != 0x02 && keydata[0] != 0x03) {
-        return Err(PsbtError::InvalidKeyOrigin("keydata must be 33-byte SEC pubkey"));
+        return Err(PsbtError::InvalidKeyOrigin(
+            "keydata must be 33-byte SEC pubkey",
+        ));
     }
     if value.len() < 4 || !(value.len() - 4).is_multiple_of(4) || (value.len() - 4) / 4 > 255 {
-        return Err(PsbtError::InvalidKeyOrigin("invalid fingerprint/path width"));
+        return Err(PsbtError::InvalidKeyOrigin(
+            "invalid fingerprint/path width",
+        ));
     }
     Ok(())
 }
@@ -681,21 +685,25 @@ fn validate_input_map(
     }
 
     for &(w, a) in sign_requests.keys() {
-        let args = arguments
-            .get(&w)
-            .ok_or(PsbtError::InvalidSignRequest("missing ARGUMENTS for witness"))?;
+        let args = arguments.get(&w).ok_or(PsbtError::InvalidSignRequest(
+            "missing ARGUMENTS for witness",
+        ))?;
         let slot = args
             .get(a as usize)
             .ok_or(PsbtError::InvalidSignRequest("argument slot out of range"))?;
         if !slot.is_empty() {
-            return Err(PsbtError::InvalidSignRequest("signature slot must be empty"));
+            return Err(PsbtError::InvalidSignRequest(
+                "signature slot must be empty",
+            ));
         }
     }
 
     for (&slot, sig) in &partial_sigs {
         let req = sign_requests
             .get(&slot)
-            .ok_or(PsbtError::InvalidPartialSig("orphan PARTIAL_SIG without SIGN_REQUEST"))?;
+            .ok_or(PsbtError::InvalidPartialSig(
+                "orphan PARTIAL_SIG without SIGN_REQUEST",
+            ))?;
         match req.scheme {
             0 => match req.mode {
                 SigMode::Full => {
@@ -738,7 +746,9 @@ fn validate_coin_proof_framing(bytes: &[u8]) -> Result<(), PsbtError> {
     let popcount: u64 = bitmap.iter().map(|b| b.count_ones() as u64).sum();
     let sibling_count = cur.read_compact_size(256)?;
     if sibling_count != popcount {
-        return Err(PsbtError::InvalidCoinProof("sibling_count != popcount(bitmap)"));
+        return Err(PsbtError::InvalidCoinProof(
+            "sibling_count != popcount(bitmap)",
+        ));
     }
     let needed = (sibling_count as usize) * 32;
     let _ = cur.take(needed)?;
@@ -770,7 +780,8 @@ mod tests {
 
     #[test]
     fn psbt_profile_vectors_exact_conformance() {
-        let vectors_json = include_str!("../../../../../docs/lotus/examples/psbt-profile-vectors.json");
+        let vectors_json =
+            include_str!("../../../../../docs/lotus/examples/psbt-profile-vectors.json");
         let root: Value = serde_json::from_str(vectors_json).expect("valid vectors json");
 
         let positive = root["positive"].as_array().expect("positive array");

@@ -868,16 +868,22 @@ class MsgError extends SubscribeMsg {
 
 /// Different networks of txs/blocks/UTXOs.
 /// Supported are BCH, eCash, Lotus and Ergon. */
+// ignore: constant_identifier_names
 enum Network { BCH, XEC, XPI, XRG }
 
 /// Which SLP tx type. */
+// ignore: constant_identifier_names
 enum SlpTxType { GENESIS, SEND, MINT, UNKNOWN_TX_TYPE }
 
 /// Which SLP token type (normal fungible, NFT, unknown). */
 enum SlpTokenType {
+  // ignore: constant_identifier_names
   FUNGIBLE,
+  // ignore: constant_identifier_names
   NFT1_GROUP,
+  // ignore: constant_identifier_names
   NFT1_CHILD,
+  // ignore: constant_identifier_names
   UNKNOWN_TOKEN_TYPE,
 }
 
@@ -887,9 +893,13 @@ enum SlpTokenType {
 /// - `NO_SUCH_TX`: The tx queried does not exist.
 /// - `NO_SUCH_OUTPUT`: The output queried does not exist, but the tx does exist.
 enum UtxoStateVariant {
+  // ignore: constant_identifier_names
   UNSPENT,
+  // ignore: constant_identifier_names
   SPENT,
+  // ignore: constant_identifier_names
   NO_SUCH_TX,
+  // ignore: constant_identifier_names
   NO_SUCH_OUTPUT,
 }
 

@@ -1,11 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:pointycastle/api.dart';
-import 'package:pointycastle/digests/sha256.dart';
 import 'package:pointycastle/export.dart';
-import 'package:pointycastle/macs/hmac.dart';
-import 'package:pointycastle/signers/ecdsa_signer.dart';
-import 'package:pointycastle/pointycastle.dart';
 import 'package:hex/hex.dart';
 
 import './encoding/asn1.dart' as asn1;
@@ -27,7 +22,9 @@ class BCHSignature {
   BigInt? _s;
   String? _rHex;
   String? _sHex;
-  int _nhashtype = 0;
+  /// The [SighashType] value that was detected with [fromTxFormat()] constructor
+  /// or forced for [toTxFormat()].
+  int nhashtype = 0;
   int? _i;
   bool _compressed = false;
 
@@ -52,7 +49,7 @@ class BCHSignature {
     var nhashtype = decoded[decoded.length - 1];
 
     var derbuf = decoded.sublist(0, decoded.length - 1);
-    _nhashtype =
+    this.nhashtype =
         nhashtype; // this is OK. SighashType is already represented as HEX. No decoding needed
 
     _parseDER(HEX.encode(derbuf));
@@ -231,7 +228,7 @@ class BCHSignature {
     var der = toDER()!.toList();
 
     var buf = Uint8List(1).toList();
-    buf[0] = _nhashtype;
+    buf[0] = nhashtype;
 
     der.addAll(buf);
 
@@ -338,16 +335,15 @@ class BCHSignature {
   ///  Translated from bitcoind's IsDefinedHashtypeSignature
   ///
   bool hasDefinedHashtype() {
-    if (!(_nhashtype != null &&
-        _nhashtype.isFinite &&
-        _nhashtype.floor() == _nhashtype &&
-        _nhashtype > 0)) {
+    if (!(nhashtype.isFinite &&
+        nhashtype.floor() == nhashtype &&
+        nhashtype > 0)) {
       return false;
     }
 
     // accept with or without Signature.SIGHASH_ANYONECANPAY by ignoring the bit
     try {
-      var temp = _nhashtype & 0x1F;
+      var temp = nhashtype & 0x1F;
       if (temp < SighashType.SIGHASH_ALL || temp > SighashType.SIGHASH_SINGLE) {
         return false;
       }
@@ -377,15 +373,15 @@ class BCHSignature {
     var pubKey = _privateKey!.publicKey;
     for (var i = 0; i < 4; i++) {
       _i = i;
-      BCHPublicKey Qprime;
+      BCHPublicKey qPrime;
       try {
-        Qprime = _recoverPublicKey(i, decodedMessage);
+        qPrime = _recoverPublicKey(i, decodedMessage);
       } catch (e) {
         continue;
       }
 
-      if (Qprime.point == pubKey!.point) {
-        _compressed = Qprime.isCompressed;
+      if (qPrime.point == pubKey!.point) {
+        _compressed = qPrime.isCompressed;
         return;
       }
     }
@@ -455,7 +451,7 @@ class BCHSignature {
     }
   }
 
-  void _parseDER(derBuffer) {
+  void _parseDER(String derBuffer) {
     try {
       if (!isTxDER('${derBuffer}01')) {
         throw SignatureException('Non-canonical DER signature');
@@ -504,14 +500,6 @@ class BCHSignature {
   BCHPublicKey? get publicKey => _publicKey;
 
   //    int get i => _i;
-
-  /// Returns the [SighashType] value that was detected with [fromTxFormat()] constructor
-  int get nhashtype => _nhashtype;
-
-  /// Force a specific [SighashType] value that will be returned with [toTxFormat()]
-  set nhashtype(value) {
-    _nhashtype = value;
-  }
 
   /// Returns the signature's *S* value as a hexadecimal string
   String? get sHex => _sHex;

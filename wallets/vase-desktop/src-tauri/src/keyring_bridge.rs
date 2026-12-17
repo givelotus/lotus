@@ -45,7 +45,10 @@ impl fmt::Display for KeyringError {
             ),
             Self::Unavailable(msg) => write!(f, "OS keyring is unavailable: {msg}"),
             Self::CorruptedEntry => {
-                write!(f, "Stored keyring device KEK has an invalid format or length.")
+                write!(
+                    f,
+                    "Stored keyring device KEK has an invalid format or length."
+                )
             }
             Self::Backend(msg) => write!(f, "OS keyring operation failed: {msg}"),
         }
@@ -221,10 +224,10 @@ mod tests {
         }
 
         fn insert_raw(&self, service: &str, account: &str, value: &str) {
-            self.entries
-                .lock()
-                .expect("lock")
-                .insert((service.to_string(), account.to_string()), value.to_string());
+            self.entries.lock().expect("lock").insert(
+                (service.to_string(), account.to_string()),
+                value.to_string(),
+            );
         }
 
         fn keys(&self) -> Vec<(String, String)> {
@@ -261,10 +264,10 @@ mod tests {
             if !self.available {
                 return Err(KeyringError::Unavailable("headless test backend".into()));
             }
-            self.entries
-                .lock()
-                .expect("lock")
-                .insert((service.to_string(), account.to_string()), secret.to_string());
+            self.entries.lock().expect("lock").insert(
+                (service.to_string(), account.to_string()),
+                secret.to_string(),
+            );
             Ok(())
         }
 
@@ -289,15 +292,15 @@ mod tests {
         let invalid = [
             "",
             "device-kek:",
-            "device-kek:0123456789a",              // 11 chars (too short)
+            "device-kek:0123456789a", // 11 chars (too short)
             &format!("device-kek:{}", "a".repeat(65)), // 65 chars (too long)
-            "device-kek:0123456789AB",             // uppercase hex
-            "device-kek:0123456789ag",             // non-hex char
-            "device-kek:../etc/passwd",            // traversal
-            "device-kek:0123456789ab ",            // trailing space
-            "other-prefix:0123456789ab",           // wrong prefix
-            "chrome-safe-storage",                 // arbitrary keychain entry
-            "login",                               // arbitrary keychain entry
+            "device-kek:0123456789AB", // uppercase hex
+            "device-kek:0123456789ag", // non-hex char
+            "device-kek:../etc/passwd", // traversal
+            "device-kek:0123456789ab ", // trailing space
+            "other-prefix:0123456789ab", // wrong prefix
+            "chrome-safe-storage",    // arbitrary keychain entry
+            "login",                  // arbitrary keychain entry
         ];
         for bad in invalid {
             assert_eq!(

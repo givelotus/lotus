@@ -1,5 +1,4 @@
 <script setup>
-import { activityCopy } from './coin-expiry.js';
 import { computed, ref } from 'vue';
 import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
 import { resolveHistoryRowDisplay } from './history-row.js';

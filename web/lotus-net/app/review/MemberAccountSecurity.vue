@@ -116,7 +116,7 @@ async function verifySessions(usePasskey) {
       const result = await client.loginPasskey()
       result.prfKey?.fill(0)
       if (result.accountId !== expectedAccount) {
-        try { await client.logout() } catch {}
+        try { await client.logout() } catch { /* Best-effort logout before rejecting mismatched account. */ }
         throw Object.assign(new Error('Account changed'), { statusCode: 401 })
       }
       await sessionIdentity()

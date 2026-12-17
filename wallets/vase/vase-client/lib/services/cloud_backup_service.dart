@@ -14,7 +14,6 @@ const cloudBackupTestnetResetMessage =
 
 WalletChainIdentity? _resetTestnetBackupChain() {
   final checkpoint = publicTestnetBlockOne;
-  if (checkpoint == null) return null;
   return WalletChainIdentity(
     profileId: publicTestnetSigningProfileId,
     chainId: publicTestnetChainId,

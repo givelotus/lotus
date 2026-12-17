@@ -1288,7 +1288,7 @@ export function runCurrencyCompSim(
 
       let uPayXpi = -999;
       if (lotusActive && (a.xpiExposed || peerXpiFrac >= 0.15 || effXpi >= 0.12)) {
-        let beliefBoost = 0;
+        let beliefBoost: number;
         let coldStartRoleMult = 1;
         if (a.beliefType === 'fundamentalist') {
           beliefBoost = 0.84 + 0.48 * a.techOpenness + 0.35 * inf + 0.25 * ctrl;

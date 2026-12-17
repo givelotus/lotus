@@ -35,7 +35,7 @@ async function listen(server: Server) {
   return `http://127.0.0.1:${address.port}`;
 }
 
-test("the default HTTP client uses the configured order for core transaction and block hashes", {
+void test("the default HTTP client uses the configured order for core transaction and block hashes", {
   timeout: 5_000,
 }, async (t) => {
   const requested: string[] = [];
@@ -67,7 +67,7 @@ test("the default HTTP client uses the configured order for core transaction and
   assert.deepEqual(requested.filter(path => path.startsWith("/tx/")), [`/tx/${DISPLAY}`, `/tx/${DIGEST}`]);
 });
 
-test("the hash-order option leaves injected HTTP clients on the existing contract", async () => {
+void test("the hash-order option leaves injected HTTP clients on the existing contract", async () => {
   const lookups: string[] = [];
   const client = createLotusChronikClient({
     url: "https://chronik.example",
@@ -89,7 +89,7 @@ test("the hash-order option leaves injected HTTP clients on the existing contrac
   assert.equal(await client.blockHash(7), DISPLAY);
 });
 
-test("the default WebSocket client formats hashes and preserves Chronik message metadata", {
+void test("the default WebSocket client formats hashes and preserves Chronik message metadata", {
   timeout: 5_000,
 }, async (t) => {
   const server = createServer();
@@ -160,7 +160,7 @@ test("the default WebSocket client formats hashes and preserves Chronik message 
   }
 });
 
-test("a watched transaction gets live status transitions and reloads after reconnect in either hash order", {
+void test("a watched transaction gets live status transitions and reloads after reconnect in either hash order", {
   timeout: 5_000,
 }, async (t) => {
   for (const [options, expected] of MODES) {

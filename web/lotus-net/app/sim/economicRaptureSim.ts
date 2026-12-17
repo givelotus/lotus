@@ -131,9 +131,8 @@ function makeNormal(rand: () => number): () => number {
       return v;
     }
     let u = 0;
-    let v = 0;
     while (u <= 1e-12) u = rand();
-    v = rand();
+    const v = rand();
     const mag = Math.sqrt(-2.0 * Math.log(u));
     spare = mag * Math.sin(2.0 * Math.PI * v);
     return mag * Math.cos(2.0 * Math.PI * v);
@@ -345,7 +344,6 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
       const subsidy = bBlk + tailNow;
 
       // Payments, fees, and burn (P05)
-      let P = Math.exp(lnP[k]!);
       const dens = clamp(N[k]! / ceiling, 0.0, 1.0);
       const util = 0.2 + 0.8 * dens ** 0.3;
       const index = (subsidy * WG) / (TI_XPI * W[k]!);
@@ -394,7 +392,7 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
       const q = clamp(sold / dt / Math.max(p.turnover![k]! * flt[k]!, 1e-9), 0.0, 25.0);
       const lnTarget = Math.log(vStar / Math.max(flt[k]!, 1.0)) - p.sigma_d![k]! * Math.sqrt(q);
       lnP[k] = lnP[k]! + (1.0 - Math.exp(-dt / p.tau_p![k]!)) * (lnTarget - lnP[k]!);
-      P = Math.exp(lnP[k]!);
+      const P = Math.exp(lnP[k]!);
 
       f_fast[k] = f_fast[k]! + eFast14 * (lnP[k]! - f_fast[k]!);
       f_slow[k] = f_slow[k]! + (1.0 - Math.exp(-dt / (14.0 + 2.0 * lagDays))) * (lnP[k]! - f_slow[k]!);

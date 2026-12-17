@@ -3,6 +3,7 @@
 /downloads
 /data
 /target
+/legacy-v1/target
 
 # local agent tool permissions
 .senpi

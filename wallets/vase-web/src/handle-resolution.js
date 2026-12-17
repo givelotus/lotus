@@ -72,7 +72,7 @@ export function normalizeVaseHandle(raw, options = {}) {
 }
 
 function parseAddress(raw, chain, parseRecipient) {
-  if (typeof raw !== 'string' || !raw.trim() || raw.length > 512 || /[\s\u0000-\u001f\u007f]/u.test(raw)) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 512 || Array.from(raw).some((ch) => /\s/u.test(ch) || (ch.codePointAt(0) ?? 0) <= 0x1f || ch.codePointAt(0) === 0x7f)) {
     throw new Error('Invalid payment address.');
   }
   if (parseRecipient) {
@@ -124,24 +124,24 @@ export function verifyHandleRecord(record, requestedHandle, chain, parseRecipien
   } catch (error) {
     if (error instanceof OpenHandleError) {
       if (error.code === 'HANDLE_MISMATCH') {
-        throw new Error('The directory returned a different handle.');
+        throw new Error('The directory returned a different handle.', { cause: error });
       }
       if (error.code === 'UNSUPPORTED_ALGORITHM') {
-        throw new Error('The handle directory returned an unsupported signature algorithm.');
+        throw new Error('The handle directory returned an unsupported signature algorithm.', { cause: error });
       }
       if (error.code === 'INVALID_SIGNATURE') {
-        throw new Error('Handle record has an invalid signature.');
+        throw new Error('Handle record has an invalid signature.', { cause: error });
       }
     }
-    throw new Error('The handle directory returned an invalid handle record.');
+    throw new Error('The handle directory returned an invalid handle record.', { cause: error });
   }
 
-  let validSignature = false;
+  let validSignature;
   try {
     validSignature = verifyOpenHandleSignature(validated);
   } catch (error) {
     if (error instanceof OpenHandleError && error.code === 'UNSUPPORTED_ALGORITHM') {
-      throw new Error('The handle directory returned an unsupported signature algorithm.');
+      throw new Error('The handle directory returned an unsupported signature algorithm.', { cause: error });
     }
     validSignature = false;
   }

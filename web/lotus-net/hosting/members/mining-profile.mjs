@@ -44,8 +44,11 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
 export class InvalidMiningLink extends Error {}
 
 export function createMiningProfileStore(db, profileId, options) {
-  const { chronikGenesis, chronikProfileId, rpcHashOrder, coinbaseMaturityBlocks, ...profile } =
-    selectMiningProfile(profileId, options)
+  const profile = { ...selectMiningProfile(profileId, options) }
+  delete profile.chronikGenesis
+  delete profile.chronikProfileId
+  delete profile.rpcHashOrder
+  delete profile.coinbaseMaturityBlocks
   Object.freeze(profile)
   const { id } = profile
   db.exec(`

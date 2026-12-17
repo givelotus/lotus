@@ -15,7 +15,7 @@ import {
   type FeeParameters,
 } from './fees.js';
 export { READ_INPUT_WIRE_BYTES };
-import { isMerkleMapType, isStringType, parseSmallMapType, stringBound, bytesBound } from './types-2026-4.js';
+import { isMerkleMapType, parseSmallMapType, stringBound, bytesBound } from './types-2026-4.js';
 import {
   encodePackedStruct,
   encodeSmallMap,
@@ -38,7 +38,6 @@ const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z_0-9]*$/;
 const CANONICAL_INT_RE = /^(?:0|-?[1-9][0-9]*)$/;
 const HEX_EVEN_RE = /^(?:[0-9a-fA-F]{2})*$/;
 const HEX_32_RE = /^[0-9a-fA-F]{64}$/;
-const HEX_64_RE = /^[0-9a-fA-F]{128}$/;
 const FORBIDDEN_LABEL_RE = /[\r\n\0]/;
 
 const FIXED_32_TYPES = new Set([

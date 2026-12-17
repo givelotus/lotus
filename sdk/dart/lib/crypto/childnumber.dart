@@ -12,10 +12,14 @@ class ChildNumber implements Comparable<ChildNumber> {
   /// possible to leak private keys if you disclose a parent public key and a child private key (elliptic curve maths
   /// allows you to work upwards).
   ///
+  // ignore: non_constant_identifier_names
   static final int HARDENED_BIT = 0x80000000;
 
+  // ignore: non_constant_identifier_names
   static final ChildNumber ZERO = ChildNumber.fromIndex(0);
+  // ignore: non_constant_identifier_names
   static final ChildNumber ONE = ChildNumber.fromIndex(1);
+  // ignore: non_constant_identifier_names
   static final ChildNumber ZERO_HARDENED = ChildNumber(0, true);
 
   /// Integer i as per BIP 32 spec, including the MSB denoting derivation type (0 = public, 1 = private) **/
@@ -24,8 +28,7 @@ class ChildNumber implements Comparable<ChildNumber> {
   ChildNumber(int childNumber, bool isHardened) {
     if (_hasHardenedBit(childNumber)) {
       throw IllegalArgumentException(
-        "Most significant bit is reserved and shouldn't be set: " +
-            childNumber.toString(),
+        "Most significant bit is reserved and shouldn't be set: $childNumber",
       );
     }
     _i = isHardened ? (childNumber | HARDENED_BIT) : childNumber;
@@ -59,12 +62,12 @@ class ChildNumber implements Comparable<ChildNumber> {
   }
 
   @override
-  bool operator ==(otherChild) {
-    if (!(otherChild is ChildNumber)) {
+  bool operator ==(Object other) {
+    if (other is! ChildNumber) {
       return false;
     }
 
-    return _i == otherChild.i;
+    return _i == other.i;
   }
 
   @override

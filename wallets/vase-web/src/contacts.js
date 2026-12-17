@@ -19,10 +19,26 @@ function normalizeAddress(address) {
   return typeof address === 'string' ? address.trim().toLowerCase() : '';
 }
 
+function replaceAsciiControls(text, replacement, keepNewlineTab = false) {
+  let out = '';
+  let inControlRun = false;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    const isCtl = (code <= 0x1f || code === 0x7f) && !(keepNewlineTab && (code === 0x09 || code === 0x0a));
+    if (isCtl) {
+      if (!inControlRun && replacement) out += replacement;
+      inControlRun = true;
+    } else {
+      out += ch;
+      inControlRun = false;
+    }
+  }
+  return out;
+}
+
 export function normalizeContactLabel(label) {
   if (typeof label !== 'string') return '';
-  return label
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+  return replaceAsciiControls(label, ' ')
     .trim()
     .slice(0, CONTACT_LABEL_MAX_LENGTH)
     .trim();
@@ -30,9 +46,7 @@ export function normalizeContactLabel(label) {
 
 export function normalizeContactNotes(notes) {
   if (typeof notes !== 'string') return '';
-  return notes
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, '')
+  return replaceAsciiControls(notes.replace(/\r\n?/g, '\n'), '', true)
     .trim()
     .slice(0, CONTACT_NOTES_MAX_LENGTH)
     .trim();

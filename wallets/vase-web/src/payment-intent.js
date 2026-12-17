@@ -426,7 +426,7 @@ export function parseAuthUniversalLink(url, options = {}) {
   }
 
   const statement = params.get('statement') ?? undefined;
-  if (statement !== undefined && (statement.length > 280 || /[\r\n\x00-\x1f]/.test(statement))) {
+  if (statement !== undefined && (statement.length > 280 || Array.from(statement).some((ch) => (ch.codePointAt(0) ?? 0) <= 0x1f))) {
     throw createIntentError('INVALID_REQUEST', 'statement must be single-line UTF-8 up to 280 characters.');
   }
 

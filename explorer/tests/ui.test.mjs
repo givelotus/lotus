@@ -1,18 +1,11 @@
 // Synthetic contract fixtures only: never exposed through server.mjs or Client.
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {Window} from 'happy-dom';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
 const h='12'.repeat(32),x='34'.repeat(32),token='56'.repeat(32),root='78'.repeat(32);
 const location={block_id:h,height:'0',tx_index:'0'};
 const block={block_id:h,prev_id:'00'.repeat(32),height:'0',time:'1',size:'134',tx_count:'1',status:'confirmed',confirmations:'1'};
 const tx={txid:h,txhash:x,location,status:'confirmed',confirmations:'1',input_count:'1',output_count:'1',wire_size:'2',lock:'0',core_available:true,witness_available:true,wire_available:true,finality:'unknown',accounting:{availability:'unknown'}};
 const fullLocation={...location,txid:h,txhash:x};
-const coinbaseId='90'.repeat(32), coinbaseText='<img src=x onerror=alert(2)>';
-const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(coinbaseText).toString('hex');
-const messageLength=String(messageHex.length/2);
-const coinbaseTx={...tx,txid:coinbaseId,wire_size:'150'};
 const output={txid:h,out_idx:'0',flags:'1',value:'4611686018427387904',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
-const asset={token_id:token,first_seen:fullLocation,event_count:'1',output_count:'1',metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}};
-const page=items=>({items,next_cursor:null,exhausted:true});
-const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain_id:h,genesis:h,profile_id:h,tip:h,height:'0',service_epoch:'synthetic-epoch',generation:'1'},coverage:{from_height:'0',through_height:'0',complete:true,scope:'canonical_confirmed'},data});
 // The vanilla DOM shell (index.html + app.ts) was replaced by the Nuxt SPA in app/.
 // Shell, search, routing, escaping and page behavior are covered by tests/spa/*.spec.ts (vitest).
 // The record renderers below are still reused by the SPA and keep their unit tests here.

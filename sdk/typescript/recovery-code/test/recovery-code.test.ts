@@ -23,7 +23,6 @@ import {
   codex32SymbolsToBytes,
   createMasterPayload,
   decodeCodex32,
-  decodeRecoveryCode,
   decodeVaseRecoveryInput,
   encodeCodex32,
   encodeRecoveryCode,

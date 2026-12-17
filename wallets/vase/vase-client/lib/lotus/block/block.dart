@@ -27,13 +27,15 @@ import 'blockheader.dart';
 ///
 class Block {
   /// Start of the block in raw block data (discounting magic number and block size bytes)
+  // ignore: non_constant_identifier_names
   static final START_OF_BLOCK = 8;
 
   /// If the block contains no transactions it must have a null value as it's hash
+  // ignore: non_constant_identifier_names
   static final NULL_HASH = HEX.decode(
       '0000000000000000000000000000000000000000000000000000000000000000');
 
-  List<Transaction>? _transactions;
+  List<Transaction>? transactions;
   BlockHeader? _header;
 
   /// Constructs a  bitcoin block
@@ -41,9 +43,8 @@ class Block {
   /// [header] - The block header containing metadata like previous block's id, merkle root etc.
   ///
   /// [transactions] - The list of transactions in this block
-  Block(BlockHeader header, List<Transaction> transactions) {
+  Block(BlockHeader header, List<Transaction> this.transactions) {
     _header = header;
-    _transactions = transactions;
   }
 
   /// Constructs a  Block instance from a raw byte buffer. A raw byte buffer
@@ -134,7 +135,7 @@ class Block {
   Object toObject() {
     return {
       'header': _header!.toObject(),
-      'transactions': _transactions!.map((tx) => tx.toObject()).toList()
+      'transactions': transactions!.map((tx) => tx.toObject()).toList()
     };
   }
 
@@ -149,7 +150,7 @@ class Block {
   String toJSON() {
     return jsonEncode({
       'header': _header!.toObject(),
-      'transactions': _transactions!.map((tx) => tx.toObject()).toList()
+      'transactions': transactions!.map((tx) => tx.toObject()).toList()
     });
   }
 
@@ -216,18 +217,18 @@ class Block {
     return hashes;
   }
 
-  void _parseObject(map) {
-    _transactions = <Transaction>[];
+  void _parseObject(Map<String, dynamic> map) {
+    transactions = <Transaction>[];
 
     _header = BlockHeader.fromJSONMap(map['header']);
 
-    (map['transactions'] as List).forEach((tx) {
-      _transactions!.add(Transaction.fromJSONMap(tx));
-    });
+    for (var tx in (map['transactions'] as List)) {
+      transactions!.add(Transaction.fromJSONMap(tx));
+    }
   }
 
   void _fromBuffer(List<int> blockbuf, {bool rawDataRead = false}) {
-    _transactions = <Transaction>[];
+    transactions = <Transaction>[];
 
     if (blockbuf.isEmpty) {
       throw BlockException('Empty blocks are not allowed');
@@ -247,7 +248,7 @@ class Block {
     var txCount = readVarIntNum(dataReader);
 
     for (var i = 0; i < txCount; i++) {
-      _transactions!.add(Transaction.fromBufferReader(dataReader));
+      transactions!.add(Transaction.fromBufferReader(dataReader));
     }
   }
 
@@ -256,13 +257,13 @@ class Block {
     var writer = ByteDataWriter();
 
     // concatenate all transactions
-    var txBuf = _transactions!.fold(
+    var txBuf = transactions!.fold(
         <int>[],
         (List<int> prev, Transaction tx) =>
             prev + HEX.decode(tx.serialize(performChecks: false)));
 
     writer.write(_header!.buffer);
-    writer.write(varIntWriter(_transactions!.length).toList());
+    writer.write(varIntWriter(transactions!.length).toList());
     writer.write(txBuf);
 
     return writer.toBytes().toList();
@@ -277,14 +278,4 @@ class Block {
 
   /// Returns this block's header as a [BlockHeader] object
   BlockHeader? get header => _header;
-
-  /// Returns this block's transactions a List<[Transaction]>
-  List<Transaction>? get transactions => _transactions;
-
-  /// Sets this block's internal list of transactions
-  ///
-  /// [txns] - The list of transactions with which to populate this block
-  set transactions(List<Transaction>? txns) {
-    _transactions = txns;
-  }
 }

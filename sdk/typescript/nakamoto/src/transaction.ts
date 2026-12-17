@@ -542,7 +542,7 @@ function scriptOp(
   const opcode = script[pc] ?? 0
   let cursor = pc + 1
   if (opcode <= 0x4e) {
-    let size = 0
+    let size: number
     if (opcode < 0x4c) {
       size = opcode
     } else if (opcode === 0x4c) {

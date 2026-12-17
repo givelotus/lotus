@@ -143,7 +143,7 @@ for (const entry of config.entries) {
     process.exit(1)
   }
   const exported = sandbox[config.globalName]
-  if (exported == null) {
+  if (exported === null || exported === undefined) {
     console.error(`${entry.name} did not assign ${config.globalName}`)
     process.exit(1)
   }

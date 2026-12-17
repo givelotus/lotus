@@ -5,6 +5,7 @@ class AppException implements Exception {
 }
 
 class AddressFormatException implements AppException {
+  @override
   String message;
 
   AddressFormatException(this.message);

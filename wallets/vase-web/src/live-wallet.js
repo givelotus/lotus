@@ -1,6 +1,6 @@
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
 import { admittedRegtestPaymentChain, capturedRegtestPaymentChain, hostedPaymentChain, paymentChainForVerifiedProfile } from './payment-chain.js';
-import { regtestProfile, signingRegtestProfile } from './connect-check.js';
+import { regtestProfile } from './connect-check.js';
 import { currentNetwork, hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture);

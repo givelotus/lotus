@@ -107,9 +107,9 @@ export function createNativeMiningPool({
       data = parse(await response.text());
     } catch (error) {
       if (signal?.aborted) throw error;
-      if (response.status === 404) throw new Error('Mining is not configured on this server.');
+      if (response.status === 404) throw new Error('Mining is not configured on this server.', { cause: error });
       if (response.status === 503) throw new RetryablePoolWorkError(unavailable);
-      throw new Error('The mining pool sent an invalid reply.');
+      throw new Error('The mining pool sent an invalid reply.', { cause: error });
     }
     if (data?.code === POOL_JOB_RETRY) throw new RetryablePoolWorkError(unavailable, retryAfterMs(response));
     if (response.ok) return data;

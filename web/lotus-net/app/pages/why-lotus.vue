@@ -30,8 +30,6 @@ const SLIDE_IDS = [
   "next",
 ] as const
 
-type SlideId = (typeof SLIDE_IDS)[number]
-
 // Preserve every legacy anchor hash from the previous long-form /why-lotus/ page
 const LEGACY_HASH_MAP: Record<string, number> = {
   "overview": 0,

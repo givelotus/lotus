@@ -103,7 +103,7 @@ async function stopProcess(proc) {
   proc.kill('SIGTERM')
   await new Promise((resolveExit) => {
     const timer = setTimeout(() => {
-      try { proc.kill('SIGKILL') } catch {}
+      try { proc.kill('SIGKILL') } catch { /* Process may have already exited. */ }
       resolveExit()
     }, 5000)
     proc.once('exit', () => {

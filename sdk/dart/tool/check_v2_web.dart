@@ -9,7 +9,7 @@ import 'package:lotus_dart/v2.dart';
 /// Compile with dart2js and run with Node to check that the V2 primitives
 /// give the VM's bytes under JavaScript numbers:
 ///
-///   dart compile js tool/check_v2_web.dart -o <dir>/v2.js && node <dir>/v2.js
+///   `dart compile js tool/check_v2_web.dart -o <dir>/v2.js && node <dir>/v2.js`
 ///
 /// Values are from test/fixtures/v2 (the daemon's PaymentFixture and its
 /// address vectors). No network, storage or broadcast is used.

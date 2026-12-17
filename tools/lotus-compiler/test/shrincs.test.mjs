@@ -14,7 +14,7 @@ import { P03_OPCODES } from '../dist/opcodes.js';
 import { authenticatedContext, evaluateScript, evaluateTransaction, isAssignedOpcode, stateHash, successScan, VMError, vmNumber } from '../dist/vm.js';
 import { evaluateViewScript, isViewOpcode } from '../dist/view-vm.js';
 import { shrincsCu, staticInvocationCu } from '../dist/vm-cost.js';
-import { SHRINCS_SL_SIG_SIZE, verifyShrincs } from '../dist/shrincs.js';
+import { verifyShrincs } from '../dist/shrincs.js';
 import { ARG_ENCODING_LENGTHS, checkArgEncoding, checkShrincsFraming, createContractClient, estimateContractCallMaxFee } from '../dist/client.js';
 import { pythonWith, referencePython } from './support.mjs';
 

@@ -24,7 +24,7 @@ function pbResponse(bytes: Uint8Array, status = 200): Response {
   })
 }
 
-test('block totals retain amounts above 64 bits and require canonical decimal strings', async () => {
+void test('block totals retain amounts above 64 bits and require canonical decimal strings', async () => {
   const { totals, invalid } = JSON.parse(readFileSync(new URL('../../../fixtures/chronik-block-totals.json', import.meta.url), 'utf8'))
   const blockInfo = {
     hash: new Uint8Array(32), prevHash: new Uint8Array(32), height: 10,
@@ -51,7 +51,7 @@ test('block totals retain amounts above 64 bits and require canonical decimal st
 
 // Standalone hash text follows rpc_genesis_byte_order: byte-reversed by default
 // (d77e93ddce+, regtest, mainnet) and digest order when coreHashOrder is 'native' (preview.7).
-test('default and profile-configured clients read regtest and testnet checkpoints in their profile hash order', async () => {
+void test('default and profile-configured clients read regtest and testnet checkpoints in their profile hash order', async () => {
   const registry = JSON.parse(readFileSync(new URL('../../../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'))
   const regtest = registry.profiles[registry.signing_profiles.regtest]
   const testnet = registry.profiles[registry.signing_profiles.testnet]
@@ -108,7 +108,7 @@ test('default and profile-configured clients read regtest and testnet checkpoint
   assert.deepEqual(testnetPaths, [`/block/${blockOneRpc}`, '/block/1'])
 })
 
-test('block totals must match the requested height or block hash in either core order', async () => {
+void test('block totals must match the requested height or block hash in either core order', async () => {
   const digest = '01' + '23'.repeat(30) + '89'
   const blockInfo = {
     ...CoreProto.BlockInfo.decode(new Uint8Array()),
@@ -139,7 +139,7 @@ test('block totals must match the requested height or block hash in either core 
   }
 })
 
-test('core block transaction pages keep every row in the requested block', async () => {
+void test('core block transaction pages keep every row in the requested block', async () => {
   const digest = '01' + '23'.repeat(30) + '89'
   const original = { hash: fromHex(digest), height: 10, timestamp: 1n, isFinal: false }
   const otherFork = { ...original, hash: new Uint8Array(32).fill(0x34) }
@@ -167,7 +167,7 @@ test('core block transaction pages keep every row in the requested block', async
   }
 })
 
-test('transaction metadata must match the requested transaction ID in either core order', async () => {
+void test('transaction metadata must match the requested transaction ID in either core order', async () => {
   const digest = 'ab' + '23'.repeat(30) + '89'
   const tx = CoreProto.Tx.decode(new Uint8Array())
   for (const coreHashOrder of ['native', 'reverse-native'] as const) {
@@ -184,7 +184,7 @@ test('transaction metadata must match the requested transaction ID in either cor
   }
 })
 
-test('native token coins carry their quantity without a legacy type and mint inputs stay in wire order', async () => {
+void test('native token coins carry their quantity without a legacy type and mint inputs stay in wire order', async () => {
   const txid = 'ad'.repeat(32)
   const tokenId = '01' + '23'.repeat(30) + '89'
   const token = {
@@ -221,7 +221,7 @@ test('native token coins carry their quantity without a legacy type and mint inp
   assert.equal(found.outputs[0]?.sats, 0n)
 })
 
-test('native script aliases format URL payloads by hash order while batch protobuf stays raw', async () => {
+void test('native script aliases format URL payloads by hash order while batch protobuf stays raw', async () => {
   const branchRoot = '01' + '23'.repeat(30) + '45'
   const assetId = 'ab' + 'cd'.repeat(30) + 'ef'
   const p2pkhHash = '0102030405060708090a0b0c0d0e0f1011121314'
@@ -299,7 +299,7 @@ test('native script aliases format URL payloads by hash order while batch protob
   }
 })
 
-test('core transaction and UTXO statuses keep protocol values and recover old confirmation provenance', async () => {
+void test('core transaction and UTXO statuses keep protocol values and recover old confirmation provenance', async () => {
   const txid = 'fe'.repeat(32)
   const confirmed = {
     ...CoreProto.Tx.decode(new Uint8Array()),
@@ -340,7 +340,7 @@ test('core transaction and UTXO statuses keep protocol values and recover old co
   assert.deepEqual((await client.tokenId('cd'.repeat(32)).utxos()).map(coin => coin.txStatus), expected)
 })
 
-test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
+void test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
   const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
   const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
   const bytes = fromHex(digest)
@@ -395,7 +395,7 @@ test('uses the selected identifier order for core HTTP while keeping native hash
   }
 })
 
-test('raw-tx preserves the native transaction bytes in either hash text order', async () => {
+void test('raw-tx preserves the native transaction bytes in either hash text order', async () => {
   const fixtureUrl = new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)
   const fixture = JSON.parse(readFileSync(fixtureUrl, 'utf8')) as {
     schema: string
@@ -436,7 +436,7 @@ const TXHASH_1 = 'dd'.repeat(32)
 const BRANCH_1 = 'ee'.repeat(32)
 const TOKEN_1 = 'ff'.repeat(32)
 
-test('native wire chunks match the selected transaction, range and pinned view', async () => {
+void test('native wire chunks match the selected transaction, range and pinned view', async () => {
   const vectorsPath = new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)
   const vectors = JSON.parse(readFileSync(vectorsPath, 'utf8')) as {
     schema: string
@@ -575,7 +575,7 @@ function makeOutputRecord(value = 500_000n): LotusProto.LotusOutputRecord {
   }
 }
 
-test('native lookups format URL selectors by hash order while binding raw protobuf digests', async () => {
+void test('native lookups format URL selectors by hash order while binding raw protobuf digests', async () => {
   const txid = '01' + '23'.repeat(30) + '45'
   const txhash = '67' + '89'.repeat(30) + 'ab'
   const reversedTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
@@ -637,7 +637,7 @@ test('native lookups format URL selectors by hash order while binding raw protob
   }
 })
 
-test('native output and branch queries enforce the inclusive per-output amount limit', async () => {
+void test('native output and branch queries enforce the inclusive per-output amount limit', async () => {
   const max = 1n << 62n
   let record = makeOutputRecord(max)
   const client = new ChronikClient({
@@ -675,8 +675,8 @@ test('native output and branch queries enforce the inclusive per-output amount l
   }
 })
 
-describe('URL normalization & WS derivation', () => {
-  test('strips trailing slashes and deduplicates URLs', () => {
+void describe('URL normalization & WS derivation', () => {
+  void test('strips trailing slashes and deduplicates URLs', () => {
     assert.equal(normalizeBaseUrl('https://chronik.example///'), 'https://chronik.example')
     assert.equal(deriveWsUrl('http://127.0.0.1:19444/rpc/'), 'ws://127.0.0.1:19444/rpc/ws')
     assert.equal(deriveWsUrl('https://wallet.lotus.net/api/v1/idx/'), 'wss://wallet.lotus.net/api/v1/idx/ws')
@@ -696,8 +696,8 @@ describe('URL normalization & WS derivation', () => {
   })
 })
 
-describe('Multi-node strategies: failover, random, quorum', () => {
-  test('failover falls back on 5xx/network error but not on 404', async () => {
+void describe('Multi-node strategies: failover, random, quorum', () => {
+  void test('failover falls back on 5xx/network error but not on 404', async () => {
     const seen: string[] = []
     const client = new ChronikClient({
       urls: ['https://n1.example/', 'https://n2.example/'],
@@ -747,7 +747,7 @@ describe('Multi-node strategies: failover, random, quorum', () => {
     assert.deepEqual(seen, [`https://n1.example/tx/${TXID_1}`])
   })
 
-  test('random strategy samples node using injectable rng', async () => {
+  void test('random strategy samples node using injectable rng', async () => {
     const seen: string[] = []
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
@@ -767,7 +767,7 @@ describe('Multi-node strategies: failover, random, quorum', () => {
     assert.notEqual(seen[0], 'https://n1.example/chronik-info')
   })
 
-  test('quorum (2-of-3) agrees on canonical chain fields while ignoring node-local service_epoch and snapshot_token', async () => {
+  void test('quorum (2-of-3) agrees on canonical chain fields while ignoring node-local service_epoch and snapshot_token', async () => {
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
       strategy: 'quorum',
@@ -877,7 +877,7 @@ describe('Multi-node strategies: failover, random, quorum', () => {
     assert.deepEqual(utxos.items[0]?.record.unconfirmedSpend, { txid: TXID_1, inputIndex: 1, txStatus: 'frozen' })
   })
 
-  test('quorum throws ChronikQuorumError when nodes disagree on canonical chain fields', async () => {
+  void test('quorum throws ChronikQuorumError when nodes disagree on canonical chain fields', async () => {
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example'],
       strategy: 'quorum',
@@ -904,8 +904,8 @@ describe('Multi-node strategies: failover, random, quorum', () => {
   })
 })
 
-describe('Pinned snapshot pagination & stale snapshot handling', () => {
-  test('openSnapshot pins all paginated calls to one node even under random/quorum strategy', async () => {
+void describe('Pinned snapshot pagination & stale snapshot handling', () => {
+  void test('openSnapshot pins all paginated calls to one node even under random/quorum strategy', async () => {
     const calls: string[] = []
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
@@ -978,7 +978,7 @@ describe('Pinned snapshot pagination & stale snapshot handling', () => {
     ])
   })
 
-  test('HTTP 409 stale_snapshot throws ChronikStaleSnapshotError', async () => {
+  void test('HTTP 409 stale_snapshot throws ChronikStaleSnapshotError', async () => {
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',
       fetch: async () =>
@@ -999,8 +999,8 @@ describe('Pinned snapshot pagination & stale snapshot handling', () => {
   })
 })
 
-describe('Broadcast failover and fan-out semantics', () => {
-  test('broadcastTx failover retries next node on 5xx and throws ChronikBroadcastRefusedError on 400', async () => {
+void describe('Broadcast failover and fan-out semantics', () => {
+  void test('broadcastTx failover retries next node on 5xx and throws ChronikBroadcastRefusedError on 400', async () => {
     const seen: string[] = []
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example'],
@@ -1045,7 +1045,7 @@ describe('Broadcast failover and fan-out semantics', () => {
     )
   })
 
-  test('broadcastTx fanout sends to all nodes in parallel and succeeds if any node accepts', async () => {
+  void test('broadcastTx fanout sends to all nodes in parallel and succeeds if any node accepts', async () => {
     const seen: string[] = []
     const client = new ChronikClient({
       urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
@@ -1071,8 +1071,8 @@ describe('Broadcast failover and fan-out semantics', () => {
   })
 })
 
-describe('All Lotus confirmed-index & explorer routes', () => {
-  test('hits exact bare-root and /explorer/* paths with binary protobuf and decodes hex + bigint', async () => {
+void describe('All Lotus confirmed-index & explorer routes', () => {
+  void test('hits exact bare-root and /explorer/* paths with binary protobuf and decodes hex + bigint', async () => {
     const paths: string[] = []
     const client = new ChronikClient({
       baseUrl: 'https://chronik.example/',
@@ -1206,7 +1206,7 @@ describe('All Lotus confirmed-index & explorer routes', () => {
   })
 })
 
-test('native block details bind exact height and digest while formatting URL selectors by hash order', async () => {
+void test('native block details bind exact height and digest while formatting URL selectors by hash order', async () => {
   const blockId = '01' + '23'.repeat(30) + '89'
   const reversed = Buffer.from(fromHex(blockId)).reverse().toString('hex')
   const height = 9_007_199_254_740_993n
@@ -1254,7 +1254,7 @@ test('native block details bind exact height and digest while formatting URL sel
   }
 })
 
-test('native block details keep the summary and typed header tied to the shared block wire', async () => {
+void test('native block details keep the summary and typed header tied to the shared block wire', async () => {
   const archive = new URL('../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json', import.meta.url)
   const { blocks } = JSON.parse(readFileSync(archive, 'utf8'))
   const headerWire = fromHex(blocks[0].wire.slice(0, 268))
@@ -1332,7 +1332,7 @@ test('native block details keep the summary and typed header tied to the shared 
   await assert.rejects(readList, /transaction count/)
 })
 
-test('native block transaction pages require every row to name the selected block in either URL hash order', async () => {
+void test('native block transaction pages require every row to name the selected block in either URL hash order', async () => {
   const blockId = '01' + '23'.repeat(30) + '89'
   const reversed = Buffer.from(fromHex(blockId)).reverse().toString('hex')
   const matching = {
@@ -1371,7 +1371,7 @@ test('native block transaction pages require every row to name the selected bloc
   }
 })
 
-test('explorer tx subroutes and asset routes format non-palindromic URL hashes by coreHashOrder', async () => {
+void test('explorer tx subroutes and asset routes format non-palindromic URL hashes by coreHashOrder', async () => {
   const txid = '01' + '23'.repeat(30) + '45'
   const tokenId = '67' + '89'.repeat(30) + 'ab'
   const reversedTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
@@ -1426,12 +1426,12 @@ test('explorer tx subroutes and asset routes format non-palindromic URL hashes b
   }
 })
 
-describe('Coin expiry', () => {
+void describe('Coin expiry', () => {
   const client = (bytes: Uint8Array) =>
     new ChronikClient({ baseUrl: 'https://n1.example', fetch: async () => pbResponse(bytes) })
   const base = { ready: true, reason: 'ready', serviceEpoch: fromHex('11'.repeat(16)) }
 
-  test('status() exposes coin_lifespan (field 12) and leaves it absent on a node without one', async () => {
+  void test('status() exposes coin_lifespan (field 12) and leaves it absent on a node without one', async () => {
     const lifespan = {
       height: 5_000n,
       targetBlockIntervalSeconds: 120,
@@ -1446,7 +1446,7 @@ describe('Coin expiry', () => {
     assert.equal('coinLifespan' in old, false)
   })
 
-  test('coin_lifespan is field 12 and rent is field 15 on the wire', async () => {
+  void test('coin_lifespan is field 12 and rent is field 15 on the wire', async () => {
     const wire = Uint8Array.from([
       0x08, 0x01, 0x62, 0x08, 0x08, 0x07, 0x10, 0x78, 0x18, 0x02, 0x20, 0x09,
       0x7a, 0x0a, ...new TextEncoder().encode('4294967296'),
@@ -1461,7 +1461,7 @@ describe('Coin expiry', () => {
     })
   })
 
-  test('an output record carries expiry_height (field 16) only when the node sent one', async () => {
+  void test('an output record carries expiry_height (field 16) only when the node sent one', async () => {
     const respond = (record: LotusProto.LotusOutputRecord) =>
       client(
         LotusProto.LotusOutputResponse.encode({ snapshotToken: 't', output: record }).finish(),
@@ -1475,7 +1475,7 @@ describe('Coin expiry', () => {
     assert.deepEqual([...encoded.slice(-3)], [0x80, 0x01, 0x05])
   })
 
-  test('core transaction and history responses expose inputs spent under the expiry rule', async () => {
+  void test('core transaction and history responses expose inputs spent under the expiry rule', async () => {
     const tx = Uint8Array.from([
       0x0a, 0x20, ...fromReversedHex(TXID_1), // Tx.txid (1)
       0x1a, 0x02, 0x58, 0x01, // Tx.inputs (3), expired_spend (11) true
@@ -1496,7 +1496,7 @@ describe('Coin expiry', () => {
     }
   })
 
-  test('a spend says whether it took the coin under the expiry rule (field 3)', async () => {
+  void test('a spend says whether it took the coin under the expiry rule (field 3)', async () => {
     const location = {
       blockId: fromHex(TIP_A),
       height: 9n,
@@ -1518,7 +1518,7 @@ describe('Coin expiry', () => {
   })
 })
 
-describe('Relay fee rate and fee refusals', () => {
+void describe('Relay fee rate and fee refusals', () => {
   const statusClient = (bytes: Uint8Array) =>
     new ChronikClient({
       baseUrl: 'https://n1.example',
@@ -1531,7 +1531,7 @@ describe('Relay fee rate and fee refusals', () => {
     generation: 10n,
   }
 
-  test('status() exposes fee_rate (field 11) and leaves it absent when the node cannot price', async () => {
+  void test('status() exposes fee_rate (field 11) and leaves it absent when the node cannot price', async () => {
     const blockId = '01' + '23'.repeat(30) + 'ab'
     const priced = await statusClient(
       LotusProto.LotusStatusResponse.encode({
@@ -1554,7 +1554,7 @@ describe('Relay fee rate and fee refusals', () => {
     assert.equal('feeRate' in unpriced, false)
   })
 
-  test('fee_rate is field 11 with atoms_per_kcu = 1 and height = 2 on the wire', async () => {
+  void test('fee_rate is field 11 with atoms_per_kcu = 1 and height = 2 on the wire', async () => {
     // ready = true (field 1), then field 11 (tag 0x5a), length 5: 08 c0 3e (8000), 10 07 (7).
     const wire = Uint8Array.from([0x08, 0x01, 0x5a, 0x05, 0x08, 0xc0, 0x3e, 0x10, 0x07])
     const status = await statusClient(wire).status()
@@ -1569,7 +1569,7 @@ describe('Relay fee rate and fee refusals', () => {
     assert.deepEqual([...encoded], [...wire])
   })
 
-  test('parseIndexedFeeTooLow extracts required, paid and rate', () => {
+  void test('parseIndexedFeeTooLow extracts required, paid and rate', () => {
     assert.deepEqual(
       parseIndexedFeeTooLow('indexed-fee-too-low, required=24592 paid=12296 rate=16000'),
       { required: 24_592n, paid: 12_296n, atomsPerKcu: 16_000n },
@@ -1586,7 +1586,7 @@ describe('Relay fee rate and fee refusals', () => {
     assert.equal(parseIndexedFeeTooLow(undefined), undefined)
   })
 
-  test('a refused broadcast carries the parsed fee figures', async () => {
+  void test('a refused broadcast carries the parsed fee figures', async () => {
     const refusing = (msg: string) =>
       new ChronikClient({
         baseUrl: 'https://n1.example',

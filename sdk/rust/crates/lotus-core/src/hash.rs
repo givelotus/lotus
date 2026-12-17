@@ -314,7 +314,10 @@ mod tests {
             assert!(order.parse(&format!("zz{}", &expected[2..])).is_err());
         }
         for unknown in ["", "reversed", "digest", "REVERSE-NATIVE", "Native"] {
-            assert_eq!(NodeHashTextOrder::from_rpc_genesis_byte_order(unknown), None);
+            assert_eq!(
+                NodeHashTextOrder::from_rpc_genesis_byte_order(unknown),
+                None
+            );
         }
     }
 

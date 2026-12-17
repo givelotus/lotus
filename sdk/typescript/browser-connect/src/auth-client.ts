@@ -132,8 +132,8 @@ interface BrowserWindowLike {
   dispatchEvent?(event: Event): boolean
   open(url?: string, target?: string, features?: string): PopupWindowLike | null
   postMessage(message: unknown, targetOrigin: string, transfer?: Transferable[]): void
-  addEventListener(type: string, listener: (event: any) => void): void
-  removeEventListener(type: string, listener: (event: any) => void): void
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void
+  removeEventListener(type: string, listener: (event: MessageEvent) => void): void
 }
 
 interface PopupWindowLike {
@@ -309,11 +309,10 @@ function discoverExtensions(
     }
     const offers = new Map<string, WalletOffer>()
     let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
     const finish = (fn: () => void) => {
       if (settled) return
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
+      clearTimeout(timer)
       win.removeEventListener('message', onMessage)
       options.signal.removeEventListener('abort', onAbort)
       fn()
@@ -358,9 +357,9 @@ function discoverExtensions(
         finish(() => resolve([offer]))
       }
     }
+    const timer = setTimeout(() => finish(() => resolve([...offers.values()])), timeoutMs)
     win.addEventListener('message', onMessage)
     options.signal.addEventListener('abort', onAbort, { once: true })
-    timer = setTimeout(() => finish(() => resolve([...offers.values()])), timeoutMs)
     win.postMessage(
       {
         protocol: BROWSER_CONNECT_PROTOCOL,

@@ -27,7 +27,6 @@ import {
   hdPublicFromPrivate,
   headerHash,
   internalHashFromBytes,
-  lockingScript,
   parseHdPrivate,
   parseHdPublic,
   parseHeader,

@@ -551,7 +551,8 @@ impl Output {
     pub fn validate(&self) -> Result<(), TxError> {
         check_amount(self.value)?;
         if (self.flags & !0x07) != 0
-            || ((self.flags & OUTPUT_FLAG_IS_BURN) != 0 && (self.flags & OUTPUT_FLAG_HAS_STATE) != 0)
+            || ((self.flags & OUTPUT_FLAG_IS_BURN) != 0
+                && (self.flags & OUTPUT_FLAG_HAS_STATE) != 0)
         {
             return Err(TxError::InvalidOutputFlags(self.flags));
         }

@@ -107,7 +107,7 @@ export function canAttemptSilentFulfill(request, verifiedOrigin, sessionData, cu
   const originRecords = [];
   for (const [key, value] of Object.entries(allowances)) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-    let recOrigin = null;
+    let recOrigin;
     if (typeof value.origin === 'string' && value.origin) {
       try {
         recOrigin = normalizeOrigin(value.origin);
@@ -793,7 +793,7 @@ export function createBackgroundController(api, options = {}) {
       ) {
         try {
           port.disconnect();
-        } catch {}
+        } catch { /* ignore */ }
         return;
       }
 
@@ -811,10 +811,10 @@ export function createBackgroundController(api, options = {}) {
               type: 'handshake-error',
               error: { code: 'busy', message: VASE_MESSAGES.busy },
             });
-          } catch {}
+          } catch { /* ignore */ }
           try {
             port.disconnect();
-          } catch {}
+          } catch { /* ignore */ }
           return;
         }
       }
@@ -868,7 +868,7 @@ export function createBackgroundController(api, options = {}) {
               id: dupId,
               error: { code: 'busy', message: VASE_MESSAGES.busy },
             });
-          } catch {}
+          } catch { /* ignore */ }
           return;
         }
 
@@ -964,7 +964,7 @@ export function createBackgroundController(api, options = {}) {
       ) {
         try {
           port.disconnect();
-        } catch {}
+        } catch { /* ignore */ }
         return;
       }
       approvalPort = port;
@@ -1044,7 +1044,7 @@ export function createBackgroundController(api, options = {}) {
       ) {
         try {
           port.disconnect();
-        } catch {}
+        } catch { /* ignore */ }
         return;
       }
       silentPort = port;
@@ -1263,7 +1263,7 @@ export function createBackgroundController(api, options = {}) {
             if (api?.storage?.session?.remove) {
               try {
                 await api.storage.session.remove(ACCOUNT_NONCE_STORAGE_KEY);
-              } catch {}
+              } catch { /* ignore */ }
             }
             const assertion = normalizeAccountAssertion(message.assertion, current);
             if (!assertion) {

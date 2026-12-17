@@ -39,7 +39,7 @@ function encoded<T>(codec: { decode(bytes: Uint8Array): T; encode(value: T): { f
   });
 }
 
-test("bare-node wrapper follows the captured checkpoint across typed wallet calls in both hash orders", async () => {
+void test("bare-node wrapper follows the captured checkpoint across typed wallet calls in both hash orders", async () => {
   for (const rpcOrder of ["reverse-native", "native"] as const) {
     const profile = { ...baseProfile, rpcOrder };
     const otherOrder = rpcOrder === "reverse-native" ? "native" : "reverse-native";

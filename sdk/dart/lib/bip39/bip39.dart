@@ -21,13 +21,21 @@ import './wordlists/spanish.dart';
 
 /// The supported word lists for Bip39 mnemonics
 enum Wordlist {
+  // ignore: constant_identifier_names
   CHINESE_SIMPLIFIED,
+  // ignore: constant_identifier_names
   CHINESE_TRADITIONAL,
+  // ignore: constant_identifier_names
   ENGLISH,
+  // ignore: constant_identifier_names
   FRENCH,
+  // ignore: constant_identifier_names
   ITALIAN,
+  // ignore: constant_identifier_names
   JAPANESE,
+  // ignore: constant_identifier_names
   KOREAN,
+  // ignore: constant_identifier_names
   SPANISH,
 }
 
@@ -36,18 +44,19 @@ typedef RandomBytes = Uint8List Function(int size);
 
 /// This class implements the Bip39 spec.
 ///
-/// *See:* <The Bi>39 Spec](https:// github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
+/// *See:* [The Bip39 Spec](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
 ///
 /// Mnemonic seeds provide a means to derive a private key from a standard, indexed dictionary
 /// of words. This is a popular means for wallets to provide backup and recovery functionality
 /// to users.
 class Mnemonic {
+  // ignore: non_constant_identifier_names
   Wordlist? DEFAULT_WORDLIST;
 
-  static const int _SIZE_8BITS = 255;
-  static const String _INVALID_ENTROPY = 'Invalid entroy';
-  static const String _INVALID_MNEMONIC = 'Invalid mnemonic';
-  static const String _INVALID_CHECKSUM = 'Invalid checksum';
+  static const int _size8Bits = 255;
+  static const String _invalidEntropy = 'Invalid entroy';
+  static const String _invalidMnemonic = 'Invalid mnemonic';
+  static const String _invalidChecksum = 'Invalid checksum';
 
   /// Construct a new Mnemonic instance
   ///
@@ -86,8 +95,8 @@ class Mnemonic {
     final saltBuffer = utf8.encode(_salt(nfkd(password)));
     final pbkdf2 = KeyDerivator('SHA-512/HMAC/PBKDF2');
 
-    pbkdf2.init(Pbkdf2Parameters(saltBuffer as Uint8List, 2048, 64));
-    return pbkdf2.process(mnemonicBuffer as Uint8List);
+    pbkdf2.init(Pbkdf2Parameters(saltBuffer, 2048, 64));
+    return pbkdf2.process(mnemonicBuffer);
   }
 
   /// Converts [mnemonic] code to seed, as hex string.
@@ -120,13 +129,13 @@ class Mnemonic {
   /// Converts [entropy] to mnemonic code.
   String _entropyToMnemonic(Uint8List entropy) {
     if (entropy.length < 16) {
-      throw ArgumentError(_INVALID_ENTROPY);
+      throw ArgumentError(_invalidEntropy);
     }
     if (entropy.length > 32) {
-      throw ArgumentError(_INVALID_ENTROPY);
+      throw ArgumentError(_invalidEntropy);
     }
     if (entropy.length % 4 != 0) {
-      throw ArgumentError(_INVALID_ENTROPY);
+      throw ArgumentError(_invalidEntropy);
     }
 
     final entroypyBits = _bytesToBinary(entropy);
@@ -140,10 +149,10 @@ class Mnemonic {
         .map((match) => match.group(0))
         .toList(growable: false);
 
-    final _wordRes = getWordlist(DEFAULT_WORDLIST);
+    final wordRes = getWordlist(DEFAULT_WORDLIST);
 
     return chunks
-        .map((binary) => _wordRes[_binaryToByte(binary!)])
+        .map((binary) => wordRes[_binaryToByte(binary!)])
         .join(DEFAULT_WORDLIST == Wordlist.JAPANESE ? '\u3000' : ' ');
   }
 
@@ -151,19 +160,19 @@ class Mnemonic {
   ///
   /// [mnemonic] - An existing mnemonic string that will be deterministically converted into a seed.
   Uint8List _mnemonicToEntropy(String mnemonic) {
-    final _wordRes = getWordlist(DEFAULT_WORDLIST);
+    final wordRes = getWordlist(DEFAULT_WORDLIST);
     final words = nfkd(mnemonic).split(' ');
 
     if (words.length % 3 != 0) {
-      throw ArgumentError(_INVALID_MNEMONIC);
+      throw ArgumentError(_invalidMnemonic);
     }
 
     // convert word indices to 11bit binary strings
     final bits = words
         .map((word) {
-          final index = _wordRes.indexOf(word);
+          final index = wordRes.indexOf(word);
           if (index == -1) {
-            throw ArgumentError(_INVALID_MNEMONIC);
+            throw ArgumentError(_invalidMnemonic);
           }
 
           return index.toRadixString(2).padLeft(11, '0');
@@ -184,18 +193,18 @@ class Mnemonic {
           .toList(growable: false),
     );
     if (entropyBytes.length < 16) {
-      throw StateError(_INVALID_ENTROPY);
+      throw StateError(_invalidEntropy);
     }
     if (entropyBytes.length > 32) {
-      throw StateError(_INVALID_ENTROPY);
+      throw StateError(_invalidEntropy);
     }
     if (entropyBytes.length % 4 != 0) {
-      throw StateError(_INVALID_ENTROPY);
+      throw StateError(_invalidEntropy);
     }
 
     final newCheckSum = _deriveChecksumBits(entropyBytes);
     if (newCheckSum != checksumBits) {
-      throw StateError(_INVALID_CHECKSUM);
+      throw StateError(_invalidChecksum);
     }
 
     return entropyBytes;
@@ -205,18 +214,18 @@ class Mnemonic {
     final rnd = Random.secure();
     final bytes = Uint8List(size);
     for (var i = 0; i < size; i++) {
-      bytes[i] = rnd.nextInt(_SIZE_8BITS);
+      bytes[i] = rnd.nextInt(_size8Bits);
     }
     return bytes;
   }
 
   String _deriveChecksumBits(Uint8List entropy) {
-    final ENT = entropy.length * 8;
-    final CS = ENT ~/ 32;
+    final ent = entropy.length * 8;
+    final cs = ent ~/ 32;
 
     // final hash = sha256.newInstance().convert(entropy);
     var hash = sha256(entropy);
-    return _bytesToBinary(Uint8List.fromList(hash)).substring(0, CS);
+    return _bytesToBinary(Uint8List.fromList(hash)).substring(0, cs);
   }
 
   String _bytesToBinary(Uint8List bytes) {

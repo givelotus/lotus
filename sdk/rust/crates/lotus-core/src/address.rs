@@ -371,7 +371,8 @@ mod tests {
             mainnet.encode(),
             "xpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vqacwkmxke"
         );
-        let decoded_main = Address::decode_for_network(&mainnet.encode(), Network::Mainnet).unwrap();
+        let decoded_main =
+            Address::decode_for_network(&mainnet.encode(), Network::Mainnet).unwrap();
         assert_eq!(decoded_main, mainnet);
 
         let testnet = Address::from_xonly_pubkey(Network::Testnet, &xonly);
@@ -379,7 +380,8 @@ mod tests {
             testnet.encode(),
             "txpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vq7nrs8jmj"
         );
-        let decoded_test = Address::decode_for_network(&testnet.encode(), Network::Testnet).unwrap();
+        let decoded_test =
+            Address::decode_for_network(&testnet.encode(), Network::Testnet).unwrap();
         assert_eq!(decoded_test, testnet);
 
         // Uppercase QR form accepted
@@ -455,7 +457,10 @@ mod tests {
         let mut flipped = valid.as_bytes().to_vec();
         flipped[10] = if flipped[10] == b'q' { b'p' } else { b'q' };
         let flipped_str = String::from_utf8(flipped).unwrap();
-        assert_eq!(Address::decode(&flipped_str), Err(AddressError::BadChecksum));
+        assert_eq!(
+            Address::decode(&flipped_str),
+            Err(AddressError::BadChecksum)
+        );
 
         // 6. Unknown version (craft valid checksum with version=2)
         let mut syms = [0u8; BODY_SYMBOLS];

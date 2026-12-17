@@ -80,7 +80,7 @@ function onSelectLocale(next) {
   if (isLocalizedPath(basePath.value)) {
     const target = localizePath(basePath.value, next)
     if (target !== routePath.value) {
-      router.push({ path: target, hash: route.hash })
+      void router.push({ path: target, hash: route.hash })
     }
   }
 }
@@ -176,39 +176,7 @@ useHead(() => citizensApp.value && (route.path === "/citizens" || route.path.sta
   meta: [{ name: "theme-color", content: "#faf6fb" }],
 } : {})
 
-const destinationLinks = computed(() => {
-  const explorerUrl = config.publicExplorer ||
-    (localReview.value && !config.reviewPeerExplorer && (config.reviewGcpExplorer || config.reviewExplorer))
-  const explorer = explorerUrl
-    ? [{ to: explorerUrl, label: "explorer", external: true }]
-    : localReview.value ? [{ to: "/developers/explorer/", label: "explorerStatus" }] : []
-  return [
-    { to: "/why-lotus/", label: "whyLotus" },
-    { to: "/wallets/", label: "wallets" },
-    { to: "/learn/", label: "learn" },
-    { to: "/developers/", label: "developers" },
-    ...explorer,
-    { to: "/downloads/", label: "downloads" },
-    { to: "/get-started/", label: "getStarted" },
-    { to: "/shop/", label: "shop" },
-    ...(!canJoin.value ? [{ to: "/community/", label: "community" }] : []),
-  ]
-})
 const citizensLink = { to: "/citizens/", label: "citizens" }
-const siteLinks = computed(() => canJoin.value ? [...destinationLinks.value, citizensLink] : destinationLinks.value)
-const moreLinks = [
-  { to: "/vision/", label: "vision" },
-  { to: "/rapture/", label: "rapture" },
-  { to: "/gameplan/", label: "gameplan" },
-  { to: "/community/", label: "community" },
-  { to: "/brand/", label: "brand" },
-  { to: "/updates/", label: "updates" },
-  { to: "/research/", label: "research" },
-  { to: "/writing/", label: "writing" },
-  { to: "/guides/", label: "guides" },
-  { to: "/history/", label: "history" },
-  { to: "/legacy/", label: "legacy" },
-]
 const patreonUrl = "https://www.patreon.com/c/lotusnet"
 const socialLinks = [
   { href: patreonUrl, labelKey: "navigation.supportPatreon" },
@@ -217,8 +185,6 @@ const socialLinks = [
   { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit", handle: "(r/lotusproject)" },
   { href: "https://github.com/givelotus/lotus", text: "GitHub" },
 ]
-const footerMoreLinks = computed(() => moreLinks.filter(link =>
-  !siteLinks.value.some(siteLink => siteLink.to === link.to)))
 function onShellClick(event) {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
@@ -229,11 +195,10 @@ function onShellClick(event) {
   const resolved = router.resolve(url.pathname + url.search + url.hash)
   if (!resolved.matched.length) return
   event.preventDefault()
-  router.push(resolved.fullPath)
+  void router.push(resolved.fullPath)
 }
 onMounted(() => document.addEventListener('click', onShellClick))
 onBeforeUnmount(() => document.removeEventListener('click', onShellClick))
-const navHref = (link) => link.external ? link.to : toLocale(link.to)
 const explorerMenuItems = computed(() => {
   const explorerUrl = config.publicExplorer ||
     (localReview.value && !config.reviewPeerExplorer && (config.reviewGcpExplorer || config.reviewExplorer))

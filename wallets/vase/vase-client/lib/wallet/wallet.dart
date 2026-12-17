@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -189,17 +188,15 @@ class Wallet {
     this.keys, {
     this.chronik,
     this.balanceUpdateHandler,
-    FlutterSecureStorage? paymentStorage,
+    this._paymentStorage,
     WalletSocketFactory? socketFactory,
     this.policy,
-    http.Client? paymentCodeHttpClient,
+    this._paymentCodeHttpClient,
     Uint8List Function()? auxRand,
     this.reconnectDelay = const Duration(seconds: 5),
     this.pollingInterval = const Duration(seconds: 30),
   }) : _socketFactory = socketFactory ?? connectWalletSocket,
-       _auxRand = auxRand ?? _secureAux,
-       _paymentStorage = paymentStorage,
-       _paymentCodeHttpClient = paymentCodeHttpClient {
+       _auxRand = auxRand ?? _secureAux {
     final profile = _explicitProfile;
     if (keys.commitments !=
             (profile?.commitments ?? LotusCommitmentDomain.reset) ||

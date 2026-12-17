@@ -46,7 +46,7 @@ function checkWhenVisible() {
     return;
   }
   clearConnection();
-  scan();
+  void scan();
 }
 
 function clearConnection() {
@@ -103,7 +103,7 @@ async function scan() {
       busy.value = false;
       if (document.visibilityState === 'visible') {
         nextCheck = setTimeout(() => {
-          if (document.visibilityState === 'visible') scan();
+          if (document.visibilityState === 'visible') void scan();
         }, recheckDelay);
       }
     }

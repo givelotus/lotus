@@ -302,7 +302,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
       const record = item?.record;
       if (!record || !HASH_RE.test(record.txid) || !decimalString(record.out_idx) ||
         Number(record.out_idx) > 0xffff_ffff || !decimalString(record.value) ||
-        BigInt(record.value) > maxMoney || record.creation != null || record.spend != null) {
+        BigInt(record.value) > maxMoney || record.creation !== null || record.spend !== null) {
         throw new Error("Lotus Chronik returned an invalid unconfirmed output");
       }
       const txStatus = normalizeLotusCoinStatus(record.tx_status, "unconfirmed");
@@ -600,7 +600,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         (txStatus === "confirmed"
           ? !creation || !validHeight(creation.height) || Number(creation.height) > tipHeight ||
             !decimalString(creation.tx_index)
-          : creation != null || record.spend != null) ||
+          : creation !== null || record.spend !== null) ||
         outpoints.has(key)
       ) {
         throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
@@ -608,7 +608,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
       outpoints.add(key);
       const height = creation ? Number(creation.height) : -1;
       let spentBy: LotusIndexedCoin["spentBy"];
-      if (record.spend != null) {
+      if (record.spend !== undefined && record.spend !== null) {
         const spend = record.spend as { transaction?: { txid?: string; height?: unknown } };
         const spending = spend.transaction;
         if (
@@ -777,7 +777,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         const response = nodeHttpError(error);
         if (response?.status !== 404) throw error;
         if (response.code !== "not_in_covered_chain" || !response.details) {
-          throw new Error("Lotus Chronik receipt route unavailable");
+          throw new Error("Lotus Chronik receipt route unavailable", { cause: error });
         }
         assertSameView(validateObservation(nodeObservation(response.details) as NativeObservation), snapshot.view);
         return false;

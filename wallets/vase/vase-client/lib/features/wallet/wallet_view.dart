@@ -678,7 +678,7 @@ class _WalletLedgerListState extends State<WalletLedgerList> {
             ? 'Pending · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}'
             : formatLocalLedgerTimestamp(entry.timestamp, now: widget.now);
         final annotation = widget.notesStore?.annotationFor(entry.txid);
-        final savedNote = annotation?.note?.trim() ?? '';
+        final savedNote = annotation?.note.trim() ?? '';
         final privateNote = savedNote.isNotEmpty
             ? savedNote
             : (entry.memo?.trim() ?? '');

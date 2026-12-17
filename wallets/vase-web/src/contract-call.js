@@ -1022,7 +1022,7 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet, origi
         evaluateP03WalletCheck(check.scriptHex, initialStack, vmTxContext);
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
-        throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`);
+        throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`, { cause: err });
       }
       verifiedChecks.push({ id: check.id, kind: check.kind, passed: true });
     }
@@ -1316,7 +1316,7 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet, origi
       evaluateP03WalletCheck(check.scriptHex, initialStack, vmTxContext);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`);
+      throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`, { cause: err });
     }
     verifiedChecks.push({ id: check.id, kind: check.kind, passed: true });
   }

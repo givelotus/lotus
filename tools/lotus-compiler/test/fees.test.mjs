@@ -18,7 +18,7 @@ import {
 } from "../dist/transaction-runtime.js";
 import { DEFAULT_MAX_FEE_MULTIPLE, feeRequirement } from "../dist/fees.js";
 import { checkTransactionWireSize, MAX_TRANSACTION_BYTES } from "../dist/limits.js";
-import { pythonWith, referencePath, referencePython } from "./support.mjs";
+import { pythonWith, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const secret = unhex("00".repeat(31) + "05");

@@ -7,11 +7,9 @@ import NetworkPulse from '../components/NetworkPulse.vue'
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const router = useRouter()
-const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
-const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
 
 // Winter Solstice mainnet launch: 2026-12-21T20:50:00Z (Unix 1797886200)
 const SOLSTICE_LAUNCH_MS = 1797886200 * 1000
@@ -53,9 +51,6 @@ onBeforeUnmount(() => {
     solsticeTimer = null
   }
 })
-const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
-const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
-
 const VALID_LENSES = ['everyone', 'global', 'communities', 'builders']
 function normalizeLens(val) {
   const s = Array.isArray(val) ? val[0] : val
@@ -75,7 +70,7 @@ function onSelectLens(next) {
   } else {
     nextQuery.for = valid
   }
-  router.replace({ query: nextQuery })
+  void router.replace({ query: nextQuery })
 }
 
 const LENS_CONFIG = {

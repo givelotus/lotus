@@ -20,8 +20,8 @@ use url::Url;
 use crate::timestamp::{parse_rfc3339_utc, Timestamp};
 use crate::{
     constant_time_eq, create_challenge, is_loopback_host, normalize_origin, parse_auth_result,
-    validate_nonce, verify_auth_result, AuthError, Challenge, CreateChallengeOptions,
-    VerifiedAuth, VerifyAuthOptions,
+    validate_nonce, verify_auth_result, AuthError, Challenge, CreateChallengeOptions, VerifiedAuth,
+    VerifyAuthOptions,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -64,10 +64,7 @@ pub fn validate_callback_url(
     allow_loopback_http: bool,
 ) -> Result<String, AuthError> {
     let canonical_origin = normalize_origin(expected_origin, allow_loopback_http)?;
-    if callback_url.is_empty()
-        || callback_url.len() > 2048
-        || callback_url.trim() != callback_url
-    {
+    if callback_url.is_empty() || callback_url.len() > 2048 || callback_url.trim() != callback_url {
         return Err(AuthError::InvalidChallenge("Invalid callback URL.".into()));
     }
     let parsed = Url::parse(callback_url)

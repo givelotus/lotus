@@ -51,14 +51,14 @@ LotusPaymentCode? _decodePaymentCode(
 
 class SendPage extends HookWidget {
   const SendPage({
-    Key? key,
+    super.key,
     this.notesStore,
     this.contactsModel,
     this.deviceContacts,
     this.payreqClient,
     this.pendingGiftsStore,
     this.claimBlobClient,
-  }) : super(key: key);
+  });
 
   final TxNotesStore? notesStore;
   final ContactsModel? contactsModel;
@@ -149,14 +149,16 @@ class SendPage extends HookWidget {
       unawaited(
         resolveVaseHandle(vaseHandleApi, trimmed, descriptor)
             .then((record) {
-              if (!context.mounted || generation != lookupGeneration.value)
+              if (!context.mounted || generation != lookupGeneration.value) {
                 return;
+              }
               verifiedHandle.value = record;
               handleLoading.value = false;
             })
             .catchError((Object _) {
-              if (!context.mounted || generation != lookupGeneration.value)
+              if (!context.mounted || generation != lookupGeneration.value) {
                 return;
+              }
               handleLoading.value = false;
               handleError.value = 'Could not verify this handle.';
             }),

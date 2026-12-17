@@ -66,7 +66,7 @@ export function formatAmountDisplay(canonical: string, locale: string): string {
   if (canonical === '') return ''
   const { decimal } = getAmountSeparators(locale)
   const [whole = '', frac] = canonical.split('.')
-  let groupedWhole = whole
+  let groupedWhole: string
   try {
     groupedWhole = new Intl.NumberFormat(locale, {
       useGrouping: true,

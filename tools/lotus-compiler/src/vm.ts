@@ -1104,7 +1104,7 @@ export function parseOutputTemplate(data: Uint8Array): OutputTemplate {
   let stateRoot: Uint8Array;
   let outputIndex: number;
   let branches: Uint8Array[];
-  let paths: number[][] = [];
+  const paths: number[][] = [];
   try {
     const flags = reader.u8();
     valueMode = flags & 3;

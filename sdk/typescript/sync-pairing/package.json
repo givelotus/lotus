@@ -87,6 +87,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({type:'commonjs'}) + '\\n')\"",
+    "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit",
     "test": "npm run build && node --test test/*.test.ts"
   },
@@ -96,7 +97,11 @@
     "@noble/hashes": "1.8.0"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0"
   },
   "engines": {
     "node": ">=22.18"

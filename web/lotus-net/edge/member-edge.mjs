@@ -623,7 +623,7 @@ function matchHandleLookupRoute(url, method) {
   return null
 }
 
-function matchAllowedRoute(url, method, env) {
+function matchAllowedRoute(url, method) {
   const pairing = matchPairingRoute(url, method)
   if (pairing) return pairing
 

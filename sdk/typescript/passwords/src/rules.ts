@@ -30,7 +30,7 @@ export function normalizeOrigin(input: string): string {
   if (!trimmed) {
     throw new Error("Site origin must be a non-empty string");
   }
-  let host = trimmed;
+  let host: string;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
     const parsed = new URL(trimmed);
     host = parsed.hostname;

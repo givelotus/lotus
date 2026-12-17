@@ -283,7 +283,7 @@ class Address {
   void _createFromScript(BCHScript script, NetworkType networkType) {
     var scriptHash = hash160(HEX.decode(script.toHex()));
 
-    var versionByte;
+    int versionByte;
     if (networkType == NetworkType.MAIN) {
       versionByte = Networks.getNetworkVersion(NetworkAddressType.MAIN_P2SH);
     } else {
@@ -298,7 +298,7 @@ class Address {
 
   void _createFromHex(String hexPubKey, NetworkType? networkType) {
     // make an assumption about PKH vs PSH for naked address generation
-    var versionByte;
+    int versionByte;
     if (networkType == NetworkType.MAIN) {
       versionByte = Networks.getNetworkVersion(NetworkAddressType.MAIN_PKH);
     } else {

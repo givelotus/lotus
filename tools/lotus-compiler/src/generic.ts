@@ -6,9 +6,6 @@ import { lintProgram } from './lints.js';
 import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
 import { resolveTarget } from './targets.js';
 import {
-  DEFAULT_COMPILER_EDITION,
-  DEFAULT_OPTIMIZER_VERSION,
-  OPTIMIZER_PASSES_BY_VERSION,
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
@@ -29,7 +26,6 @@ import {
   MAX_DEPENDENCY_VISITS,
   MAX_EXPANSIONS,
   MAX_INFERENCE_VISITS,
-  TAGGED_HASH_TYPES,
   comparable,
   conjuncts,
   decodedInt,
@@ -37,60 +33,35 @@ import {
   isBranchRootType,
   isTaggedHashType,
   leafHash,
-  linkedProgramSource,
   literal,
   sourceBindings,
   tree,
-  type ArtifactCompiler,
-  type ArtifactSource,
-  type ArtifactStructFieldLayout,
-  type ArtifactTypeDescriptor,
-  type AssumptionDecl,
   type Binding,
   type BoundValue,
   type ClauseDecl,
   type CompileOptions,
   type Contract,
   type ContractArtifact,
-  type DocMetadata,
-  type Enforcement,
-  type EnumDecl,
   type Expr,
-  type Helper,
   type HelperStmt,
-  type ImplementsEntry,
-  type ImportDecl,
-  type InterfaceDecl,
-  type InterfaceMethodArtifact,
-  type InterfaceMethodSig,
-  type InterfaceRef,
-  type InterfaceStateBinding,
   type LanguageVersion,
-  type LinkedContract,
-  type LinkedProgramSource,
   type Method,
   type MethodArg,
   type MethodArtifact,
   type Param,
   type Program,
-  type StateDecl,
-  type StateMode,
   type Stmt,
-  type StructDecl,
-  type TaggedHashType,
   type TemplateSlot,
   type Tree,
   type ValueType,
   type ViewArtifact,
   type ViewDecl,
-  type Visibility,
 } from './ast.js';
 import {
   MAX_ELEMENT_BYTES_2026_4,
   buildArtifactTypesTable,
   computeStructLayout,
   isBuiltinTypeName,
-  isEdition20264Type,
   isMerkleMapType,
   isSmallMapKeyType,
   isSmallMapType,
@@ -124,32 +95,14 @@ import {
 import { encodedInt } from './ast.js';
 import { unhex } from './compiler.js';
 import { decodeScript, isViewOpcode } from './view-vm.js';
-import { instantiateContractArtifact } from './template.js';
 import { lex, Parser } from './parser.js';
 import { ForthEmitter, type Frame } from './forth-ir.js';
 import type { P03OpcodeName } from './opcodes.js';
 import {
-  CONTRACT_SEMANTICS_SCHEMA,
   buildContractSemantics,
-  canonicalJson,
-  collectClauseReads,
-  computeSemanticsHash,
   hasContractSemantics,
-  normalizeExpr,
-  normalizeStmt,
-  normalizeStmts,
-  type AssumptionEntry,
-  type CanonicalIrExpr,
-  type CanonicalIrStmt,
-  type ClauseSemantics,
-  type ContractSemantics,
-  type DiagnosticSummary,
-  type LineageMetadata,
-  type MethodSemantics,
-  type SemanticSpan,
-  type StaticChecksSummary,
 } from './contract-semantics.js';
-import { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js';
+import { checkAndBuildImplements } from './interfaces.js';
 
 export {
   DEFAULT_COMPILER_EDITION,
@@ -263,7 +216,6 @@ const containsUnnestedContinue = (stmts: readonly Stmt[]): boolean => {
   }
   return false;
 };
-const isBytesLike = (t: ValueType): boolean => isRawBytes(t) || isTaggedHashType(t);
 const isNumeric = (t: ValueType): boolean => t === 'Int' || t === 'Amount';
 const typeMatches = (actual: ValueType, expected: ValueType): boolean => {
   if (actual === expected) return true;
@@ -1781,17 +1733,6 @@ class Compiler {
         }
         return undefined;
       };
-      // An empty byte string known at compile time: the literal "" or a constant
-      // bound to no bytes.
-      const isEmptyBytes = (expr: Expr, scope: Env, depth = 0): boolean => {
-        if (depth > 64) return false;
-        if (expr.kind === 'string') return expr.value === '';
-        if (expr.kind !== 'name') return false;
-        const v = scope.get(expr.value!);
-        if (v?.kind === 'constant') return v.data.length === 0;
-        if (v?.kind === 'substitute') return isEmptyBytes(v.expr, v.env, depth + 1);
-        return false;
-      };
       // The argument layout of checksig_with(sig, key, scheme),
       // checkmultisig_with(bitfield, sig_1..sig_m, key_1..key_n, m, scheme)
       // and checkdatamultisig(bitfield, sig_1..sig_m, message, key_1..key_n,
@@ -1851,7 +1792,9 @@ class Compiler {
         this.problem('E0417', message, args[1]!.span, frames, { notes: ['the method could never be spent'] });
         return true;
       };
-      let emitBlock!: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked;
+      let emitBlock: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked = () => {
+        throw new Error('emitBlock not initialized');
+      };
       let currentLoopDepth = 0;
 
       /**
@@ -4387,7 +4330,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
       linkedCompiler = new Compiler(program, options, bag);
       fresh = { ...linkedCompiler.compile(), source: s };
     }
-  } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
+  } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`, { cause: error }); }
   if ('program' in s && linkedCompiler) {
     verifyBuildGraph(artifact, s.program.contracts, linkedCompiler, fresh);
     const roots = linkedCompiler.computedRoots();

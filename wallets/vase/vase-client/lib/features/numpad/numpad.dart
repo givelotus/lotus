@@ -5,17 +5,29 @@ import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 
 enum KeyValue {
+  // ignore: constant_identifier_names
   Zero,
+  // ignore: constant_identifier_names
   One,
+  // ignore: constant_identifier_names
   Two,
+  // ignore: constant_identifier_names
   Three,
+  // ignore: constant_identifier_names
   Four,
+  // ignore: constant_identifier_names
   Five,
+  // ignore: constant_identifier_names
   Six,
+  // ignore: constant_identifier_names
   Seven,
+  // ignore: constant_identifier_names
   Eight,
+  // ignore: constant_identifier_names
   Nine,
+  // ignore: constant_identifier_names
   Period,
+  // ignore: constant_identifier_names
   Back,
   add,
   subtract,
@@ -94,7 +106,7 @@ final List<List<KeyValue>> rows = [
 ];
 
 class NumpadWidget extends StatelessWidget {
-  const NumpadWidget({Key? key, required this.controller}) : super(key: key);
+  const NumpadWidget({super.key, required this.controller});
 
   final AnimationController controller;
 

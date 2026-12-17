@@ -291,7 +291,9 @@ function extractEnrollmentToken(raw) {
     if (fromHash && /^[A-Za-z0-9_-]{43}$/.test(fromHash)) return fromHash;
     const fromQuery = parsed.searchParams.get('enroll');
     if (fromQuery && /^[A-Za-z0-9_-]{43}$/.test(fromQuery)) return fromQuery;
-  } catch {}
+  } catch {
+    // Ignore malformed URLs and fall back to regex extraction.
+  }
   const match = trimmed.match(/(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])/);
   return match ? match[1] : '';
 }

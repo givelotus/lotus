@@ -528,9 +528,8 @@ if (hosted) {
     console.warn('[vase] bundle shared-account marker differs from gateway runtime env');
   }
 }
-let initialIdentity = {};
 try {
-  initialIdentity = await checkIdentity();
+  await checkIdentity();
 } catch (err) {
   console.warn("[vase] upstream Chronik identity unavailable at startup; starting in degraded mode until node is online:", err?.message ?? err);
 }

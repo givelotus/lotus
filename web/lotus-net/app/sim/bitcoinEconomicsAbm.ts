@@ -742,13 +742,6 @@ function rollingAnnualizedVolatilityPct(returns: number[]): number {
 }
 
 /**
- * Shared exogenous speculative demand shock applied identically to both BTC and Lotus.
- */
-function sharedSpeculativeShock(waveIntensity: number, cyclePhase: number, noise: number): number {
-  return waveIntensity * (0.04 * Math.sin(cyclePhase) + 0.065 * noise);
-}
-
-/**
  * Shared rolling annualized volatility formula applied identically to both BTC and Lotus.
  */
 function computeAnnualizedVolatilityPct(returns: number[]): number {
@@ -889,7 +882,6 @@ export function runBitcoinEconSim(
   let lotusCommerceIndex = 100;
   let macroSentiment = 0;
   let prevHoardingRatio = 0.05;
-  let prevLotusHoardingRatio = 0.05;
   let prevLotusSpendingRatio = 0.95;
   let lastBtcAnnualizedNetIssuancePct =
     ((INITIAL_BLOCK_SUBSIDY * BTC_BLOCKS_PER_MONTH * 12) / 21_000_000) * 100;
@@ -1126,7 +1118,6 @@ export function runBitcoinEconSim(
     );
     const lotusSpendingRatio = lotusConsumerRes.spendingCount / consumerCount;
     const lotusCustodialSharePct = (lotusConsumerRes.custodialCount / consumerCount) * 100;
-    prevLotusHoardingRatio = lotusConsumerRes.hoardingCount / consumerCount;
     prevLotusSpendingRatio = lotusSpendingRatio;
 
     // --- Step small businesses (identical rules for BTC and Lotus) ---

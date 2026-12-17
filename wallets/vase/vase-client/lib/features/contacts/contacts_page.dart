@@ -584,20 +584,22 @@ class _ContactsPageState extends State<ContactsPage>
                                 (phoneRecords.isEmpty ? 0 : 1),
                             itemBuilder: (context, index) {
                               if (records.isNotEmpty) {
-                                if (index == 0)
+                                if (index == 0) {
                                   return const ListTile(
                                     dense: true,
                                     title: Text('Saved in Vase'),
                                   );
+                                }
                                 index--;
                               }
                               if (index >= records.length) {
                                 final phoneIndex = index - records.length;
-                                if (phoneIndex == 0)
+                                if (phoneIndex == 0) {
                                   return const ListTile(
                                     dense: true,
                                     title: Text('Phone contacts'),
                                   );
+                                }
                                 final phone = phoneRecords[phoneIndex - 1];
                                 final saved = savedByPhone[phone.id];
                                 final address = phone.address ?? saved?.address;

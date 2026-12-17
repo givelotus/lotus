@@ -4,7 +4,6 @@ import { compileContract, verifyArtifactSource } from '../dist/generic.js';
 import { P03_OPCODES } from '../dist/opcodes.js';
 
 const TOKEN32 = '22'.repeat(32);
-const HASH32 = '11'.repeat(32);
 
 test('multi-return tuple destructuring compiles in methods, nested blocks, and helpers with exact P03 bytes', () => {
   const src = `

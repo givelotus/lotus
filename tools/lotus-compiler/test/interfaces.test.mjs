@@ -14,7 +14,6 @@ import { assertContractArtifact } from '../dist/call-runtime.js';
 import { compilePackage, updateLock } from '../dist/packages.js';
 import {
   STANDARD_INTERFACES,
-  UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   readStandardInterfacesSource,
 } from '../dist/std.js';
 

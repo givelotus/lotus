@@ -279,7 +279,7 @@ export function searchRecoveryShares<
     const bytes = codex32SymbolsToBytes(symbols.value)
     symbols.value.fill(0)
     if (!bytes.ok) return null
-    let valid = false
+    let valid: boolean
     try {
       valid = validateSecret(bytes.value, first.decoded) === true
     } catch {

@@ -4,8 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
-import 'package:lotus_dart/v2.dart'
-    show LotusCommitmentDomain, V2Network, publicTestnetBlockOne;
+import 'package:lotus_dart/v2.dart' show LotusCommitmentDomain, V2Network;
 import 'package:vase/config/constants.dart';
 
 final _genesis = '12${'34' * 31}';
@@ -51,9 +50,6 @@ void main() {
         public.formatRpcHash(digest),
         V2Network.testnet.transactionIdHex(digest),
       );
-      if (publicTestnetBlockOne == null) {
-        await expectLater(public.verifyIdentity(), throwsStateError);
-      }
       expect(
         public.nativeExplorerBase,
         'https://wallet.lotus.net/api/v1/chronik',

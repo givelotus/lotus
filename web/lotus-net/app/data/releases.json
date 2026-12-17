@@ -1,47 +1,47 @@
 {
   "products": {
     "node": {
-      "tag": "lotus-v20.0.0-preview.5",
-      "name": "Lotus lotus-v20.0.0-preview.5",
+      "tag": "lotus-v20.0.0-preview.10",
+      "name": "Lotus lotus-v20.0.0-preview.10",
       "repository": "givelotus/lotusd",
-      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0-preview.5",
-      "published": "2026-12-14",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0-preview.10",
+      "published": "2026-12-17",
       "prerelease": true,
-      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/SHA256SUMS",
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/SHA256SUMS",
       "files": [
         {
-          "name": "lotus-v20.0.0-preview.5-aarch64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-aarch64-linux-gnu-debug.tar.gz",
-          "size": 362846480,
-          "sha256": "9ad1b5e001b3eea5bd783bfe8b6257c2dbfc7405f75067acc07fd08ee0fb820b",
+          "name": "lotus-v20.0.0-preview.10-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-aarch64-linux-gnu-debug.tar.gz",
+          "size": 368760061,
+          "sha256": "b0ac49513dae19e1813cb90e7af18f40c8732e5663df13073cc763725341fdee",
           "platform": "Linux ARM64"
         },
         {
-          "name": "lotus-v20.0.0-preview.5-aarch64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-aarch64-linux-gnu.tar.gz",
-          "size": 42012406,
-          "sha256": "ca6788fa497cf361e25f3eb7da51625378e9d5939cba52c5031615c3571b5661",
+          "name": "lotus-v20.0.0-preview.10-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-aarch64-linux-gnu.tar.gz",
+          "size": 42476661,
+          "sha256": "9663a9d7886d3e36f703ca63bc015551b90633feef819f942f08139e812c9581",
           "platform": "Linux ARM64"
         },
         {
-          "name": "lotus-v20.0.0-preview.5-source.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-source.tar.gz",
-          "size": 37406177,
-          "sha256": "1371d9a0e390d9c90c78487cd868b0788787a5d05198077295de31a49a1f1708",
+          "name": "lotus-v20.0.0-preview.10-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-source.tar.gz",
+          "size": 38884707,
+          "sha256": "19b07d37b292bb57f68d173e80b63faca8f0cc360ff094ce7cc3a5a7b6372192",
           "platform": "Source"
         },
         {
-          "name": "lotus-v20.0.0-preview.5-x86_64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-x86_64-linux-gnu-debug.tar.gz",
-          "size": 383646656,
-          "sha256": "30c9e1b0c5311c7f28b0299f6a17b6e6f60c90a42cb743c112429baac5be8e1c",
+          "name": "lotus-v20.0.0-preview.10-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-x86_64-linux-gnu-debug.tar.gz",
+          "size": 389732399,
+          "sha256": "f6ccec87a540ec49ad81fa06dc024ad1ed64f71a00e201094352548739587d50",
           "platform": "Linux x86-64"
         },
         {
-          "name": "lotus-v20.0.0-preview.5-x86_64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-x86_64-linux-gnu.tar.gz",
-          "size": 45017703,
-          "sha256": "8a4a3ee84cd859016f1a12dd9208ebefef48b911b09430a8e5cecd7f6a775f84",
+          "name": "lotus-v20.0.0-preview.10-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-x86_64-linux-gnu.tar.gz",
+          "size": 45512560,
+          "sha256": "15f353ca37f063f1028f9b69d594ed60a1774261e2a30ab7f1ba6cc0b06284f1",
           "platform": "Linux x86-64"
         }
       ]

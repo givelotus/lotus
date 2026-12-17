@@ -5,7 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 final qrKey = GlobalKey(debugLabel: 'QR');
 
 class QRView extends HookWidget {
-  const QRView({Key? key, required this.onScanResult}) : super(key: key);
+  const QRView({super.key, required this.onScanResult});
 
   final Function(String?) onScanResult;
 

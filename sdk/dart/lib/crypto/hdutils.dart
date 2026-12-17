@@ -1,7 +1,6 @@
 import 'package:pointycastle/digests/sha512.dart';
 import 'package:pointycastle/macs/hmac.dart';
 import 'dart:typed_data';
-import 'package:pointycastle/ecc/api.dart';
 import 'childnumber.dart';
 import '../exceptions.dart';
 
@@ -57,7 +56,7 @@ class HDUtils {
 
   /// Convert to a string path, starting with "M/" */
   static String formatPath(List<ChildNumber> path) {
-    return path.fold('M', (prev, elem) => prev + '/' + elem.toString());
+    return path.fold('M', (prev, elem) => '$prev/$elem');
   }
 
   //

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+echo "[pre-push] Running Lotus strict lint, typecheck, and i18n checks (excluding daemon/)..."
+
+# 1. TypeScript SDKs & lotus-compiler
+TS_PKGS=(
+  sdk/typescript/browser-connect
+  sdk/typescript/chronik
+  sdk/typescript/chronik-client
+  sdk/typescript/electrum
+  sdk/typescript/lotus-wallet
+  sdk/typescript/nakamoto
+  sdk/typescript/open-handle
+  sdk/typescript/passkey-envelope
+  sdk/typescript/passwords
+  sdk/typescript/pwa-update
+  sdk/typescript/recovery-code
+  sdk/typescript/sync-pairing
+  sdk/typescript/wallet-core
+  tools/lotus-compiler
+)
+
+for pkg in "${TS_PKGS[@]}"; do
+  echo "[pre-push] $pkg: lint + typecheck"
+  npm --prefix "$pkg" run lint
+  npm --prefix "$pkg" run typecheck
+done
+
+# 2. Web & Explorer & Wallet JS/TS/Vue packages
+echo "[pre-push] web/lotus-ui: lint + typecheck"
+npm --prefix web/lotus-ui run lint
+npm --prefix web/lotus-ui run typecheck
+
+if [[ -d "web/lotus-net" ]]; then
+  echo "[pre-push] web/lotus-net: test:i18n + lint"
+  npm --prefix web/lotus-net run test:i18n
+  npm --prefix web/lotus-net run lint
+fi
+
+echo "[pre-push] explorer: lint + typecheck"
+npm --prefix explorer run lint
+npm --prefix explorer run typecheck
+
+echo "[pre-push] wallets/vase-web: lint"
+npm --prefix wallets/vase-web run lint
+
+echo "[pre-push] wallets/node-pwa: lint"
+npm --prefix wallets/node-pwa run lint
+
+# 3. Rust crates (excluding daemon/)
+for crate in sdk/rust sdk/rust/legacy-v1 miner; do
+  echo "[pre-push] $crate: cargo fmt --check + clippy"
+  (
+    cd "$crate"
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+  )
+done
+
+echo "[pre-push] wallets/vase-desktop/src-tauri: cargo fmt --check + clippy"
+(
+  cd wallets/vase-desktop/src-tauri
+  cargo fmt --all --check
+  if [[ -d "../../vase-web/dist-desktop-direct" ]]; then
+    cargo clippy --all-targets --all-features -- -D warnings
+  else
+    TAURI_CONFIG='{"build":{"frontendDist":"icons"}}' cargo clippy --all-targets --all-features -- -D warnings
+  fi
+)
+
+# 4. Dart / Flutter
+echo "[pre-push] sdk/dart: dart analyze --fatal-infos"
+(
+  cd sdk/dart
+  dart analyze --fatal-infos
+)
+
+if [[ -d "wallets/vase/vase-client" ]]; then
+  echo "[pre-push] wallets/vase/vase-client: flutter analyze --fatal-infos"
+  (
+    cd wallets/vase/vase-client
+    flutter analyze --fatal-infos
+  )
+fi
+
+# 5. Go modules
+for mod in explorer/stats sdk/go sdk/go/browserconnect wallets/vase/vase-server; do
+  echo "[pre-push] $mod: go vet ./..."
+  (
+    cd "$mod"
+    go vet ./...
+  )
+done
+
+echo "[pre-push] All checks passed."
