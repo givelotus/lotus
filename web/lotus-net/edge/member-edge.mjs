@@ -1,6 +1,6 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
 const DEFAULT_EXPLORER_ORIGIN = 'https://explorer.lotus.net'
-const DEFAULT_SAMPLES_ORIGIN = 'https://samples-origin.lotus.net'
+const DEFAULT_SAMPLES_ORIGIN = 'https://samples.lotus.net'
 const NETWORK_PULSE_TIMEOUT_MS = 2500
 const NETWORK_PULSE_SSR_TIMEOUT_MS = 1200
 const NETWORK_PULSE_CACHE_SECONDS = 20
@@ -1037,48 +1037,15 @@ async function handleCitizensPage(request, env, url) {
   return new Response(rewritten, { status: asset.status, headers })
 }
 
-async function handleSamplesGamesProxy(request, env, url) {
+function handleSamplesGamesRedirect(env, url) {
   const samplesOrigin = parseExactHttpsOrigin(env.LOTUS_SAMPLES_ORIGIN ?? DEFAULT_SAMPLES_ORIGIN)
   if (!samplesOrigin) {
     return jsonError(503, 'Lotus Games Parlor is temporarily unavailable.')
   }
-
   const target = new URL(samplesOrigin)
   target.pathname = url.pathname
   target.search = url.search
-
-  const headers = new Headers(request.headers)
-  headers.delete('host')
-  headers.delete(EDGE_SECRET_HEADER)
-  // Strip Citizens-only session cookies so Parlor never sees Lotus Citizens credentials.
-  const rawCookie = headers.get('cookie')
-  if (rawCookie) {
-    const filtered = rawCookie
-      .split(';')
-      .map(part => part.trim())
-      .filter(part => {
-        if (!part) return false
-        const eq = part.indexOf('=')
-        const name = eq === -1 ? part : part.slice(0, eq).trim()
-        return name !== SESSION_COOKIE_NAME && name !== PASSKEY_COOKIE_NAME && name !== VASE_POLL_COOKIE_NAME
-      })
-    if (filtered.length > 0) {
-      headers.set('cookie', filtered.join('; '))
-    } else {
-      headers.delete('cookie')
-    }
-  }
-
-  try {
-    return await fetch(target, {
-      method: request.method,
-      headers,
-      redirect: 'manual',
-      body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
-    })
-  } catch {
-    return jsonError(502, 'Lotus Games Parlor is temporarily unavailable.')
-  }
+  return Response.redirect(target.toString(), 302)
 }
 
 export default {
@@ -1086,7 +1053,7 @@ export default {
     const url = new URL(request.url)
 
     if (url.pathname === '/samples/games' || url.pathname.startsWith('/samples/games/')) {
-      return handleSamplesGamesProxy(request, env, url)
+      return handleSamplesGamesRedirect(env, url)
     }
 
     if (url.pathname === '/citizens' || url.pathname.startsWith('/citizens/')) {

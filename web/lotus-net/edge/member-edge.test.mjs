@@ -1704,28 +1704,11 @@ test('forwards signed-in @handle binding routes with Safari Origin: null support
   }
 })
 
-test('proxies /samples/games/* to samples-origin.lotus.net and strips Citizens cookies', async () => {
-  const env = {}
-  let capturedUrl = ''
-  let capturedHeaders
-  await withMockFetch(async (url, init) => {
-    capturedUrl = String(url)
-    capturedHeaders = new Headers(init.headers)
-    return new Response('<html>Parlor</html>', { status: 200, headers: { 'content-type': 'text/html' } })
-  }, async () => {
-    const res = await worker.fetch(
-      new Request(`${SITE_ORIGIN}/samples/games/lobby?game=chess`, {
-        method: 'GET',
-        headers: {
-          cookie: '__Host-lotus.citizens_session=secret_citizen; lotus_games_session=parlor_tok',
-          'cf-connecting-ip': '203.0.113.55',
-        },
-      }),
-      env,
-    )
-    assert.equal(res.status, 200)
-    assert.equal(capturedUrl, 'https://samples-origin.lotus.net/samples/games/lobby?game=chess')
-    assert.equal(capturedHeaders.get('cookie'), 'lotus_games_session=parlor_tok')
-    assert.equal(capturedHeaders.get('x-lotus-citizens-edge'), null)
-  })
+test('redirects /samples/games/* directly to https://samples.lotus.net without proxying', async () => {
+  const res = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/samples/games/lobby?game=chess`, { method: 'GET' }),
+    {},
+  )
+  assert.equal(res.status, 302)
+  assert.equal(res.headers.get('location'), 'https://samples.lotus.net/samples/games/lobby?game=chess')
 })
