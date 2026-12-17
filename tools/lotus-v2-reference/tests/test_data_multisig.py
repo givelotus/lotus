@@ -68,7 +68,7 @@ class DataMultisig(unittest.TestCase):
         rows = self.data["rows"]
         self.assertGreaterEqual(len(rows), 150)
         algorithms = {row["algorithm"] for row in rows}
-        self.assertEqual(algorithms & set(range(7)), set(range(7)))
+        self.assertEqual(algorithms & set(range(10)), set(range(10)))
         for row in rows:
             with self.subTest(row["name"]):
                 script = bytes.fromhex(row["script_hex"])
@@ -100,7 +100,12 @@ class DataMultisig(unittest.TestCase):
         rows = {r["name"]: r for r in self.data["rows"]}
         expected = {
             "m = 0 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG counts",
-            "algorithm 7 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG algorithm",
+            "algorithm 10 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG algorithm",
+            "P-256 keys under algorithm 7 (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG key width",
+            "SHRINCS 2-of-3, selected key of the wrong size (CHECKDATAMULTISIG)":
+                "CHECKDATAMULTISIG key width",
+            "SHRINCS 2-of-3, signed under a nonempty context (CHECKDATAMULTISIGVERIFY)":
+                "CHECKDATAMULTISIGVERIFY false",
             "message of 31 bytes (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG message width",
             "bitfield empty (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG bitfield width",
             "bit beyond n (CHECKDATAMULTISIG)": "CHECKDATAMULTISIG bitfield range",

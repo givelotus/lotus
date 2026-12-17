@@ -9,7 +9,7 @@ from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
 from .resources import (MERKLE_BASE, MERKLE_STEP, SIG_ED25519, bls_charge, bls_count,
-                        checkdatasig_charge, roll_depth_cost, shrincs_charge,
+                        checkdatasig_charge, roll_depth_cost, HARD_ELEMENT_BYTES,
                         BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS,
                         TWEAK_MERKLE_BASE, WOTS_PK_BASE)
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
@@ -124,9 +124,9 @@ def _data_multisig_counts(previous: Instruction | None, before: Instruction | No
 
 def data_multisig_selector(algorithm: int | None, m: int | None) -> int:
     """CHECKDATAMULTISIG's price selector, as the node packs it: 128 x the
-    algorithm (7 when it is not a constant profile 0..6) + m (0 when it is
+    algorithm (10 when it is not a constant profile 0..9) + m (0 when it is
     not a constant count 1..64)."""
-    a = algorithm if algorithm is not None and 0 <= algorithm <= 6 else 7
+    a = algorithm if algorithm is not None and 0 <= algorithm <= 9 else 10
     count = m if m is not None and 1 <= m <= MAX_CHECKMULTISIG_KEYS else 0
     return 128 * a + count
 
@@ -136,9 +136,24 @@ def _data_multisig_parts(selector: int | None) -> tuple[int | None, int]:
     for: m, or 64 when m is not a constant."""
     if selector is None:
         return None, MAX_CHECKMULTISIG_KEYS
-    algorithm = selector // 128 if selector // 128 <= 6 else None
+    algorithm = selector // 128 if selector // 128 <= 9 else None
     m = selector % 128
     return algorithm, m if 1 <= m <= MAX_CHECKMULTISIG_KEYS else MAX_CHECKMULTISIG_KEYS
+
+
+def data_signature_bound(op: int, selector: int | None, operands: Sequence[int]) -> int:
+    """The signature bound that prices SHRINCS, as the node reads it from the
+    operand bounds in pop order. CHECKDATASIG(VERIFY): algorithm, key,
+    message, signature. CHECKDATAMULTISIG(VERIFY): algorithm, n, m, the keys,
+    the message, the m signatures and the bitfield; each signature pays the
+    price of the largest of the m bounds, and without a constant m every
+    operand counts, at least the hard element limit."""
+    if op not in (0xfd, 0xfe):
+        return operands[3] if len(operands) > 3 else HARD_ELEMENT_BYTES
+    m = selector % 128 if selector is not None and selector >= 0 else 0
+    if m < 1 or m + 1 > len(operands):
+        return max(max(operands, default=0), HARD_ELEMENT_BYTES)
+    return max(operands[-1 - m:-1])
 
 
 # Result width classes for assigned operations whose execution is outside this
@@ -268,12 +283,13 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
     def charge(op: int, operands: tuple[int, ...], results: tuple[int, ...], *,
                enforce: bool = True, selector: int | None = None) -> int:
         if profile.approved_dynamic_pricing and op in (0xbd, 0xc6):
-            amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6)
+            amount = checkdatasig_charge(selector, SIG_ED25519, verify=op == 0xc6,
+                                         sig=data_signature_bound(op, selector, operands))
         elif profile.approved_dynamic_pricing and op in (0xfd, 0xfe):
             # CHECKDATASIG(VERIFY)'s price for the algorithm, per signature.
             algorithm, repeats = _data_multisig_parts(selector)
-            amount = checkdatasig_charge(algorithm, SIG_ED25519,
-                                         verify=op == 0xfe) * repeats
+            amount = checkdatasig_charge(algorithm, SIG_ED25519, verify=op == 0xfe,
+                                         sig=data_signature_bound(op, selector, operands)) * repeats
         elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
             amount = MERKLE_BASE
         elif profile.approved_dynamic_pricing and op == 0xb5:
@@ -282,10 +298,6 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = TWEAK_MERKLE_BASE
         elif profile.approved_dynamic_pricing and op in (0xf7, 0xf8):
             amount = bls_charge(op, selector)
-        elif profile.approved_dynamic_pricing and op in (0xfb, 0xfc):
-            # Operands in pop order: mode, key, context, message, signature.
-            bound = lambda i: operands[i] if len(operands) > i else limit
-            amount = shrincs_charge(selector, bound(4), bound(3), bound(2))
         else:
             try:
                 formula = profile.opcode_costs[op]
@@ -722,10 +734,6 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             elif op in (0xbd, 0xc6):
                 pop(); pop(); pop(); pop()
                 if op == 0xbd: push(16)
-            elif op in (0xfb, 0xfc):
-                # sig msg ctx key N(mode); CHECKSHRINCS pushes a Boolean.
-                pop(); pop(); pop(); pop(); pop()
-                if op == 0xfb: push(16)
             elif op in (0xc4, 0xc5):
                 counts = _multisig_counts(previous, before)
                 if counts is None:
@@ -804,7 +812,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before,
                                          earlier=earlier)
         selector = (price_selector(op, previous, before, earlier)
-                    if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8, 0xfb, 0xfc, 0xfd, 0xfe) else None)
+                    if op in (0xbd, 0xc4, 0xc5, 0xc6, 0xf7, 0xf8, 0xfd, 0xfe) else None)
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:

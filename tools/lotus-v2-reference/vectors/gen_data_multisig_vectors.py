@@ -8,8 +8,9 @@ The rule (docs/lotus/scripts.md, "CHECKDATAMULTISIG"):
         CHECKDATAMULTISIGVERIFY ->
 
 The algorithm is one of CHECKDATASIG's (0 BIP340, 1 P-256, 2 Ed25519,
-3 secp256k1 ECDSA, 4 ML-DSA-44, 5 ML-DSA-65, 6 ML-DSA-87) and holds for
-every key. The
+3 secp256k1 ECDSA, 4 ML-DSA-44, 5 ML-DSA-65, 6 ML-DSA-87, and SHRINCS under
+the empty context: 7 either kind, 8 stateful only, 9 stateless only) and
+holds for every key. The
 counts are CHECKMULTISIG's (1 <= m <= n <= 64) and so is the bitfield: bit i
 selects key_(i+1), and the signatures answer the selected keys in ascending
 order. A key the bitfield does not select is only checked for the profile's
@@ -33,13 +34,16 @@ also states the outcome it was written to show and the generator stops if
 they disagree. Each static charge is the closed form in `closed_charge`
 (script bytes, two or more per push, and CHECKDATASIG's price for the
 algorithm times m, or for 64 signatures when m is not a constant, or for the
-dearest profile when the algorithm is not one), and the generator stops if
-the reference's cost pass disagrees.
+dearest profile when the algorithm is not one; a SHRINCS price is the one
+for the largest of the m signatures), and the generator stops if the
+reference's cost pass disagrees.
 
 Keys are made from fixed seeds: BIP340 and secp256k1 with coincurve, P-256
 ECDSA and Ed25519 by the short signers below over the reference's curve
 code, ML-DSA by the reference's FIPS 204 code (keygen_internal of a fixed
-xi, signing with rnd = 0). Run from tools/lotus-v2-reference:
+xi, signing with rnd = 0), SHRINCS by the pinned BIP 363 code
+(vectors/_bip363_shrincs.py) with the empty context: key 0 and key 2 sign
+statefully, key 1 statelessly. Run from tools/lotus-v2-reference:
 
     PYTHONPATH=. python3 vectors/gen_data_multisig_vectors.py
 """
@@ -52,20 +56,31 @@ from pathlib import Path
 
 from coincurve import PrivateKey
 
+import sys
+
 from lotus_v2_reference import vm as _vm
 from lotus_v2_reference.approved_cost import approved_vm_profile
 from lotus_v2_reference.fips204 import ML_DSA
+from lotus_v2_reference.resources import shrincs_charge
+from lotus_v2_reference.shrincs import verify as shrincs_verify
 from lotus_v2_reference.vm import VMError, decode, evaluate, number
 from lotus_v2_reference.vm_cost import static_size_cost
 
-OUTPUT_FILE = Path(__file__).resolve().parent / "data_multisig_vectors.json"
+HERE = Path(__file__).resolve().parent
+OUTPUT_FILE = HERE / "data_multisig_vectors.json"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import _bip363_shrincs as _bip363  # noqa: E402
 PLAIN, VERIFY = 0xFD, 0xFE
 NOT, DROP, ONE, ADD1 = 0x9C, 0x79, 0x4E, 0x98
 MAX_KEYS = 64
 NAMES = {0: "BIP340", 1: "P-256", 2: "Ed25519", 3: "secp256k1 ECDSA",
-         4: "ML-DSA-44", 5: "ML-DSA-65", 6: "ML-DSA-87"}
-KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
+         4: "ML-DSA-44", 5: "ML-DSA-65", 6: "ML-DSA-87", 7: "SHRINCS",
+         8: "SHRINCS stateful", 9: "SHRINCS stateless"}
+KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592,
+             7: 48, 8: 48, 9: 48}
 SIG_BYTES = {0: 64, 1: 64, 2: 64, 3: 64, 4: 2420, 5: 3309, 6: 4627}
+SHRINCS = (7, 8, 9)
 # CHECKDATASIG's prices (docs/lotus/costs-and-fees.md): in place, then
 # CHECKDATASIGVERIFY's.
 PRICE = {0: 320, 1: 870, 2: 49_400, 3: 330, 4: 730, 5: 1_150, 6: 2_000}
@@ -132,7 +147,31 @@ def _mldsa_pair(algorithm: int, index: int) -> tuple[bytes, bytes]:
     return _MLDSA_KEYS[(algorithm, index)]
 
 
+_SHRINCS_KEYS: dict[int, tuple[bytes, bytes]] = {}
+_SHRINCS_SIGS: dict[tuple[int, bytes, bytes], bytes] = {}
+
+
+def _shrincs_pair(index: int) -> tuple[bytes, bytes]:
+    if index not in _SHRINCS_KEYS:
+        _SHRINCS_KEYS[index] = _bip363.shrincs_keygen(
+            sha256(b"lotus data multisig shrincs" + bytes([index])).digest() + bytes(16),
+            bytes([0, 8]))
+    return _SHRINCS_KEYS[index]
+
+
+def shrincs_sign(index: int, message: bytes = MESSAGE, ctx: bytes = b"") -> bytes:
+    """Key 1 signs statelessly, the others statefully at leaf 3."""
+    if (index, message, ctx) not in _SHRINCS_SIGS:
+        signature = _bip363.shrincs_sign(message, ctx, _shrincs_pair(index)[0],
+                                         None if index == 1 else 3, None)
+        assert isinstance(signature, bytes), signature
+        _SHRINCS_SIGS[(index, message, ctx)] = signature
+    return _SHRINCS_SIGS[(index, message, ctx)]
+
+
 def key(algorithm: int, index: int) -> bytes:
+    if algorithm in SHRINCS:
+        return _shrincs_pair(index)[1]
     secret = index + 11
     if algorithm == 0:
         return PrivateKey(secret.to_bytes(32, "big")).public_key_xonly.format()
@@ -146,6 +185,8 @@ def key(algorithm: int, index: int) -> bytes:
 
 
 def sign(algorithm: int, index: int, message: bytes = MESSAGE) -> bytes:
+    if algorithm in SHRINCS:
+        return shrincs_sign(index, message)
     secret = index + 11
     if algorithm == 0:
         return PrivateKey(secret.to_bytes(32, "big")).sign_schnorr(message, bytes(32))
@@ -173,10 +214,16 @@ def _key_ok(algorithm: int, public: bytes) -> bool:
         return _vm._ed_decode(public) is not None
     if algorithm in (1, 3):
         return (_vm._P256 if algorithm == 1 else _vm._SECP256K1).lift_key(public) is not None
-    return True  # every ML-DSA key of the set's size decodes
+    return True  # every ML-DSA and SHRINCS key of the set's size is one
 
 
 def _verifies(algorithm: int, public: bytes, signature: bytes, message: bytes) -> bool:
+    if algorithm in SHRINCS:
+        # The BIP's own verifier, with the kind the algorithm admits.
+        if algorithm == 8 and signature[:1] == b"\xff" or \
+                algorithm == 9 and signature[:1] != b"\xff":
+            return False
+        return bool(_bip363.shrincs_verify(message, signature, b"", public))
     if len(signature) != SIG_BYTES[algorithm]:
         return False
     if algorithm == 0:
@@ -248,15 +295,21 @@ WORST_SUFFIX_CHARGE = {NOT: 2 + 8 * (6 * 25 + 4 * 1), DROP: 1 + 8 * 10, ONE: 1 +
 
 
 def closed_charge(script: bytes, key_pushes, suffix: bytes, op: int,
-                  algorithm: int | None, m: int | None, extra: int = 0) -> int:
+                  algorithm: int | None, m: int | None, extra: int = 0,
+                  signatures=()) -> int:
     """One unit per script byte; 1 + ceil(size / KiB) for each push or
     constant (a constant is 16 bytes); CHECKDATASIG's price for the
     algorithm (the dearest when it is not a constant) times m (64 when m is
     not a constant); 3 for a trailing NOT, 2 for DROP or ONE; `extra` for
     any other instruction."""
     table = VERIFY_PRICE if op == VERIFY else PRICE
-    price = table.get(algorithm, max(table.values())) if algorithm is not None \
-        else max(table.values())
+    if algorithm in SHRINCS:
+        # The price for the largest signature, the same in both forms.
+        price = shrincs_charge(algorithm, max(map(len, signatures)) if m is not None
+                               else 8192)
+    else:
+        price = table.get(algorithm, max(table.values())) if algorithm is not None \
+            else max(table.values())
     count = m if m is not None else MAX_KEYS
     pushes = sum(1 + _kib(len(k)) for k in key_pushes)
     after = SUFFIX_CHARGE if m is not None else WORST_SUFFIX_CHARGE
@@ -296,10 +349,10 @@ def case(name: str, algorithm: int, m: int, keys, signatures, field: bytes, *,
         pm = m_pushed if priced_m == -1 else priced_m
         pa = a_pushed if priced_algorithm == -1 else priced_algorithm
         if tail is None:
-            want = closed_charge(script, keys, suffix, op, pa, pm)
+            want = closed_charge(script, keys, suffix, op, pa, pm, signatures=signatures)
             assert static == want, (name, static, want)
         else:
-            want = closed_charge(script, keys, suffix, op, pa, pm, extra)
+            want = closed_charge(script, keys, suffix, op, pa, pm, extra, signatures)
             assert static == want, (name, static, want)
         succeeds = expect == "true" if op == PLAIN else expect == "true"
         if op == PLAIN and expect == "false":
@@ -370,6 +423,42 @@ def build() -> dict:
             case(f"{label} 2-of-3, selected key malformed after a failure", a, 2,
                  [keys[0], malformed, keys[2]], [b"", sigs[1]], bitfield(3, (0, 1)),
                  expect="error")
+    # SHRINCS: keys 0 and 2 sign statefully, key 1 statelessly.
+    keys = [key(7, i) for i in range(3)]
+    sigs = [sign(7, i) for i in range(3)]
+    for a in SHRINCS:
+        label = NAMES[a]
+        stateful_ok = "false" if a == 9 else "true"
+        stateless_ok = "false" if a == 8 else "true"
+        case(f"{label} 1-of-1, stateful", a, 1, keys[:1], sigs[:1], bitfield(1, (0,)),
+             expect=stateful_ok)
+        case(f"{label} 1-of-1, stateless", a, 1, keys[1:2], sigs[1:2], bitfield(1, (0,)),
+             expect=stateless_ok)
+        case(f"{label} 2-of-3, keys 1 and 3, stateful", a, 2, keys, [sigs[0], sigs[2]],
+             bitfield(3, (0, 2)), expect=stateful_ok)
+        case(f"{label} 2-of-3, keys 1 and 2, stateful and stateless", a, 2, keys,
+             [sigs[0], sigs[1]], bitfield(3, (0, 1)),
+             expect="true" if a == 7 else "false")
+    case("SHRINCS 3-of-3", 7, 3, keys, sigs, bitfield(3, (0, 1, 2)), expect="true")
+    case("SHRINCS 2-of-3, signatures swapped", 7, 2, keys, [sigs[2], sigs[0]],
+         bitfield(3, (0, 2)), expect="false")
+    case("SHRINCS 2-of-3, empty signature", 7, 2, keys, [sigs[0], b""],
+         bitfield(3, (0, 1)), expect="false")
+    case("SHRINCS 2-of-3, signed under a nonempty context", 7, 2, keys,
+         [sigs[0], shrincs_sign(2, MESSAGE, b"lotus")], bitfield(3, (0, 2)),
+         expect="false")
+    case("SHRINCS 2-of-3, another message", 7, 2, keys, [sigs[0], sigs[2]],
+         bitfield(3, (0, 2)), message=bytes(32), expect="false")
+    case("SHRINCS 2-of-3, selected key of the wrong size", 7, 2,
+         [keys[0], keys[1][:-1], keys[2]], [sigs[0], sigs[2]], bitfield(3, (0, 2)),
+         expect="error")
+    case("SHRINCS 2-of-3, unselected key of another key's bytes", 7, 2,
+         [keys[0], bytes(48), keys[2]], [sigs[0], sigs[2]], bitfield(3, (0, 2)),
+         expect="true")
+    case("SHRINCS keys under algorithm 6", 7, 2, keys, [sigs[0], sigs[2]],
+         bitfield(3, (0, 2)), script_algorithm=6, expect="error")
+    for a in SHRINCS:
+        assert all(shrincs_verify(MESSAGE, s, b"", k, 0) for k, s in zip(keys, sigs))
     keys = [key(1, i) for i in range(3)]
     sigs = [sign(1, i) for i in range(3)]
     p256 = dict(keys=keys, field=bitfield(3, (0, 2)))
@@ -393,8 +482,10 @@ def build() -> dict:
          message=MESSAGE + b"\x00", expect="error")
     case("another message", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          message=bytes(32), expect="false")
-    case("algorithm 7", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
-         script_algorithm=7, expect="error", priced_algorithm=None)
+    case("algorithm 10", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
+         script_algorithm=10, expect="error", priced_algorithm=None)
+    case("P-256 keys under algorithm 7", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
+         script_algorithm=7, expect="error")
     case("algorithm -1", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],
          script_algorithm=-1, expect="error", priced_algorithm=None)
     case("P-256 keys under algorithm 3", 1, 2, keys, [sigs[0], sigs[2]], p256["field"],

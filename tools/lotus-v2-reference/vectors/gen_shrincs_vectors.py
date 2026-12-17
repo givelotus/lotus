@@ -1,11 +1,14 @@
-"""Shared vectors for CHECKSHRINCS (0xfb) and CHECKSHRINCSVERIFY (0xfc).
+"""Shared vectors for SHRINCS, CHECKDATASIG's algorithms 7, 8 and 9.
 
 Every signature is made by the pinned BIP 363 executable specification,
 `vectors/_bip363_shrincs.py`, a byte-identical copy of
 `bip-0363/impl/shrincs.py` at bitcoin/bips commit
 0e04c857ad30c1fd26f7875e1981f64cf35f0c91 (BIP 363 v0.2.0), and every
-verdict is that file's `shrincs_verify` with the opcode's mode rule
-(mode 1 refuses indicator 0xff, mode 2 any other indicator).
+verdict is that file's `shrincs_verify` with the mode rule (mode 1, algorithm
+8, refuses indicator 0xff; mode 2, algorithm 9, any other indicator). The
+rows are verifier cases: CHECKDATASIG takes only the 32-byte message and the
+empty context, so a row with another message is a script error at the
+opcode and a row signed under another context is false there.
 
 The valid set covers both paths, both tree shapes, leaf indexes of one to
 four bytes, the deepest stateful signature (4,615 bytes, depth 255, both

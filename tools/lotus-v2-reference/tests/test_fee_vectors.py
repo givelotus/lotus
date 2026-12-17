@@ -52,7 +52,10 @@ class FeeVectors(unittest.TestCase):
         operands = (64, 32, 32)
         for literal, expected in (("00", 320), ("4e", 870), ("4f", 49_400),
                                   ("50", 330), ("51", 730), ("52", 1_150), ("53", 2_000),
-                                  ("54", 49_400),
+                                  # 7, 8, 9: SHRINCS, priced by the 64-byte
+                                  # signature bound (stateful, depth 0).
+                                  ("54", 801), ("55", 801), ("56", 801),
+                                  ("57", 49_400),
                                   ("4d", 49_400),
                                   ("1001000000000000000000000000000000", 870)):
             with self.subTest(literal=literal):

@@ -34,7 +34,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x83), (0x85, 0x86), (0x88, 0x97),
-    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xff))))
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xfd, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -609,14 +609,23 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
     of them malformed is a script error whatever the signature. The result
     is then whether the signature verifies: one that is not the profile's
     size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65, 4,627 for
-    ML-DSA-87), the empty one included, is false with no cryptographic check, and so is a
-    signature of that size that fails. CHECKDATASIG pushes the result;
-    CHECKDATASIGVERIFY fails the script when it is false.
+    ML-DSA-87; for SHRINCS one BIP 363 framing accepts), the empty one
+    included, is false with no cryptographic check, and so is a signature of
+    that size that fails. CHECKDATASIG pushes the result; CHECKDATASIGVERIFY
+    fails the script when it is false.
     """
-    if algorithm not in (0, 1, 2, 3, 4, 5, 6):
+    if algorithm not in DATA_KEY_BYTES:
         raise VMError("CHECKDATASIG algorithm")
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
+    if algorithm in SHRINCS_ALGORITHMS:
+        # Profiles 7, 8 and 9: BIP 363 (SHRINCS) with the empty context, 7
+        # accepting either kind of signature, 8 stateful only, 9 stateless
+        # only (BIP 363 modes 0, 1 and 2). The key check is its size.
+        from .shrincs import PUBKEY_SIZE, verify
+        if len(public_key) != PUBKEY_SIZE:
+            raise VMError("CHECKDATASIG SHRINCS key encoding")
+        return verify(message, signature, b"", public_key, algorithm - 7)
     if algorithm in MLDSA_PROFILES:
         # Profiles 4, 5 and 6: ML-DSA-44, ML-DSA-65 and ML-DSA-87 (FIPS 204),
         # pure, with the empty context. Every key of the set's size decodes, so the key
@@ -646,7 +655,9 @@ def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
 
 # A profile's public key size, which is all CHECKDATAMULTISIG checks of a key
 # its bitfield does not select.
-DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592}
+DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592,
+                  7: 48, 8: 48, 9: 48}
+SHRINCS_ALGORITHMS = (7, 8, 9)
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
@@ -1455,25 +1466,6 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKMULTISIGVERIFY false")
                 else:
                     push(number(int(outcome)))
-            elif op in (0xfb, 0xfc):
-                # CHECKSHRINCS: sig msg ctx key N(mode) -> Boolean; VERIFY
-                # fails instead of pushing false. A malformed mode, key or
-                # context is a script error; any signature that does not
-                # verify is false.
-                from .shrincs import CTX_MAX, PUBKEY_SIZE, verify
-                mode = _numeric(pop())
-                key, ctx, message, signature = pop(), pop(), pop(), pop()
-                if mode not in (0, 1, 2):
-                    raise VMError("CHECKSHRINCS mode")
-                if len(key) != PUBKEY_SIZE:
-                    raise VMError("CHECKSHRINCS key width")
-                if len(ctx) > CTX_MAX:
-                    raise VMError("CHECKSHRINCS context width")
-                ok = verify(message, signature, ctx, key, mode)
-                if op == 0xfb:
-                    push(number(int(ok)))
-                elif not ok:
-                    raise VMError("CHECKSHRINCSVERIFY false")
             elif op in (0xfd, 0xfe):
                 # CHECKDATAMULTISIG(VERIFY): bitfield sig_1..sig_m message
                 # key_1..key_n N(m) N(n) N(algorithm). CHECKMULTISIG's key

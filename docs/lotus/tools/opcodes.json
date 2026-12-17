@@ -1212,16 +1212,6 @@
       "group": "arithmetic"
     },
     {
-      "name": "CHECKSHRINCS",
-      "byte": "fb",
-      "group": "cryptography"
-    },
-    {
-      "name": "CHECKSHRINCSVERIFY",
-      "byte": "fc",
-      "group": "cryptography"
-    },
-    {
       "name": "CHECKDATAMULTISIG",
       "byte": "fd",
       "group": "cryptography"
