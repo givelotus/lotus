@@ -597,4 +597,7 @@ test('Send composer prevents clipped recipient placeholder and provides one-tap 
     '',
   );
   assert.match(wallet, /data-testid="recipient-error"/);
+  assert.match(wallet, /data-testid="more-network-select"/);
+  assert.match(wallet, /Lotus mainnet \(unavailable\)/);
+  assert.match(wallet, /\.network-status-screen > \.exact-balance-card/);
 });

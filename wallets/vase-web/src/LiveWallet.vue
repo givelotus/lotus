@@ -1842,6 +1842,49 @@ const showRecipientSuggestions = computed(
 const selectedRecipientContact = computed(
   () => savedContacts.value.find((contact) => contact.address.toLowerCase() === normalizedRecipient.value) ?? null,
 );
+const activeNetworkDisplayName = computed(() => {
+  const active = props.networkChoices.find((item) => item.id === props.activeNetworkId);
+  return active?.name || networkName;
+});
+const networkSelectorOptions = computed(() => {
+  if (props.networkChoices.length > 0) {
+    const items = props.networkChoices.map((item) => ({
+      value: item.id,
+      label: item.notice ? `${item.name} · ${item.notice}` : item.name,
+      disabled: false,
+    }));
+    if (!props.networkChoices.some((item) => item.id === 'mainnet')) {
+      items.push({ value: 'mainnet', label: 'Lotus mainnet (unavailable)', disabled: true });
+    }
+    return items;
+  }
+  const testnetHost = (() => {
+    try {
+      return new URL(unifiedServerOrigin.value).host;
+    } catch {
+      return 'wallet.lotus.net';
+    }
+  })();
+  return [
+    { value: 'regtest', label: networkLabel, disabled: false },
+    { value: 'testnet-origin', label: `Lotus testnet (${testnetHost})`, disabled: false },
+    { value: 'mainnet', label: 'Lotus mainnet (unavailable)', disabled: true },
+  ];
+});
+const selectedNetworkOptionValue = computed(() =>
+  props.networkChoices.length > 0 ? (props.activeNetworkId || props.networkChoices[0].id) : 'regtest',
+);
+function onMoreNetworkChange(nextValue) {
+  if (!nextValue || nextValue === selectedNetworkOptionValue.value) return;
+  if (nextValue === 'testnet-origin') {
+    const target = /^https:\/\//i.test(unifiedServerOrigin.value)
+      ? unifiedServerOrigin.value
+      : 'https://wallet.lotus.net';
+    globalThis.location?.assign?.(target);
+    return;
+  }
+  emit('switch-network', nextValue);
+}
 const activeAddressPrefix = computed(() => {
   const sample = (receiveAddress.value || paymentCodeAddress.value || '').toLowerCase();
   if (sample.startsWith('xpi1')) return 'xpi';
@@ -3135,16 +3178,35 @@ onBeforeUnmount(() => {
       </section>
 
       <section v-else-if="screen === 'more-network'" class="network-status-screen" aria-label="Network and server">
-        <section v-if="balance !== undefined" class="exact-balance-card" aria-label="Exact on-chain balance">
+        <section v-if="balance !== undefined" class="exact-balance-card network-compact-card" aria-label="Exact on-chain balance">
           <p class="small muted">Exact on-chain accounting</p>
           <p class="exact-balance-value"><strong>{{ formatGroupedExactXpi(balance) }}</strong> spendable</p>
           <p v-if="immatureBalance > 0n" class="small muted">+ {{ formatGroupedExactXpi(immatureBalance) }} maturing (coinbase)</p>
         </section>
-        <section class="exact-balance-card" aria-label="Network details">
-          <p class="small muted">Connected network</p>
-          <p class="exact-balance-value"><strong>{{ networkName }}</strong></p>
-          <p class="small muted">{{ networkLabel }}</p>
-          <a v-if="explorerOrigin" class="explorer-link" :href="explorerOrigin" target="_blank" rel="noopener noreferrer">Open Lotus Explorer ↗</a>
+        <section class="exact-balance-card network-compact-card" aria-label="Network details">
+          <div class="network-card-header">
+            <label for="vase-network-select" class="small muted network-select-label">Connected network</label>
+            <a v-if="explorerOrigin" class="explorer-link small" :href="explorerOrigin" target="_blank" rel="noopener noreferrer">Explorer ↗</a>
+          </div>
+          <select
+            id="vase-network-select"
+            class="network-select"
+            aria-label="Connected Lotus network"
+            data-testid="more-network-select"
+            :value="selectedNetworkOptionValue"
+            :disabled="chainBusy || props.switchingNetwork"
+            @change="onMoreNetworkChange($event.target.value)"
+          >
+            <option
+              v-for="opt in networkSelectorOptions"
+              :key="opt.value"
+              :value="opt.value"
+              :disabled="opt.disabled"
+            >
+              {{ opt.label }}
+            </option>
+          </select>
+          <p class="sr-only">{{ activeNetworkDisplayName }}</p>
         </section>
         <WalletSettingsPanel section="server" @server-change="unifiedServerOrigin = $event" />
       </section>
@@ -4298,7 +4360,40 @@ onBeforeUnmount(() => {
 }
 .network-status-screen {
   display: grid;
-  gap: .75rem;
+  gap: .5rem;
+}
+.network-status-screen > .exact-balance-card,
+.network-status-screen > .settings-panel-card {
+  margin-bottom: 0;
+}
+.network-compact-card {
+  gap: .25rem;
+  padding: .6rem .85rem;
+}
+.network-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.network-select-label {
+  margin: 0;
+}
+.network-select {
+  width: 100%;
+  min-height: 38px;
+  padding: .35rem .65rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+}
+.network-select:focus-visible {
+  outline: none;
+  border-color: var(--accent-soft);
 }
 
 @media (min-width: 52rem) {
