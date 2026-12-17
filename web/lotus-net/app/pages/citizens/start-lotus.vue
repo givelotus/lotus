@@ -124,10 +124,22 @@ function formatInteger(value: number): string {
   }
 }
 
+function toDisplayHashHex(id: string | null | undefined): string {
+  if (!id) return ''
+  const clean = id.trim()
+  if (clean.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(clean)) return clean
+  let out = ''
+  for (let i = clean.length - 2; i >= 0; i -= 2) {
+    out += clean.slice(i, i + 2)
+  }
+  return out.toLowerCase()
+}
+
 function formatResultId(id: string | null | undefined): string {
   if (!id) return t('genesisPage.metrics.noneYet')
-  if (id.length <= 16) return id
-  return `…${id.slice(-14)}`
+  const display = toDisplayHashHex(id)
+  if (display.length <= 16) return display
+  return `${display.slice(0, 14)}…`
 }
 
 function formatTimestamp(iso: string | null | undefined): string {
@@ -250,7 +262,7 @@ onBeforeUnmount(() => {
 
           <LotusCard as="div" padding="md">
             <span class="gl-stat-label">{{ t('genesisPage.best.overallLabel') }}</span>
-            <strong class="gl-stat-value gl-mono" :title="winningBestId || undefined">
+            <strong class="gl-stat-value gl-mono" :title="toDisplayHashHex(winningBestId) || undefined">
               {{ formatResultId(winningBestId) }}
             </strong>
             <span v-if="best?.display_name" class="gl-stat-sub">
@@ -285,7 +297,7 @@ onBeforeUnmount(() => {
           <div v-if="winningBestId" class="gl-final-box">
             <div>
               <span class="gl-stat-label">{{ t('genesisPage.closed.winningResult') }}</span>
-              <code class="gl-final-id">{{ winningBestId }}</code>
+              <code class="gl-final-id">{{ toDisplayHashHex(winningBestId) }}</code>
             </div>
             <p v-if="best?.display_name" class="gl-final-finder">
               {{ t('genesisPage.closed.foundBy', { name: best.display_name }) }}
@@ -371,7 +383,7 @@ onBeforeUnmount(() => {
 
             <div class="gl-metric">
               <span class="gl-stat-label">{{ t('genesisPage.metrics.yourBest') }}</span>
-              <strong class="gl-metric-value gl-mono" :title="accountBestId || undefined">
+              <strong class="gl-metric-value gl-mono" :title="toDisplayHashHex(accountBestId) || undefined">
                 {{ formatResultId(accountBestId) }}
               </strong>
             </div>
@@ -414,7 +426,7 @@ onBeforeUnmount(() => {
                   <td class="gl-citizen">{{ entry.display_name }}</td>
                   <td class="gl-num">{{ formatInteger(entry.shares) }}</td>
                   <td class="gl-num">{{ formatCompactCount(entry.hashes_reported) }}</td>
-                  <td class="gl-num gl-mono" :title="entry.best_id || undefined">
+                  <td class="gl-num gl-mono" :title="toDisplayHashHex(entry.best_id) || undefined">
                     {{ formatResultId(entry.best_id) }}
                   </td>
                 </tr>
