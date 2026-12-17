@@ -50,7 +50,13 @@ import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { enrichGiftClaimedInboxItem, hasInboxAmount } from './gift-claimed-inbox.js';
-import { amountExceedsBalance as exceedsBalance, formatGroupedAmount, normalizeTypedAmount, parsePastedAmount } from './send-amount.js';
+import {
+  amountExceedsBalance as exceedsBalance,
+  describeRecipientValidationError,
+  formatGroupedAmount,
+  normalizeTypedAmount,
+  parsePastedAmount,
+} from './send-amount.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
@@ -1836,6 +1842,13 @@ const showRecipientSuggestions = computed(
 const selectedRecipientContact = computed(
   () => savedContacts.value.find((contact) => contact.address.toLowerCase() === normalizedRecipient.value) ?? null,
 );
+const activeAddressPrefix = computed(() => {
+  const sample = (receiveAddress.value || paymentCodeAddress.value || '').toLowerCase();
+  if (sample.startsWith('xpi1')) return 'xpi';
+  if (sample.startsWith('txpi1')) return 'txpi';
+  if (sample.startsWith('rxpi1')) return 'rxpi';
+  return paymentChain?.addressHrp || (hostedPayments ? 'txpi' : 'rxpi');
+});
 const recipientIsValid = computed(() => {
   const raw = recipient.value.trim();
   if (!raw || recipientNeedsHandleResolution.value) return false;
@@ -1844,6 +1857,16 @@ const recipientIsValid = computed(() => {
   } catch {
     return false;
   }
+});
+const recipientValidationError = computed(() => {
+  if (recipientIsValid.value) return '';
+  return describeRecipientValidationError(recipient.value, {
+    expectedPrefix: activeAddressPrefix.value,
+    networkName,
+    focused: recipientFocused.value,
+    hasSuggestions: showRecipientSuggestions.value,
+    isHandle: recipientNeedsHandleResolution.value,
+  });
 });
 watch(recipientSuggestions, () => {
   activeSuggestionIndex.value = 0;
@@ -2558,6 +2581,7 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
+        <p v-else-if="recipientValidationError" role="alert" class="error small send-recipient-error" data-testid="recipient-error">{{ recipientValidationError }}</p>
         <div class="send-note-row">
           <label for="live-payment-note" class="sr-only">Optional payment note</label>
           <input
@@ -5413,6 +5437,10 @@ onBeforeUnmount(() => {
   border-color: var(--border-strong);
   transform: none;
   box-shadow: none;
+}
+.send-recipient-error {
+  margin: 0;
+  padding: 0 .25rem;
 }
 .send-optional {
   border: 1px solid var(--border-subtle);
