@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
+import 'package:vase/features/connect/relay_approval_sheet.dart';
+import 'package:vase/features/connect/relay_session_manager.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
 import 'package:vase/features/notifications/inbox_sheet.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
@@ -111,6 +113,16 @@ class _HomePageState extends State<HomePage> {
       HapticFeedback.lightImpact();
       setState(() => _detailsOpen = true);
       context.push('/pair', extra: raw).whenComplete(() {
+        if (mounted) setState(() => _detailsOpen = false);
+      });
+      return;
+    }
+
+    if (isRelayPairingLink(raw)) {
+      if (_detailsOpen) return;
+      HapticFeedback.lightImpact();
+      setState(() => _detailsOpen = true);
+      handleRelayPairingUri(context, raw).whenComplete(() {
         if (mounted) setState(() => _detailsOpen = false);
       });
       return;

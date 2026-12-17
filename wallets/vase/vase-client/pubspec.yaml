@@ -56,6 +56,7 @@ dependencies:
   local_auth: ^3.0.2
 
   test: any
+  wakelock_plus: ^1.8.2
 dev_dependencies:
   flutter_native_splash: ^2.4.8
   flutter_test:
