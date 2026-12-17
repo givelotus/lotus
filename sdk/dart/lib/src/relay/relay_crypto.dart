@@ -543,7 +543,8 @@ class RelayCrypto {
       );
     }
     final total = 4 + n;
-    final buckets = (total + relayPaddingBucketBytes - 1) ~/ relayPaddingBucketBytes;
+    final buckets =
+        (total + relayPaddingBucketBytes - 1) ~/ relayPaddingBucketBytes;
     final paddedLen = buckets * relayPaddingBucketBytes;
     final out = Uint8List(paddedLen);
     final bd = ByteData.sublistView(out);
@@ -836,7 +837,8 @@ class RelayChannelCrypto {
   DateTime _outboundEpochStartedAt;
 
   int _inboundLatestEpoch = 0;
-  final Map<int, _EpochReceiveState> _inboundEpochs = <int, _EpochReceiveState>{};
+  final Map<int, _EpochReceiveState> _inboundEpochs =
+      <int, _EpochReceiveState>{};
 
   bool _killed = false;
   bool _disposed = false;
@@ -881,7 +883,8 @@ class RelayChannelCrypto {
   Future<Uint8List> encrypt(Uint8List plaintext) async {
     _ensureAlive();
     final now = _clock();
-    final ageExceeded = now.difference(_outboundEpochStartedAt) >= ratchetMaxAge;
+    final ageExceeded =
+        now.difference(_outboundEpochStartedAt) >= ratchetMaxAge;
     final countExceeded = _outboundMessagesInEpoch >= ratchetMaxMessages;
     if (ageExceeded || countExceeded) {
       await _ratchetOutbound(now);

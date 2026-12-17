@@ -11,9 +11,15 @@ const String defaultRelayPath = '/api/v1/relay/ws';
 const String defaultPairingBaseUrl = 'https://xpi.cash/w';
 
 final RegExp _base64Url43Regex = RegExp(r'^[A-Za-z0-9_-]{43}$');
-final RegExp _hostnameLabelRegex = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
-final RegExp _ipv4DottedRegex = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$');
-final RegExp _numericOrHexIpv4Regex = RegExp(r'^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+))*$');
+final RegExp _hostnameLabelRegex = RegExp(
+  r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+);
+final RegExp _ipv4DottedRegex = RegExp(
+  r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$',
+);
+final RegExp _numericOrHexIpv4Regex = RegExp(
+  r'^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+))*$',
+);
 
 /// Error thrown when a pairing URI or relay URL fails validation or SSRF checks.
 class RelayUriException implements Exception {
@@ -83,10 +89,9 @@ bool isLoopbackHost(String host) {
 /// Returns true if [ip] is a private, loopback, link-local, CGNAT, ULA, or reserved IP literal.
 bool isPrivateOrReservedIp(String ip) {
   final trimmed = ip.trim().toLowerCase();
-  final unwrapped =
-      trimmed.startsWith('[') && trimmed.endsWith(']')
-          ? trimmed.substring(1, trimmed.length - 1)
-          : trimmed;
+  final unwrapped = trimmed.startsWith('[') && trimmed.endsWith(']')
+      ? trimmed.substring(1, trimmed.length - 1)
+      : trimmed;
 
   // IPv4 check
   final v4Match = _ipv4DottedRegex.firstMatch(unwrapped);
@@ -239,10 +244,9 @@ RelayEndpoint validateRelayHost(
 
   final loopback = isLoopbackHost(host);
   final scheme = loopback ? 'ws' : 'wss';
-  final normalizedHost =
-      host.contains(':')
-          ? '[$host]${port != null ? ':$port' : ''}'
-          : '${host.toLowerCase()}${port != null ? ':$port' : ''}';
+  final normalizedHost = host.contains(':')
+      ? '[$host]${port != null ? ':$port' : ''}'
+      : '${host.toLowerCase()}${port != null ? ':$port' : ''}';
   final origin = '$scheme://$normalizedHost';
   final wsUri = Uri(
     scheme: scheme,
@@ -264,10 +268,7 @@ RelayEndpoint validateRelayHost(
 
 /// Validates a full relay WebSocket URL (e.g. `wss://relay.lotus.net/api/v1/relay/ws`)
 /// against the `lotus-relay/v1` allowlist and SSRF rules.
-RelayEndpoint validateRelayUrl(
-  String url, {
-  bool allowLocalhost = false,
-}) {
+RelayEndpoint validateRelayUrl(String url, {bool allowLocalhost = false}) {
   final trimmed = url.trim();
   if (trimmed.isEmpty) {
     throw const RelayUriException('Relay URL must not be empty');
@@ -304,10 +305,9 @@ RelayEndpoint validateRelayUrl(
   }
 
   final port = uri.hasPort ? uri.port : null;
-  final normalizedHost =
-      host.contains(':')
-          ? '[$host]${port != null ? ':$port' : ''}'
-          : '${host.toLowerCase()}${port != null ? ':$port' : ''}';
+  final normalizedHost = host.contains(':')
+      ? '[$host]${port != null ? ':$port' : ''}'
+      : '${host.toLowerCase()}${port != null ? ':$port' : ''}';
   final origin = '$scheme://$normalizedHost';
   final normalizedPath = uri.path.isEmpty ? defaultRelayPath : uri.path;
   final wsUri = Uri(

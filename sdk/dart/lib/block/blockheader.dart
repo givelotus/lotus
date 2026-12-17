@@ -63,6 +63,7 @@ class BlockHeader {
   int? _version;
   List<int>? _prevHash;
   List<int>? _merkleRoot;
+
   /// The timestamp for this block header. Time is in seconds since unix epoch.
   int? time;
   int? _bits;

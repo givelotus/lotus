@@ -62,8 +62,7 @@ abstract class P2MSLockBuilderBase implements LockingScriptBuilder {
   void fromScript(BCHScript script) {
     var chunkList = script.chunks;
 
-    if (chunkList[chunkList.length - 1].opcodenum !=
-        OpCodes.OP_CHECKMULTISIG) {
+    if (chunkList[chunkList.length - 1].opcodenum != OpCodes.OP_CHECKMULTISIG) {
       throw ScriptException(
         'Malformed multisig script. OP_CHECKMULTISIG is missing.',
       );
@@ -89,7 +88,8 @@ class P2MSLockBuilder extends P2MSLockBuilderBase with P2MSLockMixin {
 }
 
 /// ** P2MS (multisig) unlocking Script (scriptSig / Input script) ***
-mixin P2MSUnlockMixin on P2MSUnlockBuilderBase implements UnlockingScriptBuilder {
+mixin P2MSUnlockMixin on P2MSUnlockBuilderBase
+    implements UnlockingScriptBuilder {
   @override
   BCHScript getScriptSig() {
     var multiSigs = signatures.fold(

@@ -513,8 +513,7 @@ class BCHScript with ScriptBuilder {
         if (asm) {
           str = '$str ${HEX.encode(chunk.buf)}';
         } else {
-          str =
-              '$str ${chunk.len} 0x${HEX.encode(chunk.buf)}';
+          str = '$str ${chunk.len} 0x${HEX.encode(chunk.buf)}';
         }
       }
     }

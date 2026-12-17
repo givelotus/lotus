@@ -52,7 +52,8 @@ class P2SHLockBuilder extends P2SHLockBuilderBase with P2SHLockMixin {
 }
 
 /// P2SH unlocking Script
-mixin P2SHUnlockMixin on P2SHUnlockBuilderBase implements UnlockingScriptBuilder {
+mixin P2SHUnlockMixin on P2SHUnlockBuilderBase
+    implements UnlockingScriptBuilder {
   @override
   BCHScript? getScriptSig() {
     return script;

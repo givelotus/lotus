@@ -113,14 +113,12 @@ class SessionProposal {
       claimedOrigin: claimedOrigin,
       requestedChains: chains.cast<String>(),
       requestedMethods: methods.cast<String>(),
-      domainAttestation:
-          rawAtt is Map<String, Object?>
-              ? DomainAttestationProof.fromJson(rawAtt)
-              : null,
-      metadata:
-          rawMeta is Map<String, Object?>
-              ? RelayDappMetadata.fromJson(rawMeta)
-              : null,
+      domainAttestation: rawAtt is Map<String, Object?>
+          ? DomainAttestationProof.fromJson(rawAtt)
+          : null,
+      metadata: rawMeta is Map<String, Object?>
+          ? RelayDappMetadata.fromJson(rawMeta)
+          : null,
     );
   }
 }
@@ -174,10 +172,9 @@ class SessionSettlement {
       approvedChains: chains.cast<String>(),
       approvedMethods: methods.cast<String>(),
       accounts: rawAccounts is List ? rawAccounts.cast<String>() : null,
-      allowance:
-          rawAllowance is Map<String, Object?>
-              ? Map<String, Object?>.from(rawAllowance)
-              : null,
+      allowance: rawAllowance is Map<String, Object?>
+          ? Map<String, Object?>.from(rawAllowance)
+          : null,
     );
   }
 }
@@ -323,7 +320,9 @@ class RelaySessionClient {
   /// Returns the fragment pairing URI (`https://xpi.cash/w#v=1&k=...&r=...`)
   /// and a [Future] that completes when the wallet sends `session_settle` and
   /// topic rotation + zeroization finish.
-  Future<({String pairingUri, String pairTopic, Future<SessionSettlement> settled})>
+  Future<
+    ({String pairingUri, String pairTopic, Future<SessionSettlement> settled})
+  >
   startPairing({
     required String claimedOrigin,
     required List<String> requestedChains,
@@ -344,10 +343,9 @@ class RelaySessionClient {
     _endpoint = endpoint;
     _claimedOrigin = claimedOrigin;
 
-    final symKey =
-        symKeyOverride != null
-            ? Uint8List.fromList(symKeyOverride)
-            : RelayCrypto.generateSymKey();
+    final symKey = symKeyOverride != null
+        ? Uint8List.fromList(symKeyOverride)
+        : RelayCrypto.generateSymKey();
     final pairingUri = formatRelayPairingUri(
       symKey: symKey,
       relayHost: endpoint.host,
@@ -524,10 +522,7 @@ class RelaySessionClient {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = Timer.periodic(heartbeatInterval, (_) {
       if (_channel == null) return;
-      _sendFrame({
-        'type': 'ping',
-        'ts': _clock().millisecondsSinceEpoch,
-      });
+      _sendFrame({'type': 'ping', 'ts': _clock().millisecondsSinceEpoch});
     });
   }
 
@@ -686,12 +681,16 @@ class RelaySessionClient {
     final symKey = _symKey;
     final kp = _ephemeralKeyPair;
     final endpoint = _endpoint;
-    if (pairingKeys == null || symKey == null || kp == null || endpoint == null) {
+    if (pairingKeys == null ||
+        symKey == null ||
+        kp == null ||
+        endpoint == null) {
       return;
     }
 
-    final expectedDir =
-        role == RelayRole.wallet ? RelayDirection.d2w : RelayDirection.w2d;
+    final expectedDir = role == RelayRole.wallet
+        ? RelayDirection.d2w
+        : RelayDirection.w2d;
 
     final DecryptedEnvelope dec;
     try {
@@ -720,7 +719,9 @@ class RelaySessionClient {
     }
     if (payloadObj is! Map<String, Object?>) return;
 
-    if (role == RelayRole.wallet && _proposalCompleter != null && !_proposalCompleter!.isCompleted) {
+    if (role == RelayRole.wallet &&
+        _proposalCompleter != null &&
+        !_proposalCompleter!.isCompleted) {
       try {
         final proposal = SessionProposal.fromJson(payloadObj);
         final dappPub = Uint8List.fromList(HEX.decode(proposal.dappPubHex));
@@ -768,19 +769,20 @@ class RelaySessionClient {
             sasCode: sessionKeys.sasCode,
             sasDisplay: sessionKeys.sasDisplay,
             isDefaultRelay: endpoint.isDefaultRelay,
-            approve: ({
-              required List<String> approvedChains,
-              required List<String> approvedMethods,
-              List<String>? accounts,
-              Map<String, Object?>? allowance,
-            }) async {
-              await _completeWalletSettlement(
-                approvedChains: approvedChains,
-                approvedMethods: approvedMethods,
-                accounts: accounts,
-                allowance: allowance,
-              );
-            },
+            approve:
+                ({
+                  required List<String> approvedChains,
+                  required List<String> approvedMethods,
+                  List<String>? accounts,
+                  Map<String, Object?>? allowance,
+                }) async {
+                  await _completeWalletSettlement(
+                    approvedChains: approvedChains,
+                    approvedMethods: approvedMethods,
+                    accounts: accounts,
+                    allowance: allowance,
+                  );
+                },
             reject: () async {
               await close();
             },
@@ -792,10 +794,14 @@ class RelaySessionClient {
       return;
     }
 
-    if (role == RelayRole.dapp && _settleCompleter != null && !_settleCompleter!.isCompleted) {
+    if (role == RelayRole.dapp &&
+        _settleCompleter != null &&
+        !_settleCompleter!.isCompleted) {
       try {
         final settlement = SessionSettlement.fromJson(payloadObj);
-        final walletPub = Uint8List.fromList(HEX.decode(settlement.walletPubHex));
+        final walletPub = Uint8List.fromList(
+          HEX.decode(settlement.walletPubHex),
+        );
         final ss = await RelayCrypto.x25519SharedSecret(
           privateKey: kp.privateKey,
           peerPublicKey: walletPub,
@@ -870,7 +876,9 @@ class RelaySessionClient {
       direction: RelayDirection.w2d,
       epoch: 0,
       seq: 0,
-      plaintext: Uint8List.fromList(utf8.encode(jsonEncode(settlement.toJson()))),
+      plaintext: Uint8List.fromList(
+        utf8.encode(jsonEncode(settlement.toJson())),
+      ),
     );
     _publish(pairingKeys.pairTopic, envelope);
 

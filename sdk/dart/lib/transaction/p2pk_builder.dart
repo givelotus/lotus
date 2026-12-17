@@ -47,7 +47,8 @@ class P2PKLockBuilder extends P2PKLockBuilderBase with P2PKLockMixin {
   P2PKLockBuilder(super.signerPubkey);
 }
 
-mixin P2PKUnlockMixin on P2PKUnlockBuilderBase implements UnlockingScriptBuilder {
+mixin P2PKUnlockMixin on P2PKUnlockBuilderBase
+    implements UnlockingScriptBuilder {
   @override
   BCHScript getScriptSig() {
     if (signatures.isEmpty) {
