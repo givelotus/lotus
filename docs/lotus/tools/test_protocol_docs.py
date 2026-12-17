@@ -15,3 +15,10 @@ class ProtocolDocsTest(unittest.TestCase):
         guide = (DOCS / "guides/mining.md").read_text()
         self.assertNotIn("tightens after every", guide)
         self.assertIn("target issued with the job", guide)
+
+    def test_miner_uses_http_pool(self):
+        for page in (DOCS / "guides/mining.md", DOCS.parents[1] / "miner/V2-MINING.md"):
+            text = page.read_text()
+            self.assertIn("--pool-url", text)
+            self.assertNotIn("--v2-mode solo", text)
+            self.assertNotIn("Solo mode", text)
