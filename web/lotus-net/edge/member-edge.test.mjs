@@ -1510,6 +1510,10 @@ test('allows GET /api/v1/citizens/genesis/candidates with validated query params
       `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates`,
       `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=25&offset=0&sort=best`,
       `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=100&offset=50&sort=recent&q=0000aBcD10605`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=worst`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=oldest`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=finder_asc`,
+      `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=finder_desc`,
       `${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=${'f'.repeat(64)}`,
     ]
     for (const url of allowedUrls) {
@@ -1535,7 +1539,8 @@ test('allows GET /api/v1/citizens/genesis/candidates with validated query params
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?limit=`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?offset=-1`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?offset=1000000`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
-      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=oldest`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=unknown`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
+      new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?sort=`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=zzzz`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
       new Request(`${SITE_ORIGIN}/api/v1/citizens/genesis/candidates?q=${'a'.repeat(65)}`, { headers: { 'cf-connecting-ip': '203.0.113.40' } }),
