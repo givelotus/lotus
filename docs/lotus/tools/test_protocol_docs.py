@@ -51,3 +51,13 @@ class ProtocolDocsTest(unittest.TestCase):
             self.assertNotIn("Snowstorm refuses a reader of a coin a frozen batch spends", text)
         for name in ("conformance.md", "site/conformance.html"):
             self.assertNotIn("rejection of read-only inputs", (DOCS / name).read_text())
+
+    def test_spent_and_read_coin_metering_docs(self):
+        for name in ("costs-and-fees.md", "site/costs-and-fees.html"):
+            text = (DOCS / name).read_text()
+            self.assertNotIn("by the static pass and by the metered execution alike", text)
+            self.assertIn("informational metered execution charges the actual pushed byte length", text)
+        for name in ("conformance.md", "site/conformance.html"):
+            text = (DOCS / name).read_text()
+            self.assertNotIn("by the static pass and in execution", text)
+            self.assertIn("actual pushed byte length in metered execution", text)
