@@ -39,6 +39,14 @@
             "comment": "Short server-blind Lotus Gift / Claim subpaths."
           },
           {
+            "/": "/w",
+            "comment": "Short Relayed Wallet Connect Universal Link on xpi.cash (aliases /connect)."
+          },
+          {
+            "/": "/w/*",
+            "comment": "Short Relayed Wallet Connect subpaths."
+          },
+          {
             "/": "/send",
             "comment": "Lotus payment intent Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
           },

@@ -1,14 +1,21 @@
 package main
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strings"
 )
 
-var xpiCashClaimIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
+const androidReleaseSHA256Env = "LOTUS_ANDROID_RELEASE_SHA256_FINGERPRINTS"
+
+var (
+	xpiCashClaimIDRe           = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
+	androidSHA256FingerprintRe = regexp.MustCompile(`^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$`)
+)
 
 var appleAppSiteAssociationJSON = []byte(`{
   "applinks": {
@@ -49,6 +56,14 @@ var appleAppSiteAssociationJSON = []byte(`{
           {
             "/": "/c/*",
             "comment": "Short server-blind Lotus Gift / Claim subpaths."
+          },
+          {
+            "/": "/w",
+            "comment": "Short Relayed Wallet Connect Universal Link on xpi.cash (aliases /connect)."
+          },
+          {
+            "/": "/w/*",
+            "comment": "Short Relayed Wallet Connect subpaths."
           },
           {
             "/": "/send",
@@ -117,9 +132,9 @@ var androidAssetLinksJSON = []byte(`[
 // delegate to fallback instead of returning 404.
 func registerXpiCashRoutes(routes *http.ServeMux, fallback http.Handler) {
 	routes.HandleFunc("GET /.well-known/apple-app-site-association", serveXpiCashWellKnown(appleAppSiteAssociationJSON))
-	routes.HandleFunc("GET /.well-known/assetlinks.json", serveXpiCashWellKnown(androidAssetLinksJSON))
+	routes.HandleFunc("GET /.well-known/assetlinks.json", serveXpiCashAssetLinks)
 
-	for _, prefix := range []string{"/s", "/a", "/p", "/c"} {
+	for _, prefix := range []string{"/s", "/a", "/p", "/c", "/w"} {
 		routes.HandleFunc("GET "+prefix, handleXpiCashShortLink)
 		routes.HandleFunc("GET "+prefix+"/", handleXpiCashShortLink)
 	}
@@ -139,15 +154,76 @@ func registerXpiCashRoutes(routes *http.ServeMux, fallback http.Handler) {
 
 func serveXpiCashWellKnown(payload []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.WriteHeader(http.StatusOK)
-		if r.Method != http.MethodHead {
-			_, _ = w.Write(payload)
-		}
+		writeXpiCashWellKnown(w, r, payload)
 	}
+}
+
+func serveXpiCashAssetLinks(w http.ResponseWriter, r *http.Request) {
+	writeXpiCashWellKnown(w, r, buildAndroidAssetLinksJSON(os.Getenv(androidReleaseSHA256Env)))
+}
+
+func writeXpiCashWellKnown(w http.ResponseWriter, r *http.Request, payload []byte) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(payload)
+	}
+}
+
+type androidAssetLinkStatement struct {
+	Relation []string               `json:"relation"`
+	Target   androidAssetLinkTarget `json:"target"`
+}
+
+type androidAssetLinkTarget struct {
+	Namespace              string   `json:"namespace"`
+	PackageName            string   `json:"package_name"`
+	SHA256CertFingerprints []string `json:"sha256_cert_fingerprints"`
+}
+
+// buildAndroidAssetLinksJSON returns the Android Digital Asset Links manifest.
+// When rawEnv contains one or more valid colon-separated SHA-256 certificate
+// fingerprints (comma-separated), they replace the default placeholder.
+// Malformed entries are ignored; if no valid fingerprints are provided, the
+// default embedded manifest is returned safely.
+func buildAndroidAssetLinksJSON(rawEnv string) []byte {
+	var fingerprints []string
+	seen := make(map[string]struct{})
+	for part := range strings.SplitSeq(rawEnv, ",") {
+		fp := strings.ToUpper(strings.TrimSpace(part))
+		if !androidSHA256FingerprintRe.MatchString(fp) {
+			continue
+		}
+		if _, dup := seen[fp]; dup {
+			continue
+		}
+		seen[fp] = struct{}{}
+		fingerprints = append(fingerprints, fp)
+	}
+	if len(fingerprints) == 0 {
+		return androidAssetLinksJSON
+	}
+	doc := []androidAssetLinkStatement{
+		{
+			Relation: []string{
+				"delegate_permission/common.handle_all_urls",
+				"delegate_permission/common.get_login_creds",
+			},
+			Target: androidAssetLinkTarget{
+				Namespace:              "android_app",
+				PackageName:            "org.cashweb.cashew",
+				SHA256CertFingerprints: fingerprints,
+			},
+		},
+	}
+	encoded, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return androidAssetLinksJSON
+	}
+	return append(encoded, '\n')
 }
 
 func handleXpiCashShortLink(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +245,13 @@ func handleXpiCashShortLink(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+	case cleanPath == "/w" || strings.HasPrefix(cleanPath, "/w/"):
+		target := vaseWalletOrigin + "/connect"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		writeShortUniversalLinkRedirect(w, target)
+		return
 	default:
 		http.NotFound(w, r)
 		return
