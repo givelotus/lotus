@@ -740,7 +740,7 @@ The Snowstorm messages `snowstorm`, `ssgetbody`, `ssbody` and `ssstate` have no 
 
 ### Version message
 
-Rules: [Handshake](networking.md#handshake). Node: `PROTOCOL_VERSION` / `MIN_PEER_PROTO_VERSION` in `src/version.h`; `PushNodeVersion` and `ProcessMessage` (`NetMsgType::VERSION`) in `src/net_processing.cpp`.
+Rules: [Handshake](networking.md#handshake). Node: `PROTOCOL_VERSION` / `MIN_PEER_PROTO_VERSION` in `src/node/protocol_version.h`; `PushNodeVersion` and `ProcessMessage` (`NetMsgType::VERSION`) in `src/net_processing.cpp`.
 
 Protocol version **70018** requires every `version` payload (message id `1`) to carry the full field sequence ending with the active chain's 32-byte genesis block hash:
 
