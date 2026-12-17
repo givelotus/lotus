@@ -15,12 +15,18 @@ import (
 	"github.com/givelotus/lotus/sdk/go/address"
 )
 
-// CheckDataSigAlgorithm identifies a Lotus CHECKDATASIG algorithm selector (0..6).
+// CheckDataSigAlgorithm identifies a Lotus CHECKDATASIG algorithm selector (0..9).
 type CheckDataSigAlgorithm uint8
 
 const (
 	// AlgBIP340 is CHECKDATASIG profile 0: 32-byte x-only secp256k1 key, 64-byte BIP340 sig.
 	AlgBIP340 CheckDataSigAlgorithm = 0
+	// AlgSHRINCS is CHECKDATASIG profile 7: 48-byte BIP 363 SHRINCS key, either path, empty ctx.
+	AlgSHRINCS CheckDataSigAlgorithm = 7
+	// AlgSHRINCSStateful is CHECKDATASIG profile 8: 48-byte BIP 363 SHRINCS key, stateful only, empty ctx.
+	AlgSHRINCSStateful CheckDataSigAlgorithm = 8
+	// AlgSHRINCSStateless is CHECKDATASIG profile 9: 48-byte BIP 363 SHRINCS key, stateless only, empty ctx.
+	AlgSHRINCSStateless CheckDataSigAlgorithm = 9
 )
 
 // SigMode is the Lotus transaction signing mode for CHECKSIG.
