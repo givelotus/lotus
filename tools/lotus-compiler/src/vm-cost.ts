@@ -7,6 +7,7 @@
  * its dearer arm. Anything the pass cannot follow charges at MAX_ELEMENT_BYTES.
  */
 
+import { MAX_SCRIPT_BYTES } from './limits.js';
 import {
   WOTS_PK_FALLBACK_CU,
   decodeTweakMerkleParams,
@@ -88,21 +89,39 @@ function charge(op: number, operands: number[], results: number[]): bigint {
 
 type Ins = { op: number; data?: Uint8Array };
 type Node = Ins | { cond: number; then: Node[]; otherwise: Node[]; hasElse: boolean } | { loop: Node[] };
-function decode(script: Uint8Array): Node[] {
+// Unassigned one-byte opcodes. All EXT2 selectors also succeed automatically.
+const SUCCESS = new Set([0x5e, 0x5f, 0x67, 0x68, 0x6e, 0x6f, 0x82, 0x87, 0xfb, 0xfc]);
+function decode(script: Uint8Array): Node[] | undefined {
+  if (script.length > MAX_SCRIPT_BYTES) throw new Error('script exceeds explicit bound');
   const list: Ins[] = [];
   for (let i = 0; i < script.length;) {
     const op = script[i++]!;
-    if (op >= 1 && op <= 75) { list.push({ op, data: script.subarray(i, i + op) }); i += op; continue; }
-    if (op === 0x4c) {
-      let n = script[i++]!;
-      if (n === 0xfd) { n = script[i]! | (script[i + 1]! << 8); i += 2; }
-      else if (n >= 0xfe) throw new Error('PUSHDATA longer than an element');
+    if (op === 0xff) {
+      if (i === script.length) throw new Error('truncated EXT2');
+      return undefined;
+    }
+    if (op === 0x6c) throw new Error('EMITLOG is invalid on-chain');
+    if (SUCCESS.has(op)) return undefined;
+    if (op >= 1 && op <= 0x4c) {
+      let n = op;
+      if (op === 0x4c) {
+        if (i === script.length) throw new Error('truncated PUSHDATA');
+        n = script[i++]!;
+        if (n === 0xfd) {
+          if (i + 2 > script.length) throw new Error('truncated CompactSize');
+          n = script[i]! | (script[i + 1]! << 8); i += 2;
+          if (n < 0xfd) throw new Error('nonminimal CompactSize');
+        } else if (n >= 0xfe || (n > 0 && n <= 75)) throw new Error('invalid PUSHDATA length');
+      }
+      if (n > LIMIT || i + n > script.length) throw new Error('invalid push size');
       list.push({ op, data: script.subarray(i, i + n) }); i += n; continue;
     }
     list.push({ op });
   }
   let cursor = 0;
-  const sequence = (stops: number[]): { nodes: Node[]; end?: number } => {
+  const sequence = (stops: number[], depth = 0, loops = 0): { nodes: Node[]; end?: number } => {
+    if (depth > 64) throw new Error('AST depth exceeded');
+    if (loops > 2) throw new Error('loop nesting exceeds two');
     const nodes: Node[] = [];
     while (cursor < list.length) {
       const ins = list[cursor++]!;
@@ -111,13 +130,13 @@ function decode(script: Uint8Array): Node[] {
         return { nodes, end: ins.op };
       }
       if (ins.op === 0x61 || ins.op === 0x62) {
-        const then = sequence([0x63, 0x64]);
+        const then = sequence([0x63, 0x64], depth + 1, loops);
         let otherwise: Node[] = [], end = then.end;
-        if (end === 0x63) { const e = sequence([0x64]); otherwise = e.nodes; end = e.end; }
+        if (end === 0x63) { const e = sequence([0x64], depth + 1, loops); otherwise = e.nodes; end = e.end; }
         if (end !== 0x64) throw new Error('unclosed IF');
         nodes.push({ cond: ins.op, then: then.nodes, otherwise, hasElse: then.end === 0x63 });
       } else if (ins.op === 0x69) {
-        const body = sequence([0x6a]);
+        const body = sequence([0x6a], depth + 1, loops + 1);
         if (body.end !== 0x6a) throw new Error('unclosed ENUMERATE');
         nodes.push({ loop: body.nodes });
       } else nodes.push(ins);
@@ -271,6 +290,7 @@ export type FieldSizes = Partial<Record<0xdb | 0xdc | 0xe6 | 0xe7, number[]>>;
 export function staticInvocationCu(script: Uint8Array, initialSizes: number[], inputCount: number, outputCount: number,
   fields: FieldSizes = {}): bigint {
   const ast = decode(script);
+  if (ast === undefined) return STRUCTURAL_BYTE * BigInt(script.length);
   const fieldSize = (op: number) => (fields as Record<number, number[] | undefined>)[op];
   const scan = (op: number) => (op === 0xeb ? ENFORCE_PER_OUTPUT * BigInt(outputCount) : 0n);
   const selectorPrice = (prices: readonly number[], previous: Ins | undefined): bigint =>
