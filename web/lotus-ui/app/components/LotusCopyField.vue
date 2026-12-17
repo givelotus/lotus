@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
-import { truncateAddress } from "../../src/utils/format";
+import { onBeforeUnmount, ref } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -26,10 +25,6 @@ const emit = defineEmits<{
 
 const copied = ref(false);
 let resetTimer: ReturnType<typeof setTimeout> | undefined;
-
-const displayValue = computed(() =>
-  props.truncate ? truncateAddress(props.value) : props.value,
-);
 
 async function handleCopy() {
   try {
@@ -64,7 +59,7 @@ onBeforeUnmount(() => {
         }"
         :title="value"
       >
-        {{ displayValue }}
+        {{ value }}
       </code>
       <button
         type="button"
