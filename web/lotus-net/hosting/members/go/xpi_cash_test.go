@@ -65,7 +65,7 @@ func TestXpiCashWellKnownManifestsZeroDisk(t *testing.T) {
 	for _, comp := range aasa.Applinks.Details[0].Components {
 		paths[comp["/"]] = true
 	}
-	for _, wantPath := range []string{"/s", "/s/*", "/a", "/a/*", "/p", "/p/*", "/c", "/c/*", "/send", "/send/*", "/auth", "/auth/*", "/pair", "/pair/*", "/claim", "/claim/*"} {
+	for _, wantPath := range []string{"/s", "/s/*", "/a", "/a/*", "/p", "/p/*", "/c", "/c/*", "/w", "/w/*", "/send", "/send/*", "/auth", "/auth/*", "/pair", "/pair/*", "/claim", "/claim/*"} {
 		if !paths[wantPath] {
 			t.Fatalf("AASA missing component path %q", wantPath)
 		}
@@ -148,6 +148,11 @@ func TestXpiCashRedirectsAndStrictValidation(t *testing.T) {
 		{http.MethodGet, "https://xpi.cash/c/abc123", "https://wallet.lotus.net/claim/abc123"},
 		{http.MethodHead, "https://xpi.cash/c/abcDEF_012-345?t=1", "https://wallet.lotus.net/claim/abcDEF_012-345?t=1"},
 		{http.MethodGet, "https://xpi.cash/c/12345678901234567890123456789012", "https://wallet.lotus.net/claim/12345678901234567890123456789012"},
+		{http.MethodGet, "https://xpi.cash/w", "https://wallet.lotus.net/connect"},
+		{http.MethodHead, "https://xpi.cash/w", "https://wallet.lotus.net/connect"},
+		{http.MethodGet, "https://xpi.cash/w/", "https://wallet.lotus.net/connect"},
+		{http.MethodGet, "https://xpi.cash/w/session", "https://wallet.lotus.net/connect"},
+		{http.MethodGet, "https://xpi.cash/w?r=relay.lotus.net", "https://wallet.lotus.net/connect?r=relay.lotus.net"},
 		{http.MethodGet, "https://xpi.cash/", "https://wallet.lotus.net/"},
 		{http.MethodHead, "https://XPI.CASH/", "https://wallet.lotus.net/"},
 		{http.MethodGet, "https://xpi.cash:443/", "https://wallet.lotus.net/"},
@@ -219,7 +224,7 @@ func TestXpiCashRedirectsAndStrictValidation(t *testing.T) {
 	}
 
 	// Method not allowed on short link / root
-	for _, rawURL := range []string{"https://xpi.cash/", "https://xpi.cash/s", "https://xpi.cash/c/abc123"} {
+	for _, rawURL := range []string{"https://xpi.cash/", "https://xpi.cash/s", "https://xpi.cash/c/abc123", "https://xpi.cash/w"} {
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, httptest.NewRequest(http.MethodPost, rawURL, nil))
 		if res.Code != http.StatusMethodNotAllowed {
@@ -250,5 +255,50 @@ func TestXpiCashWithVaseStaticFallbackPreservesNonXpiCashRoot(t *testing.T) {
 	mux.ServeHTTP(walletRes, httptest.NewRequest(http.MethodGet, "https://wallet.lotus.net/", nil))
 	if walletRes.Code != http.StatusOK || !strings.Contains(walletRes.Body.String(), "<title>Vase</title>") {
 		t.Fatalf("wallet.lotus.net /: code=%d body=%q", walletRes.Code, walletRes.Body.String())
+	}
+}
+
+func TestXpiCashAssetLinksEnvFingerprints(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	mux, err := buildPublicRoutes(ctx, false, "")
+	if err != nil {
+		t.Fatalf("buildPublicRoutes: %v", err)
+	}
+
+	const fp1Lower = "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:01:23:45:67:89:ab:cd:ef:fe:dc:ba:98:76:54:32:10"
+	const fp1Upper = "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:01:23:45:67:89:AB:CD:EF:FE:DC:BA:98:76:54:32:10"
+	const fp2Upper = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+
+	// Valid comma-separated fingerprints (including lowercase, whitespace, duplicate, and invalid entry ignored).
+	t.Setenv(androidReleaseSHA256Env, " "+fp1Lower+" , invalid-fp , "+fp1Upper+" , "+fp2Upper+" ")
+
+	res := httptest.NewRecorder()
+	mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "https://xpi.cash/.well-known/assetlinks.json", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("GET assetlinks.json with env: code=%d", res.Code)
+	}
+	var statements []androidAssetLinkStatement
+	if err := json.Unmarshal(res.Body.Bytes(), &statements); err != nil {
+		t.Fatalf("decode assetlinks.json: %v", err)
+	}
+	if len(statements) != 1 {
+		t.Fatalf("expected 1 statement, got %d", len(statements))
+	}
+	wantFPs := []string{fp1Upper, fp2Upper}
+	if !reflect.DeepEqual(statements[0].Target.SHA256CertFingerprints, wantFPs) {
+		t.Fatalf("fingerprints = %v, want %v", statements[0].Target.SHA256CertFingerprints, wantFPs)
+	}
+
+	// Only invalid fingerprint falls back safely to default manifest.
+	t.Setenv(androidReleaseSHA256Env, "not-a-valid-sha256")
+	fallbackRes := httptest.NewRecorder()
+	mux.ServeHTTP(fallbackRes, httptest.NewRequest(http.MethodGet, "https://xpi.cash/.well-known/assetlinks.json", nil))
+	if fallbackRes.Code != http.StatusOK {
+		t.Fatalf("GET assetlinks.json invalid env fallback: code=%d", fallbackRes.Code)
+	}
+	if string(fallbackRes.Body.Bytes()) != string(androidAssetLinksJSON) {
+		t.Fatalf("expected fallback to default androidAssetLinksJSON, got %s", fallbackRes.Body.String())
 	}
 }
