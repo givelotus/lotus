@@ -2289,6 +2289,40 @@
       "saveFailed": "No se pudo guardar tu perfil de enlaces de Ciudadano."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Verificar y vincular billetera",
+    "intro": "Demuestra que controlas una billetera Lotus y vincúlala a {handle}. Tu perfil público mostrará una insignia de verificación.",
+    "handleChangeWarning": "Si cambias o borras tu handle, se elimina la vinculación de la billetera y tendrás que verificarla de nuevo.",
+    "verifiedBadge": "Billetera verificada",
+    "addressLabel": "Dirección",
+    "ownerPkhLabel": "Hash de clave del propietario",
+    "verifiedAtLabel": "Verificada el",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "rebind": "Vincular a otra billetera",
+    "remove": "Quitar vinculación",
+    "rebindHint": "Firma un mensaje nuevo con la nueva billetera. La vinculación actual sigue activa hasta que se verifique la nueva.",
+    "addressInputLabel": "Tu dirección Lotus ({network})",
+    "getChallenge": "Obtener mensaje para firmar",
+    "cancel": "Cancelar",
+    "messageLabel": "Mensaje para firmar",
+    "signInstructions": "Firma este mensaje exacto en Vase o con la función «Firmar mensaje» de tu billetera y pega abajo la firma en base64. Desde la línea de comandos, usa:",
+    "signWithWallet": "Firmar con la extensión de la billetera",
+    "walletNotDetected": "No se detectó la extensión de la billetera. Firma el mensaje manualmente y pega la firma abajo.",
+    "walletSignFailed": "La extensión de la billetera no pudo firmar el mensaje. Fírmalo manualmente y pega la firma abajo.",
+    "signatureLabel": "Firma (base64)",
+    "signaturePlaceholder": "Pega aquí la firma",
+    "verifyButton": "Verificar y vincular",
+    "status": {
+      "bound": "Billetera verificada y vinculada a tu handle.",
+      "removed": "Vinculación de billetera eliminada."
+    },
+    "errors": {
+      "challengeFailed": "No se pudo crear el mensaje para firmar.",
+      "bindFailed": "No se pudo verificar la firma.",
+      "removeFailed": "No se pudo quitar la vinculación."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Consigue tarjetas brillantes a doble cara para repartir o dejar en locales",
     "lead": "Deja tu tarjeta de Ciudadano de Lotusia en cafeterías, encuentros o tablones de anuncios. Al escanear el código QR del reverso se abre tu página de enlaces de Ciudadano para que cualquiera pueda pagarte en XPI, abrir Vase o reclamar su propia tarjeta.",

@@ -2289,6 +2289,40 @@
       "saveFailed": "Tidak dapat menyimpan profil tautan Citizen Anda."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Verifikasi & hubungkan dompet",
+    "intro": "Buktikan bahwa Anda mengendalikan dompet Lotus dan hubungkan ke {handle}. Profil publik Anda akan menampilkan lencana terverifikasi.",
+    "handleChangeWarning": "Jika Anda mengubah atau menghapus handle, hubungan dompet akan dihapus dan Anda perlu memverifikasi ulang.",
+    "verifiedBadge": "Dompet terverifikasi",
+    "addressLabel": "Alamat",
+    "ownerPkhLabel": "Hash kunci pemilik",
+    "verifiedAtLabel": "Diverifikasi pada",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "rebind": "Hubungkan ke dompet baru",
+    "remove": "Hapus hubungan",
+    "rebindHint": "Tanda tangani pesan baru dengan dompet baru. Hubungan saat ini tetap aktif sampai yang baru terverifikasi.",
+    "addressInputLabel": "Alamat Lotus Anda ({network})",
+    "getChallenge": "Dapatkan pesan untuk ditandatangani",
+    "cancel": "Batal",
+    "messageLabel": "Pesan untuk ditandatangani",
+    "signInstructions": "Tanda tangani pesan ini persis seperti adanya di Vase atau fitur “Tanda tangani pesan” di dompet Anda, lalu tempel tanda tangan base64 di bawah. Dari baris perintah, gunakan:",
+    "signWithWallet": "Tanda tangani dengan ekstensi dompet",
+    "walletNotDetected": "Ekstensi dompet tidak terdeteksi. Tanda tangani pesan secara manual dan tempel tanda tangannya di bawah.",
+    "walletSignFailed": "Ekstensi dompet tidak dapat menandatangani pesan. Tanda tangani secara manual dan tempel tanda tangannya di bawah.",
+    "signatureLabel": "Tanda tangan (base64)",
+    "signaturePlaceholder": "Tempel tanda tangan di sini",
+    "verifyButton": "Verifikasi & hubungkan",
+    "status": {
+      "bound": "Dompet terverifikasi dan terhubung ke handle Anda.",
+      "removed": "Hubungan dompet dihapus."
+    },
+    "errors": {
+      "challengeFailed": "Tidak dapat membuat pesan untuk ditandatangani.",
+      "bindFailed": "Tidak dapat memverifikasi tanda tangan.",
+      "removeFailed": "Tidak dapat menghapus hubungan."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Dapatkan kartu dua sisi mengilap untuk dibagikan atau ditinggalkan di berbagai tempat",
     "lead": "Tinggalkan kartu Citizen Lotusia Anda di kedai kopi, pertemuan, atau papan pengumuman. Memindai kode QR di bagian belakang akan membuka halaman tautan Citizen Anda sehingga siapa pun dapat membayar Anda dalam XPI, membuka Vase, atau mengklaim kartu mereka sendiri.",

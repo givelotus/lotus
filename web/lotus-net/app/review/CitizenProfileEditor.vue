@@ -1,5 +1,6 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import CitizenHandleBinding from './CitizenHandleBinding.vue'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -25,6 +26,7 @@ const publicEnabled = ref(false)
 const showReceiveAddress = ref(false)
 const links = ref([{ label: '', url: '' }])
 const publicUrl = ref('')
+const bindingReloadKey = ref(0)
 
 const avatarMode = ref('seal') // 'seal' | 'gravatar' | 'upload'
 const avatarData = ref('')
@@ -243,6 +245,7 @@ async function saveProfile() {
       ? t('citizenProfileEditor.status.savedPublic', { url: publicUrl.value })
       : t('citizenProfileEditor.status.savedPrivate')
     emitCurrent()
+    bindingReloadKey.value += 1
   } catch (err) {
     errorMessage.value = err?.data?.error || t('citizenProfileEditor.errors.saveFailed')
   } finally {
@@ -359,6 +362,8 @@ onMounted(loadProfile)
         </a>
       </div>
     </form>
+
+    <CitizenHandleBinding v-if="handle" :reload-key="bindingReloadKey" />
   </section>
 </template>
 

@@ -2289,6 +2289,40 @@
       "saveFailed": "Could not save your Citizen link profile."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Verify & bind wallet",
+    "intro": "Prove that you control a Lotus wallet and bind it to {handle}. Your public profile will show a verified badge.",
+    "handleChangeWarning": "If you change or clear your handle, the wallet binding is removed and you will need to verify again.",
+    "verifiedBadge": "Verified wallet",
+    "addressLabel": "Address",
+    "ownerPkhLabel": "Owner key hash",
+    "verifiedAtLabel": "Verified at",
+    "copy": "Copy",
+    "copied": "Copied",
+    "rebind": "Re-bind to a new wallet",
+    "remove": "Remove binding",
+    "rebindHint": "Sign a fresh message with the new wallet. The current binding stays active until the new one is verified.",
+    "addressInputLabel": "Your Lotus address ({network})",
+    "getChallenge": "Get message to sign",
+    "cancel": "Cancel",
+    "messageLabel": "Message to sign",
+    "signInstructions": "Sign this exact message in Vase or your wallet's “Sign message” feature, then paste the base64 signature below. From the command line, use:",
+    "signWithWallet": "Sign with wallet extension",
+    "walletNotDetected": "Wallet extension not detected. Sign the message manually and paste the signature below.",
+    "walletSignFailed": "The wallet extension could not sign the message. Sign it manually and paste the signature below.",
+    "signatureLabel": "Signature (base64)",
+    "signaturePlaceholder": "Paste the signature here",
+    "verifyButton": "Verify & bind",
+    "status": {
+      "bound": "Wallet verified and bound to your handle.",
+      "removed": "Wallet binding removed."
+    },
+    "errors": {
+      "challengeFailed": "Could not create a signing message.",
+      "bindFailed": "Could not verify the signature.",
+      "removeFailed": "Could not remove the binding."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Get glossy 2-sided cards to hand out or leave places",
     "lead": "Leave your Lotusia Citizen card at coffee shops, meetups, or bulletin boards. Scanning the QR code on the back opens your Citizen link page so anyone can pay you in XPI, open Vase, or claim their own card.",

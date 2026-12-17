@@ -2289,6 +2289,40 @@
       "saveFailed": "Dein Citizen-Linkprofil konnte nicht gespeichert werden."
     }
   },
+  "citizenHandleBinding": {
+    "heading": "Wallet verifizieren und verknüpfen",
+    "intro": "Beweise, dass du eine Lotus-Wallet kontrollierst, und verknüpfe sie mit {handle}. Dein öffentliches Profil zeigt dann ein Verifiziert-Abzeichen.",
+    "handleChangeWarning": "Wenn du deinen Handle änderst oder löschst, wird die Wallet-Verknüpfung entfernt und du musst sie erneut verifizieren.",
+    "verifiedBadge": "Verifizierte Wallet",
+    "addressLabel": "Adresse",
+    "ownerPkhLabel": "Schlüssel-Hash des Eigentümers",
+    "verifiedAtLabel": "Verifiziert am",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "rebind": "Mit neuer Wallet verknüpfen",
+    "remove": "Verknüpfung entfernen",
+    "rebindHint": "Signiere eine neue Nachricht mit der neuen Wallet. Die bisherige Verknüpfung bleibt aktiv, bis die neue verifiziert ist.",
+    "addressInputLabel": "Deine Lotus-Adresse ({network})",
+    "getChallenge": "Zu signierende Nachricht abrufen",
+    "cancel": "Abbrechen",
+    "messageLabel": "Zu signierende Nachricht",
+    "signInstructions": "Signiere genau diese Nachricht in Vase oder mit der Funktion „Nachricht signieren“ deiner Wallet und füge die Base64-Signatur unten ein. In der Kommandozeile:",
+    "signWithWallet": "Mit Wallet-Erweiterung signieren",
+    "walletNotDetected": "Wallet-Erweiterung nicht erkannt. Signiere die Nachricht manuell und füge die Signatur unten ein.",
+    "walletSignFailed": "Die Wallet-Erweiterung konnte die Nachricht nicht signieren. Signiere sie manuell und füge die Signatur unten ein.",
+    "signatureLabel": "Signatur (Base64)",
+    "signaturePlaceholder": "Signatur hier einfügen",
+    "verifyButton": "Verifizieren und verknüpfen",
+    "status": {
+      "bound": "Wallet verifiziert und mit deinem Handle verknüpft.",
+      "removed": "Wallet-Verknüpfung entfernt."
+    },
+    "errors": {
+      "challengeFailed": "Die Signaturnachricht konnte nicht erstellt werden.",
+      "bindFailed": "Die Signatur konnte nicht verifiziert werden.",
+      "removeFailed": "Die Verknüpfung konnte nicht entfernt werden."
+    }
+  },
   "citizenCardOrder": {
     "heading": "Hol dir beidseitige Hochglanzkarten zum Verteilen oder Auslegen",
     "lead": "Lege deine Lotusia-Citizen-Karte in Cafés, bei Treffen oder an schwarzen Brettern aus. Das Scannen des QR-Codes auf der Rückseite öffnet deine Citizen-Linkseite, sodass dich jeder in XPI bezahlen, Vase öffnen oder eine eigene Karte beanspruchen kann.",
