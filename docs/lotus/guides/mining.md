@@ -144,16 +144,11 @@ LOTUS_V2_REGTEST_DEVICE=gpu cargo test --release --locked -p lotus-miner-lib min
 pool with a label worker, the pool with an address worker, and solo. It checks
 `getblockcount` after each.
 
-## Known daemon issues
+## Shares in flight
 
-In pool mode you may see `daemon rejected nonce … high-hash`. The daemon checks each
-share against the worker's *current* vardiff target, which tightens after every
-accepted share, rather than the target issued with the job. On such a rejection the
-miner fetches a new job, with the current share target, at once. This and other items
-are proposed for fixing in
-[`daemon/audit/miner-rpc-mismatch.md`](../../../daemon/audit/miner-rpc-mismatch.md).
-For outside pools, see the Stratum design in [mining-stratum.md](mining-stratum.md);
-nothing of it is implemented yet.
+The pool checks each share against the target issued with the job. It can
+adjust the target for later jobs as the spacing between shares changes.
+Keep the job ID with each nonce until the pool replies.
 
 The GPU kernel reports at most 64 hits per batch. Every hit that meets the network
 target is submitted before any plain share. If the kernel dropped hits, the batch is

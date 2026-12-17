@@ -10,3 +10,8 @@ class ProtocolDocsTest(unittest.TestCase):
     def test_protocol_constants(self):
         for name in ("serialization.md", "site/serialization.html"):
             self.assertIn("src/node/protocol_version.h", (DOCS / name).read_text())
+
+    def test_pool_jobs_keep_their_target(self):
+        guide = (DOCS / "guides/mining.md").read_text()
+        self.assertNotIn("tightens after every", guide)
+        self.assertIn("target issued with the job", guide)

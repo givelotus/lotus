@@ -387,8 +387,8 @@ LOTUS_V2_REGTEST_DEVICE=gpu cargo test --release --locked -p lotus-miner-lib min
 <li>a nonce written big endian gets <code>high-hash</code> from <code>submitblock</code>.</li>
 </ul>
 <p><code>mines_accepted_blocks_in_pool_and_solo_modes</code> mines three blocks each through the pool with a label worker, the pool with an address worker, and solo. It checks <code>getblockcount</code> after each.</p>
-<h2 id="known-daemon-issues">Known daemon issues</h2>
-<p>In pool mode you may see <code>daemon rejected nonce … high-hash</code>. The daemon checks each share against the worker's <em>current</em> vardiff target, which tightens after every accepted share, rather than the target issued with the job. On such a rejection the miner fetches a new job, with the current share target, at once. This and other items are proposed for fixing in <a href="../../../daemon/audit/miner-rpc-mismatch.html"><code>daemon/audit/miner-rpc-mismatch.md</code></a>. For outside pools, see the Stratum design in <a href="mining-stratum.html">mining-stratum.md</a>; nothing of it is implemented yet.</p>
+<h2 id="shares-in-flight">Shares in flight</h2>
+<p>The pool checks each share against the target issued with the job. It can adjust the target for later jobs as the spacing between shares changes. Keep the job ID with each nonce until the pool replies.</p>
 <p>The GPU kernel reports at most 64 hits per batch. Every hit that meets the network target is submitted before any plain share. If the kernel dropped hits, the batch is searched again at the network target, so a block-solving nonce is never lost to the share limit or the hit buffer. Only a batch with more than 64 blocks, which happens only at regtest's easy target, keeps just 64 of them.</p>
     </article>
   </main>
