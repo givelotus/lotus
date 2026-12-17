@@ -185,6 +185,7 @@ func runMigrations(ctx context.Context) error {
 		}
 		roleIdent := pgx.Identifier{runtimeRole}.Sanitize()
 		for _, tbl := range []pgx.Identifier{
+			{"citizens", "profiles"},
 			{"citizens", "vase_auth_challenges"},
 			{"citizens", "vase_identities"},
 			{"citizens", "genesis_jobs"},

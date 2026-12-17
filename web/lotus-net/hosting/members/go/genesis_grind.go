@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"math/big"
 	"net"
@@ -1053,18 +1054,16 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 		)
 		SELECT
 			COALESCE(
-				NULLIF(btrim(p.display_name), ''),
-				NULLIF(btrim(p.handle), ''),
+				NULLIF(btrim(gb.display_name), ''),
 				'Citizen #' || left(replace(sc.account_id::text, '-', ''), 8)
 			) AS display_name,
 			sc.shares,
-			COALESCE(ht.hashes_reported, 0) AS hashes_reported,
+			COALESCE(ht.hashes_reported, 0)::bigint AS hashes_reported,
 			gb.block_id,
 			gb.nonce::text
 		FROM share_counts sc
 		LEFT JOIN hash_totals ht ON ht.account_id = sc.account_id
 		LEFT JOIN citizens.genesis_best gb ON gb.job_id = $1 AND gb.account_id = sc.account_id
-		LEFT JOIN citizens.profiles p ON p.account_id = sc.account_id
 		ORDER BY sc.shares DESC, gb.block_id_be ASC NULLS LAST, sc.account_id ASC
 		LIMIT $2
 	`, jobID, limit)
@@ -2380,6 +2379,7 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 	ctx := r.Context()
 	job, err := g.cfg.Store.GetCurrentJob(ctx)
 	if err != nil {
+		log.Printf("genesis leaderboard GetCurrentJob error: %v", err)
 		authError(w, http.StatusInternalServerError, "Could not load leaderboard.")
 		return
 	}
@@ -2393,6 +2393,7 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 	}
 	lb, err := g.cfg.Store.GetLeaderboard(ctx, job.ID, genesisMaxLeaderboard)
 	if err != nil {
+		log.Printf("genesis leaderboard GetLeaderboard error: %v", err)
 		authError(w, http.StatusInternalServerError, "Could not load leaderboard.")
 		return
 	}
