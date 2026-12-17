@@ -262,7 +262,7 @@ void main() {
         ]);
         addTearDown(model.dispose);
 
-        String? exportedCsv;
+        final exported = Completer<String>.sync();
         await tester.pumpWidget(
           ChangeNotifierProvider<WalletModel>.value(
             value: model,
@@ -271,7 +271,7 @@ void main() {
                 body: DashboardView(
                   notesStore: notesStore,
                   onExportCsv: (path, csv) async {
-                    exportedCsv = csv;
+                    exported.complete(csv);
                     if (File(path).existsSync()) File(path).deleteSync();
                     return true;
                   },
@@ -289,9 +289,9 @@ void main() {
         // Export CSV button is now unlocked and exports the live entry.
         final exportBtn = find.byKey(const ValueKey('history-export-csv-btn'));
         expect(exportBtn, findsOneWidget);
-        await tester.runAsync(() async {
+        final exportedCsv = await tester.runAsync(() async {
           await tester.tap(exportBtn);
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return exported.future.timeout(const Duration(seconds: 10));
         });
         await tester.pumpAndSettle();
 

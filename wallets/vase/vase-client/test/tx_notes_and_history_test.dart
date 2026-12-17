@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -550,7 +551,7 @@ void main() {
       addTearDown(send.dispose);
       await store.setAnnotation('tx-exp', tag: 'Income', note: 'Salary');
 
-      String? exportedCsv;
+      final exported = Completer<String>.sync();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -569,7 +570,7 @@ void main() {
                 ],
                 notesStore: store,
                 onExportCsv: (path, csv) async {
-                  exportedCsv = csv;
+                  exported.complete(csv);
                   if (File(path).existsSync()) File(path).deleteSync();
                   return true;
                 },
@@ -579,9 +580,9 @@ void main() {
         ),
       );
 
-      await tester.runAsync(() async {
+      final exportedCsv = await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('history-export-csv-btn')));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return exported.future.timeout(const Duration(seconds: 10));
       });
       await tester.pumpAndSettle();
       expect(exportedCsv, contains('Income,Salary,tx-exp'));
