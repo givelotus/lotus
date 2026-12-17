@@ -225,7 +225,8 @@ describe('Lotus payment-code prototype', () => {
     const notifTxid = '01' + 'ab'.repeat(30) + 'cd'
     const spendTxid = '02' + 'ef'.repeat(30) + '10'
     for (const order of [undefined, 'native'] as const) {
-      const encodeHash = (h: string) => (order === 'native' ? b64(h) : b64Rev(h))
+      const encodeHash = (h: string) =>
+        order === 'native' ? b64(h) : b64Rev(h)
       const calls: Array<{ url: string; body?: string }> = []
       const fetcher: PaymentCodeFetch = async (input, init) => {
         const url = String(input)
@@ -302,7 +303,9 @@ describe('Lotus payment-code prototype', () => {
         }
       }
       const orderBinding =
-        order === undefined ? binding : { ...binding, rpcGenesisByteOrder: order }
+        order === undefined
+          ? binding
+          : { ...binding, rpcGenesisByteOrder: order }
       const result = await fetchLotusPaymentCodeRecovery(
         'https://chronik.example',
         LOTUS_REGTEST,
@@ -957,7 +960,9 @@ describe('Lotus payment-code prototype', () => {
                     is_burn: true,
                     txid: b64Rev('ab'.repeat(32)),
                     out_idx: 0,
-                    branches: sent.notificationBranches.map(b => b64Rev(hex(b))),
+                    branches: sent.notificationBranches.map(b =>
+                      b64Rev(hex(b)),
+                    ),
                   },
                 },
               ]
