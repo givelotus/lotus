@@ -1680,7 +1680,7 @@ export function decodeTransaction(
   const seen = new Set<string>();
   for (const item of [...inputs, ...reads]) {
     const key = `${hex(item.prevTxid)}:${item.prevIndex}`;
-    if (reads.length && seen.has(key)) throw new VMError('repeated outpoint');
+    if (seen.has(key)) throw new VMError('repeated outpoint');
     seen.add(key);
   }
   if (!outputCount && inputs.some((inp) => inp.flags === 2)) throw new VMError('coinbase shape');

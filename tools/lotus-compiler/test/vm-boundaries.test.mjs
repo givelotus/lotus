@@ -17,3 +17,12 @@ test('the wire codec round-trips drafts without outputs', () => {
   const tx = { lock: 0n, inputs: [spend], outputs: [] };
   assert.deepEqual(decodeTransaction(encodeTransaction(tx)), tx);
 });
+
+const output = { value: 1n, flags: 0, branches: [new Uint8Array(32).fill(2)], paths: [[0]] };
+
+test('a repeated spend is rejected even without read inputs', () => {
+  const wire = encodeTransaction({ lock: 0n, inputs: [spend, { ...spend, prevIndex: 1 }], outputs: [output] });
+  const secondInput = encodeTransaction({ lock: 0n, inputs: [spend], outputs: [] }).length;
+  wire[secondInput + 32] = 0;
+  assert.throws(() => decodeTransaction(wire), /repeated outpoint/);
+});
