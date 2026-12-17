@@ -1910,6 +1910,40 @@ export function authenticatedContext(
 // Core VM evaluator
 // ---------------------------------------------------------------------------
 
+function outputFieldSizes(outputs: readonly VmOutput[], hints: FieldSizes = {}): FieldSizes {
+  const records = outputs.map(output => encodeVmOutput(output).length);
+  const paths: number[] = [];
+  for (const output of outputs) {
+    output.paths.forEach((path, slot) => {
+      // Valid paths have a one-byte count and one byte per branch index.
+      paths[slot] = Math.max(paths[slot] ?? 0, 1 + path.length);
+    });
+  }
+
+  const fields = { ...hints };
+  for (const op of [0xe6, 0xe7] as const) {
+    const actual = op === 0xe6 ? paths : records;
+    const sizes = hints[op];
+    if (!sizes?.length) {
+      fields[op] = actual;
+      continue;
+    }
+    if (op === 0xe7 && sizes.length !== records.length) throw new VMError('field-size hint count');
+    // For an unlisted path slot the estimator uses the widest supplied bound.
+    let widest = 0;
+    for (const size of sizes) {
+      if (!Number.isInteger(size) || size < 0 || size > MAX_ELEMENT_BYTES) {
+        throw new VMError('invalid field-size bound');
+      }
+      widest = Math.max(widest, size);
+    }
+    if (actual.some((size, i) => (sizes[i] ?? widest) < size)) {
+      throw new VMError('field-size hint below authenticated field');
+    }
+  }
+  return fields;
+}
+
 export function evaluateScript(
   script: Uint8Array,
   args: readonly Uint8Array[],
@@ -1919,6 +1953,7 @@ export function evaluateScript(
   const signing = options.signing;
   const allowEmitLog = options.allowEmitLog ?? false;
   const maxCost = options.maxInvocationCost ?? DEFAULT_MAX_INVOCATION_COST;
+  const fieldSizes = invocation ? outputFieldSizes(invocation.outputs, options.fieldSizes) : options.fieldSizes;
 
   let inputCount: number;
   let outputCount: number;
@@ -1996,7 +2031,7 @@ export function evaluateScript(
       initial.map((x) => x.length),
       inputCount,
       outputCount,
-      options.fieldSizes,
+      fieldSizes,
     );
     if (chargedCost > maxCost) throw new VMError('static cost exceeds bound');
   }

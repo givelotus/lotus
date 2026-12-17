@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeTransaction, encodeTransaction, evaluateScript, vmNumber } from '../dist/vm.js';
-
+import { branchLeafHash, decodeTransaction, encodeTransaction, evaluateScript, evaluateTransaction, vmNumber } from '../dist/vm.js';
 import { evaluateViewScript } from '../dist/view-vm.js';
 
 const spend = {
@@ -56,4 +55,34 @@ test('witness decoding permits more arguments than fit on the execution stack', 
   const witness = { ...spend.witnesses[0], arguments: Array(1025).fill(new Uint8Array()) };
   const tx = { lock: 0n, inputs: [{ ...spend, witnesses: [witness] }], outputs: [output] };
   assert.equal(decodeTransaction(encodeTransaction(tx)).inputs[0].witnesses[0].arguments.length, 1025);
+});
+
+const script = Uint8Array.of(0x10, ...vmNumber(256n), 0x69, 0x79, 0x00, 0xe7, 0xba, 0x79, 0x6a, 0x4e);
+const coin = { ...output, branches: [branchLeafHash(script)] };
+const invocation = {
+  inputs: [{ flags: 1, coin }], outputs: [output], invocationKind: 'spend',
+  inputIndex: 0, branchRoot: coin.branches[0],
+};
+
+test('transaction and script evaluation charge for the actual output record', () => {
+  const tx = { lock: 0n, inputs: [{ ...spend, witnesses: [{ ...spend.witnesses[0], script }] }], outputs: [output] };
+  const expected = 3103n; // Node charge for 256 reads and hashes of the 45-byte output.
+  assert.equal(evaluateTransaction(tx, new Uint8Array(32), [coin]).invocations[0].result.chargedCost, expected);
+  assert.equal(evaluateScript(script, [], { invocation, fieldSizes: { 0xe7: [] } }).chargedCost, expected);
+  assert.ok(evaluateScript(script, [], { invocation, fieldSizes: { 0xe7: [8192] } }).chargedCost > expected);
+});
+
+test('output hints cannot omit records or understate a record or path slot', () => {
+  for (const fieldSizes of [{ 0xe7: [45, 45] }, { 0xe7: [44] }, { 0xe6: [1] }]) {
+    assert.throws(() => evaluateScript(script, [], { invocation, fieldSizes }), /field-size hint/);
+  }
+});
+
+test('path sizes use the widest path at each slot across all outputs', () => {
+  const larger = { ...output, branches: [...output.branches, new Uint8Array(32).fill(3)], paths: [[0, 1]] };
+  const context = { ...invocation, outputs: [output, larger] };
+  const pathScript = Uint8Array.of(0x00, 0x00, 0xe6, 0xba, 0x79, 0x4e);
+  const run = fieldSizes => evaluateScript(pathScript, [], { invocation: context, fieldSizes }).chargedCost;
+  assert.equal(run(), run({ 0xe6: [3] }));
+  assert.throws(() => run({ 0xe6: [2] }), /field-size hint/);
 });
