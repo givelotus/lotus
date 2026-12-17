@@ -272,7 +272,7 @@ func (a *handleAPI) lookupReverse(w http.ResponseWriter, r *http.Request) {
 		}
 		pkh = hex.EncodeToString(keyhash[:])
 	} else if !handleOwnerPKHPattern.MatchString(pkh) {
-		authError(w, http.StatusBadRequest, "owner_pkh must be 64 lowercase hex characters.")
+		authError(w, http.StatusBadRequest, "owner_pkh must be 64 hex characters.")
 		return
 	}
 	rec, err := a.store.LookupByOwner(r.Context(), a.network.Name, pkh)
