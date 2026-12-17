@@ -27,3 +27,9 @@ class GenesisGuideTest(unittest.TestCase):
         text = (DOCS / "guides/genesis-grind.md").read_text()
         for phrase in ("raw body hash", "raw work hash", "display-order block ID"):
             self.assertIn(phrase, text)
+
+    def test_consensus_display_rule(self):
+        page = (DOCS / "site/consensus.html").read_text()
+        section = page.split("C04 — Primitive proposal.")[1].split("</p>")[0]
+        self.assertIn('href="serialization.html"', section)
+        self.assertNotIn("with no byte reversal", section)
