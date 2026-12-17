@@ -1,0 +1,571 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RelayTransport,
+  base64UrlEncode,
+  browserAttestedOrigin,
+  derivePairingKeys,
+  hexToBytes,
+  parseRelayPairingUri,
+  unverifiedRelayedOrigin,
+  utf8Bytes,
+} from '@givelotus/browser-connect';
+import { createSessionAllowanceStore } from '../src/session-allowance.js';
+import {
+  createMemoryRelayStoreBackend,
+  createRelaySessionStore,
+} from '../src/relay-session-store.js';
+import {
+  createRelaySessionManager,
+  verifyWellKnownDomainAttestation,
+} from '../src/relay-wallet-session.js';
+
+const TEST_BRANCH_ROOT = '11'.repeat(32);
+const DAPP_PUB_A = 'aa'.repeat(32);
+const DAPP_PUB_B = 'bb'.repeat(32);
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    _map: map,
+  };
+}
+
+/**
+ * In-memory blind WebSocket relay hub for end-to-end dapp <-> wallet tests.
+ */
+function createMockBlindRelay() {
+  const topics = new Map(); // topic -> [{ relaySeq, payload }]
+  const subscribers = new Map(); // topic -> Set<socket>
+  let seqCounter = 0;
+
+  function makeSocket() {
+    const subs = new Set();
+    const sock = {
+      readyState: 0,
+      onopen: null,
+      onmessage: null,
+      onerror: null,
+      onclose: null,
+      send(raw) {
+        if (sock.readyState !== 1) return;
+        const frame = JSON.parse(raw);
+        if (frame.type === 'subscribe') {
+          subs.add(frame.topic);
+          if (!subscribers.has(frame.topic)) subscribers.set(frame.topic, new Set());
+          subscribers.get(frame.topic).add(sock);
+          const buffered = topics.get(frame.topic) || [];
+          for (const msg of buffered) {
+            queueMicrotask(() => {
+              if (sock.readyState === 1) {
+                sock.onmessage?.({
+                  data: JSON.stringify({
+                    type: 'message',
+                    topic: frame.topic,
+                    relaySeq: msg.relaySeq,
+                    payload: msg.payload,
+                  }),
+                });
+              }
+            });
+          }
+          return;
+        }
+        if (frame.type === 'unsubscribe') {
+          subs.delete(frame.topic);
+          subscribers.get(frame.topic)?.delete(sock);
+          return;
+        }
+        if (frame.type === 'publish') {
+          seqCounter += 1;
+          const entry = { relaySeq: seqCounter, payload: frame.payload };
+          if (!topics.has(frame.topic)) topics.set(frame.topic, []);
+          topics.get(frame.topic).push(entry);
+          const peers = subscribers.get(frame.topic);
+          if (peers) {
+            for (const peer of peers) {
+              queueMicrotask(() => {
+                if (peer.readyState === 1) {
+                  peer.onmessage?.({
+                    data: JSON.stringify({
+                      type: 'message',
+                      topic: frame.topic,
+                      relaySeq: entry.relaySeq,
+                      payload: entry.payload,
+                    }),
+                  });
+                }
+              });
+            }
+          }
+          return;
+        }
+        if (frame.type === 'ping') {
+          queueMicrotask(() => {
+            if (sock.readyState === 1) {
+              sock.onmessage?.({ data: JSON.stringify({ type: 'pong', ts: frame.ts }) });
+            }
+          });
+        }
+      },
+      close(code = 1000, reason = 'closed') {
+        if (sock.readyState === 3) return;
+        sock.readyState = 3;
+        for (const t of subs) subscribers.get(t)?.delete(sock);
+        subs.clear();
+        sock.onclose?.({ code, reason });
+      },
+    };
+    queueMicrotask(() => {
+      if (sock.readyState === 0) {
+        sock.readyState = 1;
+        sock.onopen?.({});
+      }
+    });
+    return sock;
+  }
+
+  return {
+    createWebSocket: () => makeSocket(),
+    subscribers,
+  };
+}
+
+test('single-writer async spend mutex prevents concurrent TOCTOU overspend bursts on wake', async () => {
+  const fakeNow = 1_765_999_000_000;
+  // Simulate slow async extensionSessionStorage flush to maximize TOCTOU race window.
+  let saved = {};
+  const slowExtStorage = {
+    async get() {
+      await new Promise((r) => setTimeout(r, 5));
+      return saved;
+    },
+    async set(obj) {
+      await new Promise((r) => setTimeout(r, 5));
+      saved = obj;
+    },
+  };
+  const store = createSessionAllowanceStore({
+    storage: createMemoryStorage(),
+    extensionSessionStorage: slowExtStorage,
+    now: () => fakeNow,
+  });
+
+  // Grant 5 XPI total budget (1 XPI per tx).
+  store.grantAllowance(
+    'https://samples.lotus.net',
+    {
+      maxPerTxAtoms: 1_000_000n,
+      maxTotalAtoms: 5_000_000n,
+      allowedKinds: ['contractCall'],
+      allowedBranchRoots: [TEST_BRANCH_ROOT],
+      expiresAt: fakeNow + 600_000,
+    },
+    fakeNow,
+    { attestation: browserAttestedOrigin('https://samples.lotus.net') },
+  );
+
+  // Fire 20 concurrent 1 XPI spend requests simultaneously (burst on mobile wake).
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      store.checkAndConsumeAllowanceAsync({
+        origin: 'https://samples.lotus.net',
+        attestation: browserAttestedOrigin('https://samples.lotus.net'),
+        kind: 'contractCall',
+        netOutflowAtoms: 900_000n,
+        maxFeeAtoms: 100_000n,
+        branchRoots: [TEST_BRANCH_ROOT],
+        walletChecksPassed: true,
+        currentNow: fakeNow,
+      }),
+    ),
+  );
+
+  const allowed = results.filter((r) => r.allowed);
+  const rejected = results.filter((r) => !r.allowed);
+  assert.equal(allowed.length, 5, 'strictly 5 of 20 concurrent spends may succeed');
+  assert.equal(rejected.length, 15);
+  assert.ok(rejected.every((r) => r.reason === 'total_cap_exceeded'));
+
+  const status = store.getAllowanceStatusForOrigin('https://samples.lotus.net', fakeNow);
+  assert.equal(status.spentTotalAtoms, 5_000_000n);
+  assert.equal(status.remainingAtoms, 0n);
+  assert.equal(status.txCount, 5);
+});
+
+test('unverified-relayed isolation: never shares origin grants, forbids payment/burn, binds to (sessionId, dappPub), enforces velocity cap', () => {
+  const fakeNow = 1_765_999_000_000;
+  const storage = createMemoryStorage();
+  const store = createSessionAllowanceStore({
+    storage,
+    extensionSessionStorage: null,
+    now: () => fakeNow,
+  });
+
+  // 1. Grant a browser-attested allowance for https://samples.lotus.net.
+  store.grantAllowance(
+    'https://samples.lotus.net',
+    {
+      maxPerTxAtoms: 2_000_000n,
+      maxTotalAtoms: 10_000_000n,
+      allowedKinds: ['payment', 'contractCall'],
+      allowedBranchRoots: [TEST_BRANCH_ROOT],
+      expiresAt: fakeNow + 600_000,
+    },
+    fakeNow,
+    { attestation: browserAttestedOrigin('https://samples.lotus.net') },
+  );
+
+  // 2. An unverified-relayed session claiming https://samples.lotus.net MUST NOT share it!
+  const unverifiedAttestA = unverifiedRelayedOrigin('session-A', 'https://samples.lotus.net');
+  const crossOriginTry = store.checkAndConsumeAllowance({
+    origin: 'https://samples.lotus.net',
+    attestation: unverifiedAttestA,
+    dappPub: DAPP_PUB_A,
+    kind: 'contractCall',
+    netOutflowAtoms: 500_000n,
+    maxFeeAtoms: 10_000n,
+    branchRoots: [TEST_BRANCH_ROOT],
+    walletChecksPassed: true,
+    currentNow: fakeNow,
+  });
+  assert.equal(crossOriginTry.allowed, false);
+  assert.equal(crossOriginTry.reason, 'no_allowance');
+
+  // 3. Unverified-relayed FORBIDS silent payment and burn allowances.
+  assert.throws(
+    () =>
+      store.grantAllowance(
+        'https://samples.lotus.net',
+        {
+          maxPerTxAtoms: 1_000_000n,
+          maxTotalAtoms: 5_000_000n,
+          allowedKinds: ['payment'],
+          allowedBranchRoots: [TEST_BRANCH_ROOT],
+          expiresAt: fakeNow + 600_000,
+        },
+        fakeNow,
+        { attestation: unverifiedAttestA, dappPub: DAPP_PUB_A },
+      ),
+    /forbidden/i,
+  );
+
+  assert.throws(
+    () =>
+      store.grantAllowance(
+        'https://samples.lotus.net',
+        {
+          maxPerTxAtoms: 1_000_000n,
+          maxTotalAtoms: 5_000_000n,
+          allowedKinds: ['burn'],
+          allowedBranchRoots: [TEST_BRANCH_ROOT],
+          expiresAt: fakeNow + 600_000,
+        },
+        fakeNow,
+        { attestation: unverifiedAttestA, dappPub: DAPP_PUB_A },
+      ),
+    /forbidden/i,
+  );
+
+  // 4. Granting scoped contractCall allowance bound to (session-A, DAPP_PUB_A) succeeds in memory ONLY.
+  store.grantAllowance(
+    'https://samples.lotus.net',
+    {
+      maxPerTxAtoms: 1_000_000n,
+      maxTotalAtoms: 5_000_000n,
+      allowedKinds: ['contractCall'],
+      allowedBranchRoots: [TEST_BRANCH_ROOT],
+      expiresAt: fakeNow + 600_000,
+    },
+    fakeNow,
+    { attestation: unverifiedAttestA, dappPub: DAPP_PUB_A, maxTxPerMinute: 2 },
+  );
+
+  // Must NEVER be persisted in sessionStorage or exportSerializedMap!
+  const rawStored = storage.getItem('vase.sessionAllowances.v1') || '';
+  assert.equal(rawStored.includes('session-A'), false);
+  assert.equal(rawStored.includes(DAPP_PUB_A), false);
+  assert.equal(Object.keys(store.exportSerializedMap(fakeNow)).some((k) => k.startsWith('relayed:')), false);
+
+  // Payment/burn check on unverified-relayed fails closed with unverified_origin_kind_forbidden.
+  const payTry = store.checkAndConsumeAllowance({
+    origin: 'https://samples.lotus.net',
+    attestation: unverifiedAttestA,
+    dappPub: DAPP_PUB_A,
+    kind: 'payment',
+    netOutflowAtoms: 100_000n,
+    maxFeeAtoms: 1_000n,
+    currentNow: fakeNow,
+  });
+  assert.equal(payTry.allowed, false);
+  assert.equal(payTry.reason, 'unverified_origin_kind_forbidden');
+
+  // Different dappPub on same sessionId MUST NOT match.
+  const wrongPubTry = store.checkAndConsumeAllowance({
+    origin: 'https://samples.lotus.net',
+    attestation: unverifiedAttestA,
+    dappPub: DAPP_PUB_B,
+    kind: 'contractCall',
+    netOutflowAtoms: 100_000n,
+    maxFeeAtoms: 1_000n,
+    branchRoots: [TEST_BRANCH_ROOT],
+    walletChecksPassed: true,
+    currentNow: fakeNow,
+  });
+  assert.equal(wrongPubTry.allowed, false);
+  assert.equal(wrongPubTry.reason, 'no_allowance');
+
+  // Matching (session-A, DAPP_PUB_A) succeeds up to velocity cap (2/min), then rejects 3rd!
+  for (let i = 0; i < 2; i += 1) {
+    const ok = store.checkAndConsumeAllowance({
+      origin: 'https://samples.lotus.net',
+      attestation: unverifiedAttestA,
+      dappPub: DAPP_PUB_A,
+      kind: 'contractCall',
+      netOutflowAtoms: 100_000n,
+      maxFeeAtoms: 1_000n,
+      branchRoots: [TEST_BRANCH_ROOT],
+      walletChecksPassed: true,
+      currentNow: fakeNow,
+    });
+    assert.equal(ok.allowed, true);
+  }
+  const velBlocked = store.checkAndConsumeAllowance({
+    origin: 'https://samples.lotus.net',
+    attestation: unverifiedAttestA,
+    dappPub: DAPP_PUB_A,
+    kind: 'contractCall',
+    netOutflowAtoms: 100_000n,
+    maxFeeAtoms: 1_000n,
+    branchRoots: [TEST_BRANCH_ROOT],
+    walletChecksPassed: true,
+    currentNow: fakeNow,
+  });
+  assert.equal(velBlocked.allowed, false);
+  assert.equal(velBlocked.reason, 'velocity_cap_exceeded');
+
+  // Revoking relayed session destroys it while leaving browser-attested allowance intact.
+  assert.equal(store.revokeRelayedSession('session-A', DAPP_PUB_A), true);
+  assert.equal(
+    store.getAllowanceForOrigin('https://samples.lotus.net', fakeNow, {
+      attestation: unverifiedAttestA,
+      dappPub: DAPP_PUB_A,
+    }),
+    null,
+  );
+  assert.ok(store.getAllowanceForOrigin('https://samples.lotus.net', fakeNow));
+});
+
+test('E2E relayed pairing, 1-tap Revoke, and wallet-lock auto-revoke destroy sessions, IDB records, and relayed allowances', async () => {
+  const relay = createMockBlindRelay();
+  const fakeNow = 1_765_999_000_000;
+  const allowanceStore = createSessionAllowanceStore({
+    storage: createMemoryStorage(),
+    extensionSessionStorage: null,
+    now: () => fakeNow,
+  });
+  const sessionStore = createRelaySessionStore({
+    backend: createMemoryRelayStoreBackend(),
+    now: () => fakeNow,
+  });
+  const manager = createRelaySessionManager({
+    allowanceStore,
+    sessionStore,
+  });
+
+  // 1. Dapp creates RelayTransport (synchronously generates symKey + pairingUri).
+  const dapp = new RelayTransport({
+    relayUrl: 'relay.lotus.net',
+    claimedOrigin: 'https://parlor.example',
+    requestedChains: ['bip122:00000003bcd153666757a5cfe795200b'],
+    requestedMethods: ['wallet_authenticate', 'wallet_fulfillIntent'],
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 5_000,
+    pingIntervalMs: 60_000,
+  });
+
+  const parsedPairing = parseRelayPairingUri(dapp.pairingUri);
+  let walletProposal = null;
+
+  const dappConnectPromise = dapp.connect();
+  manager.startPairingSession({
+    parsedPairing,
+    createWebSocket: relay.createWebSocket,
+    fetchFn: async () => ({ status: 404 }),
+    pingIntervalMs: 60_000,
+    onPropose: async (proposal) => {
+      walletProposal = proposal;
+      return { approved: true };
+    },
+  });
+
+  const ack = await dappConnectPromise;
+  assert.equal(ack.walletId, 'vase-web');
+  assert.ok(walletProposal, 'wallet should receive session_propose');
+  assert.equal(walletProposal.attestation.kind, 'unverified-relayed');
+  assert.equal(walletProposal.sasCode, dapp.sasCode, 'dapp and wallet SAS codes must match 1:1');
+
+  // Verify active session + encrypted IDB metadata exist.
+  const activeSessions = manager.listActiveSessions();
+  assert.equal(activeSessions.length, 1);
+  const sessionId = activeSessions[0].sessionId;
+  assert.equal(sessionId, dapp.sessionTopic);
+  assert.ok(await sessionStore.getSession(sessionId));
+
+  // Grant a relayed allowance bound to (sessionId, dappPub).
+  allowanceStore.grantAllowance(
+    'https://parlor.example',
+    {
+      maxPerTxAtoms: 1_000_000n,
+      maxTotalAtoms: 5_000_000n,
+      allowedKinds: ['contractCall'],
+      allowedBranchRoots: [TEST_BRANCH_ROOT],
+      expiresAt: fakeNow + 600_000,
+    },
+    fakeNow,
+    {
+      attestation: walletProposal.attestation,
+      dappPub: walletProposal.dappPub,
+    },
+  );
+  assert.ok(
+    allowanceStore.getAllowanceForOrigin('https://parlor.example', fakeNow, {
+      attestation: walletProposal.attestation,
+      dappPub: walletProposal.dappPub,
+    }),
+  );
+
+  // 1-tap Revoke destroys session, IDB record, AND relayed allowance!
+  await manager.revokeSession(sessionId, 'user_revoked');
+  assert.equal(manager.listActiveSessions().length, 0);
+  assert.equal(await sessionStore.getSession(sessionId), null);
+  assert.equal(
+    allowanceStore.getAllowanceForOrigin('https://parlor.example', fakeNow, {
+      attestation: walletProposal.attestation,
+      dappPub: walletProposal.dappPub,
+    }),
+    null,
+  );
+  dapp.close();
+
+  // Verify wallet-lock auto-revoke wipes all active sessions & allowances.
+  const dapp2 = new RelayTransport({
+    relayUrl: 'relay.lotus.net',
+    claimedOrigin: 'https://parlor.example',
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 5_000,
+    pingIntervalMs: 60_000,
+  });
+  const parsed2 = parseRelayPairingUri(dapp2.pairingUri);
+  let proposal2 = null;
+  const connect2 = dapp2.connect();
+  manager.startPairingSession({
+    parsedPairing: parsed2,
+    createWebSocket: relay.createWebSocket,
+    fetchFn: async () => ({ status: 404 }),
+    pingIntervalMs: 60_000,
+    onPropose: async (p) => {
+      proposal2 = p;
+      return { approved: true };
+    },
+  });
+  await connect2;
+  allowanceStore.grantAllowance(
+    'https://parlor.example',
+    {
+      maxPerTxAtoms: 1_000_000n,
+      maxTotalAtoms: 5_000_000n,
+      allowedKinds: ['contractCall'],
+      allowedBranchRoots: [TEST_BRANCH_ROOT],
+      expiresAt: fakeNow + 600_000,
+    },
+    fakeNow,
+    { attestation: proposal2.attestation, dappPub: proposal2.dappPub },
+  );
+  assert.equal(manager.listActiveSessions().length, 1);
+
+  await manager.revokeAll('wallet_locked');
+  assert.equal(manager.listActiveSessions().length, 0);
+  assert.equal((await sessionStore.listSessions()).length, 0);
+  assert.equal(
+    allowanceStore.getAllowanceForOrigin('https://parlor.example', fakeNow, {
+      attestation: proposal2.attestation,
+      dappPub: proposal2.dappPub,
+    }),
+    null,
+  );
+  dapp2.close();
+  await sessionStore.close();
+});
+
+test('verifyWellKnownDomainAttestation verifies valid Ed25519 .well-known proof and fails closed on invalid proof', async () => {
+  const kp = await globalThis.crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
+    'sign',
+    'verify',
+  ]);
+  const rawPub = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', kp.publicKey));
+  const origin = 'https://samples.lotus.net';
+  const symKey = hexToBytes('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
+  const { pairTopicBytes } = derivePairingKeys(symKey);
+  const dappPubBytes = hexToBytes(DAPP_PUB_A);
+
+  const originBytes = utf8Bytes(origin);
+  const prefix = utf8Bytes('lotus-relay/v1/domain-attest');
+  const msg = new Uint8Array(prefix.length + pairTopicBytes.length + dappPubBytes.length + 2 + originBytes.length);
+  let off = 0;
+  msg.set(prefix, off); off += prefix.length;
+  msg.set(pairTopicBytes, off); off += pairTopicBytes.length;
+  msg.set(dappPubBytes, off); off += dappPubBytes.length;
+  msg[off] = (originBytes.length >>> 8) & 0xff;
+  msg[off + 1] = originBytes.length & 0xff;
+  off += 2;
+  msg.set(originBytes, off);
+
+  const sigBytes = new Uint8Array(await globalThis.crypto.subtle.sign('Ed25519', kp.privateKey, msg));
+
+  const mockFetch = async (url) => {
+    assert.equal(url, 'https://samples.lotus.net/.well-known/lotus-connect.json');
+    return {
+      status: 200,
+      headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'application/json' : null) },
+      json: async () => ({
+        version: 1,
+        keys: [{ kid: 'k1', alg: 'Ed25519', publicKey: base64UrlEncode(rawPub) }],
+      }),
+    };
+  };
+
+  const verified = await verifyWellKnownDomainAttestation({
+    domainAttestation: {
+      origin,
+      keyId: 'k1',
+      signature: base64UrlEncode(sigBytes),
+    },
+    pairTopicBytes,
+    dappPubBytes,
+    fetchFn: mockFetch,
+  });
+  assert.deepEqual(verified, {
+    kind: 'domain-attested',
+    origin: 'https://samples.lotus.net',
+    keyId: 'k1',
+  });
+
+  // Tampered signature fails closed to null (falls back to unverified-relayed).
+  const badSig = new Uint8Array(sigBytes);
+  badSig[0] ^= 0xff;
+  const failed = await verifyWellKnownDomainAttestation({
+    domainAttestation: {
+      origin,
+      keyId: 'k1',
+      signature: base64UrlEncode(badSig),
+    },
+    pairTopicBytes,
+    dappPubBytes,
+    fetchFn: mockFetch,
+  });
+  assert.equal(failed, null);
+});

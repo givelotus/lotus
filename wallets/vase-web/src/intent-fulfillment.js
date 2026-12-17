@@ -1,6 +1,7 @@
 import {
   WalletConnectError,
   errorResponse,
+  isOriginAttestation,
   normalizeOrigin,
   originDomain,
   parseLotusTokenAsset,
@@ -14,6 +15,7 @@ import {
 import { prepareVerifiedContractCall } from './contract-call.js';
 import { defaultCouponDropStore } from './coupon-drops.js';
 import {
+  assertUnverifiedRelayedAllowanceAllowed,
   defaultSessionAllowanceStore,
   resolveSessionAllowanceCaps,
 } from './session-allowance.js';
@@ -42,7 +44,7 @@ function toProtocolError(error) {
  */
 export async function handleFulfillIntentRequest(
   request,
-  { verifiedOrigin, signal } = {},
+  { verifiedOrigin, originAttestation, dappPub, sasCode, signal } = {},
   {
     walletName = 'Vase',
     expectedCaip2,
@@ -74,8 +76,25 @@ export async function handleFulfillIntentRequest(
     }
 
     const { intent } = validated;
+    const validAttestation = isOriginAttestation(originAttestation) ? originAttestation : null;
+    const isUnverifiedRelayed = validAttestation?.kind === 'unverified-relayed';
+    const effectiveOrigin =
+      validAttestation?.kind === 'browser-attested' || validAttestation?.kind === 'domain-attested'
+        ? validAttestation.origin
+        : verifiedOrigin;
     const compoundAllowance = validated.sessionAllowance;
-    const allowanceOrigin = compoundAllowance ? normalizeOrigin(verifiedOrigin) : undefined;
+    if (compoundAllowance && isUnverifiedRelayed) {
+      assertUnverifiedRelayedAllowanceAllowed(
+        compoundAllowance.allowedKinds,
+        compoundAllowance.allowedBranchRoots,
+      );
+    }
+    const allowanceOrigin =
+      compoundAllowance && !isUnverifiedRelayed
+        ? normalizeOrigin(effectiveOrigin)
+        : isUnverifiedRelayed
+          ? validAttestation.claimedOrigin || `relay:${validAttestation.sessionId.slice(0, 12)}`
+          : undefined;
     if (intent.kind !== 'payment' && intent.kind !== 'burn' && intent.kind !== 'contractCall') {
       return errorResponse(
         validated.id,
@@ -138,10 +157,12 @@ export async function handleFulfillIntentRequest(
     const domain = verifiedOrigin ? originDomain(verifiedOrigin) : '';
 
     // Evaluate scoped session allowance (fail-closed): only auto-approves silently
-    // when ALL 7 security invariants hold and no compound sessionAllowance grant is
+    // when ALL security invariants hold and no compound sessionAllowance grant is
     // requested; otherwise falls back to interactive approval.
+    // Serialized behind the store's single-writer async spend mutex to prevent
+    // concurrent TOCTOU overspends on wake.
     let allowanceReservation = null;
-    if (allowanceStore && verifiedOrigin && !compoundAllowance) {
+    if (allowanceStore && (effectiveOrigin || isUnverifiedRelayed) && !compoundAllowance) {
       let netOutflowAtoms = 0n;
       let maxFeeAtoms = 0n;
       let hasTokenOutflow = false;
@@ -176,9 +197,10 @@ export async function handleFulfillIntentRequest(
         walletChecksPassed = s.walletChecks.passed === s.walletChecks.total;
       }
 
-      await allowanceStore.ready?.();
-      const check = allowanceStore.checkAndConsumeAllowance({
-        origin: verifiedOrigin,
+      const checkParams = {
+        origin: effectiveOrigin,
+        ...(validAttestation ? { attestation: validAttestation } : {}),
+        ...(dappPub ? { dappPub } : {}),
         caip2: validated.caip2,
         kind: intent.kind,
         netOutflowAtoms,
@@ -189,10 +211,19 @@ export async function handleFulfillIntentRequest(
         hasTokenOutflow,
         hasRequestedCustomerInfo: Boolean(validated.requestedCustomerInfo),
         currentNow: now(),
-      });
+      };
+      let check;
+      if (typeof allowanceStore.checkAndConsumeAllowanceAsync === 'function') {
+        check = await allowanceStore.checkAndConsumeAllowanceAsync(checkParams);
+      } else {
+        await allowanceStore.ready?.();
+        check = allowanceStore.checkAndConsumeAllowance(checkParams);
+        if (check.allowed) {
+          await allowanceStore.flush?.();
+        }
+      }
       if (check.allowed) {
         allowanceReservation = check;
-        await allowanceStore.flush?.();
       }
     }
 
@@ -229,8 +260,10 @@ export async function handleFulfillIntentRequest(
         intent.kind === 'contractCall'
           ? {
               kind: 'contractCall',
-              origin: verifiedOrigin ?? '',
+              origin: effectiveOrigin ?? '',
               domain,
+              ...(validAttestation ? { originAttestation: validAttestation } : {}),
+              ...(sasCode ? { sasCode } : {}),
               caip2: validated.caip2,
               amountAtoms:
                 preparedContractCall.summary.xpiDeltaAtoms < 0n
@@ -253,8 +286,10 @@ export async function handleFulfillIntentRequest(
             }
           : {
               kind: intent.kind,
-              origin: verifiedOrigin ?? '',
+              origin: effectiveOrigin ?? '',
               domain,
+              ...(validAttestation ? { originAttestation: validAttestation } : {}),
+              ...(sasCode ? { sasCode } : {}),
               caip2: validated.caip2,
               amountAtoms: intent.amountAtoms,
               feeAtoms: plan.fee,
@@ -392,12 +427,16 @@ export async function handleFulfillIntentRequest(
 
     await assertLive?.();
     let grantedSessionAllowance;
-    if (effectiveCompoundAllowance && allowanceStore && allowanceOrigin) {
+    if (effectiveCompoundAllowance && allowanceStore && (allowanceOrigin || isUnverifiedRelayed)) {
       await allowanceStore.ready?.();
       grantedSessionAllowance = allowanceStore.grantAllowance(
         allowanceOrigin,
         effectiveCompoundAllowance,
         now(),
+        {
+          ...(validAttestation ? { attestation: validAttestation } : {}),
+          ...(dappPub ? { dappPub } : {}),
+        },
       );
       await allowanceStore.flush?.();
     }
@@ -424,7 +463,7 @@ export async function handleFulfillIntentRequest(
  */
 export async function handleSessionAllowanceRequest(
   request,
-  { verifiedOrigin, signal } = {},
+  { verifiedOrigin, originAttestation, dappPub, sasCode, signal } = {},
   {
     walletName = 'Vase',
     expectedCaip2,
@@ -439,24 +478,40 @@ export async function handleSessionAllowanceRequest(
     if (signal?.aborted) {
       return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
     }
-    const origin = normalizeOrigin(verifiedOrigin);
+    const validAttestation = isOriginAttestation(originAttestation) ? originAttestation : null;
+    const isUnverifiedRelayed = validAttestation?.kind === 'unverified-relayed';
+    const origin = isUnverifiedRelayed
+      ? validAttestation.claimedOrigin || `relay:${validAttestation.sessionId.slice(0, 12)}`
+      : normalizeOrigin(
+          validAttestation?.kind === 'browser-attested' || validAttestation?.kind === 'domain-attested'
+            ? validAttestation.origin
+            : verifiedOrigin,
+        );
 
     await allowanceStore.ready?.();
 
     if (request?.method === 'wallet_revokeSessionAllowance') {
       const validated = validateSessionAllowanceControlRequest(request);
-      const revoked = allowanceStore.revokeAllowance(origin);
+      const revoked = isUnverifiedRelayed
+        ? allowanceStore.revokeRelayedSession?.(validAttestation.sessionId, dappPub) ?? false
+        : allowanceStore.revokeAllowance(origin);
       await allowanceStore.flush?.();
       return successResponse(validated.id, { revoked, origin });
     }
 
     if (request?.method === 'wallet_getSessionAllowanceStatus') {
       const validated = validateSessionAllowanceControlRequest(request);
-      const status = allowanceStore.getAllowanceStatusForOrigin(origin, now());
+      const status = allowanceStore.getAllowanceStatusForOrigin(origin, now(), {
+        ...(validAttestation ? { attestation: validAttestation } : {}),
+        ...(dappPub ? { dappPub } : {}),
+      });
       return successResponse(validated.id, status);
     }
 
     const validated = validateSessionAllowanceRequest(request, now());
+    if (isUnverifiedRelayed) {
+      assertUnverifiedRelayedAllowanceAllowed(validated.allowedKinds, validated.allowedBranchRoots);
+    }
     if (expectedCaip2 && validated.caip2 && validated.caip2 !== expectedCaip2) {
       return errorResponse(
         validated.id,
@@ -472,7 +527,9 @@ export async function handleSessionAllowanceRequest(
     const approvalPayload = {
       kind: 'sessionAllowance',
       origin,
-      domain: originDomain(origin),
+      domain: isUnverifiedRelayed ? origin : originDomain(origin),
+      ...(validAttestation ? { originAttestation: validAttestation } : {}),
+      ...(sasCode ? { sasCode } : {}),
       amountAtoms: validated.maxTotalAtoms,
       feeAtoms: 0n,
       broadcast: false,
@@ -528,7 +585,10 @@ export async function handleSessionAllowanceRequest(
       maxPerTxAtoms: resolvedCaps.maxPerTxAtoms,
       maxTotalAtoms: resolvedCaps.maxTotalAtoms,
     };
-    const status = allowanceStore.grantAllowance(origin, grantedRequest, now());
+    const status = allowanceStore.grantAllowance(origin, grantedRequest, now(), {
+      ...(validAttestation ? { attestation: validAttestation } : {}),
+      ...(dappPub ? { dappPub } : {}),
+    });
     await allowanceStore.flush?.();
     return successResponse(validated.id, status);
   } catch (error) {

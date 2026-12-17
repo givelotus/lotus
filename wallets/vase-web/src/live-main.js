@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { parseSendEntryLocation, paymentReturnOrigins } from './payment-intent.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
+import { consumeRelayPairingFromLocation } from './relay-pairing.js';
 import { isDesktopOrigin, isExtensionOrigin } from './wallet-profile.js';
 import '@givelotus/ui/tokens.css';
 import '@givelotus/ui/primitives.css';
@@ -14,6 +15,13 @@ const extRequestFlow = extApproval || extSilent;
 const testnetStatus = !extRequestFlow && import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE
   && (!hostedPayments || location.pathname === '/testnet-status.html');
 const connectEntry = !testnetStatus && !extRequestFlow && /^\/connect(?:\.html)?\/?$/.test(location.pathname);
+
+let relayEntry;
+if (connectEntry) {
+  const allowInsecureLocalhost =
+    location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  relayEntry = consumeRelayPairingFromLocation(location, history, { allowInsecureLocalhost });
+}
 
 let paymentEntry;
 if (!testnetStatus && !extRequestFlow && location.pathname === '/send') {
@@ -61,6 +69,7 @@ void screen.then(({ default: view }) => createApp(
         paymentEntry,
         claimEntry,
         connectEntry,
+        relayEntry,
         extApproval,
         extSilent,
       },
