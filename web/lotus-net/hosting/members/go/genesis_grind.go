@@ -945,7 +945,7 @@ func (s *pgGenesisGrindStore) GetAccountStats(ctx context.Context, jobID int64, 
 		return nil, err
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(hashes_reported), 0)
+		SELECT COALESCE(SUM(hashes_reported), 0)::bigint
 		FROM citizens.genesis_assignments
 		WHERE job_id = $1 AND account_id = $2::uuid
 	`, jobID, accountID).Scan(&stats.HashesReported); err != nil {
@@ -1026,7 +1026,7 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 		return nil, err
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(hashes_reported), 0)
+		SELECT COALESCE(SUM(hashes_reported), 0)::bigint
 		FROM citizens.genesis_assignments
 		WHERE job_id = $1
 	`, jobID).Scan(&data.TotalHashes); err != nil {
@@ -1046,7 +1046,7 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 			GROUP BY account_id
 		),
 		hash_totals AS (
-			SELECT account_id, COALESCE(SUM(hashes_reported), 0) AS hashes_reported
+			SELECT account_id, COALESCE(SUM(hashes_reported), 0)::bigint AS hashes_reported
 			FROM citizens.genesis_assignments
 			WHERE job_id = $1
 			GROUP BY account_id
