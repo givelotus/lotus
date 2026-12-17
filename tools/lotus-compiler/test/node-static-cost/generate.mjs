@@ -205,17 +205,27 @@ add('4f6979836a83', [64, 64, 64]);
 add('4f6979f96af9', [64, 64, 64]);
 add('4f6979fa6afa', [64, 64]);
 
-// CHECKSHRINCS (0xfb) and CHECKSHRINCSVERIFY (0xfc): priced from the
-// signature, message and context bounds and the constant mode before them.
-for (const mode of ['', '00', '4e', '4f', '50', '4d', '6c'])
-  for (const op of ['fb', 'fc4e'])
-    for (const [sig, msg, ctx] of [[0, 0, 0], [531, 32, 0], [532, 32, 0], [548, 32, 0], [789, 32, 255], [4615, 32, 0], [5776, 32, 0],
-      [5777, 32, 0], [5777, 1024, 256], [8192, 8192, 8192]]) {
-      const sizes = mode === '' ? [sig, msg, ctx, 48, 16] : [sig, msg, ctx, 48];
-      for (const after of ['', 'b8', '79']) add(mode + op + after, sizes);
+// SHRINCS: CHECKDATASIG (0xbd) and CHECKDATASIGVERIFY (0xc6) algorithms 7,
+// 8 and 9, priced from the signature bound and the constant algorithm before
+// them (a nonconstant one pays the Ed25519 fallback). 0xfb and 0xfc, once
+// CHECKSHRINCS(VERIFY), are unassigned: the node leaves them out (AUTO).
+for (const alg of ['', '54', '55', '56', '57', '4d', '6c'])
+  for (const op of ['bd', 'c64e'])
+    for (const sig of [0, 531, 532, 548, 789, 4615, 5776, 5777, 8192]) {
+      const sizes = alg === '' ? [sig, 32, 48, 16] : [sig, 32, 48];
+      for (const after of ['', 'b8', '79']) add(alg + op + after, sizes);
     }
-add('fb', []);
-add('7a4efb', [5777, 32, 0, 48]);
+add('7a4e54bd', [5777, 32, 48]);
+add('fb', [5777, 32, 0, 48, 16]);
+add('fc', []);
+// CHECKDATAMULTISIG (0xfd) and CHECKDATAMULTISIGVERIFY (0xfe) under SHRINCS:
+// each signature pays the price of the largest of the m signature bounds.
+for (const alg of ['54', '55', '56'])
+  for (const [m, n, sigs] of [[1, 1, [548]], [1, 1, [5777]], [2, 3, [548, 5777]], [2, 3, [4615, 4615]], [3, 3, [548, 1063, 5777]]])
+    for (const op of ['fd', 'fe4e'])
+      for (const after of ['', 'b8'])
+        add(hx(0x4d + m) + hx(0x4d + n) + alg + op + after, [1, ...sigs, 32, ...Array(n).fill(48)]);
+add('4e98' + '50' + '54' + 'fd', [1, 548, 5777, 32, 48, 48, 48]);
 
 // ROLL (0x7e) linear depth surcharge floor(depth / 32) vs PICK (0x7d, no depth
 // surcharge): literal in-range depths across 32-item boundaries, computed /

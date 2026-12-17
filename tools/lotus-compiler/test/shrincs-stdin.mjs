@@ -1,9 +1,10 @@
 // Verdicts of the TypeScript VM for the node's SHRINCS differential test
 // (src/lotus_v2/vm_test/differential_shrincs.py in lotusd). Reads lines
-// `mode pubkey msg ctx sig` (hex, `-` for empty; `mode` the raw stack
+// `algorithm pubkey msg sig` (hex, `-` for empty; `algorithm` the raw stack
 // element) and prints the four verdicts of test_lotus_shrincs --stdin: the
-// verifier (1/0, - for an operand it does not take), CHECKSHRINCS (T/F/E),
-// CHECKSHRINCSVERIFY (O/X) twice (the TypeScript VM has no batch).
+// verifier (1/0 for algorithm 7, 8 or 9, a 48-byte key and a 32-byte
+// message, under the empty context; - otherwise), CHECKDATASIG (T/F/E),
+// CHECKDATASIGVERIFY (O/X) twice (the TypeScript VM has no batch).
 //
 //   npm run build && node test/shrincs-stdin.mjs < cases
 import { readFileSync } from 'node:fs';
@@ -17,12 +18,14 @@ const runs = (script, args) => {
 const out = [];
 for (const line of readFileSync(0, 'utf8').split('\n')) {
   if (!line.trim()) continue;
-  const [mode, pk, msg, ctx, sig] = line.split(/\s+/).slice(0, 5).map((f) => (f === '-' ? new Uint8Array() : unhex(f)));
-  const args = [sig, msg, ctx, pk, mode];
-  const small = mode.length >= 16 && mode.length <= 1024 && mode[0] <= 2 && mode.subarray(1).every((b) => b === 0);
-  const direct = small && pk.length === 48 && ctx.length <= 255 ? (verifyShrincs(msg, sig, ctx, pk, mode[0]) ? '1' : '0') : '-';
-  const plain = runs('fb794e', args) ? (runs('fb', args) ? 'T' : 'F') : 'E';
-  const v = runs('fc4e', args) ? 'O' : 'X';
+  const [algorithm, pk, msg, sig] = line.split(/\s+/).slice(0, 4).map((f) => (f === '-' ? new Uint8Array() : unhex(f)));
+  const args = [sig, msg, pk, algorithm];
+  const small = algorithm.length >= 16 && algorithm.length <= 1024 && algorithm[0] >= 7 && algorithm[0] <= 9
+    && algorithm.subarray(1).every((b) => b === 0);
+  const direct = small && pk.length === 48 && msg.length === 32
+    ? (verifyShrincs(msg, sig, new Uint8Array(), pk, algorithm[0] - 7) ? '1' : '0') : '-';
+  const plain = runs('bd794e', args) ? (runs('bd', args) ? 'T' : 'F') : 'E';
+  const v = runs('c64e', args) ? 'O' : 'X';
   out.push(`${direct} ${plain} ${v} ${v}`);
 }
 process.stdout.write(out.join('\n') + '\n');

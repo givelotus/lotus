@@ -396,15 +396,20 @@ zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating wit
   and carry no encoding. A multisig signature's `signs` names the constructor parameters
   holding the n keys (`keys`, when every key is one), the method argument holding the
   bitfield (`bitfield`) and its place among the m signatures (`index`, from 0).
-- **SHRINCS (edition `2026.5`):** the signature and key of `checkshrincs` carry
-  `shrincs-signature` and `shrincs-public-key` (48 bytes). The client checks a signature's
+- **SHRINCS (edition `2026.5`):** BIP 363 SHRINCS is `CHECKDATASIG` algorithm 7 (either
+  kind of signature), 8 (stateful only) or 9 (stateless only), always under the empty
+  context, so it is scheme 7, 8 or 9 of `checksig_with`, `checkmultisig_with` and
+  `checkdatamultisig`, or algorithm 7 to 9 of `checkdatasig`. `checkshrincs(sig, msg, "",
+  key, mode)` remains as another spelling of `checkdatasig(sig, msg, key, 7 + mode)`: its
+  context must be the literal `""` and its mode the constant 0, 1 or 2, else it does not
+  compile. The signature and key carry `shrincs-signature` and `shrincs-public-key`
+  (48 bytes). The client checks a signature's
   framing exactly as BIP 363 does before any hashing: indicator `ff` and 5,777 bytes for the
   stateless path, otherwise depth `255 - indicator`, a leaf index of
   `ceil(min(depth, 32) / 8)` bytes below `2^depth`, and `1 + 16 + that width + 2 + 512 +
   16 * depth` bytes in all (548 to 4,615). Fee estimates price the signature at 5,777 bytes,
-  the longest it can be. It carries `signs` only when the message is `sighash(N)`, the
-  context is the empty literal `""` and the mode is the constant 0, so the wallet may sign on
-  either path; a wallet fills it with a BIP 363 signature over the 32-byte signing message
+  the longest it can be. It carries `signs` only when the message is `sighash(N)` and the
+  algorithm is 7, so the wallet may sign on either path; a wallet fills it with a BIP 363 signature over the 32-byte signing message
   with an empty context ([Scripts](../../docs/lotus/scripts.md#shrincs-wallets) gives the
   rules for choosing the leaf).
 - **What a wallet needs to fill a non-BIP340 signature (not yet in Vase):** read

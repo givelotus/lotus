@@ -85,7 +85,7 @@ test('the VM checks counts, widths and the bitfield before any signature, in the
   const lit = (x) => (x === 0 ? '00' : (0x4d + x).toString(16));
   const run = (script, args) => err(() => evaluateScript(unhex(script), args.map(unhex)))?.message;
   const msg = '11'.repeat(32), key = '02' + '22'.repeat(32), sig = '33'.repeat(64);
-  assert.equal(run(lit(1) + lit(1) + lit(7) + 'fd', []), 'CHECKDATAMULTISIG algorithm');
+  assert.equal(run(lit(1) + lit(1) + lit(10) + 'fd', []), 'CHECKDATAMULTISIG algorithm');
   assert.equal(run(lit(2) + lit(1) + lit(1) + 'fd', []), 'CHECKDATAMULTISIG counts');
   assert.equal(run('00' + lit(1) + lit(1) + 'fd', []), 'CHECKDATAMULTISIG counts');
   assert.equal(run(lit(1) + lit(1) + lit(1) + 'fd', ['01', sig, '11', key]), 'CHECKDATAMULTISIG message width');
@@ -177,7 +177,7 @@ test('the builtins reject what would not fix the charge or the counts', () => {
 contract C<k1: Bytes(33), k2: Bytes(33)> { function spend(b: Bytes(1), s: Bytes(64), a: Int) { require(${call}); } }`;
   const fails = (call, pattern) => assert.throws(() => compileContract(body(call), options('C', { k1: KEYS3(33).k1, k2: KEYS3(33).k2 })), pattern, call);
   fails('checkmultisig_with(b, s, k1, k2, 1, a)', /scheme must be a compile-time constant/);
-  fails('checkmultisig_with(b, s, k1, k2, 1, 7)', /scheme must be a compile-time constant/);
+  fails('checkmultisig_with(b, s, k1, k2, 1, 10)', /scheme must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, a, 1)', /m must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, 3, 1)', /m must be a compile-time constant/);
   fails('checkmultisig_with(b, s, k1, k2, 0, 1)', /m must be a compile-time constant/);

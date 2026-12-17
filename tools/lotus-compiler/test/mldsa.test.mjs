@@ -86,7 +86,7 @@ test('profiles 4 to 6: key sizes are script errors, other signature sizes are fa
     assert.match(String(e?.message), /^CHECKDATASIG ML-DSA-\d\d verification needs an installed verifier/);
     assert.ok(e instanceof UnsupportedFeature, 'reported as unsupported, not as a failed script');
   }
-  assert.equal(err(() => plain(new Uint8Array(0), msg, new Uint8Array(32), 7))?.message, 'CHECKDATASIG algorithm');
+  assert.equal(err(() => plain(new Uint8Array(0), msg, new Uint8Array(32), 10))?.message, 'CHECKDATASIG algorithm');
 });
 
 test('prices: 730, 1,150 and 2,000 in both forms; a nonconstant selector pays Ed25519', () => {

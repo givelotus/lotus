@@ -3,11 +3,11 @@
  * `tools/lotus-v2-reference/lotus_v2_reference/vm.py`, `deferred.py`,
  * `output_template.py`, `vm_context.py`, and `signing.py`.
  *
- * Pure and browser-safe (zero `node:*` imports). Supports all 247 assigned
+ * Pure and browser-safe (zero `node:*` imports). Supports all 245 assigned
  * P03 opcodes, OP_SUCCESS / EXT2 scanning, ENFORCEOUTPUT + C12a deferred
  * checks (state authorization and exact Edmonds-Karp joint output claims),
- * BIP-340 CHECKSIG/CHECKMULTISIG, 7-algorithm CHECKDATASIG (ML-DSA through an
- * installed verifier, setMlDsaVerifier), full transaction
+ * BIP-340 CHECKSIG/CHECKMULTISIG, 10-algorithm CHECKDATASIG (ML-DSA through an
+ * installed verifier, setMlDsaVerifier; SHRINCS as algorithms 7 to 9), full transaction
  * decoding & sighash derivation, and simulation-mode EMITLOG capture.
  */
 import { schnorr } from '@noble/curves/secp256k1';
@@ -21,7 +21,7 @@ import { staticInvocationCu, type FieldSizes } from './vm-cost.js';
 import { P03_OPCODES } from './opcodes.js';
 import { evalTweakMerkle, evalWotsPk } from './pq-hash.js';
 import { BlsError, BLS_MSM_MAX_TERMS, BLS_PAIRING_MAX_PAIRS, blsG1Msm, blsPairingCheck } from './bls12-381.js';
-import { SHRINCS_CTX_MAX, SHRINCS_PUBKEY_SIZE, verifyShrincs } from './shrincs.js';
+import { SHRINCS_PUBKEY_SIZE, verifyShrincs } from './shrincs.js';
 import { lex, Parser } from './parser.js';
 import { DiagnosticBag, SourceManager } from './diagnostics.js';
 import type { ArtifactTypeDescriptor } from './ast.js';
@@ -73,7 +73,8 @@ const ASSIGNED_RANGES: readonly (readonly [number, number])[] = [
   [0xb5, 0xc7],
   [0xc8, 0xdf],
   [0xe0, 0xef],
-  [0xf0, 0xff],
+  [0xf0, 0xfa],
+  [0xfd, 0xff],
 ];
 
 const ASSIGNED_SET = new Set<number>();
@@ -827,11 +828,18 @@ function verifyDatasig(
   publicKey: Uint8Array,
   algorithm: bigint,
 ): boolean {
-  if (algorithm < 0n || algorithm > 6n) {
+  if (algorithm < 0n || algorithm > 9n) {
     throw new VMError('CHECKDATASIG algorithm');
   }
   if (message.length !== 32) {
     throw new VMError('CHECKDATASIG message width');
+  }
+  if (algorithm >= 7n) {
+    // Profiles 7, 8 and 9: BIP 363 (SHRINCS) with the empty context, 7
+    // accepting either kind of signature, 8 stateful only, 9 stateless only
+    // (BIP 363 modes 0, 1 and 2). The key check is its size.
+    if (publicKey.length !== SHRINCS_PUBKEY_SIZE) throw new VMError('CHECKDATASIG SHRINCS key encoding');
+    return verifyShrincs(message, signature, new Uint8Array(), publicKey, Number(algorithm - 7n));
   }
   const mldsa = MLDSA_PROFILES[algorithm.toString()];
   if (mldsa) {
@@ -869,7 +877,7 @@ function verifyDatasig(
 }
 
 /** CHECKDATASIG's key size for each profile, the only check CHECKDATAMULTISIG makes of an unselected key. */
-const DATA_KEY_BYTES = [32, 33, 32, 33, 1312, 1952, 2592] as const;
+const DATA_KEY_BYTES = [32, 33, 32, 33, 1312, 1952, 2592, 48, 48, 48] as const;
 
 // ---------------------------------------------------------------------------
 // Wire reader, Output encoding, OutputTemplate, and Deferred Checks (C12a)
@@ -2637,21 +2645,6 @@ export function evaluateScript(
           const digest = stateHash(items);
           stateHashPreimages[hex(digest)] = items.map((item) => Uint8Array.from(item));
           push(digest);
-        } else if (op === 0xfb || op === 0xfc) {
-          // CHECKSHRINCS: sig msg ctx key N(mode) -> Boolean; VERIFY fails
-          // instead of pushing false. A malformed mode, key or context is a
-          // script error; any signature that does not verify is false.
-          const mode = vmNumeric(pop());
-          const key = pop(), ctx = pop(), message = pop(), sig = pop();
-          if (mode < 0n || mode > 2n) fail('CHECKSHRINCS mode');
-          if (key.length !== SHRINCS_PUBKEY_SIZE) fail('CHECKSHRINCS key width');
-          if (ctx.length > SHRINCS_CTX_MAX) fail('CHECKSHRINCS context width');
-          const ok = verifyShrincs(message, sig, ctx, key, Number(mode));
-          if (op === 0xfc) {
-            if (!ok) fail('CHECKSHRINCSVERIFY false');
-          } else {
-            push(vmNumber(ok ? 1n : 0n));
-          }
         } else if (op === 0xf7 || op === 0xf8) {
           // BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
           // BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.
@@ -2708,7 +2701,7 @@ export function evaluateScript(
           const algorithm = vmNumeric(pop());
           const nBig = vmNumeric(pop());
           const mBig = vmNumeric(pop());
-          if (algorithm < 0n || algorithm > 6n) fail('CHECKDATAMULTISIG algorithm');
+          if (algorithm < 0n || algorithm > 9n) fail('CHECKDATAMULTISIG algorithm');
           if (nBig < 1n || nBig > BigInt(MAX_CHECKMULTISIG_KEYS) || mBig < 1n || mBig > nBig) {
             fail('CHECKDATAMULTISIG counts');
           }

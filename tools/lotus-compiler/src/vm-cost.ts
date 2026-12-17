@@ -42,21 +42,37 @@ const BLS_PRICES: Record<number, readonly [base: number, each: number, cap: numb
 function rollDepthCost(depth: number): bigint {
   return BigInt(Math.floor(depth / 32));
 }
-// CHECKSHRINCS (fb) and CHECKSHRINCSVERIFY (fc), BIP 363: one price for both
-// forms (the VERIFY form is checked alone, a batch of one); lotusd vm_cost.inc.
+// SHRINCS, BIP 363: CHECKDATASIG's algorithms 7 (either kind), 8 (stateful
+// only) and 9 (stateless only), under the empty context. One price for both
+// forms (the VERIFY form is checked alone, a batch of one); lotusd
+// vm_cost.inc.
 const SHRINCS_STATELESS = 8_000, SHRINCS_STATEFUL = 800, SHRINCS_LEVEL = 2, SHRINCS_MESSAGE_PER_KIB = 5;
-const SHRINCS_SL_SIGNATURE = 5777, SHRINCS_CTX_MAX = 255;
+const SHRINCS_SL_SIGNATURE = 5777;
 /**
- * The static charge of CHECKSHRINCS(VERIFY) from the signature, message and
- * context bounds and the constant mode just before the opcode, if any: the
- * stateless price when the mode is not the constant 1 and the signature can
- * be 5,777 bytes, otherwise a stateful price per authentication-path level
- * the signature's bound allows; plus the message's hashing.
+ * The price of one SHRINCS check (algorithm 7, 8 or 9) whose signature is at
+ * most `sig` bytes: the stateless price when the algorithm is not 8 and the
+ * signature can be 5,777 bytes, otherwise a stateful price per
+ * authentication-path level the signature's bound allows; plus the hashing
+ * of the 32-byte message (the context is empty), 1.
  */
-export function shrincsCu(mode: number | undefined, sig: number, msg: number, ctx: number): bigint {
+export function shrincsCu(algorithm: number, sig: number): bigint {
   const levels = Math.min(255, sig >= 532 ? Math.floor((sig - 532) / 16) : 0);
-  const verify = mode !== 1 && sig >= SHRINCS_SL_SIGNATURE ? SHRINCS_STATELESS : SHRINCS_STATEFUL + SHRINCS_LEVEL * levels;
-  return BigInt(verify + Math.ceil((SHRINCS_MESSAGE_PER_KIB * (msg + Math.min(ctx, SHRINCS_CTX_MAX))) / 1024));
+  const verify = algorithm !== 8 && sig >= SHRINCS_SL_SIGNATURE ? SHRINCS_STATELESS : SHRINCS_STATEFUL + SHRINCS_LEVEL * levels;
+  return BigInt(verify + Math.ceil((SHRINCS_MESSAGE_PER_KIB * 32) / 1024));
+}
+const isShrincs = (algorithm: number | undefined): algorithm is number =>
+  algorithm === 7 || algorithm === 8 || algorithm === 9;
+/**
+ * The signature bound that prices SHRINCS, from the operand bounds in pop
+ * order. CHECKDATASIG(VERIFY): algorithm, key, message, signature.
+ * CHECKDATAMULTISIG(VERIFY): algorithm, n, m, the keys, the message, the m
+ * signatures and the bitfield; each signature pays for the largest of the m
+ * bounds, and without a constant m every operand counts, at least 8,192.
+ */
+function dataSignatureBound(op: number, m: number | undefined, operands: number[]): number {
+  if (op !== 0xfd && op !== 0xfe) return operands[3] ?? LIMIT;
+  if (m === undefined || m < 1 || m + 1 > operands.length) return Math.max(LIMIT, ...operands);
+  return Math.max(...operands.slice(operands.length - 1 - m, operands.length - 1));
 }
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
@@ -287,19 +303,24 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       const pb = proofBound ?? LIMIT;
       return params ? tweakMerkleStaticCu(params, pb) : tweakMerkleFallbackCu(pb);
     }
-    if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
-    // Operands in pop order: mode, key, context, message, signature.
-    if (op === 0xfb || op === 0xfc) return shrincsCu(literal(previous), operands[4] ?? LIMIT, operands[3] ?? LIMIT, operands[2] ?? LIMIT);
-    if (op === 0xc6) return selectorPrice(CHECKDATASIGVERIFY_PRICES, previous);
+    if (op === 0xbd || op === 0xc6) {
+      const algorithm = literal(previous);
+      if (isShrincs(algorithm)) return shrincsCu(algorithm, dataSignatureBound(op, undefined, operands));
+      return selectorPrice(op === 0xbd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous);
+    }
     if (op === 0xc4 || op === 0xc5) {
       return BigInt(op === 0xc4 ? SIGNATURE_PRICE : VERIFY_SIGNATURE_PRICE) *
         BigInt(multisigCounts(previous, before)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
     }
     // CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
     // algorithm, once for each of the m signatures (64 when m is not read).
+    // SHRINCS pays the price of the largest of the m signature bounds.
     if (op === 0xfd || op === 0xfe) {
-      return selectorPrice(op === 0xfd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous) *
-        BigInt(dataMultisigCounts(previous, before, earlier)?.[0] ?? MAX_CHECKMULTISIG_KEYS);
+      const m = dataMultisigCounts(previous, before, earlier)?.[0];
+      const algorithm = literal(previous);
+      const each = isShrincs(algorithm) ? shrincsCu(algorithm, dataSignatureBound(op, m, operands))
+        : selectorPrice(op === 0xfd ? CHECKDATASIG_PRICES : CHECKDATASIGVERIFY_PRICES, previous);
+      return each * BigInt(m ?? MAX_CHECKMULTISIG_KEYS);
     }
     const bls = BLS_PRICES[op];
     if (bls) {
@@ -457,7 +478,6 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         if (op === 0xc4) push(16);
       }
       else if (op === 0xbd || op === 0xc6) { pop(); pop(); pop(); pop(); if (op === 0xbd) push(16); }
-      else if (op === 0xfb || op === 0xfc) { pop(); pop(); pop(); pop(); pop(); if (op === 0xfb) push(16); }
       else if (op === 0xfd || op === 0xfe) {
         // bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
         // -> Boolean (fd) or nothing (fe)

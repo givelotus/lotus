@@ -35,22 +35,35 @@ BLS_PRICES = {0xF7: (300, 1_300, 64), 0xF8: (3_600, 2_600, 16)}
 def roll_depth_cost(depth: int) -> int:
     """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
     return depth // 32
-# CHECKSHRINCS (FB) and CHECKSHRINCSVERIFY (FC), BIP 363: one price for both
+# SHRINCS, BIP 363: CHECKDATASIG's algorithms 7 (either kind), 8 (stateful
+# only) and 9 (stateless only), under the empty context. One price for both
 # forms; lotusd vm_cost.inc.
 SHRINCS_STATELESS = 8_000
 SHRINCS_STATEFUL = 800
 SHRINCS_LEVEL = 2
 SHRINCS_MESSAGE_PER_KIB = 5
+SHRINCS_ALGORITHMS = (7, 8, 9)
 
 
-def shrincs_cu(mode, sig, msg, ctx):
-    """CHECKSHRINCS(VERIFY) from the signature, message and context bounds
-    and the constant mode just before the opcode (None when there is none)."""
-    if mode != 1 and sig >= 5777:
+def shrincs_cu(algorithm, sig):
+    """One SHRINCS check (algorithm 7, 8 or 9) whose signature is at most
+    `sig` bytes, with the 32-byte message and the empty context."""
+    if algorithm != 8 and sig >= 5777:
         verify = SHRINCS_STATELESS
     else:
         verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * min(255, (sig - 532) // 16 if sig >= 532 else 0)
-    return verify + -(-SHRINCS_MESSAGE_PER_KIB * (msg + min(ctx, 255)) // 1024)
+    return verify + -(-SHRINCS_MESSAGE_PER_KIB * 32 // 1024)
+
+
+def _data_signature_bound(op, m, operands):
+    """The signature bound that prices SHRINCS, from the operand bounds in pop
+    order: CHECKDATASIG's fourth; CHECKDATAMULTISIG's largest of the m before
+    the bitfield, or without a constant m every operand, at least LIMIT."""
+    if op not in (0xFD, 0xFE):
+        return operands[3] if len(operands) > 3 else LIMIT
+    if m is None or m < 1 or m + 1 > len(operands):
+        return max([LIMIT, *operands])
+    return max(operands[-1 - m:-1])
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
 for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
@@ -384,14 +397,12 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             return _wots_pk_cu(previous)
         if op == 0xB6:
             return _tweak_merkle_cu(previous, proof_bound)
-        if op == 0xBD:
-            return selector_price(CHECKDATASIG_PRICES, previous)
-        if op == 0xC6:
-            return selector_price(CHECKDATASIGVERIFY_PRICES, previous)
-        if op in (0xFB, 0xFC):
-            # Operands in pop order: mode, key, context, message, signature.
-            bound = lambda i: operands[i] if len(operands) > i else LIMIT
-            return shrincs_cu(_literal(previous), bound(4), bound(3), bound(2))
+        if op in (0xBD, 0xC6):
+            algorithm = _literal(previous)
+            if algorithm in SHRINCS_ALGORITHMS:
+                return shrincs_cu(algorithm, _data_signature_bound(op, None, operands))
+            return selector_price(CHECKDATASIG_PRICES if op == 0xBD else CHECKDATASIGVERIFY_PRICES,
+                                  previous)
         if op in (0xC4, 0xC5):
             counts = _multisig_counts(previous, before)
             price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
@@ -399,9 +410,16 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
         if op in (0xFD, 0xFE):
             # CHECKDATAMULTISIG(VERIFY): CHECKDATASIG(VERIFY)'s price for the
             # algorithm, once for each of the m signatures (64 when m is not read).
+            # SHRINCS pays for the largest of the m signature bounds.
             counts = _data_multisig_counts(previous, before, earlier)
-            prices = CHECKDATASIG_PRICES if op == 0xFD else CHECKDATASIGVERIFY_PRICES
-            return selector_price(prices, previous) * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+            m = counts[0] if counts else None
+            algorithm = _literal(previous)
+            if algorithm in SHRINCS_ALGORITHMS:
+                each = shrincs_cu(algorithm, _data_signature_bound(op, m, operands))
+            else:
+                prices = CHECKDATASIG_PRICES if op == 0xFD else CHECKDATASIGVERIFY_PRICES
+                each = selector_price(prices, previous)
+            return each * (m if m is not None else MAX_CHECKMULTISIG_KEYS)
         if op in BLS_PRICES:
             base, each, cap = BLS_PRICES[op]
             k = _literal(previous)
@@ -649,10 +667,6 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
             elif op in (0xBD, 0xC6):
                 pop(); pop(); pop(); pop()
                 if op == 0xBD:
-                    push(16)
-            elif op in (0xFB, 0xFC):
-                pop(); pop(); pop(); pop(); pop()
-                if op == 0xFB:
                     push(16)
             elif op in (0xFD, 0xFE):
                 # bitfield sig_1..sig_m message key_1..key_n N(m) N(n) N(algorithm)
