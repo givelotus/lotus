@@ -2293,6 +2293,7 @@
     "heading": "Wallet verifizieren und verknüpfen",
     "intro": "Beweise, dass du eine Lotus-Wallet kontrollierst, und verknüpfe sie mit {handle}. Dein öffentliches Profil zeigt dann ein Verifiziert-Abzeichen.",
     "handleChangeWarning": "Wenn du deinen Handle änderst oder löschst, wird die Wallet-Verknüpfung entfernt und du musst sie erneut verifizieren.",
+    "publicLookupNotice": "Jeder kann diese Adresse über {handle} und {handle} über diese Adresse nachschlagen, auch wenn dein Profil privat ist. Damit wird die Aktivität deiner Wallet mit deinem Konto verknüpft. Entferne die Bindung, um das zu beenden.",
     "verifiedBadge": "Verifizierte Wallet",
     "addressLabel": "Adresse",
     "ownerPkhLabel": "Schlüssel-Hash des Eigentümers",

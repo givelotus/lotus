@@ -2293,6 +2293,7 @@
     "heading": "Verificar e vincular carteira",
     "intro": "Comprove que você controla uma carteira Lotus e vincule-a a {handle}. Seu perfil público exibirá um selo de verificação.",
     "handleChangeWarning": "Se você alterar ou apagar seu handle, o vínculo da carteira será removido e você precisará verificá-lo de novo.",
+    "publicLookupNotice": "Qualquer pessoa poderá consultar este endereço a partir de {handle}, e {handle} a partir deste endereço, mesmo que o seu perfil seja privado. Isso liga a atividade da sua carteira à sua conta. Remova a vinculação para interromper.",
     "verifiedBadge": "Carteira verificada",
     "addressLabel": "Endereço",
     "ownerPkhLabel": "Hash da chave do proprietário",

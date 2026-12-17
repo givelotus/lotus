@@ -2293,6 +2293,7 @@
     "heading": "Verificar y vincular billetera",
     "intro": "Demuestra que controlas una billetera Lotus y vincúlala a {handle}. Tu perfil público mostrará una insignia de verificación.",
     "handleChangeWarning": "Si cambias o borras tu handle, se elimina la vinculación de la billetera y tendrás que verificarla de nuevo.",
+    "publicLookupNotice": "Cualquiera podrá consultar esta dirección a partir de {handle}, y {handle} a partir de esta dirección, aunque tu perfil sea privado. Esto vincula la actividad de tu monedero con tu cuenta. Elimina la vinculación para detenerlo.",
     "verifiedBadge": "Billetera verificada",
     "addressLabel": "Dirección",
     "ownerPkhLabel": "Hash de clave del propietario",

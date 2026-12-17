@@ -600,8 +600,12 @@ func TestHandleUnbindAndMe(t *testing.T) {
 
 func TestHandleNetworkFromEnvironment(t *testing.T) {
 	t.Setenv("LOTUS_CITIZENS_NETWORK", "")
-	if n, err := handleNetworkFromEnvironment(); err != nil || n.Name != "mainnet" {
-		t.Fatalf("default = %+v %v", n, err)
+	if _, err := handleNetworkFromEnvironment(); err == nil {
+		t.Fatal("unset network must disable handle binding")
+	}
+	t.Setenv("LOTUS_CITIZENS_NETWORK", "mainnet")
+	if n, err := handleNetworkFromEnvironment(); err != nil || n.HRP != "xpi" {
+		t.Fatalf("mainnet = %+v %v", n, err)
 	}
 	t.Setenv("LOTUS_CITIZENS_NETWORK", "testnet")
 	if n, err := handleNetworkFromEnvironment(); err != nil || n.HRP != "txpi" {

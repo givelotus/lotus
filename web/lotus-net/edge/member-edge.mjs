@@ -609,7 +609,7 @@ function matchHandleLookupRoute(url, method) {
     const entries = Array.from(url.searchParams)
     if (entries.length !== 1) return null
     const [key, value] = entries[0]
-    if (key === 'owner_pkh' && /^[0-9a-f]{64}$/.test(value)) return { kind: 'handle-lookup', route: `GET ${pathname}` }
+    if (key === 'owner_pkh' && /^[0-9a-fA-F]{64}$/.test(value)) return { kind: 'handle-lookup', route: `GET ${pathname}` }
     if (key === 'address' && HANDLE_LOOKUP_ADDRESS_PATTERN.test(value)) return { kind: 'handle-lookup', route: `GET ${pathname}` }
     return null
   }

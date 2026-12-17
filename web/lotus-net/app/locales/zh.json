@@ -2293,6 +2293,7 @@
     "heading": "验证并绑定钱包",
     "intro": "证明你控制一个 Lotus 钱包，并将其绑定到 {handle}。你的公开资料将显示已验证徽章。",
     "handleChangeWarning": "如果你更改或清除 handle，钱包绑定会被移除，需要重新验证。",
+    "publicLookupNotice": "即使您的个人资料为私密，任何人也可以通过 {handle} 查询此地址，或通过此地址查询 {handle}。这会把您的钱包活动与账户关联起来。移除绑定即可停止。",
     "verifiedBadge": "钱包已验证",
     "addressLabel": "地址",
     "ownerPkhLabel": "所有者密钥哈希",

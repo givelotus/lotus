@@ -2293,6 +2293,7 @@
     "heading": "Vérifier et lier un portefeuille",
     "intro": "Prouvez que vous contrôlez un portefeuille Lotus et liez-le à {handle}. Votre profil public affichera un badge de vérification.",
     "handleChangeWarning": "Si vous modifiez ou supprimez votre handle, la liaison du portefeuille est retirée et vous devrez la vérifier à nouveau.",
+    "publicLookupNotice": "Tout le monde pourra retrouver cette adresse à partir de {handle}, et {handle} à partir de cette adresse, même si votre profil est privé. Cela relie l'activité de votre portefeuille à votre compte. Supprimez la liaison pour y mettre fin.",
     "verifiedBadge": "Portefeuille vérifié",
     "addressLabel": "Adresse",
     "ownerPkhLabel": "Hash de clé du propriétaire",

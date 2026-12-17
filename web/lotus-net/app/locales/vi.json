@@ -2293,6 +2293,7 @@
     "heading": "Xác minh & liên kết ví",
     "intro": "Chứng minh bạn kiểm soát một ví Lotus và liên kết ví đó với {handle}. Hồ sơ công khai của bạn sẽ hiển thị huy hiệu đã xác minh.",
     "handleChangeWarning": "Nếu bạn đổi hoặc xóa handle, liên kết ví sẽ bị gỡ và bạn cần xác minh lại.",
+    "publicLookupNotice": "Bất kỳ ai cũng có thể tra cứu địa chỉ này từ {handle}, và tra cứu {handle} từ địa chỉ này, ngay cả khi hồ sơ của bạn ở chế độ riêng tư. Điều này liên kết hoạt động ví với tài khoản của bạn. Hãy gỡ liên kết để dừng việc này.",
     "verifiedBadge": "Ví đã xác minh",
     "addressLabel": "Địa chỉ",
     "ownerPkhLabel": "Mã băm khóa chủ sở hữu",

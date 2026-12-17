@@ -1559,6 +1559,7 @@ test('serves public @handle lookups with open CORS, no cookies and bounded cachi
     '/api/v1/citizens/handles/@alice',
     '/api/v1/citizens/handles/%40Alice',
     `/api/v1/citizens/handles?owner_pkh=${pkh}`,
+    `/api/v1/citizens/handles?owner_pkh=${pkh.toUpperCase()}`,
     `/api/v1/citizens/handles?address=xpi1p${'q'.repeat(60)}`,
   ]) {
     let captured
@@ -1622,7 +1623,6 @@ test('rejects malformed or write @handle lookups and keeps /me private', async (
   const env = configuredEnv()
   const pkh = 'a'.repeat(64)
   const cases = [
-    ['GET', `/api/v1/citizens/handles?owner_pkh=${pkh.toUpperCase()}`],
     ['GET', '/api/v1/citizens/handles?owner_pkh=abc'],
     ['GET', `/api/v1/citizens/handles?owner_pkh=${pkh}&address=xpi1q`],
     ['GET', '/api/v1/citizens/handles'],

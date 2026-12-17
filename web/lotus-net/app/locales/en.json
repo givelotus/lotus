@@ -2293,6 +2293,7 @@
     "heading": "Verify & bind wallet",
     "intro": "Prove that you control a Lotus wallet and bind it to {handle}. Your public profile will show a verified badge.",
     "handleChangeWarning": "If you change or clear your handle, the wallet binding is removed and you will need to verify again.",
+    "publicLookupNotice": "Anyone can look up this address from {handle}, and {handle} from this address, even if your profile is private. This links your wallet activity to your account. Remove the binding to stop it.",
     "verifiedBadge": "Verified wallet",
     "addressLabel": "Address",
     "ownerPkhLabel": "Owner key hash",

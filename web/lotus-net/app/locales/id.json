@@ -2293,6 +2293,7 @@
     "heading": "Verifikasi & hubungkan dompet",
     "intro": "Buktikan bahwa Anda mengendalikan dompet Lotus dan hubungkan ke {handle}. Profil publik Anda akan menampilkan lencana terverifikasi.",
     "handleChangeWarning": "Jika Anda mengubah atau menghapus handle, hubungan dompet akan dihapus dan Anda perlu memverifikasi ulang.",
+    "publicLookupNotice": "Siapa pun dapat mencari alamat ini dari {handle}, dan {handle} dari alamat ini, meskipun profil Anda privat. Ini menautkan aktivitas dompet Anda ke akun Anda. Hapus pengikatan untuk menghentikannya.",
     "verifiedBadge": "Dompet terverifikasi",
     "addressLabel": "Alamat",
     "ownerPkhLabel": "Hash kunci pemilik",

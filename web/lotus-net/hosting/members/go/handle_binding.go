@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
@@ -145,9 +146,6 @@ type handlePublicResponse struct {
 
 func handleNetworkFromEnvironment() (lotusNetwork, error) {
 	name := strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_NETWORK"))
-	if name == "" {
-		name = "mainnet"
-	}
 	network, ok := lotusNetworks[name]
 	if !ok {
 		return lotusNetwork{}, errors.New("LOTUS_CITIZENS_NETWORK must be mainnet, testnet or regtest")
@@ -156,9 +154,12 @@ func handleNetworkFromEnvironment() (lotusNetwork, error) {
 }
 
 func (s *signup) registerHandleBinding(mux *http.ServeMux) {
+	// Handle binding is off until the network is named explicitly: a wrong
+	// default would bind wallets to the wrong chain.
 	network, err := handleNetworkFromEnvironment()
 	if err != nil {
-		network = lotusNetworks["mainnet"]
+		log.Printf("handle binding disabled: %v", err)
+		return
 	}
 	api := &handleAPI{
 		store:      pgHandleStore{pool: s.pool},
@@ -428,6 +429,8 @@ func (a *handleAPI) postBind(w http.ResponseWriter, r *http.Request) {
 		authError(w, http.StatusBadRequest, "Invalid challenge.")
 		return
 	}
+	// Pasted signatures often carry stray whitespace; the proof itself is still
+	// verified as strict canonical Base64.
 	signature := strings.TrimSpace(body.Signature)
 	now := a.now().UTC()
 	// The challenge is consumed before the signature is checked, so each

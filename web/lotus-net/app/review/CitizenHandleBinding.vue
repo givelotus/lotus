@@ -172,6 +172,7 @@ watch(() => props.reloadKey, () => {
     <h4>{{ t('citizenHandleBinding.heading') }}</h4>
     <p class="chb-intro">{{ t('citizenHandleBinding.intro', { handle: '@' + handle }) }}</p>
     <p class="chb-warn">{{ t('citizenHandleBinding.handleChangeWarning') }}</p>
+    <p class="chb-warn chb-public-notice" role="note">{{ t('citizenHandleBinding.publicLookupNotice', { handle: '@' + handle }) }}</p>
     <p v-if="statusMessage" class="chb-ok" role="status">{{ statusMessage }}</p>
     <p v-if="errorMessage" class="chb-err" role="alert">{{ errorMessage }}</p>
 

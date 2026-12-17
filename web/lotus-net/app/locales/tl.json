@@ -2293,6 +2293,7 @@
     "heading": "I-verify at i-bind ang wallet",
     "intro": "Patunayang hawak mo ang isang Lotus wallet at i-bind ito sa {handle}. Magpapakita ng verified badge ang public profile mo.",
     "handleChangeWarning": "Kapag binago o binura mo ang handle, matatanggal ang wallet binding at kailangan mo itong i-verify ulit.",
+    "publicLookupNotice": "Kahit sino ay maaaring maghanap ng address na ito mula sa {handle}, at ng {handle} mula sa address na ito, kahit pribado ang profile mo. Iniuugnay nito ang aktibidad ng wallet mo sa account mo. Alisin ang binding para ihinto ito.",
     "verifiedBadge": "Na-verify na wallet",
     "addressLabel": "Address",
     "ownerPkhLabel": "Key hash ng may-ari",
