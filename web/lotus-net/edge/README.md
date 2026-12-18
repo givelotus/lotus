@@ -8,9 +8,11 @@ Lotusia Citizens traffic on `lotus.net`.
 
 The Worker intercepts `/`, the localized homepages (`/<locale>` and `/<locale>/`
 for all 14 supported locales, for fail-open Network Pulse SSR pre-seeding),
-`/api`, `/api/*`, `/citizens`, and `/citizens/*`. All other static pages and
-assets (docs, specs, updates, images, `/_nuxt/*`) bypass the Worker completely
-and are served directly by Cloudflare Pages.
+`/api/network-pulse`, `/citizens/@*` (for public profile OpenGraph metadata
+injection directly from `https://citizens.lotus.net`), and `/samples/games/*`.
+All Citizens browser API calls go directly to `https://citizens.lotus.net`, and
+all other static pages and assets (docs, specs, updates, images, `/_nuxt/*`)
+bypass the Worker completely and are served directly by Cloudflare Pages.
 
 ## Bundling into `.output/public/`
 
@@ -38,7 +40,7 @@ unless you are testing against a dedicated non-production origin:
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `LOTUS_CITIZENS_ORIGIN` | Yes | Exact `https://<hostname>` origin of the Go Citizens backend (no path, port, or query; must differ from `LOTUS_SITE_ORIGIN`). |
+| `LOTUS_CITIZENS_ORIGIN` | Optional for `/citizens/@*` | Exact `https://<hostname>` origin of the Go Citizens backend (no path, port, or query; must differ from `LOTUS_SITE_ORIGIN`). When unset or set to `https://citizens.lotus.net`, `/citizens/@handle` fetches public OpenGraph metadata directly from `https://citizens.lotus.net/api/citizens/profile?handle=...&og=1` without `X-Lotus-Citizens-Edge`. |
 | `LOTUS_CITIZENS_EDGE_SECRET` | Yes | 32-byte base64url (43-char) shared secret sent in `X-Lotus-Citizens-Edge` and validated by `hosted_edge.go`. Store as a Cloudflare Pages **Secret**. |
 | `LOTUS_SITE_ORIGIN` | Optional | Public site origin. Defaults to `https://lotus.net`. Requests arriving on other origins (e.g. `*.pages.dev` preview URLs) are rejected with `404` on `/api/*`. |
 | `CF_ACCESS_CLIENT_ID` | Optional | Cloudflare Access service token client ID, forwarded as `CF-Access-Client-Id` when both Access vars are configured. Store as a **Secret**. |

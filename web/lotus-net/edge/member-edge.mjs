@@ -1,4 +1,6 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
+const DEFAULT_CITIZENS_ORIGIN = 'https://citizens.lotus.net'
+const RETIRED_CITIZENS_ORIGIN = 'https://citizens-origin.lotus.net'
 const DEFAULT_EXPLORER_ORIGIN = 'https://explorer.lotus.net'
 const DEFAULT_SAMPLES_ORIGIN = 'https://samples.lotus.net'
 const NETWORK_PULSE_TIMEOUT_MS = 2500
@@ -925,6 +927,50 @@ export function stripGuestAttribute(html) {
   )
 }
 
+function citizensOgRequest(env, siteOrigin, clientIp) {
+  const rawOrigin = typeof env.LOTUS_CITIZENS_ORIGIN === 'string'
+    ? env.LOTUS_CITIZENS_ORIGIN.trim()
+    : ''
+
+  if (!rawOrigin) {
+    if (DEFAULT_CITIZENS_ORIGIN === siteOrigin) return null
+    const headers = new Headers({ accept: 'application/json' })
+    if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+      headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
+      headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+    }
+    return { origin: DEFAULT_CITIZENS_ORIGIN, headers }
+  }
+
+  const parsedOrigin = parseExactHttpsOrigin(rawOrigin)
+  if (!parsedOrigin || parsedOrigin === siteOrigin) {
+    return null
+  }
+
+  if (parsedOrigin === DEFAULT_CITIZENS_ORIGIN || parsedOrigin === RETIRED_CITIZENS_ORIGIN) {
+    const headers = new Headers({ accept: 'application/json' })
+    if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+      headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
+      headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+    }
+    return { origin: DEFAULT_CITIZENS_ORIGIN, headers }
+  }
+
+  const upstream = citizensUpstream(env, siteOrigin)
+  if (!upstream) return null
+
+  const headers = new Headers({
+    [EDGE_SECRET_HEADER]: upstream.secret,
+    [CLIENT_IP_HEADER]: clientIp,
+    accept: 'application/json',
+  })
+  if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+    headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
+    headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+  }
+  return { origin: upstream.origin, headers }
+}
+
 async function handleCitizensPage(request, env, url) {
   const profileMatch = url.pathname.match(CITIZEN_PROFILE_PAGE_PATTERN)
   if (profileMatch && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -940,11 +986,11 @@ async function handleCitizensPage(request, env, url) {
     }
 
     const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
-    const upstream = citizensUpstream(env, siteOrigin)
     const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
+    const ogTarget = siteOrigin ? citizensOgRequest(env, siteOrigin, clientIp) : null
 
     if (
-      !upstream
+      !ogTarget
       || url.origin !== siteOrigin
       || asset.status !== 200
       || mediaType(asset.headers.get('content-type')) !== 'text/html'
@@ -953,15 +999,6 @@ async function handleCitizensPage(request, env, url) {
     }
 
     const handle = profileMatch[1].toLowerCase()
-    const ogHeaders = new Headers({
-      [EDGE_SECRET_HEADER]: upstream.secret,
-      [CLIENT_IP_HEADER]: clientIp,
-      accept: 'application/json',
-    })
-    if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
-      ogHeaders.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
-      ogHeaders.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
-    }
 
     const headers = new Headers(asset.headers)
     headers.set('cache-control', 'no-store')
@@ -969,13 +1006,13 @@ async function handleCitizensPage(request, env, url) {
     headers.delete('etag')
 
     try {
-      const ogUrl = new URL('/api/citizens/profile', upstream.origin)
+      const ogUrl = new URL('/api/citizens/profile', ogTarget.origin)
       ogUrl.searchParams.set('handle', handle)
       ogUrl.searchParams.set('og', '1')
 
       const res = await fetch(ogUrl, {
         method: 'GET',
-        headers: ogHeaders,
+        headers: ogTarget.headers,
         redirect: 'manual',
         signal: AbortSignal.timeout(1500),
       })

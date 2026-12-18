@@ -6,7 +6,8 @@ import worker, { matchHomepageLocale, serializeJsonForScript } from './member-ed
 
 const VALID_SECRET = 'A'.repeat(43)
 const SITE_ORIGIN = 'https://lotus.net'
-const CITIZENS_ORIGIN = 'https://citizens-origin.lotus.net'
+const DIRECT_CITIZENS_ORIGIN = 'https://citizens.lotus.net'
+const CITIZENS_ORIGIN = 'https://citizens-upstream.lotus.net'
 
 function configuredEnv(overrides = {}) {
   return {
@@ -92,7 +93,9 @@ test('without a Citizens origin and edge secret, /api/member returns 503 no-stor
       const html = await pageRes.text()
       assert.equal(html.includes('data-citizens-guest'), false)
       assert.equal(pageRes.headers.get('cache-control'), 'public, max-age=300')
+    }
 
+    for (const env of unconfiguredVariants.slice(1)) {
       const profileRes = await worker.fetch(
         new Request(`${SITE_ORIGIN}/citizens/@alice`, { headers: { 'cf-connecting-ip': '203.0.113.10' } }),
         env,
@@ -767,6 +770,78 @@ test('/citizens/@handle injects escaped OG tags, replaces title without duplicat
     assert.equal(html.includes(`<meta name="twitter:description" content="${expectedDesc}">`), true)
     assert.equal(html.includes('<script>'), false)
   })
+})
+
+test('/citizens/@handle calls https://citizens.lotus.net directly without edge secret when LOTUS_CITIZENS_ORIGIN is unset, citizens.lotus.net, or retired citizens-origin.lotus.net', async () => {
+  const profileShell = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Citizen Profile · Lotus</title></head><body>Profile</body></html>'
+  const assets = {
+    async fetch(req) {
+      assert.equal(new URL(req.url).pathname, '/citizens/profile/')
+      return new Response(profileShell, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+          etag: '"direct-etag"',
+          'content-length': String(profileShell.length),
+        },
+      })
+    },
+  }
+
+  const directEnvs = [
+    { ASSETS: assets },
+    { LOTUS_CITIZENS_ORIGIN: DIRECT_CITIZENS_ORIGIN, ASSETS: assets },
+    { LOTUS_CITIZENS_ORIGIN: DIRECT_CITIZENS_ORIGIN, LOTUS_CITIZENS_EDGE_SECRET: VALID_SECRET, ASSETS: assets },
+    { LOTUS_CITIZENS_ORIGIN: 'https://citizens-origin.lotus.net', LOTUS_CITIZENS_EDGE_SECRET: VALID_SECRET, ASSETS: assets },
+  ]
+
+  for (const env of directEnvs) {
+    let capturedUrl = null
+    let capturedInit = null
+    await withMockFetch(async (url, init) => {
+      capturedUrl = String(url)
+      capturedInit = init
+      return Response.json({
+        handle: 'shammah',
+        displayName: 'Shammah',
+        bio: 'Lotus Citizen',
+      })
+    }, async () => {
+      const res = await worker.fetch(
+        new Request(`${SITE_ORIGIN}/citizens/@Shammah`, {
+          headers: {
+            'cf-connecting-ip': '203.0.113.30',
+            cookie: '__Host-lotus.citizens_session=secret_session',
+            origin: SITE_ORIGIN,
+          },
+        }),
+        env,
+      )
+
+      assert.equal(capturedUrl, `${DIRECT_CITIZENS_ORIGIN}/api/citizens/profile?handle=shammah&og=1`)
+      assert.equal(capturedInit.method, 'GET')
+      assert.equal(capturedInit.redirect, 'manual')
+      assert.ok(capturedInit.signal)
+      assert.equal(capturedInit.headers.get('accept'), 'application/json')
+      assert.equal(capturedInit.headers.get('x-lotus-citizens-edge'), null)
+      assert.equal(capturedInit.headers.get('x-lotus-client-ip'), null)
+      assert.equal(capturedInit.headers.get('cookie'), null)
+      assert.equal(capturedInit.headers.get('origin'), null)
+
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+      assert.equal(res.headers.get('etag'), null)
+      assert.equal(res.headers.get('content-length'), null)
+
+      const html = await res.text()
+      assert.equal(html.includes('<title>Shammah · Lotusia Citizen</title>'), true)
+      assert.equal(html.includes('<meta property="og:title" content="Shammah · Lotusia Citizen">'), true)
+      assert.equal(html.includes('<meta property="og:description" content="Lotus Citizen">'), true)
+      assert.equal(html.includes(`<meta property="og:url" content="${SITE_ORIGIN}/citizens/@shammah">`), true)
+      assert.equal(html.includes('<meta name="robots" content="noindex">'), false)
+    })
+  }
 })
 
 test('/citizens/@handle fails open with no-store on 404 or upstream error/timeout', async () => {
