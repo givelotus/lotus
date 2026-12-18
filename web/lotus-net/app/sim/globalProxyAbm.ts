@@ -18,6 +18,7 @@
  * - Exact 3-pool conservation: flt + sum(mTre) + sTre === (R0 - R) + cumTail - cumBurn.
  */
 
+import { LOTUS_CONSENSUS } from "./lotusMonetary.ts";
 import {
   USD_PER_AVU,
   createAvuMiningMarket,
@@ -341,13 +342,26 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
     cursor += cnt;
   }
 
-  // --- Allocate 32 discrete mining operators with finite power-capacity supply curve ---
+  // --- Compute cold-start clearing price so t=0 matches launch-quarter fundamentals ---
+  let initActivePop = 0;
+  for (let i = 0; i < cohortCount; i += 1) initActivePop += weightPop[i]! * fAdopt[i]!;
+  const initNetScale = Math.pow(Math.max(1, initActivePop / 1e4), 0.18);
+  let vStar0 = 0;
+  for (let i = 0; i < cohortCount; i += 1) {
+    const hEff0 = Math.min(hCap[i]!, hCap[i]! * 0.18 * initNetScale);
+    vStar0 += weightPop[i]! * hEff0 * wXpi[i]!;
+  }
+  const initQuarterFloat = LOTUS_CONSENSUS.B_0_XPI * LOTUS_CONSENSUS.BLOCKS_PER_YEAR * 0.25;
+  const initialPriceUsd = lotusEnabled
+    ? clamp(Math.max(100, vStar0) / Math.max(initQuarterFloat, 1.0), 1e-7, 0.0001)
+    : 0;
+
   // --- Shared 32-discrete-miner AVU equilibrium market ---
   const market = createAvuMiningMarket({
     enabled: lotusEnabled,
     priors: prior,
     rand,
-    initialPriceUsd: 0.0001,
+    initialPriceUsd,
   });
   const shockYear = 8 + 7 * rand();
 
@@ -673,7 +687,7 @@ export function aggregateProxyRuns(
       low.push(quantileSorted(us, 0.1));
       median.push(quantileSorted(us, 0.5));
       high.push(quantileSorted(us, 0.9));
-      price.push(Math.max(1e-6, quantileSorted(ps, 0.5)));
+      price.push(Math.max(1e-7, quantileSorted(ps, 0.5)));
     }
     const tips = group.map(r => r.tipYear).filter((v): v is number => v !== null).sort((a, b) => a - b);
     const tip = tips.length > 0 ? quantileSorted(tips, 0.5) : null;
