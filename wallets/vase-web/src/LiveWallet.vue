@@ -3645,7 +3645,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
-  padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
+  padding-block-end: calc(7.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Mobile fixed bottom tab bar (switches to left icon rail on desktop) */
