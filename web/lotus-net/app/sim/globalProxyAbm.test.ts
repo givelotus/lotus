@@ -55,6 +55,11 @@ describe("globalProxyAbm (IMPCD v2 Stratified 1,024-Cohort + 32-Miner ABM)", () 
       assert.ok(Number.isFinite(f.priceUsd) && f.priceUsd > 0, `Finite positive price at ${f.year}`);
       assert.ok(f.miners.tailRatio <= 725, `Tail ratio bounded by MAX_TAIL_RATIO`);
     }
+    const launchRatio = normal.frames[0]!.priceUsd / normal.frames[1]!.priceUsd;
+    assert.ok(
+      launchRatio < 5,
+      `Launch frame should not show an artificial initial price crash (t0/t1=${launchRatio.toFixed(2)})`,
+    );
   });
 
   it("5. respects lotusEnabled=false and monotonicity on Committed XPI Minority", () => {

@@ -442,8 +442,8 @@ const charts = computed(() => {
     legend: ORDER.map(name => ({ color: COLORS[name], text: k(`price.${name}`) })),
     x: activeXAxis.value,
     y: {
-      min: 1e-5, max: 10, log: true,
-      ticks: [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
+      min: 1e-6, max: 10, log: true,
+      ticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
     },
     formatY: v => avu(v * USD_PER_AVU),
     series: ORDER.map(name => ({
