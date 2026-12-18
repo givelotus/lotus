@@ -801,7 +801,7 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                         exit_to(d, s)
                 previous = before = earlier = None
             else:
-                count_size = min(starting[0][-1], MAX_NUMERIC) if starting is not None and starting[0] else MAX_NUMERIC
+                count_size = clamp(starting[0][-1]) if starting is not None and starting[0] else MAX_NUMERIC
                 entry = drop(starting, 1)
                 prev_op = previous[1] if previous is not None and previous[2] is None else None
                 lit = input_count if prev_op == 0xC9 else output_count if prev_op == 0xCA else _literal(previous)

@@ -885,7 +885,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                         exits[depth] = _merge(exits.get(depth), exit_state)
                 previous = before = earlier = None
             else:
-                count_size = (min(starting.main[-1], MAX_NUMERIC_BYTES)
+                count_size = (min(max(starting.main[-1], MIN_NUMERIC_BYTES), MAX_NUMERIC_BYTES)
                               if starting.main else MAX_NUMERIC_BYTES)
                 loop_entry = (SizeState(starting.main[:-1], starting.alt)
                               if starting.main is not None and starting.main else UNKNOWN)

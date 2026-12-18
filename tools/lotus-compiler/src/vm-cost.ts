@@ -598,7 +598,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         for (const source of [left.exits, right.exits]) for (const [d, s] of source) exits.set(d, merge(exits.get(d), s)!);
         previous = before = earlier = undefined;
       } else {
-        const countSize = Math.min(starting?.main.at(-1) ?? MAX_NUMERIC, MAX_NUMERIC);
+        const countSize = clamp(starting?.main.at(-1) ?? MAX_NUMERIC);
         const entry: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
         const lit = previous && !previous.data && previous.op === 0xc9 ? inputCount
           : previous && !previous.data && previous.op === 0xca ? outputCount : literal(previous);

@@ -1,5 +1,7 @@
 {
   "static": [
+    {"script": "006169796a6379644e", "sizes": [0], "inputs": 1, "outputs": 1, "cu": 787},
+    {"script": "00614c00696a644e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 353},
     {"script": "00614e4e1000000000000000100000000000000000fd644e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 49516},
     {"script": "1000010000000000000000000000000000697900e7ba796a4e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 3103, "fields": {"231": [45]}},
     {"script": "5e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 1},
@@ -21,12 +23,13 @@
     {"script": "c969796a4e", "sizes": [], "inputs": 300, "outputs": 1, "cu": 779},
     {"script": "ca69796a4e", "sizes": [], "inputs": 1, "outputs": 300, "cu": 779}
   ],
+  "zeroOutput": "07000000000000000000000001000000010101010101010101010101010101010101010101010101010101010101010100000000ffffffff010001014e0000",
   "duplicateSpend": "07000000000000000000000002000100010101010101010101010101010101010101010101010101010101010101010100000000ffffffff010001014e0000010101010101010101010101010101010101010101010101010101010101010100000000ffffffff010001014e0000000100000000000000010202020202020202020202020202020202020202020202020202020202020202010100",
   "execution": [
-    {"op": "60", "repeat": 8499, "args": 0, "width": 0, "valid": true},
-    {"op": "60", "repeat": 10000, "args": 0, "width": 0, "valid": false},
-    {"op": "79", "repeat": 65, "args": 65, "width": 0, "valid": true},
-    {"op": "79", "repeat": 9, "args": 9, "width": 8192, "valid": false},
-    {"op": "79", "repeat": 1001, "args": 1001, "width": 0, "valid": false}
+    {"op": "60", "repeat": 8499, "transactionCu": 17001, "args": 0, "width": 0, "valid": true},
+    {"op": "60", "repeat": 10000, "transactionCu": 10001, "args": 0, "width": 0, "valid": false},
+    {"op": "79", "repeat": 65, "transactionCu": 133, "args": 65, "width": 0, "valid": true},
+    {"op": "79", "repeat": 9, "transactionCu": 10, "args": 9, "width": 8192, "valid": false},
+    {"op": "79", "repeat": 1001, "transactionCu": 1002, "args": 1001, "width": 0, "valid": false}
   ]
 }

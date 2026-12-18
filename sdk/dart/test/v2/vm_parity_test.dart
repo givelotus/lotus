@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/contract_runtime.dart' show staticInvocationCu;
+import 'package:lotus_dart/v2.dart' show V2Transaction, V2FormatException;
 import 'package:test/test.dart';
 
 void main() {
@@ -12,6 +13,11 @@ void main() {
       '../../tools/lotus-compiler/test/fixtures/vm-parity.json',
     );
     final fixture = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    V2Transaction decode(String name) => V2Transaction.decode(
+      Uint8List.fromList(HEX.decode(fixture[name] as String)),
+    );
+    expect(decode('zeroOutput').outputs, isEmpty);
+    expect(() => decode('duplicateSpend'), throwsA(isA<V2FormatException>()));
     final cases = fixture['static'] as List<dynamic>;
     for (final v
         in (fixture['execution'] as List).cast<Map<String, dynamic>>()) {
@@ -21,7 +27,7 @@ void main() {
         'sizes': <int>[],
         'inputs': 1,
         'outputs': 1,
-        'cu': v['valid'] == true ? 17001 : null,
+        'cu': v['valid'] == true ? v['transactionCu'] : null,
       });
     }
     expect(cases, isNotEmpty);

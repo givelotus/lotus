@@ -62,7 +62,7 @@ class SizeCostTests(unittest.TestCase):
     def test_enumerate_charges_the_numeric_width_of_its_count(self):
         vm = VMProfile(512, 8, 8192, 16, 8, 65536, 8, 10_000_000, 1,
                        {op: price for op in ASSIGNED})
-        for initial, width in (((32,), 32), ((1024,), 1024), ((8192,), 1024)):
+        for initial, width in (((0,), 16), ((15,), 16), ((32,), 32), ((1024,), 1024), ((8192,), 1024)):
             with self.subTest(initial=initial):
                 cost = sized("69796a4e", initial=initial, selected=vm).cost
                 self.assertEqual(cost, 1 + width + 256 * (1 + 17) + 17)
