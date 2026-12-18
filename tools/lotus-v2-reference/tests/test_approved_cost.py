@@ -49,6 +49,13 @@ class LaunchCost(unittest.TestCase):
             tx = spend(b"\x4e", args + (extra,))
             self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [charge])
 
+    def test_mint_delta_counts_toward_initial_stack_bytes(self):
+        for total, expected in ((65520, 2), (65521, 1)):
+            tx = spend(b"\x60", (bytes(8192),) * 7 + (bytes(total - 7 * 8192),))
+            mint = replace(tx.inputs[0], flags=3)
+            tx = replace(tx, inputs=(mint,))
+            self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [expected])
+
     def test_standard_payment(self):
         tx = spend(KEYHASH)
         self.assertEqual(len(encode_transaction(tx, TX_PROFILE)), 287)

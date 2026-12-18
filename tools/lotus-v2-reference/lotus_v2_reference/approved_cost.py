@@ -98,7 +98,7 @@ def static_invocation_charges(tx, vm: VMProfile, output_profile) -> list[int]:
                 initial = sizes + ((16,) if inp.flags == 3 else ())
                 if (len(initial) > vm.max_stack_items
                         or any(size > vm.max_element_bytes for size in initial)
-                        or sum(sizes) > vm.max_vm_bytes):
+                        or sum(initial) > vm.max_vm_bytes):
                     raise VMError("initial stack limit")
                 if not success_scan(w.script, vm):
                     cost += static_size_cost(
