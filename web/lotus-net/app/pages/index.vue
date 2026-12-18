@@ -205,43 +205,110 @@ useSeoMeta({
 
     <NetworkPulse />
 
-    <section class="next mission-statement" aria-labelledby="mission-heading">
-      <h2 id="mission-heading">{{ t(`home.lenses.${activeLens}.missionHeading`) }}</h2>
-      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise`) }}</p>
-      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise2`) }}</p>
-    </section>
-
-    <section class="next what-comes-strip" aria-labelledby="what-comes-heading">
+    <section class="next protocol-stack" aria-labelledby="protocol-stack-heading">
+      <p class="eyebrow stack-eyebrow">{{ t('home.stack.eyebrow') }}</p>
       <div class="section-head">
-        <h2 id="what-comes-heading">{{ t('home.whatComes.heading') }}</h2>
-        <NuxtLink class="section-more" :to="lp('/vision/')">{{ t('home.whatComes.more') }}</NuxtLink>
+        <h2 id="protocol-stack-heading">{{ t('home.stack.heading') }}</h2>
+        <NuxtLink class="section-more" :to="lp('/research/')">{{ t('home.stack.more') }}</NuxtLink>
       </div>
-      <p class="why-intro">{{ t('home.whatComes.intro') }}</p>
-      <div class="why-grid">
-        <article class="why-card">
-          <h3>{{ t('home.whatComes.card1.title') }}</h3>
-          <p>{{ t('home.whatComes.card1.body') }}</p>
+      <p class="why-intro">{{ t('home.stack.intro') }}</p>
+      <div class="why-grid stack-grid">
+        <article class="why-card stack-card">
+          <div class="stack-chips">
+            <span class="stack-chip">{{ t('home.stack.execution.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.execution.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.execution.badge3') }}</span>
+          </div>
+          <h3>{{ t('home.stack.execution.title') }}</h3>
+          <i18n-t keypath="home.stack.execution.body" tag="p" class="stack-body">
+            <template #utxo>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Unspent_transaction_output" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.terms.utxo') }}</a>
+            </template>
+          </i18n-t>
+          <div class="stack-links">
+            <a href="/research/papers/snowstorm-0.2.pdf" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.linkSnowstormPaper') }}</a>
+            <NuxtLink :to="lp('/research/#snowstorm')">{{ t('home.stack.execution.linkBenchmarks') }}</NuxtLink>
+            <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.linkSource') }}</a>
+          </div>
         </article>
-        <article class="why-card">
-          <h3>{{ t('home.whatComes.card2.title') }}</h3>
-          <p>{{ t('home.whatComes.card2.body') }}</p>
+
+        <article class="why-card stack-card">
+          <div class="stack-chips">
+            <span class="stack-chip">{{ t('home.stack.consensus.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.consensus.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.consensus.badge3') }}</span>
+          </div>
+          <h3>{{ t('home.stack.consensus.title') }}</h3>
+          <i18n-t keypath="home.stack.consensus.body" tag="p" class="stack-body">
+            <template #pos>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Proof_of_stake" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.terms.pos') }}</a>
+            </template>
+            <template #pow>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Proof_of_work" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.terms.pow') }}</a>
+            </template>
+            <template #exothermic>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Exothermic_process" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.terms.exothermic') }}</a>
+            </template>
+            <template #extrinsic>
+              <a class="jargon-link" href="https://vitalik.eth.limo/general/2020/11/06/pos2020.html" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.terms.extrinsic') }}</a>
+            </template>
+            <template #lyapunov>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Lyapunov_stability" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.terms.lyapunov') }}</a>
+            </template>
+          </i18n-t>
+          <div class="stack-links">
+            <a href="/research/papers/adaptive-pow-en.pdf" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.linkAdaptivePaper') }}</a>
+            <a href="/research/papers/consensus-energy-en.pdf" target="_blank" rel="noopener noreferrer">{{ t('home.stack.consensus.linkEnergyPaper') }}</a>
+            <NuxtLink :to="lp('/currency-competition/')">{{ t('home.stack.consensus.linkLabs') }}</NuxtLink>
+          </div>
         </article>
-        <article class="why-card">
-          <h3>{{ t('home.whatComes.card3.title') }}</h3>
-          <p>{{ t('home.whatComes.card3.body') }}</p>
+
+        <article class="why-card stack-card">
+          <div class="stack-chips">
+            <span class="stack-chip">{{ t('home.stack.contracts.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.contracts.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.contracts.badge3') }}</span>
+          </div>
+          <h3>{{ t('home.stack.contracts.title') }}</h3>
+          <i18n-t keypath="home.stack.contracts.body" tag="p" class="stack-body">
+            <template #mast>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Merkle_tree" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.terms.mast') }}</a>
+            </template>
+            <template #zk>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Zero-knowledge_proof" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.terms.zk') }}</a>
+            </template>
+            <template #pq>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Post-quantum_cryptography" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.terms.pq') }}</a>
+            </template>
+            <template #stealth>
+              <a class="jargon-link" href="https://vitalik.eth.limo/general/2023/01/20/stealth.html" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.terms.stealth') }}</a>
+            </template>
+            <template #entropy>
+              <a class="jargon-link" href="https://en.wikipedia.org/wiki/Entropy_(information_theory)" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.terms.entropy') }}</a>
+            </template>
+          </i18n-t>
+          <div class="stack-links">
+            <a href="/developers/specs/scripts/">{{ t('home.stack.contracts.linkVmSpec') }}</a>
+            <a href="/developers/specs/lotus-language/">{{ t('home.stack.contracts.linkLangSpec') }}</a>
+            <a href="https://github.com/givelotus/lotus/blob/main/docs/lotus/research/pq-hash-signatures-design.md" target="_blank" rel="noopener noreferrer">{{ t('home.stack.contracts.linkPqDesign') }}</a>
+          </div>
         </article>
-        <article class="why-card">
-          <h3>{{ t('home.whatComes.card4.title') }}</h3>
-          <p>{{ t('home.whatComes.card4.body') }}</p>
+
+        <article class="why-card stack-card">
+          <div class="stack-chips">
+            <span class="stack-chip">{{ t('home.stack.products.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.products.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.products.badge3') }}</span>
+          </div>
+          <h3>{{ t('home.stack.products.title') }}</h3>
+          <p class="stack-body">{{ t('home.stack.products.body') }}</p>
+          <div class="stack-links">
+            <a :href="vaseUrl" target="_blank" rel="noopener noreferrer">{{ t('home.stack.products.linkVase') }}</a>
+            <a href="https://samples.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t('home.stack.products.linkDemos') }}</a>
+            <NuxtLink :to="lp('/ecosystem/')">{{ t('home.stack.products.linkEcosystem') }}</NuxtLink>
+          </div>
         </article>
       </div>
-      <p class="what-comes-join">
-        <strong>{{ t('home.whatComes.joinLine') }}</strong>
-      </p>
-      <figure class="historical-quote">
-        <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
-        <figcaption><a :href="currentLensMeta.closingQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.closingQuote.key}.source`) }}</figcaption>
-      </figure>
     </section>
 
     <section class="next why-strip" aria-labelledby="why-lotus-heading">
@@ -338,6 +405,45 @@ useSeoMeta({
           <span class="card-status">{{ t('home.ecosystem.topup.cta') }}</span>
         </article>
       </div>
+    </section>
+
+    <section class="next mission-statement" aria-labelledby="mission-heading">
+      <h2 id="mission-heading">{{ t(`home.lenses.${activeLens}.missionHeading`) }}</h2>
+      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise`) }}</p>
+      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise2`) }}</p>
+    </section>
+
+    <section class="next what-comes-strip" aria-labelledby="what-comes-heading">
+      <div class="section-head">
+        <h2 id="what-comes-heading">{{ t('home.whatComes.heading') }}</h2>
+        <NuxtLink class="section-more" :to="lp('/vision/')">{{ t('home.whatComes.more') }}</NuxtLink>
+      </div>
+      <p class="why-intro">{{ t('home.whatComes.intro') }}</p>
+      <div class="why-grid">
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card1.title') }}</h3>
+          <p>{{ t('home.whatComes.card1.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card2.title') }}</h3>
+          <p>{{ t('home.whatComes.card2.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card3.title') }}</h3>
+          <p>{{ t('home.whatComes.card3.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card4.title') }}</h3>
+          <p>{{ t('home.whatComes.card4.body') }}</p>
+        </article>
+      </div>
+      <p class="what-comes-join">
+        <strong>{{ t('home.whatComes.joinLine') }}</strong>
+      </p>
+      <figure class="historical-quote">
+        <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
+        <figcaption><a :href="currentLensMeta.closingQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.closingQuote.key}.source`) }}</figcaption>
+      </figure>
     </section>
 
     <section class="next closing-manifesto" aria-labelledby="closing-manifesto-heading">
@@ -475,8 +581,9 @@ useSeoMeta({
 }
 
 .closing-manifesto {
-  margin-top: 2.25rem;
-  padding: clamp(1.75rem, 3.6vw, 2.75rem);
+  margin-top: clamp(2.5rem, 5vw, 3.75rem);
+  margin-bottom: clamp(2.5rem, 5vw, 3.75rem);
+  padding: clamp(2rem, 4vw, 3rem);
   border-radius: 1.25rem;
   border: 1px solid #d9c0e0;
   background: linear-gradient(155deg, #fbf6fd 0%, #f3e4f8 100%);
@@ -484,23 +591,46 @@ useSeoMeta({
 }
 
 .closing-manifesto h2 {
-  margin: 0 auto 0.65rem;
-  max-width: 28ch;
+  margin: 0 auto 0.75rem;
+  max-width: 30ch;
   font-size: clamp(1.45rem, 2.8vw, 2.15rem);
-  line-height: 1.2;
+  line-height: 1.22;
+  text-wrap: balance;
   color: #2f1137;
 }
 
 .closing-sub {
-  margin: 0 auto 1.35rem;
-  max-width: 56ch;
+  margin: 0 auto 1.5rem;
+  max-width: 54ch;
   font-size: 1rem;
-  line-height: 1.55;
+  line-height: 1.58;
+  text-wrap: balance;
   color: #4b3a52;
 }
 
 .closing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.closing-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+}
+
+.closing-actions .button {
+  padding: 0.65em 1.35em;
+  border-radius: 999px;
+}
+
+.closing-actions .text-cta {
+  padding-inline: 0.35em;
+  font-weight: 650;
 }
 
 .lens-bar-list {
@@ -753,6 +883,86 @@ useSeoMeta({
   margin: 0;
   font-size: 0.97rem;
   line-height: 1.56;
+}
+
+.stack-eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--purple);
+}
+
+.stack-card {
+  gap: 0.55rem;
+}
+
+.stack-card h3 {
+  margin-bottom: 0.15rem;
+}
+
+.stack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.1rem;
+}
+
+.stack-chip {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 0.18rem 0.52rem;
+  border-radius: 0.45rem;
+  border: 1px solid #e2cfe8;
+  background: #f6edf8;
+  color: #4f1c63;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stack-body {
+  flex: 1;
+}
+
+.jargon-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: #9e6eb0;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1.5px;
+}
+
+.jargon-link:hover,
+.jargon-link:focus-visible {
+  color: var(--purple);
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+
+.stack-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid #ece3ee;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.stack-links a {
+  color: var(--purple);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stack-links a:hover,
+.stack-links a:focus-visible {
+  text-decoration: underline;
 }
 
 .what-comes-join {
