@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import NetworkPulse from '../components/NetworkPulse.vue'
 
-const { t, tm, rt } = useI18n({ useScope: 'global' })
+const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const router = useRouter()
 const config = useRuntimeConfig().public
@@ -215,7 +215,9 @@ useSeoMeta({
       <div class="why-grid stack-grid">
         <article class="why-card stack-card">
           <div class="stack-chips">
-            <span v-for="(chip, i) in tm('home.stack.execution.badges')" :key="i" class="stack-chip">{{ rt(chip) }}</span>
+            <span class="stack-chip">{{ t('home.stack.execution.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.execution.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.execution.badge3') }}</span>
           </div>
           <h3>{{ t('home.stack.execution.title') }}</h3>
           <i18n-t keypath="home.stack.execution.body" tag="p" class="stack-body">
@@ -232,7 +234,9 @@ useSeoMeta({
 
         <article class="why-card stack-card">
           <div class="stack-chips">
-            <span v-for="(chip, i) in tm('home.stack.consensus.badges')" :key="i" class="stack-chip">{{ rt(chip) }}</span>
+            <span class="stack-chip">{{ t('home.stack.consensus.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.consensus.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.consensus.badge3') }}</span>
           </div>
           <h3>{{ t('home.stack.consensus.title') }}</h3>
           <i18n-t keypath="home.stack.consensus.body" tag="p" class="stack-body">
@@ -261,7 +265,9 @@ useSeoMeta({
 
         <article class="why-card stack-card">
           <div class="stack-chips">
-            <span v-for="(chip, i) in tm('home.stack.contracts.badges')" :key="i" class="stack-chip">{{ rt(chip) }}</span>
+            <span class="stack-chip">{{ t('home.stack.contracts.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.contracts.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.contracts.badge3') }}</span>
           </div>
           <h3>{{ t('home.stack.contracts.title') }}</h3>
           <i18n-t keypath="home.stack.contracts.body" tag="p" class="stack-body">
@@ -290,7 +296,9 @@ useSeoMeta({
 
         <article class="why-card stack-card">
           <div class="stack-chips">
-            <span v-for="(chip, i) in tm('home.stack.products.badges')" :key="i" class="stack-chip">{{ rt(chip) }}</span>
+            <span class="stack-chip">{{ t('home.stack.products.badge1') }}</span>
+            <span class="stack-chip">{{ t('home.stack.products.badge2') }}</span>
+            <span class="stack-chip">{{ t('home.stack.products.badge3') }}</span>
           </div>
           <h3>{{ t('home.stack.products.title') }}</h3>
           <p class="stack-body">{{ t('home.stack.products.body') }}</p>

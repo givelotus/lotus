@@ -156,15 +156,15 @@
   "home": {
     "pageTitle": "Beranda",
     "metaTitle": "Lotus (XPI) · Uang adalah apa yang kita buat sendiri.",
-    "metaDescription": "Uang tunai Proof-of-Work terbuka yang bisa Anda tambang sendiri di komputer dengan biaya $0, tanpa pre-mine atau pemodal VC. Pegang kunci Anda sendiri dan belanjakan uang yang tidak bisa dicetak, dibekukan, atau dihentikan siapa pun.",
+    "metaDescription": "Protokol moneter UTXO dan tumpukan pembayaran web dari prinsip dasar: teruji 10.000 TPS, PoW+PoS stabil Lyapunov, covenant MAST, dan penambangan terbuka tanpa pre-mine.",
     "hero": {
-      "eyebrow": "Gratis bergabung · Tambang di komputer sendiri · Tanpa modal awal",
+      "eyebrow": "Protokol UTXO dari prinsip dasar · Kode, bukti & demo langsung",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "tagline": "Tambang uang sehat Anda sendiri di laptop yang sudah Anda miliki. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
+      "tagline": "Protokol moneter UTXO dan tumpukan pembayaran web yang dibangun dari prinsip dasar — teruji 10.000 TPS, kebijakan moneter stabil Lyapunov, dan mulai cepat 1 klik di Vase dengan modal $0.",
       "missionHeading": "Bukan Anda yang gagal. Sistemnya yang mengecewakan Anda.",
       "promise": "Anda bekerja 40 jam seminggu tetapi masih harus mengecek aplikasi bank sebelum belanja kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita curang sejak akarnya: lembaga keuangan raksasa mencetak uang baru lalu membagikannya ke diri sendiri dan kroninya terlebih dahulu, sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Tidak ada yang berubah karena pihak yang akan rugi dari perubahan memegang seluruh kekuasaan, sedangkan pihak yang seharusnya diuntungkan tidak punya kuasa sama sekali. Lotus mengembalikan kekuasaan itu ke tangan kita.",
-      "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa pemodal ventura, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun.",
+      "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa alokasi orang dalam, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun.",
       "ctaWallet": "Dompet Vase",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
@@ -184,19 +184,19 @@
       "ariaLabel": "Pilih sudut pandang Anda",
       "everyone": {
         "label": "Semua Orang",
-        "eyebrow": "Gratis bergabung · Tambang di PC · Nol biaya masuk",
-        "tagline": "Tambang uang sehat Anda sendiri di laptop yang sudah Anda miliki. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
+        "eyebrow": "Protokol UTXO dari prinsip dasar · Kode, bukti & demo langsung",
+        "tagline": "Protokol moneter UTXO dan tumpukan pembayaran web yang dibangun dari prinsip dasar — teruji 10.000 TPS, kebijakan moneter stabil Lyapunov, dan mulai cepat 1 klik di Vase dengan modal $0.",
         "missionHeading": "Bukan Anda yang gagal. Sistemnya yang mengecewakan Anda.",
         "promise": "Anda bekerja 40 jam seminggu tetapi masih harus mengecek aplikasi bank sebelum belanja kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita curang sejak akarnya: lembaga keuangan raksasa mencetak uang baru lalu membagikannya ke diri sendiri dan kroninya terlebih dahulu, sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Tidak ada yang berubah karena pihak yang akan rugi dari perubahan memegang seluruh kekuasaan, sedangkan pihak yang seharusnya diuntungkan tidak punya kuasa sama sekali. Lotus mengembalikan kekuasaan itu ke tangan kita.",
-        "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa pemodal ventura, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun."
+        "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa alokasi orang dalam, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun."
       },
       "builders": {
         "label": "Pembangun",
         "eyebrow": "C++ & Rust · PoW Adaptif · Covenant MAST",
-        "tagline": "Uang tunai Proof-of-Work sumber terbuka yang dirancang untuk berskala on-chain, diluncurkan secara adil tanpa pre-mine dan dapat diverifikasi sejak blok genesis.",
+        "tagline": "Protokol moneter UTXO sumber terbuka yang dirancang untuk berskala on-chain, diluncurkan secara adil tanpa pre-mine dan dapat diverifikasi sejak blok genesis.",
         "primaryCta": "Portal pengembang →",
-        "missionHeading": "Rekayasa protokol sungguhan, bukan token VC lainnya.",
-        "promise": "Bitcoin membuktikan bahwa uang digital tanpa izin pihak mana pun itu mungkin, lalu berhenti berkembang di blok yang sangat kecil, guncangan halving setiap 4 tahun, dan L2 yang dipegang kustodian. Hampir semua rantai yang dibuat sesudahnya bertumpu pada jatah untuk VC, pembukaan kunci token bagi orang dalam, atau sequencer terpusat yang dijual sebagai kemajuan. Lotus adalah mesin Proof-of-Work yang dimulai dari nol, dibuat untuk menyelesaikan whitepaper itu: penerbitan koin Adaptive PoW yang terikat pada tingkat kesulitan (difficulty) tanpa oracle harga, kesepakatan Snowstorm di antara blok dua menit, token bawaan, dan covenant MAST dengan batas yang ditetapkan sejak awal.",
+        "missionHeading": "Rekayasa protokol UTXO dari prinsip dasar.",
+        "promise": "Bitcoin membuktikan bahwa uang digital tanpa izin pihak mana pun itu mungkin, lalu berhenti berkembang di blok yang sangat kecil, guncangan halving setiap 4 tahun, dan L2 yang dipegang kustodian. Sebagian besar rantai yang dibuat sesudahnya mengorbankan paralelisme UTXO, peluncuran yang adil, atau desentralisasi lapisan dasar demi sequencer terpusat dan pembukaan kunci istimewa. Lotus adalah mesin UTXO yang dimulai dari nol, dibuat untuk menuntaskan whitepaper tersebut: penerbitan Adaptive PoW yang terikat pada tingkat kesulitan tanpa oracle harga, kesepakatan Snowstorm di antara blok dua menit, token asli, dan covenant MAST dengan batas yang ditetapkan secara statis.",
         "promise2": "Setiap baris kode lotusd, pengindeks Chronik tertanam, toolchain lotus-compiler, dan dompet Vase bersifat sumber terbuka dengan SHA256SUMS terpublikasi, vektor uji protokol, serta build untuk Linux, macOS, dan ARM64. Pendanaan barang publik dikelola secara terbuka oleh pengguna yang dapat mengalihkannya lewat pemungutan suara. Periksa kodenya, jalankan node, dan bangun di atas infrastruktur yang tak bisa ditarik paksa dari bawah kaki Anda."
       },
       "communities": {
@@ -254,6 +254,69 @@
         "text": "Satu hal yang belum ada, tetapi akan segera dikembangkan, adalah e-cash yang andal—sebuah metode di Internet untuk memindahkan dana dari A ke B tanpa A mengetahui B ataupun B mengetahui A.",
         "author": "Milton Friedman",
         "source": "Peraih Nobel Ekonomi, 1999"
+      }
+    },
+    "stack": {
+      "eyebrow": "Protokol & Tumpukan Pembayaran Web",
+      "heading": "Dibangun dari prinsip dasar, dan terbuka untuk diperiksa",
+      "more": "Makalah, tolok ukur & spesifikasi →",
+      "intro": "Lotus (XPI) adalah protokol moneter UTXO dan tumpukan pembayaran web yang kami bangun dari prinsip dasar. Anda dapat memeriksa kode, bukti formal, hasil tolok ukur, dan demo langsungnya di sini.",
+      "execution": {
+        "badge1": "10.000 TPS (laptop)",
+        "badge2": "Konsensus <1d",
+        "badge3": "Finalitas <4d",
+        "title": "Eksekusi & Throughput",
+        "body": "Status yang terlokalisasi pada {utxo} menghilangkan perebutan status global yang dapat diubah, pembatalan transaksi gagal, dan pemborosan gas yang melekat pada VM berbasis akun (EVM/SVM). Dengan eksekusi transaksi paralel dan verifikasi tanda tangan berkelompok, kami telah mencapai tolok ukur 10.000 TPS pada perangkat keras laptop konsumen, disertai pra-konsensus di bawah satu detik dan finalitas di bawah 4 detik. Throughput dibatasi oleh perangkat keras, lebar pita, dan optimasi kode di masa depan, bukan oleh protokolnya.",
+        "terms": {
+          "utxo": "UTXO"
+        },
+        "linkSnowstormPaper": "Snowstorm PDF",
+        "linkBenchmarks": "Tolok ukur",
+        "linkSource": "lotusd ↗"
+      },
+      "consensus": {
+        "badge1": "Hibrida PoS + PoW",
+        "badge2": "Tanpa Oracle",
+        "badge3": "Terbukti secara formal",
+        "title": "Konsensus & Kebijakan Moneter",
+        "body": "Lotus menggabungkan {pos} dan {pow}. Pemungutan suara berbobot stake menghadirkan finalitas dan validitas yang cepat, sementara Proof-of-Work menyediakan proses {exothermic} untuk {extrinsic}, menambatkan pertahanan terakhir pada kerja fisik alih-alih fork sosial. Proof-of-Work yang sama bertindak sebagai sinyal permintaan tanpa oracle yang menggerakkan kebijakan moneter {lyapunov} yang terbukti secara formal, tanpa penerbit stablecoin terpusat, komite patokan harga, atau ketergantungan pada bank.",
+        "terms": {
+          "pos": "PoS",
+          "pow": "PoW",
+          "exothermic": "eksotermik",
+          "extrinsic": "keamanan ekstrinsik",
+          "lyapunov": "stabil Lyapunov"
+        },
+        "linkAdaptivePaper": "Adaptive PoW PDF",
+        "linkEnergyPaper": "Konsensus & Energi PDF",
+        "linkLabs": "Lab ekonomi"
+      },
+      "contracts": {
+        "badge1": "Covenant MAST",
+        "badge2": "VM Static-CU",
+        "badge3": "ZK + PQ",
+        "title": "Kontrak, Privasi & Pasca-Kuantum",
+        "body": "Covenant {mast} bercabang ganda dan VM unit-komputasi statis deterministik menggerakkan token asli, buku pesanan on-chain, dan escrow dengan batas biaya pasti saat kompilasi. Verifikasi {zk} on-chain, ketahanan {pq}, dan {stealth} hadir bersama bukti {entropy} formal yang menunjukkan penelusuran keterkaitan tidak dapat dipecahkan secara komputasi sambil menjaga pasokan lapisan dasar tetap transparan, menghindari hambatan regulasi dari kolam tersembunyi.",
+        "terms": {
+          "mast": "MAST",
+          "zk": "bukti tanpa pengetahuan",
+          "pq": "pasca-kuantum",
+          "stealth": "pembayaran senyap/siluman",
+          "entropy": "entropi"
+        },
+        "linkVmSpec": "Spesifikasi Lotus VM",
+        "linkLangSpec": "Referensi bahasa",
+        "linkPqDesign": "Desain PQ ↗"
+      },
+      "products": {
+        "badge1": "Gerbang x402",
+        "badge2": "Dompet Vase",
+        "badge3": "Demo Langsung",
+        "title": "Tumpukan Produk & Ekonomi Langsung",
+        "body": "Tumpukan ini hadir dengan gerbang pembayaran x402 yang berfungsi, dompet Vase (pembayaran web 1 klik ditambah penambangan GPU dalam dompet tanpa pengaturan untuk mulai cepat tanpa hambatan), serta demo ekonomi digital langsung: DEX pertukaran atomik BTC ↔ ETH/SOL tanpa kustodi, pasar prediksi/berjangka 1 klik, mata uang MMO, serta catur dan permainan klasik non-kustodian. Mendorong perputaran pada barang digital berbiaya marjinal mendekati nol menyerap volatilitas awal hingga koin mencapai rezim stabilitas Lyapunov, sebelum meluas ke perdagangan fisik (FairCommons).",
+        "linkVase": "Dompet Vase ↗",
+        "linkDemos": "Demo langsung ↗",
+        "linkEcosystem": "Ekosistem lengkap →"
       }
     },
     "why": {
@@ -353,8 +416,8 @@
       },
       "build": {
         "eyebrow": "02 · Bangun secara terbuka",
-        "title": "Bangun di atas infrastruktur sumber terbuka tanpa cap table VC",
-        "body": "Bangun dompet, perangkat niaga lokal, token asli, dan covenant di atas lotusd, Chronik, serta kompilator biaya statis kami. Siapa pun dapat membangun tanpa izin dan tanpa cap table VC, sementara pengguna memilih langsung untuk mengarahkan dana barang publik.",
+        "title": "Bangun di atas infrastruktur sumber terbuka yang diluncurkan secara adil",
+        "body": "Bangun dompet, perangkat niaga lokal, token asli, dan covenant di atas lotusd, Chronik, serta kompilator biaya statis kami. Siapa pun dapat membangun tanpa izin di atas lapisan dasar yang terbuka, sementara pengguna memilih langsung untuk mengarahkan dana barang publik.",
         "ctaPortal": "Portal pengembang",
         "ctaQuickstart": "Jalankan panduan cepat"
       },
@@ -403,7 +466,7 @@
       }
     },
     "closing": {
-      "line": "Tanpa paywall. Tanpa pre-mine, tanpa VC, tanpa modal awal. Anda yang menambang, Anda yang memegang kuncinya.",
+      "line": "Tanpa paywall. Tanpa pre‑mine, tanpa modal awal. Anda yang menambang, Anda yang memegang kuncinya.",
       "sub": "Mainnet diluncurkan pada Titik Balik Matahari Musim Dingin, 21 Desember 2026 pukul 20:50 UTC. Buka Vase hari ini dan tambang di testnet publik dalam waktu sekitar 5 menit.",
       "ctaMine": "Mulai Tambang Gratis di Vase (~5 mnt) →"
     }
@@ -414,7 +477,7 @@
     "status": "Uang tunai digital Proof-of-Work peer-to-peer",
     "heading": "Mengapa Lotus?",
     "lead1": "Sebagian besar uang hari ini masuk ke peredaran sebagai pinjaman bank berbunga, diam-diam memajaki rumah tangga pekerja hingga hanya bisa bertahan sampai hari Jumat. Bitcoin membuktikan bahwa uang tanpa izin bisa bekerja, tetapi batas blok yang sangat kecil dan pemotongan halving yang mendadak mengubahnya menjadi sesuatu yang ditimbun alih-alih dibelanjakan.",
-    "lead2Strong": "Lotus (XPI) adalah jalan keluar tanpa pre-mine dan tanpa VC yang dapat diikuti siapa saja secara gratis",
+    "lead2Strong": "Lotus (XPI) adalah jaringan moneter terbuka tanpa pre-mine yang dapat diikuti siapa saja secara gratis",
     "lead2After": ", mulai dari komputer Anda sendiri. Sistem ini memadukan penerbitan Proof-of-Work yang terikat pada kerja penambangan, kesepakatan Snowstorm di antara blok, dan verifikasi dompet sejak awal, supaya kerja yang jujur dan menabung dengan sabar tetap menjaga nilainya.",
     "cta": {
       "tryVase": "Buka Vase Web ↗",
@@ -731,7 +794,7 @@
       },
       "howToGetXpi": {
         "question": "Bagaimana cara mendapatkan atau menambang XPI?",
-        "body": "Minta teman mengirim XPI ke alamat Vase Anda, tambang di Vase Web, atau unduh dan jalankan node Lotus. Tidak ada pre-mine dan tidak ada jatah VC."
+        "body": "Minta teman mengirim XPI ke alamat Vase Anda, tambang di Vase Web, atau unduh dan jalankan node Lotus. Tidak ada pre-mine dan tidak ada alokasi orang dalam."
       },
       "whichWallet": {
         "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
@@ -825,7 +888,7 @@
     "highlight": {
       "free": "Tambang di komputer Anda sendiri sebelum ASIC khusus bermunculan.",
       "act": "Tambang sedikit di mesin Anda sendiri, kirimkan sedikit ke tetangga, dan ajak orang-orang di sekitar Anda menggunakannya.",
-      "body": "XPI masuk ke peredaran murni lewat Proof-of-Work, tanpa pre-mine dan tanpa jatah VC. Saat ini Anda bisa menambang Lotus di komputer rumah biasa sebelum ASIC khusus hadir, sehingga mendapatkan koin pertama cuma butuh recehan dan tanpa perlu akun bursa sama sekali. Tambang lebih awal, belanjakan di sekitar bersama teman, dan simpan sebagian suplai bootstrap seiring jaringan tumbuh.",
+      "body": "XPI masuk ke peredaran murni lewat Proof-of-Work, tanpa pre-mine dan tanpa alokasi orang dalam. Saat ini Anda bisa menambang Lotus di komputer rumah biasa sebelum ASIC khusus hadir, sehingga mendapatkan koin pertama cuma butuh recehan dan tanpa perlu akun bursa sama sekali. Tambang lebih awal, belanjakan di sekitar bersama teman, dan simpan sebagian suplai bootstrap seiring jaringan tumbuh.",
       "disclaimer": "Hanya simulasi ekonomi untuk edukasi. Tidak ada satu pun di sini yang merupakan saran keuangan atau janji imbal hasil.",
       "startCta": "Mulai menambang →",
       "shareCta": "Bagikan halaman ini",
@@ -3275,7 +3338,7 @@
     "s6": {
       "eyebrow": "5 · Tempat Kami Memulai",
       "title": "Mulai Kecil. Tutup Lingkaran. Tumbuh Bersama.",
-      "lead": "Bergabung berbiaya $0, tanpa pre-mine dan tanpa alokasi VC. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
+      "lead": "Bergabung berbiaya $0, tanpa pre-mine dan partisipasi terbuka sejak blok pertama. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
       "citizensTitle": "Gabung Citizens",
       "vaseTitle": "Dapatkan Vase Wallet",
       "vaseSub": "Dompet peramban (PWA desktop & seluler; aplikasi native dalam pengembangan)",

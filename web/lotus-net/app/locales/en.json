@@ -258,13 +258,15 @@
     },
     "stack": {
       "eyebrow": "Protocol & Web Payment Stack",
-      "heading": "Built from first principles. Live to inspect.",
+      "heading": "Built from first principles, and live to inspect",
       "more": "Papers, benchmarks & specs →",
-      "intro": "Lotus (XPI) is a UTXO monetary protocol and web payment stack engineered from the ground up — code, formal proofs, benchmarks, and working apps are live and ready to verify.",
+      "intro": "Lotus (XPI) is a UTXO monetary protocol and web payment stack we built from first principles. You can inspect the code, formal proofs, benchmarks, and live demos right here.",
       "execution": {
-        "badges": ["10,000 TPS (laptop)", "<1s consensus", "<4s finality"],
+        "badge1": "10,000 TPS (laptop)",
+        "badge2": "<1s consensus",
+        "badge3": "<4s finality",
         "title": "Execution & Throughput",
-        "body": "{utxo}-localized state eliminates the global mutable-state contention, failed-transaction reverts, and wasted gas inherent to account-based VMs (EVM/SVM). Parallel transaction execution and batched signature verification already benchmark at 10,000 TPS on consumer laptop hardware—with throughput bounded by hardware, bandwidth, and future code optimizations rather than by the protocol—alongside sub-second pre-consensus and under-4-second finality.",
+        "body": "{utxo}-localized state eliminates the global mutable-state contention, failed-transaction reverts, and wasted gas built into account-based VMs (EVM/SVM). With parallel transaction execution and batched signature verification, we already benchmark 10,000 TPS on consumer laptop hardware, alongside sub-second pre-consensus and under-4-second finality. Throughput is bounded by hardware, bandwidth, and future code optimizations rather than by the protocol.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -273,9 +275,11 @@
         "linkSource": "lotusd ↗"
       },
       "consensus": {
-        "badges": ["Hybrid PoS + PoW", "Oracle-less", "Formally proven"],
+        "badge1": "Hybrid PoS + PoW",
+        "badge2": "Oracle-less",
+        "badge3": "Formally proven",
         "title": "Consensus & Monetary Policy",
-        "body": "Hybrid {pos} and {pow}: stake-weighted voting delivers fast finality and validity, while Proof-of-Work supplies an {exothermic} process for {extrinsic}—anchoring the backstop in physical work rather than social forks—and acts as an oracle-less demand signal driving a formally proven {lyapunov} monetary policy, with no centralized stablecoin issuer, peg committee, or bank dependency.",
+        "body": "Lotus combines {pos} and {pow}. Stake-weighted voting delivers fast finality and validity, while Proof-of-Work supplies an {exothermic} process for {extrinsic}, anchoring the backstop in physical work rather than social forks. That same Proof-of-Work acts as an oracle-less demand signal driving a formally proven {lyapunov} monetary policy, with no centralized stablecoin issuer, peg committee, or bank dependency.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
@@ -288,9 +292,11 @@
         "linkLabs": "Economic labs"
       },
       "contracts": {
-        "badges": ["MAST Covenants", "Static-CU VM", "ZK + PQ"],
+        "badge1": "MAST Covenants",
+        "badge2": "Static-CU VM",
+        "badge3": "ZK + PQ",
         "title": "Contracts, Privacy & Post-Quantum",
-        "body": "Multi-branch {mast} covenants and a deterministic static-compute-unit VM power native tokens, on-chain orderbooks, and escrow with exact compile-time cost bounds. On-chain {zk} verification, {pq} signature readiness, and {stealth} ship with formal {entropy} proofs showing linkability is intractable while keeping base-layer supply transparent—avoiding shielded-pool regulatory friction.",
+        "body": "Multi-branch {mast} covenants and a deterministic static-compute-unit VM power native tokens, on-chain orderbooks, and escrow with exact compile-time cost bounds. On-chain {zk} verification, {pq} resistance, and {stealth} ship alongside formal {entropy} proofs showing linkability is intractable while keeping base-layer supply transparent, avoiding shielded-pool regulatory friction.",
         "terms": {
           "mast": "MAST",
           "zk": "zero-knowledge proof",
@@ -303,9 +309,11 @@
         "linkPqDesign": "PQ design ↗"
       },
       "products": {
-        "badges": ["x402 Gateway", "Vase Wallet", "Live Demos"],
+        "badge1": "x402 Gateway",
+        "badge2": "Vase Wallet",
+        "badge3": "Live Demos",
         "title": "Product Stack & Live Economy",
-        "body": "A working x402 payment gateway, the Vase wallet (1-click web checkout plus zero-setup in-wallet GPU mining for frictionless onboarding), and live digital-economy apps: a zero-custody BTC ↔ ETH/SOL atomic-swap DEX, 1-click prediction markets, game currencies, and non-custodial classic games. Bootstrapping velocity in near-zero-marginal-cost digital goods absorbs early volatility until the coin enters its Lyapunov stability regime, paving the way for physical commerce (FairCommons).",
+        "body": "The stack ships with a working x402 payment gateway, the Vase wallet (1-click web checkout plus zero-setup in-wallet GPU mining for frictionless onboarding), and live digital-economy demos: a zero-custody BTC ↔ ETH/SOL atomic-swap DEX, 1-click prediction/futures markets, MMO currency, and non-custodial chess and classic games. Bootstrapping velocity in near-zero-marginal-cost digital goods absorbs early volatility until the coin reaches its Lyapunov stability regime, before expanding into physical commerce (FairCommons).",
         "linkVase": "Vase Wallet ↗",
         "linkDemos": "Live demos ↗",
         "linkEcosystem": "Full ecosystem →"

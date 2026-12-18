@@ -156,15 +156,15 @@
   "home": {
     "pageTitle": "Início",
     "metaTitle": "Lotus (XPI) · O dinheiro é o que fazemos dele.",
-    "metaDescription": "Dinheiro aberto em Proof-of-Work que você pode minerar no seu próprio computador por $0, sem pré-mineração nem fundos de capital de risco. Guarde suas próprias chaves e gaste um dinheiro que ninguém pode imprimir, congelar ou barrar.",
+    "metaDescription": "Protocolo monetário UTXO e pilha de pagamentos web construídos a partir de primeiros princípios: 10.000 TPS medidos em benchmark, PoW+PoS estável segundo Lyapunov, covenants MAST e mineração aberta sem pré-mineração.",
     "hero": {
-      "eyebrow": "Grátis para participar · Minere no seu próprio computador · Sem aporte inicial",
+      "eyebrow": "Protocolo UTXO de primeiros princípios · Código, provas e demos ao vivo",
       "headingPrefix": "O dinheiro é o que ",
       "headingEmphasis": "fazemos dele.",
-      "tagline": "Minere seu próprio dinheiro sólido no notebook que você já tem. Dinheiro digital aberto, de pessoa para pessoa, com $0 de entrada.",
+      "tagline": "Um protocolo monetário UTXO e uma pilha de pagamentos web construídos a partir de primeiros princípios — 10.000 TPS em benchmark, política monetária estável segundo Lyapunov e integração em 1 clique com a Vase sem custo inicial ($0).",
       "missionHeading": "Você não falhou. O sistema falhou com você.",
       "promise": "Você trabalha 40 horas por semana e ainda confere o app do banco antes de fazer compras no mercado. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na raiz: as grandes finanças imprimem dinheiro novo e entregam primeiro para si mesmas e seus amigos, enquanto você se esgota em dois empregos. Nada muda porque quem tem a perder com a mudança concentra todo o poder, e quem tem a ganhar não tem nenhum. Lotus coloca esse poder de volta nas nossas mãos.",
-      "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem investidores de risco nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar.",
+      "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem alocação para insiders nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar.",
       "ctaWallet": "Carteira Vase",
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores",
@@ -184,19 +184,19 @@
       "ariaLabel": "Escolha sua perspectiva",
       "everyone": {
         "label": "Todos",
-        "eyebrow": "Grátis para entrar · Minere no seu PC · Zero aporte inicial",
-        "tagline": "Minere seu próprio dinheiro sólido no notebook que você já tem. Dinheiro digital aberto, de pessoa para pessoa, com $0 de entrada.",
+        "eyebrow": "Protocolo UTXO de primeiros princípios · Código, provas e demos ao vivo",
+        "tagline": "Um protocolo monetário UTXO e uma pilha de pagamentos web construídos a partir de primeiros princípios — 10.000 TPS em benchmark, política monetária estável segundo Lyapunov e integração em 1 clique com a Vase sem custo inicial ($0).",
         "missionHeading": "Você não falhou. O sistema falhou com você.",
         "promise": "Você trabalha 40 horas por semana e ainda confere o app do banco antes de fazer compras no mercado. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na raiz: as grandes finanças imprimem dinheiro novo e entregam primeiro para si mesmas e seus amigos, enquanto você se esgota em dois empregos. Nada muda porque quem tem a perder com a mudança concentra todo o poder, e quem tem a ganhar não tem nenhum. Lotus coloca esse poder de volta nas nossas mãos.",
-        "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem investidores de risco nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar."
+        "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem alocação para insiders nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar."
       },
       "builders": {
         "label": "Construtores",
         "eyebrow": "C++ e Rust · PoW adaptativo · Covenants MAST",
-        "tagline": "Dinheiro Proof-of-Work de código aberto feito para escalar on-chain, lançado de forma justa sem pré-mineração e verificável desde o gênesis.",
+        "tagline": "Protocolo monetário UTXO de código aberto feito para escalar on-chain, lançado de forma justa sem pré-mineração e verificável desde o gênesis.",
         "primaryCta": "Portal de desenvolvedores →",
-        "missionHeading": "Engenharia de protocolo de verdade, não mais um token de capital de risco.",
-        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. Quase toda rede criada desde então se apoiou em alocações para VCs, desbloqueios de insiders ou sequenciadores centralizados vendidos como progresso. Lotus é um motor Proof-of-Work criado do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade e sem oráculos de preço, acordo Snowstorm entre blocos de dois minutos, tokens nativos e covenants MAST com custo estaticamente limitado.",
+        "missionHeading": "Engenharia de protocolo UTXO a partir de primeiros princípios.",
+        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. A maioria das redes criadas desde então abriu mão do paralelismo UTXO, do lançamento justo ou da descentralização da camada base em troca de sequenciadores centralizados e desbloqueios privilegiados. Lotus é um motor UTXO criado do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade e sem oráculos de preço, acordo Snowstorm entre blocos de dois minutos, tokens nativos e covenants MAST com custo estaticamente limitado.",
         "promise2": "Cada linha do lotusd, do indexador embarcado Chronik, do conjunto de ferramentas lotus-compiler e da carteira Vase é de código aberto, com SHA256SUMS publicados, vetores de teste do protocolo e builds para Linux, macOS e ARM64. O financiamento de bens públicos é governado abertamente pelos usuários, que podem redirecioná-lo por voto. Inspecione o código, rode um nó e construa sobre trilhos que ninguém pode puxar debaixo dos seus pés."
       },
       "communities": {
@@ -254,6 +254,69 @@
         "text": "A única coisa que falta, mas que logo será desenvolvida, é um dinheiro eletrônico confiável — um método pelo qual na Internet você possa transferir fundos de A para B sem que A conheça B ou B conheça A.",
         "author": "Milton Friedman",
         "source": "Prêmio Nobel de Economia, 1999"
+      }
+    },
+    "stack": {
+      "eyebrow": "Protocolo e pilha de pagamentos web",
+      "heading": "Construído a partir de primeiros princípios e aberto para inspeção ao vivo",
+      "more": "Artigos, benchmarks e especificações →",
+      "intro": "Lotus (XPI) é um protocolo monetário UTXO e uma pilha de pagamentos web construídos a partir de primeiros princípios. Você pode inspecionar o código, as provas formais, os benchmarks e as demos ao vivo aqui mesmo.",
+      "execution": {
+        "badge1": "10.000 TPS (notebook)",
+        "badge2": "Consenso <1s",
+        "badge3": "Finalidade <4s",
+        "title": "Execução e desempenho",
+        "body": "O estado localizado em {utxo} elimina a contenção de estado mutável global, as reversões de transações com falha e o gas desperdiçado presentes em VMs baseadas em contas (EVM/SVM). Com execução paralela de transações e verificação de assinaturas em lote, já atingimos 10.000 TPS em benchmark em um notebook comum, junto com pré-consenso abaixo de 1 segundo e finalidade em menos de 4 segundos. A vazão é limitada por hardware, largura de banda e futuras otimizações de código, não pelo protocolo.",
+        "terms": {
+          "utxo": "UTXO"
+        },
+        "linkSnowstormPaper": "PDF do Snowstorm",
+        "linkBenchmarks": "Benchmarks",
+        "linkSource": "lotusd ↗"
+      },
+      "consensus": {
+        "badge1": "PoS + PoW híbrido",
+        "badge2": "Sem oráculos",
+        "badge3": "Formalmente comprovado",
+        "title": "Consenso e política monetária",
+        "body": "Lotus combina {pos} e {pow}. A votação ponderada por participação oferece finalidade e validade rápidas, enquanto o Proof-of-Work fornece um processo {exothermic} para a {extrinsic}, ancorando o lastro de segurança em trabalho físico em vez de forks sociais. Esse mesmo Proof-of-Work atua como um sinal de demanda sem oráculos que conduz uma política monetária {lyapunov} formalmente comprovada, sem emissor centralizado de stablecoin, comitê de paridade ou dependência bancária.",
+        "terms": {
+          "pos": "PoS",
+          "pow": "PoW",
+          "exothermic": "exotérmico",
+          "extrinsic": "segurança extrínseca",
+          "lyapunov": "estável segundo Lyapunov"
+        },
+        "linkAdaptivePaper": "PDF do PoW adaptativo",
+        "linkEnergyPaper": "PDF de Consenso e Energia",
+        "linkLabs": "Laboratórios econômicos"
+      },
+      "contracts": {
+        "badge1": "Covenants MAST",
+        "badge2": "VM de CU estática",
+        "badge3": "ZK + PQ",
+        "title": "Contratos, privacidade e pós-quântica",
+        "body": "Covenants {mast} multirramo e uma VM determinística de unidades de computação estáticas impulsionam tokens nativos, livros de ofertas on-chain e custódia em garantia (escrow) com limites exatos de custo em tempo de compilação. A verificação on-chain de {zk}, a resistência {pq} e os {stealth} acompanham provas formais de {entropy} que demonstram que o rastreamento por vínculo é intratável mantendo a oferta da camada base transparente, evitando o atrito regulatório de pools blindados.",
+        "terms": {
+          "mast": "MAST",
+          "zk": "provas de conhecimento zero",
+          "pq": "pós-quântica",
+          "stealth": "pagamentos silenciosos/stealth",
+          "entropy": "entropia"
+        },
+        "linkVmSpec": "Espec. da Lotus VM",
+        "linkLangSpec": "Ref. da linguagem",
+        "linkPqDesign": "Design PQ ↗"
+      },
+      "products": {
+        "badge1": "Gateway x402",
+        "badge2": "Vase Wallet",
+        "badge3": "Demos ao vivo",
+        "title": "Pilha de produtos e economia ao vivo",
+        "body": "A pilha já inclui um gateway de pagamentos x402 funcional, a carteira Vase (checkout web em 1 clique e mineração GPU integrada sem configuração para entrada sem atrito) e demos de economia digital ao vivo: uma DEX de swaps atômicos BTC ↔ ETH/SOL sem custódia, mercados de previsão e futuros em 1 clique, moeda para MMO e xadrez e jogos clássicos sem custódia. Impulsionar a velocidade de circulação em bens digitais de custo marginal quase zero absorve a volatilidade inicial até que a moeda atinja seu regime de estabilidade de Lyapunov, antes de se expandir para o comércio físico (FairCommons).",
+        "linkVase": "Vase Wallet ↗",
+        "linkDemos": "Demos ao vivo ↗",
+        "linkEcosystem": "Ecossistema completo →"
       }
     },
     "why": {
@@ -353,8 +416,8 @@
       },
       "build": {
         "eyebrow": "02 · Construa em aberto",
-        "title": "Construa sobre trilhos abertos sem capital de risco",
-        "body": "Crie carteiras, ferramentas de comércio local, tokens nativos e covenants sobre lotusd, Chronik e nosso compilador de custo estático. Qualquer pessoa pode construir sem permissão e sem VCs no cap table, e os usuários votam diretamente para redirecionar o financiamento de bens públicos.",
+        "title": "Construa sobre trilhos open-source de lançamento justo",
+        "body": "Crie carteiras, ferramentas de comércio local, tokens nativos e covenants sobre lotusd, Chronik e nosso compilador de custo estático. Qualquer pessoa pode construir sem permissão sobre uma camada base aberta, e os usuários votam diretamente para redirecionar o financiamento de bens públicos.",
         "ctaPortal": "Portal do desenvolvedor",
         "ctaQuickstart": "Executar o guia rápido"
       },
@@ -403,7 +466,7 @@
       }
     },
     "closing": {
-      "line": "Sem paywall. Sem pré-mineração, sem VCs, sem taxa de entrada. Você minera, você guarda as chaves.",
+      "line": "Sem paywall. Sem pré-mineração, sem taxa de entrada. Você minera, você guarda as chaves.",
       "sub": "A mainnet é lançada no Solstício de Inverno, em 21 de dezembro de 2026 às 20:50 UTC. Abra a Vase hoje e minere na testnet pública em cerca de 5 minutos.",
       "ctaMine": "Começar a minerar grátis no Vase (~5 min) →"
     }
@@ -414,7 +477,7 @@
     "status": "Dinheiro digital Proof-of-Work ponto a ponto",
     "heading": "Por que Lotus?",
     "lead1": "Hoje a maior parte do dinheiro entra em circulação como um empréstimo bancário com juros, tributando silenciosamente famílias trabalhadoras até sobreviverem só até sexta-feira. O Bitcoin provou que dinheiro sem permissão funciona, mas limites minúsculos de bloco e cortes abruptos de halving o transformaram em algo que as pessoas guardam em vez de gastar.",
-    "lead2Strong": "Lotus (XPI) é uma saída sem pré-mineração e sem capital de risco na qual qualquer pessoa pode entrar de graça",
+    "lead2Strong": "Lotus (XPI) é uma rede monetária aberta e sem pré-mineração na qual qualquer pessoa pode entrar de graça",
     "lead2After": ", começando no seu próprio computador. Ele combina uma emissão Proof-of-Work ancorada no trabalho, o acordo do Snowstorm entre blocos e a verificação prévia da carteira, para que o trabalho honesto e a poupança paciente mantenham seu valor.",
     "cta": {
       "tryVase": "Abrir Vase Web ↗",
@@ -731,7 +794,7 @@
       },
       "howToGetXpi": {
         "question": "Como posso obter ou minerar XPI?",
-        "body": "Peça a um amigo que envie XPI para seu endereço Vase, minere no Vase Web ou baixe e execute um nó Lotus. Não houve pré-mineração nem fatia para VCs."
+        "body": "Peça a um amigo que envie XPI para seu endereço Vase, minere no Vase Web ou baixe e execute um nó Lotus. Não há pré-mineração nem alocação para insiders."
       },
       "whichWallet": {
         "question": "Qual carteira devo usar para o Lotus (XPI)?",
@@ -825,7 +888,7 @@
     "highlight": {
       "free": "Minere no seu próprio computador antes que cheguem os ASICs dedicados.",
       "act": "Minere um pouco na sua própria máquina, envie algo para seus vizinhos e coloque as pessoas à sua volta para usar.",
-      "body": "O XPI entra em circulação estritamente via Proof-of-Work, com zero pré-mineração e zero fatia de capital de risco. Agora mesmo você pode minerar Lotus em um computador doméstico comum antes que cheguem os ASICs dedicados, então ganhar suas primeiras moedas custa centavos e dispensa contas em corretoras. Minere cedo, gaste localmente com amigos e guarde parte da oferta inicial enquanto a rede cresce.",
+      "body": "O XPI entra em circulação estritamente via Proof-of-Work, com zero pré-mineração e sem alocação para insiders. Agora mesmo você pode minerar Lotus em um computador doméstico comum antes que cheguem os ASICs dedicados, então ganhar suas primeiras moedas custa centavos e dispensa contas em corretoras. Minere cedo, gaste localmente com amigos e guarde parte da oferta inicial enquanto a rede cresce.",
       "disclaimer": "Apenas simulações econômicas educacionais. Nada aqui é recomendação financeira nem promessa de retorno.",
       "startCta": "Começar a minerar →",
       "shareCta": "Compartilhar esta página",
@@ -3275,7 +3338,7 @@
     "s6": {
       "eyebrow": "5 · Por onde começamos",
       "title": "Comece pequeno. Feche o ciclo. Cresçam juntos.",
-      "lead": "Entrar custa $0, sem pré-mineração e sem alocação para VCs. Minere seus primeiros XPI no seu próprio computador ou escolha como começar:",
+      "lead": "Entrar custa $0, com zero pré-mineração e participação aberta desde o primeiro bloco. Minere seus primeiros XPI no seu próprio computador ou escolha como começar:",
       "citizensTitle": "Entrar no Citizens",
       "vaseTitle": "Baixar a Vase Wallet",
       "vaseSub": "Carteira de navegador (PWA para desktop e celular; apps nativos em desenvolvimento)",
