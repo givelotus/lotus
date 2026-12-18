@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { handleVaseEdgeRequest, isApiPassthroughPath, isSpaEntryPath } from './_worker.js';
 import { handleVaseAuthEdgeRequest } from './auth-worker.js';
 
@@ -36,6 +37,32 @@ test('serves Universal Link SPA routes from index.html with no-cache', async () 
     assert.equal(res.headers.get('cache-control'), 'no-cache');
   }
   assert.deepEqual(fetched, ['/index.html', '/index.html', '/index.html', '/index.html', '/index.html']);
+});
+
+test('serves only canonical connect entries as the private wallet SPA', async () => {
+  const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url)));
+  const fetched = [];
+  const env = {
+    ASSETS: {
+      fetch: async (request) => {
+        const url = new URL(request.url);
+        fetched.push(url.pathname + url.search);
+        return new Response(url.pathname === '/index.html' ? 'wallet' : 'diagnostic');
+      },
+    },
+  };
+  for (const path of ['/connect', '/connect/']) {
+    assert.ok(routes.include.includes(path));
+    const response = await handleVaseEdgeRequest(new Request(`https://wallet.lotus.net${path}?v=1`), env);
+    assert.equal(await response.text(), 'wallet');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  }
+  assert.equal(isSpaEntryPath('/connect.html'), false);
+  const diagnostic = await handleVaseEdgeRequest(new Request('https://wallet.lotus.net/connect.html'), env);
+  assert.equal(await diagnostic.text(), 'diagnostic');
+  assert.deepEqual(fetched, ['/index.html', '/index.html', '/connect.html']);
 });
 
 test('proxies /api/* and /chronik/* to VASE_API_ORIGIN preserving method, path, query, and cookies', async () => {

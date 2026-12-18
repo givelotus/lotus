@@ -2,14 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RelayTransport,
+  base64UrlDecode,
   base64UrlEncode,
   browserAttestedOrigin,
+  createSessionFromTransport,
   derivePairingKeys,
   hexToBytes,
   parseRelayPairingUri,
   unverifiedRelayedOrigin,
   utf8Bytes,
+  verifyAuthSignature,
 } from '@givelotus/browser-connect';
+import { createAuthChallenge } from '@givelotus/browser-connect/server';
+import { createSeedKeyAccess, createSignInGrantStore } from '../src/sign-in.js';
 import { createSessionAllowanceStore } from '../src/session-allowance.js';
 import {
   createMemoryRelayStoreBackend,
@@ -37,10 +42,20 @@ function createMemoryStorage() {
 /**
  * In-memory blind WebSocket relay hub for end-to-end dapp <-> wallet tests.
  */
-function createMockBlindRelay() {
+function createMockBlindRelay({ duplicatePublish = () => false, onAck = () => {} } = {}) {
   const topics = new Map(); // topic -> [{ relaySeq, payload }]
   const subscribers = new Map(); // topic -> Set<socket>
   let seqCounter = 0;
+
+  function deliver(topic, message, peers = subscribers.get(topic) ?? []) {
+    for (const peer of peers) {
+      queueMicrotask(() => {
+        if (peer.readyState === 1) {
+          peer.onmessage?.({ data: JSON.stringify({ type: 'message', topic, ...message }) });
+        }
+      });
+    }
+  }
 
   function makeSocket() {
     const subs = new Set();
@@ -58,20 +73,7 @@ function createMockBlindRelay() {
           if (!subscribers.has(frame.topic)) subscribers.set(frame.topic, new Set());
           subscribers.get(frame.topic).add(sock);
           const buffered = topics.get(frame.topic) || [];
-          for (const msg of buffered) {
-            queueMicrotask(() => {
-              if (sock.readyState === 1) {
-                sock.onmessage?.({
-                  data: JSON.stringify({
-                    type: 'message',
-                    topic: frame.topic,
-                    relaySeq: msg.relaySeq,
-                    payload: msg.payload,
-                  }),
-                });
-              }
-            });
-          }
+          for (const message of buffered) deliver(frame.topic, message, [sock]);
           return;
         }
         if (frame.type === 'unsubscribe') {
@@ -84,23 +86,12 @@ function createMockBlindRelay() {
           const entry = { relaySeq: seqCounter, payload: frame.payload };
           if (!topics.has(frame.topic)) topics.set(frame.topic, []);
           topics.get(frame.topic).push(entry);
-          const peers = subscribers.get(frame.topic);
-          if (peers) {
-            for (const peer of peers) {
-              queueMicrotask(() => {
-                if (peer.readyState === 1) {
-                  peer.onmessage?.({
-                    data: JSON.stringify({
-                      type: 'message',
-                      topic: frame.topic,
-                      relaySeq: entry.relaySeq,
-                      payload: entry.payload,
-                    }),
-                  });
-                }
-              });
-            }
-          }
+          deliver(frame.topic, entry);
+          if (duplicatePublish(frame.topic)) deliver(frame.topic, entry);
+          return;
+        }
+        if (frame.type === 'ack') {
+          onAck(frame);
           return;
         }
         if (frame.type === 'ping') {
@@ -131,6 +122,8 @@ function createMockBlindRelay() {
   return {
     createWebSocket: () => makeSocket(),
     subscribers,
+    topics,
+    deliver,
   };
 }
 
@@ -357,6 +350,97 @@ test('unverified-relayed isolation: never shares origin grants, forbids payment/
     null,
   );
   assert.ok(store.getAllowanceForOrigin('https://samples.lotus.net', fakeNow));
+});
+
+test('auth-only relay signs once, rejects unapproved methods and stale replay, and closes on conflict', { timeout: 10_000 }, async (t) => {
+  let sessionTopic;
+  let duplicateNext = false;
+  let firstAckCount = 0;
+  let confirmDuplicate;
+  const duplicated = new Promise((resolve) => { confirmDuplicate = resolve; });
+  const relay = createMockBlindRelay({
+    duplicatePublish(topic) {
+      if (topic !== sessionTopic || !duplicateNext) return false;
+      duplicateNext = false;
+      return true;
+    },
+    onAck(frame) {
+      if (frame.topic === sessionTopic && frame.relaySeq === relay.topics.get(sessionTopic)[0].relaySeq) {
+        firstAckCount += 1;
+        if (firstAckCount === 2) confirmDuplicate();
+      }
+    },
+  });
+  const origin = 'https://parlor.example';
+  const dapp = new RelayTransport({
+    claimedOrigin: origin,
+    requestedMethods: ['wallet_authenticate'],
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 2_000,
+  });
+  const manager = createRelaySessionManager({
+    sessionStore: createRelaySessionStore({ backend: createMemoryRelayStoreBackend() }),
+  });
+  t.after(async () => {
+    dapp.close();
+    await manager.revokeAll();
+  });
+  const seed = new Uint8Array(32).fill(0x33);
+  const keys = createSeedKeyAccess(() => seed);
+  const grants = createSignInGrantStore('a'.repeat(64), 'relay-test', createMemoryStorage());
+  let approvals = 0;
+  let optionsRead = 0;
+  let recordConflict;
+  const conflict = new Promise((resolve) => { recordConflict = resolve; });
+  const pending = createSessionFromTransport(dapp, { requestTimeoutMs: 2_000 });
+  manager.startPairingSession({
+    parsedPairing: parseRelayPairingUri(dapp.pairingUri),
+    createWebSocket: relay.createWebSocket,
+    onPropose: () => ({ approved: true }),
+    onSecurityViolation: recordConflict,
+    getOptions() {
+      optionsRead += 1;
+      return {
+        keys,
+        grants,
+        approve: () => {
+          approvals += 1;
+          return { approved: true };
+        },
+      };
+    },
+  });
+  const session = await pending;
+  sessionTopic = dapp.sessionTopic;
+  duplicateNext = true;
+  const proof = await session.authenticate(createAuthChallenge({ origin }));
+  await duplicated;
+  assert.equal(verifyAuthSignature(proof), true);
+  assert.equal(proof.origin, origin);
+  assert.equal(approvals, 1);
+  const firstFrame = relay.topics.get(sessionTopic)[0];
+
+  const requestUnapproved = (method) => assert.rejects(
+    session.request({ method }),
+    { code: 'WALLET_ERROR', message: 'This connection did not approve that request.' },
+  );
+  await requestUnapproved('wallet_fulfillIntent');
+  await requestUnapproved('wallet_signMessage');
+  // Advance within the current epoch until the first sequence is outside its replay window.
+  for (let i = 2; i < 64; i += 1) await requestUnapproved('wallet_fulfillIntent');
+  relay.deliver(sessionTopic, firstFrame);
+  await requestUnapproved('wallet_fulfillIntent');
+  assert.equal(firstAckCount, 2, 'a stale sequence must not be acknowledged');
+  assert.equal(approvals, 1, 'neither duplicate nor stale replay prompts for approval');
+  assert.equal(optionsRead, 1, 'unenrolled methods must not reach wallet dispatch');
+
+  const frames = relay.topics.get(sessionTopic);
+  const recentRequest = frames.at(-2);
+  const differentEnvelope = base64UrlDecode(recentRequest.payload);
+  differentEnvelope[differentEnvelope.length - 1] ^= 1;
+  relay.deliver(sessionTopic, { ...recentRequest, payload: base64UrlEncode(differentEnvelope) });
+  assert.equal((await conflict).code, 'DUPLICATE_SEQ_CONFLICT');
+  assert.equal(manager.listActiveSessions().length, 0);
 });
 
 test('E2E relayed pairing, 1-tap Revoke, and wallet-lock auto-revoke destroy sessions, IDB records, and relayed allowances', async () => {

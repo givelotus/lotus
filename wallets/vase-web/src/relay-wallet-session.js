@@ -692,6 +692,13 @@ export function createRelayWalletSession({
     }
     seenRequestIds.add(id);
 
+    if (!approvedMethods.includes(request.method)) {
+      await encryptAndPublishSessionPayload(
+        errorResponse(id, new WalletConnectError('unauthorized', 'This connection did not approve that request.'), 'Vase'),
+      );
+      return;
+    }
+
     const options = getOptions?.();
     if (!options) {
       await encryptAndPublishSessionPayload(
@@ -742,6 +749,28 @@ export function createRelayWalletSession({
     }
   }
 
+  function acknowledgeSessionMessage(relaySeq) {
+    if ((typeof relaySeq === 'number' || typeof relaySeq === 'bigint') && relayAuthKey) {
+      sendFrame({
+        type: 'ack',
+        topic: sessionTopic,
+        relaySeq: Number(relaySeq),
+        auth: computeRelayAckAuth(relayAuthKey, sessionTopicBytes, relaySeq),
+      });
+    }
+  }
+
+  async function rejectSessionReplay(verdict, header, relaySeq) {
+    if (verdict === 'duplicate_identical') {
+      acknowledgeSessionMessage(relaySeq);
+    } else if (verdict === 'kill_conflict') {
+      await killForSecurityViolation(
+        'DUPLICATE_SEQ_CONFLICT',
+        `Conflicting duplicate seq ${header.seq} in epoch ${header.epoch} (possible key cloning).`,
+      );
+    }
+  }
+
   async function handleSessionMessage(wireEnvelope, relaySeq) {
     if (closed || !settled || !sessionTopicBytes || !sessionTopic) return;
 
@@ -755,28 +784,11 @@ export function createRelayWalletSession({
     // Reflection rejection: wallet only accepts D2W (0x01) messages.
     if (header.direction !== DIRECTION_D2W) return;
 
-    const preCheck = replayWindow.checkPreDecrypt(header.epoch, header.seq, wireEnvelope);
-    if (preCheck.status === 'duplicate_identical') {
-      if (typeof relaySeq === 'number' || typeof relaySeq === 'bigint') {
-        if (relayAuthKey) {
-          sendFrame({
-            type: 'ack',
-            topic: sessionTopic,
-            relaySeq: Number(relaySeq),
-            auth: computeRelayAckAuth(relayAuthKey, sessionTopicBytes, relaySeq),
-          });
-        }
-      }
+    const verdict = replayWindow.checkBeforeDecrypt(header.epoch, header.seq, wireEnvelope);
+    if (verdict !== 'accept') {
+      await rejectSessionReplay(verdict, header, relaySeq);
       return;
     }
-    if (preCheck.status === 'duplicate_conflict') {
-      await killForSecurityViolation(
-        'DUPLICATE_SEQ_CONFLICT',
-        `Conflicting duplicate seq ${header.seq} in epoch ${header.epoch} (possible key cloning).`,
-      );
-      return;
-    }
-    if (preCheck.status === 'too_old') return;
 
     const decryptKey = resolveInboundKeyForEpoch(header.epoch);
     if (!decryptKey) return;
@@ -793,16 +805,16 @@ export function createRelayWalletSession({
       return;
     }
 
-    replayWindow.recordAccepted(header.epoch, header.seq, wireEnvelope);
-
-    if ((typeof relaySeq === 'number' || typeof relaySeq === 'bigint') && relayAuthKey) {
-      sendFrame({
-        type: 'ack',
-        topic: sessionTopic,
-        relaySeq: Number(relaySeq),
-        auth: computeRelayAckAuth(relayAuthKey, sessionTopicBytes, relaySeq),
-      });
+    if (closed || !inboundEpochKeys.has(header.epoch)) return;
+    // Decryption yields. Another delivery may have committed this sequence
+    // while this frame was waiting for authentication.
+    const authenticatedVerdict = replayWindow.checkBeforeDecrypt(header.epoch, header.seq, wireEnvelope);
+    if (authenticatedVerdict !== 'accept') {
+      await rejectSessionReplay(authenticatedVerdict, header, relaySeq);
+      return;
     }
+    replayWindow.commitAccepted(header.epoch, header.seq, wireEnvelope);
+    acknowledgeSessionMessage(relaySeq);
 
     let payload;
     try {

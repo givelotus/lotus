@@ -162,12 +162,14 @@ test('missing build assets return an uncacheable 404', () => {
   assert.equal(continued, true);
 });
 
-test('isSpaEntrypoint and isEnteringWalletNavigation allow /send, /auth, /pair, /claim, and /claim/<id>', () => {
+test('isSpaEntrypoint and isEnteringWalletNavigation allow /connect and other wallet entries', () => {
   const valid = [
     '/send',
     '/send?to=xpi1test&amount=10',
     '/auth',
     '/auth?challenge=abc',
+    '/connect',
+    '/connect/?v=1',
     '/pair',
     '/pair?session=123',
     '/claim',
@@ -199,6 +201,8 @@ test('isSpaEntrypoint and isEnteringWalletNavigation allow /send, /auth, /pair, 
   const invalid = [
     '/',
     '/live.html',
+    '/connect.html',
+    '/connect/extra',
     '/claim/',
     '/claim/short',
     `/claim/${'a'.repeat(33)}`,
@@ -219,7 +223,7 @@ test('handleSpaEntryRequest serves index.html with no-store, no-referrer, and no
     const html = Buffer.from('<!doctype html><title>Vase · Lotus Wallet</title>');
     await writeFile(join(dir, 'index.html'), html);
 
-    for (const url of ['/send?to=xpi1test', '/auth', '/pair', '/claim', '/claim/abc12345']) {
+    for (const url of ['/send?to=xpi1test', '/auth', '/connect', '/connect/', '/pair', '/claim', '/claim/abc12345']) {
       const getRes = createMockResponse();
       assert.equal(await handleSpaEntryRequest({ method: 'GET', url }, getRes, dir), true);
       assert.equal(getRes.statusCode, 200);
@@ -248,7 +252,7 @@ test('handleSpaEntryRequest serves index.html with no-store, no-referrer, and no
     assert.equal(statusOnlyRes.statusCode, 404);
 
     const passRes = createMockResponse();
-    assert.equal(await handleSpaEntryRequest({ method: 'GET', url: '/other' }, passRes, dir), false);
+    assert.equal(await handleSpaEntryRequest({ method: 'GET', url: '/connect.html' }, passRes, dir), false);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

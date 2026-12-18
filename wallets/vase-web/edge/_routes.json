@@ -10,6 +10,8 @@
     "/api/*",
     "/send",
     "/auth",
+    "/connect",
+    "/connect/",
     "/pair",
     "/claim",
     "/claim/*"

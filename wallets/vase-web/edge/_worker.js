@@ -1,7 +1,7 @@
 // Cloudflare Pages Advanced Mode Worker for Vase Web (wallet.lotus.net).
 //
 // Serves the static Vite PWA shell from Cloudflare Pages ASSETS (including
-// Universal Link SPA routes /send, /auth, /pair, /claim, /claim/:id and a 301
+// SPA routes /connect, /send, /auth, /pair, /claim, /claim/:id and a 301
 // from legacy /live.html -> /) while passing dynamic node, Chronik (HTTP + WS),
 // and Citizens/account API traffic straight through to VASE_API_ORIGIN (GKE).
 
@@ -9,7 +9,7 @@ const DEFAULT_API_ORIGIN = 'https://wallet-origin.lotus.net';
 const DEFAULT_CITIZENS_ORIGIN = 'https://citizens-origin.lotus.net';
 const CLAIM_PATH_RE = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
 
-const SPA_ENTRY_PATHS = new Set(['/send', '/auth', '/pair', '/claim']);
+const SPA_ENTRY_PATHS = new Set(['/send', '/auth', '/pair', '/claim', '/connect', '/connect/']);
 
 export function isDirectCitizensAccountPath(pathname) {
   return (
@@ -54,9 +54,13 @@ export function resolveCitizensOrigin(env) {
   return resolveOriginUrl(env?.CITIZENS_ORIGIN, DEFAULT_CITIZENS_ORIGIN);
 }
 
-function withNoCache(response) {
+function withNoCache(response, { connectEntry = false } = {}) {
   const headers = new Headers(response.headers);
-  headers.set('Cache-Control', 'no-cache');
+  headers.set('Cache-Control', connectEntry ? 'no-store' : 'no-cache');
+  if (connectEntry) {
+    headers.set('Referrer-Policy', 'no-referrer');
+    headers.set('X-Robots-Tag', 'noindex');
+  }
   headers.set('X-Content-Type-Options', 'nosniff');
   return new Response(response.body, {
     status: response.status,
@@ -122,7 +126,7 @@ export async function handleVaseEdgeRequest(request, env) {
   if ((request.method === 'GET' || request.method === 'HEAD') && isSpaEntryPath(pathname)) {
     const indexReq = new Request(new URL('/index.html', url.origin).toString(), request);
     const res = await env.ASSETS.fetch(indexReq);
-    return withNoCache(res);
+    return withNoCache(res, { connectEntry: pathname === '/connect' || pathname === '/connect/' });
   }
 
   // 4. Default: serve static asset from Cloudflare Pages ASSETS
