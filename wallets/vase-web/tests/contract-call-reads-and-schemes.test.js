@@ -925,7 +925,7 @@ test('placeholder sizing (including ML-DSA-44/65/87), pre-signed encoding valida
       `pragma edition "2026.5";
 contract ShrincsVault<owner: Bytes(48)> {
   function spend(sig: Bytes(5777)) {
-    require(checkshrincs(sig, bytes32(sighash(0)), "", owner, 0));
+    require(checkdatasig(sig, bytes32(sighash(0)), owner, 7));
   }
 }`,
       { contract: 'ShrincsVault', bindings: { ShrincsVault: { owner: 'aa'.repeat(48) } } },

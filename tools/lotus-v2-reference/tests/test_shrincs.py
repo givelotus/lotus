@@ -51,6 +51,15 @@ class ShrincsTests(unittest.TestCase):
     def setUpClass(cls):
         cls.profile = approved_vm_profile()
 
+    def test_nonempty_signing_context(self):
+        cases = [row for row in VECTORS["invalid"]
+                 if row["name"].startswith("nonempty_context_")]
+        self.assertEqual({row["algorithm"] for row in cases}, {7, 8, 9})
+        for row in cases:
+            sig, msg, key, _ = operands(row)
+            self.assertTrue(bip.shrincs_verify(msg, sig, b"x", key))
+            self.assertFalse(bip.shrincs_verify(msg, sig, b"", key))
+
     def run_script(self, script: bytes, args: tuple[bytes, ...]):
         result = evaluate(script, args, self.profile)
         self.assertFalse(result.automatic)

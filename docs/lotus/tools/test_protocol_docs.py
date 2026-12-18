@@ -1,5 +1,6 @@
 """Check published protocol and miner instructions."""
 
+import re
 from pathlib import Path
 import unittest
 
@@ -61,3 +62,24 @@ class ProtocolDocsTest(unittest.TestCase):
             text = (DOCS / name).read_text()
             self.assertNotIn("by the static pass and in execution", text)
             self.assertIn("actual pushed byte length in metered execution", text)
+
+
+class CurrentExamplesTest(unittest.TestCase):
+    def test_signature_test_description_uses_current_instruction(self):
+        source = DOCS.parents[1] / "tools/lotus-compiler/test/shrincs.test.mjs"
+        description = source.read_text().split("import ", 1)[0]
+        self.assertNotIn("CHECKSHRINCS", description)
+        self.assertIn("CHECKDATASIG", description)
+
+    def test_genesis_results_example_uses_current_vectors(self):
+        source = DOCS.parents[1] / "miner/lotus-miner-lib/src/genesis.rs"
+        text = source.read_text()
+        vectors = text.split("pub const MAINNET_VECTORS", 1)[1].split("];", 1)[0]
+
+        ids = re.findall(r'"([a-f0-9]{64})"', vectors)
+        self.assertLess(ids[1], ids[0])
+        for first, zero in re.findall(
+            r"nonce 1 starts with ([a-f0-9]+), nonce 0 with ([a-f0-9]+)", text
+        ):
+            self.assertTrue(ids[1].startswith(first))
+            self.assertTrue(ids[0].startswith(zero))
