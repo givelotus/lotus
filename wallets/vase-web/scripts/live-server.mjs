@@ -32,6 +32,8 @@ export function isSpaEntrypoint(requestUrl) {
   const pathname = String(requestUrl ?? '').split('?', 1)[0];
   return pathname === '/send'
     || pathname === '/auth'
+    || pathname === '/connect'
+    || pathname === '/connect/'
     || pathname === '/pair'
     || pathname === '/claim'
     || CLAIM_ENTRY_PATTERN.test(pathname);
@@ -233,12 +235,14 @@ export function resolveMiningPoolOrigin(env = {}, { hosted = false, known = know
 
 export function connectSrcDirective({
   miningPoolOrigin = '',
+  walletRelay = false,
   hosted = false,
   miningPoolDisabled = false,
   networks = defaultNetworks,
   known = knownNetworks,
 } = {}) {
   const origins = new Set();
+  if (walletRelay) origins.add('wss://relay.lotus.net');
   if (miningPoolOrigin) origins.add(miningPoolOrigin);
   if (hosted && !miningPoolDisabled) {
     for (const network of offeredNetworks(networks, known)) {
@@ -297,7 +301,8 @@ export function createLiveGateway({
 }) {
   return async function gateway(request, response, next, origin, account) {
     const originHost = new URL(origin).host;
-    const connectSrc = connectSrcDirective({ miningPoolOrigin, hosted, miningPoolDisabled, networks });
+    const walletRelay = !testnetProfileId || Boolean(paymentMarker);
+    const connectSrc = connectSrcDirective({ walletRelay, miningPoolOrigin, hosted, miningPoolDisabled, networks });
     response.setHeader('content-security-policy',
       "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     response.setHeader('x-content-type-options', 'nosniff');

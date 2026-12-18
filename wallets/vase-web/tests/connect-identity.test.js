@@ -232,7 +232,9 @@ test('the live gateway and normal wallet startup both require the independently 
   assert.deepEqual(identity.checkpoint, { height: 1, hash: expectedCheckpoint });
   assert.equal(identity.walletPayments, undefined);
   assert.equal(identity.miningPoolUrl, `http://127.0.0.1:${node.address().port}`);
-  assert.match(response.headers.get('content-security-policy') ?? '', new RegExp(`connect-src 'self' http://127\\.0\\.0\\.1:${node.address().port}\\b`));
+  const connectSources = response.headers.get('content-security-policy')?.split(';')
+    .map(directive => directive.trim()).find(directive => directive.startsWith('connect-src '))?.split(' ').slice(1);
+  assert.deepEqual(connectSources, ["'self'", 'wss://relay.lotus.net', `http://127.0.0.1:${node.address().port}`]);
   assert.equal(pinnedRegtestIdentityFailure(identity, configuredRegtestCapture(env)), undefined);
 
   const { BranchQueryRequest, BranchQueryResponse } = LotusProto;
