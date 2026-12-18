@@ -27,7 +27,8 @@
     "test:citizens-mining": "node scripts/citizens-mining-browser.mjs",
     "test:citizens-sessions": "node scripts/citizens-sessions-browser.mjs",
     "test:citizens-entry": "node scripts/citizens-entry-browser.mjs",
-    "test:citizens-account": "node scripts/citizens-account-browser.mjs"
+    "test:citizens-account": "node scripts/citizens-account-browser.mjs",
+    "qa:web-trio": "node scripts/qa-web-trio.mjs"
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
