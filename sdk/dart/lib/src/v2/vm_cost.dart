@@ -1388,7 +1388,7 @@ BigInt staticInvocationCu(
         case _LoopNode():
           final countSize =
               (starting is _KnownState && starting.main.isNotEmpty)
-              ? math.min(starting.main.last, _maxNumeric)
+              ? clamp(starting.main.last)
               : _maxNumeric;
           final _StackState entry =
               (starting is _KnownState && starting.main.isNotEmpty)

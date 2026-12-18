@@ -1,5 +1,7 @@
 {
   "static": [
+    {"script": "006169796a6379644e", "sizes": [0], "inputs": 1, "outputs": 1, "cu": 787},
+    {"script": "00614c00696a644e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 353},
     {"script": "00614e4e1000000000000000100000000000000000fd644e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 49516},
     {"script": "1000010000000000000000000000000000697900e7ba796a4e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 3103, "fields": {"231": [45]}},
     {"script": "5e", "sizes": [], "inputs": 1, "outputs": 1, "cu": 1},
