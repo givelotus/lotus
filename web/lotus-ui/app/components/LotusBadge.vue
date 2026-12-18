@@ -38,7 +38,6 @@ withDefaults(
 .lotus-badge {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
   width: fit-content;
   gap: 0.375rem;
   border-radius: var(--lotus-radius-pill, 9999px);
