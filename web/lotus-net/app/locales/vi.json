@@ -146,7 +146,8 @@
     "privacy": "Chính sách quyền riêng tư",
     "toursGroup": "Tham quan",
     "economicTour": "Tham quan Kinh tế",
-    "featuresTour": "Tham quan Tính năng"
+    "featuresTour": "Tham quan Tính năng",
+    "samples": "Ứng dụng mẫu"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -1148,6 +1149,13 @@
         "body": "Nhắn tin riêng tư mã hóa và diễn đàn tích hợp thanh toán XPI gốc cùng tem chống thư rác, để người lạ phải trả phí khi muốn liên hệ với bạn thay vì để quảng cáo hay thuật toán chi phối bảng tin.",
         "primaryLink": "Truy cập rapture.im ↗",
         "secondaryLink": "Cách hoạt động"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Trò chơi & ứng dụng mẫu trực tiếp trên Testnet",
+        "body": "Chơi 31 trò chơi trên chuỗi, khám phá Kingdom of Lotusia, thử thanh toán in ảnh 1 chạm với Vase trên Booby Trap và kiểm chứng bảng xếp hạng đốt XPI trực tiếp trên testnet Lotus.",
+        "primaryLink": "Mở Lotus Samples ↗",
+        "secondaryLink": "Vào phòng trò chơi ↗"
       }
     },
     "cta": {

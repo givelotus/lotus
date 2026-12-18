@@ -89,10 +89,8 @@ abstract class P2PKHLockBuilderBase implements LockingScriptBuilder {
 
 class P2PKHLockBuilder extends P2PKHLockBuilderBase with P2PKHLockMixin {
   P2PKHLockBuilder(super.address);
-  P2PKHLockBuilder.fromPublicKey(
-    super.publicKey, {
-    super.networkType,
-  }) : super.fromPublicKey();
+  P2PKHLockBuilder.fromPublicKey(super.publicKey, {super.networkType})
+    : super.fromPublicKey();
 }
 
 /// ** P2PKH unlocking Script (scriptSig / Input script) ***

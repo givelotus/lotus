@@ -63,25 +63,20 @@ class BlockWireTests(unittest.TestCase):
             complete_transaction_root((cb(), ordinary(outputs=(burned,)),
                 ordinary(arguments=(b'x',), outputs=(burned,))), TX, CHAIN)
 
-    def test_every_transaction_has_an_output(self):
+    def test_zero_outputs_decode_only_for_ordinary_transactions(self):
         # C06: a transaction with no outputs is invalid, ordinary or coinbase.
         # One that should carry nothing forward uses a burn output.
         from lotus_v2_reference.signing import SigningError, _output_bytes, decode_transaction
         burned = Output(2, 0, None, (bytes(32),), ())
-        empty = ordinary()
-        with self.assertRaisesRegex(SigningError, 'transaction header'):
-            encode_transaction(empty, TX)
-        with self.assertRaisesRegex(SigningError, 'transaction header'):
+        with self.assertRaisesRegex(SigningError, 'coinbase shape'):
             encode_transaction(replace(cb(), outputs=()), TX)
-        with self.assertRaisesRegex(ValueError, 'transaction header'):
-            complete_transaction_root((cb(), empty), TX, CHAIN)
         wire = encode_transaction(ordinary(outputs=(burned,)), TX)
         self.assertEqual(decode_transaction(wire, TX).outputs, (burned,))
         # The same bytes with the output count set to zero and the output cut.
         self.assertEqual(wire[14:16], b"\x01\x00")
         stripped = wire[:14] + b"\x00\x00" + wire[16:len(wire) - len(_output_bytes(burned))]
-        with self.assertRaisesRegex(ValueError, 'transaction count'):
-            decode_transaction(stripped, TX)
+        self.assertEqual(decode_transaction(stripped, TX), ordinary())
+        self.assertEqual(encode_transaction(ordinary(), TX), stripped)
 
     def test_frame_mutations(self):
         wire = framed((cb(),))
@@ -133,6 +128,8 @@ class BlockWireTests(unittest.TestCase):
             return _complete_ordinary(spend,parent,coins,TOY_PROFILE,height=2,
                 mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
 
+        with self.assertRaisesRegex(ValueError, "bad-txns-vout-empty"):
+            complete(OP_TRUE, ())
         stateful = Output(4,1000,None,(bytes([9])*32,),((0,),),state)
         # OP_TRUE authorizes nothing, so the state output is rejected.
         with self.assertRaisesRegex(ValueError, "state-output-unauthorized"):

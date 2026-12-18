@@ -890,6 +890,8 @@ export type ContractMintContext = Readonly<{
   commitmentProfile?: CommitmentProfile;
   /** The transaction's other inputs; at least one must consume a coin. */
   inputs: readonly PlannedInput[];
+  /** Coins the transaction reads without spending (`tx.reads`). */
+  reads?: readonly ReadInput[];
   /** Position of the mint input; defaults to the end. */
   inputIndex?: number;
   outputs: readonly AssetOutput[];
@@ -965,6 +967,7 @@ export function contractMintIntent(
     ...(context.lock === undefined ? {} : { lock: context.lock }),
     fee: context.fee,
     inputs: placed(inputs, input, context.inputIndex ?? inputs.length),
+    ...(context.reads?.length ? { reads: [...context.reads] } : {}),
     outputs: [...context.outputs],
     ...(context.change === undefined ? {} : { change: context.change }),
   };

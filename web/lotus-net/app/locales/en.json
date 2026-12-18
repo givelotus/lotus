@@ -146,7 +146,8 @@
     "privacy": "Privacy Policy",
     "toursGroup": "Tours",
     "economicTour": "Economic Tour",
-    "featuresTour": "Features Tour"
+    "featuresTour": "Features Tour",
+    "samples": "Samples"
   },
   "language": {
     "label": "Language",
@@ -1148,6 +1149,13 @@
         "body": "Encrypted private messaging and forums with native XPI payments and anti-spam stamps, so strangers pay to reach you instead of ads or algorithms running your feed.",
         "primaryLink": "Visit rapture.im ↗",
         "secondaryLink": "How it works"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Live Testnet Games & Reference Apps",
+        "body": "Play 31 on-chain parlor games, explore Kingdom of Lotusia, try Booby Trap 1-click Vase print checkout, and test provable burn leaderboards live on Lotus testnet.",
+        "primaryLink": "Open Lotus Samples ↗",
+        "secondaryLink": "Enter Games Parlor ↗"
       }
     },
     "cta": {

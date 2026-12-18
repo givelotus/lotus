@@ -650,6 +650,8 @@ def _framed(artifact: dict, context: dict, inputs: list) -> dict:
         "inputs": inputs,
         "outputs": list(context["outputs"]),
     }
+    if context.get("reads"):
+        intent["reads"] = list(context["reads"])
     if "commitmentProfile" in context:
         intent["commitmentProfile"] = commitment_profile(context)
     if context.get("lock") is not None:
@@ -661,7 +663,7 @@ def _framed(artifact: dict, context: dict, inputs: list) -> dict:
 
 def contract_spend_intent(artifact: dict, method_name: str, context: dict, args: dict) -> dict:
     """Context: chainId, prevTxid, prevIndex, sequence?, coin, pathIndex?, companions?,
-    otherInputs?, inputIndex?, outputs, lock?, fee."""
+    otherInputs?, inputIndex?, reads?, outputs, lock?, fee."""
     path_index = context.get("pathIndex", 0)
     paths = context["coin"]["paths"]
     if type(path_index) is not int or not 0 <= path_index < len(paths):
@@ -690,14 +692,11 @@ def contract_spend_intent(artifact: dict, method_name: str, context: dict, args:
         "witnesses": witnesses,
     }
     others = list(context.get("otherInputs", []))
-    intent = _framed(artifact, context, _placed(others, item, context.get("inputIndex", 0)))
-    if context.get("reads"):
-        intent["reads"] = list(context["reads"])
-    return intent
+    return _framed(artifact, context, _placed(others, item, context.get("inputIndex", 0)))
 
 
 def contract_mint_intent(artifact: dict, method_name: str, context: dict, args: dict) -> dict:
-    """Context: chainId, inputs, inputIndex?, outputs, lock?, fee."""
+    """Context: chainId, inputs, inputIndex?, reads?, outputs, lock?, fee."""
     others = list(context.get("inputs", []))
     item = {"kind": "mint", "artifact": artifact, "methodName": method_name, "args": args}
     return _framed(artifact, context, _placed(others, item, context.get("inputIndex", len(others))))

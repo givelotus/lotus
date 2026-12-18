@@ -6,6 +6,9 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'bytes.dart';
+import 'transaction.dart' show maxScriptBytes;
+
 const int _limit = 8192; // MAX_ELEMENT_BYTES
 const int _maxStackItems = 1000;
 const int _minNumeric = 16;
@@ -188,35 +191,54 @@ final class _LoopNode extends _Node {
   const _LoopNode(this.body);
 }
 
-List<_Node> _decode(Uint8List script) {
+bool _assigned(int op) =>
+    op <= 0x5d ||
+    (op >= 0x60 && op <= 0x66) ||
+    (op >= 0x69 && op <= 0x6d) ||
+    (op >= 0x70 && op <= 0x81) ||
+    (op >= 0x83 && op <= 0x86) ||
+    (op >= 0x88 && op <= 0xfa) ||
+    op >= 0xfd;
+
+// A success opcode ends the scan before any structure checks, even in
+// an unclosed branch. No extended selector is assigned yet.
+List<_Node>? _decode(Uint8List script) {
+  if (script.length > maxScriptBytes) {
+    throw ArgumentError('script exceeds explicit bound');
+  }
   final list = <_Ins>[];
-  var i = 0;
-  while (i < script.length) {
-    final op = script[i++];
-    if (op >= 1 && op <= 75) {
-      final end = math.min(i + op, script.length);
-      list.add(_Ins(op, Uint8List.sublistView(script, i, end)));
-      i += op;
-      continue;
-    }
-    if (op == 0x4c) {
-      var n = script[i++];
-      if (n == 0xfd) {
-        n = script[i] | (script[i + 1] << 8);
-        i += 2;
-      } else if (n >= 0xfe) {
-        throw ArgumentError('PUSHDATA longer than an element');
+  final reader = V2Reader(script);
+  try {
+    while (!reader.isDone) {
+      final op = reader.u8();
+      if (op == 0xff) {
+        reader.u8();
+        return null;
       }
-      final end = math.min(i + n, script.length);
-      list.add(_Ins(op, Uint8List.sublistView(script, i, end)));
-      i += n;
-      continue;
+      if (op == 0x6c) throw ArgumentError('EMITLOG is invalid on-chain');
+      if (!_assigned(op)) return null;
+      if (op >= 1 && op <= 0x4c) {
+        final n = op == 0x4c ? reader.compactSize(_limit) : op;
+        if (op == 0x4c && n > 0 && n <= 75) {
+          throw ArgumentError('noncanonical PUSHDATA length');
+        }
+        list.add(_Ins(op, reader.take(n)));
+      } else {
+        list.add(_Ins(op));
+      }
     }
-    list.add(_Ins(op));
+  } on V2FormatException catch (error) {
+    throw ArgumentError(error.toString());
   }
 
   var cursor = 0;
-  ({List<_Node> nodes, int? end}) sequence(Set<int> stops) {
+  ({List<_Node> nodes, int? end}) sequence(
+    Set<int> stops,
+    int depth,
+    int loops,
+  ) {
+    if (depth > 64) throw ArgumentError('AST depth exceeded');
+    if (loops > 2) throw ArgumentError('loop nesting exceeds two');
     final nodes = <_Node>[];
     while (cursor < list.length) {
       final ins = list[cursor++];
@@ -227,11 +249,11 @@ List<_Node> _decode(Uint8List script) {
         return (nodes: nodes, end: ins.op);
       }
       if (ins.op == 0x61 || ins.op == 0x62) {
-        final thenRes = sequence(const {0x63, 0x64});
+        final thenRes = sequence(const {0x63, 0x64}, depth + 1, loops);
         var otherwise = const <_Node>[];
         var end = thenRes.end;
         if (end == 0x63) {
-          final e = sequence(const {0x64});
+          final e = sequence(const {0x64}, depth + 1, loops);
           otherwise = e.nodes;
           end = e.end;
         }
@@ -240,7 +262,7 @@ List<_Node> _decode(Uint8List script) {
           _CondNode(ins.op, thenRes.nodes, otherwise, thenRes.end == 0x63),
         );
       } else if (ins.op == 0x69) {
-        final body = sequence(const {0x6a});
+        final body = sequence(const {0x6a}, depth + 1, loops + 1);
         if (body.end != 0x6a) throw ArgumentError('unclosed ENUMERATE');
         nodes.add(_LoopNode(body.nodes));
       } else {
@@ -250,7 +272,7 @@ List<_Node> _decode(Uint8List script) {
     return (nodes: nodes, end: null);
   }
 
-  return sequence(const {}).nodes;
+  return sequence(const {}, 0, 0).nodes;
 }
 
 final BigInt _signBit127 = BigInt.one << 127;
@@ -385,7 +407,7 @@ BigInt _tweakMerkleCu(_Ins? previous, int? proofBound) {
   _Ins? before,
   _Ins? earlier,
 ) {
-  if (_literal(previous) == null) return null;
+  if (previous?.data?.length != 16 && _literal(previous) == null) return null;
   return _multisigCounts(before, earlier);
 }
 
@@ -670,7 +692,9 @@ BigInt staticInvocationCu(
   int outputCount, [
   FieldSizes fields = const {},
 ]) {
+  final structural = _structuralByte * BigInt.from(script.length);
   final ast = _decode(script);
+  if (ast == null) return structural;
 
   BigInt scan(int op) =>
       op == 0xeb ? _enforcePerOutput * BigInt.from(outputCount) : BigInt.zero;
@@ -1362,6 +1386,10 @@ BigInt staticInvocationCu(
           earlier = null;
 
         case _LoopNode():
+          final countSize =
+              (starting is _KnownState && starting.main.isNotEmpty)
+              ? math.min(starting.main.last, _maxNumeric)
+              : _maxNumeric;
           final _StackState entry =
               (starting is _KnownState && starting.main.isNotEmpty)
               ? _KnownState(
@@ -1448,7 +1476,7 @@ BigInt staticInvocationCu(
           }
 
           part =
-              _charge(0x69, const [16], const []) +
+              _charge(0x69, [countSize], const []) +
               BigInt.from(bound) *
                   (_charge(0x6a, const [], const []) + body.cost);
           worstPart =
@@ -1478,6 +1506,6 @@ BigInt staticInvocationCu(
   }
 
   final sizes = [for (final s in initialSizes) math.min(s, _limit)];
-  return _structuralByte * BigInt.from(script.length) +
+  return structural +
       sequence(ast, _KnownState(sizes, const []), const []).cost;
 }

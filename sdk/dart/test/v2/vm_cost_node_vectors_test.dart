@@ -17,6 +17,49 @@ Uint8List _hex(String h) => Uint8List.fromList([
 ]);
 
 void main() {
+  test('ENUMERATE charges the count width up to one KiB', () {
+    BigInt cost(List<int> stack) =>
+        staticInvocationCu(_hex('696a'), stack, 1, 1);
+    final full = cost([1024]);
+    expect(cost([0]), full - BigInt.one);
+    expect(cost([16]), full);
+    expect(cost([8192]), full);
+    expect(cost([]), full);
+  });
+
+  BigInt charge(String hex) => staticInvocationCu(_hex(hex), const [], 1, 1);
+
+  test('success stops scanning before structure checks and charges bytes', () {
+    for (final hex in ['5e', 'ff00', '615e6c', '015eff6c']) {
+      expect(charge(hex), BigInt.from(hex.length ~/ 2), reason: hex);
+    }
+    expect(charge('015e'), greaterThan(BigInt.two));
+    expect(() => charge('4c00'), returnsNormally);
+    expect(() => charge('61' * 64 + '64' * 64), returnsNormally);
+  });
+
+  test('rejects invalid framing and excessive nesting before pricing', () {
+    for (final hex in [
+      '6c5e',
+      'ff',
+      '02aa',
+      '4c',
+      '4cfd',
+      '4c01aa',
+      '4cfd4c00${'00' * 76}',
+      '4cfd0120${'00' * 8193}',
+      '6969696a6a6a',
+      '61' * 65 + '64' * 65,
+    ]) {
+      expect(() => charge(hex), throwsArgumentError, reason: hex);
+    }
+  });
+
+  test('wide constant algorithm selectors preserve data multisig counts', () {
+    final script = _hex('00614e4e1000000000000000100000000000000000fd644e');
+    expect(staticInvocationCu(script, const [], 1, 1), BigInt.from(49516));
+  });
+
   final vectors =
       (jsonDecode(File(_vectors).readAsStringSync())
               as Map<String, dynamic>)['vectors']

@@ -1,11 +1,13 @@
 """L(tx) on the launch networks: bytes and scripts, from the transaction alone."""
 
 import unittest
+from dataclasses import replace
 
 from lotus_v2_reference import approved_cost as ac
 from lotus_v2_reference import resources as r
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile
 from lotus_v2_reference.signing import Input, Transaction, TxProfile, Witness, encode_transaction
+from lotus_v2_reference.vm import VMError, evaluate
 
 OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -25,6 +27,28 @@ def cost(tx: Transaction) -> tuple[list[int], int]:
 
 
 class LaunchCost(unittest.TestCase):
+    def test_approved_invocation_limits(self):
+        self.assertEqual((VM.max_script_bytes, VM.max_arguments, VM.max_vm_bytes),
+                         (10000, 65535, 65536))
+        script = b"\x60" * 8499 + b"\x4e"
+        self.assertEqual(ac.static_invocation_charges(spend(script, ()), VM, OUTPUT_PROFILE),
+                         [17001])
+        with self.assertRaisesRegex(VMError, "initial stack exceeds bounds"):
+            evaluate(b"\x79" * 9 + b"\x4e", (bytes(8192),) * 9, VM)
+
+    def test_unchargeable_initial_stack_pays_only_script_bytes(self):
+        for flags, args in ((1, (b"",) * 1001), (3, (b"",) * 1000), (1, (bytes(8193),))):
+            with self.subTest(flags=flags, count=len(args)):
+                tx = spend(b"\x4e", args)
+                tx = replace(tx, inputs=(replace(tx.inputs[0], flags=flags),))
+                self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [1])
+
+    def test_argument_byte_limit_before_static_charging(self):
+        args = (bytes(8192),) * 8
+        for extra, charge in ((b"", 3), (b"x", 1)):
+            tx = spend(b"\x4e", args + (extra,))
+            self.assertEqual(ac.static_invocation_charges(tx, VM, OUTPUT_PROFILE), [charge])
+
     def test_standard_payment(self):
         tx = spend(KEYHASH)
         self.assertEqual(len(encode_transaction(tx, TX_PROFILE)), 287)

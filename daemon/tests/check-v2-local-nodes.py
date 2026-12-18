@@ -33,6 +33,13 @@ def hex_string(value, size=None):
     return isinstance(value, str) and re.fullmatch(r'(?:[0-9a-f]{2})*', value) is not None and (size is None or len(value) == 2*size)
 
 
+def native_profile_digest(status):
+    """Native status and manifest reports retain digest order, unlike getvmprofile RPC text."""
+    value = status['profile_digest']
+    require(hex_string(value, 32), 'invalid native profile digest')
+    return bytes.fromhex(value)
+
+
 def check_state(value):
     require(isinstance(value, dict), 'expected state object required')
     for field in ('tip', 'utxo_root', 'state_root'):
@@ -334,6 +341,7 @@ def main(argv=None):
         a = launch('a', root/'home-a', [])
         first = a.request('status')
         require(state_matches(first, corpus['genesis']), 'node A genesis differs from independent reference')
+        native_profile_digest(first)
         identity = {field:first[field] for field in IDENTITY_FIELDS}
         require(identity['chain_id'] == profile['header']['chain_id'] and identity['genesis_id'] == profile['header']['genesis_id'], 'node chain identity differs from explicit manifest')
         def authoritative(node, expected):

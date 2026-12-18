@@ -63,7 +63,7 @@ The first 16 bytes are the transaction header. They are also `TxHeaderCore` in t
 | 0 | `version` | `u32` | 4 | Always 7. Any other value is not a native transaction |
 | 4 | `lock` | `u64` | 8 | The lock word, below |
 | 12 | `input_count` | `u16` | 2 | 1 to 256 |
-| 14 | `output_count` | `u16` | 2 | 1 to 256 |
+| 14 | `output_count` | `u16` | 2 | 0 to 256 for ordinary transactions at decode. Validation requires at least one output |
 
 The `u16` fields can encode 65,535, but a transaction has at most 256 inputs (`MAX_TX_INPUTS`) and 256 outputs (`MAX_TX_OUTPUTS`).
 

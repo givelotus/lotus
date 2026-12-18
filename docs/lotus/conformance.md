@@ -159,7 +159,7 @@ Genesis:
 
 Outputs:
 
-- A transaction with zero outputs, ordinary or coinbase, rejects at decode. The same transaction with one zero-valued `IS_BURN` output is valid.
+- An ordinary transaction with zero outputs decodes but fails validation with `bad-txns-vout-empty`. One zero-valued `IS_BURN` output satisfies the output count rule. A coinbase with zero outputs fails the coinbase shape check at decode.
 
 Coin expiry ([coin expiry](monetary.md#coin-expiry)):
 

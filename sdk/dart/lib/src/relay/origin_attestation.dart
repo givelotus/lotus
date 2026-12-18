@@ -56,10 +56,7 @@ final class UnverifiedRelayedOrigin extends OriginAttestation {
   final String? claimedOrigin;
   final String sessionId;
 
-  const UnverifiedRelayedOrigin({
-    this.claimedOrigin,
-    required this.sessionId,
-  });
+  const UnverifiedRelayedOrigin({this.claimedOrigin, required this.sessionId});
 
   @override
   String get kind => 'unverified-relayed';
@@ -146,7 +143,10 @@ class DomainAttestationVerifier {
     final prefix = utf8.encode('lotus-relay/v1/domain-attest');
     final originPart = RelayCrypto.lenPrefixed(origin);
     final out = Uint8List(
-      prefix.length + pairTopicBytes.length + dappPub.length + originPart.length,
+      prefix.length +
+          pairTopicBytes.length +
+          dappPub.length +
+          originPart.length,
     );
     var offset = 0;
     out.setRange(offset, offset + prefix.length, prefix);
@@ -247,7 +247,8 @@ class DomainAttestationVerifier {
       if (response.statusCode != 200) {
         return fail('Expected HTTP 200 (got ${response.statusCode})');
       }
-      final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+      final contentType = (response.headers['content-type'] ?? '')
+          .toLowerCase();
       if (!contentType.contains('application/json')) {
         return fail('Unexpected Content-Type "$contentType"');
       }

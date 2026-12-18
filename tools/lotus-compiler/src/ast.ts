@@ -408,7 +408,7 @@ export type CompileOptions = {
 };
 
 export const MAX_SOURCE = 65536;
-export const MAX_SCRIPT = 8192;
+export { MAX_SCRIPT_BYTES as MAX_SCRIPT } from './limits.js';
 export const MAX_OPS = 4096;
 export const MAX_EXPANSIONS = 256;
 export const MAX_METHODS = 16;

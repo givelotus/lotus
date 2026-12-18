@@ -146,7 +146,8 @@
     "privacy": "プライバシーポリシー",
     "toursGroup": "ツアー",
     "economicTour": "経済ツアー",
-    "featuresTour": "機能ツアー"
+    "featuresTour": "機能ツアー",
+    "samples": "サンプル"
   },
   "language": {
     "label": "言語",
@@ -1148,6 +1149,13 @@
         "body": "ネイティブ XPI 決済とスパム防止スタンプを備えた暗号化プライベートメッセージ＆フォーラム。広告やアルゴリズムではなく、見知らぬ相手からの連絡に少額の支払いを求める仕組みです。",
         "primaryLink": "rapture.im を開く ↗",
         "secondaryLink": "仕組みを見る"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "テストネット稼働中のゲーム＆リファレンスアプリ",
+        "body": "31種類のオンチェーンゲーム、Kingdom of Lotusia、Vase のワンクリック決済デモ「Booby Trap」、検証可能なバーン・リーダーボードを Lotus テストネットで今すぐ体験できます。",
+        "primaryLink": "Lotus Samples を開く ↗",
+        "secondaryLink": "ゲームパーラーへ ↗"
       }
     },
     "cta": {

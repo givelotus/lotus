@@ -645,3 +645,25 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     await new Promise(resolve => upstream.close(resolve));
   }
 });
+
+test('local workbench receives the display-order branch JSON unchanged', {timeout: 5000}, async t => {
+  const {createServer} = await import('node:http');
+  const upstream = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    res.end(JSON.stringify({url: req.url, body}));
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => upstream.close());
+  const child = spawn(process.execPath, ['server.mjs', '--port', '0', '--workbench',
+    '--api', 'http://127.0.0.1:' + upstream.address().port]);
+  t.after(() => child.kill());
+  const [output] = await once(child.stdout, 'data');
+  const url = '/api/v1/explorer/branches/outputs?snapshot_token=opaque';
+  const body = JSON.stringify({any_branch: ['01' + 'cd'.repeat(30) + '02']});
+  const reply = await fetch(String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0] + url, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+  });
+  assert.deepEqual(await reply.json(), {url, body});
+});

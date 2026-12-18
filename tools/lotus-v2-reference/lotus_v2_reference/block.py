@@ -856,6 +856,8 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     an outpoint is spent once, within a transaction and across them.
     `read_coins` are the coins of the transaction's reads (`resolve_reads`);
     the scripts run with the inputs' coins followed by them."""
+    if not tx.outputs:
+        raise ValueError('bad-txns-vout-empty')
     if claimed is None:
         claimed = set()
     read_coins = () if read_coins is None else tuple(read_coins)

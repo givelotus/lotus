@@ -146,7 +146,8 @@
     "privacy": "Datenschutz",
     "toursGroup": "Touren",
     "economicTour": "Wirtschafts-Tour",
-    "featuresTour": "Funktions-Tour"
+    "featuresTour": "Funktions-Tour",
+    "samples": "Beispiele"
   },
   "language": {
     "label": "Sprache",
@@ -1148,6 +1149,13 @@
         "body": "Verschlüsselte private Nachrichten und Foren mit nativen XPI-Zahlungen und Anti-Spam-Marken, damit Fremde dafür zahlen, dich zu erreichen – statt dass Werbung oder Algorithmen deinen Feed bestimmen.",
         "primaryLink": "rapture.im besuchen ↗",
         "secondaryLink": "So funktioniert es"
+      },
+      "samples": {
+        "title": "Lotus Samples",
+        "subtitle": "Live-Testnet-Spiele & Referenz-Apps",
+        "body": "Spiele 31 On-Chain-Spiele, entdecke Kingdom of Lotusia, teste den 1-Klick-Vase-Checkout in Booby Trap und prüfe nachweisbare Burn-Ranglisten live im Lotus-Testnet.",
+        "primaryLink": "Lotus Samples öffnen ↗",
+        "secondaryLink": "Zum Games Parlor ↗"
       }
     },
     "cta": {

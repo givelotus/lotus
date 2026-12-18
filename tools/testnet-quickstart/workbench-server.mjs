@@ -46,6 +46,7 @@ import {
   inspectNativeTransaction,
   transactionOutputAtoms,
   workbenchChronikClient,
+  workbenchNodeHashOrder,
   wireBytes,
 } from './workbench-wire.mjs';
 
@@ -1136,8 +1137,7 @@ async function handleMine(body) {
 // `/api/v1/explorer/*` Schema-1 Live Adapter for `explorer`
 // =============================================================================
 function explorerChronikPath(route) {
-  const base = /^\/(?:status$|branches\/|outputs\/)/.test(route) ? route : `/explorer${route}`;
-  return base.replace(/\/([0-9a-f]{64})(?=\/|$)/g, (_, hash) => `/${convertNodeHash(hash)}`);
+  return /^\/(?:status$|branches\/|outputs\/)/.test(route) ? route : `/explorer${route}`;
 }
 
 async function fetchExplorer(primary, route, search = '', method = 'GET', body) {
@@ -1150,8 +1150,8 @@ async function fetchExplorer(primary, route, search = '', method = 'GET', body) 
   });
   const bytes = new Uint8Array(await upstream.arrayBuffer());
   const json = upstream.status === 200
-    ? decodeRouteResponse(route, bytes, 'native')
-    : decodeLotusError(bytes, 'native');
+    ? decodeRouteResponse(route, bytes, workbenchNodeHashOrder())
+    : decodeLotusError(bytes, workbenchNodeHashOrder());
   return { status: upstream.status, json };
 }
 
@@ -1188,24 +1188,24 @@ async function buildExplorerSnapshot(primary) {
   if (statusResponse.status !== 200 || !Number.isSafeInteger(chainInfo?.blocks) || chainInfo.blocks < 0 ||
       !hash.test(chainInfo.bestblockhash) || !hash.test(config?.chain?.genesis) ||
       !hash.test(binding?.chain_id) || binding.chain_id !== config.chain.chainid ||
-      binding.genesis !== convertNodeHash(config.chain.genesis) || !hash.test(binding.profile_id) ||
+      binding.genesis !== config.chain.genesis || !hash.test(binding.profile_id) ||
       !/^[0-9a-f]{32}$/.test(status.service_epoch) ||
       typeof status.generation !== 'string' || !/^(0|[1-9]\d*)$/.test(status.generation)) return null;
 
   const heightStr = String(chainInfo.blocks);
-  const tipWire = convertNodeHash(chainInfo.bestblockhash);
-  if (!statusMatchesTip(status, tipWire, heightStr)) return null;
+  const tip = chainInfo.bestblockhash;
+  if (!statusMatchesTip(status, tip, heightStr)) return null;
 
   const snapshot = {
     chain_id: binding.chain_id,
     genesis: binding.genesis,
     profile_id: binding.profile_id,
-    tip: tipWire,
+    tip,
     height: heightStr,
     service_epoch: status.service_epoch,
     generation: status.generation,
   };
-  const snapshotToken = `snap-${snapshot.service_epoch}-${snapshot.generation}-${tipWire}`;
+  const snapshotToken = `snap-${snapshot.service_epoch}-${snapshot.generation}-${tip}`;
   return { chainInfo, snapshot, coverage: status.coverage, snapshotToken };
 }
 
@@ -1229,9 +1229,6 @@ function explorerBlockTransactionCount(count) {
 function buildExplorerTxOutputRecord(
   tx, blockHashDisplay, blockHeight, txIndex, outIdx, v7 = inspectNativeTransaction(tx.hex),
 ) {
-  const blockIdWire = convertNodeHash(blockHashDisplay);
-  const txidWire = convertNodeHash(tx.txid);
-  const txhashWire = convertNodeHash(tx.hash);
   const vo = tx.vout?.[outIdx];
   const spkHex = vo?.scriptPubKey?.hex || '';
   let output = v7?.outputs?.[outIdx] ?? inspectNativeOutput(spkHex);
@@ -1252,15 +1249,18 @@ function buildExplorerTxOutputRecord(
   }
 
   return {
-    txid: txidWire,
+    txid: tx.txid,
     ...output,
+    token_id: convertNodeHash(output.token_id),
+    state_root: convertNodeHash(output.state_root),
+    branches: output.branches.map(branch => convertNodeHash(branch)),
     out_idx: String(outIdx),
     creation: {
-      block_id: blockIdWire,
+      block_id: blockHashDisplay,
       height: String(blockHeight),
       tx_index: String(txIndex),
-      txid: txidWire,
-      txhash: txhashWire,
+      txid: tx.txid,
+      txhash: tx.hash,
     },
     spend: null,
   };
@@ -1279,7 +1279,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   let body;
   if (req.method === 'POST' && (sub === '/branches/outputs' || sub === '/branches/utxos')) {
     try {
-      body = encodeBranchQueryRequest(JSON.parse(bodyBuf.toString('utf8')), 'native');
+      body = encodeBranchQueryRequest(JSON.parse(bodyBuf.toString('utf8')), workbenchNodeHashOrder());
     } catch {
       return {
         status: 400,
@@ -1316,9 +1316,8 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
 }
 
 async function handleExplorerPendingTx(primary, txid) {
-  const selector = convertNodeHash(txid);
-  const response = await chronikFetch(primary, `/tx/${selector}`).catch(() => null);
-  const txStatus = chronikTransactionStatus(response, selector);
+  const response = await chronikFetch(primary, `/tx/${txid}`).catch(() => null);
+  const txStatus = chronikTransactionStatus(response, txid);
   if (txStatus === 'unconfirmed' || txStatus === 'frozen') {
     return { status: 200, json: { api_version: '1', txid, tx_status: txStatus } };
   }
@@ -1432,8 +1431,8 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       const txCount = explorerBlockTransactionCount(hdr.nTx);
       if (txCount === null) return indexUnavailable('The node returned an invalid block transaction count.');
       items.push({
-        block_id: convertNodeHash(bhash),
-        prev_id: hdr.previousblockhash ? convertNodeHash(hdr.previousblockhash) : '00'.repeat(32),
+        block_id: bhash,
+        prev_id: hdr.previousblockhash ? hdr.previousblockhash : '00'.repeat(32),
         height: String(hdr.height),
         time: String(hdr.time),
         size: String(hdr.size),
@@ -1452,8 +1451,6 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     let bhashDisplay = param;
     if (isByHeight) {
       bhashDisplay = await rpcCall(primary, 'getblockhash', [Number(param)]);
-    } else if (/^[0-9a-f]{64}$/i.test(param)) {
-      bhashDisplay = convertNodeHash(param);
     }
     const [hdr, hdrHex, indexed] = await Promise.all([
       rpcCall(primary, 'getblockheader', [bhashDisplay, true]),
@@ -1464,12 +1461,11 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     if (txCount === null) return indexUnavailable('The node returned an invalid block transaction count.');
     const v2Hdr = inspectBlockHeader(hdrHex);
     const totals = inspectBlockTotals(indexed, { blockId: convertNodeHash(bhashDisplay), height: v2Hdr.height });
-    const blockIdReply = isByHeight ? convertNodeHash(bhashDisplay) : param;
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
-        block_id: blockIdReply,
-        prev_id: v2Hdr.prev_id_wire,
+        block_id: bhashDisplay,
+        prev_id: v2Hdr.prev_block_hash_display,
         height: v2Hdr.height,
         time: v2Hdr.time,
         size: v2Hdr.size,
@@ -1479,15 +1475,15 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         header_wire: hdrHex,
         ...(totals && { totals }),
         header: {
-          prev_id: v2Hdr.prev_id_wire,
+          prev_id: v2Hdr.prev_block_hash_display,
           bits: v2Hdr.bits_u32,
           time: v2Hdr.time,
           nonce: v2Hdr.nonce,
           version: v2Hdr.version,
           size: v2Hdr.size,
           height: v2Hdr.height,
-          tx_root: v2Hdr.tx_root_wire,
-          state_root: v2Hdr.state_root_wire,
+          tx_root: v2Hdr.tx_root_display,
+          state_root: v2Hdr.state_root_display,
         },
         body_availability: 'complete',
         finality: 'unknown',
@@ -1497,11 +1493,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
 
   if ((match = sub.match(/^\/blocks\/([^/]+)\/transactions$/))) {
     const param = match[1];
-    const bhashDisplay = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
-    const blk = await getBlockWithTransactions(primary, bhashDisplay);
+    const blk = await getBlockWithTransactions(primary, param);
     const items = (blk.tx || []).map((tx, idx) => ({
-      txid: convertNodeHash(tx.txid),
-      txhash: convertNodeHash(tx.hash),
+      txid: tx.txid,
+      txhash: tx.hash,
       location: {
         block_id: param,
         height: String(blk.height),
@@ -1519,10 +1514,9 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/transactions\/by-(id|hash)\/([^/]+)$/))) {
     const kind = match[1];
     const param = match[2];
-    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      txSelector,
+      param,
       kind,
       ctx.chainInfo.blocks,
     );
@@ -1531,10 +1525,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
-        txid: kind === 'id' ? param : convertNodeHash(rawTx.txid),
-        txhash: kind === 'hash' ? param : convertNodeHash(rawTx.hash),
+        txid: kind === 'id' ? param : rawTx.txid,
+        txhash: kind === 'hash' ? param : rawTx.hash,
         location: {
-          block_id: convertNodeHash(rawTx.blockhash),
+          block_id: rawTx.blockhash,
           height: String(blk.height),
           tx_index: String(txIdx),
         },
@@ -1556,10 +1550,9 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/transactions\/by-id\/([^/]+)\/(inputs|outputs|witnesses|wire)$/))) {
     const param = match[1];
     const sectionName = match[2];
-    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      txSelector,
+      param,
       'id',
       ctx.chainInfo.blocks,
     );
@@ -1580,7 +1573,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         status: 200,
         json: wrapEnvelope(ctx, {
           txid: param,
-          txhash: convertNodeHash(rawTx.hash),
+          txhash: rawTx.hash,
           total_bytes: String(totalBytes),
           offset: String(offset),
           bytes_hex: sliceHex,
@@ -1616,13 +1609,13 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
                 Number(inp.prev_index),
               );
               delete resolvedRec.spend;
-              resolvedRec.txid = inp.prev_txid_wire;
-              resolvedRec.creation.txid = inp.prev_txid_wire;
+              resolvedRec.txid = inp.prev_txid_display;
+              resolvedRec.creation.txid = inp.prev_txid_display;
               return {
                 input_index: inp.input_index,
                 flags: inp.kind === 'expired_spend' ? '6' : inp.flags,
                 kind: inp.kind,
-                prev_txid: inp.prev_txid_wire,
+                prev_txid: inp.prev_txid_display,
                 prev_index: inp.prev_index,
                 sequence: inp.sequence,
                 path_index: inp.path_index,
@@ -1635,7 +1628,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
               input_index: inp.input_index,
               flags: inp.flags,
               kind: inp.kind,
-              prev_txid: inp.prev_txid_wire,
+              prev_txid: inp.prev_txid_display,
               prev_index: inp.prev_index,
               sequence: inp.sequence,
               path_index: null,
@@ -1733,10 +1726,9 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/outputs\/([^/]+)\/(\d+)$/))) {
     const param = match[1];
     const outIdx = Number(match[2]);
-    const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
       primary,
-      txSelector,
+      param,
       'id',
       ctx.chainInfo.blocks,
     );

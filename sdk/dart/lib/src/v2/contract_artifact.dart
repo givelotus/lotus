@@ -10,6 +10,7 @@ import 'package:hex/hex.dart';
 import '../multichain/curve.dart' show validatePublicKey, CurveException;
 import 'bytes.dart';
 import 'hash.dart';
+import 'transaction.dart' show maxScriptBytes;
 
 const String contractArtifactSchema = 'lotus/contract-artifact/2';
 const String contractRuntimeProfile = 'P01-P02-P03-candidate-2026-10-14';
@@ -675,7 +676,7 @@ void assertContractArtifact(ContractArtifact a) {
     }
 
     final script = unhexLower(m.scriptHex);
-    if (script.isEmpty || script.length > 8192) {
+    if (script.isEmpty || script.length > maxScriptBytes) {
       throw ArgumentError('script width');
     }
     final leaf = branchLeaf(script, commitments: a.commitments);
@@ -915,9 +916,9 @@ ContractArtifact instantiateContractArtifact(
     }
 
     final newScript = chunks.toBytes();
-    if (newScript.isEmpty || newScript.length > 8192) {
+    if (newScript.isEmpty || newScript.length > maxScriptBytes) {
       throw ArgumentError(
-        'instantiated script for ${method.name} exceeds MAX_SCRIPT_BYTES (8192)',
+        'instantiated script for ${method.name} exceeds MAX_SCRIPT_BYTES ($maxScriptBytes)',
       );
     }
     final leaf = branchLeaf(newScript, commitments: template.commitments);
