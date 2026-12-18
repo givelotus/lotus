@@ -133,7 +133,7 @@ export function xpiStringToAtoms(value: string): bigint | null {
   if (!match || (match[1] === "" && (match[2] ?? "") === "")) {
     return null;
   }
-  const whole = match[1] === "" ? "0" : match[1];
+  const whole = match[1] || "0";
   const frac = (match[2] ?? "").slice(0, XPI_DECIMALS).padEnd(XPI_DECIMALS, "0");
   return BigInt(whole) * ATOMS_PER_XPI + BigInt(frac);
 }
