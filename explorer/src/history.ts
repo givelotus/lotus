@@ -112,6 +112,7 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
 
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
+  content.className = 'history-series';
   content.append(node('p', 'Counts through block ' + count(series.asOf.height)));
   if (series.buckets.length) {
     content.append(dailyTable(series.buckets),

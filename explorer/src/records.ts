@@ -412,6 +412,8 @@ export function appendBlockActivity(section: HTMLElement, blocks: ObjectValue[])
 }
 
 function blockRows(items: ObjectValue[]) {
+  const wrap = node('div');
+  wrap.className = 'table-scroll';
   const table = node('table');
   table.className = 'block-list';
   table.setAttribute('aria-label', 'Blocks');
@@ -428,7 +430,8 @@ function blockRows(items: ObjectValue[]) {
     body.append(blockTableRow(block));
   }
   table.append(head, body);
-  return table;
+  wrap.append(table);
+  return wrap;
 }
 
 export function blockSummary(record: ObjectValue) {

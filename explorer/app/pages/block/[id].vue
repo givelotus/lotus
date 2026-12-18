@@ -26,7 +26,14 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const blockId = hash(env.data.block_id);
   const container = document.createElement('div');
   const transactions = await loadSection(pinned, 'Transactions', '/blocks/' + blockId + '/transactions', {
-    presentation: data => [blockTransactions((data.items as Json[]).map(object), { onExpand: transactionExpander(pinned) })],
+    presentation: data => {
+      const el = blockTransactions((data.items as Json[]).map(object), { onExpand: transactionExpander(pinned) });
+      if (el.tagName !== 'TABLE') return [el];
+      const wrap = document.createElement('div');
+      wrap.className = 'table-scroll';
+      wrap.append(el);
+      return [wrap];
+    },
     onError: error => load.reportSecondary(error),
   }, container);
   let message: string | null = null;

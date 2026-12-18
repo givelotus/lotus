@@ -29,9 +29,6 @@ export function usePageLoad(source: WatchSource<string>, load: (ctx: LoadContext
     loading.value = true;
     explorer.state.busy = true;
     explorer.setNotice(null);
-    const progress = setTimeout(() => {
-      if (!own.signal.aborted && controller === own) explorer.setNotice({ message: 'Loading records…', error: false });
-    }, 250);
     try {
       const client = explorer.requireClient();
       const pinned = explorer.pinnedView(own.signal);
@@ -43,7 +40,6 @@ export function usePageLoad(source: WatchSource<string>, load: (ctx: LoadContext
     } catch (error) {
       if (own.signal.aborted) return;
       if (error instanceof ApiError && error.status === 409 && retry < 1) {
-        clearTimeout(progress);
         return run(key, retry + 1);
       }
       const hasPrevious = ready.value;
@@ -53,7 +49,6 @@ export function usePageLoad(source: WatchSource<string>, load: (ctx: LoadContext
       }
       explorer.reportError(error, key, hasPrevious, () => void run(currentKey));
     } finally {
-      clearTimeout(progress);
       if (controller === own) {
         loading.value = false;
         explorer.state.busy = false;

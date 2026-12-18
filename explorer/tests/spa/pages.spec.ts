@@ -7,6 +7,8 @@ import RecordMount from '~/components/RecordMount.vue';
 import ExplorerSearch from '~/components/ExplorerSearch.vue';
 import BlockPage from '~/pages/block/[id].vue';
 import BlocksPage from '~/pages/blocks.vue';
+import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
+import TxPage from '~/pages/tx/[txid].vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
 
 const h = '12'.repeat(32);
@@ -32,6 +34,8 @@ function routerFor(path: string) {
       { path: '/', component: Blank },
       { path: '/blocks', component: BlocksPage },
       { path: '/block/:id', component: BlockPage },
+      { path: '/tx/:txid', component: TxPage },
+      { path: '/output/:txid/:outIdx', component: OutputPage },
       { path: '/:rest(.*)*', component: Blank },
     ],
   });
@@ -163,6 +167,87 @@ describe('search bar', () => {
     await wrapper.find('form').trigger('submit');
     await settle();
     expect(wrapper.text()).toContain('Enter a transaction ID, block height, receiving address, or transaction output.');
+    await input.setValue("' OR '1'='1:1; DROP TABLE blocks;--");
+    expect(wrapper.find('[data-testid="explorer-search-detect"]').exists()).toBe(false);
+    await wrapper.find('form').trigger('submit');
+    await settle();
+    expect(wrapper.text()).toContain('Enter a transaction ID, block height, receiving address, or transaction output.');
     wrapper.unmount();
+  });
+});
+
+describe('output page & auto hash search fallback', () => {
+  it('renders an output at /output/:txid/:outIdx and rejects invalid outpoints', async () => {
+    const outRecord = {
+      txid: h, out_idx: '0', flags: '0', value: '5000000', has_token: false, token_id: '00'.repeat(32),
+      is_burn: false, branches: ['aa'.repeat(32)], paths: [['0']],
+      creation: { ...location, txid: h, txhash: tx.txhash }, spend: null,
+    };
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = new URL(url).pathname.replace('/api/v1/explorer', '');
+      if (path === '/outputs/' + h + '/0') return Response.json(env(outRecord));
+      throw new Error('Unexpected route ' + path);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const router = routerFor('/output/' + h + '/0');
+    await router.isReady();
+    const wrapper = mount(OutputPage, { global: { plugins: [router] } });
+    await settle();
+    expect(useExplorer().state.notice).toBeNull();
+    expect(wrapper.text()).toContain('5 XPI');
+    expect(wrapper.findComponent({ name: 'UiButton' }).props('to')).toBe('/tx/' + h);
+    wrapper.unmount();
+
+    fetchMock.mockClear();
+    const badRouter = routerFor('/output/not-a-txid/99999999999');
+    await badRouter.isReady();
+    const badWrapper = mount(OutputPage, { global: { plugins: [badRouter] } });
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(badWrapper.find('a').exists()).toBe(false);
+    expect(useExplorer().state.notice?.message).toBe('Enter the transaction ID, a colon, and the output number.');
+    badWrapper.unmount();
+  });
+
+  it('auto=1 falls back to /block/:id on 404 and preserves 503 retry when block lookup is unavailable', async () => {
+    let blockUnavailable = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(url).pathname.replace('/api/v1/explorer', '');
+      if (path === '/transactions/by-id/' + h) {
+        return Response.json(
+          { api_version: '1', error: { code: 'not_in_covered_chain', meaning: 'Not found' }, snapshot: env({}).snapshot, coverage: env({}).coverage },
+          { status: 404 });
+      }
+      if (path === '/transactions/by-id/' + h + '/pending') {
+        return new Response(null, { status: 404 });
+      }
+      if (path === '/blocks/' + h) {
+        if (blockUnavailable) {
+          return Response.json(
+            { api_version: '1', error: { code: 'index_unavailable', meaning: 'Unavailable' }, snapshot: null, coverage: null },
+            { status: 503 });
+        }
+        return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown',
+          header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
+      }
+      throw new Error('Unexpected route ' + path);
+    }));
+
+    const router = routerFor('/tx/' + h + '?auto=1');
+    await router.isReady();
+    const wrapper = mount(TxPage, { global: { plugins: [router] } });
+    await settle();
+    expect(router.currentRoute.value.fullPath).toBe('/block/' + h);
+    wrapper.unmount();
+
+    blockUnavailable = true;
+    const router503 = routerFor('/tx/' + h + '?auto=1');
+    await router503.isReady();
+    const wrapper503 = mount(TxPage, { global: { plugins: [router503] } });
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await settle();
+    expect(useExplorer().state.notice?.message).toBe('The explorer is temporarily unavailable.');
+    expect(typeof useExplorer().state.notice?.retry).toBe('function');
+    wrapper503.unmount();
   });
 });

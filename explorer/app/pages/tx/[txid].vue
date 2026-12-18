@@ -75,14 +75,22 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     env = await pinned.get(apiRoute);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 404) throw error;
-    if (!byHash.value && await showPending(txid.value, signal)) return;
+    const isPending = !byHash.value && await showPending(txid.value, signal).catch(pendingErr => {
+      signal.throwIfAborted();
+      if (route.query.auto === '1') return false;
+      throw pendingErr;
+    });
+    if (isPending) return;
     if (route.query.auto === '1') {
       try {
         await client.request('/blocks/' + txid.value, signal);
         signal.throwIfAborted();
-        void router.replace('/block/' + txid.value);
+        await router.replace('/block/' + txid.value);
         return;
-      } catch { signal.throwIfAborted(); }
+      } catch (blockErr) {
+        signal.throwIfAborted();
+        if (!(blockErr instanceof ApiError && blockErr.status === 404)) throw blockErr;
+      }
     }
     throw error;
   }
