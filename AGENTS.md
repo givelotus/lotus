@@ -71,7 +71,7 @@ Lotus (`XPI`) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monet
 
 The previous Lotus Legacy (v1) chain (maintained in `daemon/lotusv1`) was forked from eCash (Bitcoin ABC) and features a $\log_2(\text{difficulty})$ issuance curve (`GetBlockSubsidy` in `src/validation.cpp`), 50% base-burn fee splitting (`GetBlockValue`), Merkleized `TxId`s (`GetId()`) alongside `TxHash` (`GetHash()`), 160-byte `CBlockHeader` with block-level `vMetadata`, Taproot (`P2TR`) with `SIGHASH_LOTUS`, and `lotus_` XAddresses.
 
-**Legacy mainnet candidate:** The custom mining scheduler is corrected in patch 001, with its tests; patch 246 no longer replaces it with upstream selection. The corrected 153-patch chain on `8c67fe1e85a602204a2ce65aa3b643469c2c3a1d` passes clean replay, Chronik-enabled C++/Rust builds, and all 156 C++ checks. A fresh isolated Chronik node replayed mainnet through 1,401,052, accepted fresh blocks, passed 11-block/15-transaction RPC parity and `verifychain 4 1000`. Production and published assets remain untouched; earlier validation of the temporary upstream-restoration tree is historical evidence only.
+See the [historical Lotus Legacy validation report](docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) for the earlier candidate's evidence and [the pin manifest](daemon/sources.json) for the current Legacy source.
 
 Trademark: "Lotus" is owned by Shammah Chancellor. All repos under `givelotus/` use it with permission.
 
@@ -81,21 +81,27 @@ Trademark: "Lotus" is owned by Shammah Chancellor. All repos under `givelotus/` 
 
 ```
 lotus/
-├── daemon/              # lotusd build system & patch series (mainnet, ecash, bchn, doged)
-│   ├── bitcoin-abc-v1-version
+├── daemon/              # Daemon build and pinned source submodules
+│   ├── sources.json     # Exact daemon source pins
 │   ├── Makefile
-│   ├── scripts/         # setup.sh, build.sh, run.sh, mkpatch.sh, refresh.sh
+│   ├── scripts/         # daemon_sources.py and build helpers
 │   ├── ecashd, lotusd, lotusv1, doged, bitcoind, bitcoincashd   # Source submodules
 │   ├── patches/         # Frozen exports and review candidates; see patches/README.md
-│   └── docs/            # patch-strategy.md, impcpd-methodology.md, v1-8c67fe1e85-validation.md
+│   └── docs/            # Daemon guides and raw validation evidence
 ├── tools/
 │   └── lotus-compiler/  # Lotus smart-contract compiler, standard library, and test suite
 ├── sdk/
+│   ├── go/              # Go SDK
+│   │   └── browserconnect/ # Standalone Go browser-connect module
 │   ├── typescript/nakamoto/ # Browser-safe multichain TypeScript SDK
+│   ├── typescript/browser-connect/ # Browser and wallet connection SDK
+│   ├── typescript/{chronik,chronik-client}/ # Chronik clients
+│   ├── typescript/{lotus-wallet,wallet-core}/ # Wallet engine and adapter types
 │   ├── dart/            # Dart SDK (extracted from wallets/vase)
 │   └── rust/            # Standalone Rust bitcoinsuite / chronik-client crates (see Issue #8)
 ├── wallets/
-│   └── vase/            # Flutter mobile wallet (vase-client Dart) + Go vase-server
+│   ├── vase/            # Flutter mobile wallet (vase-client Dart) + Go vase-server
+│   └── vase-web/        # Vase Web wallet
 ├── miner/               # GPU miner (OpenCL)
 └── docs/                # Current Lotus protocol specifications, legacy archive, and guides
 ```
@@ -105,7 +111,7 @@ CI and releases run on TeamCity (`https://ci.chancellor.dev`). The job definitio
 Actions workflows and none may be added. Node releases are published to the releases of
 `givelotus/lotusd` (Lotus and Lotus Legacy) and `givelotus/ecashd`, never to `givelotus/lotus`.
 
-Lotus owns the Nakamoto TypeScript SDK. CashWeb and the web/desktop wallet live in [Rapture](https://github.com/givelotus/rapture) and consume the SDK.
+Lotus maintains the [Go SDK](sdk/go/go.mod), the standalone [Go browser-connect module](sdk/go/browserconnect/go.mod), the [Nakamoto TypeScript core](sdk/typescript/nakamoto/package.json), its [TypeScript Browser Connect package](sdk/typescript/browser-connect/package.json), and [Vase Web](wallets/vase-web/README.md). [Rapture](https://github.com/givelotus/rapture) maintains CashWeb and the Rapture wallet, which consume the Lotus SDK.
 
 ---
 

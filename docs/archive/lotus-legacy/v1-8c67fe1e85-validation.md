@@ -21,7 +21,7 @@ and older validation results are historical, not the current candidate.
 Current source HEAD is `0b7939e926b8353ad09d8edc47f355ddacc30502`; source tree
 is `73e9db8356d5f9e617f40d4d9228209e117b08f0`. Exactly 153 commits replay with
 plain `git am`, and every intermediate tree and author/date/message digest
-matches recorded provenance. See [the mining audit](ecash-block-assembly-review.md)
+matches recorded provenance. See [the mining audit](../../../daemon/docs/ecash-block-assembly-review.md)
 for the custom design and independent operation counts.
 
 The same final native fixtures fail eight assertions with the historical broken
@@ -74,7 +74,7 @@ inspection/unloading, `verifychain 4 0`, and Chronik genesis parity for the
 afterward. Existing nodes/data and published releases remain untouched.
 
 These are verified native candidate artifacts, not published assets or a Guix
-binary reproducibility result. See [artifact hashes and checks](evidence/v1-release-native-20261014.json).
+binary reproducibility result. See [artifact hashes and checks](../../../daemon/docs/evidence/v1-release-native-20261014.json).
 
 The remaining sections retain the original rebase procedure and historical
 release context; source identity and current evidence are recorded above.
