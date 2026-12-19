@@ -12,10 +12,14 @@ import {
   parseXpiInputToAtoms,
   resolveSessionAllowanceCaps,
 } from './session-allowance.js';
+import NetworkApprovalBadge from './NetworkApprovalBadge.vue';
 
 const props = defineProps({
   kind: { type: String, default: 'payment' },
   origin: { type: String, required: true },
+  network: { type: String, default: '' },
+  caip2: { type: String, default: '' },
+  networkBadge: { type: Object, default: null },
   recipient: { type: String, default: '' },
   amountAtoms: { type: BigInt, required: true },
   feeAtoms: { type: BigInt, default: 0n },
@@ -383,6 +387,7 @@ function submitApproval() {
 <template>
   <section class="checkout-approval" :aria-label="approvalHeading">
     <header class="checkout-approval-header">
+      <NetworkApprovalBadge :network="network" :caip2="caip2" :badge="networkBadge" />
       <span class="checkout-origin-badge" title="Verified requesting origin">{{ origin }}</span>
       <h2>{{ approvalHeading }}</h2>
     </header>

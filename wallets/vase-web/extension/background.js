@@ -18,6 +18,16 @@ import {
   getRawExtensionApi,
   serializeRuntimePayload,
 } from './runtime-adapter.js';
+import {
+  CANONICAL_SIGNING_CHAIN_IDS,
+  inferNetworkFromAddress,
+  resolveRequestedNetwork,
+} from '../src/network-routing.js';
+import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
+
+const CANONICAL_PROFILES_BY_CAIP2 = Object.freeze(
+  Object.values(canonicalRegistry.profiles ?? {}).filter((p) => p && typeof p.caip2 === 'string'),
+);
 
 export const PROTOCOL = BROWSER_CONNECT_PROTOCOL;
 export const AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME;
@@ -341,7 +351,49 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
   }
 
   if (request.method === 'wallet_fulfillIntent') {
-    return validateFulfillIntentRequest(request, now);
+    const validated = validateFulfillIntentRequest(request, now);
+    const rawIntentChainId = request.intent?.chainId;
+    if (rawIntentChainId !== undefined) {
+      if (typeof rawIntentChainId !== 'string' || !/^[0-9a-f]{64}$/i.test(rawIntentChainId.trim())) {
+        throw new WalletConnectError('invalid_request', 'Invalid intent.chainId format.');
+      }
+      const normalizedChainId = rawIntentChainId.trim().toLowerCase();
+      // If caip2 matches a canonical Lotus profile, enforce strict caip2 <-> intent.chainId binding immediately.
+      const canonicalMatch = CANONICAL_PROFILES_BY_CAIP2.find((p) => p.caip2 === validated.caip2);
+      if (canonicalMatch && canonicalMatch.signing_chain_id_hex?.toLowerCase() !== normalizedChainId) {
+        throw new WalletConnectError(
+          'invalid_request',
+          `Mismatched network: intent.chainId does not match ${validated.caip2}.`,
+        );
+      }
+      // If intent.chainId matches a known canonical network (mainnet/testnet/regtest), ensure recipient HRP does not conflict.
+      const chainNet = Object.entries(CANONICAL_SIGNING_CHAIN_IDS).find(
+        ([, cid]) => cid?.toLowerCase() === normalizedChainId,
+      )?.[0];
+      const recipientNet = inferNetworkFromAddress(validated.intent?.recipient);
+      if (chainNet && recipientNet && chainNet !== recipientNet) {
+        throw new WalletConnectError(
+          'invalid_request',
+          `Address prefix (${recipientNet}) does not match intent.chainId network (${chainNet}).`,
+        );
+      }
+      return Object.freeze({
+        ...validated,
+        intent: Object.freeze({
+          ...validated.intent,
+          chainId: normalizedChainId,
+        }),
+      });
+    }
+    // Even without intent.chainId, reject obvious canonical caip2 vs recipient prefix mismatches.
+    const canonicalMatch = CANONICAL_PROFILES_BY_CAIP2.find((p) => p.caip2 === validated.caip2);
+    if (canonicalMatch && typeof validated.intent?.recipient === 'string') {
+      resolveRequestedNetwork(
+        { caip2: validated.caip2, address: validated.intent.recipient },
+        [canonicalMatch],
+      );
+    }
+    return validated;
   }
 
   if (request.method === 'wallet_requestSessionAllowance') {
@@ -1157,23 +1209,32 @@ export function createBackgroundController(api, options = {}) {
     }
   }
 
-  async function prefetchNodeProfile() {
+  const nodeProfileEndpoints =
+    Array.isArray(options.nodeProfileEndpoints) && options.nodeProfileEndpoints.length > 0
+      ? options.nodeProfileEndpoints
+      : ['/node-profile'];
+
+  async function prefetchNodeProfile(endpoints = nodeProfileEndpoints) {
     if (!expectedWalletOrigin || !api?.storage?.session?.set || typeof fetchImpl !== 'function') {
       return false;
     }
-    const url = `${expectedWalletOrigin}/node-profile`;
-    try {
-      const response = await fetchImpl(url, { cache: 'no-store' });
-      if (!response?.ok) return false;
-      const identity = await response.json();
-      if (!identity || typeof identity !== 'object') return false;
-      await api.storage.session.set({
-        [`${NODE_PROFILE_CACHE_PREFIX}${url}`]: { identity, cachedAt: now() },
-      });
-      return true;
-    } catch {
-      return false;
+    let anyCached = false;
+    for (const endpoint of endpoints) {
+      const url = `${expectedWalletOrigin}${endpoint}`;
+      try {
+        const response = await fetchImpl(url, { cache: 'no-store' });
+        if (!response?.ok) continue;
+        const identity = await response.json();
+        if (!identity || typeof identity !== 'object') continue;
+        await api.storage.session.set({
+          [`${NODE_PROFILE_CACHE_PREFIX}${url}`]: { identity, cachedAt: now() },
+        });
+        anyCached = true;
+      } catch {
+        // Best-effort prefetch per offered network endpoint.
+      }
     }
+    return anyCached;
   }
 
   // Origin-locked, nonce-bound Web-Tab login handoff (`vase-extension-account-handoff/1`)

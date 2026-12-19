@@ -19,6 +19,12 @@ import {
   defaultSessionAllowanceStore,
   resolveSessionAllowanceCaps,
 } from './session-allowance.js';
+import {
+  assertWalletMatchesNetwork,
+  getNetworkBadge,
+  inferNetworkFromWallet,
+  resolveRequestedNetwork,
+} from './network-routing.js';
 
 function extractRequestId(request) {
   return typeof request?.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(request.id)
@@ -48,6 +54,8 @@ export async function handleFulfillIntentRequest(
   {
     walletName = 'Vase',
     expectedCaip2,
+    networkProfiles,
+    resolveNetwork,
     getWallet,
     getOriginSigner,
     approve,
@@ -64,7 +72,42 @@ export async function handleFulfillIntentRequest(
     }
 
     const validated = validateFulfillIntentRequest(request, now());
-    if (expectedCaip2 && validated.caip2 !== expectedCaip2) {
+    const rawIntentChainId =
+      typeof request?.intent?.chainId === 'string' ? request.intent.chainId.trim() : undefined;
+    if (rawIntentChainId !== undefined && !/^[0-9a-f]{64}$/i.test(rawIntentChainId)) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError('invalid_request', 'Invalid intent.chainId format.'),
+        walletName,
+      );
+    }
+
+    let resolvedNetwork = null;
+    const routingInput = {
+      caip2: validated.caip2,
+      ...(rawIntentChainId !== undefined ? { chainId: rawIntentChainId } : {}),
+      ...(typeof validated.intent?.recipient === 'string' ? { address: validated.intent.recipient } : {}),
+      ...(validated.sessionAllowance ? { sessionAllowance: validated.sessionAllowance } : {}),
+    };
+    if (typeof resolveNetwork === 'function') {
+      resolvedNetwork = await resolveNetwork(routingInput);
+      if (!resolvedNetwork) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError('invalid_request', `Unsupported network: ${validated.caip2}.`),
+          walletName,
+        );
+      }
+    } else if (networkProfiles) {
+      resolvedNetwork = resolveRequestedNetwork(routingInput, networkProfiles);
+      if (!resolvedNetwork) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError('invalid_request', `Unsupported network: ${validated.caip2}.`),
+          walletName,
+        );
+      }
+    } else if (expectedCaip2 && validated.caip2 !== expectedCaip2) {
       return errorResponse(
         validated.id,
         new WalletConnectError(
@@ -112,7 +155,11 @@ export async function handleFulfillIntentRequest(
         : undefined;
 
     await assertLive?.();
-    const wallet = await getWallet?.();
+    const wallet = await getWallet?.({
+      caip2: validated.caip2,
+      ...(rawIntentChainId ? { chainId: rawIntentChainId.toLowerCase() } : {}),
+      ...(resolvedNetwork ? { network: resolvedNetwork.networkId, resolvedNetwork } : {}),
+    });
     if (!wallet) {
       return errorResponse(
         validated.id,
@@ -120,6 +167,43 @@ export async function handleFulfillIntentRequest(
         walletName,
       );
     }
+
+    if (resolvedNetwork) {
+      assertWalletMatchesNetwork(wallet, resolvedNetwork);
+    } else {
+      const walletCaip2 = wallet.caip2 ?? wallet.chain?.caip2 ?? null;
+      if (walletCaip2 && walletCaip2 !== validated.caip2) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError(
+            'invalid_request',
+            `Refusing to cross-sign: wallet CAIP-2 "${walletCaip2}" does not match "${validated.caip2}".`,
+          ),
+          walletName,
+        );
+      }
+      if (
+        rawIntentChainId &&
+        typeof wallet.chainId === 'string' &&
+        /^[0-9a-f]{64}$/i.test(wallet.chainId) &&
+        wallet.chainId.toLowerCase() !== rawIntentChainId.toLowerCase()
+      ) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError(
+            'invalid_request',
+            'Refusing to cross-sign: intent.chainId does not match wallet chainId.',
+          ),
+          walletName,
+        );
+      }
+    }
+
+    const effectiveNetwork = resolvedNetwork?.networkId ?? inferNetworkFromWallet(wallet) ?? null;
+    const networkBadge =
+      resolvedNetwork?.badge ??
+      getNetworkBadge(effectiveNetwork ?? validated.caip2, networkProfiles) ??
+      null;
 
     let plan;
     let preparedContractCall;
@@ -265,6 +349,8 @@ export async function handleFulfillIntentRequest(
               ...(validAttestation ? { originAttestation: validAttestation } : {}),
               ...(sasCode ? { sasCode } : {}),
               caip2: validated.caip2,
+              ...(effectiveNetwork ? { network: effectiveNetwork } : {}),
+              ...(networkBadge ? { networkBadge } : {}),
               amountAtoms:
                 preparedContractCall.summary.xpiDeltaAtoms < 0n
                   ? -preparedContractCall.summary.xpiDeltaAtoms
@@ -291,6 +377,8 @@ export async function handleFulfillIntentRequest(
               ...(validAttestation ? { originAttestation: validAttestation } : {}),
               ...(sasCode ? { sasCode } : {}),
               caip2: validated.caip2,
+              ...(effectiveNetwork ? { network: effectiveNetwork } : {}),
+              ...(networkBadge ? { networkBadge } : {}),
               amountAtoms: intent.amountAtoms,
               feeAtoms: plan.fee,
               broadcast: validated.broadcast,
@@ -467,6 +555,8 @@ export async function handleSessionAllowanceRequest(
   {
     walletName = 'Vase',
     expectedCaip2,
+    networkProfiles,
+    resolveNetwork,
     allowanceStore = defaultSessionAllowanceStore,
     approveAllowance,
     assertLive,
@@ -512,16 +602,33 @@ export async function handleSessionAllowanceRequest(
     if (isUnverifiedRelayed) {
       assertUnverifiedRelayedAllowanceAllowed(validated.allowedKinds, validated.allowedBranchRoots);
     }
-    if (expectedCaip2 && validated.caip2 && validated.caip2 !== expectedCaip2) {
-      return errorResponse(
-        validated.id,
-        new WalletConnectError(
-          'invalid_request',
-          `Unsupported network ${validated.caip2}; active wallet network is ${expectedCaip2}.`,
-        ),
-        walletName,
-      );
+    let resolvedAllowanceNetwork = null;
+    if (validated.caip2) {
+      if (typeof resolveNetwork === 'function') {
+        resolvedAllowanceNetwork = await resolveNetwork({ caip2: validated.caip2 });
+        if (!resolvedAllowanceNetwork) {
+          return errorResponse(
+            validated.id,
+            new WalletConnectError('invalid_request', `Unsupported network: ${validated.caip2}.`),
+            walletName,
+          );
+        }
+      } else if (networkProfiles) {
+        resolvedAllowanceNetwork = resolveRequestedNetwork({ caip2: validated.caip2 }, networkProfiles);
+      } else if (expectedCaip2 && validated.caip2 !== expectedCaip2) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError(
+            'invalid_request',
+            `Unsupported network ${validated.caip2}; active wallet network is ${expectedCaip2}.`,
+          ),
+          walletName,
+        );
+      }
     }
+    const allowanceBadge =
+      resolvedAllowanceNetwork?.badge ??
+      (validated.caip2 ? getNetworkBadge(validated.caip2, networkProfiles) : null);
 
     await assertLive?.();
     const approvalPayload = {
@@ -530,6 +637,9 @@ export async function handleSessionAllowanceRequest(
       domain: isUnverifiedRelayed ? origin : originDomain(origin),
       ...(validAttestation ? { originAttestation: validAttestation } : {}),
       ...(sasCode ? { sasCode } : {}),
+      ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
+      ...(resolvedAllowanceNetwork?.networkId ? { network: resolvedAllowanceNetwork.networkId } : {}),
+      ...(allowanceBadge ? { networkBadge: allowanceBadge } : {}),
       amountAtoms: validated.maxTotalAtoms,
       feeAtoms: 0n,
       broadcast: false,
