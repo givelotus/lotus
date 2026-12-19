@@ -71,6 +71,7 @@ function submitConnect() {
     <main id="explorer-main" class="explorer-main" tabindex="-1" :aria-busy="explorer.state.busy ? 'true' : undefined">
       <UiBanner
         v-if="notice"
+        :key="`${notice.error}-${Boolean(notice.retry)}-${notice.action?.label ?? ''}`"
         class="explorer-notice"
         :tone="notice.error ? 'error' : 'neutral'"
         rounded

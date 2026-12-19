@@ -7,15 +7,16 @@ import { ValidationError, loadSection, renderJson } from '~/utils/legacy-render'
 
 const route = useRoute();
 const txid = computed(() => String(route.params.txid ?? ''));
-const index = computed(() => String(route.params.index ?? ''));
-useHead(() => ({ title: 'Output ' + index.value + ' · Lotus Explorer' }));
+const outIdx = computed(() => String(route.params.outIdx ?? ''));
+const validTxid = computed(() => /^[0-9a-f]{64}$/.test(txid.value));
+useHead(() => ({ title: 'Output ' + outIdx.value + ' · Lotus Explorer' }));
 const nodes = shallowRef<Node[]>([]);
 
-usePageLoad(() => txid.value + ':' + index.value, async ({ pinned }) => {
-  if (!/^[0-9a-f]{64}$/.test(txid.value) || !/^[0-9]{1,10}$/.test(index.value)) {
+usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned }) => {
+  if (!validTxid.value || !/^(?:0|[1-9][0-9]{0,9})$/.test(outIdx.value) || BigInt(outIdx.value) > 4294967295n) {
     throw new ValidationError('Enter the transaction ID, a colon, and the output number.');
   }
-  const { element } = await loadSection(pinned, 'Output', '/outputs/' + txid.value + '/' + index.value, {
+  const { element } = await loadSection(pinned, 'Output', '/outputs/' + txid.value + '/' + outIdx.value, {
     presentation: data => [outputCard(data, renderJson(data))],
   });
   nodes.value = [element];
@@ -25,7 +26,7 @@ usePageLoad(() => txid.value + ':' + index.value, async ({ pinned }) => {
 <template>
   <div class="explorer-page">
     <h2 class="explorer-page__title">Historical output</h2>
-    <UiButton :to="'/tx/' + txid" flat dense no-caps label="← Transaction" />
+    <UiButton v-if="validTxid" :to="'/tx/' + txid" flat no-caps label="← Transaction" />
     <RecordMount :nodes="nodes" />
   </div>
 </template>

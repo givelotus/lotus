@@ -23,7 +23,16 @@
   border-radius: var(--radius);
 }
 .explorer-records label { display: block; font-size: .9rem; margin-block-end: .35rem; }
-.explorer-records .row { display: flex; gap: .5rem; }
+.explorer-records .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.explorer-records .row > input { flex: 1 1 12rem; }
+.explorer-records .table-scroll,
+.tx-grid-section > .explorer-records,
+.explorer-records .analytics-table-details,
+.explorer-records .history-series {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  -webkit-overflow-scrolling: touch;
+}
 .explorer-records input, .explorer-records select, .explorer-records textarea, .explorer-records button {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -517,15 +526,13 @@
 .explorer-records .watch-list button { min-block-size: 44px; }
 .explorer-records .watch-actions span:empty { display: none; }
 .explorer-records .watch-list { padding: 0; list-style: none; }
-.explorer-records .watch-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
+.explorer-records .watch-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; min-inline-size: 0; }
+.explorer-records .watch-list li > a { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; word-break: break-all; }
 .explorer-records .watch-list p { margin: 0; color: var(--muted); }
 @media (max-width: 42rem) {
 .explorer-records .header-actions { display: contents; }
 .explorer-records .network-label { inline-size: 100%; }
 .explorer-records .page-sections { gap: 0 .7rem; }
-.explorer-records .copy-btn { inline-size: 40px; block-size: 40px; }
-.explorer-records .block-strip-toggle { min-block-size: 40px; }
-.explorer-records details summary { min-block-size: 40px; display: flex; align-items: center; }
 .explorer-records dl { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
 .explorer-records dd { margin-block-end: .32rem; }
 
@@ -696,6 +703,10 @@
   background: rgba(232, 93, 153, 0.08);
 }
 .explorer-records .analytics-panel [aria-busy="true"] { min-block-size: 6rem; }
+.explorer-records .analytics-panel[aria-label="Current energy-spend reference"] { min-block-size: 26.5rem; }
+@media (max-width: 42rem) {
+  .explorer-records .analytics-panel[aria-label="Current energy-spend reference"] { min-block-size: 27.5rem; }
+}
 .explorer-records .analytics-custom-dates { flex: 1 1 100%; margin: .15rem 0; background: transparent; }
 .explorer-records .analytics-dates-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem .65rem; }
 .explorer-records .analytics-dates-inline label {
@@ -921,5 +932,49 @@
     justify-content: flex-start;
   }
 
+}
+
+@media (max-width: 48rem) {
+  .explorer-records input,
+  .explorer-records select,
+  .explorer-records button {
+    min-block-size: 44px;
+  }
+  .explorer-records button,
+  .explorer-records .block-strip-toggle,
+  .explorer-records .watch-actions button,
+  .explorer-records .analytics-dates-inline button,
+  .explorer-records .address-watch-btn,
+  .explorer-records .address-branch-link {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  .explorer-records .analytics-controls select,
+  .explorer-records .analytics-dates-inline input {
+    min-block-size: 44px;
+  }
+  .explorer-records .copy-btn,
+  .explorer-records .tx-expand-btn,
+  .explorer-records .analytics-info-tip > summary {
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+  .explorer-records .tx-col-toggle {
+    width: 3.25rem;
+    padding-inline: .15rem;
+  }
+  .explorer-records details summary {
+    min-block-size: 44px;
+    display: flex;
+    align-items: center;
+  }
+  .explorer-records .watch-list li > p {
+    min-block-size: 2.7rem;
+  }
+  .explorer-records .watch-list li > div {
+    min-block-size: 3.4rem;
+  }
 }
 

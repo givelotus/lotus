@@ -26,10 +26,12 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
 <template>
   <div class="explorer-page">
     <h2 class="explorer-page__title">Native token</h2>
-    <UiBanner tone="info" rounded dense>
-      Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.
-    </UiBanner>
-    <LotusCopyField label="Token ID" :value="id" monospace />
-    <RecordMount :nodes="nodes" />
+    <template v-if="nodes.length">
+      <UiBanner tone="info" rounded dense>
+        Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.
+      </UiBanner>
+      <LotusCopyField label="Token ID" :value="id" monospace />
+      <RecordMount :nodes="nodes" />
+    </template>
   </div>
 </template>

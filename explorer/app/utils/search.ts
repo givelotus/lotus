@@ -34,7 +34,7 @@ export const DEFAULT_SEARCH_HINT =
 
 export function detectAutoSearchKind(entered: string): { kind: SearchKind; badge: string } | null {
   if (!entered) return null;
-  if (entered.includes(':')) return { kind: 'outpoint', badge: 'Output' };
+  if (/^[0-9a-f]{64}:/i.test(entered) || /^[0-9a-f]{6,64}:[0-9]+$/i.test(entered)) return { kind: 'outpoint', badge: 'Output' };
   if (/^[0-9]{1,20}$/.test(entered)) return { kind: 'height', badge: 'Block height' };
   if (/^(?:t|r)?xpi1/i.test(entered)) return { kind: 'address', badge: 'Address' };
   if (/^[0-9a-f]{64}$/i.test(entered)) return { kind: 'txid', badge: 'Tx / Block' };

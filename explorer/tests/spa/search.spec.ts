@@ -11,6 +11,9 @@ describe('search auto-detection', () => {
     expect(detectAutoSearchKind(address)?.badge).toBe('Address');
     expect(detectAutoSearchKind(h.toUpperCase())?.badge).toBe('Tx / Block');
     expect(detectAutoSearchKind(h + ':1')?.badge).toBe('Output');
+    expect(detectAutoSearchKind(h + ':')?.badge).toBe('Output');
+    expect(detectAutoSearchKind("' OR '1'='1:1")).toBeNull();
+    expect(detectAutoSearchKind('https://lotus.net')).toBeNull();
     expect(detectAutoSearchKind('hello')).toBeNull();
   });
 });

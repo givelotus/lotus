@@ -629,12 +629,14 @@ func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	reqPath := path.Clean(r.URL.Path)
 
+	if r.Method == http.MethodGet && reqPath == "/healthz" {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+		return
+	}
+
 	if r.Method == http.MethodGet && s.cfg.pinned {
 		switch reqPath {
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("ok"))
-			return
 		case "/readyz":
 			if s.proxy != nil {
 				if _, ok := s.proxy.ready(r.Context()); ok {

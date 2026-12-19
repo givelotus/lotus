@@ -69,7 +69,8 @@ onBeforeUnmount(() => observer?.disconnect());
   <div class="explorer-page">
     <h2 class="explorer-page__title">Canonical blocks</h2>
     <UiCard class="explorer-panel" bordered flat>
-      <LotusTable :columns="columns" :rows="rows" row-key="block_id" caption="Latest blocks" empty-text="No indexed blocks are available.">
+      <p v-if="load.loading.value && !rows.length" class="explorer-muted explorer-table-loading" role="status">Loading blocks…</p>
+      <LotusTable v-else :columns="columns" :rows="rows" row-key="block_id" caption="Latest blocks" empty-text="No indexed blocks are available.">
         <template #cell-height="{ row }">
           <NuxtLink :to="'/block/' + row.block_id" :aria-label="'Block ' + row.height">{{ row.height }}</NuxtLink>
         </template>

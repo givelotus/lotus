@@ -343,6 +343,10 @@ const server = http.createServer(async (req, res) => {
       await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, watchResetBranch, ready});
       return;
     }
+    if (req.method === 'GET' && incoming.pathname === '/healthz') {
+      res.writeHead(200).end('ok');
+      return;
+    }
     if (req.method === 'GET' && pinned) {
       // Startup-only gate for economic sidecars. Regular readiness remains
       // the native chain gate so short reconciliation lag does not flap the
@@ -366,10 +370,6 @@ const server = http.createServer(async (req, res) => {
           }
           res.writeHead(200).end('economic ready');
         } catch { unavailable(res,'Durable economic history has not reached the qualified native anchor'); }
-        return;
-      }
-      if (incoming.pathname === '/healthz') {
-        res.writeHead(200).end('ok');
         return;
       }
       if (incoming.pathname === '/readyz') {

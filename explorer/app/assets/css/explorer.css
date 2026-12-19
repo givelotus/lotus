@@ -90,6 +90,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   flex: 1 1 auto;
   inline-size: 100%;
   max-inline-size: 80rem;
+  min-block-size: 100dvh;
   margin-inline: auto;
   padding: .9rem clamp(.75rem, 3vw, 1.5rem) 2rem;
   outline: none;
@@ -100,6 +101,17 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 
 .explorer-page { display: grid; gap: .9rem; min-inline-size: 0; }
 .explorer-page > * { min-inline-size: 0; }
+#explorer-main .lotus-empty,
+#explorer-main .lotus-empty__title,
+#explorer-main .lotus-empty__description {
+  max-width: 100%;
+  max-inline-size: 100%;
+  min-width: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.explorer-table-loading { min-block-size: 28rem; padding: 1rem 0; }
 .explorer-page__title { margin: .2rem 0 0; font-size: clamp(1.35rem, 2.4vw, 1.75rem); font-weight: 750; letter-spacing: -.01em; }
 .explorer-panel { padding: clamp(.8rem, 2vw, 1.15rem); min-inline-size: 0; }
 .explorer-panel__title { margin: 0 0 .6rem; font-size: 1.05rem; font-weight: 700; }
@@ -107,10 +119,10 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .explorer-more { display: flex; justify-content: center; padding-block-start: .75rem; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; }
-.stat-tile { display: grid; gap: .2rem; padding: .85rem 1rem; }
+.stat-tile { display: grid; align-content: start; gap: .2rem; padding: .85rem 1rem; }
 .stat-tile__label { color: var(--ui-ink-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .stat-tile__value { font-size: 1.35rem; font-weight: 750; overflow-wrap: anywhere; }
-.stat-tile__detail { color: var(--ui-ink-secondary); font-size: .85rem; }
+.stat-tile__detail { color: var(--ui-ink-secondary); font-size: .85rem; min-block-size: 1.25rem; }
 
 .explorer-hero { display: grid; gap: .75rem; }
 .explorer-hero__top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
@@ -157,6 +169,69 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 }
 .explorer-footer p { margin: 0; }
 .explorer-footer__links { display: flex; gap: 1rem; }
+
+@media (max-width: 48rem) {
+  .explorer-nav__link,
+  .explorer-subnav__link {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  .explorer-app .ui-btn,
+  .explorer-app .ui-select__trigger,
+  #explorer-main .lotus-copy-field__btn,
+  #explorer-main .lotus-payment-qr__copy,
+  #explorer-main .lotus-address-pill__btn {
+    min-height: 44px;
+    min-width: 44px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  .explorer-app .ui-input:not(.ui-input--textarea) .ui-input__control {
+    min-block-size: 44px;
+    padding-block: 0;
+  }
+  .explorer-app .ui-input:not(.ui-input--textarea) .ui-input__native,
+  .explorer-app .ui-input--textarea .ui-input__native {
+    min-block-size: 44px;
+  }
+  .explorer-app .ui-checkbox-row {
+    min-block-size: 44px;
+    align-items: center;
+  }
+  .explorer-app .ui-checkbox {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin-top: 0;
+    background-clip: content-box;
+    padding: 13px;
+    border: 0;
+    background-color: transparent;
+    position: relative;
+  }
+  .explorer-app .ui-checkbox::before {
+    content: '';
+    position: absolute;
+    inset: 13px;
+    border-radius: 4px;
+    border: 1.5px solid var(--ui-border-strong);
+    background-color: var(--ui-surface-elevated);
+    pointer-events: none;
+  }
+  .explorer-app .ui-checkbox[data-state='checked']::before,
+  .explorer-app .ui-checkbox[data-state='indeterminate']::before {
+    background-color: var(--ui-primary);
+    border-color: var(--ui-primary);
+  }
+  .explorer-app .ui-checkbox__indicator {
+    position: relative;
+    z-index: 1;
+  }
+  .explorer-app .ui-checkbox__label {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
 
 @media (max-width: 42rem) {
   .explorer-header__bar { gap: .5rem .75rem; }
