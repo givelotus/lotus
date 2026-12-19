@@ -76,6 +76,15 @@ h3 {
   font-size: 1.72rem;
   letter-spacing: -0.034em;
 }
+:lang(hi) h1,
+:lang(hi) h2,
+:lang(hi) h3,
+h1:lang(hi),
+h2:lang(hi),
+h3:lang(hi) {
+  letter-spacing: 0;
+  line-height: 1.24;
+}
 em {
   color: var(--purple);
 }
@@ -103,6 +112,11 @@ p {
   margin-top: 1.65rem;
 }
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   border-radius: 2rem;
   color: white;
   background: var(--purple);

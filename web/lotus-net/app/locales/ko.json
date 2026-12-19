@@ -170,7 +170,13 @@
       "ctaDevelopers": "개발자용",
       "ctaTour": "경제 투어 보기 →",
       "launchBanner": "메인넷 2026년 12월 21일(20:50 UTC · 동지) 출시 · 오늘 공개 테스트넷 체험하기",
-      "ctaMineVase": "Vase에서 무료 채굴 (~5분) →"
+      "ctaMineVase": "Vase에서 무료 채굴 (~5분) →",
+      "countdownUnits": {
+        "d": "일",
+        "h": "시간",
+        "m": "분",
+        "s": "초"
+      }
     },
     "founder": {
       "role": "Lotus 창립자",
@@ -741,6 +747,38 @@
       "published": "{date} 공개",
       "prerelease": "사전 릴리스",
       "none": "아직 공개된 바이너리가 없습니다."
+    },
+    "linuxTestnet": {
+      "heading": "Linux x86-64 테스트넷 노드 실행",
+      "unpackIntro": "Ubuntu 24.04 x86-64(또는 호환 Linux)에서 아카이브 파일과 {checksums}를 같은 디렉터리에 두고 체크섬을 검증한 뒤 압축을 풀고 {daemon}를 실행하세요:",
+      "startAria": "Lotus 테스트넷 노드 검증, 압축 해제 및 시작",
+      "verifyIntro": "{dir} 내부의 두 번째 터미널에서 WebSocket 피어 연결({wsUrl})과 블록 동기화를 확인하세요:",
+      "checkAria": "연결된 피어 및 블록 수 확인",
+      "note": "테스트넷 체인은 초기화될 수 있으므로 새 테스트 키를 사용하세요. 로컬 JSON-RPC 및 Chronik 조회 방법은 {apiGuide}를 참고하세요.",
+      "apiGuideLink": "개발자 API 가이드"
+    },
+    "compilerInstall": {
+      "heading": "Lotus 컴파일러 설치 ({pkg} v0.4.0)",
+      "npmIntro": "npm(Node.js 20+)에서 배포된 {pkg}({version}) CLI를 설치하면 {compileCmd}, {shortCmd}, {tokenCmd} CLI 및 내장 Edition 2026.3 {stdPkg} 패키지가 제공됩니다. 전체 예제는 {gallery}에서 살펴보세요:",
+      "galleryLink": "컨트랙트 갤러리",
+      "npmAria": "npm에서 {pkg} 설치",
+      "npxComment": "# 또는 전역 설치 없이 바로 실행:",
+      "tarballIntro": "오프라인 아카이브가 필요하신가요? 이전 독립 실행형 {release} GitHub Releases 타르볼과 {checksums} 체크섬 파일도 계속 제공됩니다({tokenCmd}과 {stdPkg}가 포함된 최신 {latestVersion} 릴리스는 위 npm으로 설치하거나 아래 소스에서 빌드하세요):",
+      "tarballAria": "Lotus 컴파일러 릴리스 타르볼 다운로드 및 검증"
+    },
+    "sourceBuild": {
+      "heading": "소스에서 빌드 (macOS / ARM64 / Linux)",
+      "intro": "Apple Silicon, ARM64 Linux 또는 사용자 지정 툴체인에서 개발 중이신가요? CMake와 Ninja를 사용해 Chronik이 활성화된 {daemon}와 {cli}를 소스에서 직접 빌드하세요:",
+      "nodeAria": "소스에서 lotusd 및 lotus-cli 빌드",
+      "compilerHeading": "Lotus 컴파일러 빌드",
+      "compilerAria": "Lotus 컴파일러 빌드 및 테스트"
+    },
+    "moreResources": {
+      "heading": "더 많은 리소스",
+      "body": "{sdks}를 살펴보거나, {wallets}, 이전 노드 바이너리는 {legacy}를 방문하세요.",
+      "sdksLink": "SDK 및 프로토콜 스택",
+      "walletsLink": "지갑을 선택하거나",
+      "legacyLink": "Lotus Legacy (v1) 릴리스 아카이브"
     }
   },
   "getStarted": {

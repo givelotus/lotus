@@ -16,6 +16,11 @@ import economicRapturePresets from "../data/economic-rapture-presets.json";
 
 const lp = useLocalizedHref();
 const { t } = useI18n({ useScope: "global" });
+const route = useRoute();
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith("/") ? route.path : `${route.path}/`;
+  return `https://lotus.net${path}`;
+});
 const config = useRuntimeConfig().public;
 const localReview = useLocalReview();
 const canJoin = computed(
@@ -35,6 +40,7 @@ useHead({
 useSeoMeta({
   ogTitle: () => t("tourPage.meta.title"),
   ogDescription: () => t("tourPage.meta.description"),
+  ogUrl: canonicalUrl,
   ogImage: "https://lotus.net/assets/tour-share-card.png",
   ogImageWidth: 1200,
   ogImageHeight: 630,
@@ -715,6 +721,7 @@ watch(currentSlide, (idx) => {
               type="button"
               class="tour-seg-btn"
               :class="{ 'tour-seg-btn--active': slide1Playing }"
+              :aria-label="slide1Playing ? t('creditMoney.controls.pause') : t('creditMoney.controls.play')"
               @click="toggleSlide1Play"
             >
               {{ slide1Playing ? "❚❚" : "▶" }}
@@ -1015,6 +1022,7 @@ watch(currentSlide, (idx) => {
               type="button"
               class="tour-seg-btn"
               :class="{ 'tour-seg-btn--active': slide4Playing }"
+              :aria-label="slide4Playing ? t('creditMoney.controls.pause') : t('creditMoney.controls.play')"
               @click="toggleSlide4Play"
             >
               {{ slide4Playing ? "❚❚" : "▶" }}
@@ -1173,6 +1181,7 @@ watch(currentSlide, (idx) => {
               type="button"
               class="tour-seg-btn"
               :class="{ 'tour-seg-btn--active': slide5Playing }"
+              :aria-label="slide5Playing ? t('creditMoney.controls.pause') : t('creditMoney.controls.play')"
               @click="toggleSlide5Play"
             >
               {{ slide5Playing ? "❚❚" : "▶" }}
@@ -1487,12 +1496,18 @@ watch(currentSlide, (idx) => {
 
 .tour-dots {
   display: inline-flex;
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .tour-dot {
-  width: 2.35rem;
-  height: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid #cfc2d6;
   background: #fff;
@@ -1521,7 +1536,12 @@ watch(currentSlide, (idx) => {
 }
 
 .tour-ghost-btn {
-  padding: 0.4rem 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 999px;
   border: 1px solid #d7c9de;
   background: #fff;
@@ -1558,6 +1578,11 @@ watch(currentSlide, (idx) => {
   font-size: clamp(1.7rem, 3.4vw, 2.35rem);
   line-height: 1.08;
   letter-spacing: -0.025em;
+}
+
+.tour-h1:lang(hi) {
+  letter-spacing: 0;
+  line-height: 1.24;
 }
 
 .tour-lead {
@@ -1608,6 +1633,7 @@ watch(currentSlide, (idx) => {
 
 .tour-range {
   width: 100%;
+  min-height: 2.75rem;
   accent-color: var(--purple);
   cursor: pointer;
 }
@@ -1689,7 +1715,12 @@ watch(currentSlide, (idx) => {
 }
 
 .tour-seg-btn {
-  padding: 0.4rem 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 999px;
   border: 1px solid #ccb9d6;
   background: #fff;
@@ -2036,9 +2067,11 @@ watch(currentSlide, (idx) => {
 .tour-nav-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  min-height: 40px;
-  padding: 0.44rem 1rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.48rem 1rem;
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.86rem;

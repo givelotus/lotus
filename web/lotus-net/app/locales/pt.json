@@ -170,7 +170,13 @@
       "ctaDevelopers": "Para desenvolvedores",
       "ctaTour": "Fazer o Tour Econômico →",
       "launchBanner": "Lançamento da mainnet: 21 dez 2026 (20:50 UTC · Solstício de inverno) · Teste hoje a testnet pública",
-      "ctaMineVase": "Minere grátis no Vase (~5 min) →"
+      "ctaMineVase": "Minere grátis no Vase (~5 min) →",
+      "countdownUnits": {
+        "d": "d",
+        "h": "h",
+        "m": "min",
+        "s": "s"
+      }
     },
     "founder": {
       "role": "Fundador do Lotus",
@@ -741,6 +747,38 @@
       "published": "Publicado em {date}",
       "prerelease": "Pré-lançamento",
       "none": "Ainda não há binários publicados."
+    },
+    "linuxTestnet": {
+      "heading": "Executar o nó de testnet em Linux x86-64",
+      "unpackIntro": "Coloque o pacote e o arquivo {checksums} no mesmo diretório no Ubuntu 24.04 x86-64 (ou Linux compatível), verifique a soma de verificação, extraia e inicie o {daemon}:",
+      "startAria": "Verificar, extrair e iniciar o nó de testnet Lotus",
+      "verifyIntro": "Em um segundo terminal dentro de {dir}, verifique a conexão de pares via WebSocket ({wsUrl}) e a sincronização de blocos:",
+      "checkAria": "Verificar os pares conectados e a contagem de blocos",
+      "note": "Use chaves de teste novas — a rede de testes pode ser reiniciada. Para consultar o JSON-RPC local e o Chronik, veja {apiGuide}.",
+      "apiGuideLink": "o guia de API para desenvolvedores"
+    },
+    "compilerInstall": {
+      "heading": "Instalar o Compilador Lotus ({pkg} v0.4.0)",
+      "npmIntro": "Instale a CLI publicada {pkg} ({version}) via npm (Node.js 20+), que fornece {compileCmd}, {shortCmd}, a CLI {tokenCmd} e o pacote integrado {stdPkg} da Edição 2026.3. Veja exemplos completos na {gallery}:",
+      "galleryLink": "Galeria de Contratos",
+      "npmAria": "Instalar {pkg} via npm",
+      "npxComment": "# Ou execute sem instalação global:",
+      "tarballIntro": "Precisa de um pacote offline? O tarball independente anterior {release} no GitHub Releases continua disponível com seu arquivo {checksums} (para a versão mais recente {latestVersion} com {tokenCmd} e {stdPkg}, instale via npm acima ou compile a partir do código-fonte abaixo):",
+      "tarballAria": "Baixar e verificar o tarball de lançamento do Compilador Lotus"
+    },
+    "sourceBuild": {
+      "heading": "Compilar a partir do código-fonte (macOS / ARM64 / Linux)",
+      "intro": "Desenvolvendo em Apple Silicon, Linux ARM64 ou em um conjunto de ferramentas personalizado? Compile {daemon} e {cli} com o Chronik ativado diretamente do código-fonte usando CMake e Ninja:",
+      "nodeAria": "Compilar lotusd e lotus-cli a partir do código-fonte",
+      "compilerHeading": "Compilar o Compilador Lotus",
+      "compilerAria": "Compilar e testar o Compilador Lotus"
+    },
+    "moreResources": {
+      "heading": "Mais recursos",
+      "body": "Explore {sdks}, {wallets} ou visite o {legacy} para binários de nós anteriores.",
+      "sdksLink": "os SDKs e a pilha do protocolo",
+      "walletsLink": "escolha uma carteira",
+      "legacyLink": "arquivo de lançamentos do Lotus Legacy (v1)"
     }
   },
   "getStarted": {

@@ -170,7 +170,13 @@
       "ctaDevelopers": "डेवलपर्स के लिए",
       "ctaTour": "आर्थिक टूर देखें →",
       "launchBanner": "मेननेट 21 दिसंबर 2026 (20:50 UTC · शीतकालीन संक्रांति) को लॉन्च होगा · आज पब्लिक टेस्टनेट आज़माएँ",
-      "ctaMineVase": "Vase में मुफ़्त माइन करें (~5 मिनट) →"
+      "ctaMineVase": "Vase में मुफ़्त माइन करें (~5 मिनट) →",
+      "countdownUnits": {
+        "d": "दि",
+        "h": "घं",
+        "m": "मि",
+        "s": "से"
+      }
     },
     "founder": {
       "role": "Lotus के संस्थापक",
@@ -270,7 +276,7 @@
         "terms": {
           "utxo": "UTXO"
         },
-        "linkSnowstormPaper": "Snowstorm PDF",
+        "linkSnowstormPaper": "Snowstorm शोधपत्र (PDF)",
         "linkBenchmarks": "बेंचमार्क",
         "linkSource": "lotusd ↗"
       },
@@ -287,7 +293,7 @@
           "extrinsic": "बाह्य सुरक्षा",
           "lyapunov": "Lyapunov-स्थिर"
         },
-        "linkAdaptivePaper": "Adaptive PoW PDF",
+        "linkAdaptivePaper": "अनुकूली PoW शोधपत्र (PDF)",
         "linkEnergyPaper": "सहमति और ऊर्जा PDF",
         "linkLabs": "आर्थिक प्रयोगशाला"
       },
@@ -741,6 +747,38 @@
       "published": "{date} को जारी",
       "prerelease": "प्री-रिलीज़",
       "none": "अभी कोई बाइनरी जारी नहीं हुई है।"
+    },
+    "linuxTestnet": {
+      "heading": "Linux x86-64 टेस्टनेट नोड चलाएँ",
+      "unpackIntro": "Ubuntu 24.04 x86-64 (या संगत Linux) पर आर्काइव और {checksums} को एक ही निर्देशिका में रखें, चेकसम सत्यापित करें, अनपैक करें और {daemon} प्रारंभ करें:",
+      "startAria": "Lotus टेस्टनेट नोड को सत्यापित करें, अनपैक करें और प्रारंभ करें",
+      "verifyIntro": "{dir} के भीतर दूसरे टर्मिनल में WebSocket पीयर कनेक्शन ({wsUrl}) और ब्लॉक सिंक की जाँच करें:",
+      "checkAria": "जुड़े हुए पीयर और ब्लॉक संख्या की जाँच करें",
+      "note": "हमेशा नई परीक्षण कुंजियों का उपयोग करें—टेस्टनेट श्रृंखला रीसेट की जा सकती है। स्थानीय JSON-RPC और Chronik से क्वेरी करने के लिए {apiGuide} देखें।",
+      "apiGuideLink": "डेवलपर API मार्गदर्शिका"
+    },
+    "compilerInstall": {
+      "heading": "Lotus कंपाइलर इंस्टॉल करें ({pkg} v0.4.0)",
+      "npmIntro": "npm (Node.js 20+) से प्रकाशित {pkg} ({version}) CLI इंस्टॉल करें, जिसमें {compileCmd}, {shortCmd}, {tokenCmd} CLI और अंतर्निहित Edition 2026.3 {stdPkg} पैकेज शामिल हैं। संपूर्ण उदाहरण {gallery} में देखें:",
+      "galleryLink": "कॉन्ट्रैक्ट गैलरी",
+      "npmAria": "npm से {pkg} इंस्टॉल करें",
+      "npxComment": "# या ग्लोबल इंस्टॉल के बिना सीधे चलाएँ:",
+      "tarballIntro": "ऑफ़लाइन आर्काइव चाहिए? GitHub Releases पर पिछला स्टैंडअलोन {release} टारबॉल अपनी {checksums} चेकसम फ़ाइल के साथ अब भी उपलब्ध है ({tokenCmd} और {stdPkg} वाले नवीनतम {latestVersion} रिलीज़ के लिए ऊपर npm से इंस्टॉल करें या नीचे स्रोत कोड से बिल्ड करें):",
+      "tarballAria": "Lotus कंपाइलर रिलीज़ टारबॉल डाउनलोड और सत्यापित करें"
+    },
+    "sourceBuild": {
+      "heading": "स्रोत कोड से बिल्ड करें (macOS / ARM64 / Linux)",
+      "intro": "Apple Silicon, ARM64 Linux या कस्टम टूलचेन पर विकास कर रहे हैं? CMake और Ninja का उपयोग करके Chronik सहित {daemon} और {cli} को सीधे स्रोत कोड से बिल्ड करें:",
+      "nodeAria": "स्रोत कोड से lotusd और lotus-cli बिल्ड करें",
+      "compilerHeading": "Lotus कंपाइलर बिल्ड करें",
+      "compilerAria": "Lotus कंपाइलर बिल्ड और टेस्ट करें"
+    },
+    "moreResources": {
+      "heading": "अधिक संसाधन",
+      "body": "{sdks} देखें, {wallets}, या पुराने नोड बाइनरी के लिए {legacy} पर जाएँ।",
+      "sdksLink": "SDK और प्रोटोकॉल स्टैक",
+      "walletsLink": "एक वॉलेट चुनें",
+      "legacyLink": "Lotus Legacy (v1) रिलीज़ अभिलेखागार"
     }
   },
   "getStarted": {

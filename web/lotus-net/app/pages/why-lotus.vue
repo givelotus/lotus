@@ -8,17 +8,31 @@ import YouTubeEmbed from "../components/YouTubeEmbed.vue"
 
 const lp = useLocalizedHref()
 const { t } = useI18n({ useScope: "global" })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith("/") ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const pageTitle = computed(() => t("featuresTour.meta.title"))
+const pageDescription = computed(() => t("featuresTour.meta.description"))
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/")
 const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
 
 useHead({
-  title: () => t("featuresTour.meta.title"),
+  title: pageTitle,
   titleTemplate: null,
   meta: [{
     name: "description",
-    content: () => t("featuresTour.meta.description"),
+    content: pageDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: pageTitle,
+  ogDescription: pageDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: pageTitle,
+  twitterDescription: pageDescription,
 })
 
 const SLIDE_IDS = [
@@ -940,12 +954,18 @@ const btcChangesAccordion = computed(() => [
 
 .tour-dots {
   display: inline-flex;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 .tour-dot {
-  width: 2.15rem;
-  height: 2.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid #cfc2d6;
   background: #fff;
@@ -968,7 +988,12 @@ const btcChangesAccordion = computed(() => [
 }
 
 .tour-ghost-btn {
-  padding: 0.38rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 999px;
   border: 1px solid #d7c9de;
   background: #fff;
@@ -998,6 +1023,12 @@ const btcChangesAccordion = computed(() => [
   font-size: clamp(1.65rem, 3.3vw, 2.3rem);
   line-height: 1.1;
   letter-spacing: -0.025em;
+}
+
+.tour-h1:lang(hi),
+.why-video-heading:lang(hi) {
+  letter-spacing: 0;
+  line-height: 1.24;
 }
 
 .tour-lead {
@@ -1095,6 +1126,9 @@ const btcChangesAccordion = computed(() => [
 
 .feature-tab {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #d7c9de;
   border-radius: 999px;
   padding: 0.5rem 1rem;
@@ -1104,7 +1138,8 @@ const btcChangesAccordion = computed(() => [
   font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
-  min-height: 40px;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
 }
 
 .feature-tab[data-state="active"] {
@@ -1216,9 +1251,14 @@ const btcChangesAccordion = computed(() => [
 
 .chain-chip {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
   border: 1px solid #d7c9de;
   border-radius: 999px;
-  padding: 0.38rem 0.8rem;
+  padding: 0.45rem 0.85rem;
   background: #fff;
   color: #3f3349;
   font: inherit;
@@ -1403,9 +1443,11 @@ const btcChangesAccordion = computed(() => [
 .tour-nav-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  min-height: 40px;
-  padding: 0.44rem 1rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.48rem 1rem;
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.86rem;
@@ -1467,12 +1509,6 @@ const btcChangesAccordion = computed(() => [
     padding: 0.45rem 0.6rem;
     gap: 0.4rem 0.55rem;
     background: #ffffff;
-  }
-
-  .tour-dot {
-    width: 1.9rem;
-    height: 1.9rem;
-    font-size: 0.76rem;
   }
 
   .tour-topbar-center {

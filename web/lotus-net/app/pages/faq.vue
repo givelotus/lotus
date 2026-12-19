@@ -6,6 +6,13 @@ import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('getStarted.faq.pageTitle')} · Lotus`)
+const metaDescription = computed(() => t('getStarted.faq.metaDescription'))
 
 const faqItems = computed(() => [
   { id: 'what-is-lotus', question: t('getStarted.faq.whatIsLotus.question') },
@@ -127,7 +134,7 @@ useHead(() => ({
   title: t('getStarted.faq.pageTitle'),
   meta: [{
     name: 'description',
-    content: t('getStarted.faq.metaDescription'),
+    content: metaDescription.value,
   }],
   script: [{
     key: 'lotus-faq-jsonld',
@@ -135,6 +142,13 @@ useHead(() => ({
     innerHTML: JSON.stringify(faqStructuredData.value),
   }],
 }))
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
+})
 </script>
 
 <template>

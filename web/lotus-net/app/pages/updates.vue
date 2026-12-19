@@ -37,13 +37,27 @@ function splitInlineCode(text) {
 
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('updatesPage.metaTitle')} · Lotus`)
+const metaDescription = computed(() => t('updatesPage.metaDescription'))
 
 useHead({
   title: () => t('updatesPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: () => t('updatesPage.metaDescription'),
+    content: metaDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 </script>
 

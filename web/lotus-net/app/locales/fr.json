@@ -170,7 +170,13 @@
       "ctaDevelopers": "Pour les développeurs",
       "ctaTour": "Faire la visite économique →",
       "launchBanner": "Lancement du mainnet le 21 déc. 2026 (20:50 UTC · Solstice d'hiver) · Essayez le testnet public aujourd'hui",
-      "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →"
+      "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →",
+      "countdownUnits": {
+        "d": "j",
+        "h": "h",
+        "m": "min",
+        "s": "s"
+      }
     },
     "founder": {
       "role": "Fondateur de Lotus",
@@ -741,6 +747,38 @@
       "published": "Publié le {date}",
       "prerelease": "Préversion",
       "none": "Aucun binaire n’est encore publié."
+    },
+    "linuxTestnet": {
+      "heading": "Exécuter le nœud testnet sous Linux x86-64",
+      "unpackIntro": "Placez l’archive et {checksums} dans le même répertoire sous Ubuntu 24.04 x86-64 (ou une distribution Linux compatible), vérifiez la somme de contrôle, décompressez puis lancez {daemon} :",
+      "startAria": "Vérifier, décompresser et démarrer le nœud testnet Lotus",
+      "verifyIntro": "Dans un second terminal ouvert dans {dir}, vérifiez la connexion aux pairs par WebSocket ({wsUrl}) et la synchronisation des blocs :",
+      "checkAria": "Vérifier les pairs connectés et la hauteur de bloc",
+      "note": "Utilisez des clés de test dédiées : la chaîne testnet peut être réinitialisée. Pour interroger JSON-RPC et Chronik en local, consultez {apiGuide}.",
+      "apiGuideLink": "le guide API développeur"
+    },
+    "compilerInstall": {
+      "heading": "Installer le compilateur Lotus ({pkg} v0.4.0)",
+      "npmIntro": "Installez l’interface en ligne de commande {pkg} ({version}) depuis npm (Node.js 20+), qui fournit {compileCmd}, {shortCmd}, l’outil {tokenCmd} et le paquet intégré {stdPkg} de l’édition 2026.3. Parcourez des exemples complets dans la {gallery} :",
+      "galleryLink": "Galerie de contrats",
+      "npmAria": "Installer {pkg} depuis npm",
+      "npxComment": "# Ou exécuter sans installation globale :",
+      "tarballIntro": "Besoin d’une archive hors ligne ? L’archive autonome précédente {release} reste disponible sur GitHub Releases avec son fichier de sommes {checksums} (pour la dernière version {latestVersion} incluant {tokenCmd} et {stdPkg}, installez via npm ci-dessus ou compilez depuis les sources ci-dessous) :",
+      "tarballAria": "Télécharger et vérifier l’archive du compilateur Lotus"
+    },
+    "sourceBuild": {
+      "heading": "Compiler depuis les sources (macOS / ARM64 / Linux)",
+      "intro": "Vous développez sur Apple Silicon, Linux ARM64 ou une chaîne d’outils personnalisée ? Compilez {daemon} et {cli} avec Chronik activé directement depuis les sources à l’aide de CMake et Ninja :",
+      "nodeAria": "Compiler lotusd et lotus-cli depuis les sources",
+      "compilerHeading": "Compiler le compilateur Lotus",
+      "compilerAria": "Compiler et tester le compilateur Lotus"
+    },
+    "moreResources": {
+      "heading": "Ressources complémentaires",
+      "body": "Découvrez {sdks}, {wallets}, ou consultez les {legacy} pour les binaires de nœuds antérieurs.",
+      "sdksLink": "les SDK et la pile protocolaire",
+      "walletsLink": "choisissez un portefeuille",
+      "legacyLink": "archives des versions Lotus Legacy (v1)"
     }
   },
   "getStarted": {

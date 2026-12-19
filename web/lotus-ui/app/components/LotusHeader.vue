@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, useSlots } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useSlots,
+  watch,
+} from "vue";
 import {
   DialogClose,
   DialogContent,
@@ -52,6 +60,63 @@ function isGroupActive(group: LotusNavGroup): boolean {
 function closeMobile() {
   mobileOpen.value = false;
 }
+
+let desktopMediaQuery: MediaQueryList | null = null;
+
+function clearBodyScrollLock() {
+  if (typeof document === "undefined") return;
+  if (document.body.style.overflow === "hidden") {
+    document.body.style.overflow = "";
+  }
+  if (document.body.style.pointerEvents === "none") {
+    document.body.style.pointerEvents = "";
+  }
+}
+
+function scheduleClearBodyScrollLock() {
+  void nextTick(() => {
+    clearBodyScrollLock();
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(clearBodyScrollLock);
+    }
+  });
+}
+
+function handleDesktopMediaChange(event: MediaQueryListEvent | MediaQueryList) {
+  if (event.matches && mobileOpen.value) {
+    mobileOpen.value = false;
+    scheduleClearBodyScrollLock();
+  }
+}
+
+watch(mobileOpen, (isOpen) => {
+  if (!isOpen) {
+    scheduleClearBodyScrollLock();
+  }
+});
+
+onMounted(() => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return;
+  }
+  desktopMediaQuery = window.matchMedia("(min-width: 1181px)");
+  handleDesktopMediaChange(desktopMediaQuery);
+  if (typeof desktopMediaQuery.addEventListener === "function") {
+    desktopMediaQuery.addEventListener("change", handleDesktopMediaChange);
+  } else if (typeof desktopMediaQuery.addListener === "function") {
+    desktopMediaQuery.addListener(handleDesktopMediaChange);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (!desktopMediaQuery) return;
+  if (typeof desktopMediaQuery.removeEventListener === "function") {
+    desktopMediaQuery.removeEventListener("change", handleDesktopMediaChange);
+  } else if (typeof desktopMediaQuery.removeListener === "function") {
+    desktopMediaQuery.removeListener(handleDesktopMediaChange);
+  }
+  desktopMediaQuery = null;
+});
 </script>
 
 <template>
@@ -172,7 +237,10 @@ function closeMobile() {
 
           <DialogPortal>
             <DialogOverlay class="lotus-mobile-drawer__overlay" />
-            <DialogContent class="lotus-mobile-drawer__content">
+            <DialogContent
+              class="lotus-mobile-drawer__content"
+              :aria-describedby="undefined"
+            >
               <div class="lotus-mobile-drawer__header">
                 <DialogTitle class="lotus-mobile-drawer__title">
                   {{ mobileTitle }}
@@ -462,8 +530,10 @@ function closeMobile() {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: var(--lotus-radius-md, 0.625rem);
   border: 1px solid var(--lotus-border, #ddd5e0);
   background: transparent;
@@ -518,8 +588,10 @@ function closeMobile() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: var(--lotus-radius-pill, 9999px);
   border: 1px solid transparent;
   background: transparent;
@@ -553,7 +625,9 @@ function closeMobile() {
 }
 
 .lotus-mobile-drawer__link {
-  display: block;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
   padding: 0.55rem 0.75rem;
   border-radius: var(--lotus-radius-md, 0.625rem);
   color: var(--lotus-ink, #221c25);
@@ -609,6 +683,13 @@ function closeMobile() {
   .lotus-header__desktop-actions .lotus-select__trigger {
     padding-inline: 0.65rem;
     gap: 0.45rem;
+  }
+}
+
+@media (min-width: 1181px) {
+  .lotus-mobile-drawer__overlay,
+  .lotus-mobile-drawer__content {
+    display: none;
   }
 }
 

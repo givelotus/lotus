@@ -6,6 +6,13 @@ import LotusCard from '../components/ui/LotusCard.vue'
 import PaymentWalkthrough from '../components/PaymentWalkthrough.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('getStarted.pageTitle')} · Lotus`)
+const metaDescription = computed(() => t('getStarted.metaDescription'))
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
@@ -16,8 +23,15 @@ useHead({
   title: () => t('getStarted.pageTitle'),
   meta: [{
     name: 'description',
-    content: () => t('getStarted.metaDescription'),
+    content: metaDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 </script>
 

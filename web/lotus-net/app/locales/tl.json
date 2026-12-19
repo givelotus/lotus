@@ -170,7 +170,13 @@
       "ctaDevelopers": "Para sa mga Developer",
       "ctaTour": "Kunin ang Economic Tour →",
       "launchBanner": "Ilulunsad ang Mainnet sa Dis 21, 2026 (20:50 UTC · Winter Solstice) · Subukan ang pampublikong testnet ngayon",
-      "ctaMineVase": "Mag-mine nang libre sa Vase (~5 min) →"
+      "ctaMineVase": "Mag-mine nang libre sa Vase (~5 min) →",
+      "countdownUnits": {
+        "d": "a",
+        "h": "o",
+        "m": "m",
+        "s": "s"
+      }
     },
     "founder": {
       "role": "Tagapagtatag ng Lotus",
@@ -741,6 +747,38 @@
       "published": "Inilathala noong {date}",
       "prerelease": "Pre-release",
       "none": "Wala pang nailalathalang binary."
+    },
+    "linuxTestnet": {
+      "heading": "Patakbuhin ang Linux x86-64 testnet node",
+      "unpackIntro": "Ilagay ang archive at {checksums} sa iisang directory sa Ubuntu 24.04 x86-64 (o katugmang Linux), i-verify ang checksum, i-unpack, at ilunsad ang {daemon}:",
+      "startAria": "I-verify, i-unpack, at simulan ang Lotus testnet node",
+      "verifyIntro": "Sa pangalawang terminal sa loob ng {dir}, i-verify ang WebSocket peering ({wsUrl}) at pag-sync ng mga block:",
+      "checkAria": "Suriin ang nakakonektang peer at bilang ng block",
+      "note": "Gumamit ng mga bagong test key—maaaring i-reset ang testnet chain. Para mag-query sa lokal na JSON-RPC at Chronik, tingnan ang {apiGuide}.",
+      "apiGuideLink": "gabay sa API para sa mga developer"
+    },
+    "compilerInstall": {
+      "heading": "I-install ang Lotus Compiler ({pkg} v0.4.0)",
+      "npmIntro": "I-install ang inilathalang {pkg} ({version}) CLI mula sa npm (Node.js 20+), na nagbibigay ng {compileCmd}, {shortCmd}, {tokenCmd} CLI, at nakapaloob na Edition 2026.3 {stdPkg} package. Mag-browse ng mga kumpletong halimbawa sa {gallery}:",
+      "galleryLink": "Gallery ng Kontrata",
+      "npmAria": "I-install ang {pkg} mula sa npm",
+      "npxComment": "# O patakbuhin nang walang global install:",
+      "tarballIntro": "Kailangan ng offline na archive? Available pa rin ang naunang standalone na {release} tarball sa GitHub Releases kasama ang {checksums} checksum file nito (para sa pinakabagong {latestVersion} release na may {tokenCmd} at {stdPkg}, mag-install sa pamamagitan ng npm sa itaas o bumuo mula sa source sa ibaba):",
+      "tarballAria": "I-download at i-verify ang release tarball ng Lotus Compiler"
+    },
+    "sourceBuild": {
+      "heading": "Bumuo mula sa source (macOS / ARM64 / Linux)",
+      "intro": "Nagde-develop sa Apple Silicon, ARM64 Linux, o custom na toolchain? Buuin nang direkta mula sa source ang {daemon} at {cli} na naka-enable ang Chronik gamit ang CMake at Ninja:",
+      "nodeAria": "Buuin ang lotusd at lotus-cli mula sa source",
+      "compilerHeading": "Buuin ang Lotus Compiler",
+      "compilerAria": "Buuin at subukan ang Lotus Compiler"
+    },
+    "moreResources": {
+      "heading": "Higit pang mapagkukunan",
+      "body": "Tuklasin ang {sdks}, {wallets}, o bisitahin ang {legacy} para sa mga naunang binary ng node.",
+      "sdksLink": "mga SDK at protocol stack",
+      "walletsLink": "pumili ng wallet",
+      "legacyLink": "archive ng mga release ng Lotus Legacy (v1)"
     }
   },
   "getStarted": {
