@@ -50,6 +50,31 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.aut
   border: 1px solid var(--ui-border-strong);
   color: var(--ui-ink);
 }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-secondary-btn, .secondary-action):hover:not(:disabled) {
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-divider {
+  color: var(--ui-ink-muted);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-divider::before, .auth-divider::after) {
+  background: var(--ui-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure {
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary {
+  color: var(--ui-ink-secondary);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary:hover {
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure-body {
+  border-block-start-color: var(--ui-border);
+}
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.quiet-action, .auth-inline-link, .reset-back-link) { color: var(--ui-accent-text); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tabs {
   background: var(--ui-surface-subtle);

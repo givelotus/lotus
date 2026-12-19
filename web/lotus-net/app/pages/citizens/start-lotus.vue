@@ -173,7 +173,32 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let candidatesObserver: IntersectionObserver | null = null
 
-const hasInvalidHexChars = computed(() => /[^0-9a-fA-F\s]/.test(searchInput.value))
+const VALID_HEX_SEARCH_RE = /^(?:0[xX])?[0-9a-fA-F]+$/
+
+function parseCandidateSearchHex(raw: string): { valid: boolean; normalized: string } {
+  const compact = raw.trim().replace(/\s+/g, '')
+  if (!compact) return { valid: true, normalized: '' }
+  if (!VALID_HEX_SEARCH_RE.test(compact)) return { valid: false, normalized: '' }
+  return {
+    valid: true,
+    normalized: compact.replace(/^0[xX]/, '').slice(0, 64).toLowerCase(),
+  }
+}
+
+const parsedCandidateSearch = computed(() => parseCandidateSearchHex(searchInput.value))
+const hasInvalidHexChars = computed(() => !parsedCandidateSearch.value.valid)
+const displayedCandidates = computed(() =>
+  hasInvalidHexChars.value ? [] : candidates.value,
+)
+const emptyCandidatesLabel = computed(() => {
+  if (hasInvalidHexChars.value) {
+    return t('genesisPage.candidates.emptySearch', { query: searchInput.value.trim() })
+  }
+  if (candidatesQuery.value) {
+    return t('genesisPage.candidates.emptySearch', { query: candidatesQuery.value })
+  }
+  return t('genesisPage.candidates.empty')
+})
 
 function cancelSearchDebounce() {
   if (searchDebounceTimer) {
@@ -197,26 +222,28 @@ function resetCandidatesScroll() {
 
 watch(searchInput, (val) => {
   cancelSearchDebounce()
-  const normalized = val.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
-  if (normalized === candidatesQuery.value) return
+  const parsed = parseCandidateSearchHex(val)
+  if (!parsed.valid) return
+  if (parsed.normalized === candidatesQuery.value) return
   searchDebounceTimer = setTimeout(() => {
     searchDebounceTimer = null
     resetCandidatesScroll()
-    setCandidatesQuery(normalized)
+    setCandidatesQuery(parsed.normalized)
   }, 300)
 })
 
 watch(
-  [scrollContainerRef, scrollSentinelRef, candidatesHasMore],
-  ([container, sentinel, hasMore]) => {
+  [scrollContainerRef, scrollSentinelRef, candidatesHasMore, hasInvalidHexChars],
+  ([container, sentinel, hasMore, invalidSearch]) => {
     teardownCandidatesObserver()
     if (typeof IntersectionObserver === 'undefined') return
-    if (!container || !sentinel || !hasMore) return
+    if (!container || !sentinel || !hasMore || invalidSearch) return
     candidatesObserver = new IntersectionObserver(
       (entries) => {
         if (
           entries.some((entry) => entry.isIntersecting) &&
           candidatesHasMore.value &&
+          !hasInvalidHexChars.value &&
           !candidatesLoading.value &&
           !candidatesLoadingMore.value
         ) {
@@ -310,10 +337,11 @@ function handleRefreshCandidates() {
 
 function submitCandidateSearch() {
   cancelSearchDebounce()
-  const cleaned = searchInput.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
-  searchInput.value = cleaned
+  const parsed = parseCandidateSearchHex(searchInput.value)
+  if (!parsed.valid) return
+  searchInput.value = parsed.normalized
   resetCandidatesScroll()
-  setCandidatesQuery(cleaned)
+  setCandidatesQuery(parsed.normalized)
 }
 
 function clearCandidateSearch() {
@@ -615,75 +643,80 @@ onBeforeUnmount(() => {
             </LotusButton>
           </div>
 
-          <div class="gl-candidates-toolbar">
-            <div class="gl-sort-group" role="group" :aria-label="t('genesisPage.candidates.sortAria')">
-              <LotusButton
-                size="sm"
-                :variant="candidatesSort === 'best' ? 'primary' : 'secondary'"
-                :aria-pressed="candidatesSort === 'best'"
-                @click="handleSortChange('best')"
-              >
-                {{ t('genesisPage.candidates.sortBest') }}
-              </LotusButton>
-              <LotusButton
-                size="sm"
-                :variant="candidatesSort === 'recent' ? 'primary' : 'secondary'"
-                :aria-pressed="candidatesSort === 'recent'"
-                @click="handleSortChange('recent')"
-              >
-                {{ t('genesisPage.candidates.sortRecent') }}
-              </LotusButton>
+          <div class="gl-candidates-controls">
+            <div class="gl-candidates-toolbar">
+              <div class="gl-sort-group" role="group" :aria-label="t('genesisPage.candidates.sortAria')">
+                <LotusButton
+                  size="sm"
+                  :variant="candidatesSort === 'best' ? 'primary' : 'secondary'"
+                  :aria-pressed="candidatesSort === 'best'"
+                  @click="handleSortChange('best')"
+                >
+                  {{ t('genesisPage.candidates.sortBest') }}
+                </LotusButton>
+                <LotusButton
+                  size="sm"
+                  :variant="candidatesSort === 'recent' ? 'primary' : 'secondary'"
+                  :aria-pressed="candidatesSort === 'recent'"
+                  @click="handleSortChange('recent')"
+                >
+                  {{ t('genesisPage.candidates.sortRecent') }}
+                </LotusButton>
+              </div>
+
+              <form class="gl-candidates-search" @submit.prevent="submitCandidateSearch">
+                <label class="gl-sr-only" for="genesis-candidate-search">
+                  {{ t('genesisPage.candidates.searchLabel') }}
+                </label>
+                <input
+                  id="genesis-candidate-search"
+                  v-model="searchInput"
+                  type="search"
+                  inputmode="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  maxlength="64"
+                  class="gl-search-input gl-mono"
+                  :aria-invalid="hasInvalidHexChars ? 'true' : undefined"
+                  :aria-describedby="hasInvalidHexChars ? 'genesis-candidate-search-hint' : undefined"
+                  :placeholder="t('genesisPage.candidates.searchPlaceholder')"
+                />
+                <LotusButton type="submit" size="sm" variant="secondary">
+                  {{ t('genesisPage.candidates.searchSubmit') }}
+                </LotusButton>
+                <LotusButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  class="gl-search-clear-btn"
+                  :class="{ 'is-hidden': !(searchInput || candidatesQuery) }"
+                  :disabled="!(searchInput || candidatesQuery)"
+                  :tabindex="!(searchInput || candidatesQuery) ? -1 : undefined"
+                  :aria-hidden="!(searchInput || candidatesQuery) ? 'true' : undefined"
+                  @click="clearCandidateSearch"
+                >
+                  {{ t('genesisPage.candidates.searchClear') }}
+                </LotusButton>
+              </form>
             </div>
 
-            <form class="gl-candidates-search" @submit.prevent="submitCandidateSearch">
-              <label class="gl-sr-only" for="genesis-candidate-search">
-                {{ t('genesisPage.candidates.searchLabel') }}
-              </label>
-              <input
-                id="genesis-candidate-search"
-                v-model="searchInput"
-                type="search"
-                inputmode="text"
-                autocomplete="off"
-                spellcheck="false"
-                maxlength="64"
-                class="gl-search-input gl-mono"
-                :placeholder="t('genesisPage.candidates.searchPlaceholder')"
-              />
-              <LotusButton type="submit" size="sm" variant="secondary">
-                {{ t('genesisPage.candidates.searchSubmit') }}
-              </LotusButton>
-              <LotusButton
-                v-if="searchInput || candidatesQuery"
-                type="button"
-                size="sm"
-                variant="ghost"
-                @click="clearCandidateSearch"
-              >
-                {{ t('genesisPage.candidates.searchClear') }}
-              </LotusButton>
-            </form>
+            <p
+              id="genesis-candidate-search-hint"
+              class="gl-search-hint"
+              :class="{ 'is-visible': hasInvalidHexChars }"
+              :aria-hidden="!hasInvalidHexChars ? 'true' : undefined"
+            >
+              {{ t('genesisPage.candidates.searchHint') }}
+            </p>
           </div>
-
-          <p v-if="hasInvalidHexChars" class="gl-search-hint">
-            {{ t('genesisPage.candidates.searchHint') }}
-          </p>
 
           <div class="gl-candidates-body">
             <UiAlert v-if="candidatesError" tone="warning" class="gl-alert">
               {{ t('genesisPage.candidates.loadError') }}
             </UiAlert>
 
-            <p v-else-if="candidatesLoading && candidates.length === 0" class="gl-empty" role="status">
+            <p v-else-if="candidatesLoading && candidates.length === 0 && !candidatesQuery && !hasInvalidHexChars" class="gl-empty" role="status">
               {{ t('genesisPage.candidates.loading') }}
-            </p>
-
-            <p v-else-if="candidates.length === 0" class="gl-empty">
-              {{
-                candidatesQuery
-                  ? t('genesisPage.candidates.emptySearch', { query: candidatesQuery })
-                  : t('genesisPage.candidates.empty')
-              }}
             </p>
 
             <div v-else ref="scrollContainerRef" class="gl-candidates-scroll">
@@ -753,8 +786,13 @@ onBeforeUnmount(() => {
                 </tr>
               </thead>
               <tbody>
+                <tr v-if="displayedCandidates.length === 0">
+                  <td colspan="4" class="gl-empty-cell">
+                    {{ emptyCandidatesLabel }}
+                  </td>
+                </tr>
                 <tr
-                  v-for="candidate in candidates"
+                  v-for="candidate in displayedCandidates"
                   :key="candidate.block_id"
                 >
                   <td class="gl-rank">#{{ candidate.rank }}</td>
@@ -787,7 +825,7 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
             <div
-              v-if="candidatesHasMore"
+              v-if="candidatesHasMore && !hasInvalidHexChars"
               ref="scrollSentinelRef"
               class="gl-scroll-sentinel"
               aria-hidden="true"
@@ -798,17 +836,17 @@ onBeforeUnmount(() => {
             <span class="gl-stat-sub gl-footer-count">
               {{
                 t('genesisPage.candidates.showingLoaded', {
-                  count: formatInteger(candidates.length),
-                  total: formatInteger(candidatesTotal),
+                  count: formatInteger(displayedCandidates.length),
+                  total: formatInteger(hasInvalidHexChars ? 0 : candidatesTotal),
                 })
               }}
             </span>
             <div class="gl-footer-actions">
-              <span v-if="candidatesLoadingMore" class="gl-stat-sub gl-loading-more" role="status">
+              <span v-if="candidatesLoadingMore && !hasInvalidHexChars" class="gl-stat-sub gl-loading-more" role="status">
                 {{ t('genesisPage.candidates.loadingMore') }}
               </span>
               <LotusButton
-                v-else-if="candidatesHasMore"
+                v-else-if="candidatesHasMore && !hasInvalidHexChars"
                 size="sm"
                 variant="secondary"
                 @click="loadMoreCandidates"
@@ -856,14 +894,23 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.gl-page :deep(.lotus-btn) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+
 .gl-back-link {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-block: 0.25rem;
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--purple, #6b0080);
   text-decoration: none;
+  box-sizing: border-box;
 }
 
 .gl-back-link:hover {
@@ -1110,7 +1157,7 @@ onBeforeUnmount(() => {
 .gl-intensity-slider {
   inline-size: 100%;
   max-width: 100%;
-  min-block-size: 28px;
+  min-block-size: 44px;
   margin: 0;
   accent-color: var(--purple, #6b0080);
   cursor: pointer;
@@ -1124,8 +1171,42 @@ onBeforeUnmount(() => {
 }
 
 .gl-toggle-row {
-  padding-top: 0.25rem;
+  padding-top: 0.45rem;
   border-top: 1px solid #eadfeb;
+}
+
+.gl-toggle-row :deep(.lotus-switch-row) {
+  align-items: center;
+}
+
+.gl-toggle-row :deep(.lotus-switch) {
+  box-sizing: border-box;
+  width: 3.75rem;
+  height: 2.75rem;
+  padding: 0 0.25rem;
+  margin: -0.5rem 0 -0.5rem -0.5rem;
+  border: 8px solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--lotus-border-strong, #beb2c4);
+}
+
+.gl-toggle-row :deep(.lotus-switch[data-state="checked"]) {
+  box-shadow: none;
+}
+
+.gl-toggle-row :deep(.lotus-switch__thumb) {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.gl-toggle-row :deep(.lotus-switch[data-state="checked"] .lotus-switch__thumb) {
+  transform: translateX(1rem);
+}
+
+.gl-toggle-row :deep(.lotus-switch__label) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 28px;
 }
 
 .gl-metrics-grid {
@@ -1246,6 +1327,14 @@ onBeforeUnmount(() => {
   border: 0;
 }
 
+.gl-candidates-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .gl-candidates-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1269,7 +1358,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
-  flex: 1 1 16rem;
+  flex: 1 1 18rem;
   justify-content: flex-end;
   min-width: 0;
   max-width: 100%;
@@ -1280,13 +1369,14 @@ onBeforeUnmount(() => {
   flex: 1 1 10rem;
   max-width: 18rem;
   min-width: 0;
+  min-block-size: 44px;
   box-sizing: border-box;
-  padding: 0.45rem 0.7rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 0.55rem;
   border: 1px solid #d9c0e0;
   background: #ffffff;
   color: #1f1426;
-  font-size: 0.88rem;
+  font-size: 1rem;
   line-height: 1.3;
 }
 
@@ -1296,10 +1386,35 @@ onBeforeUnmount(() => {
   border-color: var(--purple, #6b0080);
 }
 
+.gl-search-clear-btn.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .gl-search-hint {
-  margin: -0.4rem 0 0;
+  margin: 0;
   font-size: 0.82rem;
+  line-height: 1.35;
   color: #6b4b7a;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gl-search-hint.is-visible {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  .gl-candidates-search {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .gl-search-input {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
 }
 
 .gl-candidates-scroll {
@@ -1307,13 +1422,19 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  min-block-size: 24rem;
-  max-height: 32rem;
+  block-size: 28rem;
   overflow-y: auto;
   overflow-x: auto;
   border: 1px solid #eadfeb;
   border-radius: 0.65rem;
   background: #ffffff;
+}
+
+.gl-empty-cell {
+  padding: 2rem 1rem !important;
+  text-align: center !important;
+  font-size: 0.94rem;
+  color: #5d4d68;
 }
 
 .gl-candidates-table {
@@ -1325,6 +1446,7 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 2;
+  padding: 0.15rem 0.35rem;
   background: #faf6fc;
   box-shadow: inset 0 -1px 0 #eadfeb;
   border-bottom: none;
@@ -1335,7 +1457,10 @@ onBeforeUnmount(() => {
   appearance: none;
   border: none;
   background: transparent;
-  padding: 0;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  inline-size: 100%;
+  padding: 0.5rem 0.45rem;
   margin: 0;
   font: inherit;
   font-size: inherit;
@@ -1347,7 +1472,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3rem;
   cursor: pointer;
-  border-radius: 0.25rem;
+  border-radius: 0.35rem;
+  box-sizing: border-box;
   transition: color 0.15s ease;
 }
 
@@ -1412,6 +1538,17 @@ onBeforeUnmount(() => {
   background: #f1e6f7;
   border-color: #cda6dc;
   outline: none;
+}
+
+@media (max-width: 767px) {
+  .gl-id-copy {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0.35rem 0.6rem;
+    box-sizing: border-box;
+  }
 }
 
 .gl-time {

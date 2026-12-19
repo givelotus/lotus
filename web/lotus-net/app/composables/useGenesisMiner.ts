@@ -500,7 +500,11 @@ export function useGenesisMiner() {
   }
 
   function setCandidatesQuery(nextQuery: string) {
-    const normalized = nextQuery.replace(/[^0-9a-fA-F]/g, '').slice(0, 64).toLowerCase()
+    const compact = nextQuery.trim().replace(/\s+/g, '')
+    if (compact !== '' && !/^(?:0[xX])?[0-9a-fA-F]+$/.test(compact)) {
+      return
+    }
+    const normalized = compact.replace(/^0[xX]/, '').slice(0, 64).toLowerCase()
     if (candidatesQuery.value === normalized) return
     candidatesQuery.value = normalized
     void refreshCandidates({ resetOffset: true })

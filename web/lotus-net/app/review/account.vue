@@ -4,6 +4,7 @@ import { encode as encodeQr } from 'uqr'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
   LOTUS_MAINNET_CAIP2,
+  LOTUS_TESTNET_CAIP2,
   WalletConnectClientError,
   parseAuthFragmentResponse,
   requestWalletAuth,
@@ -927,7 +928,8 @@ async function consumeVaseFragmentAuth() {
 
 async function signInWithVase() {
   if (busy.value) return
-  if (!LOTUS_MAINNET_CAIP2) {
+  const targetCaip2 = LOTUS_MAINNET_CAIP2 ?? LOTUS_TESTNET_CAIP2
+  if (!targetCaip2) {
     error.value = t('citizensAuth.vaseAuthFailed')
     return
   }
@@ -949,7 +951,7 @@ async function signInWithVase() {
     try {
       authResult = await requestWalletAuth({
         transport: 'extension',
-        requestedChains: [LOTUS_MAINNET_CAIP2],
+        requestedChains: [targetCaip2],
         challenge: async () => {
           const ch = await fetchChallenge()
           return {
@@ -2253,8 +2255,12 @@ strong { overflow-wrap: anywhere; }
   color: #4b3e54;
 }
 .edition-pill {
-  min-height: 2.15rem;
-  padding: 0.3rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.4rem 0.85rem;
   border: 1px solid #d4c0dc;
   border-radius: 999px;
   background: #fff;
@@ -2263,6 +2269,7 @@ strong { overflow-wrap: anywhere; }
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .edition-pill.active {
   background: var(--purple, #6b0080);
@@ -2340,7 +2347,7 @@ strong { overflow-wrap: anywhere; }
   line-height: 1.48;
   color: #5a4d60;
 }
-.auth-tabs {
+:deep(.auth-tabs) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -2349,10 +2356,14 @@ strong { overflow-wrap: anywhere; }
   border-radius: 10px;
   background: #f4eff6;
 }
-.auth-tab {
+:deep(.auth-tab) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   justify-self: stretch;
-  min-block-size: 40px;
-  padding: .45rem .75rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: .5rem .75rem;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -2360,12 +2371,13 @@ strong { overflow-wrap: anywhere; }
   font-size: .95rem;
   font-weight: 600;
   cursor: pointer;
+  box-sizing: border-box;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
-.auth-tab:hover:not(.active) {
+:deep(.auth-tab:hover:not([data-state="active"])) {
   color: #221c25;
 }
-.auth-tab.active {
+:deep(.auth-tab[data-state="active"]) {
   background: #fff;
   color: #1f1724;
   font-weight: 700;
@@ -2399,7 +2411,7 @@ strong { overflow-wrap: anywhere; }
 }
 .auth-field-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: .5rem;
 }
@@ -2425,14 +2437,21 @@ strong { overflow-wrap: anywhere; }
   box-shadow: 0 0 0 3px rgba(107, 0, 128, 0.14);
 }
 .auth-inline-link {
-  min-block-size: auto;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: .25rem .45rem;
+  margin-block: -.45rem 0;
+  margin-inline-end: -.45rem;
   border: 0;
   background: transparent;
   color: var(--purple, #6b0080);
   font-size: .85rem;
   font-weight: 600;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .auth-inline-link:hover {
   text-decoration: underline;
@@ -2502,7 +2521,7 @@ strong { overflow-wrap: anywhere; }
   border: 1px solid #e5dce8;
   border-radius: 10px;
   background: #f7f3f9;
-  padding: .75rem .95rem;
+  padding: 0;
 }
 .auth-disclosure summary {
   cursor: pointer;
@@ -2513,6 +2532,10 @@ strong { overflow-wrap: anywhere; }
   display: flex;
   align-items: center;
   gap: .45rem;
+  min-block-size: 44px;
+  padding: .65rem .95rem;
+  border-radius: 9px;
+  box-sizing: border-box;
 }
 .auth-disclosure summary::-webkit-details-marker {
   display: none;
@@ -2528,8 +2551,7 @@ strong { overflow-wrap: anywhere; }
 .auth-disclosure-body {
   display: grid;
   gap: .6rem;
-  margin-block-start: .8rem;
-  padding-block-start: .75rem;
+  padding: .75rem .95rem .95rem;
   border-block-start: 1px solid #e5dce8;
 }
 .auth-trust-footnote {

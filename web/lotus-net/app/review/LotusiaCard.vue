@@ -1218,7 +1218,12 @@ async function downloadMooPack() {
   margin-top: 0.7rem;
 }
 .lc-btn {
-  padding: 0.42rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
   border: 1.5px solid var(--purple, #6b0080);
   border-radius: 999px;
   background: transparent;
@@ -1227,6 +1232,7 @@ async function downloadMooPack() {
   font-size: 0.86rem;
   font-weight: 700;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .lc-btn:hover:not(:disabled) {
   background: var(--purple, #6b0080);
