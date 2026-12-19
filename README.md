@@ -2,22 +2,26 @@
 
 Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
 
-This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), patch series, mining software, and SDKs.
+This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), historical patch exports, mining software, and SDKs.
 
-Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [daemon validation report](daemon/docs/v1-8c67fe1e85-validation.md) and [target support audit](daemon/docs/support-matrix.md) for exact evidence.
+Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [historical Lotus Legacy validation report](docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) and [historical target support audit](daemon/docs/support-matrix.md) for the recorded evidence.
 
 ## Structure
 
 ```
 daemon/         — Node daemons (`lotusd` & `lotus-cli` with in-process Chronik & NNG, plus Lotus Legacy v1)
-  patches/v1/   — Lotus Legacy (v1) mainnet patch series (`000`–`247`, rebased onto modern Bitcoin ABC 8c67fe1e85)
+  sources.json  — Exact daemon submodule pins
+  patches/v1/   — Historical Lotus Legacy patch export
 tools/
   lotus-compiler/ — Lotus smart-contract compiler, standard library, and test suite
 sdk/
+  go/           — Go SDK, including the standalone browserconnect module
+  typescript/   — Nakamoto, browser-connect, Chronik, and wallet packages
   dart/         — Dart SDK for mobile wallet development
   rust/         — Rust libraries (bitcoinsuite / chronik-client)
 wallets/
   vase/         — Mobile reference wallet (Dart/Flutter + Go vase-server)
+  vase-web/     — Vase Web wallet
 miner/          — GPU mining software (OpenCL)
 docs/           — Current Lotus protocol specifications and Lotus Legacy archive
 ```
