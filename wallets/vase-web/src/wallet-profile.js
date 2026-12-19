@@ -9,6 +9,11 @@ import {
 } from './networks.js';
 import { getRawExtensionApi } from '../extension/runtime-adapter.js';
 import { isTauriOrigin } from './desktop-keyring.js';
+import {
+  CANONICAL_SIGNING_CHAIN_IDS,
+  normalizeProfileEntry,
+  resolveRequestedNetwork,
+} from './network-routing.js';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
@@ -75,11 +80,91 @@ const verifiedPoolOrigins = new Map();
 const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 
 // The chain identity the gateway last verified in this page. Signing and
-// index reads bind to it.
+// index reads bind to it. Never fall back to a different network's verified
+// profile when a specific target network is requested.
 export function verifiedChainProfile(target = activeNetworkState) {
+  if (target?.id) {
+    const byId = verifiedProfiles.get(target.id);
+    if (byId) return byId;
+    if (target.id !== activeNetworkState?.id) {
+      throw new Error('Vase has not verified the network.');
+    }
+  }
   const found = (target && verifiedProfiles.get(target.id)) || verifiedProfile;
   if (!found) throw new Error('Vase has not verified the network.');
   return found;
+}
+
+/**
+ * Collect normalized routing profiles for every network offered by this Vase
+ * instance (using live verified node profiles where available and falling back
+ * to canonical network metadata for unverified offered networks).
+ */
+export function availableRoutingProfiles() {
+  if (!hostedPayments) {
+    const local = verifiedProfile ?? regtestCapture?.profile ?? null;
+    if (local) {
+      const normalized = normalizeProfileEntry(local, 'regtest');
+      return normalized ? [normalized] : [];
+    }
+    return [];
+  }
+  return networkChoices
+    .map((choice) => {
+      const verified = verifiedProfiles.get(choice.id);
+      if (verified) {
+        return normalizeProfileEntry({ ...choice, ...verified, id: choice.id }, choice.id);
+      }
+      const fallbackChainId = CANONICAL_SIGNING_CHAIN_IDS[choice.id] ?? null;
+      const fallbackCaip2 =
+        choice.id === 'testnet' && profile?.caip2
+          ? profile.caip2
+          : choice.genesis?.from === 'constant' && choice.genesis?.hash
+            ? `bip122:${choice.genesis.hash.slice(0, 32)}`
+            : null;
+      return normalizeProfileEntry(
+        {
+          ...choice,
+          id: choice.id,
+          ...(fallbackChainId ? { signing_chain_id_hex: fallbackChainId } : {}),
+          ...(fallbackCaip2 ? { caip2: fallbackCaip2 } : {}),
+        },
+        choice.id,
+      );
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Resolve the target network descriptor for a site request (`caip2`, `chainId`,
+ * `network`, `address`, or `requestedChains`) without changing the user's global
+ * active network toggle. When `verifyMissing` is true and the request names a
+ * CAIP-2 not yet in `verifiedProfiles`, verifies offered networks on demand so
+ * live/reset chains match cleanly.
+ */
+export async function resolveTargetNetworkForRequest(request, { verifyMissing = true } = {}) {
+  const tryResolve = () => {
+    const profiles = availableRoutingProfiles();
+    if (profiles.length === 0) return null;
+    const resolved = resolveRequestedNetwork(request, profiles);
+    if (!resolved) return null;
+    const targetNetwork = hostedPayments
+      ? networkChoices.find((choice) => choice.id === resolved.networkId) ?? null
+      : activeNetworkState;
+    return { targetNetwork, resolved };
+  };
+
+  try {
+    return tryResolve();
+  } catch (initialError) {
+    if (!hostedPayments || !verifyMissing) throw initialError;
+    const unverified = networkChoices.filter((choice) => !verifiedProfiles.has(choice.id));
+    if (unverified.length === 0) throw initialError;
+    await Promise.allSettled(
+      unverified.map((choice) => walletCheckpoint({ targetNetwork: choice })),
+    );
+    return tryResolve();
+  }
 }
 
 export function miningPoolOrigin(target = activeNetworkState) {
@@ -302,15 +387,19 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
         || networkIdentityFailure(active, identity)
         || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
   }
-  verifiedProfile = chainProfile;
   verifiedProfiles.set(active.id, chainProfile);
+  if (!verifiedProfile || active.id === activeNetworkState?.id) {
+    verifiedProfile = chainProfile;
+  }
   const reportedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
   if (reportedPoolOrigin) {
     verifiedPoolOrigins.set(active.id, reportedPoolOrigin);
   } else {
     verifiedPoolOrigins.delete(active.id);
   }
-  try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
+  if (active.id === activeNetworkState?.id) {
+    try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
+  }
   return identity.checkpoint;
 }
 

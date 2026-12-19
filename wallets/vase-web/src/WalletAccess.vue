@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
@@ -569,9 +569,15 @@ async function decideSignIn(approved, extra = {}) {
   if (approved && Array.isArray(requestedChains) && requestedChains.length > 0 && seed.value) {
     try {
       const liveMod = await loadLiveWallet();
-      const wallet = await liveMod.openVaseWallet(seed.value);
+      let targetNetwork;
+      try {
+        targetNetwork = (await resolveTargetNetworkForRequest({ requestedChains }))?.targetNetwork ?? undefined;
+      } catch {
+        targetNetwork = undefined;
+      }
+      const wallet = await liveMod.openVaseWallet(seed.value, undefined, ...(targetNetwork ? [{ targetNetwork }] : []));
       let verifiedCaip2;
-      try { verifiedCaip2 = verifiedChainProfile()?.caip2; } catch { /* ignore */ }
+      try { verifiedCaip2 = verifiedChainProfile(targetNetwork)?.caip2; } catch { /* ignore */ }
       const activeCaip2 = wallet.caip2 || wallet.chain?.caip2 || verifiedCaip2 || liveMod.paymentChain?.caip2;
       if (activeCaip2 && requestedChains.includes(activeCaip2)) {
         const addr = wallet.localReceiveAddress?.()?.raw;
@@ -686,9 +692,19 @@ function startAuthBridge() {
         }
       },
       signMessage: {
-        getWallet: async () => {
+        getWallet: async (networkContext = {}) => {
           const current = activeSeed();
-          return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+          if (!current) return null;
+          let targetNetwork;
+          if (networkContext?.network || networkContext?.address) {
+            const match = await resolveTargetNetworkForRequest(networkContext);
+            targetNetwork = match?.targetNetwork ?? undefined;
+          }
+          return (await loadLiveWallet()).openVaseWallet(
+            current,
+            undefined,
+            ...(targetNetwork ? [{ targetNetwork }] : []),
+          );
         },
         approve: requestSignMessageApproval,
       },
@@ -709,9 +725,24 @@ function startAuthBridge() {
         },
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
-        getWallet: async () => {
+        resolveNetwork: async (routingInput) => {
+          const match = await resolveTargetNetworkForRequest(routingInput);
+          if (!match) return null;
+          return { ...match.resolved, targetNetwork: match.targetNetwork };
+        },
+        getWallet: async (networkContext = {}) => {
           const current = activeSeed();
-          return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
+          if (!current) return null;
+          const targetNetwork =
+            networkContext?.resolvedNetwork?.targetNetwork
+            ?? (networkContext?.caip2 || networkContext?.network
+              ? (await resolveTargetNetworkForRequest(networkContext))?.targetNetwork
+              : undefined);
+          return (await loadLiveWallet()).openVaseWallet(
+            current,
+            undefined,
+            ...(targetNetwork ? [{ targetNetwork }] : []),
+          );
         },
         getOriginSigner: async (origin) => {
           const current = activeSeed();
@@ -1504,6 +1535,9 @@ onBeforeUnmount(() => {
     <CheckoutApproval
       :kind="connectIntentApproval.kind"
       :origin="connectIntentApproval.origin"
+      :network="connectIntentApproval.network || ''"
+      :caip2="connectIntentApproval.caip2 || ''"
+      :network-badge="connectIntentApproval.networkBadge || null"
       :recipient="connectIntentApproval.recipient || ''"
       :amount-atoms="connectIntentApproval.amountAtoms"
       :fee-atoms="connectIntentApproval.feeAtoms"
@@ -1546,6 +1580,7 @@ onBeforeUnmount(() => {
       :origin="connectSignMessageApproval.origin"
       :address="connectSignMessageApproval.address"
       :network="connectSignMessageApproval.network"
+      :network-badge="connectSignMessageApproval.networkBadge || null"
       :message="connectSignMessageApproval.message"
       :response-mode="extApproval ? 'message-channel' : 'fragment'"
       :busy="connectBusy"

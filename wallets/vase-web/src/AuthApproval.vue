@@ -6,9 +6,13 @@ import {
   pickRequestedCustomerInfo,
   validateCustomerInfo,
 } from './customer-profile.js';
+import NetworkApprovalBadge from './NetworkApprovalBadge.vue';
 
 const props = defineProps({
   origin: { type: String, required: true },
+  network: { type: String, default: '' },
+  caip2: { type: String, default: '' },
+  networkBadge: { type: Object, default: null },
   action: { type: String, default: 'login' },
   responseMode: { type: String, default: 'fragment' },
   callback: { type: String, default: '' },
@@ -72,6 +76,10 @@ const requiredFields = computed(() => {
   return req.filter(field => requestedFields.value.includes(field));
 });
 
+const effectiveCaip2 = computed(() => (
+  props.caip2
+  || (Array.isArray(props.requestedChains) ? props.requestedChains.find((c) => typeof c === 'string' && c.startsWith('bip122:')) ?? '' : '')
+));
 const hasRequestedInfo = computed(() => requestedFields.value.length > 0);
 const hasPayoutScope = computed(() => (
   props.action === 'payout'
@@ -137,6 +145,7 @@ function submitAuth() {
 <template>
   <section class="auth-approval" aria-label="Approve Vase sign-in">
     <header class="auth-approval-header">
+      <NetworkApprovalBadge :network="network" :caip2="effectiveCaip2" :badge="networkBadge" />
       <div class="auth-badge-row">
         <span class="auth-origin-badge" title="Verified site origin">{{ origin }}</span>
         <span class="auth-transport-badge">{{ transportBadge }}</span>

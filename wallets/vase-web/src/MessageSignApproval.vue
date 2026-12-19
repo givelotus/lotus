@@ -1,10 +1,12 @@
 <script setup>
 import { computed } from 'vue';
+import NetworkApprovalBadge from './NetworkApprovalBadge.vue';
 
 const props = defineProps({
   origin: { type: String, required: true },
   address: { type: String, required: true },
   network: { type: String, default: 'testnet' },
+  networkBadge: { type: Object, default: null },
   message: { type: String, required: true },
   responseMode: { type: String, default: 'message-channel' },
   busy: { type: Boolean, default: false },
@@ -27,10 +29,10 @@ const transportBadge = computed(() => (
 <template>
   <section class="msg-approval" aria-label="Approve message signature">
     <header class="msg-approval-header">
+      <NetworkApprovalBadge :network="network" :badge="networkBadge" />
       <div class="msg-badge-row">
         <span class="msg-origin-badge" title="Verified site origin">{{ origin }}</span>
         <span class="msg-transport-badge">{{ transportBadge }}</span>
-        <span class="msg-network-badge">{{ networkLabel }}</span>
       </div>
       <h2>Sign message with Vase</h2>
     </header>

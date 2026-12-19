@@ -10,6 +10,10 @@ import {
   successResponse,
   validateSignMessageRequest,
 } from '@givelotus/browser-connect/wallet';
+import {
+  getNetworkBadge,
+  inferNetworkFromAddress,
+} from './network-routing.js';
 
 export { LOTUS_MESSAGE_SIGNING_SCHEME };
 
@@ -215,29 +219,57 @@ export async function handleSignMessageRequest(
     const origin = normalizeOrigin(verifiedOrigin);
     const domain = originDomain(origin);
 
+    const addrNetwork = inferNetworkFromAddress(validated.params.address);
+    if (validated.params.network && addrNetwork && validated.params.network !== addrNetwork) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError(
+          'invalid_request',
+          `Requested address prefix (${addrNetwork}) does not match requested network "${validated.params.network}".`,
+        ),
+        walletName,
+      );
+    }
+    const requestedNetwork = validated.params.network ?? addrNetwork ?? undefined;
+
     await assertLive?.();
-    const wallet = await getWallet?.();
+    const wallet = await getWallet?.({
+      ...(requestedNetwork ? { network: requestedNetwork } : {}),
+      ...(validated.params.address ? { address: validated.params.address } : {}),
+    });
     if (!wallet) {
       return errorResponse(validated.id, new WalletConnectError('wallet_locked'), walletName);
     }
 
     const activeNetwork = inferWalletNetwork(wallet);
-    if (validated.params.network && activeNetwork && validated.params.network !== activeNetwork) {
+    if (requestedNetwork && activeNetwork && requestedNetwork !== activeNetwork) {
       return errorResponse(
         validated.id,
         new WalletConnectError(
           'invalid_request',
-          `Requested network "${validated.params.network}" does not match active wallet network "${activeNetwork}".`,
+          `Requested network "${requestedNetwork}" does not match active wallet network "${activeNetwork}".`,
         ),
         walletName,
       );
     }
 
-    const chainId =
-      (typeof wallet.chainId === 'string' && /^[0-9a-fA-F]{64}$/.test(wallet.chainId)
+    const expectedChainId = requestedNetwork ? LOTUS_MESSAGE_CHAIN_IDS[requestedNetwork] : null;
+    const walletChainId =
+      typeof wallet.chainId === 'string' && /^[0-9a-fA-F]{64}$/.test(wallet.chainId)
         ? wallet.chainId.toLowerCase()
-        : null) ??
-      (activeNetwork ? LOTUS_MESSAGE_CHAIN_IDS[activeNetwork] : null);
+        : null;
+    if (expectedChainId && walletChainId && walletChainId !== expectedChainId) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError(
+          'invalid_request',
+          `Refusing to cross-sign: wallet chainId does not match ${requestedNetwork}.`,
+        ),
+        walletName,
+      );
+    }
+
+    const chainId = walletChainId ?? (activeNetwork ? LOTUS_MESSAGE_CHAIN_IDS[activeNetwork] : null);
     if (!chainId) {
       return errorResponse(
         validated.id,
@@ -276,12 +308,14 @@ export async function handleSignMessageRequest(
       );
     }
 
+    const effectiveNetwork = activeNetwork || requestedNetwork || 'testnet';
     const decision = await approve(
       {
         origin,
         domain,
         address: target.address,
-        network: activeNetwork || validated.params.network || 'testnet',
+        network: effectiveNetwork,
+        networkBadge: getNetworkBadge(effectiveNetwork),
         message: validated.params.message,
       },
       signal,
