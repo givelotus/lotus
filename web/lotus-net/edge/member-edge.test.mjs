@@ -101,7 +101,9 @@ test('without a Citizens origin and edge secret, /api/member returns 503 no-stor
         env,
       )
       assert.equal(profileRes.status, 200)
-      assert.equal((await profileRes.text()).includes('og:title'), false)
+      const profileHtml = await profileRes.text()
+      assert.equal(profileHtml.includes('og:title'), false)
+      assert.equal(profileHtml.includes('<meta name="lotus-citizen-handle" content="alice">'), true)
     }
     assert.equal(upstreamCalled, false)
   })
@@ -761,6 +763,7 @@ test('/citizens/@handle injects escaped OG tags, replaces title without duplicat
     assert.equal((html.match(/<title>/g) ?? []).length, 1, 'should not duplicate <title>')
     assert.equal(html.includes(`<title>${expectedTitle}</title>`), true)
     assert.equal(html.includes('<meta name="robots" content="noindex">'), false)
+    assert.equal(html.includes('<meta name="lotus-citizen-handle" content="shammah">'), true)
     assert.equal(html.includes('<meta property="og:type" content="profile">'), true)
     assert.equal(html.includes(`<meta property="og:title" content="${expectedTitle}">`), true)
     assert.equal(html.includes(`<meta property="og:description" content="${expectedDesc}">`), true)
@@ -835,6 +838,7 @@ test('/citizens/@handle calls https://citizens.lotus.net directly without edge s
       assert.equal(res.headers.get('content-length'), null)
 
       const html = await res.text()
+      assert.equal(html.includes('<meta name="lotus-citizen-handle" content="shammah">'), true)
       assert.equal(html.includes('<title>Shammah · Lotusia Citizen</title>'), true)
       assert.equal(html.includes('<meta property="og:title" content="Shammah · Lotusia Citizen">'), true)
       assert.equal(html.includes('<meta property="og:description" content="Lotus Citizen">'), true)
@@ -873,7 +877,9 @@ test('/citizens/@handle fails open with no-store on 404 or upstream error/timeou
     assert.equal(res.headers.get('cache-control'), 'no-store')
     assert.equal(res.headers.get('etag'), null)
     assert.equal(res.headers.get('content-length'), null)
-    assert.equal(await res.text(), profileShell)
+    const html = await res.text()
+    assert.equal(html.includes('<meta name="lotus-citizen-handle" content="nobody">'), true)
+    assert.equal(html.includes('og:title'), false)
   })
 
   await withMockFetch(async () => {
@@ -889,7 +895,57 @@ test('/citizens/@handle fails open with no-store on 404 or upstream error/timeou
     assert.equal(res.headers.get('cache-control'), 'no-store')
     assert.equal(res.headers.get('etag'), null)
     assert.equal(res.headers.get('content-length'), null)
-    assert.equal(await res.text(), profileShell)
+    const html = await res.text()
+    assert.equal(html.includes('<meta name="lotus-citizen-handle" content="shammah">'), true)
+    assert.equal(html.includes('og:title'), false)
+  })
+})
+
+test('/citizens/@handle serves profile shell cleanly with escaped handle meta for 1-2 char or invalid handles without upstream calls', async () => {
+  const profileShell = '<!DOCTYPE html><html lang="en"><head><title>Citizen Profile</title></head><body>Static Profile</body></html>'
+  let assetPaths = []
+  const env = configuredEnv({
+    ASSETS: {
+      async fetch(req) {
+        assetPaths.push(new URL(req.url).pathname)
+        return new Response(profileShell, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            etag: '"short-etag"',
+          },
+        })
+      },
+    },
+  })
+
+  let upstreamCalled = false
+  await withMockFetch(async () => {
+    upstreamCalled = true
+    return Response.json({ handle: 'ab' })
+  }, async () => {
+    for (const [path, expectedMeta] of [
+      ['/citizens/@a', '<meta name="lotus-citizen-handle" content="a">'],
+      ['/citizens/@ab', '<meta name="lotus-citizen-handle" content="ab">'],
+      ['/citizens/@ab/', '<meta name="lotus-citizen-handle" content="ab">'],
+      ['/citizens/@%3Cscript%3E', '<meta name="lotus-citizen-handle" content="&lt;script&gt;">'],
+      ['/citizens/@', null],
+    ]) {
+      const res = await worker.fetch(new Request(`${SITE_ORIGIN}${path}`), env)
+      assert.equal(res.status, 200, `expected 200 for ${path}`)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+      assert.equal(res.headers.get('etag'), null)
+      const html = await res.text()
+      assert.equal(html.includes('<script>'), false)
+      if (expectedMeta) {
+        assert.equal(html.includes(expectedMeta), true, `expected meta for ${path}`)
+      } else {
+        assert.equal(html.includes('lotus-citizen-handle'), false)
+      }
+    }
+    assert.equal(upstreamCalled, false)
+    assert.deepEqual(assetPaths, Array(5).fill('/citizens/profile/'))
   })
 })
 

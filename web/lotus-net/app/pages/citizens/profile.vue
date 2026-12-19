@@ -20,12 +20,61 @@ const TIP_PRESETS = [
   { value: '5000', label: '5,000' },
 ]
 const TIP_AMOUNT_RE = /^\d+(?:\.\d{1,6})?$/
+const CITIZEN_HANDLE_RE = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
+const SAFE_AT_SEGMENT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i
+
+function readPrehydrationAtHandle() {
+  if (typeof window === 'undefined') return ''
+  const pathMatch = String(window.location.pathname || '').match(/^\/citizens\/@([^/?#]+)\/?$/)
+  if (pathMatch?.[1]) {
+    try {
+      return decodeURIComponent(pathMatch[1]).trim().replace(/^@/, '')
+    } catch {
+      return pathMatch[1].trim().replace(/^@/, '')
+    }
+  }
+  if (typeof document !== 'undefined') {
+    const fromDataAttr = document.documentElement.getAttribute('data-citizen-handle') || ''
+    if (fromDataAttr.trim()) return fromDataAttr.trim().replace(/^@/, '')
+    const metaEl = document.querySelector('meta[name="lotus-citizen-handle"]')
+    const fromMeta = metaEl?.getAttribute('content') || ''
+    if (fromMeta.trim()) return fromMeta.trim().replace(/^@/, '')
+  }
+  return ''
+}
+
+// Capture any `/citizens/@<handle>` path or injected edge meta synchronously before Nuxt hydration overwrites pathname.
+const initialAtHandleRaw = readPrehydrationAtHandle()
+let consumedInitialAtHandle = false
+
+function restoreAtPathnameIfClobbered(rawCandidate) {
+  if (typeof window === 'undefined' || !rawCandidate) return
+  if (!SAFE_AT_SEGMENT_RE.test(rawCandidate)) return
+  if (new URLSearchParams(window.location.search).has('handle')) return
+  const currentPath = window.location.pathname || ''
+  if (currentPath === '/citizens/profile' || currentPath === '/citizens/profile/') {
+    const targetPath = `/citizens/@${rawCandidate.toLowerCase()}`
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${targetPath}${window.location.search}${window.location.hash}`,
+    )
+  }
+}
 
 useHead({
   title: () => profile.value
     ? t('citizenProfilePage.metaTitleNamed', { name: profile.value.displayName || '@' + profile.value.handle })
     : t('citizenProfilePage.metaTitleDefault'),
   meta: [{ name: 'robots', content: 'noindex' }],
+  script: [
+    {
+      key: 'lotus-citizen-handle-init',
+      tagPosition: 'head',
+      tagPriority: 'critical',
+      innerHTML: "(function(){try{var m=location.pathname.match(/^\\/citizens\\/@([^/?#]+)\\/?$/);if(m&&m[1]){var h=m[1];try{h=decodeURIComponent(h)}catch(_){}document.documentElement.setAttribute('data-citizen-handle',h)}}catch(_){}})()",
+    },
+  ],
 })
 
 const handle = ref('')
@@ -92,21 +141,42 @@ function selectTip(mode) {
   tipMode.value = mode
 }
 
+function normalizeValidHandle(raw) {
+  const clean = String(raw || '').trim().replace(/^@/, '').toLowerCase()
+  return CITIZEN_HANDLE_RE.test(clean) ? clean : ''
+}
+
 function extractHandle() {
   const param = Array.isArray(route.params?.handle) ? route.params.handle[0] : route.params?.handle
-  if (param) {
-    const clean = String(param).trim().replace(/^@/, '').toLowerCase()
-    if (/^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/.test(clean)) return clean
-  }
+  if (param) return normalizeValidHandle(param)
+
   const pathname = typeof window !== 'undefined' ? window.location.pathname : route.path
-  const match = String(pathname || '').match(/^\/citizens\/@([a-z0-9][a-z0-9_-]{1,22}[a-z0-9])\/?$/i)
-  if (match) return match[1].toLowerCase()
+  const pathMatch = String(pathname || '').match(/^\/citizens\/@([^/?#]+)\/?$/)
+  if (pathMatch?.[1]) {
+    let decoded = pathMatch[1]
+    try {
+      decoded = decodeURIComponent(decoded)
+    } catch {
+      // Keep raw segment if malformed.
+    }
+    return normalizeValidHandle(decoded)
+  }
+
   const qParam = Array.isArray(route.query?.handle) ? route.query.handle[0] : route.query?.handle
-  if (qParam) return String(qParam).trim().replace(/^@/, '').toLowerCase()
+  if (qParam) return normalizeValidHandle(qParam)
   if (typeof window !== 'undefined') {
     const q = new URLSearchParams(window.location.search).get('handle') || ''
-    return q.trim().replace(/^@/, '').toLowerCase()
+    if (q) return normalizeValidHandle(q)
   }
+
+  if (!consumedInitialAtHandle) {
+    const fallbackRaw = initialAtHandleRaw || readPrehydrationAtHandle()
+    if (fallbackRaw) {
+      restoreAtPathnameIfClobbered(fallbackRaw)
+      return normalizeValidHandle(fallbackRaw)
+    }
+  }
+
   return ''
 }
 
@@ -191,8 +261,27 @@ async function loadProfile() {
   }
 }
 
-onMounted(loadProfile)
+onMounted(() => {
+  if (!consumedInitialAtHandle) {
+    restoreAtPathnameIfClobbered(initialAtHandleRaw || readPrehydrationAtHandle())
+  }
+  void loadProfile()
+})
+onNuxtReady(() => {
+  if (!consumedInitialAtHandle) {
+    restoreAtPathnameIfClobbered(initialAtHandleRaw || readPrehydrationAtHandle())
+  }
+})
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-citizen-handle')
+  }
+})
 watch(() => route.fullPath, () => {
+  consumedInitialAtHandle = true
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-citizen-handle')
+  }
   void loadProfile()
 })
 </script>
@@ -421,6 +510,11 @@ watch(() => route.fullPath, () => {
   display: flex;
   justify-content: center;
 }
+.cp-contact-row :deep(.lotus-btn),
+.cp-pay-actions :deep(.lotus-btn) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
 .cp-pay {
   width: 100%;
   max-width: 31.5rem;
@@ -444,13 +538,18 @@ watch(() => route.fullPath, () => {
   margin-bottom: 0.7rem;
 }
 .cp-tip-pill {
-  padding: 0.34rem 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.45rem 0.9rem;
   border-radius: 999px;
   border: 1.5px solid #cbbad4;
   background: #fff;
   color: #362242;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -473,13 +572,16 @@ watch(() => route.fullPath, () => {
 }
 .cp-custom-tip input {
   width: 9rem;
-  padding: 0.38rem 0.6rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.65rem;
   border: 1px solid #cbbad4;
   border-radius: 0.5rem;
   background: #fff;
   color: #201428;
   font: inherit;
+  font-size: 1rem;
   font-weight: 500;
+  box-sizing: border-box;
 }
 .cp-tip-err {
   margin: 0.35rem 0 0;
@@ -498,13 +600,16 @@ watch(() => route.fullPath, () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.5rem 0.95rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.55rem 1.05rem;
   border-radius: 999px;
   font: inherit;
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .cp-btn-primary,
 .cp-cta {
@@ -526,6 +631,10 @@ watch(() => route.fullPath, () => {
   font-size: 0.75rem;
   color: #5c4d66;
   word-break: break-all;
+}
+.cp-addr :deep(:is(button, a)) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
 }
 .cp-pay-qr {
   margin-top: 0.85rem;
@@ -556,6 +665,7 @@ watch(() => route.fullPath, () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-block-size: 44px;
   padding: 0.85rem 1.15rem;
   border: 1.5px solid #d5c5de;
   border-radius: 0.85rem;
@@ -563,6 +673,7 @@ watch(() => route.fullPath, () => {
   color: #24162c;
   font-weight: 700;
   text-decoration: none;
+  box-sizing: border-box;
   transition: border-color 0.15s, transform 0.12s;
 }
 .cp-link-pill:hover {
@@ -582,6 +693,12 @@ watch(() => route.fullPath, () => {
   margin: 0 0 0.25rem;
 }
 .cp-foot a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.25rem 0.6rem;
   color: var(--purple, #6b0080);
   font-weight: 800;
 }

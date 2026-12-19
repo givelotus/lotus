@@ -124,9 +124,11 @@ const SWATCHES = {
 .ctg-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
-  min-height: 40px;
-  padding: 0.45rem 0.8rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.85rem;
   border: 1.5px solid #d5c5de;
   border-radius: 999px;
   background: #fff;
@@ -135,6 +137,7 @@ const SWATCHES = {
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
+  box-sizing: border-box;
   transition: border-color 0.15s, background 0.15s, transform 0.12s;
 }
 .ctg-tab:hover {
@@ -232,16 +235,21 @@ const SWATCHES = {
   align-items: center;
   gap: 0.6rem;
 }
+.ctg-cta-row :deep(.lotus-btn.ctg-cta),
 .ctg-cta {
   display: inline-flex;
   align-items: center;
-  padding: 0.55rem 1.1rem;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.6rem 1.15rem;
   border-radius: 999px;
   background: var(--purple, #6b0080);
   color: #fff;
   font-weight: 800;
   font-size: 0.9rem;
   text-decoration: none;
+  box-sizing: border-box;
 }
 .ctg-cta:hover {
   filter: brightness(1.08);
