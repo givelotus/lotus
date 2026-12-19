@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
+import { UiSelect } from '@givelotus/ui';
 import {
   CUSTOMER_INFO_FIELDS,
   normalizeCustomerInfo,
@@ -693,18 +694,19 @@ function submitApproval() {
       <p v-if="activeCoupon.metadata?.description" class="small muted checkout-coupon-desc">
         {{ activeCoupon.metadata.description }}
       </p>
-      <label v-if="availableCoupons.length > 1" class="checkout-field small">
+      <div v-if="availableCoupons.length > 1" class="checkout-field small">
         <span class="muted">Choose coupon</span>
-        <select v-model="selectedCouponTokenId" :disabled="busy || !applyCoupon">
-          <option
-            v-for="coupon in availableCoupons"
-            :key="coupon.tokenId"
-            :value="coupon.tokenId"
-          >
-            {{ coupon.metadata?.name || coupon.tokenId.slice(0, 10) }}{{ coupon.discountLabel ? ` · ${coupon.discountLabel}` : '' }}
-          </option>
-        </select>
-      </label>
+        <UiSelect
+          v-model="selectedCouponTokenId"
+          class="checkout-coupon-select"
+          aria-label="Choose coupon"
+          :options="availableCoupons.map((coupon) => ({
+            value: coupon.tokenId,
+            label: `${coupon.metadata?.name || coupon.tokenId.slice(0, 10)}${coupon.discountLabel ? ` · ${coupon.discountLabel}` : ''}`,
+          }))"
+          :disabled="busy || !applyCoupon"
+        />
+      </div>
     </div>
 
     <div
@@ -1135,5 +1137,8 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
 .checkout-coupon-desc {
   margin: 0;
   padding-left: 1.55rem;
+}
+.checkout-coupon-select {
+  width: 100%;
 }
 </style>

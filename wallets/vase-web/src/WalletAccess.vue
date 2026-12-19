@@ -73,6 +73,7 @@ const RelaySessionBanner = defineAsyncComponent(() => import('./RelaySessionBann
 const RelayPairingApproval = defineAsyncComponent(() => import('./RelayPairingApproval.vue'));
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
 const UiPasswordStrength = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiPasswordStrength));
+const UiSelect = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiSelect));
 const WalletPairing = defineAsyncComponent(() => import('./WalletPairing.vue'));
 const GiftClaimView = defineAsyncComponent(() => import('./GiftClaimView.vue'));
 
@@ -1871,11 +1872,17 @@ onBeforeUnmount(() => {
     <header class="access-header">
       <p class="access-brand"><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span><span class="brand-sub">Vase</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
-      <label v-if="networkChoiceVisible" class="network-choice">Network
-        <select :value="network.id" :disabled="busy || accountBusy" @change="chooseNetwork($event.target.value)">
-          <option v-for="item in networkChoices" :key="item.id" :value="item.id">{{ item.name }}</option>
-        </select>
-      </label>
+      <div v-if="networkChoiceVisible" class="network-choice">
+        <span>Network</span>
+        <UiSelect
+          class="network-choice-select"
+          aria-label="Network"
+          :model-value="network.id"
+          :options="networkChoices.map((item) => ({ value: item.id, label: item.name }))"
+          :disabled="busy || accountBusy"
+          @update:model-value="chooseNetwork($event)"
+        />
+      </div>
     </header>
     <aside v-if="extAuthHandoffDone || pendingExtAuthNonce || extAuthHandoffError" class="ext-auth-banner" data-testid="ext-auth-handoff-banner" role="status">
       <p v-if="extAuthHandoffDone" class="ext-auth-banner-ok">{{ extAuthHandoffStatus }}</p>

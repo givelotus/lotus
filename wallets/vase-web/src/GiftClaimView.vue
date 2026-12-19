@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
-import { UiDrawer } from '@givelotus/ui';
+import { UiDrawer, UiSelect } from '@givelotus/ui';
 import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
@@ -972,15 +972,14 @@ onBeforeUnmount(() => {
               class="gift-input"
               :placeholder="`Amount in ${amountUnit}`"
             >
-            <select
-              :value="amountUnit"
+            <UiSelect
+              :model-value="amountUnit"
               class="gift-select gift-unit-select"
               aria-label="Payment link unit"
               data-testid="gift-unit-select"
-              @change="onUnitChange($event.target.value)"
-            >
-              <option v-for="unit in availableUnits" :key="unit" :value="unit">{{ unit }}</option>
-            </select>
+              :options="availableUnits.map((unit) => ({ value: unit, label: unit }))"
+              @update:model-value="onUnitChange($event)"
+            />
           </div>
           <p v-if="resolvedGiftAtoms.atoms" class="small muted gift-amount-meta" data-testid="gift-amount-summary">
             <template v-if="amountUnit !== 'XPI'">≈ </template>{{ formatGroupedExactXpi(resolvedGiftAtoms.atoms) }}
@@ -1054,11 +1053,17 @@ onBeforeUnmount(() => {
 
         <div class="gift-field">
           <label for="gift-expiry-select" class="small">Expiry (reclaimable if unclaimed)</label>
-          <select id="gift-expiry-select" v-model="expiryPreset" class="gift-select">
-            <option value="1d">24 hours (~720 blocks)</option>
-            <option value="7d">7 days (~5,040 blocks, default)</option>
-            <option value="30d">30 days (~21,600 blocks)</option>
-          </select>
+          <UiSelect
+            id="gift-expiry-select"
+            v-model="expiryPreset"
+            class="gift-select"
+            aria-label="Expiry (reclaimable if unclaimed)"
+            :options="[
+              { value: '1d', label: '24 hours (~720 blocks)' },
+              { value: '7d', label: '7 days (~5,040 blocks, default)' },
+              { value: '30d', label: '30 days (~21,600 blocks)' },
+            ]"
+          />
         </div>
 
         <div class="gift-field">
@@ -1307,14 +1312,7 @@ onBeforeUnmount(() => {
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 .gift-select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 2rem;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.6rem center;
-  background-size: 14px 14px;
 }
 .gift-select:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.28);
