@@ -158,7 +158,7 @@ const stack = computed(() => [
   <main id="content" tabindex="-1" class="article dev-page">
     <h1>{{ t('developersPage.heading') }}</h1>
     <nav class="developer-sections" :aria-label="t('developersPage.sectionsAria')">
-      <a v-for="section in localizedSections" :key="section.href" :href="section.href"
+      <a v-for="section in localizedSections" :key="section.href" :href="lp(section.href)"
         :aria-current="section.href === '/developers/' ? 'page' : undefined">{{ section.label }}</a>
     </nav>
 
@@ -476,7 +476,7 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: .4rem 1rem;
   margin-bottom: .35rem;
 }
@@ -487,6 +487,10 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 }
 
 .rev-pill {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: .84rem;
   font-weight: 600;

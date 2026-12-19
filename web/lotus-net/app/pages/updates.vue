@@ -6,10 +6,16 @@ import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
 const { t, locale } = useI18n({ useScope: 'global' })
+const hydrated = ref(false)
+onMounted(() => {
+  hydrated.value = true
+})
 
 function formatIsoDate(iso) {
-  const [year, month, day] = String(iso).split('-').map(Number)
-  if (!year || !month || !day) return String(iso)
+  const raw = String(iso)
+  if (!hydrated.value) return raw
+  const [year, month, day] = raw.split('-').map(Number)
+  if (!year || !month || !day) return raw
   try {
     return new Intl.DateTimeFormat(locale.value, {
       year: 'numeric',
@@ -18,7 +24,7 @@ function formatIsoDate(iso) {
       timeZone: 'UTC',
     }).format(new Date(Date.UTC(year, month - 1, day)))
   } catch {
-    return String(iso)
+    return raw
   }
 }
 
@@ -112,9 +118,15 @@ useSeoMeta({
         <h2 id="release-feed">{{ t('updatesPage.feed.heading') }}</h2>
         <a class="rss-link" href="/updates/feed.xml">{{ t('updatesPage.feed.rssLink') }}</a>
       </div>
-      <article v-for="update in updates" :id="update.id" :key="update.id" class="update-entry">
+      <article
+        v-for="update in updates"
+        :id="update.id"
+        :key="update.id"
+        class="update-entry"
+        :lang="locale !== 'en' ? 'en' : undefined"
+      >
         <h3>{{ update.title }}</h3>
-        <p class="date"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
+        <p class="date" :lang="locale !== 'en' ? locale : undefined"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
         <p>
           <template v-for="(seg, idx) in splitInlineCode(update.summary)" :key="idx">
             <code v-if="seg.code">{{ seg.value }}</code>
@@ -126,7 +138,7 @@ useSeoMeta({
             <template v-for="(seg, idx) in splitInlineCode(item.text)" :key="idx">
               <code v-if="seg.code">{{ seg.value }}</code>
               <template v-else>{{ seg.value }}</template>
-            </template>{{ ' ' }}<NuxtLink :to="item.path">{{ item.label }}</NuxtLink>.
+            </template>{{ ' ' }}<NuxtLink :to="lp(item.path)">{{ item.label }}</NuxtLink>.
           </li>
         </ul>
       </article>
@@ -245,6 +257,11 @@ useSeoMeta({
   font-size: 1.3rem;
 }
 .date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-block-size: 1.65rem;
+  line-height: 1.5;
   color: #655a65;
   margin-top: 0;
   font-size: 0.92rem;
