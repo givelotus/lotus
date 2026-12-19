@@ -118,7 +118,8 @@ Lotus maintains the [Go SDK](sdk/go/go.mod), the standalone [Go browser-connect 
 ## CI & Deployment Ownership (TeamCity)
 
 - **`web/lotus-net/` & `web/lotus-ui/` (`lotus.net`):** TeamCity (`chancellordev/chancellor.dev` → `Lotus_WebSitePromoteProd`) automatically builds, stages, smoke-tests, and promotes to Cloudflare Pages production (`lotus.net`) on merge to `main`. **Do NOT run manual `wrangler pages deploy` commands unless the user explicitly asks.**
-- **Vase / Explorer / Citizens (`Lotus_AppsPromoteProd`):** TeamCity owns image builds and GKE/Pages promotion; production promotion is operator-gated. Do not manually push or deploy production services.
+- **Vase Web (`wallets/vase-web/`, `wallet.lotus.net`):** TeamCity (`Lotus_VaseBuildAndPublish` → `Lotus_VaseDeploy`) automatically builds and rolls out the pinned `@sha256` image to `deploy/lotus-vase` on merge to `main` (60s quiet period; triggers on `wallets/vase-web/**`, `web/lotus-ui/**`, `wallets/node-pwa/src/{mining,lib}/**`, and `sdk/typescript/**`). Do not manually push or deploy `wallet.lotus.net`.
+- **Explorer / Citizens (`Lotus_AppsPromoteProd`):** TeamCity owns image builds and GKE promotion (including `citizens-resend-relay` alongside `citizens`); production promotion is operator-gated. Do not manually push or deploy production services.
 
 ---
 
