@@ -116,6 +116,9 @@ test('flow cards render Coinbase, Token, Burn, Contract badges and inline copy f
   assert.equal(outCard.querySelector('.tx-badge-token')?.textContent, 'Token');
   assert.equal(outCard.querySelector('.tx-badge-contract')?.textContent, 'Contract');
   assert.equal(outCard.querySelector('.flow-card-amount')?.textContent, '4611686018427387904 asset units');
+  const branchLinks = [...outCard.querySelectorAll('a[href^="/branches?root="]')];
+  assert.deepEqual(branchLinks.map(a => a.getAttribute('href')), ['/branches?root=' + root, '/branches?root=' + h]);
+  assert.deepEqual(branchLinks.map(a => a.textContent), [root, h]);
 
   const copyBtn = outCard.querySelector('.copy-btn');
   assert.ok(copyBtn);

@@ -238,7 +238,7 @@ function wire(o: ObjectValue, query: URLSearchParams) {
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
- text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
+ text(o.observed_at,64); decimal(o.window_blocks,720n); requireFields(o,['difficulty']); if(o.difficulty!==null)decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
@@ -247,7 +247,7 @@ function statsData(o:ObjectValue){
  if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
  if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
- decimal(object(o.activity).non_coinbase_tx_count);
+ const act=object(o.activity); requireFields(act,['non_coinbase_tx_count']); if(act.non_coinbase_tx_count!==null)decimal(act.non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
  if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes','min_fee_per_kb_atoms'])decimal(m[k]);}
  if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
@@ -261,10 +261,10 @@ function statsHistoryItem(o:ObjectValue){
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
- requireFields(o,['avu_per_xpi','usd_per_xpi']);
+ requireFields(o,['avu_per_xpi','usd_per_xpi','expected_hashes_per_block']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- if(o.kwh_per_block!==null)decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block,U256); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
+ if(o.kwh_per_block!==null)decimalString(o.kwh_per_block); if(o.expected_hashes_per_block!==null)decimal(o.expected_hashes_per_block,U256); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
  const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,200); if(a.efficiency_j_per_gh!==null)decimalString(a.efficiency_j_per_gh);
  requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
  if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);

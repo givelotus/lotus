@@ -1,5 +1,5 @@
 import { initExplorer } from '~/composables/useExplorer';
-import { legacyToPath } from '~/utils/routes';
+import { isSpaPath, legacyToPath } from '~/utils/routes';
 
 // Boots runtime configuration from the server-injected index.html markers and
 // keeps legacy `#/...` links working: old bookmarks, shared links, and the hash
@@ -25,11 +25,23 @@ export default defineNuxtPlugin(nuxtApp => {
 
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#/"]') : null;
-    if (!anchor) return;
-    const target = legacyTarget(anchor.getAttribute('href') ?? '');
-    if (!target) return;
-    event.preventDefault();
-    void router.push(target);
+    const anchor = event.target instanceof Element
+      ? event.target.closest<HTMLAnchorElement>('a[href^="#/"], .explorer-records a[href^="/"]')
+      : null;
+    if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
+    const rawHref = anchor.getAttribute('href') ?? '';
+    if (rawHref.startsWith('#/')) {
+      const target = legacyTarget(rawHref);
+      if (!target) return;
+      event.preventDefault();
+      void router.push(target);
+      return;
+    }
+    const qIdx = rawHref.indexOf('?');
+    const pathOnly = qIdx < 0 ? rawHref : rawHref.slice(0, qIdx);
+    if (isSpaPath(pathOnly)) {
+      event.preventDefault();
+      void router.push(rawHref);
+    }
   });
 });

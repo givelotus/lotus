@@ -71,6 +71,7 @@ function completeNativeMetric(metric: Metric, totals: ObjectValue | undefined): 
   return typeof expected === 'string' && /^[1-9][0-9]*$/.test(expected) && known === expected;
 }
 function currentValue(env: Envelope, metric: Metric) {
+  if (metric.id === 'blocks' && env.data.window_blocks === '0') return null;
   if (metric.id === 'explicit_burn' || metric.id === 'gross_payout') {
     const accounting = record(env.data.accounting);
     const totals = record(accounting?.totals);
@@ -240,8 +241,6 @@ function sourceStatus(env: Envelope): HTMLElement[] {
     q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
     basis === 'native_coinbase_payout' ? 'Uses gross coinbase payout; miner allocation unavailable.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
   ].filter(Boolean).join(' ');
-  const notes = node('p', networkNotice(env));
-  notes.className = 'analytics-warning';
   const source = node('p', provenance);
   source.className = 'analytics-source-line';
   const rate = assumptions?.rate_source;
@@ -254,7 +253,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
   methodApi.href = '/api/v1/explorer/oracle/methodology';
   metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
-  return [notes, metaRow];
+  return [metaRow];
 }
 let scrollChartIntoView = false;
 
@@ -306,7 +305,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
     const env = await new PinnedView(client, signal).get('/price');
     signal.throwIfAborted();
     warning.textContent = networkNotice(env);
-    return [currentCards(env, 'price'), ...sourceStatus(env).slice(1), link('/price', 'View method, assumptions and charts')];
+    return [currentCards(env, 'price'), ...sourceStatus(env), link('/price', 'View method, assumptions and charts')];
   });
   const startStats = independent(stats.content, signal, async () => {
     const env = await new PinnedView(client, signal).get('/stats');
@@ -314,7 +313,10 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
     grid.querySelector('[data-mempool-overview="true"]')?.remove();
     if (mempool) grid.prepend(mempoolOverviewCard(mempool));
     onMempool?.(mempool);
-    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
+    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
+      ? env.data.window_blocks + '-block window'
+      : 'unpinned explorer (oracle disabled)';
+    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
   const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
   freshness.append(link('/status', 'View index freshness and coverage'));
@@ -566,6 +568,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const startCurrent = independent(current.content, signal, async () => {
     const query = selection.window ? '?window_blocks=' + selection.window : '';
     const env = await new PinnedView(client, signal).get('/' + selection.area + query);
+    if (selection.area === 'price') intro.textContent = networkNotice(env);
     const value = currentValue(env, selection.metric);
     const hero = node('strong', numberWithUnit(value, selection.metric));
     hero.className = 'analytics-hero-value';
@@ -574,8 +577,11 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     details.append(node('summary', selection.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
     if (selection.area === 'price') details.append(node('p', 'Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified XPI reward or gross coinbase payout for AVU/XPI. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.'));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
+    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
+      ? env.data.window_blocks + '-block window'
+      : 'unpinned explorer (oracle disabled)';
     const summary = selection.area === 'price' ? sourceStatus(env) :
-      [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window.')];
+      [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.')];
     const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection, history.section)] : []), details];
     if (selection.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;

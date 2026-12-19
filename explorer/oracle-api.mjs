@@ -258,3 +258,160 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   return response;
 
 }
+
+export function unpinnedOracleRead(route, search, observation, context = {}) {
+  const history = nativeHistory.has(route), observations = sourceHistory.has(route), paged = history || observations;
+  const allowed = new Set(route === '/oracle/methodology' ? ['snapshot_token'] : paged
+    ? ['interval', 'page_size', 'cursor', 'snapshot_token', 'from', 'to', 'as_known_at']
+    : route === '/stats' ? ['window_blocks', 'snapshot_token'] : ['window_blocks', 'snapshot_token', 'as_known_at', 'strict']);
+  if (observations) allowed.add('revisions');
+  for (const key of search.keys()) {
+    if (!allowed.has(key) || search.getAll(key).length !== 1) return invalid('Unsupported or repeated oracle query parameter.');
+  }
+  if (observations && search.has('interval')) return invalid('Source observations are dated records, not interval aggregates.');
+  const selection = optionsFor(search, context);
+  if (!selection) return invalid('Invalid as_known_at UTC timestamp.');
+  const {asKnownAt} = selection;
+  const strict = search.get('strict');
+  if (strict !== null && strict !== 'true' && strict !== 'false') return invalid('strict must be true or false.');
+  const token = search.get('snapshot_token');
+  if (token !== null && (!token || token.length > 2048)) return invalid('Invalid snapshot token.');
+  const interval = search.get('interval') ?? '1d';
+  const pageSize = paged ? queryValue(search, 'page_size', 100, 100) : 100;
+  if ((interval !== '1h' && interval !== '1d') || pageSize === null) return invalid('Use 1h or 1d and a page_size in 1..100.');
+  if (search.get('cursor') !== null) return invalid('Invalid history cursor.');
+  const now = context.now?.() ?? Date.now();
+  const range = history ? rangeFor(search, interval, null, now) : null;
+  if (history && !range) return invalid('Use aligned UTC from/to between 1970 and 2200, at most 168 hours or 366 days; to is exclusive.');
+  const sourceFrom = observations ? search.get('from') : null;
+  const sourceTo = observations ? search.get('to') : null;
+  const allRevisions = observations && search.get('revisions') === 'all';
+  if (observations && search.has('revisions') && !allRevisions) return invalid('Use revisions=all for an explicit source audit.');
+  if (observations && (sourceFrom !== null || sourceTo !== null)) {
+    const valid = s => validDate(s) && s >= '1900-01-01' && s <= '2200-12-31';
+    if (!valid(sourceFrom) || !valid(sourceTo) || sourceFrom >= sourceTo) {
+      return invalid('Use inclusive from and exclusive to UTC dates between 1900 and 2200.');
+    }
+    const start = new Date(sourceFrom), limit = new Date(start);
+    limit.setUTCFullYear(start.getUTCFullYear() + (allRevisions ? 2 : 20));
+    if (Date.parse(sourceTo) > limit.getTime()) return invalid('Source range exceeds its bounded query interval.');
+  }
+  if (allRevisions && (sourceFrom === null || sourceTo === null || asKnownAt)) {
+    return invalid('All revisions require an explicit range up to two years without as_known_at.');
+  }
+  const windowBlocks = history || observations || route === '/oracle/methodology'
+    ? 1 : queryValue(search, 'window_blocks', DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS);
+  if (windowBlocks === null) return invalid('window_blocks must be in 1..720.');
+  if (token !== null && token !== observation.snapshot_token) return stale('The oracle snapshot changed.', observation);
+  if (allRevisions) return unavailable('Persistent source audit unavailable.');
+  if (route === '/oracle/methodology') return result(200, methodology(false, null), observation);
+  if (route === '/price' && strict === 'true') return unavailable('Strict verified commercial reference is unavailable.');
+
+  const observedAt = new Date(now).toISOString();
+  if (route === '/price') {
+    return result(200, {
+      asset: 'XPI',
+      kind: 'energy_spend_reference',
+      methodology_version: METHODOLOGY_VERSION,
+      observed_at: observedAt,
+      window_blocks: '0',
+      oracle_enabled: false,
+      avu_per_xpi: null,
+      usd_per_xpi: null,
+      kwh_per_block: null,
+      expected_hashes_per_block: null,
+      hashrate_hs: null,
+      avg_miner_reward_atoms: null,
+      qualification: {
+        network: 'other',
+        chain: 'unpinned',
+        assumptions: 'unavailable',
+        electricity: 'unavailable',
+        commercial_eligible: false,
+        strict_eligible: false,
+        reference_eligible: false,
+        profile: null,
+        block_one: null,
+      },
+      dataset_revision: null,
+      mode: asKnownAt ? 'as_known' : 'revised',
+      as_known_at: asKnownAt,
+      source_health: null,
+      assumptions: {
+        reward_basis: 'verified_miner_reward',
+        algorithm: 'BLAKE3',
+        hardware_profile: 'unavailable',
+        efficiency_j_per_gh: null,
+        usd_per_kwh: null,
+        rate_source: null,
+        rate_effective_date: null,
+      },
+    }, observation);
+  }
+  if (route === '/stats') {
+    return result(200, {
+      observed_at: observedAt,
+      window_blocks: '0',
+      oracle_enabled: false,
+      difficulty: null,
+      hashrate_hs: null,
+      avg_block_interval_secs: null,
+      supply: {
+        circulating_atoms: null,
+        cumulative_burned_atoms: null,
+        gross_issuance_atoms: null,
+        annualized_inflation_pct: null,
+      },
+      rewards: {
+        total_subsidy_atoms: null,
+        miner_atoms: null,
+        staker_atoms: null,
+        treasury_atoms: null,
+        foundation_atoms: null,
+        net_issuance_atoms: null,
+        burned_fees_atoms: null,
+      },
+      activity: {non_coinbase_tx_count: null},
+      accounting: {
+        scope: 'unpinned',
+        reason: 'Price and statistics oracle is not enabled on an unpinned explorer.',
+      },
+      mempool: null,
+      mining_pool: null,
+    }, observation);
+  }
+  if (history) {
+    return result(200, {
+      items: [],
+      exhausted: true,
+      next_cursor: null,
+      dataset_revision: null,
+      history_revision: null,
+      mode: asKnownAt ? 'as_known' : 'revised',
+      as_known_at: asKnownAt,
+      history_coverage: {
+        scope: 'unpinned',
+        from: range.from,
+        to: range.to,
+        complete: false,
+        reason: 'Price and statistics oracle is not enabled on an unpinned explorer.',
+        from_height: null,
+        through_height: null,
+      },
+      source_health: null,
+      qualification: {network: 'other', commercial_eligible: false, chain: 'unpinned'},
+    }, observation);
+  }
+  return result(200, {
+    items: [],
+    exhausted: true,
+    next_cursor: null,
+    dataset_revision: null,
+    history_revision: null,
+    mode: asKnownAt ? 'as_known' : 'revised',
+    as_known_at: asKnownAt,
+    series: route === '/electricity/history' ? 'electricity' : 'efficiency',
+    origin: 'unpinned',
+    health: {},
+  }, observation);
+}

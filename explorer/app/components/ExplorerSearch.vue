@@ -56,7 +56,10 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function onInputKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') input.value?.blur();
+  if (event.key === 'Escape') {
+    error.value = '';
+    input.value?.blur();
+  }
 }
 
 onMounted(() => document.addEventListener('keydown', onKeydown));
@@ -100,16 +103,34 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
 <style scoped>
 .explorer-search {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.5rem;
   flex: 1 1 32rem;
   min-inline-size: 0;
   max-inline-size: 46rem;
 }
 .explorer-search__kind { flex: 0 0 auto; min-width: 8.5rem; min-inline-size: 8.5rem; }
-.explorer-search__query { flex: 1 1 auto; min-inline-size: 0; }
+.explorer-search__query { position: relative; flex: 1 1 auto; min-inline-size: 0; }
 .explorer-search :deep(.ui-input--dense .ui-input__control) { min-block-size: 40px; }
+.explorer-search :deep(.ui-input__bottom) {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  min-height: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--ui-radius-md, 0.625rem);
+  background: var(--ui-surface-elevated);
+  border: 1px solid var(--ui-danger-border);
+  box-shadow: var(--ui-shadow-md);
+}
+.explorer-search :deep(.ui-input__error) {
+  color: var(--ui-danger-text);
+  font-weight: 500;
+}
 .explorer-search :deep(.ui-btn) { flex: 0 0 auto; white-space: nowrap; min-block-size: 40px; }
 .explorer-search__kbd {
   font: 600 0.75rem/1 var(--ui-font-mono, ui-monospace, monospace);
@@ -134,5 +155,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   .explorer-search__query { flex: 1 1 9.5rem; }
   .explorer-search :deep(.ui-input--dense .ui-input__control) { min-block-size: 44px; }
   .explorer-search :deep(.ui-btn) { min-block-size: 44px; min-inline-size: 44px; }
+}
+@media (max-width: 40rem) {
+  .explorer-search__query { position: static; }
+  .explorer-search__kbd { display: none; }
 }
 </style>

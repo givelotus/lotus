@@ -876,9 +876,11 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   branchList.setAttribute('start', '0');
   for (const branch of branches) {
     const item = node('li');
-    const code = node('code', branch);
-    code.className = 'id-pill';
-    item.append(copyableWrap(code, branch, 'branch root'));
+    const anchor = node('a', branch) as HTMLAnchorElement;
+    anchor.href = '/branches?root=' + encodeURIComponent(branch);
+    anchor.className = 'id-pill id-pill-link';
+    anchor.setAttribute('aria-label', 'Branch root ' + branch);
+    item.append(copyableWrap(anchor, branch, 'branch root'));
     branchList.append(item);
   }
   const technical = node('div');

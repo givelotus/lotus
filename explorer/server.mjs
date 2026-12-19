@@ -3,7 +3,7 @@ import {access, readdir, readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
-import {isOracleRoute, oracleRead} from './oracle-api.mjs';
+import {isOracleRoute, oracleRead, unpinnedOracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
 import {convertNodeHash, DEFAULT_NODE_HASH_ORDER} from './node-hash.mjs';
 import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
@@ -504,23 +504,45 @@ const server = http.createServer(async (req, res) => {
         else res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify(result));
         return;
       }
-      if (oracleSource && isOracleRoute(routePath)) {
-        const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
-          verified, upstreamOptions.signal, testnetReference, {
-            identity: statsBinding,
-            ...(statsOrigin ? {readStats: async (path, signal) => {
-              const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
-              if (response.status !== 200) throw new Error('Statistics source unavailable');
-              return JSON.parse(response.bytes);
-            }} : {}),
-            recheck: async snapshot => {
-              const fresh = await ready();
-              return fresh?.state.service_epoch === snapshot.service_epoch &&
-                fresh.state.generation === snapshot.generation &&
-                fresh.state.indexed_anchor?.block_id === snapshot.tip &&
-                fresh.state.indexed_anchor?.height === snapshot.height;
-            },
-          });
+      if (isOracleRoute(routePath)) {
+        if (oracleSource) {
+          const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
+            verified, upstreamOptions.signal, testnetReference, {
+              identity: statsBinding,
+              ...(statsOrigin ? {readStats: async (path, signal) => {
+                const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
+                if (response.status !== 200) throw new Error('Statistics source unavailable');
+                return JSON.parse(response.bytes);
+              }} : {}),
+              recheck: async snapshot => {
+                const fresh = await ready();
+                return fresh?.state.service_epoch === snapshot.service_epoch &&
+                  fresh.state.generation === snapshot.generation &&
+                  fresh.state.indexed_anchor?.block_id === snapshot.tip &&
+                  fresh.state.indexed_anchor?.height === snapshot.height;
+              },
+            });
+          res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
+          return;
+        }
+        const anchor = await readChronik('/blocks', '?page_size=1', {signal: upstreamOptions.signal});
+        if (anchor.status !== 200) {
+          res.writeHead(anchor.status, {'Content-Type': 'application/json'}).end(anchor.bytes);
+          return;
+        }
+        const zero = '00'.repeat(32);
+        const snap = anchor.decoded.snapshot ?? {
+          chain_id: zero, genesis: zero, profile_id: zero, tip: zero,
+          height: '0', service_epoch: 'unpinned', generation: '0',
+        };
+        const cov = anchor.decoded.coverage ?? {
+          from_height: '0', through_height: snap.height ?? '0', complete: true, scope: 'canonical_confirmed',
+        };
+        const remote = unpinnedOracleRead(routePath, incoming.searchParams, {
+          snapshot_token: anchor.decoded.snapshot_token || 'unpinned',
+          snapshot: snap,
+          coverage: cov,
+        });
         res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
         return;
       }
@@ -552,12 +574,16 @@ const server = http.createServer(async (req, res) => {
         await addBlockTotals(remote.decoded.data, upstreamOptions.signal);
         remote = {...remote, bytes: Buffer.from(JSON.stringify(remote.decoded))};
       }
-      if (oracleSource && routePath === '/status' && remote.status === 200) {
+      if (routePath === '/status' && remote.status === 200) {
         const state = remote.decoded;
-        const nativeMetrics = state.capabilities?.blocks === true &&
-          state.capabilities?.transactions === true && state.capabilities?.outputs === true;
-        state.capabilities = {...state.capabilities, stats: nativeMetrics,
-          price_oracle: nativeMetrics && testnetReference};
+        if (oracleSource) {
+          const nativeMetrics = state.capabilities?.blocks === true &&
+            state.capabilities?.transactions === true && state.capabilities?.outputs === true;
+          state.capabilities = {...state.capabilities, stats: nativeMetrics,
+            price_oracle: nativeMetrics && testnetReference};
+        } else {
+          state.capabilities = {...state.capabilities, stats: false, price_oracle: false};
+        }
         remote = {...remote, bytes: Buffer.from(JSON.stringify(state))};
       }
       res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
