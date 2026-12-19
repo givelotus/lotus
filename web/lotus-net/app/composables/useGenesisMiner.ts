@@ -336,6 +336,8 @@ export function useGenesisMiner() {
             ...job.value,
             status: data.job.status,
             closes_at: data.job.closes_at,
+            chosen_id: data.job.chosen_id ?? job.value.chosen_id,
+            chosen_nonce: data.job.chosen_nonce ?? job.value.chosen_nonce,
             total_shares: data.job.total_shares,
             total_hashes: data.job.total_hashes,
             contributor_count: data.job.contributor_count,
@@ -349,14 +351,38 @@ export function useGenesisMiner() {
     }
   }
 
+  async function probeMemberSession(): Promise<boolean> {
+    try {
+      await citizensFetch('/api/member', {
+        cache: 'no-store',
+        retry: 0,
+        credentials: 'include',
+      })
+      return true
+    } catch (err) {
+      if (isAuthError(err)) {
+        signedIn.value = false
+        account.value = null
+        if (running.value) {
+          await stopMining('idle')
+        }
+        return false
+      }
+      return true
+    }
+  }
+
   async function refreshJob() {
     try {
       const data = await apiFetch<JobResponse>('/job')
-      signedIn.value = true
+      const hasAccount = data.account !== null && data.account !== undefined
+      signedIn.value = hasAccount
       job.value = data.job
-      account.value = data.account
+      account.value = data.account ?? null
       if (data.best) best.value = data.best
-      if (data.job) {
+      if (!hasAccount && running.value) {
+        await stopMining('idle')
+      } else if (data.job) {
         if (data.job.status !== 'open' && running.value) {
           await stopMining('closed')
         }
@@ -481,7 +507,10 @@ export function useGenesisMiner() {
   }
 
   async function refreshAll() {
-    await Promise.all([refreshJob(), refreshLeaderboard()])
+    const [, hasSession] = await Promise.all([refreshLeaderboard(), probeMemberSession()])
+    if (hasSession) {
+      await refreshJob()
+    }
     if (job.value) {
       await refreshCandidates()
     } else {

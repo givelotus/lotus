@@ -426,6 +426,10 @@ const footerColumns = computed(() => [
   min-block-size: 44px;
 }
 
+.public-masthead .brand {
+  padding: 0.25rem 0;
+}
+
 .account-links {
   display: inline-flex;
   flex-wrap: nowrap;
@@ -451,6 +455,21 @@ const footerColumns = computed(() => [
   font-weight: 700;
   color: var(--purple, #6a2c7a);
   text-decoration: none;
+}
+
+@media (max-width: 1360px) {
+  .public-masthead .brand img {
+    inline-size: min(6.25rem, 30vw);
+  }
+
+  .account-links {
+    gap: .15rem;
+  }
+
+  .account-links a {
+    padding-inline: .45rem;
+    font-size: .875rem;
+  }
 }
 
 .footer-locale {

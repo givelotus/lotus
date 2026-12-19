@@ -2364,11 +2364,20 @@ func (g *genesisGrindService) handleGetJob(w http.ResponseWriter, r *http.Reques
 	if !g.checkIPRate(w, r) {
 		return
 	}
-	accountID, ok := g.authenticate(w, r)
-	if !ok {
-		return
+	var accountID string
+	var authed bool
+	if g.cfg.AuthAccount != nil {
+		id, ok, err := g.cfg.AuthAccount(r)
+		if err != nil {
+			sessionUnavailable(w)
+			return
+		}
+		if ok && id != "" {
+			accountID = id
+			authed = true
+		}
 	}
-	if !g.checkAccountRate(w, accountID) {
+	if authed && !g.checkAccountRate(w, accountID) {
 		return
 	}
 	ctx := r.Context()
@@ -2381,10 +2390,13 @@ func (g *genesisGrindService) handleGetJob(w http.ResponseWriter, r *http.Reques
 	if job != nil {
 		jobID = job.ID
 	}
-	acctStats, err := g.cfg.Store.GetAccountStats(ctx, jobID, accountID)
-	if err != nil {
-		authError(w, http.StatusInternalServerError, "Could not load account statistics.")
-		return
+	var acctStats *genesisAccountStats
+	if authed {
+		acctStats, err = g.cfg.Store.GetAccountStats(ctx, jobID, accountID)
+		if err != nil {
+			authError(w, http.StatusInternalServerError, "Could not load account statistics.")
+			return
+		}
 	}
 	var best *genesisBestShare
 	if job != nil {
@@ -2700,6 +2712,15 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 		authError(w, http.StatusInternalServerError, "Could not load leaderboard.")
 		return
 	}
+	var chosenNonce, chosenID *string
+	if lb.Job.ChosenNonce != nil {
+		s := strconv.FormatUint(*lb.Job.ChosenNonce, 10)
+		chosenNonce = &s
+	}
+	if lb.Job.ChosenID != nil {
+		s := hex.EncodeToString(lb.Job.ChosenID[:])
+		chosenID = &s
+	}
 	authJSON(w, http.StatusOK, map[string]any{
 		"job": map[string]any{
 			"id":                lb.Job.ID,
@@ -2707,6 +2728,8 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 			"status":            lb.Job.Status,
 			"opened_at":         lb.Job.OpenedAt.UTC().Format(time.RFC3339),
 			"closes_at":         lb.Job.ClosesAt.UTC().Format(time.RFC3339),
+			"chosen_nonce":      chosenNonce,
+			"chosen_id":         chosenID,
 			"total_shares":      lb.TotalShares,
 			"total_hashes":      lb.TotalHashes,
 			"contributor_count": lb.ContributorCount,

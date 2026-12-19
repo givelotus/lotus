@@ -22,6 +22,19 @@ function formatIsoDate(iso) {
   }
 }
 
+const PACKAGE_VERSION_RE = /(\b[a-zA-Z0-9_-]+@\d+(?:\.\d+)+)/g
+
+function splitInlineCode(text) {
+  const parts = String(text ?? '').split(PACKAGE_VERSION_RE)
+  const out = []
+  for (let i = 0; i < parts.length; i += 1) {
+    const value = parts[i]
+    if (!value) continue
+    out.push({ code: i % 2 === 1, value })
+  }
+  return out
+}
+
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
 
@@ -88,11 +101,18 @@ useHead({
       <article v-for="update in updates" :id="update.id" :key="update.id" class="update-entry">
         <h3>{{ update.title }}</h3>
         <p class="date"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
-        <p>{{ update.summary }}</p>
+        <p>
+          <template v-for="(seg, idx) in splitInlineCode(update.summary)" :key="idx">
+            <code v-if="seg.code">{{ seg.value }}</code>
+            <template v-else>{{ seg.value }}</template>
+          </template>
+        </p>
         <ul>
           <li v-for="item in update.items" :key="item.path">
-            {{ item.text }}
-            <NuxtLink :to="item.path">{{ item.label }}</NuxtLink>.
+            <template v-for="(seg, idx) in splitInlineCode(item.text)" :key="idx">
+              <code v-if="seg.code">{{ seg.value }}</code>
+              <template v-else>{{ seg.value }}</template>
+            </template>{{ ' ' }}<NuxtLink :to="item.path">{{ item.label }}</NuxtLink>.
           </li>
         </ul>
       </article>

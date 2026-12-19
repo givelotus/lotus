@@ -369,7 +369,15 @@ onBeforeUnmount(() => {
       </header>
 
       <div v-if="loading" class="gl-loading" role="status">
-        <p>{{ t('genesisPage.loading') }}</p>
+        <p class="gl-loading-label">{{ t('genesisPage.loading') }}</p>
+        <div class="gl-skeleton-grid" aria-hidden="true">
+          <div class="gl-skeleton-card" />
+          <div class="gl-skeleton-card" />
+          <div class="gl-skeleton-card" />
+        </div>
+        <div class="gl-skeleton-panel gl-skeleton-panel--md" aria-hidden="true" />
+        <div class="gl-skeleton-panel gl-skeleton-panel--lg" aria-hidden="true" />
+        <div class="gl-skeleton-panel gl-skeleton-panel--xl" aria-hidden="true" />
       </div>
 
       <template v-else>
@@ -545,7 +553,7 @@ onBeforeUnmount(() => {
         </LotusCard>
 
         <!-- Public Leaderboard -->
-        <LotusCard as="section" padding="lg" class="gl-panel">
+        <LotusCard as="section" padding="lg" class="gl-panel gl-leaderboard-panel">
           <div class="gl-panel-head">
             <h2 class="gl-section-title">{{ t('genesisPage.leaderboard.title') }}</h2>
             <span v-if="totals.total_hashes > 0" class="gl-stat-sub">
@@ -553,33 +561,35 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <p v-if="leaderboard.length === 0" class="gl-empty">
-            {{ t('genesisPage.leaderboard.empty') }}
-          </p>
+          <div class="gl-leaderboard-body">
+            <p v-if="leaderboard.length === 0" class="gl-empty">
+              {{ t('genesisPage.leaderboard.empty') }}
+            </p>
 
-          <div v-else class="gl-table-wrap">
-            <table class="gl-table">
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('genesisPage.leaderboard.colRank') }}</th>
-                  <th scope="col">{{ t('genesisPage.leaderboard.colCitizen') }}</th>
-                  <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colContributions') }}</th>
-                  <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colWork') }}</th>
-                  <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colBest') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="entry in leaderboard" :key="`${entry.rank}-${entry.display_name}`">
-                  <td class="gl-rank">#{{ entry.rank }}</td>
-                  <td class="gl-citizen">{{ entry.display_name }}</td>
-                  <td class="gl-num">{{ formatInteger(entry.shares) }}</td>
-                  <td class="gl-num">{{ formatCompactCount(entry.hashes_reported) }}</td>
-                  <td class="gl-num gl-mono" :title="toDisplayHashHex(entry.best_id) || undefined">
-                    {{ formatResultId(entry.best_id) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div v-else class="gl-table-wrap">
+              <table class="gl-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('genesisPage.leaderboard.colRank') }}</th>
+                    <th scope="col">{{ t('genesisPage.leaderboard.colCitizen') }}</th>
+                    <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colContributions') }}</th>
+                    <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colWork') }}</th>
+                    <th scope="col" class="gl-num">{{ t('genesisPage.leaderboard.colBest') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="entry in leaderboard" :key="`${entry.rank}-${entry.display_name}`">
+                    <td class="gl-rank">#{{ entry.rank }}</td>
+                    <td class="gl-citizen">{{ entry.display_name }}</td>
+                    <td class="gl-num">{{ formatInteger(entry.shares) }}</td>
+                    <td class="gl-num">{{ formatCompactCount(entry.hashes_reported) }}</td>
+                    <td class="gl-num gl-mono" :title="toDisplayHashHex(entry.best_id) || undefined">
+                      {{ formatResultId(entry.best_id) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </LotusCard>
 
@@ -659,23 +669,24 @@ onBeforeUnmount(() => {
             {{ t('genesisPage.candidates.searchHint') }}
           </p>
 
-          <UiAlert v-if="candidatesError" tone="warning" class="gl-alert">
-            {{ t('genesisPage.candidates.loadError') }}
-          </UiAlert>
+          <div class="gl-candidates-body">
+            <UiAlert v-if="candidatesError" tone="warning" class="gl-alert">
+              {{ t('genesisPage.candidates.loadError') }}
+            </UiAlert>
 
-          <p v-else-if="candidatesLoading && candidates.length === 0" class="gl-empty" role="status">
-            {{ t('genesisPage.candidates.loading') }}
-          </p>
+            <p v-else-if="candidatesLoading && candidates.length === 0" class="gl-empty" role="status">
+              {{ t('genesisPage.candidates.loading') }}
+            </p>
 
-          <p v-else-if="candidates.length === 0" class="gl-empty">
-            {{
-              candidatesQuery
-                ? t('genesisPage.candidates.emptySearch', { query: candidatesQuery })
-                : t('genesisPage.candidates.empty')
-            }}
-          </p>
+            <p v-else-if="candidates.length === 0" class="gl-empty">
+              {{
+                candidatesQuery
+                  ? t('genesisPage.candidates.emptySearch', { query: candidatesQuery })
+                  : t('genesisPage.candidates.empty')
+              }}
+            </p>
 
-          <div v-else ref="scrollContainerRef" class="gl-candidates-scroll">
+            <div v-else ref="scrollContainerRef" class="gl-candidates-scroll">
             <table class="gl-table gl-candidates-table">
               <thead>
                 <tr>
@@ -809,6 +820,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
           </div>
+          </div>
         </LotusCard>
       </template>
     </div>
@@ -818,6 +830,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .gl-page {
   max-width: 56rem;
+  min-height: calc(100vh - 4.25rem);
+  min-block-size: max(56rem, calc(100svh - 4.25rem));
   margin: 0 auto;
   padding: clamp(1.25rem, 3.5vw, 2.5rem) 1.1rem 4rem;
   box-sizing: border-box;
@@ -867,6 +881,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  min-block-size: 1.6rem;
 }
 
 .gl-title {
@@ -887,9 +902,60 @@ onBeforeUnmount(() => {
 }
 
 .gl-loading {
-  text-align: center;
-  padding: 2.5rem 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.25rem;
+  min-block-size: max(46rem, calc(100svh - 15rem));
   color: #5c4d66;
+}
+
+.gl-loading-label {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #5c4d66;
+}
+
+.gl-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+}
+
+.gl-skeleton-card,
+.gl-skeleton-panel {
+  border-radius: 1rem;
+  border: 1px solid #eadfeb;
+  background: linear-gradient(160deg, #faf6fc 20%, #f3ebf6 80%);
+}
+
+.gl-skeleton-card {
+  min-block-size: 6.25rem;
+}
+
+.gl-skeleton-panel--md {
+  min-block-size: 10.5rem;
+}
+
+.gl-skeleton-panel--lg {
+  min-block-size: 15rem;
+}
+
+.gl-skeleton-panel--xl {
+  min-block-size: 28rem;
+}
+
+.gl-leaderboard-body {
+  min-block-size: 12rem;
+}
+
+.gl-candidates-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  min-block-size: 28rem;
+  min-width: 0;
 }
 
 .gl-summary-grid {
@@ -1241,7 +1307,8 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  max-height: 36rem;
+  min-block-size: 24rem;
+  max-height: 32rem;
   overflow-y: auto;
   overflow-x: auto;
   border: 1px solid #eadfeb;
