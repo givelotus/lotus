@@ -273,7 +273,11 @@ try {
   const trafficB = observeWalletTraffic(b.context, origins, [fixture.password, fixture.newPassword, code]);
   await openWallet(b.page);
   await walletPassword(b.page, fixture);
-  await b.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+async function selectUiWalletOption(page, label, walletId) {
+  await page.getByLabel(label).click();
+  await page.getByRole('option', { name: new RegExp(`Wallet ${walletId.slice(0, 8)}`) }).click();
+}
+  await selectUiWalletOption(b.page, 'Encrypted wallet to restore', scope.WalletID);
   await openAccountWalletReady(b.page, 'lotus-wallet-restore');
   assert.ok((await address(b.page)) === firstAddress, 'Device B did not restore the same wallet.');
   await addPasskey(b.page, fixture, 'Fixture device B');
@@ -469,7 +473,7 @@ try {
   const changedDevice = await device({ prf: false });
   const trafficChanged = observeWalletTraffic(changedDevice.context, origins, [fixture.password, fixture.newPassword, code]);
   await openWallet(changedDevice.page); await walletPassword(changedDevice.page, changed);
-  await changedDevice.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+  await selectUiWalletOption(changedDevice.page, 'Encrypted wallet to restore', scope.WalletID);
   await openAccountWalletReady(changedDevice.page, 'lotus-wallet-restore');
   assert.ok((await address(changedDevice.page)) === firstAddress, 'Password rotation changed recovered wallet identity.');
 
@@ -493,13 +497,13 @@ try {
   await backupGet(emailDevice.context, path, stableSubject.token, 401);
   const reset = { ...changed, password: resetPassword };
   await openWallet(resetDevice.page); await walletPassword(resetDevice.page, reset);
-  await resetDevice.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+  await selectUiWalletOption(resetDevice.page, 'Encrypted wallet to restore', scope.WalletID);
   await resetDevice.page.getByTestId('lotus-wallet-restore').click();
   await resetDevice.page.locator('.account-wallet-panel [role="alert"]').waitFor();
   assert.equal(await exactButton(resetDevice.page, 'Receive').count(), 0, 'Reset credential must not unlock old ciphertext.');
   await exactButton(resetDevice.page, 'Recover with Codex32 code after account reset').click();
   await walletPassword(resetDevice.page, reset);
-  await resetDevice.page.getByLabel('Wallet to recover').selectOption(scope.WalletID);
+  await selectUiWalletOption(resetDevice.page, 'Wallet to recover', scope.WalletID);
   await resetDevice.page.getByLabel('Vase recovery code').fill(code);
   await resetDevice.page.getByText('Recover and reconcile the latest server backup', { exact: true }).click();
   await resetDevice.page.getByLabel('I choose to update this wallet’s existing encrypted server backup using my verified recovery code.').check();

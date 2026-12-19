@@ -45,7 +45,7 @@ import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
 import PassesDrawer from './PassesDrawer.vue';
 import { defaultCouponDropStore } from './coupon-drops.js';
-import { UiDialog, UiDrawer } from '@givelotus/ui';
+import { UiDialog, UiDrawer, UiSelect } from '@givelotus/ui';
 import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
@@ -263,7 +263,30 @@ const historyFresh = ref(false);
 const activityStatus = trackActivityStatus();
 const directionFilter = ref('all');
 const paymentId = ref(reportedPaymentId);
+const ALL_CONTACTS_SENTINEL = '__all_contacts__';
 const contactFilter = ref('');
+const contactFilterValue = computed({
+  get: () => contactFilter.value || ALL_CONTACTS_SENTINEL,
+  set: (value) => {
+    contactFilter.value = value === ALL_CONTACTS_SENTINEL ? '' : value;
+  },
+});
+const contactFilterOptions = computed(() => [
+  { value: ALL_CONTACTS_SENTINEL, label: 'All contacts' },
+  ...savedContacts.value.map((contact) => ({ value: contact.address, label: contact.label })),
+]);
+const headerNetworkOptions = computed(() =>
+  props.networkChoices.map((item) => ({
+    value: item.id,
+    label: item.notice ? `${item.name} · ${item.notice}` : item.name,
+  })),
+);
+const attachContactOptions = computed(() =>
+  savedContacts.value.map((contact) => ({
+    value: contact.address,
+    label: `${contact.label} (${truncateContactAddress(contact.address, 8, 6)})`,
+  })),
+);
 const hasFilteredPayments = ref(Boolean(reportedPaymentId));
 const ledgerSentinelRef = ref(null);
 let ledgerObserver;
@@ -2359,19 +2382,16 @@ onBeforeUnmount(() => {
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing || (screen === 'receipt' && busy) }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
       </div>
-      <select
+      <UiSelect
         v-if="props.networkChoices.length > 1"
         class="wallet-network network-pill network-pill-select"
         aria-label="Active Lotus network"
         data-testid="wallet-network-switch"
-        :value="props.activeNetworkId"
+        :model-value="props.activeNetworkId"
+        :options="headerNetworkOptions"
         :disabled="chainBusy || props.switchingNetwork"
-        @change="emit('switch-network', $event.target.value)"
-      >
-        <option v-for="item in props.networkChoices" :key="item.id" :value="item.id">
-          {{ item.notice ? `${item.name} · ${item.notice}` : item.name }}
-        </option>
-      </select>
+        @update:model-value="emit('switch-network', $event)"
+      />
       <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
@@ -2495,15 +2515,13 @@ onBeforeUnmount(() => {
                 @input="hasFilteredPayments = true"
               >
             </div>
-            <select
+            <UiSelect
               v-if="savedContacts.length"
-              v-model="contactFilter"
+              v-model="contactFilterValue"
               class="ledger-contact-select"
               aria-label="Filter by contact"
-            >
-              <option value="">All contacts</option>
-              <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
-            </select>
+              :options="contactFilterOptions"
+            />
           </div>
         </header>
 
@@ -2872,10 +2890,14 @@ onBeforeUnmount(() => {
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
           autocomplete="off" autocapitalize="off" placeholder="Paste 64-character transaction ID…" @input="hasFilteredPayments = true">
         <label v-if="savedContacts.length" for="payment-contact-filter">Filter by contact</label>
-        <select v-if="savedContacts.length" id="payment-contact-filter" v-model="contactFilter">
-          <option value="">All contacts</option>
-          <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
-        </select>
+        <UiSelect
+          v-if="savedContacts.length"
+          id="payment-contact-filter"
+          v-model="contactFilterValue"
+          class="vase-full-select"
+          aria-label="Filter by contact"
+          :options="contactFilterOptions"
+        />
         <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
           :records="paginatedPayments.items" :tip-height="tipHeight" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" :format-txid="displayTxid" @open="openReceipt" @pay-again="payAgain" />
         <div
@@ -3188,24 +3210,16 @@ onBeforeUnmount(() => {
             <label for="vase-network-select" class="small muted network-select-label">Connected network</label>
             <a v-if="explorerOrigin" class="explorer-link small" :href="explorerOrigin" target="_blank" rel="noopener noreferrer">Explorer ↗</a>
           </div>
-          <select
+          <UiSelect
             id="vase-network-select"
             class="network-select"
             aria-label="Connected Lotus network"
             data-testid="more-network-select"
-            :value="selectedNetworkOptionValue"
+            :model-value="selectedNetworkOptionValue"
+            :options="networkSelectorOptions"
             :disabled="chainBusy || props.switchingNetwork"
-            @change="onMoreNetworkChange($event.target.value)"
-          >
-            <option
-              v-for="opt in networkSelectorOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :disabled="opt.disabled"
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+            @update:model-value="onMoreNetworkChange($event)"
+          />
           <p class="sr-only">{{ activeNetworkDisplayName }}</p>
         </section>
         <WalletSettingsPanel section="server" @server-change="unifiedServerOrigin = $event" />
@@ -3368,11 +3382,13 @@ onBeforeUnmount(() => {
             </template>
             <template v-else>
               <label for="save-prompt-existing">Existing contact</label>
-              <select id="save-prompt-existing" v-model="saveContactPrompt.attachTargetAddress">
-                <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">
-                  {{ contact.label }} ({{ truncateContactAddress(contact.address, 8, 6) }})
-                </option>
-              </select>
+              <UiSelect
+                id="save-prompt-existing"
+                v-model="saveContactPrompt.attachTargetAddress"
+                class="vase-full-select"
+                aria-label="Existing contact"
+                :options="attachContactOptions"
+              />
             </template>
             <p v-if="saveContactPromptStatus" role="alert" class="error small">{{ saveContactPromptStatus }}</p>
             <div class="save-contact-prompt-actions">
@@ -3605,11 +3621,13 @@ onBeforeUnmount(() => {
           </template>
           <template v-else>
             <label for="inbox-save-prompt-existing">Existing contact</label>
-            <select id="inbox-save-prompt-existing" v-model="saveContactPrompt.attachTargetAddress">
-              <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">
-                {{ contact.label }} ({{ truncateContactAddress(contact.address, 8, 6) }})
-              </option>
-            </select>
+            <UiSelect
+              id="inbox-save-prompt-existing"
+              v-model="saveContactPrompt.attachTargetAddress"
+              class="vase-full-select"
+              aria-label="Existing contact"
+              :options="attachContactOptions"
+            />
           </template>
           <p v-if="saveContactPromptStatus" role="alert" class="error small">{{ saveContactPromptStatus }}</p>
           <div class="save-contact-prompt-actions">
@@ -3880,7 +3898,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 .network-pill-select {
-  appearance: auto;
+  min-width: auto;
+  min-height: auto;
+  gap: .35rem;
   cursor: pointer;
   background: rgba(16, 185, 129, .1);
   color: inherit;
@@ -4053,10 +4073,14 @@ onBeforeUnmount(() => {
 }
 .ledger-contact-select {
   flex: 0 1 11rem;
+  min-width: 9rem;
   min-height: 36px;
-  padding: .3rem .65rem;
+  padding: .3rem .75rem;
   border-radius: 999px;
   font-size: .82rem;
+}
+.vase-full-select {
+  width: 100%;
 }
 .ledger-status-msg {
   margin: .5rem 0;

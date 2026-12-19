@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { UiSelect } from '@givelotus/ui';
 import { dustMargin } from '@givelotus/lotus-wallet';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { isPaymentCodeAddress, truncateContactAddress } from './contacts.js';
@@ -375,9 +376,12 @@ watch(
                 :placeholder="`Amount in ${exactUnit}`"
                 aria-label="Exact Rain amount"
               >
-              <select v-model="exactUnit" class="rain-unit-select" aria-label="Rain amount unit">
-                <option v-for="unit in availableUnits" :key="unit" :value="unit">{{ unit }}</option>
-              </select>
+              <UiSelect
+                v-model="exactUnit"
+                class="rain-unit-select"
+                aria-label="Rain amount unit"
+                :options="availableUnits.map((unit) => ({ value: unit, label: unit }))"
+              />
             </div>
 
             <p v-if="resolvedTotal.atoms" class="small muted">
@@ -602,10 +606,11 @@ watch(
   width: 4.5rem;
 }
 .rain-unit-select {
+  min-width: 4.75rem;
   min-height: 44px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  padding: 0 .45rem;
+  padding: 0 .6rem;
   background: var(--bg-input);
   color: var(--text-primary);
 }

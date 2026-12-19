@@ -1067,13 +1067,10 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
     assert.doesNotMatch(html, /data-testid="gift-pin-input"/);
     assert.doesNotMatch(html, />New PIN<\/button>/);
 
-    // Styled currency dropdown with XPI / USD / AVU when priceReference is available
-    assert.match(html, /class="gift-select gift-unit-select"/);
+    // Styled @givelotus/ui UiSelect dropdowns for currency unit and expiry
+    assert.match(html, /class="gift-select gift-unit-select ui-select__trigger"/);
     assert.match(html, /data-testid="gift-unit-select"/);
-    assert.match(html, /<option value="XPI"[^>]*>XPI<\/option>/);
-    assert.match(html, /<option value="USD"[^>]*>USD<\/option>/);
-    assert.match(html, /<option value="AVU"[^>]*>AVU<\/option>/);
-    assert.match(html, /id="gift-expiry-select"[^>]*class="gift-select"/);
+    assert.match(html, /class="gift-select ui-select__trigger"[^>]*id="gift-expiry-select"/);
 
     // Source verification for generated-link copy icon + bare URL copy + navigator.share({ title, text, url })
     const source = readFileSync(new URL('../src/GiftClaimView.vue', import.meta.url), 'utf8');

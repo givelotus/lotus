@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
-import { UiPasswordStrength } from '@givelotus/ui';
+import { UiPasswordStrength, UiSelect } from '@givelotus/ui';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
@@ -58,6 +58,11 @@ const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
+const restoreBackupOptions=computed(()=>availableBackups.value.map(item=>({value:item.scope.WalletID,label:`Wallet ${item.scope.WalletID.slice(0,8)} · revision ${item.revision}`})));
+const recoverBackupOptions=computed(()=>backups.value.map(item=>({value:item.scope.WalletID,label:`Wallet ${item.scope.WalletID.slice(0,8)} · revision ${item.revision}${item.deleted?' · deleted backup':''}`})));
+const localWrapOptions=computed(()=>localWraps.value.map(wrap=>({value:wrap.CredentialID,label:`Passkey ${wrap.CredentialID.slice(0,8)}`})));
+const sessionOptions=computed(()=>accountSessions.value.map(session=>({value:session.sessionId,label:`${session.current ? 'This browser' : 'Other session'} · signed in ${session.authenticatedAt} · expires ${session.expiresAt}`})));
+const passkeyOptions=computed(()=>accountPasskeys.value.map(key=>({value:key.credentialId,label:`${key.label||'Passkey'} · ${key.credentialId.slice(0,8)}`})));
 const recoveryStatus=computed(()=>inspectRecoveryInput(recoveryCode.value, props.checkpoint ?? ''));
 const canPasskey=supportsPasskey();
 
@@ -489,9 +494,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <template v-if="walletKeyAvailable && !unlocked && !record && !recovering">
           <template v-if="availableBackups.length">
             <label for="lotus-restore-selection">Encrypted wallet to restore</label>
-            <select id="lotus-restore-selection" v-model="selected">
-              <option v-for="item in availableBackups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}</option>
-            </select>
+            <UiSelect id="lotus-restore-selection" v-model="selected" class="account-select" aria-label="Encrypted wallet to restore" :options="restoreBackupOptions" />
             <button type="button" data-testid="lotus-wallet-restore" :disabled="!selectedBackup||busy" @click="action('restore')">Restore encrypted backup</button>
           </template>
           <button v-else-if="freshPassword && !legacy" type="button" data-testid="lotus-wallet-create" :disabled="busy"
@@ -500,9 +503,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <template v-if="walletKeyAvailable && !unlocked && recovering && freshPassword && !previous">
           <template v-if="!record && backups.length">
             <label for="lotus-recover-selection">Wallet to recover</label>
-            <select id="lotus-recover-selection" v-model="selected">
-              <option v-for="item in backups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}{{item.deleted?' · deleted backup':''}}</option>
-            </select>
+            <UiSelect id="lotus-recover-selection" v-model="selected" class="account-select" aria-label="Wallet to recover" :options="recoverBackupOptions" />
           </template>
           <p>Your Recovery Code or Recovery Shares are never sent to the account service. Recovery preserves the encrypted prior record, and does not replace an unrelated wallet.</p>
           <label for="lotus-private-recovery-code">Vase recovery code</label>
@@ -567,9 +568,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <details v-if="localWraps.length">
             <summary>Remove a local wallet passkey</summary>
             <label for="lotus-remove-wrap">Passkey wrapper</label>
-            <select id="lotus-remove-wrap" v-model="removeCredentialId">
-              <option v-for="wrap in localWraps" :key="wrap.CredentialID" :value="wrap.CredentialID">Passkey {{ wrap.CredentialID.slice(0,8) }}</option>
-            </select>
+            <UiSelect id="lotus-remove-wrap" v-model="removeCredentialId" class="account-select" aria-label="Passkey wrapper" :options="localWrapOptions" />
             <p>Removing a wrapper does not remove copies already saved on other devices. Manage the account credential separately.</p>
             <label>Type REMOVE to confirm<input v-model="confirmation" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label>
             <button type="button" class="secondary" :disabled="busy||!removeCredentialId||confirmation!=='REMOVE'" @click="action('remove-passkey')">Remove wallet wrapper</button>
@@ -593,15 +592,9 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <button type="button" class="secondary" :disabled="busy" data-testid="lotus-account-security-list" @click="refreshSecuritySettings">List account devices and passkeys</button>
           <template v-if="accountSettingsLoaded">
             <label for="lotus-session-select">Active session</label>
-            <select id="lotus-session-select" v-model="selectedSession">
-              <option v-for="session in accountSessions" :key="session.sessionId" :value="session.sessionId">
-                {{session.current ? 'This browser' : 'Other session'}} · signed in {{ session.authenticatedAt }} · expires {{session.expiresAt}}
-              </option>
-            </select>
+            <UiSelect id="lotus-session-select" v-model="selectedSession" class="account-select" aria-label="Active session" :options="sessionOptions" />
             <label for="lotus-passkey-select">Account passkey</label>
-            <select id="lotus-passkey-select" v-model="selectedCredential">
-              <option v-for="key in accountPasskeys" :key="key.credentialId" :value="key.credentialId">{{key.label||'Passkey'}} · {{key.credentialId.slice(0,8)}}</option>
-            </select>
+            <UiSelect id="lotus-passkey-select" v-model="selectedCredential" class="account-select" aria-label="Account passkey" :options="passkeyOptions" />
             <label class="backup-consent"><input v-model="confirmSecurityChange" type="checkbox"> I confirm revoking the selected session or removing the selected passkey.</label>
             <div class="actions">
               <button type="button" class="secondary" :disabled="busy||!selectedSession||!confirmSecurityChange" @click="changeSecuritySettings('session')">Revoke selected session</button>
@@ -712,5 +705,8 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
   background: rgba(239, 68, 68, 0.14);
   border-color: rgba(239, 68, 68, 0.4);
   color: #fca5a5;
+}
+.account-select {
+  width: 100%;
 }
 </style>
