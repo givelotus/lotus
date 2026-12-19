@@ -128,7 +128,7 @@ const props = defineProps({
   activeNetworkLabel: { type: String, default: '' },
   switchingNetwork: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
@@ -1536,6 +1536,14 @@ function composeScanned(request) {
   externalRequest.value = Boolean(request.amount);
 }
 
+function handleScannedIntent(intent) {
+  if (!intent || busy.value || unresolved.value) return;
+  if (intent.kind === 'connect') {
+    showCamera.value = false;
+    emit('connect-intent', intent);
+  }
+}
+
 function cancelPaymentIntent() {
   if (busy.value) return;
   const intent = paymentIntent.value;
@@ -2553,7 +2561,7 @@ onBeforeUnmount(() => {
           <button v-if="paginatedPayments.hasMore" type="button" class="text-button" @click="showMorePayments">Load more</button>
         </div>
       </section>
-      <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
+      <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" @intent="handleScannedIntent" />
     </section>
 
     <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive', 'send-panel': screen === 'send', 'more-panel': screen === 'more' }" aria-labelledby="live-heading">
@@ -2573,7 +2581,7 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form send-composer-send" @submit.prevent="review">
-        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" />
+        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" @intent="handleScannedIntent" />
         <div class="send-composer-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="send-composer-amount-row">
