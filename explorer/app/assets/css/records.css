@@ -309,7 +309,7 @@
 .explorer-records .tx-flow-col-outputs { order: 3; }
 
 }
-.explorer-records .flow-card { padding: .8rem .95rem; border: 1px solid var(--line); border-radius: .65rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); }
+.explorer-records .flow-card { padding: .8rem .95rem; border: 1px solid var(--line); border-radius: .65rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); min-inline-size: 0; }
 .explorer-records .flow-card dl { grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr); gap: .3rem .75rem; font-size: .87rem; }
 .explorer-records .flow-card dd { font-variant-numeric: tabular-nums; }
 .explorer-records .flow-card .copyable-id { display: flex; max-inline-size: 100%; }
@@ -330,8 +330,9 @@
   margin-block-end: .4rem;
   border-block-end: 1px solid var(--line);
 }
-.explorer-records .flow-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; min-inline-size: 0; }
-.explorer-records .flow-card-title h4 { font-size: .92rem; }
+.explorer-records .flow-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; min-inline-size: 0; max-inline-size: 100%; }
+.explorer-records .flow-card-title h4 { font-size: .92rem; margin: 0; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.explorer-records .flow-card-title a { overflow-wrap: anywhere; }
 .explorer-records .flow-card-amount {
   margin-inline-start: auto;
   text-align: end;

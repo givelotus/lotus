@@ -203,6 +203,8 @@ test('private proxy forwards GET and protobuf-encoded branch POST to bare-root C
     const statusJson = await get.json();
     assert.equal(statusJson.api_version, '1');
     assert.equal(statusJson.ready, true);
+    assert.equal(statusJson.capabilities.stats, false);
+    assert.equal(statusJson.capabilities.price_oracle, false);
     const branchRootDisplay = '01' + 'cd'.repeat(30) + '02';
     const payload = {any_branch: [branchRootDisplay], positions: [], page_size: '25', include_burn: true};
     const post = await fetch(url + '/api/v1/explorer/branches/outputs?snapshot_token=opaque', {
@@ -227,6 +229,23 @@ test('private proxy forwards GET and protobuf-encoded branch POST to bare-root C
     ]);
     assert.ok(calls[1].bodyHex.includes(convertNodeHash(branchRootDisplay, 'reverse-native')),
       'default unpinned proxy encodes reversed JSON branch roots as raw digest bytes');
+
+    const {validateEnvelope, validateRoute} = await import('../dist/client.js');
+    for (const oraclePath of [
+      '/price',
+      '/price/history?interval=1d&page_size=100&from=2026-12-01&to=2026-12-08',
+      '/stats',
+      '/stats/history?interval=1d&page_size=100&from=2026-12-01&to=2026-12-08',
+      '/electricity/history',
+      '/mining/efficiency/history',
+      '/oracle/methodology',
+    ]) {
+      const resp = await fetch(url + '/api/v1/explorer' + oraclePath, {signal: AbortSignal.timeout(2000)});
+      assert.equal(resp.status, 200, oraclePath);
+      const body = await resp.json();
+      validateEnvelope(body);
+      validateRoute(oraclePath, body.data);
+    }
   } finally {
     child.kill();
     await once(child, 'exit');
