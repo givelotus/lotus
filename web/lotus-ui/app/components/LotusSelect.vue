@@ -174,6 +174,13 @@ const groupedOptions = computed(() => {
   color: var(--lotus-ink-muted, #62586a);
 }
 
+.lotus-select__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
 .lotus-select__chevron {
   flex-shrink: 0;
   color: var(--lotus-ink-muted, #62586a);

@@ -718,6 +718,33 @@ func TestGenesisGrindRateLimitsPerAccountAndPerIP(t *testing.T) {
 	}
 }
 
+func TestGenesisGrindGuestGetJobReturnsNullAccountWhileMutationsRequireAuth(t *testing.T) {
+	_, _, mux, _, job := newTestGenesisHarness(t, defaultGenesisShareTarget(), newGenesisRateLimiter(1000, 1000, 1000, 1000))
+
+	rr := doGenesisReq(t, mux, http.MethodGet, genesisJobPath, "", "198.51.100.77", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("guest GET /job status = %d, want 200: %s", rr.Code, rr.Body.String())
+	}
+	var resp struct {
+		Job     *genesisJobJSON     `json:"job"`
+		Account *genesisAccountJSON `json:"account"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal guest GET /job: %v", err)
+	}
+	if resp.Job == nil || resp.Job.ID != job.ID {
+		t.Fatalf("guest GET /job missing job payload: %+v", resp.Job)
+	}
+	if resp.Account != nil {
+		t.Fatalf("guest GET /job account = %+v, want nil", resp.Account)
+	}
+
+	rrAssign := doGenesisReq(t, mux, http.MethodPost, genesisAssignmentsPath, "", "198.51.100.77", "", map[string]any{"worker_label": "guest"})
+	if rrAssign.Code != http.StatusUnauthorized {
+		t.Fatalf("guest POST /assignments status = %d, want 401", rrAssign.Code)
+	}
+}
+
 func TestGenesisGrindPostgresIntegration(t *testing.T) {
 	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if dbURL == "" {

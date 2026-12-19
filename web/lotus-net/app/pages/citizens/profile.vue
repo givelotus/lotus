@@ -349,12 +349,23 @@ watch(() => route.fullPath, () => {
 <style scoped>
 .cp-page {
   max-width: 38rem;
+  min-height: calc(100vh - 4.25rem);
+  min-block-size: max(38rem, calc(100svh - 4.25rem));
   margin: 0 auto;
   padding: clamp(1.5rem, 4vw, 2.8rem) 1.1rem 4rem;
 }
 .cp-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  min-block-size: 22rem;
   text-align: center;
   padding: 3rem 1rem;
+}
+.cp-state p {
+  margin: 0;
 }
 .cp-wrap {
   display: flex;
