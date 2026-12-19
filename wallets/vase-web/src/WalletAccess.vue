@@ -58,6 +58,14 @@ import {
 } from './local-passkey.js';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { CLAIM_CREATE_NOTICE, CLAIM_UNLOCK_NOTICE, claimWalletNotice, clearClaimEntryUrl } from './claim-entry.js';
+import {
+  AUTO_LOCK_OPTIONS,
+  getAutoLockMinutes,
+  setAutoLockMinutes,
+  shouldAutoLockOnVisibilityChange,
+} from './auto-lock.js';
+import { attemptReturnToOpener, safeReturnOrigin } from './connect-return.js';
+import { parseRelayPairingFragment } from './relay-pairing.js';
 import { createRelayLeader } from './relay-leader.js';
 import { defaultRelaySessionManager } from './relay-wallet-session.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
@@ -123,11 +131,13 @@ const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
 const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApproval || props.extSilent));
+const isOpenerConnectFlow = computed(() => Boolean(props.connectEntry && !props.relayEntry && !props.extApproval && !props.extSilent));
 const connectMissingOpener = ref(Boolean(props.connectEntry && !props.relayEntry && !props.extApproval && !window.opener));
 const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
 const connectIntentApproval = ref(null);
 const connectSignMessageApproval = ref(null);
+const connectCompleted = ref(null);
 const relayPairingApproval = ref(null);
 const relayHandoffComplete = ref(false);
 const relayEntryError = ref(props.relayEntry?.error || '');
@@ -138,9 +148,15 @@ const accountUnsupportedMessage = ref('');
 const signedInSites = ref([]);
 let connectSession = null;
 let relayLeader = null;
+let startScannedRelayPairing = null;
+let lastConnectDecision = 'complete';
 let pendingApprovalResolve = null;
 let pendingRelayProposeResolve = null;
-const sessionLockName = (props.extApproval || props.extSilent) ? 'vase-extension-approval' : 'vase-live-wallet-session';
+const sessionLockName = (props.extApproval || props.extSilent)
+  ? 'vase-extension-approval'
+  : (props.connectEntry && !props.relayEntry)
+    ? 'vase-connect-approval'
+    : 'vase-live-wallet-session';
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -423,7 +439,19 @@ function handleSilentSession(silentSession) {
 let timer;
 let generation = 0;
 let deadline = 0;
-const timeout = isExtensionOrigin ? DEFAULT_VAULT_SESSION_TTL_MS : 30 * 60 * 1000;
+const autoLockMinutes = ref(getAutoLockMinutes());
+const autoLockOptions = AUTO_LOCK_OPTIONS.map((opt) => ({
+  value: String(opt.minutes),
+  label: opt.label,
+  testId: `auto-lock-${opt.minutes}m`,
+}));
+function activeAutoLockTimeoutMs() {
+  return isExtensionOrigin ? DEFAULT_VAULT_SESSION_TTL_MS : autoLockMinutes.value * 60 * 1000;
+}
+function updateAutoLockMinutes(nextMinutes) {
+  autoLockMinutes.value = setAutoLockMinutes(nextMinutes);
+  resetTimer();
+}
 const EXTENSION_SESSION_TOUCH_THROTTLE_MS = 15_000;
 let lastExtensionSessionTouchMs = 0;
 let unsubscribeExtVaultSession = null;
@@ -563,6 +591,7 @@ function requestAuthApproval(approval, signal) {
 }
 async function decideSignIn(approved, extra = {}) {
   if (!pendingApprovalResolve) return;
+  lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
   const finish = pendingApprovalResolve;
   let chainAddresses;
@@ -615,6 +644,7 @@ function requestIntentApproval(approval, signal) {
 }
 function decideIntent(approved, extra = {}) {
   if (!pendingIntentResolve) return;
+  lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
   const finish = pendingIntentResolve;
   finish({
@@ -650,6 +680,7 @@ function requestSignMessageApproval(approval, signal) {
 }
 function decideSignMessage(approved) {
   if (!pendingSignMessageResolve) return;
+  lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
   const finish = pendingSignMessageResolve;
   finish({ approved });
@@ -674,9 +705,39 @@ function decideRelayPairing(approved) {
 }
 function closeConnectWindow() {
   connectSession?.close();
-  if (typeof window !== 'undefined' && typeof window.close === 'function') {
-    window.close();
+  attemptReturnToOpener(window, {
+    origin: connectCompleted.value?.origin || connectOriginInfo.value?.origin || '',
+    navigateFallback: false,
+  });
+}
+function returnToConnectSite() {
+  const origin = connectCompleted.value?.origin || connectOriginInfo.value?.origin || '';
+  const allowLoopback = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  attemptReturnToOpener(window, {
+    origin,
+    navigateFallback: true,
+    allowLoopback,
+  });
+}
+function handleScannedConnectIntent(intent) {
+  if (!intent || intent.kind !== 'connect') return;
+  relayEntryError.value = '';
+  const allowInsecureLocalhost =
+    location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  let parsed;
+  try {
+    parsed = parseRelayPairingFragment(intent.fragment || intent.uri, {
+      allowInsecureLocalhost,
+    });
+  } catch (err) {
+    relayEntryError.value =
+      err instanceof Error && err.message ? err.message : 'Invalid Vase Connect QR code.';
+    return;
   }
+  if (!startScannedRelayPairing) {
+    startAuthBridge();
+  }
+  startScannedRelayPairing?.(parsed);
 }
 function startAuthBridge() {
   if (connectSession || (!checkpoint.value && !props.extSilent)) return;
@@ -784,6 +845,19 @@ function startAuthBridge() {
     onClose: (info) => {
       connectSession = null;
       if (!props.extSilent && !info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
+        if (isOpenerConnectFlow.value) {
+          const origin = connectOriginInfo.value?.origin || '';
+          const domain = connectOriginInfo.value?.domain || '';
+          const allowLoopback = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+          connectCompleted.value = {
+            status: lastConnectDecision,
+            origin,
+            domain,
+            returnUrl: safeReturnOrigin(origin, { allowLoopback }),
+          };
+          attemptReturnToOpener(window, { origin, navigateFallback: false, allowLoopback });
+          return;
+        }
         if (typeof window !== 'undefined' && typeof window.close === 'function') {
           window.close();
         }
@@ -815,6 +889,7 @@ function startAuthBridge() {
         },
       });
     };
+    startScannedRelayPairing = startRelayedPairing;
     relayLeader = createRelayLeader({
       onPairingHandoff: startRelayedPairing,
       onRevokeSession: (sessionId) => {
@@ -1037,7 +1112,8 @@ function resetTimer() {
   clearTimeout(timer);
   if (seed.value) {
     const currentMs = Date.now();
-    deadline = currentMs + timeout;
+    const currentTimeout = activeAutoLockTimeoutMs();
+    deadline = currentMs + currentTimeout;
     if (isExtensionOrigin && currentMs - lastExtensionSessionTouchMs >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
       lastExtensionSessionTouchMs = currentMs;
       void touchExtensionVaultSession({
@@ -1046,7 +1122,7 @@ function resetTimer() {
         ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
       });
     }
-    timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) ? resetTimer() : lock(), timeout);
+    timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) ? resetTimer() : lock(), currentTimeout);
   }
 }
 async function unlockWithPasskey() {
@@ -1229,7 +1305,7 @@ async function performAccount(action,args) {
   if(!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
   if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
   await new Promise((resolve,reject)=>{
-    void navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
+    void navigator.locks.request(sessionLockName,{ifAvailable:true},async lease=>{
       if(!lease)throw new Error('Lock the wallet in the other tab first.');
       let opened;
       try {
@@ -1412,22 +1488,17 @@ async function resetActiveWallet() {
     error.value = failure.message;
   }
 }
-function shouldLockOnHide() {
-  if (isExtensionOrigin || isExtensionRuntime) return false;
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-}
 function onVisible() {
   if (!seed.value) return;
+  const isBusy = walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value;
   if (document.hidden) {
-    if (shouldLockOnHide() && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) {
-      lock();
-    }
+    // Do not lock immediately on brief tab switches (e.g. mobile switching between
+    // requesting site and wallet.lotus.net); the configured idle deadline governs locking.
     return;
   }
-  if (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) {
+  if (isBusy) {
     resetTimer();
-  } else if (Date.now() >= deadline) {
+  } else if (shouldAutoLockOnVisibilityChange({ hidden: false, now: Date.now(), deadline, busy: false })) {
     lock();
   }
 }
@@ -1589,6 +1660,47 @@ onBeforeUnmount(() => {
       @cancel="decideSignMessage(false)"
     />
   </main>
+  <main v-else-if="connectCompleted" class="wallet panel wallet-access" data-testid="connect-complete-panel">
+    <h1>
+      {{ connectCompleted.status === 'rejected'
+        ? 'Request cancelled'
+        : connectCompleted.domain
+          ? `Approved for ${connectCompleted.domain}`
+          : 'Request approved' }}
+    </h1>
+    <p role="status" class="muted">
+      {{ connectCompleted.status === 'rejected'
+        ? `You cancelled the request${connectCompleted.domain ? ` from ${connectCompleted.domain}` : ''}. You can return to the site now.`
+        : `Your approval was sent${connectCompleted.domain ? ` to ${connectCompleted.domain}` : ''}. Return to ${connectCompleted.domain || 'the requesting site'} to continue.` }}
+    </p>
+    <div class="actions">
+      <button
+        v-if="connectCompleted.returnUrl"
+        type="button"
+        data-testid="connect-return-btn"
+        @click="returnToConnectSite"
+      >
+        Return to {{ connectCompleted.domain || connectCompleted.returnUrl }}
+      </button>
+      <button
+        v-else
+        type="button"
+        data-testid="connect-close-btn"
+        @click="closeConnectWindow"
+      >
+        Close tab
+      </button>
+      <a href="/" data-testid="connect-open-wallet-link">Open Vase wallet</a>
+    </div>
+  </main>
+  <main v-else-if="seed && isOpenerConnectFlow && !connectApproval && !connectIntentApproval && !connectSignMessageApproval" class="wallet panel wallet-access" data-testid="connect-waiting-panel">
+    <h1>{{ connectStatus === 'processing' ? 'Completing request…' : 'Connecting…' }}</h1>
+    <p role="status" class="muted">
+      {{ connectOriginInfo?.domain
+        ? `Finishing connection with ${connectOriginInfo.domain}.`
+        : 'Waiting for the requesting site.' }}
+    </p>
+  </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
@@ -1602,6 +1714,7 @@ onBeforeUnmount(() => {
       @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
       @switch-network="handleSwitchNetwork"
+      @connect-intent="handleScannedConnectIntent"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
       <template #home-prompt>
         <aside v-if="showPasskeyPromptBanner" class="passkey-prompt-card passkey-prompt-banner" data-testid="passkey-prompt-banner">
@@ -1617,6 +1730,18 @@ onBeforeUnmount(() => {
         </aside>
       </template>
       <template #settings-backup>
+        <section v-if="!isExtensionOrigin" class="wallet-setting" aria-labelledby="wallet-auto-lock">
+          <h2 id="wallet-auto-lock">Auto-lock</h2>
+          <p class="small muted">Lock this wallet automatically after inactivity. Switching tabs briefly will not lock your wallet.</p>
+          <SegmentedToggle
+            :model-value="String(autoLockMinutes)"
+            :options="autoLockOptions"
+            aria-label="Auto-lock timeout"
+            data-testid="auto-lock-timeout-toggle"
+            @update:model-value="updateAutoLockMinutes"
+          />
+        </section>
+
         <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
           <h2 id="wallet-local-passkey">Passkey unlock</h2>
           <p>Unlock this wallet on this device with Touch ID, Face ID, or a security key. Your wallet password stays active as a fallback.</p>

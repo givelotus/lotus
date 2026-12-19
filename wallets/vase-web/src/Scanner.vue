@@ -47,7 +47,7 @@ function handleDecodedText(raw) {
     }
   }
 
-  if (intent.kind === 'auth' || intent.kind === 'pair') {
+  if (intent.kind === 'auth' || intent.kind === 'pair' || intent.kind === 'connect') {
     stop();
     emit('intent', intent);
     return;

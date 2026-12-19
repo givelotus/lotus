@@ -12,8 +12,8 @@ const urlSafeTokenRe = /^[A-Za-z0-9._~-]+$/;
 export const MAX_UNIVERSAL_LINK_BYTES = 2048;
 export const MAX_UNIVERSAL_TTL_MS = 10 * 60_000;
 export const UNIVERSAL_LINK_HOSTS = Object.freeze({
-  'xpi.cash': Object.freeze({ '/s': 'send', '/a': 'auth', '/p': 'pair' }),
-  'wallet.lotus.net': Object.freeze({ '/send': 'send', '/auth': 'auth', '/pair': 'pair' }),
+  'xpi.cash': Object.freeze({ '/s': 'send', '/a': 'auth', '/p': 'pair', '/w': 'connect' }),
+  'wallet.lotus.net': Object.freeze({ '/send': 'send', '/auth': 'auth', '/pair': 'pair', '/connect': 'connect' }),
 });
 const ALLOWED_AUTH_ACTIONS = new Set(['login', 'signup', 'link', 'payout', 'login+payout']);
 const ALLOWED_RESPONSE_MODES = new Set(['fragment', 'post']);
@@ -516,6 +516,55 @@ export function parsePairUniversalLink(url, options = {}) {
   });
 }
 
+const relayKeyRe = /^[A-Za-z0-9_-]{43}$/;
+
+export function parseConnectUniversalLink(url, options = {}) {
+  const { allowLoopback = false } = options;
+  const rawHash = url.hash ? url.hash.slice(1) : '';
+  if (!rawHash) {
+    throw createIntentError('INVALID_REQUEST', 'Vase Connect link is missing its pairing fragment.');
+  }
+  const params = new URLSearchParams(rawHash);
+  const v = params.get('v')?.trim();
+  if (v !== '1') {
+    throw createIntentError('INVALID_REQUEST', 'Unsupported Vase Connect link version.');
+  }
+  const key = params.get('k')?.trim() || '';
+  if (!relayKeyRe.test(key)) {
+    throw createIntentError('INVALID_REQUEST', 'Vase Connect link is missing a valid pairing key.');
+  }
+  const relay = params.get('r')?.trim() || 'relay.lotus.net';
+  if (!relay || relay.length > 256 || /\s/.test(relay)) {
+    throw createIntentError('INVALID_REQUEST', 'Invalid relay host in Vase Connect link.');
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(relay) && !/^[A-Za-z0-9.-]+:\d+$/.test(relay)) {
+    const relayUrl = absoluteURL(relay);
+    if (
+      !relayUrl
+      || relayUrl.username
+      || relayUrl.password
+      || !isPermittedHttpsUrl(relayUrl, allowLoopback)
+    ) {
+      throw createIntentError('INVALID_REQUEST', 'Relay host must use HTTPS.');
+    }
+  } else {
+    const hostUrl = absoluteURL(`https://${relay}`);
+    if (!hostUrl || hostUrl.username || hostUrl.password || hostUrl.pathname !== '/' || hostUrl.search || hostUrl.hash) {
+      throw createIntentError('INVALID_REQUEST', 'Invalid relay host in Vase Connect link.');
+    }
+  }
+
+  return Object.freeze({
+    kind: 'connect',
+    v: '1',
+    key,
+    relay,
+    fragment: `#${rawHash}`,
+    uri: url.toString(),
+    source: 'universal-link',
+  });
+}
+
 export function parseUniversalLink(raw, options = {}) {
   if (typeof raw !== 'string') {
     throw createIntentError('INVALID_REQUEST', 'Scan or paste a valid Lotus link, address, or payment code.');
@@ -562,7 +611,7 @@ export function parseUniversalLink(raw, options = {}) {
     });
   }
 
-  // 4. HTTPS Universal Links: https://xpi.cash/{s,a,p} and https://wallet.lotus.net/{send,auth,pair}
+  // 4. HTTPS Universal Links: https://xpi.cash/{s,a,p,w} and https://wallet.lotus.net/{send,auth,pair,connect}
   if (/^https?:\/\//i.test(trimmed)) {
     const url = absoluteURL(trimmed);
     if (!url || !isPermittedHttpsUrl(url, Boolean(options.allowLoopback))) {
@@ -572,12 +621,13 @@ export function parseUniversalLink(raw, options = {}) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const routeTable = UNIVERSAL_LINK_HOSTS[host]
       ?? (Array.isArray(options.extraHosts) && options.extraHosts.includes(host)
-        ? { '/send': 'send', '/auth': 'auth', '/pair': 'pair', '/s': 'send', '/a': 'auth', '/p': 'pair' }
+        ? { '/send': 'send', '/auth': 'auth', '/pair': 'pair', '/connect': 'connect', '/s': 'send', '/a': 'auth', '/p': 'pair', '/w': 'connect' }
         : null);
     const route = routeTable?.[path];
     if (route === 'send') return parseSendUniversalLink(url, options);
     if (route === 'auth') return parseAuthUniversalLink(url, { ...options, defaultResponseMode: 'fragment' });
     if (route === 'pair') return parsePairUniversalLink(url, options);
+    if (route === 'connect') return parseConnectUniversalLink(url, options);
     throw createIntentError('INVALID_REQUEST', 'Unrecognized Lotus Universal Link route.');
   }
 
