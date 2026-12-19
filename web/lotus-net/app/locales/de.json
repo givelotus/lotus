@@ -98,31 +98,31 @@
     "skip": "Zum Inhalt springen",
     "home": "Lotus-Startseite",
     "backToLotus": "Zurück zu Lotus.net",
-    "shop": "Shop",
+    "shop": "Merch-Shop",
     "main": "Hauptnavigation",
     "menu": "Menü",
     "closeMenu": "Menü schließen",
     "whyLotus": "Warum Lotus",
-    "vision": "Vision",
-    "wallets": "Wallets",
+    "vision": "Unsere Vision",
+    "wallets": "Lotus-Wallets",
     "learn": "Lernen",
     "developers": "Entwickler",
     "explorer": "Explorer",
     "explorerStatus": "Explorer-Status",
-    "downloads": "Downloads",
+    "downloads": "Herunterladen",
     "getStarted": "Loslegen",
     "citizens": "Citizens",
     "citizensTitle": "Citizens",
     "siteLinks": "Lotus entdecken",
     "moreLinks": "Mehr von Lotus",
-    "rapture": "Rapture Messenger",
+    "rapture": "Rapture-Messenger",
     "research": "Forschung",
     "writing": "Artikel",
     "history": "Geschichte",
     "gameplan": "Fahrplan",
-    "community": "Community",
+    "community": "Gemeinschaft",
     "updates": "Neuigkeiten",
-    "legacy": "Legacy",
+    "legacy": "Lotus Legacy",
     "ecosystem": "Ökosystem",
     "faq": "FAQ",
     "support": "Unterstützen",
@@ -141,7 +141,7 @@
     "mineFree": "Kostenlos minen",
     "brand": "Marken- & Pressekit",
     "guides": "Anleitungen",
-    "software": "Software",
+    "software": "Lotus-Software",
     "vase": "Vase Wallet",
     "privacy": "Datenschutz",
     "toursGroup": "Touren",
@@ -170,7 +170,13 @@
       "ctaDevelopers": "Für Entwickler",
       "ctaTour": "Wirtschafts-Tour starten →",
       "launchBanner": "Mainnet-Start am 21. Dez. 2026 (20:50 UTC · Wintersonnenwende) · Öffentliches Testnet heute testen",
-      "ctaMineVase": "Kostenlos in Vase minen (~5 Min.) →"
+      "ctaMineVase": "Kostenlos in Vase minen (~5 Min.) →",
+      "countdownUnits": {
+        "d": "T",
+        "h": "Std",
+        "m": "Min",
+        "s": "Sek"
+      }
     },
     "founder": {
       "role": "Gründer von Lotus",
@@ -661,7 +667,7 @@
   "downloads": {
     "pageTitle": "Lotus (XPI) Node & Tools herunterladen",
     "metaDescription": "Lade verifizierte Lotus-(XPI)-Testnet-Node-Binaries, den Lotus Compiler, die Vase Web Wallet und Konformitäts-Testvektoren herunter.",
-    "heading": "Downloads",
+    "heading": "Herunterladen",
     "lead": "Hol dir verifizierte Binaries für den Lotus-Testnet-Node, installiere den Contract-Compiler, öffne Vase im Browser oder prüfe deinen eigenen Client gegen unsere veröffentlichten Testvektoren.",
     "node": {
       "tag": "Node",
@@ -741,6 +747,38 @@
       "published": "Veröffentlicht am {date}",
       "prerelease": "Vorabversion",
       "none": "Es sind noch keine Binärdateien veröffentlicht."
+    },
+    "linuxTestnet": {
+      "heading": "Linux-x86-64-Testnet-Node ausführen",
+      "unpackIntro": "Lege das Archiv und {checksums} unter Ubuntu 24.04 x86-64 (oder einem kompatiblen Linux-System) im selben Verzeichnis ab, prüfe die Prüfsumme, entpacke das Archiv und starte {daemon}:",
+      "startAria": "Lotus-Testnet-Node prüfen, entpacken und starten",
+      "verifyIntro": "Prüfe in einem zweiten Terminal innerhalb von {dir} die WebSocket-Peer-Verbindung ({wsUrl}) und die Blocksynchronisierung:",
+      "checkAria": "Verbundene Peers und Blockhöhe prüfen",
+      "note": "Verwende frische Testschlüssel – die Testnet-Kette kann zurückgesetzt werden. Wie du lokales JSON-RPC und Chronik abfragst, erfährst du im {apiGuide}.",
+      "apiGuideLink": "API-Leitfaden für Entwickler"
+    },
+    "compilerInstall": {
+      "heading": "Lotus-Compiler installieren ({pkg} v0.4.0)",
+      "npmIntro": "Installiere die veröffentlichte {pkg}-CLI ({version}) über npm (Node.js 20+); enthalten sind {compileCmd}, {shortCmd}, die {tokenCmd}-CLI sowie das integrierte Paket {stdPkg} der Edition 2026.3. Vollständige Beispiele findest du in der {gallery}:",
+      "galleryLink": "Vertragsgalerie",
+      "npmAria": "{pkg} über npm installieren",
+      "npxComment": "# Oder ohne globale Installation direkt ausführen:",
+      "tarballIntro": "Benötigst du ein Offline-Archiv? Das frühere eigenständige Tarball-Archiv {release} auf GitHub Releases steht weiterhin samt {checksums}-Prüfsummendatei bereit (für die aktuelle Version {latestVersion} mit {tokenCmd} und {stdPkg} installiere oben per npm oder kompiliere unten aus dem Quellcode):",
+      "tarballAria": "Release-Archiv des Lotus-Compilers herunterladen und prüfen"
+    },
+    "sourceBuild": {
+      "heading": "Aus dem Quellcode kompilieren (macOS / ARM64 / Linux)",
+      "intro": "Entwickelst du auf Apple Silicon, ARM64-Linux oder mit einer eigenen Toolchain? Kompiliere {daemon} und {cli} mit aktiviertem Chronik direkt aus dem Quellcode mittels CMake und Ninja:",
+      "nodeAria": "lotusd und lotus-cli aus dem Quellcode kompilieren",
+      "compilerHeading": "Lotus-Compiler aus dem Quellcode bauen",
+      "compilerAria": "Lotus-Compiler bauen und testen"
+    },
+    "moreResources": {
+      "heading": "Weitere Ressourcen",
+      "body": "Entdecke die {sdks}, {wallets} oder besuche das {legacy} für frühere Node-Binärdateien.",
+      "sdksLink": "SDKs und den Protokoll-Stack",
+      "walletsLink": "wähle eine Wallet",
+      "legacyLink": "Versionsarchiv von Lotus Legacy (v1)"
     }
   },
   "getStarted": {

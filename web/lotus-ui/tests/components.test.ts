@@ -59,6 +59,57 @@ describe("@lotus/ui components", () => {
     expect(noNavHeader.text()).toContain("Lotus XPI");
   });
 
+  it("closes LotusHeader mobile drawer and clears body scroll lock when resizing to desktop (>= 1181px)", async () => {
+    const originalMatchMedia = window.matchMedia;
+    let changeHandler: ((ev: MediaQueryListEvent) => void) | null = null;
+
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: (_type: string, cb: (ev: MediaQueryListEvent) => void) => {
+        changeHandler = cb;
+      },
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const wrapper = mount(LotusHeader, {
+        attachTo: document.body,
+        props: {
+          brand: "Lotus",
+          navGroups: [{ label: "Learn", href: "/learn" }],
+        },
+      });
+
+      await wrapper.find(".lotus-header__menu-btn").trigger("click");
+      await nextTick();
+      const openedDrawer = document.body.querySelector(".lotus-mobile-drawer__content");
+      expect(openedDrawer).not.toBeNull();
+      expect(openedDrawer?.getAttribute("data-state")).toBe("open");
+      document.body.style.overflow = "hidden";
+
+      expect(changeHandler).not.toBeNull();
+      changeHandler!({ matches: true, media: "(min-width: 1181px)" } as MediaQueryListEvent);
+      await nextTick();
+      await nextTick();
+
+      const closedDrawer = document.body.querySelector(".lotus-mobile-drawer__content");
+      expect(closedDrawer === null || closedDrawer.getAttribute("data-state") === "closed").toBe(
+        true,
+      );
+      expect(wrapper.find(".lotus-header__menu-btn").attributes("data-state")).toBe("closed");
+      expect(document.body.style.overflow).toBe("");
+      wrapper.unmount();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      document.body.style.overflow = "";
+    }
+  });
+
   it("renders LotusFooter with columns and copyright", () => {
     const wrapper = mount(LotusFooter, {
       props: {

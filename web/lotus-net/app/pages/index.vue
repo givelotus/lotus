@@ -97,6 +97,10 @@ const LENS_CONFIG = {
 }
 const currentLensMeta = computed(() => LENS_CONFIG[activeLens.value] || LENS_CONFIG.everyone)
 const homepage = 'https://lotus.net/'
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
 const title = computed(() => t('home.metaTitle'))
 const description = computed(() => t('home.metaDescription'))
 const shareImage = homepage + 'assets/lotus-share-card.png'
@@ -112,7 +116,7 @@ useSeoMeta({
   ogDescription: description,
   ogSiteName: 'Lotus',
   ogType: 'website',
-  ogUrl: homepage,
+  ogUrl: canonicalUrl,
   ogImage: shareImage,
   ogImageWidth: 1200,
   ogImageHeight: 630,
@@ -155,13 +159,13 @@ useSeoMeta({
               </div>
             </div>
             <div v-if="!solsticeLaunched" class="solstice-countdown" aria-live="off">
-              <span class="solstice-unit"><strong>{{ solsticeParts.d }}</strong>d</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.d }}</strong>{{ t('home.hero.countdownUnits.d') }}</span>
               <span class="solstice-sep" aria-hidden="true">:</span>
-              <span class="solstice-unit"><strong>{{ solsticeParts.h }}</strong>h</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.h }}</strong>{{ t('home.hero.countdownUnits.h') }}</span>
               <span class="solstice-sep" aria-hidden="true">:</span>
-              <span class="solstice-unit"><strong>{{ solsticeParts.m }}</strong>m</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.m }}</strong>{{ t('home.hero.countdownUnits.m') }}</span>
               <span class="solstice-sep" aria-hidden="true">:</span>
-              <span class="solstice-unit"><strong>{{ solsticeParts.s }}</strong>s</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.s }}</strong>{{ t('home.hero.countdownUnits.s') }}</span>
             </div>
           </div>
           <p class="eyebrow hero-eyebrow">{{ t(`home.lenses.${activeLens}.eyebrow`) }}</p>
@@ -621,6 +625,7 @@ useSeoMeta({
   align-items: center;
   justify-content: center;
   min-block-size: 44px;
+  min-inline-size: 44px;
 }
 
 .closing-actions .button {
@@ -641,6 +646,11 @@ useSeoMeta({
 
 .lens-pill {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   border: 0;
   border-radius: 999px;
   padding: 0.48rem 1rem;
@@ -726,6 +736,7 @@ useSeoMeta({
   align-items: center;
   justify-content: center;
   min-block-size: 44px;
+  min-inline-size: 44px;
   padding: .65em 1.25em;
   border-radius: 2em;
   text-align: center;
@@ -746,7 +757,9 @@ useSeoMeta({
   }
 
   .lens-pill {
-    padding: 0.42rem 0.85rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: 0.5rem 0.85rem;
     font-size: 0.86rem;
   }
 

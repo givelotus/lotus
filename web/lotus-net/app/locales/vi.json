@@ -170,7 +170,13 @@
       "ctaDevelopers": "Dành cho nhà phát triển",
       "ctaTour": "Xem Tham quan Kinh tế →",
       "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
-      "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →"
+      "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →",
+      "countdownUnits": {
+        "d": "ng",
+        "h": "g",
+        "m": "ph",
+        "s": "gi"
+      }
     },
     "founder": {
       "role": "Nhà sáng lập Lotus",
@@ -270,7 +276,7 @@
         "terms": {
           "utxo": "UTXO"
         },
-        "linkSnowstormPaper": "Snowstorm PDF",
+        "linkSnowstormPaper": "Bản thảo Snowstorm (PDF)",
         "linkBenchmarks": "Benchmark",
         "linkSource": "lotusd ↗"
       },
@@ -287,7 +293,7 @@
           "extrinsic": "bảo mật ngoại sinh",
           "lyapunov": "ổn định Lyapunov"
         },
-        "linkAdaptivePaper": "Adaptive PoW PDF",
+        "linkAdaptivePaper": "Bản thảo PoW thích ứng (PDF)",
         "linkEnergyPaper": "Đồng thuận & Năng lượng PDF",
         "linkLabs": "Phòng thí nghiệm kinh tế"
       },
@@ -302,7 +308,7 @@
           "zk": "bằng chứng không tiết lộ thông tin",
           "pq": "hậu lượng tử",
           "stealth": "thanh toán ẩn danh/im lặng",
-          "entropy": "entropy"
+          "entropy": "entropy thông tin"
         },
         "linkVmSpec": "Đặc tả Lotus VM",
         "linkLangSpec": "Tài liệu ngôn ngữ",
@@ -741,6 +747,38 @@
       "published": "Phát hành ngày {date}",
       "prerelease": "Bản phát hành trước",
       "none": "Chưa có tệp nhị phân nào được phát hành."
+    },
+    "linuxTestnet": {
+      "heading": "Chạy nút testnet trên Linux x86-64",
+      "unpackIntro": "Đặt gói nén và tệp {checksums} vào cùng một thư mục trên Ubuntu 24.04 x86-64 (hoặc bản phân phối Linux tương thích), kiểm tra mã băm, giải nén và khởi chạy {daemon}:",
+      "startAria": "Kiểm tra, giải nén và khởi chạy nút testnet Lotus",
+      "verifyIntro": "Mở cửa sổ dòng lệnh thứ hai bên trong {dir}, kiểm tra kết nối ngang hàng qua WebSocket ({wsUrl}) và tiến độ đồng bộ khối:",
+      "checkAria": "Kiểm tra các nút kết nối và số khối hiện tại",
+      "note": "Hãy dùng khóa thử nghiệm mới—chuỗi testnet có thể được đặt lại. Để truy vấn JSON-RPC cục bộ và Chronik, hãy xem {apiGuide}.",
+      "apiGuideLink": "hướng dẫn API dành cho nhà phát triển"
+    },
+    "compilerInstall": {
+      "heading": "Cài đặt Trình biên dịch Lotus ({pkg} v0.4.0)",
+      "npmIntro": "Cài đặt công cụ dòng lệnh {pkg} ({version}) đã phát hành từ npm (Node.js 20+), bao gồm {compileCmd}, {shortCmd}, công cụ {tokenCmd} và gói {stdPkg} tích hợp sẵn của Ấn bản 2026.3. Xem các ví dụ hoàn chỉnh trong {gallery}:",
+      "galleryLink": "Thư viện hợp đồng",
+      "npmAria": "Cài đặt {pkg} từ npm",
+      "npxComment": "# Hoặc chạy ngay mà không cần cài đặt toàn cục:",
+      "tarballIntro": "Cần gói lưu trữ ngoại tuyến? Gói nén độc lập {release} trước đó trên GitHub Releases vẫn khả dụng kèm tệp kiểm tra {checksums} (đối với bản {latestVersion} mới nhất có {tokenCmd} và {stdPkg}, hãy cài qua npm ở trên hoặc tự biên dịch từ mã nguồn bên dưới):",
+      "tarballAria": "Tải xuống và xác minh gói phát hành Trình biên dịch Lotus"
+    },
+    "sourceBuild": {
+      "heading": "Biên dịch từ mã nguồn (macOS / ARM64 / Linux)",
+      "intro": "Đang phát triển trên Apple Silicon, Linux ARM64 hoặc chuỗi công cụ tùy chỉnh? Hãy biên dịch trực tiếp {daemon} và {cli} kèm Chronik từ mã nguồn bằng CMake và Ninja:",
+      "nodeAria": "Biên dịch lotusd và lotus-cli từ mã nguồn",
+      "compilerHeading": "Biên dịch Trình biên dịch Lotus",
+      "compilerAria": "Biên dịch và kiểm thử Trình biên dịch Lotus"
+    },
+    "moreResources": {
+      "heading": "Tài nguyên khác",
+      "body": "Khám phá {sdks}, {wallets}, hoặc truy cập {legacy} để tải các bản thực thi nút đời trước.",
+      "sdksLink": "bộ SDK và ngăn xếp giao thức",
+      "walletsLink": "chọn một ví",
+      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)"
     }
   },
   "getStarted": {

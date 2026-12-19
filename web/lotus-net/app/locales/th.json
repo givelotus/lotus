@@ -170,7 +170,13 @@
       "ctaDevelopers": "สำหรับนักพัฒนา",
       "ctaTour": "ชมทัวร์เศรษฐกิจ →",
       "launchBanner": "Mainnet เปิดตัว 21 ธ.ค. 2026 (20:50 UTC · เหมายัน) · ทดลองใช้ Testnet สาธารณะได้วันนี้",
-      "ctaMineVase": "ขุดฟรีใน Vase (~5 นาที) →"
+      "ctaMineVase": "ขุดฟรีใน Vase (~5 นาที) →",
+      "countdownUnits": {
+        "d": "ว.",
+        "h": "ชม.",
+        "m": "น.",
+        "s": "วิ."
+      }
     },
     "founder": {
       "role": "ผู้ก่อตั้ง Lotus",
@@ -741,6 +747,38 @@
       "published": "เผยแพร่เมื่อ {date}",
       "prerelease": "รุ่นก่อนเผยแพร่จริง",
       "none": "ยังไม่มีไบนารีที่เผยแพร่"
+    },
+    "linuxTestnet": {
+      "heading": "รันโหนดเครือข่ายทดสอบบน Linux x86-64",
+      "unpackIntro": "วางไฟล์อาร์ไคฟ์และ {checksums} ไว้ในไดเรกทอรีเดียวกันบน Ubuntu 24.04 x86-64 (หรือ Linux ที่รองรับ) ตรวจสอบค่าเช็กซัม แตกไฟล์ แล้วเริ่มทำงาน {daemon}:",
+      "startAria": "ตรวจสอบ แตกไฟล์ และเริ่มทำงานโหนดเครือข่ายทดสอบ Lotus",
+      "verifyIntro": "เปิดเทอร์มินัลที่สองภายใน {dir} เพื่อตรวจสอบการเชื่อมต่อเพียร์ผ่าน WebSocket ({wsUrl}) และการซิงก์บล็อก:",
+      "checkAria": "ตรวจสอบเพียร์ที่เชื่อมต่อและจำนวนบล็อก",
+      "note": "โปรดใช้คีย์ทดสอบชุดใหม่เสมอ เนื่องจากเครือข่ายทดสอบอาจถูกรีเซ็ตได้ หากต้องการเรียกใช้ JSON-RPC และ Chronik ในเครื่อง โปรดดู{apiGuide}",
+      "apiGuideLink": "คู่มือ API สำหรับนักพัฒนา"
+    },
+    "compilerInstall": {
+      "heading": "ติดตั้งคอมไพเลอร์ Lotus ({pkg} v0.4.0)",
+      "npmIntro": "ติดตั้ง CLI {pkg} ({version}) ที่เผยแพร่แล้วจาก npm (Node.js 20+) ซึ่งมีทั้ง {compileCmd}, {shortCmd}, CLI {tokenCmd} และแพ็กเกจ {stdPkg} รุ่น Edition 2026.3 ในตัว ดูตัวอย่างสัญญาฉบับสมบูรณ์ได้ใน{gallery}:",
+      "galleryLink": "คลังตัวอย่างสัญญา",
+      "npmAria": "ติดตั้ง {pkg} จาก npm",
+      "npxComment": "# หรือรันโดยไม่ต้องติดตั้งแบบโกลบอล:",
+      "tarballIntro": "ต้องการไฟล์สำหรับใช้งานออฟไลน์หรือไม่? ไฟล์ทาร์บอลแบบสแตนด์อโลนรุ่นก่อนหน้า {release} บน GitHub Releases ยังคงเปิดให้ดาวน์โหลดพร้อมไฟล์เช็กซัม {checksums} (สำหรับรุ่นล่าสุด {latestVersion} ที่มี {tokenCmd} และ {stdPkg} แนะนำให้ติดตั้งผ่าน npm ด้านบนหรือคอมไพล์จากซอร์สโค้ดด้านล่าง):",
+      "tarballAria": "ดาวน์โหลดและตรวจสอบไฟล์ทาร์บอลของคอมไพเลอร์ Lotus"
+    },
+    "sourceBuild": {
+      "heading": "คอมไพล์จากซอร์สโค้ด (macOS / ARM64 / Linux)",
+      "intro": "กำลังพัฒนาบน Apple Silicon, ARM64 Linux หรือชุดเครื่องมือปรับแต่งเองใช่ไหม? คอมไพล์ {daemon} และ {cli} พร้อมเปิดใช้งาน Chronik ได้โดยตรงจากซอร์สโค้ดด้วย CMake และ Ninja:",
+      "nodeAria": "คอมไพล์ lotusd และ lotus-cli จากซอร์สโค้ด",
+      "compilerHeading": "คอมไพล์คอมไพเลอร์ Lotus",
+      "compilerAria": "คอมไพล์และทดสอบคอมไพเลอร์ Lotus"
+    },
+    "moreResources": {
+      "heading": "แหล่งข้อมูลเพิ่มเติม",
+      "body": "สำรวจ{sdks} {wallets} หรือเข้าชม{legacy}สำหรับไบนารีโหนดรุ่นก่อนหน้า",
+      "sdksLink": "ชุด SDK และสแต็กโปรโตคอล",
+      "walletsLink": "เลือกวอลเล็ต",
+      "legacyLink": "คลังรุ่นเผยแพร่ Lotus Legacy (v1)"
     }
   },
   "getStarted": {

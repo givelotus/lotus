@@ -170,7 +170,13 @@
       "ctaDevelopers": "開発者向け",
       "ctaTour": "経済ツアーを見る →",
       "launchBanner": "メインネットは2026年12月21日（20:50 UTC・冬至）公開 · 公開テストネットを今すぐ体験",
-      "ctaMineVase": "Vaseで無料マイニング（約5分）→"
+      "ctaMineVase": "Vaseで無料マイニング（約5分）→",
+      "countdownUnits": {
+        "d": "日",
+        "h": "時",
+        "m": "分",
+        "s": "秒"
+      }
     },
     "founder": {
       "role": "Lotus 創設者",
@@ -741,6 +747,38 @@
       "published": "{date} 公開",
       "prerelease": "プレリリース",
       "none": "バイナリはまだ公開されていません。"
+    },
+    "linuxTestnet": {
+      "heading": "Linux x86-64 テストネットノードを実行する",
+      "unpackIntro": "Ubuntu 24.04 x86-64（または互換 Linux）でアーカイブと {checksums} を同じディレクトリに配置し、チェックサムを検証して展開し、{daemon} を起動します：",
+      "startAria": "Lotus テストネットノードを検証・展開して起動する",
+      "verifyIntro": "{dir} 内の別のターミナルで、WebSocket ピア接続（{wsUrl}）とブロック同期を確認します：",
+      "checkAria": "接続中のピアとブロック高を確認する",
+      "note": "必ず新しいテスト用鍵を使用してください（テストネットはリセットされる場合があります）。ローカルの JSON-RPC や Chronik へのクエリ方法は{apiGuide}をご覧ください。",
+      "apiGuideLink": "開発者向け API ガイド"
+    },
+    "compilerInstall": {
+      "heading": "Lotus コンパイラをインストールする（{pkg} v0.4.0）",
+      "npmIntro": "npm（Node.js 20 以上）から公開済みの {pkg}（{version}）CLI をインストールします。{compileCmd}、{shortCmd}、{tokenCmd} CLI、および組み込みの Edition 2026.3 {stdPkg} パッケージが含まれています。完全なサンプルは{gallery}で閲覧できます：",
+      "galleryLink": "コントラクトギャラリー",
+      "npmAria": "npm から {pkg} をインストールする",
+      "npxComment": "# またはグローバルインストールせずに実行：",
+      "tarballIntro": "オフライン用アーカイブが必要ですか？以前のスタンドアロン版 {release} GitHub Releases tarball も {checksums} チェックサムファイル付きで引き続き利用できます（{tokenCmd} と {stdPkg} を含む最新の {latestVersion} を利用するには、上の npm でインストールするか下のソースからビルドしてください）：",
+      "tarballAria": "Lotus コンパイラのリリース tarball をダウンロードして検証する"
+    },
+    "sourceBuild": {
+      "heading": "ソースからビルドする（macOS / ARM64 / Linux）",
+      "intro": "Apple Silicon、ARM64 Linux、またはカスタムツールチェーンで開発していますか？CMake と Ninja を使って、Chronik を有効にした {daemon} と {cli} をソースから直接ビルドできます：",
+      "nodeAria": "lotusd と lotus-cli をソースからビルドする",
+      "compilerHeading": "Lotus コンパイラをビルドする",
+      "compilerAria": "Lotus コンパイラをビルドしてテストする"
+    },
+    "moreResources": {
+      "heading": "関連リソース",
+      "body": "{sdks}を調べるか、{wallets}か、旧チェーンのノードバイナリについては{legacy}をご覧ください。",
+      "sdksLink": "SDK とプロトコルスタック",
+      "walletsLink": "ウォレットを選ぶ",
+      "legacyLink": "Lotus Legacy (v1) リリースアーカイブ"
     }
   },
   "getStarted": {

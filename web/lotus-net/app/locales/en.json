@@ -170,7 +170,13 @@
       "ctaDevelopers": "For Developers",
       "ctaTour": "Take the Economic Tour →",
       "launchBanner": "Mainnet launches Dec 21, 2026 (20:50 UTC · Winter Solstice) · Try the public testnet today",
-      "ctaMineVase": "Mine Free in Vase (~5 min) →"
+      "ctaMineVase": "Mine Free in Vase (~5 min) →",
+      "countdownUnits": {
+        "d": "d",
+        "h": "h",
+        "m": "m",
+        "s": "s"
+      }
     },
     "founder": {
       "role": "Founder of Lotus",
@@ -741,6 +747,38 @@
       "published": "Published {date}",
       "prerelease": "Pre-release",
       "none": "No binaries are published yet."
+    },
+    "linuxTestnet": {
+      "heading": "Run the Linux x86-64 testnet node",
+      "unpackIntro": "Place the archive and {checksums} in the same directory on Ubuntu 24.04 x86-64 (or compatible Linux), verify the checksum, unpack, and launch {daemon}:",
+      "startAria": "Verify, unpack and start the Lotus testnet node",
+      "verifyIntro": "In a second terminal inside {dir}, verify WebSocket peering ({wsUrl}) and block sync:",
+      "checkAria": "Check the connected peer and block count",
+      "note": "Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik, see {apiGuide}.",
+      "apiGuideLink": "the developer API guide"
+    },
+    "compilerInstall": {
+      "heading": "Install the Lotus Compiler ({pkg} v0.4.0)",
+      "npmIntro": "Install the published {pkg} ({version}) CLI from npm (Node.js 20+), which provides {compileCmd}, {shortCmd}, the {tokenCmd} CLI, and the built-in Edition 2026.3 {stdPkg} package. Browse complete examples in the {gallery}:",
+      "galleryLink": "Contract Gallery",
+      "npmAria": "Install {pkg} from npm",
+      "npxComment": "# Or run without a global install:",
+      "tarballIntro": "Need an offline archive? The earlier standalone {release} GitHub Releases tarball remains available with its {checksums} checksum file (for the latest {latestVersion} release with {tokenCmd} and {stdPkg}, install via npm above or build from source below):",
+      "tarballAria": "Download and verify the Lotus Compiler release tarball"
+    },
+    "sourceBuild": {
+      "heading": "Build from source (macOS / ARM64 / Linux)",
+      "intro": "Developing on Apple Silicon, ARM64 Linux, or a custom toolchain? Build {daemon} and {cli} with Chronik enabled directly from source using CMake and Ninja:",
+      "nodeAria": "Build lotusd and lotus-cli from source",
+      "compilerHeading": "Build the Lotus Compiler",
+      "compilerAria": "Build and test the Lotus Compiler"
+    },
+    "moreResources": {
+      "heading": "More resources",
+      "body": "Explore the {sdks}, {wallets}, or visit the {legacy} for earlier node binaries.",
+      "sdksLink": "SDKs and protocol stack",
+      "walletsLink": "choose a wallet",
+      "legacyLink": "Lotus Legacy (v1) release archive"
     }
   },
   "getStarted": {

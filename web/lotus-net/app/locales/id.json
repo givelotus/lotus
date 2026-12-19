@@ -170,7 +170,13 @@
       "ctaDevelopers": "Untuk Pengembang",
       "ctaTour": "Ikuti Tur Ekonomi →",
       "launchBanner": "Mainnet meluncur 21 Des 2026 (20:50 UTC · Titik Balik Musim Dingin) · Coba testnet publik hari ini",
-      "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →"
+      "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →",
+      "countdownUnits": {
+        "d": "hr",
+        "h": "j",
+        "m": "mnt",
+        "s": "dtk"
+      }
     },
     "founder": {
       "role": "Pendiri Lotus",
@@ -741,6 +747,38 @@
       "published": "Diterbitkan {date}",
       "prerelease": "Pra-rilis",
       "none": "Belum ada biner yang diterbitkan."
+    },
+    "linuxTestnet": {
+      "heading": "Menjalankan node testnet Linux x86-64",
+      "unpackIntro": "Letakkan arsip dan {checksums} di direktori yang sama pada Ubuntu 24.04 x86-64 (atau Linux yang kompatibel), verifikasi checksum, ekstrak, lalu jalankan {daemon}:",
+      "startAria": "Verifikasi, ekstrak, dan jalankan node testnet Lotus",
+      "verifyIntro": "Di terminal kedua di dalam {dir}, verifikasi koneksi peer WebSocket ({wsUrl}) dan sinkronisasi blok:",
+      "checkAria": "Periksa peer yang terhubung dan jumlah blok",
+      "note": "Gunakan kunci uji baru—rantai testnet dapat direset sewaktu-waktu. Untuk melakukan kueri JSON-RPC lokal dan Chronik, lihat {apiGuide}.",
+      "apiGuideLink": "panduan API pengembang"
+    },
+    "compilerInstall": {
+      "heading": "Instal Kompiler Lotus ({pkg} v0.4.0)",
+      "npmIntro": "Instal CLI {pkg} ({version}) dari npm (Node.js 20+), yang menyediakan {compileCmd}, {shortCmd}, CLI {tokenCmd}, serta paket bawaan Edition 2026.3 {stdPkg}. Telusuri contoh lengkap di {gallery}:",
+      "galleryLink": "Galeri Kontrak",
+      "npmAria": "Instal {pkg} dari npm",
+      "npxComment": "# Atau jalankan tanpa instalasi global:",
+      "tarballIntro": "Butuh arsip luring? Tarball mandiri versi sebelumnya {release} di GitHub Releases tetap tersedia beserta berkas checksum {checksums} (untuk rilis terbaru {latestVersion} dengan {tokenCmd} dan {stdPkg}, instal melalui npm di atas atau bangun dari kode sumber di bawah):",
+      "tarballAria": "Unduh dan verifikasi tarball rilis Kompiler Lotus"
+    },
+    "sourceBuild": {
+      "heading": "Bangun dari kode sumber (macOS / ARM64 / Linux)",
+      "intro": "Mengembangkan di Apple Silicon, Linux ARM64, atau toolchain khusus? Bangun {daemon} dan {cli} dengan Chronik aktif langsung dari kode sumber menggunakan CMake dan Ninja:",
+      "nodeAria": "Bangun lotusd dan lotus-cli dari kode sumber",
+      "compilerHeading": "Bangun Kompiler Lotus",
+      "compilerAria": "Bangun dan uji Kompiler Lotus"
+    },
+    "moreResources": {
+      "heading": "Sumber daya lainnya",
+      "body": "Jelajahi {sdks}, {wallets}, atau kunjungi {legacy} untuk biner node terdahulu.",
+      "sdksLink": "SDK dan tumpukan protokol",
+      "walletsLink": "pilih dompet",
+      "legacyLink": "arsip rilis Lotus Legacy (v1)"
     }
   },
   "getStarted": {

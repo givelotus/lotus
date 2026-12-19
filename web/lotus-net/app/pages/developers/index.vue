@@ -5,14 +5,28 @@ import developerSections from '../../data/developer-sections.json'
 import catalog from '../../data/tooling.json'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('developersPage.metaTitle')} · Lotus`)
+const metaDescription = computed(() => t('developersPage.metaDescription'))
 
 useHead({
   title: () => t('developersPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: () => t('developersPage.metaDescription'),
+    content: metaDescription,
   }],
   link: [{ rel: 'stylesheet', href: '/developer-sections.css' }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 
 const config = useRuntimeConfig().public
@@ -307,6 +321,9 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 .button-secondary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   border-radius: 2rem;
   border: 1.5px solid var(--purple);
   color: var(--purple);
@@ -314,6 +331,14 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
   padding: .68rem 1.4rem;
   text-decoration: none;
   font-weight: 650;
+}
+
+.developer-sections a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
 }
 
 .button-secondary:hover {

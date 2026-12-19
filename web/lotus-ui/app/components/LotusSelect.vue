@@ -144,7 +144,7 @@ const groupedOptions = computed(() => {
   justify-content: space-between;
   gap: var(--lotus-space-3, 0.75rem);
   min-width: 11rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0.45rem 0.85rem;
   border-radius: var(--lotus-radius-md, 0.625rem);
   border: 1px solid var(--lotus-border, #ddd5e0);
@@ -236,5 +236,11 @@ const groupedOptions = computed(() => {
 .lotus-select__check {
   font-weight: var(--lotus-weight-bold, 700);
   color: var(--lotus-accent-text, var(--ui-accent-text));
+}
+
+@media (max-width: 1180px) {
+  .lotus-select__item {
+    min-height: 2.75rem;
+  }
 }
 </style>

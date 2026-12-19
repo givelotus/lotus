@@ -170,7 +170,13 @@
       "ctaDevelopers": "开发者入口",
       "ctaTour": "开启经济导览 →",
       "launchBanner": "主网将于 2026 年 12 月 21 日（20:50 UTC · 冬至）上线 · 立即体验公开测试网",
-      "ctaMineVase": "在 Vase 免费挖矿（约 5 分钟）→"
+      "ctaMineVase": "在 Vase 免费挖矿（约 5 分钟）→",
+      "countdownUnits": {
+        "d": "天",
+        "h": "时",
+        "m": "分",
+        "s": "秒"
+      }
     },
     "founder": {
       "role": "Lotus 创始人",
@@ -741,6 +747,38 @@
       "published": "发布于 {date}",
       "prerelease": "预发布",
       "none": "尚未发布二进制文件。"
+    },
+    "linuxTestnet": {
+      "heading": "运行 Linux x86-64 测试网节点",
+      "unpackIntro": "在 Ubuntu 24.04 x86-64（或兼容的 Linux 发行版）上将压缩包与 {checksums} 放在同一目录中，校验哈希值、解压并启动 {daemon}：",
+      "startAria": "校验、解压并启动 Lotus 测试网节点",
+      "verifyIntro": "在 {dir} 目录中打开第二个终端，验证 WebSocket 节点连接（{wsUrl}）与区块同步状态：",
+      "checkAria": "检查已连接的对等节点与区块高度",
+      "note": "请使用全新的测试密钥——测试网链可能会重置。如需查询本地 JSON-RPC 与 Chronik，请参阅{apiGuide}。",
+      "apiGuideLink": "开发者 API 指南"
+    },
+    "compilerInstall": {
+      "heading": "安装 Lotus 编译器（{pkg} v0.4.0）",
+      "npmIntro": "通过 npm（需 Node.js 20+）安装已发布的 {pkg}（{version}）命令行工具，内含 {compileCmd}、{shortCmd}、{tokenCmd} CLI 以及内置的 2026.3 版 {stdPkg} 标准库包。可在{gallery}中浏览完整示例：",
+      "galleryLink": "合约示例库",
+      "npmAria": "通过 npm 安装 {pkg}",
+      "npxComment": "# 或免全局安装直接运行：",
+      "tarballIntro": "需要离线安装包？早期的独立发行包 {release} 仍可在 GitHub Releases 下载，并附带 {checksums} 校验文件（如需包含 {tokenCmd} 与 {stdPkg} 的最新 {latestVersion} 版本，请通过上方 npm 安装或从下方源码构建）：",
+      "tarballAria": "下载并校验 Lotus 编译器发行压缩包"
+    },
+    "sourceBuild": {
+      "heading": "从源码构建（macOS / ARM64 / Linux）",
+      "intro": "在 Apple Silicon、ARM64 Linux 或自定义工具链上开发？可使用 CMake 与 Ninja 直接从源码构建启用了 Chronik 的 {daemon} 和 {cli}：",
+      "nodeAria": "从源码构建 lotusd 和 lotus-cli",
+      "compilerHeading": "构建 Lotus 编译器",
+      "compilerAria": "构建并测试 Lotus 编译器"
+    },
+    "moreResources": {
+      "heading": "更多资源",
+      "body": "探索{sdks}、{wallets}，或访问{legacy}获取早期节点二进制文件。",
+      "sdksLink": "SDK 与协议技术栈",
+      "walletsLink": "选择钱包",
+      "legacyLink": "Lotus Legacy (v1) 历史版本归档"
     }
   },
   "getStarted": {

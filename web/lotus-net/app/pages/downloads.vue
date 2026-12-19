@@ -6,13 +6,27 @@ import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('downloads.pageTitle')} · Lotus`)
+const metaDescription = computed(() => t('downloads.metaDescription'))
 
 useHead({
   title: () => t('downloads.pageTitle'),
   meta: [{
     name: 'description',
-    content: () => t('downloads.metaDescription'),
+    content: metaDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 
 const { public: config } = useRuntimeConfig()
@@ -65,14 +79,14 @@ const compilerAssets = compilerRepo + '/download/' + compilerVersion
 const compilerArchiveName = compilerVersion + '.tar.gz'
 const compilerArchive = compilerAssets + '/' + compilerArchiveName
 
-const compilerNpmInstall = [
+const compilerNpmInstall = computed(() => [
   'npm install -g @givelotus/compiler',
   'lotus-contract-compile --explain W0701',
   'lotus-token init my-token',
   '',
-  '# Or run without a global install:',
+  t('downloads.compilerInstall.npxComment'),
   'npx -p @givelotus/compiler lotus-contract-compile --explain W0701',
-].join('\n')
+].join('\n'))
 
 const compilerTarballVerify = [
   'curl -fsSLO ' + compilerArchive,
@@ -174,50 +188,64 @@ const compilerBuild = [
       </LotusCard>
     </div>
 
-    <h2 id="linux-testnet" tabindex="-1">Run the Linux x86-64 testnet node</h2>
-    <p>
-      Place the archive and <code>SHA256SUMS</code> in the same directory on Ubuntu 24.04 x86-64
-      (or compatible Linux), verify the checksum, unpack, and launch <code>lotusd</code>:
-    </p>
-    <pre v-if="nodeLinux" class="testnet-command" tabindex="0" aria-label="Verify, unpack and start the Lotus testnet node"><code>{{ linuxStart }}</code></pre>
+    <h2 id="linux-testnet" tabindex="-1">{{ t('downloads.linuxTestnet.heading') }}</h2>
+    <i18n-t keypath="downloads.linuxTestnet.unpackIntro" tag="p" scope="global">
+      <template #checksums><code>SHA256SUMS</code></template>
+      <template #daemon><code>lotusd</code></template>
+    </i18n-t>
+    <pre v-if="nodeLinux" class="testnet-command" tabindex="0" :aria-label="t('downloads.linuxTestnet.startAria')"><code>{{ linuxStart }}</code></pre>
     <p v-else class="note">
       {{ t('downloads.releases.none') }}
       <a :href="repository">{{ t('downloads.releases.all') }}</a>
     </p>
-    <p>
-      In a second terminal inside <code>{{ linuxDirectory }}</code>, verify WebSocket peering
-      (<code>wss://testnet.lotus.net:11605/p2p/ws</code>) and block sync:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
-    <p class="note">
-      Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
-      see <NuxtLink :to="lp('/developers/#testnet-api')">the developer API guide</NuxtLink>.
-    </p>
+    <i18n-t keypath="downloads.linuxTestnet.verifyIntro" tag="p" scope="global">
+      <template #dir><code>{{ linuxDirectory }}</code></template>
+      <template #wsUrl><code>wss://testnet.lotus.net:11605/p2p/ws</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.linuxTestnet.checkAria')"><code>{{ linuxCheck }}</code></pre>
+    <i18n-t keypath="downloads.linuxTestnet.note" tag="p" class="note" scope="global">
+      <template #apiGuide>
+        <NuxtLink :to="lp('/developers/#testnet-api')">{{ t('downloads.linuxTestnet.apiGuideLink') }}</NuxtLink>
+      </template>
+    </i18n-t>
 
-    <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code> v0.4.0)</h2>
-    <p>
-      Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      (<code>v0.4.0</code>) CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>,
-      the <code>lotus-token</code> CLI, and the built-in Edition 2026.3 <code>std@0.2.0</code> package. Browse complete examples in the
-      <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">Contract Gallery</a>:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>{{ compilerNpmInstall }}</code></pre>
-    <p>
-      Need an offline archive? The earlier standalone <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
-      GitHub Releases tarball remains available with its <code>SHA256SUMS</code> checksum file (for the latest <code>v0.4.0</code> release with
-      <code>lotus-token</code> and <code>std@0.2.0</code>, install via npm above or build from source below):
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Download and verify the Lotus Compiler release tarball"><code>{{ compilerTarballVerify }}</code></pre>
+    <i18n-t id="compiler" keypath="downloads.compilerInstall.heading" tag="h2" tabindex="-1" scope="global">
+      <template #pkg><code>@givelotus/compiler</code></template>
+    </i18n-t>
+    <i18n-t keypath="downloads.compilerInstall.npmIntro" tag="p" scope="global">
+      <template #pkg>
+        <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
+      </template>
+      <template #version><code>v0.4.0</code></template>
+      <template #compileCmd><code>lotus-contract-compile</code></template>
+      <template #shortCmd><code>lotus-compile</code></template>
+      <template #tokenCmd><code>lotus-token</code></template>
+      <template #stdPkg><code>std@0.2.0</code></template>
+      <template #gallery>
+        <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('downloads.compilerInstall.galleryLink') }}</a>
+      </template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.compilerInstall.npmAria', { pkg: '@givelotus/compiler' })"><code>{{ compilerNpmInstall }}</code></pre>
+    <i18n-t keypath="downloads.compilerInstall.tarballIntro" tag="p" scope="global">
+      <template #release>
+        <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
+      </template>
+      <template #checksums><code>SHA256SUMS</code></template>
+      <template #latestVersion><code>v0.4.0</code></template>
+      <template #tokenCmd><code>lotus-token</code></template>
+      <template #stdPkg><code>std@0.2.0</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.compilerInstall.tarballAria')"><code>{{ compilerTarballVerify }}</code></pre>
 
-    <h2 id="build-from-source">Build from source (macOS / ARM64 / Linux)</h2>
-    <p>
-      Developing on Apple Silicon, ARM64 Linux, or a custom toolchain? Build <code>lotusd</code>
-      and <code>lotus-cli</code> with Chronik enabled directly from source using CMake and Ninja:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Build lotusd and lotus-cli from source"><code>{{ buildFromSource }}</code></pre>
+    <h2 id="build-from-source">{{ t('downloads.sourceBuild.heading') }}</h2>
+    <i18n-t keypath="downloads.sourceBuild.intro" tag="p" scope="global">
+      <template #daemon><code>lotusd</code></template>
+      <template #cli><code>lotus-cli</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.sourceBuild.nodeAria')"><code>{{ buildFromSource }}</code></pre>
 
-    <h3 id="compiler-build">Build the Lotus Compiler</h3>
-    <pre class="testnet-command" tabindex="0" aria-label="Build and test the Lotus Compiler"><code>{{ compilerBuild }}</code></pre>
+    <h3 id="compiler-build">{{ t('downloads.sourceBuild.compilerHeading') }}</h3>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.sourceBuild.compilerAria')"><code>{{ compilerBuild }}</code></pre>
 
     <section id="releases" class="dl-releases" tabindex="-1">
       <h2>{{ t('downloads.releases.heading') }}</h2>
@@ -266,12 +294,18 @@ const compilerBuild = [
     </section>
 
     <section class="more-links">
-      <h2>More resources</h2>
-      <p>
-        Explore the <NuxtLink :to="lp('/developers/#tools')">SDKs and protocol stack</NuxtLink>,
-        <NuxtLink :to="lp('/wallets/')">choose a wallet</NuxtLink>, or visit the
-        <NuxtLink :to="lp('/legacy/#releases')">Lotus Legacy (v1) release archive</NuxtLink> for earlier node binaries.
-      </p>
+      <h2>{{ t('downloads.moreResources.heading') }}</h2>
+      <i18n-t keypath="downloads.moreResources.body" tag="p" scope="global">
+        <template #sdks>
+          <NuxtLink :to="lp('/developers/#tools')">{{ t('downloads.moreResources.sdksLink') }}</NuxtLink>
+        </template>
+        <template #wallets>
+          <NuxtLink :to="lp('/wallets/')">{{ t('downloads.moreResources.walletsLink') }}</NuxtLink>
+        </template>
+        <template #legacy>
+          <NuxtLink :to="lp('/legacy/#releases')">{{ t('downloads.moreResources.legacyLink') }}</NuxtLink>
+        </template>
+      </i18n-t>
     </section>
   </main>
 </template>
@@ -323,6 +357,13 @@ const compilerBuild = [
   gap: .65rem 1rem;
   margin-top: auto;
   font-weight: 650;
+}
+
+.dl-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
 }
 
 .dl-footnote {
