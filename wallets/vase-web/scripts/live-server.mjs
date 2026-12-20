@@ -1,4 +1,6 @@
+import { lookup as defaultDnsLookup } from 'node:dns/promises';
 import { access, readFile } from 'node:fs/promises';
+import { isIP } from 'node:net';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -23,6 +25,10 @@ export {
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
 export const CLAIM_ENTRY_PATTERN = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
+export const WELL_KNOWN_CONNECT_PATH = '/api/v1/well-known-connect';
+export const MAX_WELL_KNOWN_CONNECT_BYTES = 8_192;
+const WELL_KNOWN_CONNECT_TIMEOUT_MS = 5_000;
+const DNS_HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 export const WELL_KNOWN_JSON_PATHS = new Set([
   '/.well-known/apple-app-site-association',
   '/.well-known/assetlinks.json',
@@ -170,6 +176,308 @@ export async function handleWellKnownRequest(request, response, outDir) {
   return true;
 }
 
+function isBlockedIpv4(ip) {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return true;
+  const octets = parts.map(part => Number(part));
+  if (octets.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b, c] = octets;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 169 && b === 254) return true; // Link-local & cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC 1918
+  if (a === 192 && b === 168) return true; // RFC 1918
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  if (a === 192 && b === 88 && c === 99) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a === 198 && b === 51 && c === 100) return true;
+  if (a === 203 && b === 0 && c === 113) return true;
+  return false;
+}
+
+function parseIpv6Groups(rawIp) {
+  let ip = rawIp.toLowerCase();
+  const zoneIdx = ip.indexOf('%');
+  if (zoneIdx !== -1) ip = ip.slice(0, zoneIdx);
+  const lastColon = ip.lastIndexOf(':');
+  if (lastColon !== -1 && ip.slice(lastColon + 1).includes('.')) {
+    const v4 = ip.slice(lastColon + 1);
+    if (isIP(v4) !== 4) return null;
+    const [a, b, c, d] = v4.split('.').map(Number);
+    ip = `${ip.slice(0, lastColon)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = ip.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const full = halves.length === 1
+    ? left
+    : [...left, ...Array(missing).fill('0'), ...right];
+  if (full.length !== 8) return null;
+  const groups = [];
+  for (const part of full) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+    groups.push(parseInt(part, 16));
+  }
+  return groups;
+}
+
+export function isBlockedIpAddress(rawIp) {
+  if (typeof rawIp !== 'string' || !rawIp) return true;
+  let ip = rawIp.trim();
+  if (ip.startsWith('[') && ip.endsWith(']')) ip = ip.slice(1, -1);
+  const zoneIdx = ip.indexOf('%');
+  if (zoneIdx !== -1) ip = ip.slice(0, zoneIdx);
+  const family = isIP(ip);
+  if (family === 4) return isBlockedIpv4(ip);
+  if (family !== 6) return true;
+  const g = parseIpv6Groups(ip);
+  if (!g) return true;
+  const allZeroPrefix6 = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+  // ::/128 (unspecified), ::1/128 (loopback), ::/96 (deprecated IPv4-compatible)
+  if (allZeroPrefix6 && g[5] === 0) return true;
+  // ::ffff:0:0/96 (IPv4-mapped IPv6)
+  if (allZeroPrefix6 && g[5] === 0xffff) {
+    const mappedV4 = `${(g[6] >> 8) & 0xff}.${g[6] & 0xff}.${(g[7] >> 8) & 0xff}.${g[7] & 0xff}`;
+    return isBlockedIpv4(mappedV4);
+  }
+  // ::ffff:0:0:0/96 (IPv4-translated)
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0xffff && g[5] === 0) return true;
+  // 64:ff9b::/96 and 64:ff9b:1::/48 (NAT64)
+  if (g[0] === 0x0064 && g[1] === 0xff9b && ((g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) || g[2] === 0x0001)) return true;
+  // 100::/64 (discard-only)
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  // 2001:db8::/32 (documentation), 2001::/32 (Teredo), 2002::/16 (6to4)
+  if (g[0] === 0x2001 && (g[1] === 0x0db8 || g[1] === 0x0000)) return true;
+  if (g[0] === 0x2002) return true;
+  // fc00::/7 (ULA), fe80::/10 (link-local), fec0::/10 (site-local), ff00::/8 (multicast)
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  if ((g[0] & 0xffc0) === 0xfe80) return true;
+  if ((g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
+  return false;
+}
+
+export function parseWellKnownOrigin(rawOrigin, { allowIpLiterals = false } = {}) {
+  if (typeof rawOrigin !== 'string' || !rawOrigin || rawOrigin.length > 256) {
+    return { ok: false, status: 400, error: 'Invalid origin parameter.' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawOrigin);
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid origin parameter.' };
+  }
+  if (
+    parsed.protocol !== 'https:'
+    || parsed.username
+    || parsed.password
+    || parsed.pathname !== '/'
+    || parsed.search
+    || parsed.hash
+    || parsed.origin !== rawOrigin
+  ) {
+    return { ok: false, status: 400, error: 'Origin must be a strict https:// origin.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const unbracketed = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  if (unbracketed === 'localhost' || unbracketed.endsWith('.localhost')) {
+    return { ok: false, status: 403, error: 'Private or loopback origins are forbidden.' };
+  }
+  if (isIP(unbracketed)) {
+    if (isBlockedIpAddress(unbracketed)) {
+      return { ok: false, status: 403, error: 'Private or reserved IP origins are forbidden.' };
+    }
+    if (!allowIpLiterals) {
+      return { ok: false, status: 400, error: 'IP literal origins are not allowed.' };
+    }
+    return { ok: true, origin: parsed.origin, hostname: unbracketed, isIpLiteral: true };
+  }
+  if (unbracketed.length > 253 || !DNS_HOSTNAME_PATTERN.test(unbracketed)) {
+    return { ok: false, status: 400, error: 'Invalid origin hostname.' };
+  }
+  return { ok: true, origin: parsed.origin, hostname: unbracketed, isIpLiteral: false };
+}
+
+async function readBoundedResponseText(upstream, maxBytes) {
+  const declaredLength = upstream.headers?.get?.('content-length');
+  if (declaredLength !== null && declaredLength !== undefined && declaredLength !== '') {
+    const parsedLength = Number(declaredLength);
+    if (!Number.isFinite(parsedLength) || parsedLength < 0 || parsedLength > maxBytes) {
+      await upstream.body?.cancel?.().catch(() => {});
+      return null;
+    }
+  }
+  if (upstream.body && typeof upstream.body.getReader === 'function') {
+    const reader = upstream.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const bytes = value instanceof Uint8Array ? value : Buffer.from(value);
+        total += bytes.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(bytes);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  }
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  if (buf.byteLength > maxBytes) return null;
+  return buf.toString('utf8');
+}
+
+export async function handleWellKnownConnectRequest(request, response, {
+  lookup = defaultDnsLookup,
+  fetchUpstream = globalThis.fetch,
+  allowIpLiterals = false,
+  timeoutMs = WELL_KNOWN_CONNECT_TIMEOUT_MS,
+  maxBytes = MAX_WELL_KNOWN_CONNECT_BYTES,
+} = {}) {
+  const pathname = String(request.url ?? '').split('?', 1)[0];
+  if (pathname !== WELL_KNOWN_CONNECT_PATH) return false;
+  if (request.method !== 'GET') {
+    response.setHeader('allow', 'GET');
+    send(response, 405, { error: 'Method not allowed.' });
+    return true;
+  }
+
+  let originParam;
+  try {
+    const reqUrl = new URL(request.url, 'http://localhost');
+    const allOrigins = reqUrl.searchParams.getAll('origin');
+    if (allOrigins.length !== 1) {
+      send(response, 400, { error: 'Missing or ambiguous origin parameter.' });
+      return true;
+    }
+    originParam = allOrigins[0];
+  } catch {
+    send(response, 400, { error: 'Invalid request URL.' });
+    return true;
+  }
+
+  const parsedOrigin = parseWellKnownOrigin(originParam, { allowIpLiterals });
+  if (!parsedOrigin.ok) {
+    send(response, parsedOrigin.status, { error: parsedOrigin.error });
+    return true;
+  }
+
+  if (!parsedOrigin.isIpLiteral) {
+    let records;
+    try {
+      records = await lookup(parsedOrigin.hostname, { all: true });
+    } catch {
+      send(response, 502, { error: 'Unable to resolve origin host.' });
+      return true;
+    }
+    if (!Array.isArray(records) || records.length === 0) {
+      send(response, 502, { error: 'Unable to resolve origin host.' });
+      return true;
+    }
+    for (const record of records) {
+      if (!record || isBlockedIpAddress(record.address)) {
+        send(response, 403, { error: 'Origin resolves to a forbidden IP address.' });
+        return true;
+      }
+    }
+  }
+
+  const upstreamUrl = `${parsedOrigin.origin}/.well-known/lotus-connect.json`;
+  let upstream;
+  try {
+    upstream = await fetchUpstream(upstreamUrl, {
+      method: 'GET',
+      redirect: 'error',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    send(response, 502, { error: 'Upstream well-known connect fetch failed.' });
+    return true;
+  }
+
+  if (!upstream || typeof upstream.status !== 'number') {
+    send(response, 502, { error: 'Upstream well-known connect fetch failed.' });
+    return true;
+  }
+  if (upstream.status === 404) {
+    await upstream.body?.cancel?.().catch(() => {});
+    send(response, 404, { error: 'Well-known connect document not found.' });
+    return true;
+  }
+  if (upstream.status !== 200) {
+    await upstream.body?.cancel?.().catch(() => {});
+    send(response, 502, { error: 'Upstream well-known connect fetch failed.' });
+    return true;
+  }
+
+  const contentType = upstream.headers?.get?.('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    await upstream.body?.cancel?.().catch(() => {});
+    send(response, 502, { error: 'Upstream well-known connect response must be JSON.' });
+    return true;
+  }
+
+  let rawText;
+  try {
+    rawText = await readBoundedResponseText(upstream, maxBytes);
+  } catch {
+    send(response, 502, { error: 'Failed to read upstream well-known connect response.' });
+    return true;
+  }
+  if (rawText === null) {
+    send(response, 502, { error: 'Upstream well-known connect document exceeds size limit.' });
+    return true;
+  }
+
+  let doc;
+  try {
+    doc = JSON.parse(rawText);
+  } catch {
+    send(response, 502, { error: 'Upstream well-known connect document is invalid JSON.' });
+    return true;
+  }
+
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== 1 || !Array.isArray(doc.keys) || doc.keys.length === 0) {
+    send(response, 502, { error: 'Invalid well-known connect document schema.' });
+    return true;
+  }
+
+  const sanitizedKeys = [];
+  for (const entry of doc.keys) {
+    if (
+      !entry
+      || typeof entry !== 'object'
+      || Array.isArray(entry)
+      || typeof entry.kid !== 'string'
+      || !entry.kid.trim()
+      || entry.alg !== 'Ed25519'
+      || typeof entry.publicKey !== 'string'
+      || !entry.publicKey.trim()
+    ) {
+      send(response, 502, { error: 'Invalid well-known connect key entry.' });
+      return true;
+    }
+    sanitizedKeys.push({
+      kid: entry.kid.trim(),
+      alg: 'Ed25519',
+      publicKey: entry.publicKey.trim(),
+    });
+  }
+
+  send(response, 200, { version: 1, keys: sanitizedKeys });
+  return true;
+}
+
 export async function handleDownloadRequest(request, response, outDir) {
   const pathname = String(request.url ?? '').split('?', 1)[0];
   if (pathname !== '/downloads' && !pathname.startsWith('/downloads/')) return false;
@@ -298,6 +606,9 @@ export function createLiveGateway({
   maxNativeBranchBodyBytes = 65_536,
   validBranchQuery = () => true,
   testnetStatusPath = '/testnet-status.html',
+  wellKnownLookup = defaultDnsLookup,
+  wellKnownFetch = globalThis.fetch,
+  allowWellKnownIpLiterals = false,
 }) {
   return async function gateway(request, response, next, origin, account) {
     const originHost = new URL(origin).host;
@@ -383,10 +694,16 @@ export function createLiveGateway({
       return;
     }
     if (testnetProfileId && (request.url.startsWith('/connect.html')
-        || (!paymentMarker && request.url.startsWith('/api/v1/chronik/')))) {
+        || (!paymentMarker && (request.url.startsWith('/api/v1/chronik/')
+          || request.url.split('?', 1)[0] === WELL_KNOWN_CONNECT_PATH)))) {
       send(response, 404, { error: 'This testnet preview serves network status only.' });
       return;
     }
+    if (await handleWellKnownConnectRequest(request, response, {
+      lookup: wellKnownLookup,
+      fetchUpstream: wellKnownFetch,
+      allowIpLiterals: allowWellKnownIpLiterals,
+    })) return;
     if (!request.url.startsWith('/api/v1/chronik/')) {
       if (request.url.startsWith('/api/')) {
         await proxySharedAccount(request, response, account);
