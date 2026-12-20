@@ -857,3 +857,327 @@ describe('OriginAttestation wallet-side security invariants (spec §6.2)', () =>
     assert.equal(session.closed, true)
   })
 })
+
+describe('RelayTransport silent sessionTopic auto-reconnect', () => {
+  async function setupSettledRelayPair({
+    reconnectBaseDelayMs = 15,
+    reconnectMaxDelayMs = 40,
+    maxReconnectWindowMs = 60_000,
+    now,
+  } = {}) {
+    const broker = new MockRelayBroker()
+    const dappSockets = []
+    const symKey = generateSymKey()
+    const walletPriv = hexToBytes(VECTORS.handshake.walletPrivHex)
+    const walletPub = getX25519PublicKey(walletPriv)
+
+    const transport = new RelayTransport({
+      symKey,
+      claimedOrigin: 'https://samples.lotus.net',
+      requestedChains: [LOTUS_TESTNET_CAIP2],
+      reconnectBaseDelayMs,
+      reconnectMaxDelayMs,
+      maxReconnectWindowMs,
+      ...(now ? { now } : {}),
+      createWebSocket: () => {
+        const sock = broker.createSocket()
+        dappSockets.push(sock)
+        return sock
+      },
+    })
+
+    const walletSock = broker.createSocket()
+    const parsed = parseRelayPairingUri(transport.pairingUri)
+    const pairingKeys = derivePairingKeys(parsed.symKey)
+    let walletSession = null
+    let walletOutboundSeq = 0n
+    let walletInboundSeq = 0n
+
+    walletSock.onopen = () => {
+      walletSock.send(
+        JSON.stringify({ type: 'subscribe', id: 'w-sub-pair', topic: pairingKeys.pairTopic, afterSeq: 0 }),
+      )
+    }
+
+    walletSock.onmessage = async ev => {
+      const frame = JSON.parse(ev.data)
+      if (frame.type !== 'message') return
+      const wire = base64UrlDecode(frame.payload)
+
+      if (frame.topic === pairingKeys.pairTopic) {
+        let dec
+        try {
+          dec = await decryptRelayEnvelope({
+            key: pairingKeys.kPairD2W,
+            topicBytes: pairingKeys.pairTopicBytes,
+            expectedDirection: DIRECTION_D2W,
+            wireEnvelope: wire,
+          })
+        } catch {
+          return
+        }
+        const propose = JSON.parse(new TextDecoder().decode(dec.plaintext))
+        const ss = computeX25519SharedSecret(walletPriv, hexToBytes(propose.dappPub))
+        walletSession = deriveSessionKeys({
+          symKey: parsed.symKey,
+          sharedSecret: ss,
+          pairTopicBytes: pairingKeys.pairTopicBytes,
+          dappPub: hexToBytes(propose.dappPub),
+          walletPub,
+          relayOrigin: parsed.relayOrigin,
+          claimedOrigin: propose.claimedOrigin,
+        })
+        walletSock.send(
+          JSON.stringify({
+            type: 'subscribe',
+            id: 'w-sub-sess',
+            topic: walletSession.sessionTopic,
+            afterSeq: 0,
+          }),
+        )
+        const settle = {
+          type: 'session_settle',
+          version: 1,
+          walletPub: bytesToHex(walletPub),
+          approvedChains: [LOTUS_TESTNET_CAIP2],
+          approvedMethods: ['wallet_fulfillIntent', 'wallet_authenticate'],
+          name: 'Mock Vase',
+        }
+        const encSettle = await encryptRelayEnvelope({
+          key: pairingKeys.kPairW2D,
+          topicBytes: pairingKeys.pairTopicBytes,
+          direction: DIRECTION_W2D,
+          epoch: 0,
+          seq: 0n,
+          plaintext: utf8Bytes(JSON.stringify(settle)),
+        })
+        walletSock.send(
+          JSON.stringify({
+            type: 'publish',
+            id: 'w-pub-settle',
+            topic: pairingKeys.pairTopic,
+            payload: encSettle.wireEnvelopeBase64Url,
+            ttlSec: 300,
+          }),
+        )
+        return
+      }
+
+      if (walletSession && frame.topic === walletSession.sessionTopic) {
+        if (wire[1] !== DIRECTION_D2W) return
+        const dec = await decryptRelayEnvelope({
+          key: walletSession.kD2W,
+          topicBytes: walletSession.sessionTopicBytes,
+          expectedDirection: DIRECTION_D2W,
+          wireEnvelope: wire,
+        })
+        walletInboundSeq += 1n
+        const rpc = JSON.parse(new TextDecoder().decode(dec.plaintext))
+        if (rpc.type === 'connection-closed') return
+        const reply = {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: rpc.id,
+          result: { txid: `tx-${rpc.id}`, seq: walletInboundSeq.toString() },
+        }
+        const encReply = await encryptRelayEnvelope({
+          key: walletSession.kW2D,
+          topicBytes: walletSession.sessionTopicBytes,
+          direction: DIRECTION_W2D,
+          epoch: 0,
+          seq: walletOutboundSeq++,
+          plaintext: utf8Bytes(JSON.stringify(reply)),
+        })
+        walletSock.send(
+          JSON.stringify({
+            type: 'publish',
+            id: `w-pub-${rpc.id}`,
+            topic: walletSession.sessionTopic,
+            payload: encReply.wireEnvelopeBase64Url,
+            ttlSec: 300,
+          }),
+        )
+      }
+    }
+
+    const session = await createSessionFromTransport(transport)
+    return { broker, dappSockets, transport, session, walletSock, getWalletSession: () => walletSession }
+  }
+
+  it('silently reconnects on transient ws.onclose after session_settle, re-subscribes to sessionTopic, and flushes queued requests', async () => {
+    const { broker, dappSockets, transport, session, walletSock, getWalletSession } =
+      await setupSettledRelayPair()
+    const events = []
+    transport.onEvent(ev => events.push(ev))
+
+    try {
+      assert.equal(dappSockets.length, 1)
+      const sessionTopic = transport.sessionTopic
+      assert.ok(sessionTopic)
+
+      // Simulate transient WebSocket drop (e.g., mobile tab freeze / WiFi<->LTE switch).
+      dappSockets[0].close(1006, 'network_drop')
+      assert.equal(transport.closed, false)
+      assert.equal(session.closed, false)
+      assert.equal(transport.sessionTopic, sessionTopic)
+      assert.equal(events.some(e => e.type === 'closed'), false)
+
+      // Queue an encrypted RPC request while socket is reconnecting.
+      const payPromise = pay({
+        session,
+        caip2: LOTUS_TESTNET_CAIP2,
+        to: 'lotus_16PSJM2f5j3333333333333333333333333333',
+        amount: 1000n,
+      })
+
+      const result = await payPromise
+      assert.match(result.txid, /^tx-/)
+      assert.equal(dappSockets.length, 2, 'should have opened a replacement WebSocket')
+      assert.equal(transport.closed, false)
+      assert.equal(events.some(e => e.type === 'closed'), false)
+
+      // Verify the new socket subscribed to sessionTopic (1 wallet + 1 initial dapp + 1 reconnect dapp = 3).
+      const resubFrames = broker.frames.filter(
+        f => f.type === 'subscribe' && f.topic === sessionTopic,
+      )
+      assert.equal(resubFrames.length, 3)
+      assert.equal(
+        broker.frames.filter(f => f.type === 'subscribe' && f.topic === transport.pairTopic).length,
+        2,
+      )
+      assert.ok(getWalletSession())
+    } finally {
+      session.close()
+      walletSock.close()
+    }
+  })
+
+  it('triggers immediate reconnect on visibilitychange/online and removes listeners on closeInternal()', async () => {
+    const docListeners = new Map()
+    const winListeners = new Map()
+    const prevDoc = globalThis.document
+    const prevWin = globalThis.window
+    let visState = 'hidden'
+    globalThis.document = {
+      get visibilityState() {
+        return visState
+      },
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, new Set())
+        docListeners.get(type).add(fn)
+      },
+      removeEventListener(type, fn) {
+        docListeners.get(type)?.delete(fn)
+      },
+    }
+    globalThis.window = {
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, new Set())
+        winListeners.get(type).add(fn)
+      },
+      removeEventListener(type, fn) {
+        winListeners.get(type)?.delete(fn)
+      },
+    }
+
+    try {
+      const { dappSockets, transport, session, walletSock } = await setupSettledRelayPair({
+        reconnectBaseDelayMs: 60_000,
+        reconnectMaxDelayMs: 60_000,
+      })
+
+      assert.equal(docListeners.get('visibilitychange')?.size, 1)
+      assert.equal(winListeners.get('online')?.size, 1)
+
+      // Drop socket; backoff timer is 60s, so only immediate wake can open socket #2 quickly.
+      dappSockets[0].close(1006, 'tab_suspended')
+      assert.equal(dappSockets.length, 1)
+
+      visState = 'visible'
+      for (const fn of docListeners.get('visibilitychange')) fn()
+      assert.equal(dappSockets.length, 2, 'visibilitychange(visible) should reconnect immediately')
+
+      // Wait for socket #2 to open, then drop again and test window online event.
+      await new Promise(r => setTimeout(r, 10))
+      dappSockets[1].close(1006, 'offline')
+      for (const fn of winListeners.get('online')) fn()
+      assert.equal(dappSockets.length, 3, 'window online should reconnect immediately')
+
+      session.close()
+      walletSock.close()
+      assert.equal(transport.closed, true)
+      assert.equal(docListeners.get('visibilitychange')?.size, 0)
+      assert.equal(winListeners.get('online')?.size, 0)
+    } finally {
+      globalThis.document = prevDoc
+      globalThis.window = prevWin
+    }
+  })
+
+  it('tears down immediately without reconnecting on explicit close(), peer connection-closed, or drop before settle', async () => {
+    // 1. Drop before session_settle rejects connect() and does not reconnect.
+    const broker1 = new MockRelayBroker()
+    const sockets1 = []
+    const t1 = new RelayTransport({
+      reconnectBaseDelayMs: 10,
+      createWebSocket: () => {
+        const s = broker1.createSocket()
+        sockets1.push(s)
+        return s
+      },
+    })
+    const connectPromise = t1.connect()
+    await new Promise(r => setTimeout(r, 5))
+    sockets1[0].close(1006, 'dropped_early')
+    await assert.rejects(connectPromise, err => err.code === 'CONNECTION_CLOSED')
+    await new Promise(r => setTimeout(r, 30))
+    assert.equal(sockets1.length, 1)
+    assert.equal(t1.closed, true)
+
+    // 2. Peer encrypted connection-closed tears down immediately without reconnecting.
+    const { dappSockets, transport, session, walletSock, getWalletSession } =
+      await setupSettledRelayPair({ reconnectBaseDelayMs: 10 })
+    const ws = getWalletSession()
+    const encClosed = await encryptRelayEnvelope({
+      key: ws.kW2D,
+      topicBytes: ws.sessionTopicBytes,
+      direction: DIRECTION_W2D,
+      epoch: 0,
+      seq: 0n,
+      plaintext: utf8Bytes(JSON.stringify({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'connection-closed' })),
+    })
+    walletSock.send(
+      JSON.stringify({
+        type: 'publish',
+        id: 'w-close',
+        topic: ws.sessionTopic,
+        payload: encClosed.wireEnvelopeBase64Url,
+        ttlSec: 300,
+      }),
+    )
+    await new Promise(r => setTimeout(r, 30))
+    assert.equal(transport.closed, true)
+    assert.equal(session.closed, true)
+    assert.equal(dappSockets.length, 1)
+    walletSock.close()
+  })
+
+  it('closes session when maxReconnectWindowMs is exhausted', async () => {
+    let fakeNow = 1_000_000
+    const { dappSockets, transport, session, walletSock } = await setupSettledRelayPair({
+      reconnectBaseDelayMs: 10,
+      reconnectMaxDelayMs: 10,
+      maxReconnectWindowMs: 500,
+      now: () => fakeNow,
+    })
+    try {
+      dappSockets[0].close(1006, 'drop_1')
+      assert.equal(transport.closed, false)
+      fakeNow += 600
+      await new Promise(r => setTimeout(r, 30))
+      assert.equal(transport.closed, true)
+      assert.equal(session.closed, true)
+    } finally {
+      walletSock.close()
+    }
+  })
+})

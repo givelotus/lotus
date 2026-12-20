@@ -52,6 +52,9 @@ const DEFAULT_RELAY_REQUEST_TIMEOUT_MS = 90_000
 const DEFAULT_PING_INTERVAL_MS = 25_000
 const DEFAULT_RATCHET_GRACE_MS = 30_000
 const DEFAULT_PUBLISH_TTL_SEC = 300
+const DEFAULT_RECONNECT_BASE_DELAY_MS = 250
+const DEFAULT_RECONNECT_MAX_DELAY_MS = 10_000
+const DEFAULT_MAX_RECONNECT_WINDOW_MS = 15 * 60 * 1000
 const MAX_EPOCH_JUMP = 64
 
 const textDecoder = new TextDecoder('utf-8', { fatal: true })
@@ -121,6 +124,9 @@ export interface RelayTransportOptions extends RelayUrlValidationOptions {
   readonly handshakeTimeoutMs?: number
   readonly requestTimeoutMs?: number
   readonly pingIntervalMs?: number
+  readonly reconnectBaseDelayMs?: number
+  readonly reconnectMaxDelayMs?: number
+  readonly maxReconnectWindowMs?: number
   readonly ratchetMaxMessages?: number
   readonly ratchetMaxEpochMs?: number
   readonly ratchetGraceMs?: number
@@ -225,6 +231,9 @@ export class RelayTransport implements ClientWalletTransport {
   private readonly handshakeTimeoutMs: number
   private readonly defaultRequestTimeoutMs: number
   private readonly pingIntervalMs: number
+  private readonly reconnectBaseDelayMs: number
+  private readonly reconnectMaxDelayMs: number
+  private readonly maxReconnectWindowMs: number
   private readonly ratchetMaxMessages: number
   private readonly ratchetMaxEpochMs: number
   private readonly ratchetGraceMs: number
@@ -254,6 +263,11 @@ export class RelayTransport implements ClientWalletTransport {
 
   private ws: RelayWebSocketLike | undefined
   private pingTimer: ReturnType<typeof setInterval> | undefined
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined
+  private reconnectAttempt = 0
+  private reconnectWindowStartedAt: number | undefined
+  private readonly outboundQueue: Array<Record<string, unknown>> = []
+  private lifecycleListenersAttached = false
   private isClosed = false
   private handshakeComplete = false
   private ackMetadata: HandshakeAck | undefined
@@ -302,6 +316,18 @@ export class RelayTransport implements ClientWalletTransport {
     this.handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_RELAY_HANDSHAKE_TIMEOUT_MS
     this.defaultRequestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_RELAY_REQUEST_TIMEOUT_MS
     this.pingIntervalMs = options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS
+    this.reconnectBaseDelayMs = Math.max(
+      0,
+      options.reconnectBaseDelayMs ?? DEFAULT_RECONNECT_BASE_DELAY_MS,
+    )
+    this.reconnectMaxDelayMs = Math.max(
+      this.reconnectBaseDelayMs,
+      options.reconnectMaxDelayMs ?? DEFAULT_RECONNECT_MAX_DELAY_MS,
+    )
+    this.maxReconnectWindowMs = Math.max(
+      0,
+      options.maxReconnectWindowMs ?? DEFAULT_MAX_RECONNECT_WINDOW_MS,
+    )
     this.ratchetMaxMessages = options.ratchetMaxMessages ?? RATCHET_MAX_MESSAGES
     this.ratchetMaxEpochMs = options.ratchetMaxEpochMs ?? RATCHET_MAX_EPOCH_MS
     this.ratchetGraceMs = options.ratchetGraceMs ?? DEFAULT_RATCHET_GRACE_MS
@@ -383,6 +409,169 @@ export class RelayTransport implements ClientWalletTransport {
     this.closeInternal(message, { notifyPeer: false })
   }
 
+  private readonly onVisibilityChange = (): void => {
+    if (
+      typeof globalThis.document !== 'undefined' &&
+      globalThis.document.visibilityState === 'visible'
+    ) {
+      this.triggerImmediateReconnect()
+    }
+  }
+
+  private readonly onWindowOnline = (): void => {
+    this.triggerImmediateReconnect()
+  }
+
+  private attachLifecycleListeners(): void {
+    if (this.lifecycleListenersAttached || this.isClosed) return
+    this.lifecycleListenersAttached = true
+    if (typeof globalThis.document?.addEventListener === 'function') {
+      globalThis.document.addEventListener('visibilitychange', this.onVisibilityChange)
+    }
+    if (typeof globalThis.window?.addEventListener === 'function') {
+      globalThis.window.addEventListener('online', this.onWindowOnline)
+    }
+  }
+
+  private detachLifecycleListeners(): void {
+    if (!this.lifecycleListenersAttached) return
+    this.lifecycleListenersAttached = false
+    if (typeof globalThis.document?.removeEventListener === 'function') {
+      globalThis.document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    }
+    if (typeof globalThis.window?.removeEventListener === 'function') {
+      globalThis.window.removeEventListener('online', this.onWindowOnline)
+    }
+  }
+
+  private stopHeartbeat(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer)
+      this.pingTimer = undefined
+    }
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = undefined
+    }
+  }
+
+  private detachSocket(sock: RelayWebSocketLike): void {
+    sock.onopen = null
+    sock.onmessage = null
+    sock.onerror = null
+    sock.onclose = null
+  }
+
+  private handleTransientSocketDrop(sock: RelayWebSocketLike): void {
+    if (this.isClosed || sock !== this.ws) return
+    this.detachSocket(sock)
+    this.ws = undefined
+    this.stopHeartbeat()
+    if (sock.readyState === 0 || sock.readyState === 1) {
+      try {
+        sock.close(1000, 'reconnecting')
+      } catch {
+        // Ignore already-closed WebSocket.
+      }
+    }
+    if (!this.handshakeComplete) return
+    this.scheduleReconnect()
+  }
+
+  private scheduleReconnect(): void {
+    if (this.isClosed || !this.handshakeComplete || this.ws || this.reconnectTimer) return
+    if (this.maxReconnectWindowMs <= 0) {
+      this.closeInternal('Relay WebSocket closed.', { notifyPeer: false })
+      return
+    }
+    const nowMs = this.now()
+    if (this.reconnectWindowStartedAt === undefined) {
+      this.reconnectWindowStartedAt = nowMs
+    }
+    if (nowMs - this.reconnectWindowStartedAt >= this.maxReconnectWindowMs) {
+      this.closeInternal('Relay reconnect window exhausted.', { notifyPeer: false })
+      return
+    }
+    const delayMs = Math.min(
+      this.reconnectMaxDelayMs,
+      this.reconnectBaseDelayMs * 2 ** this.reconnectAttempt,
+    )
+    this.reconnectAttempt += 1
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined
+      this.openReconnectSocket()
+    }, delayMs)
+    unrefTimer(this.reconnectTimer)
+  }
+
+  private triggerImmediateReconnect(): void {
+    if (this.isClosed || !this.handshakeComplete) return
+    if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 1)) return
+    this.clearReconnectTimer()
+    this.reconnectAttempt = 0
+    this.openReconnectSocket()
+  }
+
+  private openReconnectSocket(): void {
+    if (this.isClosed || !this.handshakeComplete || this.ws || !this.activeSessionTopic) return
+    if (
+      this.reconnectWindowStartedAt !== undefined &&
+      this.now() - this.reconnectWindowStartedAt >= this.maxReconnectWindowMs
+    ) {
+      this.closeInternal('Relay reconnect window exhausted.', { notifyPeer: false })
+      return
+    }
+
+    let ws: RelayWebSocketLike
+    try {
+      ws = this.createWebSocket(this.relayWsUrl)
+    } catch {
+      this.scheduleReconnect()
+      return
+    }
+    this.ws = ws
+
+    ws.onopen = () => {
+      if (this.isClosed || this.ws !== ws || !this.activeSessionTopic) return
+      this.reconnectAttempt = 0
+      this.reconnectWindowStartedAt = undefined
+      this.sendFrame({
+        type: 'subscribe',
+        id: generateId('sub'),
+        topic: this.activeSessionTopic,
+        afterSeq: 0,
+      })
+      this.startHeartbeat()
+      while (
+        this.outboundQueue.length > 0 &&
+        this.ws === ws &&
+        ws.readyState === 1 &&
+        !this.isClosed
+      ) {
+        const frame = this.outboundQueue.shift()
+        if (frame) this.sendFrame(frame)
+      }
+    }
+
+    ws.onmessage = event => {
+      if (this.ws !== ws) return
+      void this.handleRawSocketMessage(event.data).catch(() => {
+        // Malformed frames are dropped; security violations trigger kill switch explicitly.
+      })
+    }
+
+    ws.onerror = () => {
+      this.handleTransientSocketDrop(ws)
+    }
+
+    ws.onclose = () => {
+      this.handleTransientSocketDrop(ws)
+    }
+  }
+
   private closeInternal(reason?: string, { notifyPeer = true } = {}): void {
     if (this.isClosed) return
     this.isClosed = true
@@ -391,10 +580,10 @@ export class RelayTransport implements ClientWalletTransport {
       clearTimeout(this.handshakeTimer)
       this.handshakeTimer = undefined
     }
-    if (this.pingTimer) {
-      clearInterval(this.pingTimer)
-      this.pingTimer = undefined
-    }
+    this.stopHeartbeat()
+    this.clearReconnectTimer()
+    this.detachLifecycleListeners()
+    this.outboundQueue.length = 0
 
     if (notifyPeer && this.handshakeComplete && this.ws && this.ws.readyState === 1) {
       // Best-effort encrypted connection-closed notification before tearing down.
@@ -513,6 +702,7 @@ export class RelayTransport implements ClientWalletTransport {
       this.ws = ws
 
       ws.onopen = () => {
+        if (this.ws !== ws || this.isClosed) return
         void this.handleSocketOpen().catch(err => {
           const rejectFn = this.rejectHandshake
           this.rejectHandshake = undefined
@@ -534,12 +724,14 @@ export class RelayTransport implements ClientWalletTransport {
       }
 
       ws.onmessage = event => {
+        if (this.ws !== ws) return
         void this.handleRawSocketMessage(event.data).catch(() => {
           // Malformed frames are dropped; security violations trigger kill switch explicitly.
         })
       }
 
       ws.onerror = () => {
+        if (this.ws !== ws || this.isClosed) return
         if (!this.handshakeComplete) {
           const rejectFn = this.rejectHandshake
           this.rejectHandshake = undefined
@@ -551,16 +743,21 @@ export class RelayTransport implements ClientWalletTransport {
               'Relay WebSocket error during handshake.',
             ),
           )
+          return
         }
+        this.handleTransientSocketDrop(ws)
       }
 
       ws.onclose = closeEvent => {
-        if (!this.isClosed) {
+        if (this.ws !== ws || this.isClosed) return
+        if (!this.handshakeComplete) {
           this.closeInternal(
             closeEvent?.reason || 'Relay WebSocket closed.',
             { notifyPeer: false },
           )
+          return
         }
+        this.handleTransientSocketDrop(ws)
       }
     })
 
@@ -788,6 +985,7 @@ export class RelayTransport implements ClientWalletTransport {
     this.zeroizePairingSecrets()
 
     this.handshakeComplete = true
+    this.attachLifecycleListeners()
     if (this.handshakeTimer) {
       clearTimeout(this.handshakeTimer)
       this.handshakeTimer = undefined
@@ -1023,17 +1221,22 @@ export class RelayTransport implements ClientWalletTransport {
       plaintext: utf8Bytes(serializeRelayJson(payload)),
     })
 
-    if (this.isClosed || !this.ws || this.ws.readyState !== 1) {
+    if (this.isClosed) {
       throw new BrowserConnectError('CONNECTION_CLOSED', 'Relay WebSocket is not open.')
     }
 
-    this.sendFrame({
+    const frame = {
       type: 'publish',
       id: generateId('pub'),
       topic: this.activeSessionTopic,
       payload: encrypted.wireEnvelopeBase64Url,
       ttlSec: DEFAULT_PUBLISH_TTL_SEC,
-    })
+    }
+    if (this.ws && this.ws.readyState === 1) {
+      this.sendFrame(frame)
+    } else {
+      this.outboundQueue.push(frame)
+    }
   }
 
   request<TResult = unknown>(

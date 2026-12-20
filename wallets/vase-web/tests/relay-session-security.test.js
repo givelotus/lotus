@@ -653,3 +653,98 @@ test('verifyWellKnownDomainAttestation verifies valid Ed25519 .well-known proof 
   });
   assert.equal(failed, null);
 });
+
+test('relay-wallet-session silently auto-reconnects on transient ws.onclose after settle and tears down on explicit close/lock', async () => {
+  const relay = createMockBlindRelay();
+  const fakeNow = 1_765_999_500_000;
+  const allowanceStore = createSessionAllowanceStore({
+    storage: createMemoryStorage(),
+    now: () => fakeNow,
+  });
+  const sessionStore = createRelaySessionStore({
+    backend: createMemoryRelayStoreBackend(),
+    wrapKeyBytes: new Uint8Array(32).fill(0x22),
+  });
+  const manager = createRelaySessionManager({ allowanceStore, sessionStore });
+
+  const keyBytes = hexToBytes('33'.repeat(32));
+  const keyAccess = createSeedKeyAccess(() => keyBytes);
+  const grants = createSignInGrantStore('a'.repeat(64), 'relay-reconnect-test', createMemoryStorage());
+
+  const dapp = new RelayTransport({
+    relayUrl: 'relay.lotus.net',
+    claimedOrigin: 'https://parlor.example',
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 5_000,
+    pingIntervalMs: 60_000,
+    reconnectBaseDelayMs: 15,
+  });
+  const parsed = parseRelayPairingUri(dapp.pairingUri);
+
+  const walletSockets = [];
+  let closedCalls = 0;
+  const connectPromise = dapp.connect();
+  const walletSession = manager.startPairingSession({
+    parsedPairing: parsed,
+    createWebSocket: (url) => {
+      const sock = relay.createWebSocket(url);
+      walletSockets.push(sock);
+      return sock;
+    },
+    fetchFn: async () => ({ status: 404 }),
+    pingIntervalMs: 25_000,
+    reconnectBaseDelayMs: 15,
+    reconnectMaxDelayMs: 40,
+    onPropose: async () => ({ approved: true }),
+    onClosed: () => {
+      closedCalls += 1;
+    },
+    getOptions: () => ({
+      keys: keyAccess,
+      grants,
+      approve: () => ({ approved: true }),
+    }),
+  });
+
+  await connectPromise;
+  const snapBefore = walletSession.getSnapshot();
+  assert.equal(snapBefore.settled, true);
+  assert.equal(snapBefore.closed, false);
+  assert.equal(walletSockets.length, 1);
+  assert.ok(await sessionStore.getSession(snapBefore.sessionId));
+
+  // Simulate transient WebSocket drop on the wallet side (e.g. mobile background suspend).
+  walletSockets[0].close(1006, 'tab_suspended');
+  assert.equal(walletSession.getSnapshot().closed, false);
+  assert.equal(closedCalls, 0);
+  assert.equal(manager.listActiveSessions().length, 1);
+  assert.ok(await sessionStore.getSession(snapBefore.sessionId));
+
+  // Wait for silent auto-reconnect.
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(walletSockets.length, 2, 'wallet session should open a replacement WebSocket');
+  assert.equal(walletSession.getSnapshot().closed, false);
+  assert.equal(closedCalls, 0);
+
+  // Verify the session still services encrypted dApp RPCs seamlessly after reconnect.
+  const session = await createSessionFromTransport(dapp);
+  const authRes = await session.authenticate(createAuthChallenge({ origin: 'https://parlor.example' }));
+  assert.equal(authRes.scheme, 'browser-connect-auth/1');
+
+  // Drop wallet socket again AND send an RPC while wallet socket is down; verify response queues & flushes!
+  walletSockets[1].close(1006, 'wifi_switch');
+  const authRes2 = await session.authenticate(createAuthChallenge({ origin: 'https://parlor.example' }));
+  assert.equal(authRes2.scheme, 'browser-connect-auth/1');
+  assert.equal(walletSockets.length, 3);
+
+  // Explicit wallet lock tears down immediately without reconnecting.
+  await manager.revokeAll('wallet_locked');
+  assert.equal(walletSession.getSnapshot().closed, true);
+  assert.equal(closedCalls, 1);
+  assert.equal(manager.listActiveSessions().length, 0);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(walletSockets.length, 3, 'must not reconnect after explicit lock');
+
+  dapp.close();
+  await sessionStore.close();
+});
