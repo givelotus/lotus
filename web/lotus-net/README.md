@@ -8,7 +8,7 @@ npm run generate
 python3 -m http.server 4178 --bind 127.0.0.1 --directory .output/public
 ```
 
-The dedicated wallet hostname serves the release status in hosting/vase-status. The marketing site links to the recorded private test payment. The integrated preview links to the network-connected wallet on loopback.
+The dedicated wallet hostname serves Vase Web (`wallets/vase-web`). The marketing site links to the recorded private test payment. The integrated preview links to the network-connected wallet on loopback.
 
 Open http://127.0.0.1:4178/ on this Mac. The server root is .output/public/. Page components live in app/pages/ and share navigation in app/app.vue. For local editing with hot reload, run npm run dev. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
 
