@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   LOTUS_MAX_MONEY,
@@ -860,4 +861,29 @@ test('parseSendEntryLocation supports browser-connect /send universal links, pre
     }, { status: 'ok', txid }),
     null,
   );
+});
+
+test('recipient-only payment-code /send links parse cleanly and apply immediately on unlock', () => {
+  const paymentCode =
+    'txpi1z3l6c3cse4w3azkftkhacmuazxv2yd7dmwm597vc657lv20yyh6h745l53dkq0ag6ncc0rwkd944an2sqy20k0lag9gluptah7gd87ucexy8hr4h';
+  const sendUrl = new URL(`https://wallet.lotus.net/send?to=${paymentCode}`);
+  const parsed = parseSendEntryLocation({
+    href: sendUrl.href,
+    search: sendUrl.search,
+    hostname: sendUrl.hostname,
+  });
+  assert.equal(parsed.kind, 'send');
+  assert.equal(parsed.source, 'universal-link');
+  assert.equal(parsed.recipient, paymentCode);
+  assert.equal(parsed.recipientKind, 'payment-code');
+  assert.equal(parsed.amount, '');
+
+  const liveMain = readFileSync(new URL('../src/live-main.js', import.meta.url), 'utf8');
+  assert.match(liveMain, /isOneTimeCheckout[\s\S]*history\.replaceState\(null, '', '\/send'\)/);
+
+  const walletAccess = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  assert.match(walletAccess, /function onPageHide\(\)[\s\S]*isOneTimeCheckout && location\.pathname === '\/send'/);
+
+  const liveWallet = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  assert.match(liveWallet, /if \(props\.paymentRequest && isRecipientOnlyPaymentRequest\(props\.paymentRequest\)\) \{\s*applyRecipientOnlyPaymentRequest\(props\.paymentRequest\);/);
 });

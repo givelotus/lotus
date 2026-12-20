@@ -1504,7 +1504,9 @@ function onVisible() {
 }
 function onPageHide() {
   submittedId.value = submittedReceipt(location.hash);
-  if (props.paymentEntry?.request && location.pathname === '/send') {
+  const req = props.paymentEntry?.request;
+  const isOneTimeCheckout = req?.source === 'intent' || Boolean(req?.returnTo || req?.callback);
+  if (isOneTimeCheckout && location.pathname === '/send') {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
   }
