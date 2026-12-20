@@ -18,6 +18,7 @@ useHead({
     <aside class="archive-banner" role="note" :aria-label="t('legacyPage.banner.aria')">
       <strong>{{ t('legacyPage.banner.strong') }}</strong> {{ t('legacyPage.banner.text') }} <NuxtLink :to="lp('/developers/')">/developers/</NuxtLink> {{ t('legacyPage.banner.or') }}
       <NuxtLink :to="lp('/downloads/')">/downloads/</NuxtLink>.
+      <NuxtLink :to="lp('/domain-notice/')">{{ t('legacyPage.banner.domainNoticeLink') }}</NuxtLink>
     </aside>
 
     <h1>{{ t('legacyPage.heading') }}</h1>

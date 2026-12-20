@@ -144,6 +144,7 @@
     "software": "Lotus-Software",
     "vase": "Vase Wallet",
     "privacy": "Datenschutz",
+    "domainNotice": "Offizielle Domains",
     "toursGroup": "Touren",
     "economicTour": "Wirtschafts-Tour",
     "featuresTour": "Funktions-Tour",
@@ -778,7 +779,8 @@
       "body": "Entdecke die {sdks}, {wallets} oder besuche das {legacy} für frühere Node-Binärdateien.",
       "sdksLink": "SDKs und den Protokoll-Stack",
       "walletsLink": "wähle eine Wallet",
-      "legacyLink": "Versionsarchiv von Lotus Legacy (v1)"
+      "legacyLink": "Versionsarchiv von Lotus Legacy (v1)",
+      "domainNoticeLink": "Offizielle Lotus-Domains prüfen (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "Wie vermeide ich Betrug, und was passiert, wenn ich meinen Browser lösche oder mein Handy verliere?",
         "body": "Schreibe deinen Wiederherstellungscode auf Papier und halte ihn geheim. Ignoriere Direktnachrichten mit angeblichem „Support“ oder garantierten Renditen und übe die Wiederherstellung deiner Wallet, bevor du echte Beträge hältst. Da Vase Schlüssel lokal im Browserspeicher ablegt, sichere diesen Code, bevor du Websitedaten löschst oder das Gerät wechselst."
+      },
+      "officialDomains": {
+        "question": "Was ist die offizielle Website von Lotus (XPI)? Sind givelotus.org oder lotusia.org offiziell?",
+        "body": "lotus.net (einschließlich wallet.lotus.net, explorer.lotus.net und samples.lotus.net) sowie github.com/givelotus sind die einzigen offiziellen Anlaufstellen von Lotus (XPI). Die frühere Domain givelotus.org ist abgelaufen und wird heute von einem nicht verbundenen Dritten kontrolliert – lade dort niemals Software herunter, installiere keine Wallets und gib dort niemals Wiederherstellungscodes oder Schlüssel ein. lotusia.org und LotusiaStewardship werden unabhängig von Community-Mitgliedern betrieben, die die ältere Chain Lotus Legacy (v1) (lotus_-Adressen) weiterführen, getrennt vom aktuellen Lotus-Netzwerk (xpi1...) auf lotus.net.",
+        "link": "Vollständigen Hinweis zu offiziellen Domains & Abstammung lesen →"
       },
       "cashOut": {
         "question": "Kann ich Lotus in Bargeld umtauschen?",
@@ -2168,7 +2175,8 @@
       "aria": "Archivhinweis",
       "strong": "Archivdokumentation:",
       "text": "Du bist im Archiv von Lotus Legacy (v1). Du startest etwas Neues? Geh zu",
-      "or": "oder"
+      "or": "oder",
+      "domainNoticeLink": "Hinweis zu offiziellen Domains & Abstammung ansehen →"
     },
     "heading": "Lotus Legacy",
     "lead": "Archivierte Node-Binärdateien, Prüfsummen und Protokollspezifikationen für Lotus Legacy (Lotus v1). Alte lotus_-Chain-Guthaben bleiben auf v1 und werden nicht auf das neu gestartete xpi1-Mainnet übertragen.",
@@ -4279,5 +4287,36 @@
     "playLabel": "{title} abspielen",
     "watchExternal": "Auf YouTube ansehen ↗",
     "privacyNote": "Datenschutzfreundliche Einbettung. Erst nach einem Klick auf Wiedergabe werden Inhalte von YouTube geladen."
+  },
+  "domainNoticePage": {
+    "pageTitle": "Hinweis zu offiziellen Domains & Abstammung",
+    "metaDescription": "Offizielle Lotus (XPI)-Domains und Prüfleitfaden: lotus.net und github.com/givelotus sind offiziell; givelotus.org ist abgelaufen und nicht verbunden; lotusia.org ist ein unabhängiger Fork von Lotus Legacy (v1).",
+    "eyebrow": "Prüfung & Domain-Hinweis",
+    "heading": "Offizielle Lotus (XPI)-Domains & Abstammungshinweis",
+    "lead": "lotus.net und github.com/givelotus sind die einzigen offiziellen Anlaufstellen von Lotus (XPI). Nutze diese Übersicht, um authentische Websites, Wallets und Node-Releases zu prüfen – und abgelaufene oder nicht verbundene Domains zu meiden.",
+    "official": {
+      "heading": "Offizielle Angebote von Lotus (XPI)",
+      "intro": "Vertraue ausschließlich Software, Wallets, Dokumentation und Release-Prüfsummen, die unter diesen offiziellen Adressen veröffentlicht werden:",
+      "siteDesc": "Offizielle Website, Dokumentation und Protokollspezifikationen von Lotus (XPI).",
+      "walletDesc": "Offizielle selbstverwahrte Browser-Wallet Vase Web für Lotus (XPI).",
+      "explorerDesc": "Offizieller Lotus-Explorer für Blöcke, Transaktionen und native Tokens.",
+      "githubDesc": "Offizielle GitHub-Organisation Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "npmDesc": "Offizieller Lotus-Smart-Contract-Compiler und std/-Bibliothek auf npm."
+    },
+    "expired": {
+      "heading": "Warnung: givelotus.org ist abgelaufen und steht NICHT in Verbindung mit Lotus",
+      "body": "Die frühere Domain givelotus.org ist ausgelaufen und wurde von einem nicht verbundenen Dritten übernommen. Nichts auf givelotus.org ist eine offizielle Mitteilung des Gründers oder des Projekts. Lade auf givelotus.org niemals Binärdateien herunter, installiere keine Wallets und gib dort niemals deinen Wiederherstellungscode oder private Schlüssel ein."
+    },
+    "legacy": {
+      "heading": "Unabhängiger Fork von Lotus Legacy (v1): lotusia.org / LotusiaStewardship",
+      "body": "lotusia.org und die LotusiaStewardship-Repositories werden unabhängig von Community-Betreibern gepflegt, die die ältere Chain Lotus Legacy (v1) (mit lotus_-Adressen) weiterführen. Dieses Netzwerk ist getrennt vom aktuellen Lotus (XPI)-Protokoll (mit xpi1... Bech32m-Adressen), das unter lotus.net und github.com/givelotus gepflegt wird. Vermische keine Adressen oder Node-Software zwischen beiden Netzwerken.",
+      "link": "Archiv von Lotus Legacy (v1) ansehen →"
+    },
+    "verify": {
+      "heading": "So prüfst du authentische Software",
+      "body": "Lade lotusd, lotus-miner und Werkzeuge ausschließlich von lotus.net/downloads/ oder offiziellen Releases unter github.com/givelotus herunter und prüfe jedes Archiv vor der Ausführung gegen die veröffentlichte Datei SHA256SUMS.",
+      "downloadsLink": "Zu Downloads & SHA256SUMS →",
+      "faqLink": "Vollständige FAQ lesen →"
+    }
   }
 }

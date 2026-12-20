@@ -2,6 +2,13 @@
 
 Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
 
+- **Official website:** [https://lotus.net/](https://lotus.net/)
+- **Official web wallet:** [https://wallet.lotus.net/](https://wallet.lotus.net/)
+- **Official GitHub organization:** [https://github.com/givelotus](https://github.com/givelotus)
+- **Official domains & verification notice:** [https://lotus.net/domain-notice/](https://lotus.net/domain-notice/)
+
+> **Domain & security notice:** `lotus.net` and `github.com/givelotus` are the only official homes of Lotus (`XPI`). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party — **never** download binaries, install wallets, or enter Recovery Codes or keys there. `lotusia.org` / `LotusiaStewardship` is an independent community fork maintaining the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.
+
 This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), historical patch exports, mining software, and SDKs.
 
 Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [historical Lotus Legacy validation report](docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) and [historical target support audit](daemon/docs/support-matrix.md) for the recorded evidence.

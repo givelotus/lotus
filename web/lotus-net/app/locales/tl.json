@@ -144,6 +144,7 @@
     "software": "Software",
     "vase": "Vase Wallet",
     "privacy": "Patakaran sa Privacy",
+    "domainNotice": "Mga Opisyal na Domain",
     "toursGroup": "Mga Tour",
     "economicTour": "Economic Tour",
     "featuresTour": "Features Tour",
@@ -778,7 +779,8 @@
       "body": "Tuklasin ang {sdks}, {wallets}, o bisitahin ang {legacy} para sa mga naunang binary ng node.",
       "sdksLink": "mga SDK at protocol stack",
       "walletsLink": "pumili ng wallet",
-      "legacyLink": "archive ng mga release ng Lotus Legacy (v1)"
+      "legacyLink": "archive ng mga release ng Lotus Legacy (v1)",
+      "domainNoticeLink": "I-verify ang mga opisyal na domain ng Lotus (lotus.net kumpara sa givelotus.org / lotusia.org) →"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "Paano ko maiiwasan ang mga scam, at paano kung mabura ko ang browser o mawala ang telepono ko?",
         "body": "Isulat sa papel ang iyong Recovery Code at itago ito nang pribado. Huwag pansinin ang mga DM na nag-aalok ng 'support' o garantisadong kita, at magsanay munang mag-restore ng wallet bago magtabi ng totoong balanse. Dahil lokal na itinatabi ng Vase ang mga susi sa browser storage, i-backup ang code na iyon bago magbura ng site data o lumipat ng device."
+      },
+      "officialDomains": {
+        "question": "Ano ang opisyal na website ng Lotus (XPI)? Opisyal ba ang givelotus.org o lotusia.org?",
+        "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net) at github.com/givelotus lamang ang mga opisyal na tahanan ng Lotus (XPI). Nag-expire na ang dating domain na givelotus.org at kontrolado na ngayon ng isang hindi kaakibat na third party—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi roon. Ang lotusia.org at LotusiaStewardship ay pinapanatili nang nakapag-iisa ng mga miyembro ng komunidad na nagpapatakbo ng mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na hiwalay sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
+        "link": "Basahin ang buong Abiso sa Mga Opisyal na Domain at Pinagmulan →"
       },
       "cashOut": {
         "question": "Maipapalit ko ba ang Lotus sa cash?",
@@ -2168,7 +2175,8 @@
       "aria": "Abiso ng arkibo",
       "strong": "Pang-arkibong dokumentasyon:",
       "text": "Nasa arsibo ka ng Lotus Legacy (v1). Nagsisimula ng bago? Pumunta sa",
-      "or": "o"
+      "or": "o",
+      "domainNoticeLink": "Tingnan ang Abiso sa Mga Opisyal na Domain at Pinagmulan →"
     },
     "heading": "Lotus Legacy",
     "lead": "Mga node binary, checksum, at protocol spec na naka-arsibo para sa Lotus Legacy (Lotus v1). Nananatili sa v1 ang mga lumang balanse sa lotus_ chain at hindi inililipat sa bagong-simulang xpi1 mainnet.",
@@ -4279,5 +4287,36 @@
     "playLabel": "I-play ang {title}",
     "watchExternal": "Panoorin sa YouTube ↗",
     "privacyNote": "Embed na may dagdag na privacy. Walang nilo-load mula sa YouTube hanggang sa i-click mo ang Play."
+  },
+  "domainNoticePage": {
+    "pageTitle": "Abiso sa Mga Opisyal na Domain at Pinagmulan",
+    "metaDescription": "Mga opisyal na domain ng Lotus (XPI) at gabay sa pag-verify: opisyal ang lotus.net at github.com/givelotus; nag-expire na at hindi kaakibat ang givelotus.org; nakapag-iisang fork ng Lotus Legacy (v1) ang lotusia.org.",
+    "eyebrow": "Pag-verify at Abiso sa Domain",
+    "heading": "Abiso sa Mga Opisyal na Domain at Pinagmulan ng Lotus (XPI)",
+    "lead": "Ang lotus.net at github.com/givelotus lamang ang tanging mga opisyal na tahanan ng Lotus (XPI). Gamitin ang sangguniang ito upang i-verify ang mga tunay na website, wallet, at release ng node—at iwasan ang mga nag-expire o hindi kaakibat na domain.",
+    "official": {
+      "heading": "Mga opisyal na pag-aari ng Lotus (XPI)",
+      "intro": "Magtiwala lamang sa software, mga wallet, dokumentasyon, at mga checksum ng release na inilathala sa ilalim ng mga opisyal na tahanang ito:",
+      "siteDesc": "Opisyal na website, dokumentasyon, at mga detalye ng protocol ng Lotus (XPI).",
+      "walletDesc": "Opisyal na self-custodial browser wallet na Vase Web para sa Lotus (XPI).",
+      "explorerDesc": "Opisyal na block, transaksyon, at native-token explorer ng Lotus.",
+      "githubDesc": "Opisyal na organisasyon sa GitHub ng Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "npmDesc": "Opisyal na smart-contract compiler ng Lotus at library na std/ sa npm."
+    },
+    "expired": {
+      "heading": "Babala: nag-expire na ang givelotus.org at HINDI ito kaakibat ng Lotus",
+      "body": "Nag-expire ang dating domain na givelotus.org at nakuha ito ng isang hindi kaakibat na third party. Anumang naka-host sa givelotus.org ay HINDI opisyal na komunikasyon ng tagapagtatag o ng proyekto. Huwag kailanman mag-download ng mga binary, mag-install ng mga wallet, o maglagay ng iyong Recovery Code o mga private key sa givelotus.org."
+    },
+    "legacy": {
+      "heading": "Nakapag-iisang fork ng Lotus Legacy (v1): lotusia.org / LotusiaStewardship",
+      "body": "Ang lotusia.org at ang mga repository ng LotusiaStewardship ay pinapanatili nang nakapag-iisa ng mga operator sa komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (na gumagamit ng mga lotus_ address). Hiwalay ang network na iyon sa kasalukuyang Lotus (XPI) protocol (na gumagamit ng mga xpi1... Bech32m address) na pinapanatili sa lotus.net at github.com/givelotus. Huwag paghaluin ang mga address o node software ng dalawang network.",
+      "link": "Tingnan ang arsibo ng Lotus Legacy (v1) →"
+    },
+    "verify": {
+      "heading": "Paano i-verify ang tunay na software",
+      "body": "Mag-download ng lotusd, lotus-miner, at mga tool mula lamang sa lotus.net/downloads/ o sa mga opisyal na release sa ilalim ng github.com/givelotus, at i-verify ang bawat archive gamit ang inilathalang file na SHA256SUMS bago ito patakbuhin.",
+      "downloadsLink": "Pumunta sa Mga Download at SHA256SUMS →",
+      "faqLink": "Basahin ang buong FAQ →"
+    }
   }
 }

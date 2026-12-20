@@ -144,6 +144,7 @@
     "software": "ソフトウェア",
     "vase": "Vase ウォレット",
     "privacy": "プライバシーポリシー",
+    "domainNotice": "公式ドメイン",
     "toursGroup": "ツアー",
     "economicTour": "経済ツアー",
     "featuresTour": "機能ツアー",
@@ -778,7 +779,8 @@
       "body": "{sdks}を調べるか、{wallets}か、旧チェーンのノードバイナリについては{legacy}をご覧ください。",
       "sdksLink": "SDK とプロトコルスタック",
       "walletsLink": "ウォレットを選ぶ",
-      "legacyLink": "Lotus Legacy (v1) リリースアーカイブ"
+      "legacyLink": "Lotus Legacy (v1) リリースアーカイブ",
+      "domainNoticeLink": "Lotus 公式ドメインを確認（lotus.net と givelotus.org / lotusia.org の違い）→"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "詐欺を防ぐには？ブラウザを削除したりスマホを失くしたらどうなりますか？",
         "body": "リカバリコードは紙に書いて厳重に保管してください。「サポート」を名乗る DM や利益保証の誘いは無視し、実際の残高を入れる前にウォレット復元の手順を練習しましょう。Vase は鍵をブラウザのローカルストレージに保存するため、サイトデータを消去したり端末を切り替えたりする前に必ずコードをバックアップしてください。"
+      },
+      "officialDomains": {
+        "question": "Lotus (XPI) の公式サイトはどこですか？givelotus.org や lotusia.org は公式ですか？",
+        "body": "Lotus (XPI) の公式拠点は lotus.net（wallet.lotus.net、explorer.lotus.net、samples.lotus.net を含む）と github.com/givelotus のみです。旧ドメインの givelotus.org は失効し、現在は無関係な第三者が管理しています。同サイトでソフトウェアのダウンロードやウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。lotusia.org および LotusiaStewardship は、旧 Lotus Legacy (v1) チェーン（lotus_ アドレス）を運用するコミュニティメンバーによって独立して維持されており、lotus.net の現行 Lotus（xpi1...）ネットワークとは別物です。",
+        "link": "公式ドメインと系統に関する詳細なお知らせを読む →"
       },
       "cashOut": {
         "question": "Lotus を現金に換えられますか？",
@@ -2168,7 +2175,8 @@
       "aria": "アーカイブに関するお知らせ",
       "strong": "アーカイブドキュメント：",
       "text": "ここは Lotus Legacy (v1) のアーカイブです。新しく始めるならこちらへ：",
-      "or": "または"
+      "or": "または",
+      "domainNoticeLink": "公式ドメインと系統に関するお知らせを見る →"
     },
     "heading": "Lotus Legacy",
     "lead": "Lotus Legacy (Lotus v1) 向けにアーカイブされたノードバイナリ、チェックサム、プロトコル仕様です。旧 lotus_ チェーンの残高は v1 に残り、新設の xpi1 メインネットへは引き継がれません。",
@@ -4279,5 +4287,36 @@
     "playLabel": "{title} を再生",
     "watchExternal": "YouTube で見る ↗",
     "privacyNote": "プライバシー強化埋め込みです。再生をクリックするまで YouTube からは何も読み込まれません。"
+  },
+  "domainNoticePage": {
+    "pageTitle": "公式ドメインと系統に関するお知らせ",
+    "metaDescription": "Lotus (XPI) 公式ドメインと検証ガイド：公式は lotus.net と github.com/givelotus のみ。givelotus.org は失効済みで無関係、lotusia.org は独立した Lotus Legacy (v1) フォークです。",
+    "eyebrow": "検証・ドメインに関するお知らせ",
+    "heading": "Lotus (XPI) 公式ドメインと系統に関するお知らせ",
+    "lead": "lotus.net と github.com/givelotus は Lotus (XPI) の唯一の公式拠点です。正規のウェブサイト、ウォレット、ノードリリースを確認し、失効済みまたは無関係なドメインを避けるためのリファレンスとしてご活用ください。",
+    "official": {
+      "heading": "Lotus (XPI) の公式プロパティ",
+      "intro": "ソフトウェア、ウォレット、ドキュメント、リリースのチェックサムは、以下の公式拠点で公開されているもののみを信頼してください：",
+      "siteDesc": "Lotus (XPI) の公式ウェブサイト、ドキュメント、およびプロトコル仕様。",
+      "walletDesc": "Lotus (XPI) 向けの公式 Vase Web セルフカストディ型ブラウザウォレット。",
+      "explorerDesc": "Lotus の公式ブロック・トランザクション・ネイティブトークンエクスプローラー。",
+      "githubDesc": "公式 Give Lotus GitHub オーガニゼーション（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
+      "npmDesc": "npm で公開されている公式 Lotus スマートコントラクトコンパイラおよび std/ ライブラリ。"
+    },
+    "expired": {
+      "heading": "警告：givelotus.org は失効しており、Lotus とは一切無関係です",
+      "body": "旧ドメインの givelotus.org は期限切れとなり、無関係な第三者によって取得されました。givelotus.org 上で公開されている内容は、創設者やプロジェクトの公式な発信ではありません。givelotus.org からバイナリをダウンロードしたり、ウォレットをインストールしたり、リカバリコードや秘密鍵を入力したりしないでください。"
+    },
+    "legacy": {
+      "heading": "独立した Lotus Legacy (v1) フォーク：lotusia.org / LotusiaStewardship",
+      "body": "lotusia.org および LotusiaStewardship のリポジトリは、旧 Lotus Legacy (v1) チェーン（lotus_ アドレスを使用）を継続運用するコミュニティ運営者によって独立して管理されています。このネットワークは、lotus.net および github.com/givelotus で管理されている現行 Lotus (XPI) プロトコル（xpi1... Bech32m アドレスを使用）とは別のネットワークです。両ネットワーク間でアドレスやノードソフトウェアを混用しないでください。",
+      "link": "Lotus Legacy (v1) アーカイブを見る →"
+    },
+    "verify": {
+      "heading": "正規ソフトウェアの検証方法",
+      "body": "lotusd、lotus-miner、および各種ツールは lotus.net/downloads/ または github.com/givelotus の公式リリースからのみダウンロードし、実行前に公開されている SHA256SUMS ファイルと照合してすべてのアーカイブを検証してください。",
+      "downloadsLink": "ダウンロードと SHA256SUMS へ →",
+      "faqLink": "FAQ 全文を読む →"
+    }
   }
 }
