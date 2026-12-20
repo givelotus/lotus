@@ -4301,6 +4301,7 @@
       "walletDesc": "Lotus (XPI) के लिए आधिकारिक Vase Web सेल्फ़-कस्टोडियल ब्राउज़र वॉलेट।",
       "explorerDesc": "आधिकारिक Lotus ब्लॉक, लेन-देन और नेटिव-टोकन एक्सप्लोरर।",
       "githubDesc": "आधिकारिक Give Lotus GitHub संगठन (givelotus/lotus, givelotus/lotusd, givelotus/ecashd)।",
+      "twitterDesc": "आधिकारिक Lotus X (Twitter) खाता ({'@'}givelotusa)।",
       "npmDesc": "npm पर आधिकारिक Lotus स्मार्ट-कॉन्ट्रैक्ट कंपाइलर और std/ लाइब्रेरी।"
     },
     "expired": {

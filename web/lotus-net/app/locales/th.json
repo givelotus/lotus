@@ -4301,6 +4301,7 @@
       "walletDesc": "วอลเล็ตบนเบราว์เซอร์แบบดูแลคีย์เอง Vase Web อย่างเป็นทางการสำหรับ Lotus (XPI)",
       "explorerDesc": "ตัวสำรวจบล็อก ธุรกรรม และโทเคนเนทีฟอย่างเป็นทางการของ Lotus",
       "githubDesc": "องค์กร GitHub อย่างเป็นทางการของ Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd)",
+      "twitterDesc": "บัญชี X (Twitter) อย่างเป็นทางการของ Lotus ({'@'}givelotusa)",
       "npmDesc": "คอมไพเลอร์สมาร์ตคอนแทรกต์ Lotus และไลบรารี std/ อย่างเป็นทางการบน npm"
     },
     "expired": {

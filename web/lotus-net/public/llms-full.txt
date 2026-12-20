@@ -56,7 +56,7 @@ Core protocol properties:
 
 ## 5. Lotus vs. Lotus Legacy & Official Domains
 
-- **Lotus (XPI) — Official:** `https://lotus.net/` (plus `wallet.lotus.net`, `explorer.lotus.net`, `samples.lotus.net`) and `https://github.com/givelotus` are the only official homes of Lotus (XPI) (`134-byte` headers, Snowstorm, MAST covenants, `xpi1...` addresses). See https://lotus.net/domain-notice/.
+- **Lotus (XPI) — Official:** `https://lotus.net/` (plus `wallet.lotus.net`, `explorer.lotus.net`, `samples.lotus.net`), `https://github.com/givelotus`, and `https://x.com/givelotusa` (`@givelotusa` on X/Twitter) are the only official homes of Lotus (XPI) (`134-byte` headers, Snowstorm, MAST covenants, `xpi1...` addresses). See https://lotus.net/domain-notice/.
 - **`givelotus.org` (Expired / Unaffiliated):** The historical `givelotus.org` domain lapsed and is now held by an unaffiliated third party. Never download binaries, wallets, or enter Recovery Codes or private keys on `givelotus.org`.
 - **Lotus Legacy (v1) & `lotusia.org` / `LotusiaStewardship`:** Lotus Legacy refers to the earlier eCash-forked chain (`160-byte` headers, `lotus_` XAddresses, archived in `daemon/lotusv1`). `lotusia.org` and `LotusiaStewardship` are maintained independently by community operators running that older Legacy chain, separate from `lotus.net`. Coins held on Lotus Legacy remain on that independent ledger.
 
@@ -66,6 +66,7 @@ Core protocol properties:
 
 - Website: https://lotus.net/
 - GitHub: https://github.com/givelotus
+- X / Twitter: https://x.com/givelotusa (@givelotusa)
 - Discord: https://discord.gg/lotusia
 - Telegram: https://t.me/TheLotusNetwork
 - Reddit: https://www.reddit.com/r/lotusproject/

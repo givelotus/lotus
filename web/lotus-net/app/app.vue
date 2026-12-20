@@ -108,6 +108,7 @@ const siteStructuredData = {
         "https://rapture.im/",
         "https://discord.gg/lotusia",
         "https://t.me/TheLotusNetwork",
+        "https://x.com/givelotusa",
         "https://www.reddit.com/r/lotusproject/",
         "https://www.patreon.com/c/lotusnet",
       ],
@@ -184,8 +185,9 @@ const socialLinks = [
   { href: patreonUrl, labelKey: "navigation.supportPatreon" },
   { href: "https://discord.gg/KECbh3JEmm", text: "Discord", handle: "(Lotusia)" },
   { href: "https://t.me/TheLotusNetwork", text: "Telegram", handle: "(@TheLotusNetwork)" },
+  { href: "https://x.com/givelotusa", text: "X / Twitter", handle: "(@givelotusa)" },
   { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit", handle: "(r/lotusproject)" },
-  { href: "https://github.com/givelotus/lotus", text: "GitHub" },
+  { href: "https://github.com/givelotus", text: "GitHub", handle: "(givelotus)" },
 ]
 function onShellClick(event) {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
