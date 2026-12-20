@@ -10,7 +10,7 @@ description = "Async JSON-RPC 1.0 client for lotusd."
 raw-result = ["serde_json/raw_value"]
 
 [dependencies]
-lotus-core = { path = "../lotus-core" }
+lotus-core = { version = "0.1.0", path = "../lotus-core" }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
