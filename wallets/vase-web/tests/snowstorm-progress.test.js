@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  SNOWSTORM_MIN_PEERS,
   createReceiptAutoPoller,
   getSnowstormProgress,
+  isSnowstormActiveForIdentity,
   resolveReceiptSettlementStatus,
 } from '../src/snowstorm-progress.js';
 
@@ -66,6 +68,59 @@ test('getSnowstormProgress returns 3-step live progression from Broadcast -> Fro
   const maturing = getSnowstormProgress({ txid: SAMPLE_TXID, status: 'confirmed', record: { maturing: true } }, { wasLive: true });
   assert.equal(maturing.visible, false);
   assert.equal(maturing.shouldPoll, false);
+});
+
+test('isSnowstormActiveForIdentity requires daemon enabled (when reported) and at least 15 peers', () => {
+  assert.equal(SNOWSTORM_MIN_PEERS, 15);
+  assert.equal(isSnowstormActiveForIdentity(null), false);
+  assert.equal(isSnowstormActiveForIdentity({}), false);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 1 }), false);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 14 }), false);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 15 }), true);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 20, snowstorm: { enabled: false } }), false);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 14, snowstorm: { enabled: true } }), false);
+  assert.equal(isSnowstormActiveForIdentity({ peerCount: 15, snowstorm: { enabled: true } }), true);
+  assert.equal(isSnowstormActiveForIdentity({ snowstorm: { enabled: true } }), true);
+});
+
+test('getSnowstormProgress collapses to 2 steps (Broadcast -> Confirmed) when Snowstorm is inactive', () => {
+  const unconfirmed = getSnowstormProgress(
+    { txid: SAMPLE_TXID, status: 'unconfirmed' },
+    { snowstormEnabled: false },
+  );
+  assert.equal(unconfirmed.visible, true);
+  assert.equal(unconfirmed.shouldPoll, true);
+  assert.equal(unconfirmed.summary, 'Broadcast to network · Waiting for block confirmation…');
+  assert.deepEqual(
+    unconfirmed.steps.map((s) => [s.id, s.label, s.state]),
+    [
+      ['broadcast', 'Broadcast', 'done'],
+      ['confirmed', 'Confirmed', 'active'],
+    ],
+  );
+
+  const confirmedLive = getSnowstormProgress(
+    { txid: SAMPLE_TXID, status: 'confirmed' },
+    { wasLive: true, snowstormEnabled: false },
+  );
+  assert.equal(confirmedLive.visible, true);
+  assert.equal(confirmedLive.shouldPoll, false);
+  assert.deepEqual(
+    confirmedLive.steps.map((s) => [s.id, s.state]),
+    [
+      ['broadcast', 'done'],
+      ['confirmed', 'done'],
+    ],
+  );
+
+  // If a transaction actually reports frozen, always show the 3-step Snowstorm view.
+  const frozen = getSnowstormProgress(
+    { txid: SAMPLE_TXID, status: 'frozen' },
+    { snowstormEnabled: false },
+  );
+  assert.equal(frozen.steps.length, 3);
+  assert.equal(frozen.steps[1].id, 'frozen');
+  assert.equal(frozen.steps[1].state, 'done');
 });
 
 test('createReceiptAutoPoller ticks when eligible, prevents overlap, and cleans up timers on stop/switch', async () => {

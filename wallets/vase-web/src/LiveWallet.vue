@@ -92,7 +92,7 @@ import {
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
-import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
+import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
@@ -622,7 +622,10 @@ watch(() => receipt.value?.txid, () => {
   receiptWasLive.value = false;
 });
 const receiptSnowstormProgress = computed(() =>
-  getSnowstormProgress(receipt.value, { wasLive: receiptWasLive.value }),
+  getSnowstormProgress(receipt.value, {
+    wasLive: receiptWasLive.value,
+    snowstormEnabled: snowstormActive(props.activeNetworkId || undefined),
+  }),
 );
 const receiptAutoPoller = createReceiptAutoPoller({
   onTick: async (txid) => {
