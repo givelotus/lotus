@@ -213,9 +213,9 @@ pub fn after_submit(
     current_share_target: &[u8; 32],
     result: &Submission,
 ) -> AfterSubmit {
-    if result.accepted && (result.block_found || is_block) {
-        // This job's block is taken (or held by the pool); any other block
-        // in the batch is for the same height.
+    if result.accepted && result.block_found {
+        // This job's block joined the chain; any remaining hits in the batch
+        // are for the old height.
         return AfterSubmit {
             refetch: true,
             stop: true,
@@ -224,14 +224,17 @@ pub fn after_submit(
     if result.accepted {
         // If vardiff tightened the worker's share target on this accepted share,
         // fetch a fresh job immediately so we stop mining against the stale
-        // easier target.
+        // easier target. When a share meets the network target without
+        // block_found (e.g. held by the pool for the real-time target), stop
+        // sending remaining hits from this batch, but do not interrupt
+        // long-poll to refetch the same height unless share_target tightened.
         let tightened = result
             .share_target
             .as_ref()
             .is_some_and(|next| is_tighter_target(next, current_share_target));
         return AfterSubmit {
             refetch: tightened,
-            stop: false,
+            stop: is_block,
         };
     }
     // A rejected block, a stale job, or a share above the worker's current
@@ -469,38 +472,90 @@ async fn job_watcher(
     }
 }
 
+enum RetryWait {
+    Ready,
+    TipAdvanced,
+    Stopped,
+}
+
+enum SubmitOutcome {
+    Submitted(Submission),
+    TipAdvanced,
+    Failed,
+    Stopped,
+}
+
+async fn wait_retry_or_tip_advance(
+    duration: Duration,
+    current_job: &NetworkJob,
+    job_rx: &mut watch::Receiver<Option<NetworkJob>>,
+    control: &V2RunControl,
+) -> RetryWait {
+    let deadline = tokio::time::Instant::now() + duration;
+    loop {
+        if control.is_stopped() {
+            return RetryWait::Stopped;
+        }
+        if job_rx.borrow().as_ref().is_some_and(|next| {
+            next.height != current_job.height || next.prev_id() != current_job.prev_id()
+        }) {
+            return RetryWait::TipAdvanced;
+        }
+        tokio::select! {
+            biased;
+            _ = control.stopped() => return RetryWait::Stopped,
+            changed = job_rx.changed() => {
+                if changed.is_err() {
+                    return RetryWait::Stopped;
+                }
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                return if control.is_stopped() {
+                    RetryWait::Stopped
+                } else {
+                    RetryWait::Ready
+                };
+            }
+        }
+    }
+}
+
 async fn submit_with_retry(
     pool: &PoolClient,
     job: &NetworkJob,
     nonce: u64,
     log: &Log,
     control: &V2RunControl,
-) -> Option<Submission> {
+    job_rx: &mut watch::Receiver<Option<NetworkJob>>,
+) -> SubmitOutcome {
     for attempt in 0..=MAX_SUBMIT_429_RETRIES {
         if control.is_stopped() {
-            return None;
+            return SubmitOutcome::Stopped;
         }
         match pool.submit(job, nonce).await {
-            Ok(result) => return Some(result),
+            Ok(result) => return SubmitOutcome::Submitted(result),
             Err(err) => {
                 if let Some(rl) = err.downcast_ref::<RateLimitedError>() {
                     log.warn(format!(
                         "pool rate limited on share submit (HTTP 429); retrying in {}s",
                         rl.retry_after.as_secs()
                     ));
-                    if attempt == MAX_SUBMIT_429_RETRIES
-                        || sleep_or_stop(rl.retry_after, control).await
-                    {
-                        return None;
+                    if attempt == MAX_SUBMIT_429_RETRIES {
+                        return SubmitOutcome::Failed;
+                    }
+                    match wait_retry_or_tip_advance(rl.retry_after, job, job_rx, control).await {
+                        RetryWait::Ready => {}
+                        RetryWait::TipAdvanced => return SubmitOutcome::TipAdvanced,
+                        RetryWait::Stopped => return SubmitOutcome::Stopped,
                     }
                 } else {
                     log.error(format!("share submit failed: {err:#}"));
-                    return None;
+                    return SubmitOutcome::Failed;
                 }
             }
         }
     }
-    None
+    SubmitOutcome::Failed
 }
 
 pub async fn run_cancellable(
@@ -524,6 +579,7 @@ pub async fn run_cancellable(
     let mut stats = V2Stats::default();
     let mut report_at = Instant::now();
     let mut report_hashes = 0u64;
+    let mut held_block_logged_height: Option<u64> = None;
 
     let (job_tx, mut job_rx) = watch::channel::<Option<NetworkJob>>(None);
     let (log_tx, mut log_rx) = mpsc::unbounded_channel::<(LogSeverity, String)>();
@@ -581,7 +637,13 @@ pub async fn run_cancellable(
             if report_at.elapsed() >= config.report_interval {
                 let rate = report_hashes as f64 / report_at.elapsed().as_secs_f64();
                 log.report_hashrate(rate);
-                log.info(format!("Hashrate {:.3} MH/s", rate / 1e6));
+                log.info(format!(
+                    "Hashrate {:.3} MH/s (shares: {} accepted, {} rejected, {} blocks)",
+                    rate / 1e6,
+                    stats.shares_accepted,
+                    stats.shares_rejected,
+                    stats.blocks
+                ));
                 report_at = Instant::now();
                 report_hashes = 0;
             }
@@ -596,11 +658,16 @@ pub async fn run_cancellable(
                     // remaining plain shares would only be rejected.
                     break;
                 }
-                let Some(result) = submit_with_retry(&pool, &job, nonce, log, &control).await
-                else {
-                    refetch = true;
-                    break;
-                };
+                let result =
+                    match submit_with_retry(&pool, &job, nonce, log, &control, &mut job_rx).await {
+                        SubmitOutcome::Submitted(result) => result,
+                        SubmitOutcome::TipAdvanced => continue 'jobs,
+                        SubmitOutcome::Stopped => break 'jobs,
+                        SubmitOutcome::Failed => {
+                            refetch = true;
+                            break;
+                        }
+                    };
                 if result.accepted {
                     stats.shares_accepted += 1;
                 } else {
@@ -616,11 +683,15 @@ pub async fn run_cancellable(
                     // The pool reports block_found only when this share's
                     // block joined the chain during the call. A block found
                     // too soon for the real-time target is held by the pool
-                    // and released later, so it is not counted here.
-                    log.info(format!(
-                        "share at height {} meets the network target; the pool holds it or the chain moved",
-                        job.height
-                    ));
+                    // and released later, so log once per height rather than
+                    // spamming identical lines on every share.
+                    if held_block_logged_height != Some(job.height) {
+                        held_block_logged_height = Some(job.height);
+                        log.info(format!(
+                            "Share accepted at height {} (meets network target; waiting for pool/real-time target)",
+                            job.height
+                        ));
+                    }
                 } else if !result.accepted {
                     log.error(format!(
                         "pool rejected nonce {nonce:#018x} for height {}: {}",
@@ -1046,12 +1117,35 @@ mod tests {
                 stop: false
             }
         );
-        assert!(after_submit(true, &current, &accepted).stop);
+        // A held block (accepted, meets network target, block_found == false)
+        // stops submitting remaining hits in the batch without interrupting
+        // long-poll to refetch the same height.
+        assert_eq!(
+            after_submit(true, &current, &accepted),
+            AfterSubmit {
+                refetch: false,
+                stop: true
+            }
+        );
+        // If vardiff also tightened on that held-block share, refetch immediately.
+        assert_eq!(
+            after_submit(true, &current, &tighter_target),
+            AfterSubmit {
+                refetch: true,
+                stop: true
+            }
+        );
         let found = Submission {
             block_found: true,
             ..accepted
         };
-        assert!(after_submit(false, &current, &found).stop);
+        assert_eq!(
+            after_submit(false, &current, &found),
+            AfterSubmit {
+                refetch: true,
+                stop: true
+            }
+        );
     }
 
     fn mock_job_json(worker: &str, job_id: &str, height: u64, prev_byte: u8, bits: u32) -> String {
@@ -1421,6 +1515,304 @@ mod tests {
             plain_job_calls >= 2,
             "expected initial + fallback standard polling calls, got {}",
             plain_job_calls
+        );
+    }
+
+    #[tokio::test]
+    async fn held_block_shares_do_not_refetch_or_spam_logs() {
+        let worker = "txpi1pqqqq.rig3".to_string();
+        let tip1_body = mock_job_json(&worker, "30", 100, 0x11, 0x207f_ffff);
+        let tip2_body = mock_job_json(&worker, "31", 101, 0x22, 0x207f_ffff);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<(String, String, String)>::new()));
+        let rec = Arc::clone(&requests);
+        let held_submits = Arc::new(AtomicU64::new(0));
+        let held_submits_srv = Arc::clone(&held_submits);
+        let advance_tip = Arc::new(Notify::new());
+        let advance_tip_srv = Arc::clone(&advance_tip);
+
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let rec = Arc::clone(&rec);
+                let held_submits = Arc::clone(&held_submits_srv);
+                let advance_tip = Arc::clone(&advance_tip_srv);
+                let tip1_body = tip1_body.clone();
+                let tip2_body = tip2_body.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_length = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                for line in head.lines().skip(1) {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_length = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len() >= end + content_length {
+                                break;
+                            }
+                        }
+                    }
+                    if buf.is_empty() {
+                        return;
+                    }
+                    let end = header_end.unwrap_or(buf.len());
+                    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                    let body = String::from_utf8_lossy(&buf[end..]).to_string();
+                    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+                    let method = parts.next().unwrap_or_default().to_string();
+                    let path = parts.next().unwrap_or_default().to_string();
+                    rec.lock()
+                        .unwrap()
+                        .push((method.clone(), path.clone(), body.clone()));
+
+                    let resp_body = if path.starts_with("/pool/jobs") {
+                        if path.contains("longpoll=1") {
+                            if held_submits.load(Ordering::Acquire) < 3 {
+                                advance_tip.notified().await;
+                            }
+                            tip2_body
+                        } else {
+                            tip1_body
+                        }
+                    } else if path == "/pool/submit" {
+                        if body.contains(r#""job_id":"30""#) {
+                            let n = held_submits.fetch_add(1, Ordering::AcqRel) + 1;
+                            if n >= 3 {
+                                advance_tip.notify_waiters();
+                            }
+                            json!({"accepted": true, "block_found": false, "reason": "accepted"})
+                                .to_string()
+                        } else {
+                            json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                                .to_string()
+                        }
+                    } else {
+                        r#"{"error":"not-found"}"#.to_string()
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                        resp_body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let config = V2MinerConfig {
+            pool_url: format!("http://{addr}"),
+            worker_id: worker.clone(),
+            poll_interval: Duration::from_secs(60),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(60),
+        };
+        let log = Log::new();
+        let searcher = Capped {
+            inner: CpuSearcher::new(2),
+            cap: 64,
+            batch: 64,
+            calls: 0,
+        };
+        let stats = tokio::time::timeout(
+            Duration::from_secs(5),
+            run(config, Box::new(searcher), &log),
+        )
+        .await
+        .expect("miner timed out waiting for tip advance after held blocks")
+        .unwrap();
+
+        assert_eq!(stats.blocks, 1);
+        assert!(
+            stats.shares_accepted >= 4,
+            "expected >= 3 held shares + 1 block share, got {}",
+            stats.shares_accepted
+        );
+
+        let recorded = requests.lock().unwrap();
+        let plain_job_calls = recorded
+            .iter()
+            .filter(|(m, p, _)| m == "GET" && p == &format!("/pool/jobs?worker={worker}"))
+            .count();
+        assert_eq!(
+            plain_job_calls, 1,
+            "held-block shares should not trigger non-longpoll /pool/jobs refetches; got {:?}",
+            recorded
+        );
+
+        let logs = log.get_logs_and_clear();
+        let held_log_lines = logs
+            .iter()
+            .filter(|entry| {
+                entry
+                    .to_string()
+                    .contains("Share accepted at height 100 (meets network target")
+            })
+            .count();
+        assert_eq!(
+            held_log_lines, 1,
+            "expected held-block message once for height 100, got {held_log_lines}"
+        );
+    }
+
+    #[tokio::test]
+    async fn http_429_submit_drops_stale_share_when_tip_advances() {
+        let worker = "txpi1pqqqq.rig4".to_string();
+        let tip1_body = mock_job_json(&worker, "40", 200, 0x33, 0x207f_ffff);
+        let tip2_body = mock_job_json(&worker, "41", 201, 0x44, 0x207f_ffff);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<(String, String, String)>::new()));
+        let rec = Arc::clone(&requests);
+        let submit_429_hit = Arc::new(Notify::new());
+        let submit_429_hit_srv = Arc::clone(&submit_429_hit);
+
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let rec = Arc::clone(&rec);
+                let submit_429_hit = Arc::clone(&submit_429_hit_srv);
+                let tip1_body = tip1_body.clone();
+                let tip2_body = tip2_body.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_length = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                for line in head.lines().skip(1) {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_length = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len() >= end + content_length {
+                                break;
+                            }
+                        }
+                    }
+                    if buf.is_empty() {
+                        return;
+                    }
+                    let end = header_end.unwrap_or(buf.len());
+                    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                    let body = String::from_utf8_lossy(&buf[end..]).to_string();
+                    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+                    let method = parts.next().unwrap_or_default().to_string();
+                    let path = parts.next().unwrap_or_default().to_string();
+                    rec.lock()
+                        .unwrap()
+                        .push((method.clone(), path.clone(), body.clone()));
+
+                    let (status, reason, extra, resp_body) = if path.starts_with("/pool/jobs") {
+                        if path.contains("longpoll=1") {
+                            submit_429_hit.notified().await;
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                            (200, "OK", "", tip2_body)
+                        } else {
+                            (200, "OK", "", tip1_body)
+                        }
+                    } else if path == "/pool/submit" {
+                        if body.contains(r#""job_id":"40""#) {
+                            submit_429_hit.notify_waiters();
+                            (
+                                429,
+                                "Too Many Requests",
+                                "Retry-After: 30\r\n",
+                                r#"{"accepted":false,"reason":"rate-limited"}"#.to_string(),
+                            )
+                        } else {
+                            (
+                                200,
+                                "OK",
+                                "",
+                                json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                                    .to_string(),
+                            )
+                        }
+                    } else {
+                        (404, "Not Found", "", r#"{"error":"not-found"}"#.to_string())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                        resp_body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let config = V2MinerConfig {
+            pool_url: format!("http://{addr}"),
+            worker_id: worker,
+            poll_interval: Duration::from_secs(60),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(60),
+        };
+        let log = Log::new();
+        let searcher = Capped {
+            inner: CpuSearcher::new(2),
+            cap: 64,
+            batch: 64,
+            calls: 0,
+        };
+        let started = Instant::now();
+        let stats = tokio::time::timeout(
+            Duration::from_secs(5),
+            run(config, Box::new(searcher), &log),
+        )
+        .await
+        .expect("miner should wake up immediately when tip advances during 429 backoff")
+        .unwrap();
+
+        assert_eq!(stats.blocks, 1);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "waited too long during 429 backoff: {:?}",
+            started.elapsed()
+        );
+        let recorded = requests.lock().unwrap();
+        let job40_submits = recorded
+            .iter()
+            .filter(|(m, p, b)| {
+                m == "POST" && p == "/pool/submit" && b.contains(r#""job_id":"40""#)
+            })
+            .count();
+        assert_eq!(
+            job40_submits, 1,
+            "stale job 40 share should not be retried after tip advanced; got {:?}",
+            recorded
         );
     }
 }
