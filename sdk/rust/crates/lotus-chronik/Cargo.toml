@@ -7,7 +7,7 @@ repository.workspace = true
 description = "Async binary Protobuf HTTP client for the unified bare-root Lotus Chronik API."
 
 [dependencies]
-lotus-core = { path = "../lotus-core" }
+lotus-core = { version = "0.1.0", path = "../lotus-core" }
 prost.workspace = true
 reqwest.workspace = true
 thiserror.workspace = true
