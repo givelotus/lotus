@@ -104,6 +104,10 @@ pub enum TxError {
     RepeatedOutpoint,
     #[error("coinbase shape")]
     CoinbaseShape,
+    #[error("ordinary transaction must have at least one spend input")]
+    MissingSpendInput,
+    #[error("invalid mint pseudo-outpoint")]
+    InvalidMintOutpoint,
 }
 
 fn check_amount(value: u64) -> Result<(), TxError> {
@@ -372,6 +376,15 @@ impl Input {
         }
     }
 
+    fn validate_mint_outpoint(&self) -> Result<(), TxError> {
+        if matches!(self.auth, InputAuth::Mint { .. })
+            && (self.prev_out.txid == [0u8; 32] || self.prev_out.index != 0)
+        {
+            return Err(TxError::InvalidMintOutpoint);
+        }
+        Ok(())
+    }
+
     fn validate_spend_bounds(&self) -> Result<(), TxError> {
         if let InputAuth::Spend {
             path_index,
@@ -510,6 +523,7 @@ impl Input {
             auth,
         };
         input.validate_sequence()?;
+        input.validate_mint_outpoint()?;
         Ok(WireInput::Input(input))
     }
 }
@@ -841,6 +855,13 @@ impl Transaction {
         hdr
     }
 
+    /// Whether this transaction is a coinbase transaction.
+    pub fn is_coinbase(&self) -> bool {
+        self.inputs
+            .iter()
+            .any(|input| matches!(input.auth, InputAuth::Coinbase { .. }))
+    }
+
     /// Validate the transaction header and its structural input and output constraints.
     pub fn validate_structure(&self) -> Result<(), TxError> {
         if self.version != TX_VERSION_V7 {
@@ -861,33 +882,47 @@ impl Transaction {
         if self.outputs.len() > MAX_OUTPUTS {
             return Err(TxError::InvalidOutputCount(self.outputs.len()));
         }
-        self.validate_reads()?;
         for input in &self.inputs {
             input.validate_sequence()?;
+            input.validate_mint_outpoint()?;
             input.validate_spend_bounds()?;
         }
+        self.validate_shape_and_outpoints()?;
         for output in &self.outputs {
             output.validate()?;
         }
         Ok(())
     }
 
-    /// Reads may not repeat an outpoint of any input or other read, and a
-    /// coinbase has none.
-    fn validate_reads(&self) -> Result<(), TxError> {
-        if self.reads.is_empty() {
-            return Ok(());
+    /// Enforce coinbase vs. ordinary transaction shape and reject repeated
+    /// outpoints across all inputs and reads (including when `reads` is empty).
+    fn validate_shape_and_outpoints(&self) -> Result<(), TxError> {
+        let lock_kind = (self.lock & 0xff) as u8;
+        if self.is_coinbase() {
+            if self.inputs.len() != 1
+                || !self.reads.is_empty()
+                || lock_kind != 0
+                || self.outputs.is_empty()
+                || self.outputs.iter().any(|output| {
+                    (output.flags & (OUTPUT_FLAG_HAS_TOKEN | OUTPUT_FLAG_HAS_STATE)) != 0
+                })
+            {
+                return Err(TxError::CoinbaseShape);
+            }
+        } else if !self.inputs.iter().any(|input| {
+            matches!(
+                input.auth,
+                InputAuth::Spend { .. } | InputAuth::ExpiredSpend
+            )
+        }) {
+            return Err(TxError::MissingSpendInput);
         }
-        if self
-            .inputs
-            .iter()
-            .any(|input| matches!(input.auth, InputAuth::Coinbase { .. }))
-        {
-            return Err(TxError::CoinbaseShape);
-        }
-        let mut seen: HashSet<OutPoint> = self.inputs.iter().map(|input| input.prev_out).collect();
-        if seen.len() != self.inputs.len() {
-            return Err(TxError::RepeatedOutpoint);
+
+        let mut seen = HashSet::with_capacity(self.inputs.len() + self.reads.len());
+        for input in &self.inputs {
+            if !seen.insert(input.prev_out) {
+                return Err(TxError::RepeatedOutpoint);
+            }
         }
         for read in &self.reads {
             if !seen.insert(*read) {
@@ -987,7 +1022,7 @@ impl Transaction {
             reads,
             outputs,
         };
-        transaction.validate_reads()?;
+        transaction.validate_shape_and_outpoints()?;
         transaction.validate_topology()?;
         Ok(transaction)
     }
@@ -1638,5 +1673,248 @@ mod tests {
         let wire = tx.encode().unwrap();
         let decoded = Transaction::decode(&wire).unwrap();
         assert_eq!(decoded, tx);
+    }
+
+    fn dummy_spend(txid_byte: u8, index: u32) -> Input {
+        Input {
+            prev_out: OutPoint {
+                txid: [txid_byte; 32],
+                index,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Spend {
+                path_index: 0,
+                witnesses: vec![BranchWitness {
+                    script: vec![0x4e],
+                    siblings: vec![],
+                    args: vec![],
+                }],
+            },
+        }
+    }
+
+    fn dummy_coinbase() -> Input {
+        Input {
+            prev_out: OutPoint {
+                txid: [0u8; 32],
+                index: 1,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Coinbase { data: None },
+        }
+    }
+
+    fn dummy_mint(txid: Hash32, index: u32) -> Input {
+        Input {
+            prev_out: OutPoint { txid, index },
+            sequence: u32::MAX,
+            auth: InputAuth::Mint {
+                witness: BranchWitness {
+                    script: vec![0x4e],
+                    siblings: vec![],
+                    args: vec![],
+                },
+            },
+        }
+    }
+
+    fn raw_wire_unchecked(tx: &Transaction) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&tx.header_core());
+        for inp in &tx.inputs {
+            inp.encode_full(&mut out);
+        }
+        for read in &tx.reads {
+            encode_read_input(read, &mut out);
+        }
+        for o in &tx.outputs {
+            o.encode(&mut out).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn rejects_duplicate_input_outpoints_without_reads() {
+        let tx = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_spend(0x11, 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x22; 32])],
+        };
+        assert_eq!(tx.validate_structure(), Err(TxError::RepeatedOutpoint));
+        assert_eq!(tx.encode(), Err(TxError::RepeatedOutpoint));
+        let wire = raw_wire_unchecked(&tx);
+        assert_eq!(Transaction::decode(&wire), Err(TxError::RepeatedOutpoint));
+    }
+
+    #[test]
+    fn enforces_coinbase_shape_and_exposes_is_coinbase() {
+        let valid_coinbase = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_coinbase()],
+            reads: vec![],
+            outputs: vec![Output::native_payment(5_000, [0x33; 32])],
+        };
+        assert!(valid_coinbase.is_coinbase());
+        let wire = valid_coinbase.encode().unwrap();
+        let decoded = Transaction::decode(&wire).unwrap();
+        assert!(decoded.is_coinbase());
+
+        // [Spend, Coinbase] must be rejected and reported as coinbase.
+        let spend_then_coinbase = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_coinbase()],
+            reads: vec![],
+            outputs: vec![Output::native_payment(5_000, [0x33; 32])],
+        };
+        assert!(spend_then_coinbase.is_coinbase());
+        assert_eq!(
+            spend_then_coinbase.validate_structure(),
+            Err(TxError::CoinbaseShape)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&spend_then_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with non-zero lock_kind rejected.
+        let locked_coinbase = Transaction {
+            lock: 1 | (100 << 8),
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&locked_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with zero outputs rejected.
+        let empty_out_coinbase = Transaction {
+            outputs: vec![],
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&empty_out_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with token output rejected.
+        let token_coinbase = Transaction {
+            outputs: vec![Output {
+                flags: OUTPUT_FLAG_HAS_TOKEN,
+                value: 1_000,
+                token_id: Some([0x44; 32]),
+                state_root: None,
+                branches: vec![[0x33; 32]],
+                paths: vec![vec![0]],
+            }],
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&token_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with state output rejected.
+        let state_coinbase = Transaction {
+            outputs: vec![Output {
+                flags: OUTPUT_FLAG_HAS_STATE,
+                value: 1_000,
+                token_id: None,
+                state_root: Some([0x55; 32]),
+                branches: vec![[0x33; 32]],
+                paths: vec![vec![0]],
+            }],
+            ..valid_coinbase
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&state_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+    }
+
+    #[test]
+    fn rejects_mint_only_tx_and_invalid_mint_pseudo_outpoint() {
+        let mint_only = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_mint([0x77; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert!(!mint_only.is_coinbase());
+        assert_eq!(
+            mint_only.validate_structure(),
+            Err(TxError::MissingSpendInput)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&mint_only)),
+            Err(TxError::MissingSpendInput)
+        );
+
+        // Zero prev_txid on mint rejected even alongside a valid spend.
+        let zero_txid_mint = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0u8; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert_eq!(
+            zero_txid_mint.validate_structure(),
+            Err(TxError::InvalidMintOutpoint)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&zero_txid_mint)),
+            Err(TxError::InvalidMintOutpoint)
+        );
+
+        // Non-zero prev_index on mint rejected even alongside a valid spend.
+        let nonzero_idx_mint = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0x77; 32], 1)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert_eq!(
+            nonzero_idx_mint.validate_structure(),
+            Err(TxError::InvalidMintOutpoint)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&nonzero_idx_mint)),
+            Err(TxError::InvalidMintOutpoint)
+        );
+
+        // Valid spend + valid mint passes.
+        let valid_mint_tx = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0x77; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        let wire = valid_mint_tx.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), valid_mint_tx);
+
+        // ExpiredSpend alone satisfies ordinary spend requirement.
+        let expired_only = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![Input {
+                prev_out: OutPoint {
+                    txid: [0x88; 32],
+                    index: 0,
+                },
+                sequence: u32::MAX,
+                auth: InputAuth::ExpiredSpend,
+            }],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        let wire = expired_only.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), expired_only);
     }
 }
