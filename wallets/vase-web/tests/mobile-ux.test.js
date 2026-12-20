@@ -54,3 +54,12 @@ test('wallet-profile.js enforces a network verification timeout and WalletAccess
   assert.match(access, /Connecting to Lotus network…/);
   assert.match(access, /mode !== 'pair'/);
 });
+
+test('WalletAccess.vue exposes Switch or reset wallet on account-unlock and archives account wallet', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const flow = readFileSync(resolve(APP_DIR, 'src/account-wallet-flow.js'), 'utf8');
+  assert.match(access, /mode === 'unlock' \|\| mode === 'account-unlock' \|\| mode === 'account-recover-previous'/);
+  assert.match(access, /archiveAccountWallet\(checkpoint\.value,\s*accountRecord\.value\)/);
+  assert.match(flow, /belongs to a different Lotus account\. Use “Switch or reset wallet in this browser”/);
+  assert.match(flow, /belongs to a different Lotus network\. Use “Switch or reset wallet in this browser”/);
+});

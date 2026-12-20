@@ -12,7 +12,7 @@ import {
 } from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
 import { belongsToPreviousTestnet, hasPreviousTestnetVault, resetTestnetBackupMessage, resetTestnetWalletMessage } from './account-backup-network.js';
-import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
+import { archiveAccountWallet, inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { forgetExpiry, lockedExpiryPrompt } from './coin-expiry.js';
 import SegmentedToggle from './SegmentedToggle.vue';
 import RecoveryVerifyCard from './RecoveryVerifyCard.vue';
@@ -1449,15 +1449,20 @@ function download() {
   }
 }
 async function resetActiveWallet() {
-  if (busy.value || accountBusy.value || accountRecord.value || eraseConfirm.value !== 'ERASE') return;
+  if (busy.value || accountBusy.value || eraseConfirm.value !== 'ERASE') return;
+  const resettingAccount = Boolean(accountRecord.value);
   error.value = '';
   backupError.value = '';
   try {
     const chainId = network?.value?.chainId ?? activeChainId();
     const doReset = async () => {
-      if (inspectAccountWallet(checkpoint.value)) throw new Error('Wallet storage changed. Lock other devices and reload.');
-      while (archiveVault(checkpoint.value, { chainId }) !== null) {
-        // Archive every active or cross-network vault record that vaultStatus() would otherwise surface.
+      if (resettingAccount) {
+        archiveAccountWallet(checkpoint.value, accountRecord.value);
+      } else {
+        if (inspectAccountWallet(checkpoint.value)) throw new Error('Wallet storage changed. Lock other devices and reload.');
+        while (archiveVault(checkpoint.value, { chainId }) !== null) {
+          // Archive every active or cross-network vault record that vaultStatus() would otherwise surface.
+        }
       }
       forgetExpiry();
       clearLocalPasskeys(checkpoint.value);
@@ -1470,6 +1475,9 @@ async function resetActiveWallet() {
       await doReset();
     }
     inspectMode();
+    if (resettingAccount && mode.value === 'create') {
+      onboardingTab.value = 'restore';
+    }
     password.value = confirmation.value = '';
     file.value = undefined;
     recoveryCode.value = '';
@@ -2237,18 +2245,24 @@ onBeforeUnmount(() => {
     <div v-if="!mode && error" class="actions">
       <button type="button" @click="init">Retry</button>
     </div>
-    <details v-if="mode === 'unlock'" class="unlock-help" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">
+    <details v-if="mode === 'unlock' || mode === 'account-unlock' || mode === 'account-recover-previous'" class="unlock-help" data-testid="unlock-switch-reset" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">
       <summary>Switch or reset wallet in this browser</summary>
       <div class="unlock-help-body">
-        <p class="small muted">Vase cannot reset or recover a forgotten password.</p>
-        <p class="small muted">Forgot your password? Only your Recovery Code restores without the old password. An encrypted backup file still requires your old password.</p>
-        <p class="small muted">Download your locked encrypted backup first. Resetting archives this wallet out of the active slot and lets you create or restore another wallet in this browser.</p>
-        <button type="button" class="secondary unlock-backup-btn" :disabled="busy" @click="download">Download locked encrypted backup</button>
-        <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
+        <template v-if="mode === 'unlock'">
+          <p class="small muted">Vase cannot reset or recover a forgotten password.</p>
+          <p class="small muted">Forgot your password? Only your Recovery Code restores without the old password. An encrypted backup file still requires your old password.</p>
+          <p class="small muted">Download your locked encrypted backup first. Resetting archives this wallet out of the active slot and lets you create or restore another wallet in this browser.</p>
+          <button type="button" class="secondary unlock-backup-btn" :disabled="busy" @click="download">Download locked encrypted backup</button>
+          <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
+        </template>
+        <template v-else>
+          <p class="small muted">Signing in with a different Lotus account? Resetting archives this browser’s encrypted local wallet out of the active slot so you can sign in with another account or restore from cloud backup.</p>
+          <p class="small muted">Your encrypted cloud backup on Lotus (if you created one) is not deleted.</p>
+        </template>
         <div class="unlock-reset">
           <label for="vase-erase-confirm">Type ERASE to confirm</label>
-          <input id="vase-erase-confirm" v-model="eraseConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="ERASE" :disabled="busy">
-          <button type="button" class="danger" :disabled="busy || eraseConfirm !== 'ERASE'" @click="resetActiveWallet">Reset active wallet</button>
+          <input id="vase-erase-confirm" v-model="eraseConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="ERASE" :disabled="busy || accountBusy">
+          <button type="button" class="danger" data-testid="reset-active-wallet-btn" :disabled="busy || accountBusy || eraseConfirm !== 'ERASE'" @click="resetActiveWallet">{{ mode === 'unlock' ? 'Reset active wallet' : 'Switch account / reset browser wallet' }}</button>
         </div>
       </div>
     </details>
