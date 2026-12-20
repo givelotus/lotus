@@ -139,8 +139,13 @@ export {
 export {
   ALLOWED_AUTH_ACTIONS,
   BrowserConnectError,
+  NO_WALLET_EXTENSION_ERROR_CODE,
+  NoWalletExtensionError,
+  isNoWalletExtensionError,
   type BrowserConnectErrorCode,
   type BrowserConnectSession,
+  type WalletSession,
+  type NoExtensionFallback,
   type BrowserConnectWindowTarget,
   type BurnIntentPayload,
   type BurnOptions,

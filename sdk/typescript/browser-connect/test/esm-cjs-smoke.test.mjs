@@ -20,8 +20,8 @@ describe('dual ESM + CJS entry point smoke tests (C10, C12)', () => {
 
     // Verify all expected entry-point exports exist in both ESM and CJS
     for (const [esmMod, cjsMod, names] of [
-      [rootEsm, rootCjs, ['parseStrictJson', 'deriveSlip13Identity', 'signAuthChallenge', 'requestWalletAuth', 'connectWallet', 'buildAuthUniversalLink']],
-      [clientEsm, clientCjs, ['requestWalletAuth', 'disconnectWallet', 'WalletConnectClientError', 'createWalletConnectMessages', 'createLotusAuthUri', 'connectWallet', 'pay']],
+      [rootEsm, rootCjs, ['parseStrictJson', 'deriveSlip13Identity', 'signAuthChallenge', 'requestWalletAuth', 'connectWallet', 'buildAuthUniversalLink', 'NoWalletExtensionError', 'isNoWalletExtensionError']],
+      [clientEsm, clientCjs, ['requestWalletAuth', 'disconnectWallet', 'WalletConnectClientError', 'createWalletConnectMessages', 'createLotusAuthUri', 'connectWallet', 'pay', 'NoWalletExtensionError', 'isNoWalletExtensionError']],
       [walletEsm, walletCjs, ['handleAuthRequest', 'serveAuthPort', 'acceptOpenerHandshake', 'memoryGrantStore', 'deriveSlip13Identity']],
       [serverEsm, serverCjs, ['createAuthChallenge', 'verifyAuth', 'verifyAuthWithStore', 'MemoryChallengeStore', 'MemoryQrSessionStore', 'parseStrictJson']],
       [verifyEsm, verifyCjs, ['verifyAuthResponse', 'hashAuthChallenge', 'taggedHash']],

@@ -5,12 +5,16 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   BrowserConnectError,
   CAIP2_CHAINS,
+  MessagePortTransport,
+  NoWalletExtensionError,
   authenticate,
   burn,
   callContract,
   connectWallet,
+  createSessionFromTransport,
   formatLotusTokenCaip19,
   getSessionAllowanceStatus,
+  isNoWalletExtensionError,
   pay,
   requestSessionAllowance,
   revokeSessionAllowance,
@@ -177,12 +181,96 @@ describe('browser-connect/1 client', () => {
     assert.equal(portCount, 2);
   });
 
-  it('rejects with HANDSHAKE_TIMEOUT when no wallet replies', async () => {
+  it('rejects with NoWalletExtensionError when no wallet replies', async () => {
     const { targetWindow } = createMockWalletWindow(null);
     await assert.rejects(
       () => connectWallet({ targetWindow, timeoutMs: 30 }),
-      (err) => err instanceof BrowserConnectError && err.code === 'HANDSHAKE_TIMEOUT',
+      (err) =>
+        err instanceof Error &&
+        err instanceof BrowserConnectError &&
+        err instanceof NoWalletExtensionError &&
+        isNoWalletExtensionError(err) === true &&
+        err.code === 'NO_WALLET_EXTENSION' &&
+        err.message.includes('handshake-ack') &&
+        err.message.includes('Web Vase') &&
+        err.message.includes('Mobile QR'),
     );
+  });
+
+  it('invokes onNoExtension and seamlessly resolves with fallback session when extension times out', async () => {
+    const { targetWindow } = createMockWalletWindow(null);
+    const { targetWindow: relayWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.start();
+      port2.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-ack',
+        walletName: 'Web Vase Relay',
+      });
+    });
+    const fallbackTransport = new MessagePortTransport({ targetWindow: relayWindow });
+    let capturedErr = null;
+
+    const session = await connectWallet({
+      targetWindow,
+      timeoutMs: 30,
+      onNoExtension: async (err) => {
+        capturedErr = err;
+        return createSessionFromTransport(fallbackTransport);
+      },
+    });
+
+    assert.equal(isNoWalletExtensionError(capturedErr), true);
+    assert.equal(session.metadata.walletName, 'Web Vase Relay');
+    session.close();
+  });
+
+  it('supports relayFallback alias and rethrows NoWalletExtensionError when callback returns void or null', async () => {
+    const { targetWindow } = createMockWalletWindow(null);
+    let voidCalled = 0;
+    await assert.rejects(
+      () =>
+        connectWallet({
+          targetWindow,
+          timeoutMs: 30,
+          onNoExtension: async (err) => {
+            assert.equal(isNoWalletExtensionError(err), true);
+            voidCalled += 1;
+          },
+        }),
+      (err) => isNoWalletExtensionError(err) && err.code === 'NO_WALLET_EXTENSION',
+    );
+    assert.equal(voidCalled, 1);
+
+    let nullCalled = 0;
+    await assert.rejects(
+      () =>
+        connectWallet({
+          targetWindow,
+          timeoutMs: 30,
+          relayFallback: (err) => {
+            assert.equal(isNoWalletExtensionError(err), true);
+            nullCalled += 1;
+            return null;
+          },
+        }),
+      (err) => isNoWalletExtensionError(err) && err.code === 'NO_WALLET_EXTENSION',
+    );
+    assert.equal(nullCalled, 1);
+  });
+
+  it('isNoWalletExtensionError distinguishes extension timeout errors from other errors', () => {
+    assert.equal(isNoWalletExtensionError(new NoWalletExtensionError()), true);
+    assert.equal(
+      isNoWalletExtensionError(new BrowserConnectError('HANDSHAKE_REJECTED', 'rejected')),
+      false,
+    );
+    assert.equal(isNoWalletExtensionError(new Error('generic')), false);
+    assert.equal(isNoWalletExtensionError(null), false);
+    const crossRealm = Object.assign(new Error('timeout'), {
+      name: 'NoWalletExtensionError',
+      code: 'NO_WALLET_EXTENSION',
+    });
+    assert.equal(isNoWalletExtensionError(crossRealm), true);
   });
 
   it('rejects with HANDSHAKE_REJECTED when wallet returns handshake-error', async () => {
