@@ -4301,6 +4301,7 @@
       "walletDesc": "Официальный некастодиальный браузерный кошелёк Vase Web для Lotus (XPI).",
       "explorerDesc": "Официальный обозреватель блоков, транзакций и нативных токенов Lotus.",
       "githubDesc": "Официальная организация Give Lotus на GitHub (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "twitterDesc": "Официальный аккаунт Lotus в X (Twitter) ({'@'}givelotusa).",
       "npmDesc": "Официальный компилятор смарт-контрактов Lotus и библиотека std/ в npm."
     },
     "expired": {

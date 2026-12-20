@@ -4301,6 +4301,7 @@
       "walletDesc": "Portefeuille web officiel Vase Web en auto-garde dans le navigateur pour Lotus (XPI).",
       "explorerDesc": "Explorateur officiel des blocs, transactions et jetons natifs de Lotus.",
       "githubDesc": "Organisation GitHub officielle Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "twitterDesc": "Compte officiel de Lotus sur X (Twitter) ({'@'}givelotusa).",
       "npmDesc": "Compilateur officiel de contrats intelligents Lotus et bibliothèque std/ sur npm."
     },
     "expired": {

@@ -91,6 +91,10 @@ useSeoMeta({
           — {{ t('domainNoticePage.official.githubDesc') }}
         </li>
         <li>
+          <strong><a href="https://x.com/givelotusa" target="_blank" rel="noopener noreferrer">https://x.com/givelotusa</a></strong>
+          — {{ t('domainNoticePage.official.twitterDesc') }}
+        </li>
+        <li>
           <strong><a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">@givelotus/compiler</a></strong>
           — {{ t('domainNoticePage.official.npmDesc') }}
         </li>

@@ -4301,6 +4301,7 @@
       "walletDesc": "Dompet peramban kustodi mandiri Vase Web resmi untuk Lotus (XPI).",
       "explorerDesc": "Penjelajah blok, transaksi, dan token asli resmi Lotus.",
       "githubDesc": "Organisasi GitHub Give Lotus resmi (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "twitterDesc": "Akun resmi Lotus di X (Twitter) ({'@'}givelotusa).",
       "npmDesc": "Kompiler kontrak pintar Lotus dan pustaka std/ resmi di npm."
     },
     "expired": {

@@ -4301,6 +4301,7 @@
       "walletDesc": "Lotus (XPI)용 공식 Vase Web 비수탁 브라우저 지갑.",
       "explorerDesc": "공식 Lotus 블록, 트랜잭션 및 네이티브 토큰 탐색기.",
       "githubDesc": "공식 Give Lotus GitHub 조직(givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "twitterDesc": "Lotus 공식 X(Twitter) 계정({'@'}givelotusa).",
       "npmDesc": "npm에 게시된 공식 Lotus 스마트 컨트랙트 컴파일러 및 std/ 라이브러리."
     },
     "expired": {

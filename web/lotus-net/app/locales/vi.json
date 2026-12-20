@@ -4301,6 +4301,7 @@
       "walletDesc": "Ví trình duyệt tự lưu ký Vase Web chính thức cho Lotus (XPI).",
       "explorerDesc": "Trình khám phá khối, giao dịch và token gốc chính thức của Lotus.",
       "githubDesc": "Tổ chức GitHub Give Lotus chính thức (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "twitterDesc": "Tài khoản X (Twitter) chính thức của Lotus ({'@'}givelotusa).",
       "npmDesc": "Trình biên dịch hợp đồng thông minh Lotus và thư viện std/ chính thức trên npm."
     },
     "expired": {

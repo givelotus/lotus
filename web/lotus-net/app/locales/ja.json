@@ -4301,6 +4301,7 @@
       "walletDesc": "Lotus (XPI) 向けの公式 Vase Web セルフカストディ型ブラウザウォレット。",
       "explorerDesc": "Lotus の公式ブロック・トランザクション・ネイティブトークンエクスプローラー。",
       "githubDesc": "公式 Give Lotus GitHub オーガニゼーション（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
+      "twitterDesc": "Lotus 公式 X（Twitter）アカウント（{'@'}givelotusa）。",
       "npmDesc": "npm で公開されている公式 Lotus スマートコントラクトコンパイラおよび std/ ライブラリ。"
     },
     "expired": {

@@ -51,6 +51,6 @@
 
 ## Official Domains & Verification
 
-- **Official website & organization:** `https://lotus.net/` (including `wallet.lotus.net`, `explorer.lotus.net`, and `samples.lotus.net`) and `https://github.com/givelotus` are the sole official homes of Lotus (XPI). See [Official Domains & Lineage Notice](https://lotus.net/domain-notice/).
+- **Official website & organization:** `https://lotus.net/` (including `wallet.lotus.net`, `explorer.lotus.net`, and `samples.lotus.net`), `https://github.com/givelotus` (GitHub), and `https://x.com/givelotusa` (`@givelotusa` on X/Twitter) are the sole official homes of Lotus (XPI). See [Official Domains & Lineage Notice](https://lotus.net/domain-notice/).
 - **Expired / unaffiliated domain (`givelotus.org`):** The old `givelotus.org` domain expired and is now controlled by an unaffiliated third party. Do not download software, install wallets, or enter Recovery Codes or keys there.
 - **Independent Lotus Legacy (v1) fork (`lotusia.org` / `LotusiaStewardship`):** Maintained independently by community operators running the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from the current Lotus (XPI) protocol (`xpi1...` addresses) at `lotus.net`.
