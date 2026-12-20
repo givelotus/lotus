@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Какой сайт является официальным сайтом Lotus (XPI)? Являются ли givelotus.org, lotusia.network, lotusia.org или токены ERC-20 LOTUS официальными?",
-        "body": "lotus.net (включая wallet.lotus.net, explorer.lotus.net и samples.lotus.net), github.com/givelotus, {'@'}givelotusa в X/Twitter и {'@'}TheLotusNetwork в Telegram — единственные официальные ресурсы Lotus (XPI). Lotus (XPI) — это собственный блокчейн Proof-of-Work с моделью UTXO, не имеющий отношения к токенам ERC-20 в сети Ethereum под названием LOTUS (таким как White Lotus). Прежний домен givelotus.org истёк и контролируется сторонним лицом, не связанным с проектом, а lotusia.network — это враждебный форк, не связанный с проектом — никогда не скачивайте программы, не устанавливайте кошельки и не вводите коды восстановления или ключи ни на одном из этих сайтов. Отдельно от этого, lotusia.org и LotusiaStewardship — это поддерживаемые сообществом проекты, продолжающие работу старой сети Lotus Legacy (v1) (адреса lotus_), отдельно от текущей сети Lotus (xpi1...) на lotus.net.",
+        "body": "lotus.net (включая wallet.lotus.net, explorer.lotus.net и samples.lotus.net), github.com/givelotus, {'@'}givelotus в X/Twitter и {'@'}TheLotusNetwork в Telegram — единственные официальные ресурсы Lotus (XPI). Lotus (XPI) — это собственный блокчейн Proof-of-Work с моделью UTXO, не имеющий отношения к токенам ERC-20 в сети Ethereum под названием LOTUS (таким как White Lotus). Прежний домен givelotus.org истёк и контролируется сторонним лицом, не связанным с проектом, а lotusia.network — это враждебный форк, не связанный с проектом — никогда не скачивайте программы, не устанавливайте кошельки и не вводите коды восстановления или ключи ни на одном из этих сайтов. Отдельно от этого, lotusia.org и LotusiaStewardship — это поддерживаемые сообществом проекты, продолжающие работу старой сети Lotus Legacy (v1) (адреса lotus_), отдельно от текущей сети Lotus (xpi1...) на lotus.net.",
         "link": "Читать полное уведомление об официальных доменах и ветках сети →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Официальный некастодиальный браузерный кошелёк Vase Web для Lotus (XPI).",
       "explorerDesc": "Официальный обозреватель блоков, транзакций и нативных токенов Lotus.",
       "githubDesc": "Официальная организация Give Lotus на GitHub (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Официальный аккаунт Lotus в X (Twitter) ({'@'}givelotusa).",
+      "twitterDesc": "Официальный аккаунт Lotus в X (Twitter) ({'@'}givelotus).",
       "telegramDesc": "Официальный Telegram-чат Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Официальный компилятор смарт-контрактов Lotus и библиотека std/ в npm."
     },

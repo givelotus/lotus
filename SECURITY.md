@@ -6,7 +6,7 @@ Always verify you are using authentic Lotus (`XPI`) properties before downloadin
 
 - **Official website:** `https://lotus.net/` (`wallet.lotus.net`, `explorer.lotus.net`, `samples.lotus.net`)
 - **Official source & releases:** `https://github.com/givelotus` (`givelotus/lotus`, `givelotus/lotusd`, `givelotus/ecashd`)
-- **Official X / Twitter:** `https://x.com/givelotusa` (`@givelotusa`)
+- **Official X / Twitter:** `https://x.com/givelotus` (`@givelotus`)
 - **Official Telegram chat:** `https://t.me/TheLotusNetwork` (`@TheLotusNetwork`)
 - **Official compiler package:** `https://www.npmjs.com/package/@givelotus/compiler`
 - **Full domain notice:** `https://lotus.net/domain-notice/`

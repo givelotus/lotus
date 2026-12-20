@@ -51,7 +51,7 @@
 
 ## Official Domains & Verification
 
-- **Official website & organization:** `https://lotus.net/` (including `wallet.lotus.net`, `explorer.lotus.net`, and `samples.lotus.net`), `https://github.com/givelotus` (GitHub), `https://x.com/givelotusa` (`@givelotusa` on X/Twitter), and `https://t.me/TheLotusNetwork` (`@TheLotusNetwork` on Telegram) are the sole official homes of Lotus (XPI). See [Official Domains & Lineage Notice](https://lotus.net/domain-notice/).
+- **Official website & organization:** `https://lotus.net/` (including `wallet.lotus.net`, `explorer.lotus.net`, and `samples.lotus.net`), `https://github.com/givelotus` (GitHub), `https://x.com/givelotus` (`@givelotus` on X/Twitter), and `https://t.me/TheLotusNetwork` (`@TheLotusNetwork` on Telegram) are the sole official homes of Lotus (XPI). See [Official Domains & Lineage Notice](https://lotus.net/domain-notice/).
 - **Native blockchain, not an ERC-20 token:** Lotus (`XPI`) is a standalone Proof-of-Work UTXO blockchain with no Ethereum contract address, unrelated to ERC-20 tokens named `LOTUS` (such as White Lotus).
 - **Unaffiliated / hostile domains (`givelotus.org`, `lotusia.network`):** The old `givelotus.org` domain expired and is controlled by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork. Do not download software, install wallets, or enter Recovery Codes or keys on either domain.
 - **Community-maintained Lotus Legacy (v1) (`lotusia.org` / `LotusiaStewardship`):** Maintained independently by community operators continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from both `lotusia.network` and the current Lotus (`xpi1...`) protocol at `lotus.net`.

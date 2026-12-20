@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "What is the official Lotus (XPI) website? Are givelotus.org, lotusia.network, lotusia.org, or ERC-20 LOTUS tokens official?",
-        "body": "lotus.net (including wallet.lotus.net, explorer.lotus.net, and samples.lotus.net), github.com/givelotus, {'@'}givelotusa on X/Twitter, and {'@'}TheLotusNetwork on Telegram are the only official homes of Lotus (XPI). Lotus (XPI) is a native Proof-of-Work UTXO blockchain—unrelated to Ethereum ERC-20 tokens named LOTUS (such as White Lotus). The former givelotus.org domain expired and is controlled by an unaffiliated third party, and lotusia.network is an unaffiliated hostile fork—never download software, install wallets, or enter Recovery Codes or keys on either site. Separately, lotusia.org and LotusiaStewardship are community-maintained projects continuing the older Lotus Legacy (v1) chain (lotus_ addresses), distinct from the current Lotus (xpi1...) network at lotus.net.",
+        "body": "lotus.net (including wallet.lotus.net, explorer.lotus.net, and samples.lotus.net), github.com/givelotus, {'@'}givelotus on X/Twitter, and {'@'}TheLotusNetwork on Telegram are the only official homes of Lotus (XPI). Lotus (XPI) is a native Proof-of-Work UTXO blockchain—unrelated to Ethereum ERC-20 tokens named LOTUS (such as White Lotus). The former givelotus.org domain expired and is controlled by an unaffiliated third party, and lotusia.network is an unaffiliated hostile fork—never download software, install wallets, or enter Recovery Codes or keys on either site. Separately, lotusia.org and LotusiaStewardship are community-maintained projects continuing the older Lotus Legacy (v1) chain (lotus_ addresses), distinct from the current Lotus (xpi1...) network at lotus.net.",
         "link": "Read the full Official Domains & Lineage Notice →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Official Vase Web self-custodial browser wallet for Lotus (XPI).",
       "explorerDesc": "Official Lotus block, transaction, and native-token explorer.",
       "githubDesc": "Official Give Lotus GitHub organization (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Official Lotus X (Twitter) account ({'@'}givelotusa).",
+      "twitterDesc": "Official Lotus X (Twitter) account ({'@'}givelotus).",
       "telegramDesc": "Official Lotus Telegram chat ({'@'}TheLotusNetwork).",
       "npmDesc": "Official Lotus smart-contract compiler and std/ library on npm."
     },

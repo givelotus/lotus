@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Apa situs web resmi Lotus (XPI)? Apakah givelotus.org, lotusia.network, lotusia.org, atau token ERC-20 LOTUS resmi?",
-        "body": "lotus.net (termasuk wallet.lotus.net, explorer.lotus.net, dan samples.lotus.net), github.com/givelotus, {'@'}givelotusa di X/Twitter, dan {'@'}TheLotusNetwork di Telegram adalah satu-satunya rumah resmi Lotus (XPI). Lotus (XPI) adalah blockchain UTXO Proof-of-Work asli—tidak terkait dengan token ERC-20 Ethereum bernama LOTUS (seperti White Lotus). Domain lama givelotus.org telah kedaluwarsa dan dikendalikan oleh pihak ketiga yang tidak terafiliasi, dan lotusia.network adalah fork bermusuhan yang tidak terafiliasi—jangan pernah mengunduh perangkat lunak, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci di kedua situs tersebut. Secara terpisah, lotusia.org dan LotusiaStewardship adalah proyek yang dikelola komunitas untuk melanjutkan rantai Lotus Legacy (v1) yang lebih lama (alamat lotus_), berbeda dari jaringan Lotus saat ini (xpi1...) di lotus.net.",
+        "body": "lotus.net (termasuk wallet.lotus.net, explorer.lotus.net, dan samples.lotus.net), github.com/givelotus, {'@'}givelotus di X/Twitter, dan {'@'}TheLotusNetwork di Telegram adalah satu-satunya rumah resmi Lotus (XPI). Lotus (XPI) adalah blockchain UTXO Proof-of-Work asli—tidak terkait dengan token ERC-20 Ethereum bernama LOTUS (seperti White Lotus). Domain lama givelotus.org telah kedaluwarsa dan dikendalikan oleh pihak ketiga yang tidak terafiliasi, dan lotusia.network adalah fork bermusuhan yang tidak terafiliasi—jangan pernah mengunduh perangkat lunak, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci di kedua situs tersebut. Secara terpisah, lotusia.org dan LotusiaStewardship adalah proyek yang dikelola komunitas untuk melanjutkan rantai Lotus Legacy (v1) yang lebih lama (alamat lotus_), berbeda dari jaringan Lotus saat ini (xpi1...) di lotus.net.",
         "link": "Baca Pemberitahuan Domain Resmi & Silsilah selengkapnya →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Dompet peramban kustodi mandiri Vase Web resmi untuk Lotus (XPI).",
       "explorerDesc": "Penjelajah blok, transaksi, dan token asli resmi Lotus.",
       "githubDesc": "Organisasi GitHub Give Lotus resmi (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Akun resmi Lotus di X (Twitter) ({'@'}givelotusa).",
+      "twitterDesc": "Akun resmi Lotus di X (Twitter) ({'@'}givelotus).",
       "telegramDesc": "Grup Telegram resmi Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Kompiler kontrak pintar Lotus dan pustaka std/ resmi di npm."
     },

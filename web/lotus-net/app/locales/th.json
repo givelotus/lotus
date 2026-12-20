@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "เว็บไซต์อย่างเป็นทางการของ Lotus (XPI) คืออะไร? givelotus.org, lotusia.network, lotusia.org หรือโทเคน ERC-20 LOTUS เป็นทางการหรือไม่?",
-        "body": "lotus.net (รวมถึง wallet.lotus.net, explorer.lotus.net และ samples.lotus.net), github.com/givelotus, {'@'}givelotusa บน X/Twitter และ {'@'}TheLotusNetwork บน Telegram คือช่องทางอย่างเป็นทางการเพียงแห่งเดียวของ Lotus (XPI) Lotus (XPI) เป็นบล็อกเชน UTXO แบบ Proof-of-Work ที่มีเครือข่ายของตัวเอง—ไม่เกี่ยวข้องกับโทเคน ERC-20 บน Ethereum ที่ใช้ชื่อ LOTUS (เช่น White Lotus) โดเมน givelotus.org เดิมหมดอายุแล้วและอยู่ภายใต้การควบคุมของบุคคลที่สามที่ไม่เกี่ยวข้อง ส่วน lotusia.network เป็นฟอร์กที่ไม่เป็นมิตรและไม่เกี่ยวข้อง—อย่าดาวน์โหลดซอฟต์แวร์ ติดตั้งวอลเล็ต หรือกรอกรหัสกู้คืนหรือคีย์ใดๆ บนทั้งสองเว็บไซต์ดังกล่าว แยกต่างหากจากนั้น lotusia.org และ LotusiaStewardship เป็นโครงการที่ชุมชนดูแลเพื่อสานต่อเชน Lotus Legacy (v1) รุ่นเก่า (ที่อยู่ lotus_) ซึ่งแตกต่างจากเครือข่าย Lotus ปัจจุบัน (xpi1...) ที่ lotus.net",
+        "body": "lotus.net (รวมถึง wallet.lotus.net, explorer.lotus.net และ samples.lotus.net), github.com/givelotus, {'@'}givelotus บน X/Twitter และ {'@'}TheLotusNetwork บน Telegram คือช่องทางอย่างเป็นทางการเพียงแห่งเดียวของ Lotus (XPI) Lotus (XPI) เป็นบล็อกเชน UTXO แบบ Proof-of-Work ที่มีเครือข่ายของตัวเอง—ไม่เกี่ยวข้องกับโทเคน ERC-20 บน Ethereum ที่ใช้ชื่อ LOTUS (เช่น White Lotus) โดเมน givelotus.org เดิมหมดอายุแล้วและอยู่ภายใต้การควบคุมของบุคคลที่สามที่ไม่เกี่ยวข้อง ส่วน lotusia.network เป็นฟอร์กที่ไม่เป็นมิตรและไม่เกี่ยวข้อง—อย่าดาวน์โหลดซอฟต์แวร์ ติดตั้งวอลเล็ต หรือกรอกรหัสกู้คืนหรือคีย์ใดๆ บนทั้งสองเว็บไซต์ดังกล่าว แยกต่างหากจากนั้น lotusia.org และ LotusiaStewardship เป็นโครงการที่ชุมชนดูแลเพื่อสานต่อเชน Lotus Legacy (v1) รุ่นเก่า (ที่อยู่ lotus_) ซึ่งแตกต่างจากเครือข่าย Lotus ปัจจุบัน (xpi1...) ที่ lotus.net",
         "link": "อ่านประกาศโดเมนอย่างเป็นทางการและสายสืบเครือข่ายฉบับเต็ม →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "วอลเล็ตบนเบราว์เซอร์แบบดูแลคีย์เอง Vase Web อย่างเป็นทางการสำหรับ Lotus (XPI)",
       "explorerDesc": "ตัวสำรวจบล็อก ธุรกรรม และโทเคนเนทีฟอย่างเป็นทางการของ Lotus",
       "githubDesc": "องค์กร GitHub อย่างเป็นทางการของ Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd)",
-      "twitterDesc": "บัญชี X (Twitter) อย่างเป็นทางการของ Lotus ({'@'}givelotusa)",
+      "twitterDesc": "บัญชี X (Twitter) อย่างเป็นทางการของ Lotus ({'@'}givelotus)",
       "telegramDesc": "แชต Telegram อย่างเป็นทางการของ Lotus ({'@'}TheLotusNetwork)",
       "npmDesc": "คอมไพเลอร์สมาร์ตคอนแทรกต์ Lotus และไลบรารี std/ อย่างเป็นทางการบน npm"
     },

@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Lotus (XPI)의 공식 웹사이트는 어디인가요? givelotus.org, lotusia.network, lotusia.org 또는 ERC-20 LOTUS 토큰도 공식인가요?",
-        "body": "lotus.net(wallet.lotus.net, explorer.lotus.net, samples.lotus.net 포함), github.com/givelotus, X/Twitter의 {'@'}givelotusa, 그리고 Telegram의 {'@'}TheLotusNetwork만이 Lotus (XPI)의 유일한 공식 거점입니다. Lotus (XPI)는 네이티브 작업증명(PoW) UTXO 블록체인이며, LOTUS라는 이름의 Ethereum ERC-20 토큰(예: White Lotus)과는 무관합니다. 과거 givelotus.org 도메인은 만료되어 무관한 제3자가 관리하고 있으며, lotusia.network는 무관한 적대적 포크이므로 두 사이트 모두에서 소프트웨어를 다운로드하거나 지갑을 설치하거나 복구 코드 및 키를 절대 입력하지 마세요. 이와 별개로 lotusia.org와 LotusiaStewardship은 이전 Lotus Legacy (v1) 체인(lotus_ 주소 사용)을 이어가는 커뮤니티 운영 프로젝트로, lotus.net의 현재 Lotus(xpi1...) 네트워크와는 구분됩니다.",
+        "body": "lotus.net(wallet.lotus.net, explorer.lotus.net, samples.lotus.net 포함), github.com/givelotus, X/Twitter의 {'@'}givelotus, 그리고 Telegram의 {'@'}TheLotusNetwork만이 Lotus (XPI)의 유일한 공식 거점입니다. Lotus (XPI)는 네이티브 작업증명(PoW) UTXO 블록체인이며, LOTUS라는 이름의 Ethereum ERC-20 토큰(예: White Lotus)과는 무관합니다. 과거 givelotus.org 도메인은 만료되어 무관한 제3자가 관리하고 있으며, lotusia.network는 무관한 적대적 포크이므로 두 사이트 모두에서 소프트웨어를 다운로드하거나 지갑을 설치하거나 복구 코드 및 키를 절대 입력하지 마세요. 이와 별개로 lotusia.org와 LotusiaStewardship은 이전 Lotus Legacy (v1) 체인(lotus_ 주소 사용)을 이어가는 커뮤니티 운영 프로젝트로, lotus.net의 현재 Lotus(xpi1...) 네트워크와는 구분됩니다.",
         "link": "공식 도메인 및 계보 안내 전문 읽기 →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Lotus (XPI)용 공식 Vase Web 비수탁 브라우저 지갑.",
       "explorerDesc": "공식 Lotus 블록, 트랜잭션 및 네이티브 토큰 탐색기.",
       "githubDesc": "공식 Give Lotus GitHub 조직(givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Lotus 공식 X(Twitter) 계정({'@'}givelotusa).",
+      "twitterDesc": "Lotus 공식 X(Twitter) 계정({'@'}givelotus).",
       "telegramDesc": "Lotus 공식 Telegram 채팅({'@'}TheLotusNetwork).",
       "npmDesc": "npm에 게시된 공식 Lotus 스마트 컨트랙트 컴파일러 및 std/ 라이브러리."
     },
