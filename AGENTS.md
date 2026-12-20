@@ -32,6 +32,14 @@ belongs in the registered `daemon/` submodules, with exact pins in
 Daemon work follows `daemon/AGENTS.md`: tiers, branches, commands, commit identity and
 how `-s ours` bridges work.
 
+## Pull request merge gate
+
+Squash-merge a reviewed pull request into `main` only after
+`TeamCity / Lotus CI` succeeds on the current head and GitHub confirms the
+branch is up to date. A pull request with no result yet is not green.
+Pending, failed and canceled runs also block the merge. Documentation changes
+receive the same check.
+
 ## Terminology & Naming Policy
 
 - **"Lotus" and "XPI" always refer to the current protocol.** Write **Lotus** and **XPI** in user-facing copy, specs, headings, and new tool/package names. Do **not** prefix new tools, packages, or prose with `V2` / `v2` (e.g., name tools `lotus-compiler` rather than adding a `v2` prefix—there was never a v1 compiler).
