@@ -26,19 +26,25 @@ if (connectEntry) {
 let paymentEntry;
 if (!testnetStatus && !extRequestFlow && location.pathname === '/send') {
   const { search, href, hostname } = location;
-  // Keep the handoff in memory only. Reloading this path requires a new checkout link.
-  history.replaceState(null, '', '/send');
   try {
-    paymentEntry = {
-      request: parseSendEntryLocation(
-        { href, search, hostname },
-        {
-          returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
-          allowLoopback: hostname === 'localhost' || hostname === '127.0.0.1',
-        },
-      ),
-    };
+    const request = parseSendEntryLocation(
+      { href, search, hostname },
+      {
+        returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+        allowLoopback: hostname === 'localhost' || hostname === '127.0.0.1',
+      },
+    );
+    paymentEntry = { request };
+    // Keep one-time checkout handoffs in memory only. Simple recipient-only
+    // links (?to=...) stay in the URL until unlocked so a service-worker update
+    // or tab reload while locked does not discard the recipient.
+    const isOneTimeCheckout = request.source === 'intent'
+      || Boolean(request.returnTo || request.callback || request.amount);
+    if (isOneTimeCheckout) {
+      history.replaceState(null, '', '/send');
+    }
   } catch (error) {
+    history.replaceState(null, '', '/send');
     paymentEntry = { error: error.message };
   }
 }

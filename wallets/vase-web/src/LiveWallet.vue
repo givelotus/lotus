@@ -1251,12 +1251,45 @@ async function refreshExpiringFunds(client) {
 function consumePaymentRequest() {
   if (paymentRequestConsumed || !props.paymentRequest) return;
   paymentRequestConsumed = true;
+  if (typeof window !== 'undefined' && window.location?.pathname === '/send' && window.location?.search) {
+    try { window.history?.replaceState?.(null, '', '/send'); } catch { /* ignore */ }
+  }
   emit('consume-payment-request');
 }
 
-async function applyPaymentRequest(request) {
+function isRecipientOnlyPaymentRequest(request) {
+  if (!request || request.source === 'intent') return false;
+  const rawAmount = typeof request.amount === 'string' ? request.amount.trim() : '';
+  return !rawAmount;
+}
+
+function applyRecipientOnlyPaymentRequest(request) {
+  if (!isRecipientOnlyPaymentRequest(request) || paymentRequestConsumed) return false;
   consumePaymentRequest();
+  let validRecipient;
+  try {
+    validRecipient = checkRecipient(request.recipient ?? '');
+  } catch (failure) {
+    error.value = failure.message;
+    return true;
+  }
+  recipient.value = validRecipient;
+  contactNickname.value = getContactLabel(props.checkpoint, validRecipient);
+  if (request.memo && !paymentNote.value.trim()) {
+    paymentNote.value = request.memo;
+  }
+  externalRequest.value = true;
+  insufficientBalanceHint.value = false;
+  payment.value = undefined;
+  amount.value = '';
+  if (balance.value === 0n) insufficientBalanceHint.value = true;
+  screen.value = 'send';
+  return true;
+}
+
+async function applyPaymentRequest(request) {
   if (unresolved.value) return;
+  consumePaymentRequest();
   if (request.source === 'intent' || (request.source === 'universal-link' && request.amount)) {
     paymentIntent.value = request;
     if (request.memo && !paymentNote.value.trim()) {
@@ -2235,6 +2268,9 @@ onMounted(() => {
     }
   } catch {
     // Ignore malformed query string.
+  }
+  if (props.paymentRequest && isRecipientOnlyPaymentRequest(props.paymentRequest)) {
+    applyRecipientOnlyPaymentRequest(props.paymentRequest);
   }
   if (screen.value === 'history') title.value?.focus();
   refreshPassesCount();
