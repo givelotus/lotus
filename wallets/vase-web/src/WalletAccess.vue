@@ -26,7 +26,7 @@ import {
 import { verifyRecoveryBackup } from './recovery-verify.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
-import { consumeAccountHashIntent, shouldInvalidateSendOnPageHide } from './entry-handoffs.js';
+import { completeDirectAuthRequest, consumeAccountHashIntent, shouldInvalidateSendOnPageHide } from './entry-handoffs.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, changeVaultPassword, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
@@ -239,6 +239,9 @@ const settingsRecoveryStatus = computed(() =>
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
 const pendingPairEntry = ref(props.pairEntry?.request ?? null);
+const pendingAuthEntry = ref(props.authEntry?.request ?? null);
+const directAuthBusy = ref(false);
+const directAuthError = ref('');
 const paymentLinkError = ref(props.paymentEntry?.error ?? props.pairEntry?.error ?? props.authEntry?.error ?? '');
 const pendingClaimEntry = ref(props.claimEntry ?? null);
 const claimOverlayOpen = ref(false);
@@ -394,8 +397,11 @@ if (accountHashIntent?.kind === 'enroll') {
   onboardingTab.value = 'restore';
   accountNotice.value = 'You already have a Lotus account — sign in below to unlock or restore your wallet.';
 }
-if (props.authEntry?.request) {
-  accountNotice.value = `Sign-in link from ${props.authEntry.request.origin} — use “Connect Web Vase” or Vase Connect on that site to complete sign-in.`;
+if (pendingAuthEntry.value) {
+  const host = (() => {
+    try { return new URL(pendingAuthEntry.value.origin).host; } catch { return pendingAuthEntry.value.origin; }
+  })();
+  accountNotice.value = `Unlock your wallet to sign in to ${host}.`;
 }
 const canLocalPasskey = !isExtensionOrigin && supportsPasskey();
 const isExtensionRuntime = detectExtensionRuntime();
@@ -715,6 +721,33 @@ function closeConnectWindow() {
     origin: connectCompleted.value?.origin || connectOriginInfo.value?.origin || '',
     navigateFallback: false,
   });
+}
+async function decideDirectAuth(approved) {
+  if (!pendingAuthEntry.value || directAuthBusy.value) return;
+  directAuthBusy.value = true;
+  directAuthError.value = '';
+  const request = pendingAuthEntry.value;
+  try {
+    const outcome = await completeDirectAuthRequest(request, seed.value, {
+      approved,
+      navigate: (url) => {
+        window.location.assign(url);
+      },
+    });
+    pendingAuthEntry.value = null;
+    accountNotice.value = '';
+    if (request.responseMode === 'post') {
+      connectCompleted.value = {
+        status: outcome.status,
+        domain: outcome.domain,
+        returnUrl: outcome.returnUrl,
+      };
+    }
+  } catch (failure) {
+    directAuthError.value = failure instanceof Error ? failure.message : 'Could not complete sign-in.';
+  } finally {
+    directAuthBusy.value = false;
+  }
 }
 function returnToConnectSite() {
   const origin = connectCompleted.value?.origin || connectOriginInfo.value?.origin || '';
@@ -1636,6 +1669,20 @@ onBeforeUnmount(() => {
       @approve="decideIntent(true, $event)"
       @cancel="decideIntent(false)"
     />
+  </main>
+  <main v-else-if="seed && pendingAuthEntry" class="wallet panel wallet-access">
+    <AuthApproval
+      :origin="pendingAuthEntry.origin"
+      :action="pendingAuthEntry.action"
+      :response-mode="pendingAuthEntry.responseMode || 'fragment'"
+      :statement="pendingAuthEntry.statement || ''"
+      :requested-chains="[]"
+      :requested-customer-info="null"
+      :busy="directAuthBusy"
+      @approve="decideDirectAuth(true)"
+      @cancel="decideDirectAuth(false)"
+    />
+    <p v-if="directAuthError" role="alert" class="error">{{ directAuthError }}</p>
   </main>
   <main v-else-if="seed && connectApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <AuthApproval

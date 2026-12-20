@@ -1,3 +1,4 @@
+import { signAuthChallenge } from '@givelotus/browser-connect/wallet';
 import { parseSendEntryLocation, parseUniversalLink } from './payment-intent.js';
 
 const ACCOUNT_HASH_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -129,4 +130,120 @@ export function clearConsumedPaymentLocation(locationLike, historyLike) {
     }
   }
   return false;
+}
+
+function encodeBase64UrlUtf8(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+/**
+ * Build the callback redirect URL for a direct `/auth` universal link
+ * (`responseMode === 'fragment'` or `'query'`), matching
+ * `@givelotus/browser-connect`'s `parseAuthFragmentResponse` format.
+ */
+export function buildDirectAuthCallbackUrl(authRequest, outcome) {
+  if (!authRequest?.callback) return null;
+  const target = new URL(authRequest.callback);
+  const params = new URLSearchParams();
+  if (authRequest.state) params.set('state', authRequest.state);
+  if (outcome?.status === 'ok' && outcome.result && typeof outcome.result === 'object') {
+    params.set('status', 'ok');
+    params.set('result', encodeBase64UrlUtf8(JSON.stringify(outcome.result)));
+  } else {
+    params.set('status', 'error');
+    params.set('code', outcome?.code || 'USER_REJECTED');
+    params.set('message', outcome?.message || 'Sign-in cancelled.');
+  }
+  if (authRequest.responseMode === 'query') {
+    for (const [k, v] of params.entries()) target.searchParams.set(k, v);
+  } else {
+    target.hash = params.toString();
+  }
+  return target.toString();
+}
+
+/**
+ * Sign a direct `/auth` universal link challenge using the wallet seed's
+ * SLIP-0013/BIP-340 identity key for `authRequest.origin`.
+ */
+export function signDirectAuthRequest(authRequest, seed) {
+  return signAuthChallenge({
+    seed,
+    origin: authRequest.origin,
+    nonce: authRequest.nonce,
+    issuedAt: authRequest.issuedAt,
+    expiresAt: authRequest.expiresAt,
+    action: authRequest.action,
+    index: 0,
+  });
+}
+
+/**
+ * Complete a direct `/auth` universal link approval or cancellation, either by
+ * redirecting to `callback` (`fragment`/`query`) or POSTing JSON (`post`).
+ */
+export async function completeDirectAuthRequest(
+  authRequest,
+  seed,
+  { approved, fetchImpl = globalThis.fetch, navigate } = {},
+) {
+  if (!authRequest?.callback) {
+    throw new Error('Sign-in link is missing a callback URL.');
+  }
+  const domain = (() => {
+    try { return new URL(authRequest.origin).host; } catch { return authRequest.origin || ''; }
+  })();
+
+  if (!approved) {
+    if (authRequest.responseMode === 'post') {
+      try {
+        await fetchImpl(authRequest.callback, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...(authRequest.state ? { state: authRequest.state } : {}),
+            status: 'error',
+            code: 'USER_REJECTED',
+            message: 'Sign-in cancelled.',
+          }),
+        });
+      } catch {
+        // Best-effort cancellation notice.
+      }
+      return { status: 'rejected', domain, returnUrl: authRequest.origin };
+    }
+    const redirectUrl = buildDirectAuthCallbackUrl(authRequest, {
+      status: 'error',
+      code: 'USER_REJECTED',
+      message: 'Sign-in cancelled.',
+    });
+    if (redirectUrl && typeof navigate === 'function') navigate(redirectUrl);
+    return { status: 'rejected', domain, redirectUrl };
+  }
+
+  const result = signDirectAuthRequest(authRequest, seed);
+  if (authRequest.responseMode === 'post') {
+    const res = await fetchImpl(authRequest.callback, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(authRequest.state ? { state: authRequest.state } : {}),
+        status: 'ok',
+        result,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`The site rejected the sign-in response (HTTP ${res.status}).`);
+    }
+    return { status: 'approved', domain, result, returnUrl: authRequest.origin };
+  }
+
+  const redirectUrl = buildDirectAuthCallbackUrl(authRequest, { status: 'ok', result });
+  if (redirectUrl && typeof navigate === 'function') navigate(redirectUrl);
+  return { status: 'approved', domain, result, redirectUrl };
 }

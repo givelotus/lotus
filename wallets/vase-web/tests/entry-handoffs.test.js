@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  buildAuthUniversalLink,
+  parseAuthFragmentResponse,
+} from '@givelotus/browser-connect';
+import { verifyAuthSignature } from '@givelotus/browser-connect/wallet';
 import { paymentReturnOrigins } from '../src/payment-intent.js';
 import {
   clearConsumedPaymentLocation,
+  completeDirectAuthRequest,
   consumeAccountHashIntent,
   isOneTimeCheckoutRequest,
   parseAuthEntry,
@@ -157,4 +163,101 @@ test('clearConsumedPaymentLocation strips #pay= hash only when consumed', () => 
   const mineHist = mockHistory();
   assert.equal(clearConsumedPaymentLocation(mineLoc, mineHist), false);
   assert.deepEqual(mineHist.calls, []);
+});
+
+test('direct /auth universal link completes full sign-in round-trip compatible with booby-trap and verifyAuthResponse', async () => {
+  const origin = 'https://samples.lotus.net';
+  const callback = 'https://samples.lotus.net/booby-trap/';
+  const nonce = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const state = 'auth_abcdef1234567890abcdef12';
+  const now = Date.now();
+  const universal = buildAuthUniversalLink({
+    action: 'login',
+    origin,
+    callback,
+    nonce,
+    state,
+    responseMode: 'fragment',
+    now,
+  });
+  // Simulate xpi.cash/a -> wallet.lotus.net/auth redirect preserving query string.
+  const universalUrl = new URL(universal);
+  const loc = mockLocation(`https://wallet.lotus.net/auth${universalUrl.search}`);
+  const hist = mockHistory();
+
+  const entry = parseAuthEntry(loc, hist, { now });
+  assert.equal(entry.error, undefined);
+  assert.equal(entry.request.kind, 'auth');
+  assert.equal(entry.request.origin, origin);
+  assert.equal(entry.request.callback, callback);
+  assert.deepEqual(hist.calls, ['/auth']);
+
+  const seed = new Uint8Array(32).fill(7);
+  let navigatedTo = '';
+  const approved = await completeDirectAuthRequest(entry.request, seed, {
+    approved: true,
+    navigate: (url) => { navigatedTo = url; },
+  });
+  assert.equal(approved.status, 'approved');
+  assert.ok(navigatedTo.startsWith(`${callback}#`));
+
+  const parsedFragment = parseAuthFragmentResponse(new URL(navigatedTo).hash);
+  assert.equal(parsedFragment.status, 'ok');
+  assert.equal(parsedFragment.state, state);
+  assert.equal(parsedFragment.result.origin, origin);
+  assert.equal(parsedFragment.result.nonce, nonce);
+  assert.equal(parsedFragment.result.action, 'login');
+  assert.match(parsedFragment.result.pubkey, /^[0-9a-f]{64}$/);
+  assert.match(parsedFragment.result.signature, /^[0-9a-f]{128}$/);
+
+  assert.equal(verifyAuthSignature(parsedFragment.result), true);
+
+  // Cancellation redirects with USER_REJECTED error fragment.
+  let cancelNav = '';
+  const cancelled = await completeDirectAuthRequest(entry.request, seed, {
+    approved: false,
+    navigate: (url) => { cancelNav = url; },
+  });
+  assert.equal(cancelled.status, 'rejected');
+  const parsedCancel = parseAuthFragmentResponse(new URL(cancelNav).hash);
+  assert.equal(parsedCancel.status, 'error');
+  assert.equal(parsedCancel.state, state);
+  assert.equal(parsedCancel.code, 'USER_REJECTED');
+});
+
+test('direct /auth universal link with responseMode=post submits signed proof via POST', async () => {
+  const origin = 'https://samples.lotus.net';
+  const callback = 'https://samples.lotus.net/api/v1/auth/verify';
+  const nonce = 'fedcba9876543210fedcba9876543210fedcba9876543210';
+  const state = 'auth_post_state_123456';
+  const now = Date.now();
+  const universal = buildAuthUniversalLink({
+    action: 'login',
+    origin,
+    callback,
+    nonce,
+    state,
+    responseMode: 'post',
+    now,
+  });
+  const loc = mockLocation(`https://wallet.lotus.net/auth${new URL(universal).search}`);
+  const entry = parseAuthEntry(loc, mockHistory(), { now });
+  assert.equal(entry.request.responseMode, 'post');
+
+  const seed = new Uint8Array(32).fill(9);
+  const posted = [];
+  const outcome = await completeDirectAuthRequest(entry.request, seed, {
+    approved: true,
+    fetchImpl: async (url, init) => {
+      posted.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: true, status: 200 };
+    },
+  });
+  assert.equal(outcome.status, 'approved');
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].url, callback);
+  assert.equal(posted[0].method, 'POST');
+  assert.equal(posted[0].body.status, 'ok');
+  assert.equal(posted[0].body.state, state);
+  assert.equal(posted[0].body.result.origin, origin);
 });
