@@ -303,7 +303,7 @@ async function copyAddress() {
             ref="fullAddress"
             :value="activeAddress"
             readonly
-            rows="3"
+            :rows="activeAddress.length > 80 ? 4 : 2"
             :aria-label="activeFullLabel"
             @focus="$event.target.select()"
           ></textarea>
@@ -547,7 +547,28 @@ async function copyAddress() {
   color: var(--status-ok);
 }
 .address-label { margin: 0 0 .35rem; font-size: .88rem; color: var(--text-secondary); }
-.receive-address textarea { resize: none; block-size: 4.5rem; }
+.receive-address textarea {
+  width: 100%;
+  margin: 0;
+  padding: .2rem .25rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .86rem;
+  line-height: 1.45;
+  word-break: break-all;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  block-size: auto;
+  min-block-size: 2.75rem;
+}
+.receive-address textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
 .receive-status, .request-feedback { margin: .35rem 0 0; }
 .payment-code-hint { margin: .75rem 0 0; }
 .amount-editor-card {
