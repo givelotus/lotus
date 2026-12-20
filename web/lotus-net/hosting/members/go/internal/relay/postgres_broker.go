@@ -123,9 +123,16 @@ func NewPostgresBroker(ctx context.Context, cfg PostgresBrokerConfig) (*Postgres
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 
-	if _, err := pool.Exec(ctx, RelayMessagesSchemaSQL); err != nil {
+	var tableExists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.relay_messages') IS NOT NULL`).Scan(&tableExists); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("ensure relay_messages schema: %w", err)
+		return nil, fmt.Errorf("check relay_messages schema: %w", err)
+	}
+	if !tableExists {
+		if _, err := pool.Exec(ctx, RelayMessagesSchemaSQL); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("ensure relay_messages schema: %w", err)
+		}
 	}
 
 	runCtx, cancel := context.WithCancel(context.Background())
