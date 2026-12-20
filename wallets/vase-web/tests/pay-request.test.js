@@ -879,10 +879,10 @@ test('recipient-only payment-code /send links parse cleanly and apply immediatel
   assert.equal(parsed.amount, '');
 
   const liveMain = readFileSync(new URL('../src/live-main.js', import.meta.url), 'utf8');
-  assert.match(liveMain, /isOneTimeCheckout[\s\S]*history\.replaceState\(null, '', '\/send'\)/);
+  assert.match(liveMain, /parseSendEntry\(location, history/);
 
   const walletAccess = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
-  assert.match(walletAccess, /function onPageHide\(\)[\s\S]*isOneTimeCheckout && location\.pathname === '\/send'/);
+  assert.match(walletAccess, /shouldInvalidateSendOnPageHide\(props\.paymentEntry\?\.request, location\.pathname\)/);
 
   const liveWallet = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
   assert.match(liveWallet, /if \(props\.paymentRequest && isRecipientOnlyPaymentRequest\(props\.paymentRequest\)\) \{\s*applyRecipientOnlyPaymentRequest\(props\.paymentRequest\);/);

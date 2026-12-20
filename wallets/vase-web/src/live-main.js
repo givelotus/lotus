@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
-import { parseSendEntryLocation, paymentReturnOrigins } from './payment-intent.js';
+import { paymentReturnOrigins } from './payment-intent.js';
+import { parseAuthEntry, parsePairEntry, parseSendEntry } from './entry-handoffs.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
 import { consumeRelayPairingFromLocation } from './relay-pairing.js';
 import { isDesktopOrigin, isExtensionOrigin } from './wallet-profile.js';
@@ -16,37 +17,31 @@ const testnetStatus = !extRequestFlow && import.meta.env.VITE_VASE_TESTNET_REVIE
   && (!hostedPayments || location.pathname === '/testnet-status.html');
 const connectEntry = !testnetStatus && !extRequestFlow && /^\/connect(?:\.html)?\/?$/.test(location.pathname);
 
+const allowLoopback = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
 let relayEntry;
 if (connectEntry) {
-  const allowInsecureLocalhost =
-    location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  relayEntry = consumeRelayPairingFromLocation(location, history, { allowInsecureLocalhost });
+  relayEntry = consumeRelayPairingFromLocation(location, history, {
+    allowInsecureLocalhost: allowLoopback,
+  });
 }
 
 let paymentEntry;
 if (!testnetStatus && !extRequestFlow && location.pathname === '/send') {
-  const { search, href, hostname } = location;
-  try {
-    const request = parseSendEntryLocation(
-      { href, search, hostname },
-      {
-        returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
-        allowLoopback: hostname === 'localhost' || hostname === '127.0.0.1',
-      },
-    );
-    paymentEntry = { request };
-    // Keep one-time checkout handoffs in memory only. Simple recipient-only
-    // links (?to=...) stay in the URL until unlocked so a service-worker update
-    // or tab reload while locked does not discard the recipient.
-    const isOneTimeCheckout = request.source === 'intent'
-      || Boolean(request.returnTo || request.callback || request.amount);
-    if (isOneTimeCheckout) {
-      history.replaceState(null, '', '/send');
-    }
-  } catch (error) {
-    history.replaceState(null, '', '/send');
-    paymentEntry = { error: error.message };
-  }
+  paymentEntry = parseSendEntry(location, history, {
+    returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+    allowLoopback,
+  });
+}
+
+let pairEntry;
+if (!testnetStatus && !extRequestFlow && location.pathname === '/pair') {
+  pairEntry = parsePairEntry(location, { allowLoopback });
+}
+
+let authEntry;
+if (!testnetStatus && !extRequestFlow && location.pathname === '/auth') {
+  authEntry = parseAuthEntry(location, history, { allowLoopback });
 }
 let claimEntry;
 if (!testnetStatus && !extRequestFlow && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
@@ -73,6 +68,8 @@ void screen.then(({ default: view }) => createApp(
     : {
         registration: hostedPayments && !isStandaloneOrigin ? registration : null,
         paymentEntry,
+        pairEntry,
+        authEntry,
         claimEntry,
         connectEntry,
         relayEntry,

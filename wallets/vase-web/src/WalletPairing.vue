@@ -28,6 +28,7 @@ const props = defineProps({
   isExtension: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
   serverOrigin: { type: String, default: '' },
+  initialPairEntry: { type: Object, default: null },
 });
 
 const emit = defineEmits(['paired', 'cancel']);
@@ -63,15 +64,30 @@ const qrDataUrl = ref('');
 
 // Receive-mode state
 const showScanner = ref(false);
-const codeInput = ref('');
+const codeInput = ref(props.initialPairEntry?.session || '');
 const pinInput = ref('');
-const scannedServerOverride = ref('');
+const scannedServerOverride = ref(props.initialPairEntry?.bouncer || '');
 const overwriteConfirmed = ref(false);
 const receivedBundle = ref(null);
 const password = ref('');
 const confirmation = ref('');
 const webHintBusy = ref(false);
 const webHintNotice = ref('');
+
+if (props.initialPairEntry?.session) {
+  activeMode.value = 'receive';
+  statusText.value = 'Pairing link loaded. Enter the 6-digit PIN shown on the sending device.';
+}
+watch(
+  () => props.initialPairEntry,
+  (entry) => {
+    if (!entry?.session) return;
+    activeMode.value = 'receive';
+    codeInput.value = entry.session;
+    scannedServerOverride.value = entry.bouncer || '';
+    statusText.value = 'Pairing link loaded. Enter the 6-digit PIN shown on the sending device.';
+  },
+);
 
 let abortController = null;
 
