@@ -39,6 +39,9 @@ import (
 //go:embed migrations/019_genesis_grind.sql
 var genesisGrindMigration string
 
+//go:embed migrations/021_genesis_stateless_shares.sql
+var genesisStatelessMigration string
+
 const (
 	genesisHeaderLen              = 134
 	genesisDefaultNonceOff        = 42
@@ -47,6 +50,7 @@ const (
 	genesisDefaultChunkSize       = uint64(1) << 36 // 68,719,476,736 nonces per assignment
 	genesisDefaultLeaseTTL        = 10 * time.Minute
 	genesisMaxSharesPerReq        = 256
+	genesisMaxHashesDeltaPerReq   = int64(1) << 44 // 17.5T hashes per single stateless request cap
 	genesisMaxWorkerLabel         = 64
 	genesisMaxLeaderboard         = 100
 	genesisCandidatesDefaultLimit = 25
@@ -468,6 +472,7 @@ type genesisGrindStore interface {
 	GetAssignment(ctx context.Context, assignmentID int64) (*genesisAssignment, error)
 	RecordProgress(ctx context.Context, assignmentID int64, accountID string, hashesReported int64, leaseDuration time.Duration, now time.Time) (*genesisAssignment, *genesisJob, error)
 	SubmitShares(ctx context.Context, jobID, assignmentID int64, accountID string, shares []verifiedGenesisShare, hashesReported int64, leaseDuration time.Duration, now time.Time) (int, error)
+	SubmitStatelessShares(ctx context.Context, jobID int64, accountID string, shares []verifiedGenesisShare, hashesDelta int64, now time.Time) (int, error)
 	GetAccountStats(ctx context.Context, jobID int64, accountID string) (*genesisAccountStats, error)
 	GetJobBest(ctx context.Context, jobID int64) (*genesisBestShare, error)
 	GetLeaderboard(ctx context.Context, jobID int64, limit int) (*genesisLeaderboardData, error)
@@ -929,6 +934,59 @@ func (s *pgGenesisGrindStore) SubmitShares(ctx context.Context, jobID, assignmen
 	return accepted, err
 }
 
+func (s *pgGenesisGrindStore) SubmitStatelessShares(ctx context.Context, jobID int64, accountID string, shares []verifiedGenesisShare, hashesDelta int64, now time.Time) (int, error) {
+	now = now.UTC()
+	accepted := 0
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var status string
+		var closesAt time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT status, closes_at
+			FROM citizens.genesis_jobs
+			WHERE id = $1
+			FOR SHARE
+		`, jobID).Scan(&status, &closesAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errGenesisNoJob
+		}
+		if err != nil {
+			return err
+		}
+		if status != "open" || !now.Before(closesAt) {
+			return errGenesisJobClosed
+		}
+
+		for _, sh := range shares {
+			be := reverseBytes32(sh.BlockID)
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO citizens.genesis_shares (
+					job_id, assignment_id, account_id, nonce, block_id, block_id_be, submitted_at, verified
+				)
+				VALUES ($1, NULL, $2::uuid, $3::numeric(20, 0), $4, $5, $6, true)
+				ON CONFLICT (job_id, nonce) DO NOTHING
+			`, jobID, accountID, strconv.FormatUint(sh.Nonce, 10), sh.BlockID[:], be[:], now)
+			if err != nil {
+				return err
+			}
+			accepted += int(tag.RowsAffected())
+		}
+
+		if hashesDelta > 0 {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO citizens.genesis_account_hashes (job_id, account_id, hashes_reported, updated_at)
+				VALUES ($1, $2::uuid, $3, $4)
+				ON CONFLICT (job_id, account_id) DO UPDATE
+				SET hashes_reported = citizens.genesis_account_hashes.hashes_reported + EXCLUDED.hashes_reported,
+				    updated_at = EXCLUDED.updated_at
+			`, jobID, accountID, hashesDelta, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return accepted, err
+}
+
 func (s *pgGenesisGrindStore) lookupDisplayName(ctx context.Context, accountID string) string {
 	var name string
 	err := s.pool.QueryRow(ctx, `
@@ -960,9 +1018,10 @@ func (s *pgGenesisGrindStore) GetAccountStats(ctx context.Context, jobID int64, 
 		return nil, err
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(hashes_reported), 0)::bigint
-		FROM citizens.genesis_assignments
-		WHERE job_id = $1 AND account_id = $2::uuid
+		SELECT (
+			COALESCE((SELECT SUM(hashes_reported) FROM citizens.genesis_assignments WHERE job_id = $1 AND account_id = $2::uuid), 0)
+			+ COALESCE((SELECT hashes_reported FROM citizens.genesis_account_hashes WHERE job_id = $1 AND account_id = $2::uuid), 0)
+		)::bigint
 	`, jobID, accountID).Scan(&stats.HashesReported); err != nil {
 		return nil, err
 	}
@@ -1041,9 +1100,10 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 		return nil, err
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(hashes_reported), 0)::bigint
-		FROM citizens.genesis_assignments
-		WHERE job_id = $1
+		SELECT (
+			COALESCE((SELECT SUM(hashes_reported) FROM citizens.genesis_assignments WHERE job_id = $1), 0)
+			+ COALESCE((SELECT SUM(hashes_reported) FROM citizens.genesis_account_hashes WHERE job_id = $1), 0)
+		)::bigint
 	`, jobID).Scan(&data.TotalHashes); err != nil {
 		return nil, err
 	}
@@ -1061,9 +1121,16 @@ func (s *pgGenesisGrindStore) GetLeaderboard(ctx context.Context, jobID int64, l
 			GROUP BY account_id
 		),
 		hash_totals AS (
-			SELECT account_id, COALESCE(SUM(hashes_reported), 0)::bigint AS hashes_reported
-			FROM citizens.genesis_assignments
-			WHERE job_id = $1
+			SELECT account_id, SUM(hashes_reported)::bigint AS hashes_reported
+			FROM (
+				SELECT account_id, hashes_reported
+				FROM citizens.genesis_assignments
+				WHERE job_id = $1
+				UNION ALL
+				SELECT account_id, hashes_reported
+				FROM citizens.genesis_account_hashes
+				WHERE job_id = $1
+			) combined_hashes
 			GROUP BY account_id
 		)
 		SELECT
@@ -1348,22 +1415,24 @@ type memGenesisGrindStore struct {
 	nextShareID  int64
 	jobs         map[int64]*genesisJob
 	jobByDigest  map[[32]byte]int64
-	assignments  map[int64]*genesisAssignment
-	shares       []memGenesisShare
-	shareSeen    map[string]struct{}
-	displayNames map[string]string
+	assignments   map[int64]*genesisAssignment
+	accountHashes map[string]int64
+	shares        []memGenesisShare
+	shareSeen     map[string]struct{}
+	displayNames  map[string]string
 }
 
 func newMemGenesisGrindStore() *memGenesisGrindStore {
 	return &memGenesisGrindStore{
-		nextJobID:    1,
-		nextAssignID: 1,
-		nextShareID:  1,
-		jobs:         make(map[int64]*genesisJob),
-		jobByDigest:  make(map[[32]byte]int64),
-		assignments:  make(map[int64]*genesisAssignment),
-		shareSeen:    make(map[string]struct{}),
-		displayNames: make(map[string]string),
+		nextJobID:     1,
+		nextAssignID:  1,
+		nextShareID:   1,
+		jobs:          make(map[int64]*genesisJob),
+		jobByDigest:   make(map[[32]byte]int64),
+		assignments:   make(map[int64]*genesisAssignment),
+		accountHashes: make(map[string]int64),
+		shareSeen:     make(map[string]struct{}),
+		displayNames:  make(map[string]string),
 	}
 }
 
@@ -1637,6 +1706,42 @@ func (m *memGenesisGrindStore) SubmitShares(_ context.Context, jobID, assignment
 	return accepted, nil
 }
 
+func (m *memGenesisGrindStore) SubmitStatelessShares(_ context.Context, jobID int64, accountID string, shares []verifiedGenesisShare, hashesDelta int64, now time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now = now.UTC()
+	j, ok := m.jobs[jobID]
+	if !ok {
+		return 0, errGenesisNoJob
+	}
+	if j.Status != "open" || !now.Before(j.ClosesAt) {
+		return 0, errGenesisJobClosed
+	}
+	accepted := 0
+	for _, sh := range shares {
+		key := fmt.Sprintf("%d:%d", jobID, sh.Nonce)
+		if _, dup := m.shareSeen[key]; dup {
+			continue
+		}
+		m.shareSeen[key] = struct{}{}
+		m.shares = append(m.shares, memGenesisShare{
+			ID:          m.nextShareID,
+			JobID:       jobID,
+			AccountID:   accountID,
+			Nonce:       sh.Nonce,
+			BlockID:     sh.BlockID,
+			SubmittedAt: now,
+		})
+		m.nextShareID++
+		accepted++
+	}
+	if hashesDelta > 0 {
+		key := fmt.Sprintf("%d:%s", jobID, accountID)
+		m.accountHashes[key] += hashesDelta
+	}
+	return accepted, nil
+}
+
 func (m *memGenesisGrindStore) bestShareLocked(jobID int64, accountID string) *memGenesisShare {
 	var best *memGenesisShare
 	for i := range m.shares {
@@ -1678,6 +1783,7 @@ func (m *memGenesisGrindStore) GetAccountStats(_ context.Context, jobID int64, a
 			stats.HashesReported += a.HashesReported
 		}
 	}
+	stats.HashesReported += m.accountHashes[fmt.Sprintf("%d:%s", jobID, accountID)]
 	if best := m.bestShareLocked(jobID, accountID); best != nil {
 		id := best.BlockID
 		n := best.Nonce
@@ -1744,6 +1850,17 @@ func (m *memGenesisGrindStore) GetLeaderboard(_ context.Context, jobID int64, li
 		totalHashes += a.HashesReported
 		if agg, ok := byAcct[a.AccountID]; ok {
 			agg.hashes += a.HashesReported
+		}
+	}
+	prefix := fmt.Sprintf("%d:", jobID)
+	for k, h := range m.accountHashes {
+		if !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		acctID := strings.TrimPrefix(k, prefix)
+		totalHashes += h
+		if agg, ok := byAcct[acctID]; ok {
+			agg.hashes += h
 		}
 	}
 
@@ -2447,6 +2564,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 	var body struct {
 		AssignmentID   int64 `json:"assignment_id"`
 		HashesReported int64 `json:"hashes_reported"`
+		HashesDelta    int64 `json:"hashes_delta"`
 		Shares         []struct {
 			Nonce string `json:"nonce"`
 		} `json:"shares"`
@@ -2454,7 +2572,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 	if !readGenesisJSON(w, r, 64<<10, &body, false) {
 		return
 	}
-	if body.AssignmentID <= 0 || body.HashesReported < 0 {
+	if body.AssignmentID < 0 || body.HashesReported < 0 || body.HashesDelta < 0 {
 		authError(w, http.StatusBadRequest, "Invalid share submission.")
 		return
 	}
@@ -2465,32 +2583,54 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 
 	ctx := r.Context()
 	now := g.cfg.Now()
-	assignment, err := g.cfg.Store.GetAssignment(ctx, body.AssignmentID)
-	if errors.Is(err, errGenesisAssignmentNotFound) {
-		authError(w, http.StatusNotFound, "Assignment not found.")
-		return
-	}
-	if err != nil {
-		authError(w, http.StatusInternalServerError, "Could not load assignment.")
-		return
-	}
-	if assignment.AccountID != accountID {
-		authError(w, http.StatusForbidden, "Assignment does not belong to this account.")
-		return
-	}
 
-	job, err := g.cfg.Store.GetJobByID(ctx, assignment.JobID)
-	if err != nil {
-		authError(w, http.StatusInternalServerError, "Could not load genesis job.")
-		return
-	}
-	if job.Status != "open" || !now.Before(job.ClosesAt) {
-		genesisCodedError(w, http.StatusGone, "job_closed", "The genesis job is closed.")
-		return
-	}
-	if assignment.ReissuedAt != nil || !now.Before(assignment.ExpiresAt) {
-		genesisCodedError(w, http.StatusConflict, "assignment_expired", "Assignment has expired; request a new assignment.")
-		return
+	var job *genesisJob
+	var assignment *genesisAssignment
+	stateless := body.AssignmentID == 0
+	if stateless {
+		var err error
+		job, err = g.cfg.Store.GetCurrentJob(ctx)
+		if errors.Is(err, errGenesisNoJob) {
+			authError(w, http.StatusNotFound, "No active genesis job.")
+			return
+		}
+		if err != nil {
+			authError(w, http.StatusInternalServerError, "Could not load genesis job.")
+			return
+		}
+		if job.Status != "open" || !now.Before(job.ClosesAt) {
+			genesisCodedError(w, http.StatusGone, "job_closed", "The genesis job is closed.")
+			return
+		}
+	} else {
+		var err error
+		assignment, err = g.cfg.Store.GetAssignment(ctx, body.AssignmentID)
+		if errors.Is(err, errGenesisAssignmentNotFound) {
+			authError(w, http.StatusNotFound, "Assignment not found.")
+			return
+		}
+		if err != nil {
+			authError(w, http.StatusInternalServerError, "Could not load assignment.")
+			return
+		}
+		if assignment.AccountID != accountID {
+			authError(w, http.StatusForbidden, "Assignment does not belong to this account.")
+			return
+		}
+
+		job, err = g.cfg.Store.GetJobByID(ctx, assignment.JobID)
+		if err != nil {
+			authError(w, http.StatusInternalServerError, "Could not load genesis job.")
+			return
+		}
+		if job.Status != "open" || !now.Before(job.ClosesAt) {
+			genesisCodedError(w, http.StatusGone, "job_closed", "The genesis job is closed.")
+			return
+		}
+		if assignment.ReissuedAt != nil || !now.Before(assignment.ExpiresAt) {
+			genesisCodedError(w, http.StatusConflict, "assignment_expired", "Assignment has expired; request a new assignment.")
+			return
+		}
 	}
 
 	verified := make([]verifiedGenesisShare, 0, len(body.Shares))
@@ -2502,7 +2642,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 			rejected++
 			continue
 		}
-		if nonce < assignment.NonceStart || nonce > assignment.NonceEnd {
+		if !stateless && (nonce < assignment.NonceStart || nonce > assignment.NonceEnd) {
 			rejected++
 			continue
 		}
@@ -2528,7 +2668,20 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 		})
 	}
 
-	accepted, err := g.cfg.Store.SubmitShares(ctx, job.ID, assignment.ID, accountID, verified, body.HashesReported, g.cfg.LeaseTTL, now)
+	var accepted int
+	var err error
+	if stateless {
+		hashesDelta := body.HashesDelta
+		if hashesDelta == 0 && body.HashesReported > 0 {
+			hashesDelta = body.HashesReported
+		}
+		if hashesDelta > genesisMaxHashesDeltaPerReq {
+			hashesDelta = genesisMaxHashesDeltaPerReq
+		}
+		accepted, err = g.cfg.Store.SubmitStatelessShares(ctx, job.ID, accountID, verified, hashesDelta, now)
+	} else {
+		accepted, err = g.cfg.Store.SubmitShares(ctx, job.ID, assignment.ID, accountID, verified, body.HashesReported, g.cfg.LeaseTTL, now)
+	}
 	if errors.Is(err, errGenesisJobClosed) {
 		genesisCodedError(w, http.StatusGone, "job_closed", "The genesis job is closed.")
 		return

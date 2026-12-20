@@ -798,6 +798,9 @@ func TestGenesisGrindPostgresIntegration(t *testing.T) {
 	if _, err := pool.Exec(ctx, genesisGrindMigration); err != nil {
 		t.Fatalf("apply 019_genesis_grind.sql: %v", err)
 	}
+	if _, err := pool.Exec(ctx, genesisStatelessMigration); err != nil {
+		t.Fatalf("apply 021_genesis_stateless_shares.sql: %v", err)
+	}
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('citizens.genesis_best') IS NOT NULL`).Scan(&exists); err != nil || !exists {
 		t.Fatalf("citizens.genesis_best view not found: exists=%v err=%v", exists, err)
@@ -1484,5 +1487,78 @@ func TestGenesisCandidatesEndpoint(t *testing.T) {
 		if rr.Code != http.StatusBadRequest {
 			t.Errorf("invalid query %q status = %d, want 400 (body=%s)", qs, rr.Code, rr.Body.String())
 		}
+	}
+}
+
+func TestGenesisGrindStatelessRandomNonceShares(t *testing.T) {
+	store, _, mux, now, job := newTestGenesisHarness(t, makeEasyShareTarget(0xff), newGenesisRateLimiter(1000, 1000, 1000, 1000))
+	acctA := "11111111-1111-1111-1111-111111111111"
+	acctB := "22222222-2222-2222-2222-222222222222"
+
+	// 1. Submit arbitrary 64-bit nonces with NO assignment_id at all.
+	rr := doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctA, "198.51.100.50", "", map[string]any{
+		"hashes_delta": 5000000,
+		"shares": []map[string]any{
+			{"nonce": "18446744073709551610"},
+			{"nonce": "9223372036854775807"},
+		},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("stateless submit status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var resp struct {
+		Accepted      int   `json:"accepted"`
+		Rejected      int   `json:"rejected"`
+		AccountShares int64 `json:"account_shares"`
+		AccountHashes int64 `json:"account_hashes"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal stateless resp: %v", err)
+	}
+	if resp.Accepted != 2 || resp.Rejected != 0 || resp.AccountShares != 2 || resp.AccountHashes != 5000000 {
+		t.Fatalf("stateless resp = %+v, want accepted=2 rejected=0 shares=2 hashes=5000000", resp)
+	}
+
+	// 2. Duplicate nonce from another account is rejected; fresh nonce is accepted; hashes_delta accumulates.
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctB, "198.51.100.51", "", map[string]any{
+		"hashes_delta": 2500000,
+		"shares": []map[string]any{
+			{"nonce": "18446744073709551610"},
+			{"nonce": "1234567890123456789"},
+		},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("stateless submit acctB status = %d: %s", rr.Code, rr.Body.String())
+	}
+	resp = struct {
+		Accepted      int   `json:"accepted"`
+		Rejected      int   `json:"rejected"`
+		AccountShares int64 `json:"account_shares"`
+		AccountHashes int64 `json:"account_hashes"`
+	}{}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal acctB resp: %v", err)
+	}
+	if resp.Accepted != 1 || resp.Rejected != 1 || resp.AccountShares != 1 || resp.AccountHashes != 2500000 {
+		t.Fatalf("acctB resp = %+v, want accepted=1 rejected=1 shares=1 hashes=2500000", resp)
+	}
+
+	// 3. Verify leaderboard totals include stateless hashes and shares.
+	lb, err := store.GetLeaderboard(context.Background(), job.ID, 10)
+	if err != nil {
+		t.Fatalf("GetLeaderboard: %v", err)
+	}
+	if lb.TotalShares != 3 || lb.TotalHashes != 7500000 || lb.ContributorCount != 2 {
+		t.Fatalf("leaderboard totals = (shares=%d hashes=%d contributors=%d), want (3, 7500000, 2)", lb.TotalShares, lb.TotalHashes, lb.ContributorCount)
+	}
+
+	// 4. Advance past job deadline -> stateless submit returns 410 job_closed.
+	*now = job.ClosesAt.Add(time.Second)
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acctA, "198.51.100.50", "", map[string]any{
+		"hashes_delta": 1000,
+		"shares":       []map[string]any{{"nonce": "42"}},
+	})
+	if rr.Code != http.StatusGone {
+		t.Fatalf("closed job stateless submit status = %d, want 410", rr.Code)
 	}
 }

@@ -98,7 +98,26 @@ function adjustBatch(fullBatch, count, elapsedMs, maxBatch, targetMs) {
   return Math.max(MIN_BATCH, Math.min(sample, fullBatch * 2, maxBatch))
 }
 
+const MAX_NONCE_END = (1n << 64n) - 1n
+
+function createRandomRange() {
+  const buf = new Uint32Array(2)
+  crypto.getRandomValues(buf)
+  const start = (BigInt(buf[1]) << 32n) | BigInt(buf[0])
+  return {
+    assignmentId: null,
+    start,
+    cursor: start,
+    end: MAX_NONCE_END + 1n,
+    hashesDone: 0,
+    stateless: true,
+  }
+}
+
 function parseAssignment(raw) {
+  if (!raw) {
+    return createRandomRange()
+  }
   const start = BigInt(raw.nonceStart)
   const end = BigInt(raw.nonceEnd)
   if (start < 0n || end < start) {
@@ -110,6 +129,7 @@ function parseAssignment(raw) {
     cursor: start,
     end: end + 1n,
     hashesDone: 0,
+    stateless: false,
   }
 }
 
@@ -378,6 +398,12 @@ async function runGpuLoop(gpu, header, bodyHash, shareTarget, state) {
       if (stopRequested || lost) break
 
       if (work === currentAssignment && work.cursor >= work.end) {
+        if (work.stateless) {
+          const next = createRandomRange()
+          next.hashesDone = work.hashesDone
+          currentAssignment = next
+          continue
+        }
         const finished = work
         currentAssignment = pendingAssignment
         pendingAssignment = null
@@ -487,6 +513,12 @@ async function runCpuLoop(header, bodyHash, shareTarget, state) {
 
     if (stopRequested) break
     if (work === currentAssignment && work.cursor >= work.end) {
+      if (work.stateless) {
+        const next = createRandomRange()
+        next.hashesDone = work.hashesDone
+        currentAssignment = next
+        continue
+      }
       const finished = work
       currentAssignment = pendingAssignment
       pendingAssignment = null
