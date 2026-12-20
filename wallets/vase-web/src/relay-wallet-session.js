@@ -58,6 +58,9 @@ import { defaultRelaySessionStore } from './relay-session-store.js';
 const DEFAULT_PING_INTERVAL_MS = 25_000;
 const DEFAULT_RATCHET_GRACE_MS = 30_000;
 const DEFAULT_PUBLISH_TTL_SEC = 300;
+const DEFAULT_RECONNECT_BASE_DELAY_MS = 250;
+const DEFAULT_RECONNECT_MAX_DELAY_MS = 10_000;
+const DEFAULT_MAX_RECONNECT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_EPOCH_JUMP = 64;
 const SESSION_ALLOWANCE_METHODS = new Set([
   'wallet_requestSessionAllowance',
@@ -229,6 +232,9 @@ export function createRelayWalletSession({
   fetchFn = globalThis.fetch,
   wellKnownProxyPath = undefined,
   pingIntervalMs = DEFAULT_PING_INTERVAL_MS,
+  reconnectBaseDelayMs = DEFAULT_RECONNECT_BASE_DELAY_MS,
+  reconnectMaxDelayMs = DEFAULT_RECONNECT_MAX_DELAY_MS,
+  maxReconnectWindowMs = DEFAULT_MAX_RECONNECT_WINDOW_MS,
   ratchetMaxMessages = RATCHET_MAX_MESSAGES,
   ratchetMaxEpochMs = RATCHET_MAX_EPOCH_MS,
   ratchetGraceMs = DEFAULT_RATCHET_GRACE_MS,
@@ -245,8 +251,17 @@ export function createRelayWalletSession({
   const relayWsUrl = parsedPairing.relayWsUrl;
   const isDefaultRelay = Boolean(parsedPairing.isDefaultRelay);
 
+  const effectiveReconnectBaseDelayMs = Math.max(0, reconnectBaseDelayMs);
+  const effectiveReconnectMaxDelayMs = Math.max(effectiveReconnectBaseDelayMs, reconnectMaxDelayMs);
+  const effectiveMaxReconnectWindowMs = Math.max(0, maxReconnectWindowMs);
+
   let ws = null;
   let pingTimer = null;
+  let reconnectTimer = null;
+  let reconnectAttempt = 0;
+  let reconnectWindowStartedAt = null;
+  const outboundQueue = [];
+  let lifecycleListenersAttached = false;
   let closed = false;
   let settled = false;
   let handlingPropose = false;
@@ -373,13 +388,18 @@ export function createRelayWalletSession({
       plaintext: utf8Bytes(serializeRelayJson(payload)),
     });
     if (closed) return;
-    sendFrame({
+    const frame = {
       type: 'publish',
       id: generateId('pub'),
       topic: sessionTopic,
       payload: encrypted.wireEnvelopeBase64Url,
       ttlSec: DEFAULT_PUBLISH_TTL_SEC,
-    });
+    };
+    if (ws && ws.readyState === 1) {
+      sendFrame(frame);
+    } else {
+      outboundQueue.push(frame);
+    }
   }
 
   function resolveInboundKeyForEpoch(epoch) {
@@ -414,16 +434,72 @@ export function createRelayWalletSession({
     return inboundEpochKeys.get(epoch)?.key ?? null;
   }
 
+  function stopHeartbeat() {
+    if (pingTimer) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+  }
+
+  function clearReconnectTimer() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function detachSocket(sock) {
+    sock.onopen = null;
+    sock.onmessage = null;
+    sock.onerror = null;
+    sock.onclose = null;
+  }
+
+  function onVisibilityChange() {
+    if (
+      typeof globalThis.document !== 'undefined' &&
+      globalThis.document.visibilityState === 'visible'
+    ) {
+      triggerImmediateReconnect();
+    }
+  }
+
+  function onWindowOnline() {
+    triggerImmediateReconnect();
+  }
+
+  function attachLifecycleListeners() {
+    if (lifecycleListenersAttached || closed) return;
+    lifecycleListenersAttached = true;
+    if (typeof globalThis.document?.addEventListener === 'function') {
+      globalThis.document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (typeof globalThis.window?.addEventListener === 'function') {
+      globalThis.window.addEventListener('online', onWindowOnline);
+    }
+  }
+
+  function detachLifecycleListeners() {
+    if (!lifecycleListenersAttached) return;
+    lifecycleListenersAttached = false;
+    if (typeof globalThis.document?.removeEventListener === 'function') {
+      globalThis.document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (typeof globalThis.window?.removeEventListener === 'function') {
+      globalThis.window.removeEventListener('online', onWindowOnline);
+    }
+  }
+
   async function closeInternal(reason = 'closed', { notifyPeer = true } = {}) {
     if (closed) return;
     const activeId = sessionTopic;
     const activeDappPub = dappPubHex;
     closed = true;
 
-    if (pingTimer) {
-      clearInterval(pingTimer);
-      pingTimer = null;
-    }
+    stopHeartbeat();
+    clearReconnectTimer();
+    detachLifecycleListeners();
+    outboundQueue.length = 0;
 
     if (notifyPeer && settled && ws && ws.readyState === 1) {
       await encryptAndPublishSessionPayload({
@@ -692,6 +768,7 @@ export function createRelayWalletSession({
     });
     zeroizePairingSecrets();
     settled = true;
+    attachLifecycleListeners();
 
     try {
       onSettled?.(getSnapshot());
@@ -866,11 +943,85 @@ export function createRelayWalletSession({
     pingTimer?.unref?.();
   }
 
+  function scheduleReconnect() {
+    if (closed || !settled || ws || reconnectTimer) return;
+    if (effectiveMaxReconnectWindowMs <= 0) {
+      void closeInternal('Relay WebSocket closed.', { notifyPeer: false });
+      return;
+    }
+    const nowMs = now();
+    if (reconnectWindowStartedAt === null) {
+      reconnectWindowStartedAt = nowMs;
+    }
+    if (nowMs - reconnectWindowStartedAt >= effectiveMaxReconnectWindowMs) {
+      void closeInternal('Relay reconnect window exhausted.', { notifyPeer: false });
+      return;
+    }
+    const delayMs = Math.min(
+      effectiveReconnectMaxDelayMs,
+      effectiveReconnectBaseDelayMs * (2 ** reconnectAttempt),
+    );
+    reconnectAttempt += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delayMs);
+    reconnectTimer?.unref?.();
+  }
+
+  function triggerImmediateReconnect() {
+    if (closed || !settled) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    clearReconnectTimer();
+    reconnectAttempt = 0;
+    connect();
+  }
+
+  function handleTransientSocketDrop(sock) {
+    if (closed || sock !== ws) return;
+    detachSocket(sock);
+    ws = null;
+    stopHeartbeat();
+    if (sock.readyState === 0 || sock.readyState === 1) {
+      try {
+        sock.close(1000, 'reconnecting');
+      } catch {
+        // Ignore already-closed WebSocket.
+      }
+    }
+    if (!settled) return;
+    scheduleReconnect();
+  }
+
   function connect() {
     if (closed || ws) return;
-    ws = createWebSocket(relayWsUrl);
-    ws.onopen = () => {
-      if (closed) return;
+    if (
+      settled &&
+      reconnectWindowStartedAt !== null &&
+      now() - reconnectWindowStartedAt >= effectiveMaxReconnectWindowMs
+    ) {
+      void closeInternal('Relay reconnect window exhausted.', { notifyPeer: false });
+      return;
+    }
+    let sock;
+    try {
+      sock = createWebSocket(relayWsUrl);
+    } catch (err) {
+      if (settled) {
+        scheduleReconnect();
+        return;
+      }
+      void closeInternal(
+        err instanceof Error ? err.message : 'Failed to open relay WebSocket.',
+        { notifyPeer: false },
+      );
+      return;
+    }
+    ws = sock;
+    sock.onopen = () => {
+      if (closed || ws !== sock) return;
+      reconnectAttempt = 0;
+      reconnectWindowStartedAt = null;
       sendFrame({
         type: 'subscribe',
         id: generateId('sub'),
@@ -878,9 +1029,13 @@ export function createRelayWalletSession({
         afterSeq: 0,
       });
       startHeartbeat();
+      while (outboundQueue.length > 0 && ws === sock && sock.readyState === 1 && !closed) {
+        const frame = outboundQueue.shift();
+        if (frame) sendFrame(frame);
+      }
     };
-    ws.onmessage = (event) => {
-      if (closed || typeof event?.data !== 'string') return;
+    sock.onmessage = (event) => {
+      if (closed || ws !== sock || typeof event?.data !== 'string') return;
       let frame;
       try {
         frame = JSON.parse(event.data);
@@ -901,15 +1056,21 @@ export function createRelayWalletSession({
         void handleSessionMessage(wireEnvelope, frame.relaySeq);
       }
     };
-    ws.onerror = () => {
-      if (!settled && !closed) {
+    sock.onerror = () => {
+      if (closed || ws !== sock) return;
+      if (!settled) {
         void closeInternal('Relay WebSocket error during pairing.', { notifyPeer: false });
+        return;
       }
+      handleTransientSocketDrop(sock);
     };
-    ws.onclose = (ev) => {
-      if (!closed) {
+    sock.onclose = (ev) => {
+      if (closed || ws !== sock) return;
+      if (!settled) {
         void closeInternal(ev?.reason || 'Relay WebSocket closed.', { notifyPeer: false });
+        return;
       }
+      handleTransientSocketDrop(sock);
     };
   }
 
