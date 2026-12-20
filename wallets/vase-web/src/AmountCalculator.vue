@@ -541,6 +541,10 @@ function onCycleUnit() {
   font-size: .8rem;
   font-weight: 650;
   box-shadow: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .calc-util-btn:hover:not(:disabled) {
@@ -578,6 +582,10 @@ function onCycleUnit() {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   box-shadow: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 100ms ease, transform 80ms ease;
 }
 .calc-key:hover:not(:disabled) {

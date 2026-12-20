@@ -2077,9 +2077,13 @@ onBeforeUnmount(() => {
         @update:model-value="(val) => { newWalletType = val; error = ''; }"
       />
     </div>
-    <p v-if="pendingPaymentRequest?.source === 'intent' || pendingPaymentRequest?.source === 'universal-link'" class="muted">
+    <p v-if="(pendingPaymentRequest?.source === 'intent' || pendingPaymentRequest?.source === 'universal-link') && mode !== 'pair'" class="muted">
       Open your wallet to review this payment<template v-if="pendingPaymentRequest.memo"> ({{ pendingPaymentRequest.memo }})</template><template v-if="pendingPaymentRequest.origin"> from <strong dir="ltr">{{ pendingPaymentRequest.origin }}</strong></template>.
     </p>
+    <div v-if="!mode && !error" class="access-loading-status" role="status" aria-live="polite">
+      <span class="restoring-spinner" aria-hidden="true"></span>
+      <span class="small muted">Connecting to Lotus network…</span>
+    </div>
     <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
     <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
     <p v-if="(mode === 'unlock' || mode === 'account-unlock') && lockedFundsPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-funds-expiry">{{ lockedFundsPrompt }}</p>
@@ -2647,6 +2651,12 @@ onBeforeUnmount(() => {
 .wallet-restoring {
   display: grid;
   place-items: center;
+}
+.access-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  margin: .35rem 0;
 }
 .wallet.panel.wallet-access.approval-sheet-host {
   --approval-pad-x: 0.9rem;

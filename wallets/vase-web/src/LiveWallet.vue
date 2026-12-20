@@ -803,6 +803,7 @@ function onRecipientInput() {
 }
 
 const recipientFocused = ref(false);
+const sendScannerOpen = ref(false);
 const activeSuggestionIndex = ref(0);
 
 function selectContact(contact) {
@@ -1016,6 +1017,7 @@ async function show(next) {
   copyStatus.value = '';
   contactStatus.value = '';
   if (target === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
+  if (target !== 'send') sendScannerOpen.value = false;
   if (target === 'mine') {
     if (!miningEnabled) return;
     miningVisited.value = true;
@@ -1570,6 +1572,7 @@ function compose(address = '') {
 
 function composeScanned(request) {
   if (!wallet || busy.value || unresolved.value) return;
+  sendScannerOpen.value = false;
   compose(request.recipient);
   amount.value = request.amount;
   externalRequest.value = Boolean(request.amount);
@@ -1578,7 +1581,7 @@ function composeScanned(request) {
 function handleScannedIntent(intent) {
   if (!intent || busy.value || unresolved.value) return;
   if (intent.kind === 'connect') {
-    showCamera.value = false;
+    sendScannerOpen.value = false;
     emit('connect-intent', intent);
   }
 }
@@ -2610,7 +2613,6 @@ onBeforeUnmount(() => {
           <button v-if="paginatedPayments.hasMore" type="button" class="text-button" @click="showMorePayments">Load more</button>
         </div>
       </section>
-      <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" @intent="handleScannedIntent" />
     </section>
 
     <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive', 'send-panel': screen === 'send', 'more-panel': screen === 'more' }" aria-labelledby="live-heading">
@@ -2630,7 +2632,14 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form send-composer-send" @submit.prevent="review">
-        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" @intent="handleScannedIntent" />
+        <Scanner
+          v-if="showCamera && sendScannerOpen && walletReady && !busy && !unresolved"
+          :auto-start="true"
+          :check-recipient="decodeScannedPayment"
+          @recipient="scanned => composeScanned(scanned)"
+          @intent="handleScannedIntent"
+          @close="sendScannerOpen = false"
+        />
         <div class="send-composer-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="send-composer-amount-row">
@@ -2663,6 +2672,15 @@ onBeforeUnmount(() => {
             :placeholder="hostedPayments ? 'Contact, txpi1…, code, or handle' : 'Contact, rxpi1…, code, or handle'"
             :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
             @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri">
+          <button
+            v-if="showCamera && walletReady && !busy && !unresolved"
+            type="button"
+            class="send-composer-paste-btn"
+            :disabled="busy"
+            :aria-label="sendScannerOpen ? 'Hide QR scanner' : 'Scan recipient QR code'"
+            data-testid="recipient-scan-btn"
+            @click="sendScannerOpen = !sendScannerOpen"
+          >{{ sendScannerOpen ? 'Close' : 'Scan' }}</button>
           <button
             type="button"
             class="send-composer-paste-btn"
