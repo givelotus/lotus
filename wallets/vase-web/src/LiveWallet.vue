@@ -113,12 +113,14 @@ import {
   saveCustomerProfile,
   validateCustomerInfo,
 } from './customer-profile.js';
+import { clearConsumedPaymentLocation } from './entry-handoffs.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
+  pairEntry: { type: Object, default: null },
   claimEntry: { type: Object, default: null },
   initialScreen: { type: String, default: '' },
   externalBusy: { type: Boolean, default: false },
@@ -128,7 +130,7 @@ const props = defineProps({
   activeNetworkLabel: { type: String, default: '' },
   switchingNetwork: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
@@ -602,6 +604,7 @@ let mounted = true;
 let didMount = false;
 let initialSyncStarted = false;
 let paymentRequestConsumed = false;
+const activePairEntry = ref(null);
 
 const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
 const recipientNeedsHandleResolution = computed(() => recipient.value.trim().startsWith('@'));
@@ -1251,8 +1254,8 @@ async function refreshExpiringFunds(client) {
 function consumePaymentRequest() {
   if (paymentRequestConsumed || !props.paymentRequest) return;
   paymentRequestConsumed = true;
-  if (typeof window !== 'undefined' && window.location?.pathname === '/send' && window.location?.search) {
-    try { window.history?.replaceState?.(null, '', '/send'); } catch { /* ignore */ }
+  if (typeof window !== 'undefined') {
+    clearConsumedPaymentLocation(window.location, window.history);
   }
   emit('consume-payment-request');
 }
@@ -2271,6 +2274,13 @@ onMounted(() => {
   }
   if (props.paymentRequest && isRecipientOnlyPaymentRequest(props.paymentRequest)) {
     applyRecipientOnlyPaymentRequest(props.paymentRequest);
+  } else if (props.pairEntry?.session) {
+    activePairEntry.value = props.pairEntry;
+    if (typeof window !== 'undefined') {
+      clearConsumedPaymentLocation(window.location, window.history);
+    }
+    emit('consume-pair-entry');
+    screen.value = 'more-pairing';
   }
   if (screen.value === 'history') title.value?.focus();
   refreshPassesCount();
@@ -3224,9 +3234,10 @@ onBeforeUnmount(() => {
 
       <section v-else-if="screen === 'more-pairing'" class="exact-balance-card" aria-label="Pair or add device">
         <WalletPairing
-          mode="send"
+          :mode="activePairEntry ? 'receive' : 'send'"
           :seed="seed"
           :checkpoint="checkpoint"
+          :initial-pair-entry="activePairEntry"
           :contacts="contactsByAddress"
           :shipping-profile="pairingShippingProfile"
           :password-recipes-vault="pairingPasswordRecipesVault"

@@ -26,6 +26,7 @@ import {
 import { verifyRecoveryBackup } from './recovery-verify.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
+import { consumeAccountHashIntent, shouldInvalidateSendOnPageHide } from './entry-handoffs.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, changeVaultPassword, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
@@ -121,6 +122,8 @@ function scheduleIdlePreload() {
 const props = defineProps({
   registration: Promise,
   paymentEntry: Object,
+  pairEntry: Object,
+  authEntry: Object,
   claimEntry: Object,
   connectEntry: Boolean,
   relayEntry: Object,
@@ -235,7 +238,8 @@ const settingsRecoveryStatus = computed(() =>
 );
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
-const paymentLinkError = ref(props.paymentEntry?.error ?? '');
+const pendingPairEntry = ref(props.pairEntry?.request ?? null);
+const paymentLinkError = ref(props.paymentEntry?.error ?? props.pairEntry?.error ?? props.authEntry?.error ?? '');
 const pendingClaimEntry = ref(props.claimEntry ?? null);
 const claimOverlayOpen = ref(false);
 const claimOverlayPrompted = ref(false);
@@ -381,15 +385,17 @@ const accountChain = shallowRef(null);
 const onboardingTab = ref('new');
 const newWalletType = ref('lotus');
 const initialEnrollToken = ref('');
-if (typeof globalThis.location?.hash === 'string' && globalThis.location.hash.includes('enroll=')) {
-  const hashParams = new URLSearchParams(globalThis.location.hash.replace(/^#/, ''));
-  const token = hashParams.get('enroll');
-  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
-    initialEnrollToken.value = token;
-    onboardingTab.value = 'new';
-    newWalletType.value = 'lotus';
-    try { globalThis.history?.replaceState?.(null, '', globalThis.location.pathname + globalThis.location.search); } catch { /* ignore */ }
-  }
+const accountHashIntent = consumeAccountHashIntent(globalThis.location, globalThis.history);
+if (accountHashIntent?.kind === 'enroll') {
+  initialEnrollToken.value = accountHashIntent.token;
+  onboardingTab.value = 'new';
+  newWalletType.value = 'lotus';
+} else if (accountHashIntent?.kind === 'signin') {
+  onboardingTab.value = 'restore';
+  accountNotice.value = 'You already have a Lotus account — sign in below to unlock or restore your wallet.';
+}
+if (props.authEntry?.request) {
+  accountNotice.value = `Sign-in link from ${props.authEntry.request.origin} — use “Connect Web Vase” or Vase Connect on that site to complete sign-in.`;
 }
 const canLocalPasskey = !isExtensionOrigin && supportsPasskey();
 const isExtensionRuntime = detectExtensionRuntime();
@@ -941,6 +947,9 @@ async function init() {
     if (!props.extSilent && pendingExtAuthNonce.value) {
       if (mode.value === 'create') onboardingTab.value = 'restore';
       void tryCompleteExtAuthHandoff();
+    }
+    if (!props.extSilent && pendingPairEntry.value && mode.value === 'create') {
+      mode.value = 'pair';
     }
     if (!props.extSilent) {
       void refreshSignedInSites();
@@ -1504,9 +1513,7 @@ function onVisible() {
 }
 function onPageHide() {
   submittedId.value = submittedReceipt(location.hash);
-  const req = props.paymentEntry?.request;
-  const isOneTimeCheckout = req?.source === 'intent' || Boolean(req?.returnTo || req?.callback);
-  if (isOneTimeCheckout && location.pathname === '/send') {
+  if (shouldInvalidateSendOnPageHide(props.paymentEntry?.request, location.pathname)) {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
   }
@@ -1536,7 +1543,6 @@ onMounted(() => {
   const payRequest = !props.paymentEntry && extractPaymentRequestHash(window.location.hash);
   if (payRequest) {
     pendingPaymentRequest.value = payRequest;
-    history.replaceState(null, '', window.location.pathname + window.location.search);
   }
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
@@ -1707,7 +1713,7 @@ onBeforeUnmount(() => {
     <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
+    <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
       :network-choices="networkChoices"
       :active-network-id="activeNetId"
@@ -1717,7 +1723,7 @@ onBeforeUnmount(() => {
       @mining-active="onMiningActive"
       @switch-network="handleSwitchNetwork"
       @connect-intent="handleScannedConnectIntent"
-      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
+      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-pair-entry="pendingPairEntry = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
       <template #home-prompt>
         <aside v-if="showPasskeyPromptBanner" class="passkey-prompt-card passkey-prompt-banner" data-testid="passkey-prompt-banner">
           <p role="status" class="passkey-prompt-copy">{{ localPasskeyError || 'Unlock Vase faster with a passkey on this device.' }}</p>
@@ -2093,6 +2099,7 @@ onBeforeUnmount(() => {
       v-if="mode === 'pair'"
       mode="receive"
       :checkpoint="checkpoint"
+      :initial-pair-entry="pendingPairEntry"
       :is-extension="isExtensionRuntime"
       :busy="busy || applying || accountBusy"
       @paired="completePairedImport"
