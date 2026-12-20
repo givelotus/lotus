@@ -33,6 +33,7 @@ let stopRequested = false
 let paused = false
 let intensity = 50
 let currentJob = null
+let currentShareTarget = null
 let currentAssignment = null
 let pendingAssignment = null
 let wakeResolve = null
@@ -550,6 +551,7 @@ async function startSession(job, assignment) {
     const header = hexToBytes(job.headerHex)
     const bodyHash = hexToBytes(job.bodyHashHex)
     const shareTarget = hexToBytes(job.shareTargetHex)
+    currentShareTarget = shareTarget
     const preimages = genesisWorkPreimages(header, bodyHash)
 
     let gpu = null
@@ -592,6 +594,7 @@ async function startSession(job, assignment) {
   } finally {
     running = false
     currentJob = null
+    currentShareTarget = null
     currentAssignment = null
     pendingAssignment = null
     wakeResolve = null
@@ -604,6 +607,13 @@ self.onmessage = ({ data }) => {
   if (data.type === 'intensity' && isIntensity(data.value)) {
     intensity = data.value
     wakeCooldown?.()
+  } else if (data.type === 'target' && typeof data.shareTargetHex === 'string' && currentShareTarget) {
+    try {
+      const next = hexToBytes(data.shareTargetHex)
+      if (next.length === 32) {
+        currentShareTarget.set(next)
+      }
+    } catch {}
   } else if (data.type === 'start' && !running) {
     if (isIntensity(data.intensity)) intensity = data.intensity
     void startSession(data.job, data.assignment)

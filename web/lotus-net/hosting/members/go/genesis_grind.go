@@ -51,6 +51,7 @@ const (
 	genesisDefaultLeaseTTL        = 10 * time.Minute
 	genesisMaxSharesPerReq        = 256
 	genesisMaxHashesDeltaPerReq   = int64(1) << 44 // 17.5T hashes per single stateless request cap
+	genesisRatchetMarginBits      = 10             // keep share target within 2^10 of current best block ID
 	genesisMaxWorkerLabel         = 64
 	genesisMaxLeaderboard         = 100
 	genesisCandidatesDefaultLimit = 25
@@ -127,6 +128,38 @@ func compareUint256LE(a, b [32]byte) int {
 		}
 	}
 	return 0
+}
+
+// effectiveGenesisShareTarget ratchets the share target tighter monotonically
+// as stronger candidates are found: it requires at least
+// (bestLeadingZeroBits - genesisRatchetMarginBits) leading zero bits in
+// display (big-endian) order, while never loosening past baseTarget.
+func effectiveGenesisShareTarget(baseTarget [32]byte, best *genesisBestShare) [32]byte {
+	if best == nil {
+		return baseTarget
+	}
+	bestZeros := countLeadingZeroBitsBE(reverseBytes32(best.BlockID))
+	if bestZeros <= genesisRatchetMarginBits {
+		return baseTarget
+	}
+	ratchetZeros := bestZeros - genesisRatchetMarginBits
+	if ratchetZeros > 255 {
+		ratchetZeros = 255
+	}
+	var be [32]byte
+	fullZeroBytes := ratchetZeros / 8
+	remZeroBits := uint(ratchetZeros % 8)
+	if fullZeroBytes < 32 {
+		be[fullZeroBytes] = byte(0xff >> remZeroBits)
+		for i := fullZeroBytes + 1; i < 32; i++ {
+			be[i] = 0xff
+		}
+	}
+	ratchetLE := reverseBytes32(be)
+	if compareUint256LE(ratchetLE, baseTarget) < 0 {
+		return ratchetLE
+	}
+	return baseTarget
 }
 
 // computeGenesisBodyHash computes BLAKE3("Lotus/header/body" || 0x00 || chainID || header[50:134]).
@@ -2474,15 +2507,19 @@ func (g *genesisGrindService) handleGetJob(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	var best *genesisBestShare
+	var jobOut *genesisJob
 	if job != nil {
 		best, err = g.cfg.Store.GetJobBest(ctx, job.ID)
 		if err != nil {
 			authError(w, http.StatusInternalServerError, "Could not load best share.")
 			return
 		}
+		cp := *job
+		cp.ShareTarget = effectiveGenesisShareTarget(job.ShareTarget, best)
+		jobOut = &cp
 	}
 	authJSON(w, http.StatusOK, map[string]any{
-		"job":     formatGenesisJobJSON(job),
+		"job":     formatGenesisJobJSON(jobOut),
 		"account": formatGenesisAccountJSON(acctStats),
 		"best":    formatGenesisBestJSON(best),
 	})
@@ -2633,6 +2670,13 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 		}
 	}
 
+	currentBest, bestErr := g.cfg.Store.GetJobBest(ctx, job.ID)
+	if bestErr != nil {
+		authError(w, http.StatusInternalServerError, "Could not load best share.")
+		return
+	}
+	effectiveTarget := effectiveGenesisShareTarget(job.ShareTarget, currentBest)
+
 	verified := make([]verifiedGenesisShare, 0, len(body.Shares))
 	rejected := 0
 	seenInBatch := make(map[uint64]struct{}, len(body.Shares))
@@ -2658,7 +2702,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 			rejected++
 			continue
 		}
-		if compareUint256LE(blockID, job.ShareTarget) > 0 {
+		if compareUint256LE(blockID, effectiveTarget) > 0 {
 			rejected++
 			continue
 		}
@@ -2735,6 +2779,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 		acctBestNonce = &nStr
 	}
 
+	nextTarget := effectiveGenesisShareTarget(job.ShareTarget, best)
 	authJSON(w, http.StatusOK, map[string]any{
 		"accepted":           accepted,
 		"rejected":           rejected,
@@ -2744,6 +2789,7 @@ func (g *genesisGrindService) handleSubmitShares(w http.ResponseWriter, r *http.
 		"account_hashes":     acctStats.HashesReported,
 		"account_best_id":    acctBestID,
 		"account_best_nonce": acctBestNonce,
+		"share_target_hex":   hex.EncodeToString(nextTarget[:]),
 	})
 }
 
@@ -2832,11 +2878,13 @@ func (g *genesisGrindService) handleLeaderboard(w http.ResponseWriter, r *http.R
 		s := hex.EncodeToString(lb.Job.ChosenID[:])
 		chosenID = &s
 	}
+	effectiveTarget := effectiveGenesisShareTarget(lb.Job.ShareTarget, lb.Best)
 	authJSON(w, http.StatusOK, map[string]any{
 		"job": map[string]any{
 			"id":                lb.Job.ID,
 			"network":           lb.Job.Network,
 			"status":            lb.Job.Status,
+			"share_target_hex":  hex.EncodeToString(effectiveTarget[:]),
 			"opened_at":         lb.Job.OpenedAt.UTC().Format(time.RFC3339),
 			"closes_at":         lb.Job.ClosesAt.UTC().Format(time.RFC3339),
 			"chosen_nonce":      chosenNonce,
