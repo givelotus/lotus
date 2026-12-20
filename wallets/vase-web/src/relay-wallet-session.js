@@ -110,10 +110,28 @@ function defaultCreateWebSocket(url) {
   return new globalThis.WebSocket(url);
 }
 
+const DEFAULT_WELL_KNOWN_PROXY_PATH = '/api/v1/well-known-connect';
+
+function resolveDefaultWellKnownProxyPath(fetchFn) {
+  const loc = globalThis.location;
+  if (
+    loc
+    && (loc.protocol === 'https:' || loc.protocol === 'http:')
+    && loc.hostname !== 'tauri.localhost'
+    && fetchFn === globalThis.fetch
+  ) {
+    return DEFAULT_WELL_KNOWN_PROXY_PATH;
+  }
+  return null;
+}
+
 /**
  * Verify a dapp's optional `/.well-known/lotus-connect.json` Ed25519 domain
- * attestation directly over HTTPS (spec §6.1). Fails closed to `null` on any
- * network, redirect, schema, or signature error.
+ * attestation (spec §6.1). In web origins where `connect-src` CSP is locked
+ * down, fetches the key document via the same-origin SSRF-hardened proxy path
+ * (`/api/v1/well-known-connect?origin=...`) while verifying the Ed25519
+ * signature locally in WebCrypto. Fails closed to `null` on any network,
+ * redirect, schema, or signature error.
  */
 export async function verifyWellKnownDomainAttestation({
   domainAttestation,
@@ -121,6 +139,7 @@ export async function verifyWellKnownDomainAttestation({
   dappPubBytes,
   fetchFn = globalThis.fetch,
   cryptoApi = globalThis.crypto,
+  wellKnownProxyPath = resolveDefaultWellKnownProxyPath(fetchFn),
 }) {
   if (!domainAttestation || typeof domainAttestation !== 'object') return null;
   if (typeof fetchFn !== 'function' || !cryptoApi?.subtle) return null;
@@ -144,7 +163,10 @@ export async function verifyWellKnownDomainAttestation({
   if (!origin.startsWith('https://')) return null;
 
   try {
-    const wellKnownUrl = `${origin}/.well-known/lotus-connect.json`;
+    const useProxy = typeof wellKnownProxyPath === 'string' && wellKnownProxyPath.startsWith('/');
+    const wellKnownUrl = useProxy
+      ? `${wellKnownProxyPath}?origin=${encodeURIComponent(origin)}`
+      : `${origin}/.well-known/lotus-connect.json`;
     const response = await fetchFn(wellKnownUrl, {
       method: 'GET',
       redirect: 'error',
@@ -205,6 +227,7 @@ export function createRelayWalletSession({
   sessionStore = defaultRelaySessionStore,
   createWebSocket = defaultCreateWebSocket,
   fetchFn = globalThis.fetch,
+  wellKnownProxyPath = undefined,
   pingIntervalMs = DEFAULT_PING_INTERVAL_MS,
   ratchetMaxMessages = RATCHET_MAX_MESSAGES,
   ratchetMaxEpochMs = RATCHET_MAX_EPOCH_MS,
@@ -548,12 +571,13 @@ export function createRelayWalletSession({
     }
     zeroize(ss);
 
-    // Evaluate OriginAttestation (direct .well-known check, never via relay).
+    // Evaluate OriginAttestation (.well-known Ed25519 check, never via relay).
     const verifiedDomain = await verifyWellKnownDomainAttestation({
       domainAttestation: propose.domainAttestation,
       pairTopicBytes,
       dappPubBytes,
       fetchFn,
+      ...(wellKnownProxyPath !== undefined ? { wellKnownProxyPath } : {}),
     });
     if (closed) return;
 
