@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/vase-desktop",
-  "version": "0.3.0",
+  "version": "2.8.1",
   "private": true,
   "type": "module",
   "description": "Lotus Vase desktop wallet (Tauri v2 wrapper around Vase web with native OS keychain custody)",
