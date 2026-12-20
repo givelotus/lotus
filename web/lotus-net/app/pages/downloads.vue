@@ -306,6 +306,9 @@ const compilerBuild = [
           <NuxtLink :to="lp('/legacy/#releases')">{{ t('downloads.moreResources.legacyLink') }}</NuxtLink>
         </template>
       </i18n-t>
+      <p>
+        <NuxtLink :to="lp('/domain-notice/')">{{ t('downloads.moreResources.domainNoticeLink') }}</NuxtLink>
+      </p>
     </section>
   </main>
 </template>

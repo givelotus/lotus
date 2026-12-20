@@ -144,6 +144,7 @@
     "software": "Phần mềm",
     "vase": "Vase Wallet",
     "privacy": "Chính sách quyền riêng tư",
+    "domainNotice": "Tên miền chính thức",
     "toursGroup": "Tham quan",
     "economicTour": "Tham quan Kinh tế",
     "featuresTour": "Tham quan Tính năng",
@@ -778,7 +779,8 @@
       "body": "Khám phá {sdks}, {wallets}, hoặc truy cập {legacy} để tải các bản thực thi nút đời trước.",
       "sdksLink": "bộ SDK và ngăn xếp giao thức",
       "walletsLink": "chọn một ví",
-      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)"
+      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)",
+      "domainNoticeLink": "Xác minh tên miền chính thức của Lotus (lotus.net so với givelotus.org / lotusia.org) →"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "Làm sao để tránh lừa đảo, và chuyện gì xảy ra nếu tôi xóa trình duyệt hoặc mất điện thoại?",
         "body": "Chép Mã khôi phục ra giấy và cất giữ riêng tư. Bỏ qua mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và tập khôi phục ví trước khi cất giữ số dư thực. Vì Vase lưu khóa cục bộ trong bộ nhớ trình duyệt, hãy sao lưu mã đó trước khi xóa dữ liệu trang web hoặc đổi thiết bị."
+      },
+      "officialDomains": {
+        "question": "Trang web chính thức của Lotus (XPI) là gì? givelotus.org hoặc lotusia.org có phải trang chính thức không?",
+        "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net) cùng github.com/givelotus là các địa chỉ chính thức duy nhất của Lotus (XPI). Tên miền cũ givelotus.org đã hết hạn và hiện do bên thứ ba không liên kết kiểm soát—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa tại đó. lotusia.org và LotusiaStewardship được các thành viên cộng đồng duy trì độc lập để vận hành chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), tách biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
+        "link": "Đọc toàn bộ Thông báo Tên miền Chính thức & Nguồn gốc →"
       },
       "cashOut": {
         "question": "Tôi có thể đổi Lotus ra tiền mặt không?",
@@ -2168,7 +2175,8 @@
       "aria": "Thông báo lưu trữ",
       "strong": "Tài liệu lưu trữ:",
       "text": "Bạn đang ở kho lưu trữ Lotus Legacy (v1). Bắt đầu dự án mới? Hãy chuyển sang",
-      "or": "hoặc"
+      "or": "hoặc",
+      "domainNoticeLink": "Xem Thông báo Tên miền Chính thức & Nguồn gốc →"
     },
     "heading": "Lotus Legacy",
     "lead": "Bản nhị phân nút mạng, mã kiểm tra và đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
@@ -4279,5 +4287,36 @@
     "playLabel": "Phát {title}",
     "watchExternal": "Xem trên YouTube ↗",
     "privacyNote": "Nhúng tăng cường quyền riêng tư. Không có dữ liệu nào tải từ YouTube cho đến khi bạn nhấn Phát."
+  },
+  "domainNoticePage": {
+    "pageTitle": "Thông báo Tên miền Chính thức & Nguồn gốc",
+    "metaDescription": "Các tên miền chính thức của Lotus (XPI) và hướng dẫn xác minh: lotus.net và github.com/givelotus là chính thức; givelotus.org đã hết hạn và không liên kết; lotusia.org là một nhánh tách độc lập của Lotus Legacy (v1).",
+    "eyebrow": "Xác minh & Thông báo Tên miền",
+    "heading": "Thông báo Tên miền Chính thức & Nguồn gốc của Lotus (XPI)",
+    "lead": "lotus.net và github.com/givelotus là các địa chỉ chính thức duy nhất của Lotus (XPI). Hãy dùng tài liệu tham khảo này để xác minh trang web, ví và bản phát hành nút mạng chính chủ—và tránh các tên miền đã hết hạn hoặc không liên kết.",
+    "official": {
+      "heading": "Các tài nguyên chính thức của Lotus (XPI)",
+      "intro": "Chỉ tin tưởng phần mềm, ví, tài liệu và mã kiểm tra bản phát hành được công bố tại các địa chỉ chính thức sau:",
+      "siteDesc": "Trang web chính thức, tài liệu và đặc tả giao thức của Lotus (XPI).",
+      "walletDesc": "Ví trình duyệt tự lưu ký Vase Web chính thức cho Lotus (XPI).",
+      "explorerDesc": "Trình khám phá khối, giao dịch và token gốc chính thức của Lotus.",
+      "githubDesc": "Tổ chức GitHub Give Lotus chính thức (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "npmDesc": "Trình biên dịch hợp đồng thông minh Lotus và thư viện std/ chính thức trên npm."
+    },
+    "expired": {
+      "heading": "Cảnh báo: givelotus.org đã hết hạn và KHÔNG liên kết với Lotus",
+      "body": "Tên miền cũ givelotus.org đã hết hạn và bị một bên thứ ba không liên kết mua lại. Mọi nội dung đăng trên givelotus.org đều KHÔNG phải thông báo chính thức từ nhà sáng lập hay dự án. Tuyệt đối không tải bản nhị phân, cài đặt ví hay nhập Mã khôi phục hoặc khóa riêng tư của bạn trên givelotus.org."
+    },
+    "legacy": {
+      "heading": "Nhánh tách Lotus Legacy (v1) độc lập: lotusia.org / LotusiaStewardship",
+      "body": "lotusia.org và các kho lưu trữ LotusiaStewardship được các nhà vận hành cộng đồng duy trì độc lập để tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (sử dụng địa chỉ lotus_). Mạng đó tách biệt với giao thức Lotus (XPI) hiện tại (sử dụng địa chỉ Bech32m dạng xpi1...) được duy trì tại lotus.net và github.com/givelotus. Không dùng lẫn địa chỉ hoặc phần mềm nút mạng giữa hai mạng.",
+      "link": "Xem kho lưu trữ Lotus Legacy (v1) →"
+    },
+    "verify": {
+      "heading": "Cách xác minh phần mềm chính chủ",
+      "body": "Chỉ tải lotusd, lotus-miner và các công cụ từ lotus.net/downloads/ hoặc các bản phát hành chính thức thuộc github.com/givelotus, đồng thời xác minh mọi tệp lưu trữ bằng tệp SHA256SUMS đã công bố trước khi chạy.",
+      "downloadsLink": "Đi tới Tải xuống & SHA256SUMS →",
+      "faqLink": "Đọc toàn bộ Câu hỏi thường gặp →"
+    }
   }
 }

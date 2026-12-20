@@ -22,6 +22,7 @@ const faqItems = computed(() => [
   { id: 'vs-stablecoins', question: t('getStarted.faq.vsStablecoins.question') },
   { id: 'mining-safety', question: t('getStarted.faq.miningSafety.question') },
   { id: 'scams-and-recovery', question: t('getStarted.faq.scamsAndRecovery.question') },
+  { id: 'official-domains', question: t('getStarted.faq.officialDomains.question') },
   { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
   { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
   { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
@@ -64,6 +65,14 @@ const faqStructuredData = computed(() => ({
       acceptedAnswer: {
         '@type': 'Answer',
         text: t('getStarted.faq.whichWallet.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.officialDomains.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.officialDomains.body'),
       },
     },
     {
@@ -186,6 +195,11 @@ useSeoMeta({
 
       <template #scams-and-recovery>
         <p>{{ t('getStarted.faq.scamsAndRecovery.body') }}</p>
+      </template>
+
+      <template #official-domains>
+        <p>{{ t('getStarted.faq.officialDomains.body') }}</p>
+        <p><NuxtLink :to="lp('/domain-notice/')">{{ t('getStarted.faq.officialDomains.link') }}</NuxtLink></p>
       </template>
 
       <template #cash-out>

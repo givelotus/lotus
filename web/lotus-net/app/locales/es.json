@@ -144,6 +144,7 @@
     "software": "Software",
     "vase": "Vase Wallet",
     "privacy": "Política de privacidad",
+    "domainNotice": "Dominios oficiales",
     "toursGroup": "Recorridos",
     "economicTour": "Recorrido económico",
     "featuresTour": "Recorrido de funciones",
@@ -778,7 +779,8 @@
       "body": "Explora {sdks}, {wallets} o visita el {legacy} para obtener binarios de nodos anteriores.",
       "sdksLink": "los SDK y la pila del protocolo",
       "walletsLink": "elige una cartera",
-      "legacyLink": "archivo de lanzamientos de Lotus Legacy (v1)"
+      "legacyLink": "archivo de lanzamientos de Lotus Legacy (v1)",
+      "domainNoticeLink": "Verifica los dominios oficiales de Lotus (lotus.net frente a givelotus.org / lotusia.org) →"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "¿Cómo evito estafas y qué pasa si borro mi navegador o pierdo mi teléfono?",
         "body": "Escribe tu código de recuperación en papel y mantenlo en privado. Ignora mensajes directos que ofrezcan «soporte» o rendimientos garantizados, y practica restaurar tu cartera antes de guardar saldos reales. Como Vase guarda las claves localmente en el almacenamiento del navegador, respalda ese código antes de borrar datos del sitio o cambiar de dispositivo."
+      },
+      "officialDomains": {
+        "question": "¿Cuál es el sitio web oficial de Lotus (XPI)? ¿Son oficiales givelotus.org o lotusia.org?",
+        "body": "lotus.net (incluidos wallet.lotus.net, explorer.lotus.net y samples.lotus.net) y github.com/givelotus son las únicas sedes oficiales de Lotus (XPI). El antiguo dominio givelotus.org expiró y ahora lo controla un tercero sin afiliación: nunca descargues software, instales carteras ni introduzcas códigos de recuperación o claves allí. lotusia.org y LotusiaStewardship son mantenidos de forma independiente por miembros de la comunidad que operan la cadena anterior Lotus Legacy (v1) (direcciones lotus_), independiente de la red actual de Lotus (xpi1...) en lotus.net.",
+        "link": "Lee el Aviso oficial de dominios y linaje completo →"
       },
       "cashOut": {
         "question": "¿Puedo convertir Lotus en efectivo?",
@@ -2168,7 +2175,8 @@
       "aria": "Aviso de archivo",
       "strong": "Documentación de archivo:",
       "text": "Estás en el archivo de Lotus Legacy (v1). ¿Empiezas algo nuevo? Ve a",
-      "or": "o"
+      "or": "o",
+      "domainNoticeLink": "Ver el Aviso oficial de dominios y linaje →"
     },
     "heading": "Lotus Legacy",
     "lead": "Binarios de nodo, sumas de verificación y especificaciones de protocolo archivados para Lotus Legacy (Lotus v1). Los saldos antiguos de la cadena lotus_ permanecen en v1 y no se trasladan a la red principal xpi1 de arranque limpio.",
@@ -4279,5 +4287,36 @@
     "playLabel": "Reproducir {title}",
     "watchExternal": "Ver en YouTube ↗",
     "privacyNote": "Inserción con privacidad reforzada. Nada se carga desde YouTube hasta que haces clic en reproducir."
+  },
+  "domainNoticePage": {
+    "pageTitle": "Aviso oficial de dominios y linaje",
+    "metaDescription": "Dominios oficiales de Lotus (XPI) y guía de verificación: lotus.net y github.com/givelotus son oficiales; givelotus.org expiró y no tiene afiliación; lotusia.org es una bifurcación independiente de Lotus Legacy (v1).",
+    "eyebrow": "Verificación y aviso de dominios",
+    "heading": "Aviso oficial de dominios y linaje de Lotus (XPI)",
+    "lead": "lotus.net y github.com/givelotus son las únicas sedes oficiales de Lotus (XPI). Usa esta referencia para verificar sitios web, carteras y lanzamientos de nodos auténticos, y evitar dominios expirados o sin afiliación.",
+    "official": {
+      "heading": "Propiedades oficiales de Lotus (XPI)",
+      "intro": "Confía únicamente en software, carteras, documentación y sumas de verificación de lanzamientos publicados en estas sedes oficiales:",
+      "siteDesc": "Sitio web oficial, documentación y especificaciones del protocolo de Lotus (XPI).",
+      "walletDesc": "Cartera web oficial Vase Web de autocustodia en el navegador para Lotus (XPI).",
+      "explorerDesc": "Explorador oficial de bloques, transacciones y tokens nativos de Lotus.",
+      "githubDesc": "Organización oficial de Give Lotus en GitHub (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "npmDesc": "Compilador oficial de contratos inteligentes de Lotus y biblioteca std/ en npm."
+    },
+    "expired": {
+      "heading": "Advertencia: givelotus.org expiró y NO está afiliado a Lotus",
+      "body": "El antiguo dominio givelotus.org caducó y fue adquirido por un tercero sin afiliación. Nada de lo alojado en givelotus.org es una comunicación oficial del fundador ni del proyecto. Nunca descargues binarios, instales carteras ni introduzcas tu código de recuperación o claves privadas en givelotus.org."
+    },
+    "legacy": {
+      "heading": "Bifurcación independiente de Lotus Legacy (v1): lotusia.org / LotusiaStewardship",
+      "body": "lotusia.org y los repositorios de LotusiaStewardship son mantenidos de forma independiente por operadores de la comunidad que continúan la cadena anterior Lotus Legacy (v1) (que usa direcciones lotus_). Esa red es independiente del protocolo actual de Lotus (XPI) (que usa direcciones Bech32m xpi1...) mantenido en lotus.net y github.com/givelotus. No mezcles direcciones ni software de nodo entre ambas redes.",
+      "link": "Ver el archivo de Lotus Legacy (v1) →"
+    },
+    "verify": {
+      "heading": "Cómo verificar software auténtico",
+      "body": "Descarga lotusd, lotus-miner y herramientas únicamente desde lotus.net/downloads/ o lanzamientos oficiales en github.com/givelotus, y verifica cada archivo contra su archivo SHA256SUMS publicado antes de ejecutarlo.",
+      "downloadsLink": "Ir a Descargas y SHA256SUMS →",
+      "faqLink": "Leer todas las preguntas frecuentes →"
+    }
   }
 }

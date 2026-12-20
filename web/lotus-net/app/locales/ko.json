@@ -144,6 +144,7 @@
     "software": "소프트웨어",
     "vase": "Vase 지갑",
     "privacy": "개인정보 처리방침",
+    "domainNotice": "공식 도메인",
     "toursGroup": "투어",
     "economicTour": "경제 투어",
     "featuresTour": "기능 투어",
@@ -778,7 +779,8 @@
       "body": "{sdks}를 살펴보거나, {wallets}, 이전 노드 바이너리는 {legacy}를 방문하세요.",
       "sdksLink": "SDK 및 프로토콜 스택",
       "walletsLink": "지갑을 선택하거나",
-      "legacyLink": "Lotus Legacy (v1) 릴리스 아카이브"
+      "legacyLink": "Lotus Legacy (v1) 릴리스 아카이브",
+      "domainNoticeLink": "Lotus 공식 도메인 확인 (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
   "getStarted": {
@@ -849,6 +851,11 @@
       "scamsAndRecovery": {
         "question": "사기는 어떻게 피하고, 브라우저를 지우거나 휴대폰을 잃어버리면 어떻게 되나요?",
         "body": "복구 코드는 종이에 적어 안전하게 비공개로 보관하세요. '지원'을 자처하거나 확정 수익을 약속하는 DM은 무시하고, 실제 잔액을 담기 전에 지갑 복구를 미리 연습해 두세요. Vase는 키를 브라우저 로컬 저장소에 보관하므로 사이트 데이터를 지우거나 기기를 바꾸기 전에 반드시 코드를 백업해야 합니다."
+      },
+      "officialDomains": {
+        "question": "Lotus (XPI)의 공식 웹사이트는 어디인가요? givelotus.org나 lotusia.org도 공식인가요?",
+        "body": "lotus.net(wallet.lotus.net, explorer.lotus.net, samples.lotus.net 포함)과 github.com/givelotus만이 Lotus (XPI)의 유일한 공식 거점입니다. 과거 givelotus.org 도메인은 만료되어 현재 무관한 제3자가 관리하고 있으므로, 그곳에서 소프트웨어를 다운로드하거나 지갑을 설치하거나 복구 코드 및 키를 절대 입력하지 마세요. lotusia.org와 LotusiaStewardship은 이전 Lotus Legacy (v1) 체인(lotus_ 주소 사용)을 운영하는 커뮤니티 구성원들이 독립적으로 유지하는 곳이며, lotus.net의 현재 Lotus(xpi1...) 네트워크와는 별개입니다.",
+        "link": "공식 도메인 및 계보 안내 전문 읽기 →"
       },
       "cashOut": {
         "question": "Lotus를 현금으로 바꿀 수 있나요?",
@@ -2168,7 +2175,8 @@
       "aria": "아카이브 안내",
       "strong": "아카이브 문서:",
       "text": "여기는 Lotus Legacy (v1) 아카이브입니다. 새로 시작하시나요? 다음으로 이동하세요:",
-      "or": "또는"
+      "or": "또는",
+      "domainNoticeLink": "공식 도메인 및 계보 안내 보기 →"
     },
     "heading": "Lotus Legacy",
     "lead": "Lotus Legacy (Lotus v1)용으로 보관된 노드 바이너리, 체크섬, 프로토콜 사양입니다. 기존 lotus_ 체인 잔액은 v1에 남으며 새로 출발한 xpi1 메인넷으로 이전되지 않습니다.",
@@ -4279,5 +4287,36 @@
     "playLabel": "{title} 재생",
     "watchExternal": "YouTube에서 보기 ↗",
     "privacyNote": "개인정보 보호 강화 임베드입니다. 재생을 클릭하기 전에는 YouTube에서 아무것도 불러오지 않습니다."
+  },
+  "domainNoticePage": {
+    "pageTitle": "공식 도메인 및 계보 안내",
+    "metaDescription": "Lotus (XPI) 공식 도메인 및 검증 가이드: lotus.net과 github.com/givelotus가 공식이며, givelotus.org는 만료되어 무관하고, lotusia.org는 독립적인 Lotus Legacy (v1) 포크입니다.",
+    "eyebrow": "검증 및 도메인 안내",
+    "heading": "Lotus (XPI) 공식 도메인 및 계보 안내",
+    "lead": "lotus.net과 github.com/givelotus는 Lotus (XPI)의 유일한 공식 거점입니다. 이 안내를 참고해 정식 웹사이트, 지갑, 노드 릴리스를 확인하고 만료되었거나 무관한 도메인을 피하세요.",
+    "official": {
+      "heading": "Lotus (XPI) 공식 자산",
+      "intro": "소프트웨어, 지갑, 문서, 릴리스 체크섬은 아래 공식 거점에 게시된 것만 신뢰하세요:",
+      "siteDesc": "공식 Lotus (XPI) 웹사이트, 문서 및 프로토콜 사양.",
+      "walletDesc": "Lotus (XPI)용 공식 Vase Web 비수탁 브라우저 지갑.",
+      "explorerDesc": "공식 Lotus 블록, 트랜잭션 및 네이티브 토큰 탐색기.",
+      "githubDesc": "공식 Give Lotus GitHub 조직(givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
+      "npmDesc": "npm에 게시된 공식 Lotus 스마트 컨트랙트 컴파일러 및 std/ 라이브러리."
+    },
+    "expired": {
+      "heading": "경고: givelotus.org는 만료되었으며 Lotus와 무관합니다",
+      "body": "과거 givelotus.org 도메인은 만료된 뒤 무관한 제3자에게 인수되었습니다. givelotus.org에 호스팅된 어떤 내용도 창립자나 프로젝트의 공식 안내가 아닙니다. givelotus.org에서 바이너리를 다운로드하거나 지갑을 설치하거나 복구 코드 또는 개인 키를 절대 입력하지 마세요."
+    },
+    "legacy": {
+      "heading": "독립적인 Lotus Legacy (v1) 포크: lotusia.org / LotusiaStewardship",
+      "body": "lotusia.org와 LotusiaStewardship 저장소는 이전 Lotus Legacy (v1) 체인(lotus_ 주소 사용)을 이어가는 커뮤니티 운영자들이 독립적으로 관리합니다. 해당 네트워크는 lotus.net과 github.com/givelotus에서 관리하는 현재 Lotus (XPI) 프로토콜(xpi1... Bech32m 주소 사용)과는 별개입니다. 두 네트워크 간에 주소나 노드 소프트웨어를 혼용하지 마세요.",
+      "link": "Lotus Legacy (v1) 아카이브 보기 →"
+    },
+    "verify": {
+      "heading": "정품 소프트웨어 검증 방법",
+      "body": "lotusd, lotus-miner 및 도구는 반드시 lotus.net/downloads/ 또는 github.com/givelotus의 공식 릴리스에서만 다운로드하고, 실행 전에 게시된 SHA256SUMS 파일로 모든 아카이브를 검증하세요.",
+      "downloadsLink": "다운로드 및 SHA256SUMS로 이동 →",
+      "faqLink": "FAQ 전문 읽기 →"
+    }
   }
 }

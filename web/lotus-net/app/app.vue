@@ -95,11 +95,12 @@ const siteStructuredData = {
       "@type": "Organization",
       "@id": "https://lotus.net/#organization",
       name: "Lotus (XPI)",
-      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Give Lotus", "GiveLotus", "Lotusia"],
       url: "https://lotus.net/",
       logo: "https://lotus.net/assets/lotus-icon.png",
       description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
       sameAs: [
+        "https://github.com/givelotus",
         "https://github.com/givelotus/lotus",
         "https://www.npmjs.com/package/@givelotus/compiler",
         "https://explorer.lotus.net/",
@@ -108,13 +109,14 @@ const siteStructuredData = {
         "https://discord.gg/lotusia",
         "https://t.me/TheLotusNetwork",
         "https://www.reddit.com/r/lotusproject/",
+        "https://www.patreon.com/c/lotusnet",
       ],
     },
     {
       "@type": "WebSite",
       "@id": "https://lotus.net/#website",
       name: "Lotus (XPI)",
-      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Give Lotus", "GiveLotus", "Lotusia"],
       url: "https://lotus.net/",
       description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
       publisher: { "@id": "https://lotus.net/#organization" },
@@ -323,6 +325,7 @@ const footerColumns = computed(() => [
     title: t('navigation.socialLinks'),
     links: [
       { label: t('navigation.support'), href: toLocale('/support/') },
+      { label: t('navigation.domainNotice'), href: toLocale('/domain-notice/') },
       { label: t('navigation.privacy'), href: toLocale('/privacy/') },
       ...socialLinks.map(item => ({
         label: item.labelKey ? t(item.labelKey) : `${item.text}${item.handle ? ' ' + item.handle : ''}`,
