@@ -225,12 +225,13 @@ export async function checkIdentity(request = rpc, options) {
     return identity;
   }
   const rpcBefore = await request('getblockchaininfo');
-  const [configuration, network, genesis, blockOne] =
+  const [configuration, network, genesis, blockOne, snowstormInfo] =
     await Promise.all([
       request('getchainconfig'),
       request('getnetworkinfo'),
       request('getblockhash', [0]),
       request('getblockhash', [1]),
+      request('getsnowstorminfo').catch(() => null),
     ]);
   // Native index snapshots require a coherent read. Parallel snapshot requests can contend.
   const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
@@ -263,6 +264,8 @@ export async function checkIdentity(request = rpc, options) {
     addressHrp: configuration.address?.nativehrp,
     networkActive: network.networkactive,
     peerCount: network.connections,
+    ...(snowstormInfo && typeof snowstormInfo === 'object' && typeof snowstormInfo.enabled === 'boolean'
+      && { snowstorm: { enabled: snowstormInfo.enabled } }),
     ...(testnetProfile && { profileId: testnetProfileId }),
     rpcBefore: tip(rpcBefore),
     rpcAfter: tip(rpcAfter),

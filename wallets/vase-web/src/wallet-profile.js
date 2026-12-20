@@ -14,6 +14,7 @@ import {
   normalizeProfileEntry,
   resolveRequestedNetwork,
 } from './network-routing.js';
+import { isSnowstormActiveForIdentity } from './snowstorm-progress.js';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
@@ -77,6 +78,7 @@ function activeNetwork(target = activeNetworkState) {
 }
 let verifiedProfile = null;
 const verifiedPoolOrigins = new Map();
+const verifiedSnowstormStates = new Map();
 const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 
 // The chain identity the gateway last verified in this page. Signing and
@@ -173,6 +175,11 @@ export function miningPoolOrigin(target = activeNetworkState) {
   const envOrigin = String(import.meta.env.VITE_VASE_MINING_POOL_URL ?? '').trim();
   if (envOrigin) return envOrigin;
   return hostedPayments ? String(target?.poolOrigin ?? '').trim() : '';
+}
+
+export function snowstormActive(target = activeNetworkState) {
+  const key = typeof target === 'string' ? target : (target?.id ?? 'regtest');
+  return verifiedSnowstormStates.get(key) === true;
 }
 
 // The checkpoint this browser last saw its gateway verify, for opening an
@@ -368,11 +375,13 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
     if (regtestCapture) {
       const failure = pinnedRegtestIdentityFailure(identity, regtestCapture);
       if (failure) throw mismatch;
+      verifiedSnowstormStates.set('regtest', isSnowstormActiveForIdentity(identity));
       return identity.checkpoint;
     }
     const matched = resolveRegtestProfile(identity) ?? localRegtestProfileFromIdentity(identity);
     if (!matched) throw mismatch;
     verifiedProfile = matched;
+    verifiedSnowstormStates.set('regtest', isSnowstormActiveForIdentity(identity));
     return identity.checkpoint;
   }
   const active = activeNetwork(targetNetwork);
@@ -388,6 +397,7 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
         || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
   }
   verifiedProfiles.set(active.id, chainProfile);
+  verifiedSnowstormStates.set(active.id, isSnowstormActiveForIdentity(identity));
   if (!verifiedProfile || active.id === activeNetworkState?.id) {
     verifiedProfile = chainProfile;
   }

@@ -1,10 +1,34 @@
 export const RECEIPT_AUTO_REFRESH_MS = 3000;
+export const SNOWSTORM_MIN_PEERS = 15;
 
 export const SNOWSTORM_STEPS = Object.freeze([
   Object.freeze({ id: 'broadcast', label: 'Broadcast' }),
   Object.freeze({ id: 'frozen', label: 'Frozen by Snowstorm' }),
   Object.freeze({ id: 'confirmed', label: 'Confirmed' }),
 ]);
+
+export const DIRECT_CONFIRMATION_STEPS = Object.freeze([
+  Object.freeze({ id: 'broadcast', label: 'Broadcast' }),
+  Object.freeze({ id: 'confirmed', label: 'Confirmed' }),
+]);
+
+/**
+ * Determines whether Snowstorm pre-consensus is active for a `/node-profile`
+ * identity payload. Snowstorm requires both the daemon host to be enabled (when
+ * reported) and at least `SNOWSTORM_MIN_PEERS` (15) connected peers.
+ *
+ * @param {object | null | undefined} identity
+ * @param {{ minPeers?: number }} [options]
+ * @returns {boolean}
+ */
+export function isSnowstormActiveForIdentity(identity, { minPeers = SNOWSTORM_MIN_PEERS } = {}) {
+  if (!identity || typeof identity !== 'object') return false;
+  if (identity.snowstorm?.enabled === false) return false;
+  if (typeof identity.peerCount === 'number' && Number.isSafeInteger(identity.peerCount)) {
+    return identity.peerCount >= minPeers;
+  }
+  return identity.snowstorm?.enabled === true;
+}
 
 /**
  * Resolves the effective settlement status for a payment receipt.
@@ -35,26 +59,46 @@ export function resolveReceiptSettlementStatus(receipt) {
 }
 
 /**
- * Computes the 3-step Snowstorm live progress state for Payment Details.
+ * Computes the live settlement progress state for Payment Details.
  *
- * Visible for unconfirmed and Snowstorm-frozen payments, and remains visible
- * in its completed 3/3 state when a payment transitioned to confirmed while
- * the user was watching it (`wasLive === true`).
+ * When Snowstorm is active (or the transaction itself reports `frozen`), shows
+ * the 3-step progression (`Broadcast` -> `Frozen by Snowstorm` -> `Confirmed`).
+ * When Snowstorm is inactive on the network (e.g. fewer than 15 peers or
+ * disabled on the node), skips the Snowstorm step and shows the 2-step
+ * progression (`Broadcast` -> `Confirmed`).
+ *
+ * Remains visible in its completed state when a payment transitioned to
+ * confirmed while the user was watching it (`wasLive === true`).
  *
  * @param {object | null | undefined} receipt
- * @param {{ wasLive?: boolean }} [options]
+ * @param {{ wasLive?: boolean, snowstormEnabled?: boolean }} [options]
  */
-export function getSnowstormProgress(receipt, { wasLive = false } = {}) {
+export function getSnowstormProgress(receipt, { wasLive = false, snowstormEnabled = true } = {}) {
   const effectiveStatus = resolveReceiptSettlementStatus(receipt);
+  const useSnowstorm = snowstormEnabled || effectiveStatus === 'frozen';
 
   if (effectiveStatus === 'unconfirmed') {
+    if (!useSnowstorm) {
+      return {
+        visible: true,
+        shouldPoll: true,
+        effectiveStatus,
+        activeIndex: 1,
+        completedCount: 1,
+        summary: 'Broadcast to network · Waiting for block confirmation…',
+        steps: [
+          { ...DIRECT_CONFIRMATION_STEPS[0], state: 'done' },
+          { ...DIRECT_CONFIRMATION_STEPS[1], state: 'active' },
+        ],
+      };
+    }
     return {
       visible: true,
       shouldPoll: true,
       effectiveStatus,
       activeIndex: 1,
       completedCount: 1,
-      summary: 'Broadcast to network · Waiting for Snowstorm finality…',
+      summary: 'Broadcast to network · Waiting for Snowstorm agreement…',
       steps: [
         { ...SNOWSTORM_STEPS[0], state: 'done' },
         { ...SNOWSTORM_STEPS[1], state: 'active' },
@@ -80,6 +124,20 @@ export function getSnowstormProgress(receipt, { wasLive = false } = {}) {
   }
 
   if (effectiveStatus === 'confirmed' && wasLive) {
+    if (!useSnowstorm) {
+      return {
+        visible: true,
+        shouldPoll: false,
+        effectiveStatus,
+        activeIndex: 2,
+        completedCount: 2,
+        summary: 'Confirmed on-chain',
+        steps: [
+          { ...DIRECT_CONFIRMATION_STEPS[0], state: 'done' },
+          { ...DIRECT_CONFIRMATION_STEPS[1], state: 'done' },
+        ],
+      };
+    }
     return {
       visible: true,
       shouldPoll: false,
@@ -95,6 +153,7 @@ export function getSnowstormProgress(receipt, { wasLive = false } = {}) {
     };
   }
 
+  const baseSteps = useSnowstorm ? SNOWSTORM_STEPS : DIRECT_CONFIRMATION_STEPS;
   return {
     visible: false,
     shouldPoll: false,
@@ -102,7 +161,7 @@ export function getSnowstormProgress(receipt, { wasLive = false } = {}) {
     activeIndex: -1,
     completedCount: 0,
     summary: '',
-    steps: SNOWSTORM_STEPS.map((step) => ({ ...step, state: 'upcoming' })),
+    steps: baseSteps.map((step) => ({ ...step, state: 'upcoming' })),
   };
 }
 
