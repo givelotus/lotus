@@ -119,8 +119,11 @@ output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot scri
 file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
-`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining` and `/branches`; both
-servers fall back to `index.html` for them, and old `#/...` links redirect. `npm test`
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/branches` and `/live`; both
+servers fall back to `index.html` for them, and old `#/...` links redirect. `/live` is gated
+behind `EXPLORER_LIVE_TRAFFIC=1` (default off) on `server.mjs` with a server-configured upstream;
+when disabled, `GET /api/v1/explorer/live-events` returns `404` and `/live` renders an unavailable
+state without requiring a rebuild. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
 
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,

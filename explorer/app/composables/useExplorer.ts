@@ -23,7 +23,7 @@ interface ExplorerState {
 const state = reactive<ExplorerState>({
   config: {
     pinned: false, networkLabel: DEFAULT_NETWORK_LABEL, testnetReference: false,
-    watchScope: '', watchHrp: '', resetBranch: false, hashOrder: DEFAULT_NODE_HASH_ORDER, dailyStats: false,
+    watchScope: '', watchHrp: '', resetBranch: false, hashOrder: DEFAULT_NODE_HASH_ORDER, dailyStats: false, liveTraffic: false,
   },
   apiBase: '',
   notice: null,

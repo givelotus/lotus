@@ -841,7 +841,7 @@ func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, req
 // sync with explorer/app/utils/routes.ts (SPA_ROUTE_PREFIXES) and server.mjs.
 var spaRoutePrefixes = []string{
 	"/stats", "/economics", "/history", "/blocks", "/block/", "/transactions", "/tx/", "/output/",
-	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/branches",
+	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/branches", "/live",
 }
 
 func isSPARoute(clean string) bool {

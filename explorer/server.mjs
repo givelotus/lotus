@@ -10,6 +10,7 @@ import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteRes
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
 import {serveWatchFeed} from './watch-feed.mjs';
+import {createLiveFeed} from './live-feed.mjs';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
@@ -177,7 +178,7 @@ const assetTypes = {
 };
 // Nuxt client routes served by index.html. Keep in sync with app/utils/routes.ts and stats/web.go.
 const spaRoutePrefixes = ['/stats', '/economics', '/history', '/blocks', '/block/', '/transactions', '/tx/', '/output/',
-  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/branches'];
+  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/branches', '/live'];
 function isSpaRoute(pathname) {
   return spaRoutePrefixes.some(prefix => prefix.endsWith('/')
     ? pathname.startsWith(prefix) && pathname.length > prefix.length
@@ -198,6 +199,7 @@ const bundledProfiles = new URL('./dist/network-profiles.json', import.meta.url)
 if (!assetEntries.some(([path]) => path === '/dist/network-profiles.json')) {
   try { await access(bundledProfiles); assetEntries.push(['/dist/network-profiles.json', bundledProfiles]); } catch { /* optional */ }
 }
+const liveTrafficEnabled = process.env.EXPLORER_LIVE_TRAFFIC === '1' && Boolean(api);
 const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) => {
   const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
   const type = assetTypes[ext] ?? 'application/octet-stream';
@@ -211,9 +213,12 @@ const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) =>
       .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="' + (watchResetBranch ? 'reset' : 'commissioned') + '"')
       .replace('data-hash-order=""', 'data-hash-order="' + nodeHashOrder + '"')
       .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
+      .replace('data-live-traffic=""', 'data-live-traffic="' + (liveTrafficEnabled ? '1' : '0') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
       .replace('<form id="connect">', '<form id="connect" hidden>')
-      : content.replace('data-hash-order=""', 'data-hash-order="' + nodeHashOrder + '"')) : content,
+      : content
+        .replace('data-hash-order=""', 'data-hash-order="' + nodeHashOrder + '"')
+        .replace('data-live-traffic=""', 'data-live-traffic="' + (liveTrafficEnabled ? '1' : '0') + '"')) : content,
   }];
 })));
 if (!files.has('/index.html')) throw new Error('Explorer web UI is incomplete (webui/index.html missing).');
@@ -316,6 +321,20 @@ const oracleSource = pinned ? createOracleSource({
   },
 }) : null;
 
+const liveFeed = liveTrafficEnabled ? createLiveFeed({
+  api,
+  mount: upstreamMountPrefix,
+  order: nodeHashOrder,
+  ready: pinned ? ready : async signal => {
+    const status = await readChronik('/status', '', {signal});
+    return status.status === 200 && status.decoded?.ready === true
+      ? {state: {service_epoch: String(status.decoded.service_epoch ?? 'local')}}
+      : null;
+  },
+  readChronik,
+  readUpstream,
+}) : null;
+
 // Reka UI's SelectViewport renders one fixed inline <style>; allow exactly that text.
 // tests/csp-reka-select.test.mjs keeps this hash in sync with the installed reka-ui.
 const rekaSelectViewportStyleHash = "'sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='";
@@ -341,6 +360,11 @@ const server = http.createServer(async (req, res) => {
     if (incoming.pathname === apiPrefix + '/watch-events') {
       if (!pinned || !api) { res.writeHead(404).end(); return; }
       await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, watchResetBranch, ready});
+      return;
+    }
+    if (incoming.pathname === apiPrefix + '/live-events') {
+      if (!liveFeed) { res.writeHead(404).end(); return; }
+      await liveFeed.serve(req, res);
       return;
     }
     if (req.method === 'GET' && incoming.pathname === '/healthz') {
