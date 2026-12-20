@@ -155,11 +155,6 @@ let startScannedRelayPairing = null;
 let lastConnectDecision = 'complete';
 let pendingApprovalResolve = null;
 let pendingRelayProposeResolve = null;
-const sessionLockName = (props.extApproval || props.extSilent)
-  ? 'vase-extension-approval'
-  : (props.connectEntry && !props.relayEntry)
-    ? 'vase-connect-approval'
-    : 'vase-live-wallet-session';
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -426,7 +421,6 @@ const showPasskeyPromptBanner = computed(
 let accountTask;
 const seed = shallowRef();
 let silentSeed = null;
-let release;
 
 function clearSilentSeed() {
   if (silentSeed) {
@@ -487,40 +481,22 @@ async function tryRestoreExtensionVaultSession() {
     return false;
   }
   if (!['unlock', 'account-unlock'].includes(mode.value)) return false;
+  const opening = generation;
   const restored = await restoreExtensionVaultSession({
     checkpoint: checkpoint.value,
     walletId: grantWalletId.value,
     ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
   });
   if (!restored) return false;
-  if (!navigator.locks) {
+  if (opening !== generation || seed.value) {
     restored.seed.fill(0);
     return false;
   }
-  const opening = generation;
-  let resolveReady;
-  const ready = new Promise((resolve) => {
-    resolveReady = resolve;
-  });
-  void navigator.locks.request(sessionLockName, { ifAvailable: true }, async (lease) => {
-    if (!lease || opening !== generation || seed.value) {
-      restored.seed.fill(0);
-      resolveReady(false);
-      return;
-    }
-    seed.value = restored.seed;
-    lastExtensionSessionTouchMs = Date.now();
-    resetTimer();
-    connectSession?.notifyUnlocked();
-    resolveReady(true);
-    await new Promise((resolve) => {
-      release = resolve;
-    });
-  }).catch(() => {
-    restored.seed.fill(0);
-    resolveReady(false);
-  });
-  return ready;
+  seed.value = restored.seed;
+  lastExtensionSessionTouchMs = Date.now();
+  resetTimer();
+  connectSession?.notifyUnlocked();
+  return true;
 }
 function onMiningActive(active) {
   miningBusy.value = Boolean(active);
@@ -1140,10 +1116,6 @@ function lock(options) {
   seed.value?.fill(0);
   seed.value = undefined;
   walletBusy.value = false;
-  const unlockLease=release;
-  release = undefined;
-  if(accountTask) void accountTask.finally(()=>unlockLease?.()).catch(()=>{});
-  else unlockLease?.();
   if (checkpoint.value) {try {inspectMode();}catch{mode.value='';error.value='Cannot verify wallet storage.';}}
   password.value = confirmation.value = '';
   eraseConfirm.value = '';
@@ -1175,24 +1147,17 @@ async function unlockWithPasskey() {
   localPasskeyBusy.value = true;
   void loadWallet().catch(() => {});
   try {
-    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request(sessionLockName, { ifAvailable: true }, async lease => {
-      if (!lease) throw new Error('Lock the wallet in the other tab first.');
-      if (!isExtensionOrigin && inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
-      if (vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() }) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
-      const opened = await unlockWithLocalPasskey(checkpoint.value);
-      if (opening !== generation) { opened.fill(0); return; }
-      password.value = confirmation.value = '';
-      file.value = undefined;
-      recoveryCode.value = '';
-      seed.value = opened;
-      persistExtensionVaultSession(opened);
-      resetTimer();
-      connectSession?.notifyUnlocked();
-      busy.value = false;
-      localPasskeyBusy.value = false;
-      await new Promise(resolve => { release = resolve; });
-    });
+    if (!isExtensionOrigin && inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
+    if (vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() }) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
+    const opened = await unlockWithLocalPasskey(checkpoint.value);
+    if (opening !== generation) { opened.fill(0); return; }
+    password.value = confirmation.value = '';
+    file.value = undefined;
+    recoveryCode.value = '';
+    seed.value = opened;
+    persistExtensionVaultSession(opened);
+    resetTimer();
+    connectSession?.notifyUnlocked();
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : 'Could not unlock wallet with passkey.';
   } finally {
@@ -1239,25 +1204,19 @@ async function submit() {
   busy.value = true;
   void loadWallet().catch(() => {});
   try {
-    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request(sessionLockName, { ifAvailable: true }, async lease => {
-      if (!lease) throw new Error('Lock the wallet in the other tab first.');
-      if(!isExtensionOrigin && inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
-      if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
-      const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
-      const { paymentChain } = await loadLiveWallet();
-      const opened = await openVault(checkpoint.value, password.value, selected, bytes, { chainId: paymentChain.chainId });
-      if (opening !== generation) { opened.fill(0); return; }
-      password.value = confirmation.value = '';
-      file.value = undefined;
-      recoveryCode.value = '';
-      seed.value = opened;
-      persistExtensionVaultSession(opened);
-      resetTimer();
-      connectSession?.notifyUnlocked();
-      busy.value = false;
-      await new Promise(resolve => { release = resolve; });
-    });
+    if(!isExtensionOrigin && inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
+    if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
+    const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
+    const { paymentChain } = await loadLiveWallet();
+    const opened = await openVault(checkpoint.value, password.value, selected, bytes, { chainId: paymentChain.chainId });
+    if (opening !== generation) { opened.fill(0); return; }
+    password.value = confirmation.value = '';
+    file.value = undefined;
+    recoveryCode.value = '';
+    seed.value = opened;
+    persistExtensionVaultSession(opened);
+    resetTimer();
+    connectSession?.notifyUnlocked();
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
 }
@@ -1281,36 +1240,30 @@ async function completePairedImport(payload) {
   busy.value = true;
   void loadWallet().catch(() => {});
   try {
-    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
-      if (!lease) throw new Error('Lock the wallet in the other tab first.');
-      if (inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
-      const opened = await importPairedSeed(checkpoint.value, payload.password, payload.seed);
-      payload.seed.fill(0);
-      if (opening !== generation) { opened.fill(0); return; }
-      const { applyVasePairingBundleData } = await loadDevicePairing();
-      await applyVasePairingBundleData(checkpoint.value, opened, {
-        contacts: payload.contacts,
-        contactRecords: payload.contactRecords,
-        txNotes: payload.txNotes,
-        shippingProfile: payload.shippingProfile,
-        pendingGifts: payload.pendingGifts,
-        blockedSenders: payload.blockedSenders,
-        preferences: payload.preferences,
-        exportedAtUnixMs: payload.exportedAtUnixMs,
-        passwordRecipesVault: payload.passwordRecipesVault,
-        replaceWallet: payload.replaceWallet,
-      }).catch(() => {});
-      password.value = confirmation.value = '';
-      file.value = undefined;
-      recoveryCode.value = '';
-      seed.value = opened;
-      persistExtensionVaultSession(opened);
-      resetTimer();
-      connectSession?.notifyUnlocked();
-      busy.value = false;
-      await new Promise(resolve => { release = resolve; });
-    });
+    if (inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
+    const opened = await importPairedSeed(checkpoint.value, payload.password, payload.seed);
+    payload.seed.fill(0);
+    if (opening !== generation) { opened.fill(0); return; }
+    const { applyVasePairingBundleData } = await loadDevicePairing();
+    await applyVasePairingBundleData(checkpoint.value, opened, {
+      contacts: payload.contacts,
+      contactRecords: payload.contactRecords,
+      txNotes: payload.txNotes,
+      shippingProfile: payload.shippingProfile,
+      pendingGifts: payload.pendingGifts,
+      blockedSenders: payload.blockedSenders,
+      preferences: payload.preferences,
+      exportedAtUnixMs: payload.exportedAtUnixMs,
+      passwordRecipesVault: payload.passwordRecipesVault,
+      replaceWallet: payload.replaceWallet,
+    }).catch(() => {});
+    password.value = confirmation.value = '';
+    file.value = undefined;
+    recoveryCode.value = '';
+    seed.value = opened;
+    persistExtensionVaultSession(opened);
+    resetTimer();
+    connectSession?.notifyUnlocked();
   } catch (failure) {
     payload?.seed?.fill?.(0);
     error.value = failure instanceof Error ? failure.message : 'Could not import paired wallet.';
@@ -1344,77 +1297,68 @@ async function performAccount(action,args) {
     accountTask=task;
     try{return await task;}finally{if(accountTask===task)accountTask=undefined;}
   }
-  if(!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
   if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
-  await new Promise((resolve,reject)=>{
-    void navigator.locks.request(sessionLockName,{ifAvailable:true},async lease=>{
-      if(!lease)throw new Error('Lock the wallet in the other tab first.');
-      let opened;
+  let opened;
+  try {
+    check();
+    if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() })!=='create')throw new Error('Wallet storage changed. Reload Vase.');
+    if(action==='offline-passkey'){
+      const current=inspectAccountWallet(checkpoint.value);
+      if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
+      opened=await openLocalPasskeyWallet(args.authority,current,args.mapping,checkpoint.value);
+    }else opened=await openAccountWallet({...base,action});
+    check();
+    inspectMode();
+    accountNotice.value=opened.notice||'';
+    // Transfer ownership before publishing the seed/mounting the live wallet.
+    // A late completion from the unmounted panel cannot clear another owner.
+    setAccountBusy({owner:args.busyOwner,busy:false});
+    if (opened.stateBundle instanceof Uint8Array && opened.stateBundle.byteLength > 0) {
       try {
-        check();
-        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() })!=='create')throw new Error('Wallet storage changed. Reload Vase.');
-        if(action==='offline-passkey'){
-          const current=inspectAccountWallet(checkpoint.value);
-          if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
-          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping,checkpoint.value);
-        }else opened=await openAccountWallet({...base,action});
-        check();
-        inspectMode();
-        accountNotice.value=opened.notice||'';
-        // Transfer ownership before publishing the seed/mounting the live wallet.
-        // A late completion from the unmounted panel cannot clear another owner.
-        const holding=new Promise(done=>{release=done;});
-        setAccountBusy({owner:args.busyOwner,busy:false});
-        if (opened.stateBundle instanceof Uint8Array && opened.stateBundle.byteLength > 0) {
-          try {
-            const { applyEncryptedStateBundle } = await loadAccountStateSync();
-            await applyEncryptedStateBundle(checkpoint.value, opened.seed, opened.stateBundle);
-          } catch {
-            // Non-fatal: wallet still opens even if optional StateCiphertext fails to parse.
-          }
-        }
-        clearSessionAccountSync();
-        if (args.auth && args.authority && accountChain.value && opened.dek instanceof Uint8Array) {
-          sessionAccountSync = {
-            auth: args.auth,
-            authority: args.authority,
-            chain: accountChain.value,
-            checkpoint: checkpoint.value,
-            dek: new Uint8Array(opened.dek),
-          };
-          if (action === 'unlock' && args.credential) {
-            const pullSnap = sessionAccountSync;
-            const pullSeed = opened.seed;
-            const pullCred = args.credential;
-            void loadAccountStateSync()
-              .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
-                auth: pullSnap.auth,
-                authority: pullSnap.authority,
-                chain: pullSnap.chain,
-                checkpoint: pullSnap.checkpoint,
-                seed: pullSeed,
-                credential: pullCred,
-              }))
-              .catch(() => {});
-          }
-        }
-        seed.value=opened.seed;
-        persistExtensionVaultSession(opened.seed);
-        opened.dek?.fill(0);
-        opened=undefined;
-        resetTimer();
-        connectSession?.notifyUnlocked();
-        resolve();
-        await holding;
-      }catch(failure){
-        // A failed server CAS may occur after verified local recovery. Refresh
-        // the active mode from storage so that local wallet remains available
-        // rather than leaving a stale create/restore screen.
-        try{inspectMode();}catch{mode.value='';error.value='Cannot verify wallet storage. Nothing has been replaced automatically.';}
-        throw failure;
-      }finally{clearUnlocked(opened);}
-    }).catch(reject);
-  });
+        const { applyEncryptedStateBundle } = await loadAccountStateSync();
+        await applyEncryptedStateBundle(checkpoint.value, opened.seed, opened.stateBundle);
+      } catch {
+        // Non-fatal: wallet still opens even if optional StateCiphertext fails to parse.
+      }
+    }
+    clearSessionAccountSync();
+    if (args.auth && args.authority && accountChain.value && opened.dek instanceof Uint8Array) {
+      sessionAccountSync = {
+        auth: args.auth,
+        authority: args.authority,
+        chain: accountChain.value,
+        checkpoint: checkpoint.value,
+        dek: new Uint8Array(opened.dek),
+      };
+      if (action === 'unlock' && args.credential) {
+        const pullSnap = sessionAccountSync;
+        const pullSeed = opened.seed;
+        const pullCred = args.credential;
+        void loadAccountStateSync()
+          .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
+            auth: pullSnap.auth,
+            authority: pullSnap.authority,
+            chain: pullSnap.chain,
+            checkpoint: pullSnap.checkpoint,
+            seed: pullSeed,
+            credential: pullCred,
+          }))
+          .catch(() => {});
+      }
+    }
+    seed.value=opened.seed;
+    persistExtensionVaultSession(opened.seed);
+    opened.dek?.fill(0);
+    opened=undefined;
+    resetTimer();
+    connectSession?.notifyUnlocked();
+  }catch(failure){
+    // A failed server CAS may occur after verified local recovery. Refresh
+    // the active mode from storage so that local wallet remains available
+    // rather than leaving a stale create/restore screen.
+    try{inspectMode();}catch{mode.value='';error.value='Cannot verify wallet storage. Nothing has been replaced automatically.';}
+    throw failure;
+  }finally{clearUnlocked(opened);}
 }
 function updateWhenLocked() {
   if (busy.value || walletBusy.value || accountBusy.value) return;
@@ -1509,10 +1453,9 @@ async function resetActiveWallet() {
   error.value = '';
   backupError.value = '';
   try {
-    if(!navigator.locks)throw new Error('Open Vase in a browser that supports secure wallet locking.');
     const chainId = network?.value?.chainId ?? activeChainId();
-    await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
-      if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
+    const doReset = async () => {
+      if (inspectAccountWallet(checkpoint.value)) throw new Error('Wallet storage changed. Lock other devices and reload.');
       while (archiveVault(checkpoint.value, { chainId }) !== null) {
         // Archive every active or cross-network vault record that vaultStatus() would otherwise surface.
       }
@@ -1520,7 +1463,12 @@ async function resetActiveWallet() {
       clearLocalPasskeys(checkpoint.value);
       await clearSignInGrants(checkpoint.value, grantWalletId.value);
       await clearExtensionVaultSession();
-    });
+    };
+    if (navigator.locks) {
+      await navigator.locks.request('vase-vault-mutation', doReset);
+    } else {
+      await doReset();
+    }
     inspectMode();
     password.value = confirmation.value = '';
     file.value = undefined;
