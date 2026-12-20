@@ -3,7 +3,8 @@ export const watchWire = {
   "WsSub": {
     "blocks": 2,
     "script": 3,
-    "txid": 7
+    "txid": 7,
+    "txs": 8
   },
   "WsSubScript": {
     "script_type": 1,
@@ -17,7 +18,10 @@ export const watchWire = {
     "tx": 3
   },
   "MsgBlock": {
-    "msg_type": 1
+    "msg_type": 1,
+    "block_hash": 2,
+    "block_height": 3,
+    "block_timestamp": 4
   },
   "MsgTx": {
     "msg_type": 1,
@@ -25,6 +29,7 @@ export const watchWire = {
     "tx_status": 4
   },
   "BlockMsgType": {
+    "BLK_CONNECTED": 0,
     "BLK_DISCONNECTED": 1,
     "BLK_INVALIDATED": 3
   },

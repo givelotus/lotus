@@ -2,13 +2,13 @@ import {readFile, writeFile} from 'node:fs/promises';
 
 const schema = await readFile(process.argv[2] ?? new URL('../sdk/typescript/chronik-client/proto/chronik.proto', import.meta.url), 'utf8');
 const wanted = {
-  WsSub: ['blocks', 'script', 'txid'],
+  WsSub: ['blocks', 'script', 'txid', 'txs'],
   WsSubScript: ['script_type', 'payload'],
   WsSubTxId: ['txid'],
   WsMsg: ['block', 'tx'],
-  MsgBlock: ['msg_type'],
+  MsgBlock: ['msg_type', 'block_hash', 'block_height', 'block_timestamp'],
   MsgTx: ['msg_type', 'txid', 'tx_status'],
-  BlockMsgType: ['BLK_DISCONNECTED', 'BLK_INVALIDATED'],
+  BlockMsgType: ['BLK_CONNECTED', 'BLK_DISCONNECTED', 'BLK_INVALIDATED'],
   TxMsgType: ['TX_ADDED_TO_MEMPOOL', 'TX_REMOVED_FROM_MEMPOOL', 'TX_CONFIRMED', 'TX_INVALIDATED', 'TX_STATUS_CHANGED'],
   TxStatus: ['TX_STATUS_UNCONFIRMED', 'TX_STATUS_FROZEN'],
 };

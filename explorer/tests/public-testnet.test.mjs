@@ -103,7 +103,7 @@ async function expectRefusal(child, message) {
 async function stageReleaseFixture(t, registry) {
   const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
-  for (const file of ['server.mjs', 'node-hash.mjs', 'chronik-proto.mjs', 'watch-feed.mjs', 'watch-wire.generated.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'webui', 'dist']) {
+  for (const file of ['server.mjs', 'node-hash.mjs', 'chronik-proto.mjs', 'watch-feed.mjs', 'live-feed.mjs', 'watch-wire.generated.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'webui', 'dist']) {
     await cp(file, join(directory, file), {recursive: true});
   }
   await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));

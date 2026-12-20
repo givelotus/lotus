@@ -13,6 +13,7 @@ import UiTooltip from '@lotus-ui/app/components/ui/UiTooltip.vue';
 import LotusAddressPill from '@lotus-ui/app/components/LotusAddressPill.vue';
 import LotusAmount from '@lotus-ui/app/components/LotusAmount.vue';
 import LotusCopyField from '@lotus-ui/app/components/LotusCopyField.vue';
+import LotusDialog from '@lotus-ui/app/components/LotusDialog.vue';
 import LotusEmptyState from '@lotus-ui/app/components/LotusEmptyState.vue';
 import LotusPaymentQr from '@lotus-ui/app/components/LotusPaymentQr.vue';
 import LotusTable from '@lotus-ui/app/components/LotusTable.vue';
@@ -20,6 +21,7 @@ import RecordMount from '~/components/RecordMount.vue';
 import JsonView from '~/components/JsonView.vue';
 import StatTile from '~/components/StatTile.vue';
 import NetworkTabs from '~/components/NetworkTabs.vue';
+import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
 const g = globalThis as Record<string, unknown>;
 g.useHead = () => undefined;
@@ -36,7 +38,7 @@ const NuxtLink = defineComponent({
 
 config.global.components = {
   NuxtLink, UiBadge, UiBanner, UiButton, UiCard, UiCheckbox, UiInput, UiSelect, UiTooltip,
-  LotusAddressPill, LotusAmount, LotusCopyField, LotusEmptyState, LotusPaymentQr, LotusTable,
-  RecordMount, JsonView, StatTile, NetworkTabs,
+  LotusAddressPill, LotusAmount, LotusCopyField, LotusDialog, LotusEmptyState, LotusPaymentQr, LotusTable,
+  RecordMount, JsonView, StatTile, NetworkTabs, LiveSnowstormCanvas,
 };
 config.global.stubs = { RouterLink: RouterLinkStub };

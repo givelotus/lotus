@@ -19,6 +19,7 @@ export interface ExplorerBootConfig {
   resetBranch: boolean;
   hashOrder: NodeHashOrder;
   dailyStats: boolean;
+  liveTraffic: boolean;
 }
 
 export const DEFAULT_NETWORK_LABEL = 'LOTUS EXPLORER';
@@ -41,6 +42,7 @@ export function readBootConfig(doc: Document): ExplorerBootConfig {
     resetBranch: body?.dataset.watchBranchDomain === 'reset',
     hashOrder,
     dailyStats: body?.dataset.dailyStats === 'true',
+    liveTraffic: body?.dataset.liveTraffic === '1',
   };
 }
 

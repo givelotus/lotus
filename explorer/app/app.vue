@@ -12,6 +12,7 @@ const base = ref(explorer.state.apiBase);
 
 const nav = computed(() => [
   { to: '/', label: 'Network', match: ['/', '/stats', '/history'] },
+  ...(config.value.liveTraffic ? [{ to: '/live', label: 'Live', match: ['/live'] }] : []),
   { to: '/economics', label: 'Economics', match: ['/economics'] },
   { to: '/blocks', label: 'Blocks', match: ['/blocks', '/block'] },
   { to: '/transactions', label: 'Transactions', match: ['/transactions', '/tx', '/output'] },
@@ -21,6 +22,8 @@ const nav = computed(() => [
   { to: '/branches', label: 'Branches', match: ['/branches'] },
   { to: '/status', label: 'Index status', match: ['/status'] },
 ]);
+
+const isLiveRoute = computed(() => (route.path.replace(/\/+$/, '') || '/') === '/live');
 
 function isActive(match: string[]): boolean {
   const path = route.path.replace(/\/+$/, '') || '/';
@@ -90,7 +93,8 @@ function submitConnect() {
     </main>
 
     <footer class="explorer-footer">
-      <p>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
+      <p v-if="isLiveRoute">Live view includes ephemeral mempool and Snowstorm pre-consensus activity. Block confirmation shows inclusion; finality is unknown.</p>
+      <p v-else>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
       <div class="explorer-footer__links">
         <a href="https://lotus.net/">Back to Lotus.net</a>
         <a href="https://wallet.lotus.net/live.html">Vase wallet</a>

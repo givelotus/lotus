@@ -198,6 +198,137 @@ export function decodeWatchEvent(data, order = DEFAULT_NODE_HASH_ORDER) {
   }
 }
 
+export function encodeLiveSubscriptions() {
+  const message = field => {
+    const writer = new Writer();
+    writer.message(field, Buffer.alloc(0));
+    return writer.finish();
+  };
+  return [
+    message(watchWire.WsSub.txs),
+    message(watchWire.WsSub.blocks),
+  ];
+}
+
+export function decodeLiveEvent(data, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
+  const frame = new Reader(data);
+  let payload, tx;
+  while (!frame.eof) {
+    const {field, wire} = frame.tag();
+    if (wire === 2 && (field === watchWire.WsMsg.tx || field === watchWire.WsMsg.block)) {
+      payload = frame.bytes();
+      tx = field === watchWire.WsMsg.tx;
+    } else frame.skip(wire);
+  }
+  if (!payload) return;
+  const reader = new Reader(payload);
+  const message = tx ? watchWire.MsgTx : watchWire.MsgBlock;
+  let kind = 0, status = 0, txid, blockHash, blockHeight = 0, blockTimestamp = 0n;
+  while (!reader.eof) {
+    const {field, wire} = reader.tag();
+    if (field === message.msg_type && wire === 0) kind = reader.u32();
+    else if (tx && field === watchWire.MsgTx.txid && wire === 2) txid = reader.bytes();
+    else if (tx && field === watchWire.MsgTx.tx_status && wire === 0) status = reader.u32();
+    else if (!tx && field === watchWire.MsgBlock.block_hash && wire === 2) blockHash = reader.bytes();
+    else if (!tx && field === watchWire.MsgBlock.block_height && wire === 0) blockHeight = reader.u32();
+    else if (!tx && field === watchWire.MsgBlock.block_timestamp && wire === 0) blockTimestamp = reader.u64();
+    else reader.skip(wire);
+  }
+  if (!tx) {
+    const blockId = blockHash?.length === 32 ? toHashHex(blockHash, resolved) : undefined;
+    if (kind === watchWire.BlockMsgType.BLK_CONNECTED) {
+      return {
+        kind: 'block',
+        type: 'connected',
+        block_id: blockId ?? null,
+        height: String(blockHeight),
+        timestamp: Number(blockTimestamp),
+      };
+    }
+    if (kind === watchWire.BlockMsgType.BLK_DISCONNECTED) {
+      return {kind: 'block', type: 'disconnected', block_id: blockId ?? null, height: String(blockHeight)};
+    }
+    if (kind === watchWire.BlockMsgType.BLK_INVALIDATED) {
+      return {kind: 'block', type: 'invalidated', block_id: blockId ?? null, height: String(blockHeight)};
+    }
+    return;
+  }
+  if (txid?.length !== 32) return;
+  const id = toHashHex(txid, resolved);
+  switch (kind) {
+    case watchWire.TxMsgType.TX_ADDED_TO_MEMPOOL:
+      return {kind: 'tx', type: 'added', txid: id};
+    case watchWire.TxMsgType.TX_REMOVED_FROM_MEMPOOL:
+      return {kind: 'tx', type: 'removed', txid: id};
+    case watchWire.TxMsgType.TX_CONFIRMED:
+      return {kind: 'tx', type: 'confirmed', txid: id};
+    case watchWire.TxMsgType.TX_INVALIDATED:
+      return {kind: 'tx', type: 'invalidated', txid: id};
+    case watchWire.TxMsgType.TX_STATUS_CHANGED:
+      if (status === watchWire.TxStatus.TX_STATUS_FROZEN) return {kind: 'tx', type: 'status', txid: id, status: 'frozen'};
+      if (status === watchWire.TxStatus.TX_STATUS_UNCONFIRMED) return {kind: 'tx', type: 'status', txid: id, status: 'unconfirmed'};
+      return;
+  }
+}
+
+export function decodeCoreTxSummary(buf, expectedTxid, order = DEFAULT_NODE_HASH_ORDER) {
+  const resolved = requireOrder(order);
+  const r = new Reader(buf);
+  let txid = '', hasBlock = false, status = 0, size = 0, isCoinbase = false;
+  let totalInput = 0n, totalOutput = 0n, hasToken = false, hasCovenant = false;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 2) txid = toHashHex(r.bytes(), resolved);
+    else if (field === 3 && wire === 2) {
+      const ir = new Reader(r.bytes());
+      while (!ir.eof) {
+        const it = ir.tag();
+        if (it.field === 4 && it.wire === 0) {
+          const s = ir.u64();
+          if (s <= 0x7fffffffffffffffn) totalInput += s;
+        } else if (it.field === 8 && it.wire === 2) {
+          ir.bytes();
+          hasToken = true;
+        } else ir.skip(it.wire);
+      }
+    } else if (field === 4 && wire === 2) {
+      const or = new Reader(r.bytes());
+      while (!or.eof) {
+        const ot = or.tag();
+        if (ot.field === 1 && ot.wire === 0) {
+          const s = or.u64();
+          if (s <= 0x7fffffffffffffffn) totalOutput += s;
+        } else if (ot.field === 5 && ot.wire === 2) {
+          or.bytes();
+          hasToken = true;
+        } else if (ot.field === 7 && ot.wire === 2) {
+          if (or.bytes().length > 0) hasCovenant = true;
+        } else or.skip(ot.wire);
+      }
+    } else if (field === 8 && wire === 2) { r.bytes(); hasBlock = true; }
+    else if (field === 11 && wire === 0) size = r.u32();
+    else if (field === 12 && wire === 0) isCoinbase = r.bool();
+    else if (field === 13 && wire === 2) { r.bytes(); hasToken = true; }
+    else if (field === 17 && wire === 0) status = r.u32();
+    else r.skip(wire);
+  }
+  if (expectedTxid && txid !== expectedTxid) {
+    throw new Error('Core transaction does not match the requested ID');
+  }
+  const feeAtoms = !isCoinbase && totalInput >= totalOutput ? totalInput - totalOutput : null;
+  return {
+    txid,
+    total_output_atoms: totalOutput.toString(),
+    fee_atoms: feeAtoms !== null ? feeAtoms.toString() : null,
+    size,
+    has_token: hasToken,
+    has_covenant: hasCovenant,
+    is_coinbase: isCoinbase,
+    tx_status: txStatus(status, hasBlock),
+  };
+}
+
 // --- Message Decoders (lotus_index.proto -> Explorer JSON) ---
 
 function decodeAnchor(buf, order = DEFAULT_NODE_HASH_ORDER) {
