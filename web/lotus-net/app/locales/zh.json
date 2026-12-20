@@ -4302,6 +4302,7 @@
       "explorerDesc": "Lotus 官方区块、交易与原生代币浏览器。",
       "githubDesc": "官方 Give Lotus GitHub 组织（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
       "twitterDesc": "Lotus 官方 X（Twitter）账号（{'@'}givelotusa）。",
+      "telegramDesc": "Lotus 官方 Telegram 聊天群（{'@'}TheLotusNetwork）。",
       "npmDesc": "发布于 npm 的官方 Lotus 智能合约编译器与 std/ 标准库。"
     },
     "expired": {

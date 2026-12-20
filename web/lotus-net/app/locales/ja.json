@@ -4302,6 +4302,7 @@
       "explorerDesc": "Lotus の公式ブロック・トランザクション・ネイティブトークンエクスプローラー。",
       "githubDesc": "公式 Give Lotus GitHub オーガニゼーション（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
       "twitterDesc": "Lotus 公式 X（Twitter）アカウント（{'@'}givelotusa）。",
+      "telegramDesc": "Lotus 公式 Telegram チャット（{'@'}TheLotusNetwork）。",
       "npmDesc": "npm で公開されている公式 Lotus スマートコントラクトコンパイラおよび std/ ライブラリ。"
     },
     "expired": {
