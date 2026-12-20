@@ -154,25 +154,62 @@ func TestGenesisGrindAssignmentsDisjointAndReissue(t *testing.T) {
 		t.Fatalf("RecordProgress a2: %v", err)
 	}
 
-	// At t+11m, a1 is expired and should be reissued; a2 is still live.
+	// At t+11m, a1 has expired, but AcquireAssignment MUST keep advancing
+	// monotonically into fresh disjoint nonces instead of re-mining expired or
+	// already-completed ranges.
 	a4, err := store.AcquireAssignment(context.Background(), job.ID, "44444444-4444-4444-4444-444444444444", "gpu-4", chunk, lease, now.Add(11*time.Minute))
 	if err != nil {
 		t.Fatalf("AcquireAssignment 4: %v", err)
 	}
-	if a4.NonceStart != a1.NonceStart || a4.NonceEnd != a1.NonceEnd {
-		t.Fatalf("a4 range = [%d,%d], want reissued a1 [%d,%d]", a4.NonceStart, a4.NonceEnd, a1.NonceStart, a1.NonceEnd)
-	}
-	if a4.ID == a1.ID {
-		t.Fatalf("reissued assignment should have a new ID")
+	if a4.NonceStart != 3000 || a4.NonceEnd != 3999 {
+		t.Fatalf("a4 range = [%d,%d], want fresh [3000,3999]", a4.NonceStart, a4.NonceEnd)
 	}
 
-	// Next request at t+11m must NOT reissue a1 again (already reissued) nor a2 (still live); gets [3000,3999].
+	// Next request at t+11m continues advancing monotonically to [4000,4999].
 	a5, err := store.AcquireAssignment(context.Background(), job.ID, "55555555-5555-5555-5555-555555555555", "gpu-5", chunk, lease, now.Add(11*time.Minute))
 	if err != nil {
 		t.Fatalf("AcquireAssignment 5: %v", err)
 	}
-	if a5.NonceStart != 3000 || a5.NonceEnd != 3999 {
-		t.Fatalf("a5 range = [%d,%d], want [3000,3999]", a5.NonceStart, a5.NonceEnd)
+	if a5.NonceStart != 4000 || a5.NonceEnd != 4999 {
+		t.Fatalf("a5 range = [%d,%d], want [4000,4999]", a5.NonceStart, a5.NonceEnd)
+	}
+}
+
+func TestGenesisGrindCompletedAssignmentsNeverReissuedAfterTTL(t *testing.T) {
+	store, _, _, now, job := newTestGenesisHarness(t, makeEasyShareTarget(0xff), nil)
+	acct := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	const chunk uint64 = 100
+	const lease = 10 * time.Minute
+
+	seenStarts := make(map[uint64]bool)
+	for round := 0; round < 5; round++ {
+		a, err := store.AcquireAssignment(context.Background(), job.ID, acct, "gpu-1", chunk, lease, *now)
+		if err != nil {
+			t.Fatalf("round %d AcquireAssignment: %v", round, err)
+		}
+		wantStart := uint64(round) * chunk
+		if a.NonceStart != wantStart || a.NonceEnd != wantStart+chunk-1 {
+			t.Fatalf("round %d range = [%d,%d], want [%d,%d]", round, a.NonceStart, a.NonceEnd, wantStart, wantStart+chunk-1)
+		}
+		if seenStarts[a.NonceStart] {
+			t.Fatalf("round %d reissued already-mined range starting at %d", round, a.NonceStart)
+		}
+		seenStarts[a.NonceStart] = true
+
+		_, bid, err := computeGenesisWorkAndID(job.HeaderBytes, job.BodyHash, job.NonceOffset, a.NonceStart)
+		if err != nil {
+			t.Fatalf("round %d computeGenesisWorkAndID: %v", round, err)
+		}
+		accepted, err := store.SubmitShares(context.Background(), job.ID, a.ID, acct, []verifiedGenesisShare{{Nonce: a.NonceStart, BlockID: bid}}, int64(chunk), lease, *now)
+		if err != nil {
+			t.Fatalf("round %d SubmitShares: %v", round, err)
+		}
+		if accepted != 1 {
+			t.Fatalf("round %d accepted = %d, want 1 (duplicate/reissued range would drop to 0)", round, accepted)
+		}
+		// Advance past the 10-minute lease TTL; the next round must still advance
+		// monotonically into fresh nonces rather than re-scanning earlier chunks.
+		*now = now.Add(lease + time.Minute)
 	}
 }
 
@@ -642,13 +679,13 @@ func TestGenesisGrindClosedVsExpiredAndSubmitSharesTOCTOU(t *testing.T) {
 	if _, err := store.SubmitShares(context.Background(), job.ID, a1.AssignmentID, acctA, []verifiedGenesisShare{{Nonce: 0, BlockID: bid0}}, 123, 10*time.Minute, *now); err != errGenesisAssignmentExpired {
 		t.Fatalf("store.SubmitShares on expired assignment err = %v, want errGenesisAssignmentExpired", err)
 	}
-	// Reissue a1's range to acctB; a1 is now marked reissued.
+	// Acquire a fresh disjoint assignment for acctB; expired a1 remains rejected.
 	a2, err := store.AcquireAssignment(context.Background(), job.ID, acctB, "b-gpu", 500, 10*time.Minute, *now)
 	if err != nil {
 		t.Fatalf("AcquireAssignment a2: %v", err)
 	}
-	if _, err := store.SubmitShares(context.Background(), job.ID, a1.AssignmentID, acctA, []verifiedGenesisShare{{Nonce: 0, BlockID: bid0}}, 123, 10*time.Minute, now.Add(-5*time.Minute)); err != errGenesisAssignmentExpired {
-		t.Fatalf("store.SubmitShares on reissued assignment err = %v, want errGenesisAssignmentExpired", err)
+	if a2.NonceStart == 0 {
+		t.Fatalf("a2 should advance to a fresh disjoint range, got start=0")
 	}
 	// Verify no shares were recorded for acctA.
 	statsA, err := store.GetAccountStats(context.Background(), job.ID, acctA)
