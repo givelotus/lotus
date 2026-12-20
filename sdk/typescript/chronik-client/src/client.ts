@@ -41,12 +41,33 @@ import {
   type ChronikCoreHashOrder,
 } from './hex.js'
 import {
+  decodeGatewayAssetEventsResponse,
+  decodeGatewayAssetOutputsResponse,
+  decodeGatewayAssetResponse,
+  decodeGatewayAssetsResponse,
+  decodeGatewayBlockResponse,
+  decodeGatewayBlocksResponse,
+  decodeGatewayBlockTxsResponse,
+  decodeGatewayBranchQueryResponse,
+  decodeGatewayOutputResponse,
+  decodeGatewayStatusResponse,
+  decodeGatewayTxInputsResponse,
+  decodeGatewayTxOutputsResponse,
+  decodeGatewayTxResponse,
+  decodeGatewayTxWireResponse,
+  decodeGatewayTxWitnessesResponse,
+  encodeGatewayBranchQueryInput,
+  toGatewayHash,
+} from './gateway.js'
+import {
   ChronikTransport,
+  JSON_CONTENT_TYPE,
   PROTOBUF_CONTENT_TYPE,
   normalizeBaseUrl,
   stableCanonicalKey,
   type ChronikBroadcastStrategy,
   type ChronikClientConfig,
+  type ChronikTransportMode,
   type DecodedErrorPayload,
   type RawHttpResponse,
   type RequestOptions,
@@ -261,6 +282,7 @@ export interface CollectBranchOptions {
 
 export class ChronikClient {
   readonly transport: ChronikTransport
+  readonly transportMode: ChronikTransportMode
   private readonly coreHashOrder: ChronikCoreHashOrder
 
   constructor(config: string | readonly string[] | ChronikClientConfig) {
@@ -271,6 +293,7 @@ export class ChronikClient {
         ? { urls: config }
         : (config as ChronikClientConfig)
     this.transport = new ChronikTransport(normalizedConfig)
+    this.transportMode = normalizedConfig.transport ?? 'protobuf'
     this.coreHashOrder = normalizedConfig.coreHashOrder ?? DEFAULT_CORE_HASH_ORDER
   }
 
@@ -298,7 +321,43 @@ export class ChronikClient {
     if (!/^[0-9a-fA-F]{64}$/.test(digest)) {
       return encodeURIComponent(digest)
     }
-    return this.encodeCoreHash(fromHex(digest.toLowerCase()))
+    const lower = digest.toLowerCase()
+    return this.transportMode === 'gateway'
+      ? toGatewayHash(lower)
+      : this.encodeCoreHash(fromHex(lower))
+  }
+
+  private async readLotus<T>(params: {
+    protobufPath: string
+    gatewayPath: string
+    method?: 'GET' | 'POST'
+    protobufBody?: () => Uint8Array
+    gatewayBody?: () => string
+    decodeProtobuf: (bytes: Uint8Array, url: string) => T
+    decodeGateway: (bytes: Uint8Array, url: string) => T
+    canonicalKey?: (value: T) => string
+    options?: RequestOptions
+  }): Promise<T> {
+    const gateway = this.transportMode === 'gateway'
+    const method = params.method ?? 'GET'
+    const body = gateway ? params.gatewayBody?.() : params.protobufBody?.()
+    const headers: Record<string, string> | undefined = gateway
+      ? {
+          accept: JSON_CONTENT_TYPE,
+          ...(body !== undefined ? { 'content-type': JSON_CONTENT_TYPE } : {}),
+        }
+      : undefined
+    const { value } = await this.transport.read({
+      path: gateway ? params.gatewayPath : params.protobufPath,
+      method,
+      body,
+      headers,
+      decode: gateway ? params.decodeGateway : params.decodeProtobuf,
+      canonicalKey: params.canonicalKey,
+      decodeError: decodeLotusError,
+      options: params.options,
+    })
+    return value
   }
 
   // =========================================================================
@@ -846,15 +905,15 @@ export class ChronikClient {
   // =========================================================================
 
   async status(options?: RequestOptions): Promise<LotusStatusResponse> {
-    const { value } = await this.transport.read({
-      path: '/status',
-      decode: (bytes, url) =>
+    return this.readLotus({
+      protobufPath: '/status',
+      gatewayPath: '/api/v1/explorer/status',
+      decodeProtobuf: (bytes, url) =>
         convertStatusResponse(LotusProto.LotusStatusResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayStatusResponse,
       canonicalKey: canonicalStatusKey,
-      decodeError: decodeLotusError,
       options,
     })
-    return value
   }
 
   async branchUtxos(
@@ -862,24 +921,23 @@ export class ChronikClient {
     options?: LotusQueryOptions,
   ): Promise<BranchQueryResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const body = LotusProto.BranchQueryRequest.encode(
-      encodeBranchQueryInput(query),
-    ).finish()
-    const { value } = await this.transport.read({
-      path: `/branches/utxos${qs}`,
+    return this.readLotus({
+      protobufPath: `/branches/utxos${qs}`,
+      gatewayPath: `/api/v1/explorer/branches/utxos${qs}`,
       method: 'POST',
-      body,
-      decode: (bytes, url) =>
+      protobufBody: () =>
+        LotusProto.BranchQueryRequest.encode(encodeBranchQueryInput(query)).finish(),
+      gatewayBody: () => encodeGatewayBranchQueryInput(query),
+      decodeProtobuf: (bytes, url) =>
         convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayBranchQueryResponse,
       canonicalKey: canonicalBranchPageKey,
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   async branchOutputs(
@@ -887,24 +945,23 @@ export class ChronikClient {
     options?: LotusQueryOptions,
   ): Promise<BranchQueryResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const body = LotusProto.BranchQueryRequest.encode(
-      encodeBranchQueryInput(query),
-    ).finish()
-    const { value } = await this.transport.read({
-      path: `/branches/outputs${qs}`,
+    return this.readLotus({
+      protobufPath: `/branches/outputs${qs}`,
+      gatewayPath: `/api/v1/explorer/branches/outputs${qs}`,
       method: 'POST',
-      body,
-      decode: (bytes, url) =>
+      protobufBody: () =>
+        LotusProto.BranchQueryRequest.encode(encodeBranchQueryInput(query)).finish(),
+      gatewayBody: () => encodeGatewayBranchQueryInput(query),
+      decodeProtobuf: (bytes, url) =>
         convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayBranchQueryResponse,
       canonicalKey: canonicalBranchPageKey,
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   async output(
@@ -914,25 +971,27 @@ export class ChronikClient {
   ): Promise<LotusOutputResponse> {
     const expected = txid.toLowerCase()
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/outputs/${this.urlHashFromDigest(txid)}/${outIdx}${qs}`,
-      decode: (bytes, url) => {
-        const response = convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url)
-        const output = response.output
-        if (output?.txid !== expected || output.txid.length !== 64 || output.outIdx !== outIdx) {
-          throw new Error('Chronik reply does not match the requested outpoint')
-        }
-        return response
-      },
+    const hash = this.urlHashFromDigest(txid)
+    const verify = (response: LotusOutputResponse): LotusOutputResponse => {
+      const output = response.output
+      if (output?.txid !== expected || output.txid.length !== 64 || output.outIdx !== outIdx) {
+        throw new Error('Chronik reply does not match the requested outpoint')
+      }
+      return response
+    }
+    return this.readLotus({
+      protobufPath: `/outputs/${hash}/${outIdx}${qs}`,
+      gatewayPath: `/api/v1/explorer/outputs/${hash}/${outIdx}${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        verify(convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url)),
+      decodeGateway: (bytes, url) => verify(decodeGatewayOutputResponse(bytes, url)),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.output ?? null),
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   // =========================================================================
@@ -947,19 +1006,19 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/blocks${qs}`,
-      decode: (bytes, url) =>
+    return this.readLotus({
+      protobufPath: `/explorer/blocks${qs}`,
+      gatewayPath: `/api/v1/explorer/blocks${qs}`,
+      decodeProtobuf: (bytes, url) =>
         convertBlocksResponse(LotusProto.LotusBlocksResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayBlocksResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerBlockByHeight(
@@ -992,25 +1051,26 @@ export class ChronikClient {
     options?: LotusQueryOptions,
   ): Promise<LotusBlockResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/explorer/blocks/${selector}${qs}`,
-      decode: (bytes, url) => {
-        const response = convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url)
-        const summary = response.block?.summary
-        if (!summary || summary.blockId.length !== 64 || !matches(summary)) {
-          throw new Error('Chronik reply does not match the requested block')
-        }
-        return response
-      },
+    const verify = (response: LotusBlockResponse): LotusBlockResponse => {
+      const summary = response.block?.summary
+      if (!summary || summary.blockId.length !== 64 || !matches(summary)) {
+        throw new Error('Chronik reply does not match the requested block')
+      }
+      return response
+    }
+    return this.readLotus({
+      protobufPath: `/explorer/blocks/${selector}${qs}`,
+      gatewayPath: `/api/v1/explorer/blocks/${selector}${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        verify(convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url)),
+      decodeGateway: (bytes, url) => verify(decodeGatewayBlockResponse(bytes, url)),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.block ?? null),
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   async explorerBlockTransactions(
@@ -1023,26 +1083,28 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/blocks/${this.urlHashFromDigest(blockId)}/transactions${qs}`,
-      decode: (bytes, url) => {
-        const response = convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url)
-        if (response.items.some(({ location }) =>
-          location?.blockId !== expected || location.blockId.length !== 64,
-        )) {
-          throw new Error('Chronik transaction page does not match the requested block')
-        }
-        return response
-      },
+    const hash = this.urlHashFromDigest(blockId)
+    const verify = (response: LotusBlockTxsResponse): LotusBlockTxsResponse => {
+      if (response.items.some(({ location }) =>
+        location?.blockId !== expected || location.blockId.length !== 64,
+      )) {
+        throw new Error('Chronik transaction page does not match the requested block')
+      }
+      return response
+    }
+    return this.readLotus({
+      protobufPath: `/explorer/blocks/${hash}/transactions${qs}`,
+      gatewayPath: `/api/v1/explorer/blocks/${hash}/transactions${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        verify(convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url)),
+      decodeGateway: (bytes, url) => verify(decodeGatewayBlockTxsResponse(bytes, url)),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerTxById(
@@ -1067,25 +1129,27 @@ export class ChronikClient {
     const expected = digest.toLowerCase()
     const field = selector === 'by-id' ? 'txid' : 'txhash'
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/${selector}/${this.urlHashFromDigest(digest)}${qs}`,
-      decode: (bytes, url) => {
-        const response = convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url)
-        const actual = response.tx?.summary[field]
-        if (actual !== expected || actual.length !== 64) {
-          throw new Error('Chronik reply does not match the requested transaction')
-        }
-        return response
-      },
+    const hash = this.urlHashFromDigest(digest)
+    const verify = (response: LotusTxResponse): LotusTxResponse => {
+      const actual = response.tx?.summary[field]
+      if (actual !== expected || actual.length !== 64) {
+        throw new Error('Chronik reply does not match the requested transaction')
+      }
+      return response
+    }
+    return this.readLotus({
+      protobufPath: `/explorer/transactions/${selector}/${hash}${qs}`,
+      gatewayPath: `/api/v1/explorer/transactions/${selector}/${hash}${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        verify(convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url)),
+      decodeGateway: (bytes, url) => verify(decodeGatewayTxResponse(bytes, url)),
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.tx ?? null),
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   async explorerTxInputs(
@@ -1097,19 +1161,20 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/inputs${qs}`,
-      decode: (bytes, url) =>
+    const hash = this.urlHashFromDigest(txid)
+    return this.readLotus({
+      protobufPath: `/explorer/transactions/by-id/${hash}/inputs${qs}`,
+      gatewayPath: `/api/v1/explorer/transactions/by-id/${hash}/inputs${qs}`,
+      decodeProtobuf: (bytes, url) =>
         convertTxInputsResponse(LotusProto.LotusTxInputsResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayTxInputsResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerTxOutputs(
@@ -1121,19 +1186,20 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/outputs${qs}`,
-      decode: (bytes, url) =>
+    const hash = this.urlHashFromDigest(txid)
+    return this.readLotus({
+      protobufPath: `/explorer/transactions/by-id/${hash}/outputs${qs}`,
+      gatewayPath: `/api/v1/explorer/transactions/by-id/${hash}/outputs${qs}`,
+      decodeProtobuf: (bytes, url) =>
         convertTxOutputsResponse(LotusProto.LotusTxOutputsResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayTxOutputsResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerTxWitnesses(
@@ -1145,22 +1211,20 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/witnesses${qs}`,
-      decode: (bytes, url) =>
-        convertTxWitnessesResponse(
-          LotusProto.LotusTxWitnessesResponse.decode(bytes),
-          url,
-        ),
+    const hash = this.urlHashFromDigest(txid)
+    return this.readLotus({
+      protobufPath: `/explorer/transactions/by-id/${hash}/witnesses${qs}`,
+      gatewayPath: `/api/v1/explorer/transactions/by-id/${hash}/witnesses${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        convertTxWitnessesResponse(LotusProto.LotusTxWitnessesResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayTxWitnessesResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerTxWire(
@@ -1174,9 +1238,11 @@ export class ChronikClient {
       offset,
       length,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${this.urlHashFromDigest(txid)}/wire${qs}`,
-      decode: (bytes, url) => {
+    const hash = this.urlHashFromDigest(txid)
+    return this.readLotus({
+      protobufPath: `/explorer/transactions/by-id/${hash}/wire${qs}`,
+      gatewayPath: `/api/v1/explorer/transactions/by-id/${hash}/wire${qs}`,
+      decodeProtobuf: (bytes, url) => {
         const wire = LotusProto.LotusTxWireResponse.decode(bytes)
         // The native wire endpoint uses this limit as its default range size.
         const wireChunkLimit = 32_768n
@@ -1198,6 +1264,7 @@ export class ChronikClient {
         }
         return convertTxWireResponse(wire, url)
       },
+      decodeGateway: decodeGatewayTxWireResponse,
       canonicalKey: resp =>
         canonicalLotusEnvelopeKey(resp, {
           txid: resp.txid,
@@ -1207,14 +1274,12 @@ export class ChronikClient {
           wireBytes: resp.wireBytes,
           nextOffset: resp.nextOffset ?? null,
         }),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerAssets(
@@ -1225,19 +1290,19 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/assets${qs}`,
-      decode: (bytes, url) =>
+    return this.readLotus({
+      protobufPath: `/explorer/assets${qs}`,
+      gatewayPath: `/api/v1/explorer/assets${qs}`,
+      decodeProtobuf: (bytes, url) =>
         convertAssetsResponse(LotusProto.LotusAssetsResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayAssetsResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerAsset(
@@ -1245,19 +1310,20 @@ export class ChronikClient {
     options?: LotusQueryOptions,
   ): Promise<LotusAssetResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}${qs}`,
-      decode: (bytes, url) =>
+    const hash = this.urlHashFromDigest(tokenId)
+    return this.readLotus({
+      protobufPath: `/explorer/assets/${hash}${qs}`,
+      gatewayPath: `/api/v1/explorer/assets/${hash}${qs}`,
+      decodeProtobuf: (bytes, url) =>
         convertAssetResponse(LotusProto.LotusAssetResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayAssetResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.asset ?? null),
-      decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
         pinnedNodeUrl: options?.pinnedNodeUrl,
         headers: options?.headers,
       },
     })
-    return value
   }
 
   async explorerAssetEvents(
@@ -1269,22 +1335,20 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}/events${qs}`,
-      decode: (bytes, url) =>
-        convertAssetEventsResponse(
-          LotusProto.LotusAssetEventsResponse.decode(bytes),
-          url,
-        ),
+    const hash = this.urlHashFromDigest(tokenId)
+    return this.readLotus({
+      protobufPath: `/explorer/assets/${hash}/events${qs}`,
+      gatewayPath: `/api/v1/explorer/assets/${hash}/events${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        convertAssetEventsResponse(LotusProto.LotusAssetEventsResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayAssetEventsResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   async explorerAssetOutputs(
@@ -1296,22 +1360,20 @@ export class ChronikClient {
       page_size: params?.pageSize,
       cursor: params?.cursor,
     })
-    const { value } = await this.transport.read({
-      path: `/explorer/assets/${this.urlHashFromDigest(tokenId)}/outputs${qs}`,
-      decode: (bytes, url) =>
-        convertAssetOutputsResponse(
-          LotusProto.LotusAssetOutputsResponse.decode(bytes),
-          url,
-        ),
+    const hash = this.urlHashFromDigest(tokenId)
+    return this.readLotus({
+      protobufPath: `/explorer/assets/${hash}/outputs${qs}`,
+      gatewayPath: `/api/v1/explorer/assets/${hash}/outputs${qs}`,
+      decodeProtobuf: (bytes, url) =>
+        convertAssetOutputsResponse(LotusProto.LotusAssetOutputsResponse.decode(bytes), url),
+      decodeGateway: decodeGatewayAssetOutputsResponse,
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
-      decodeError: decodeLotusError,
       options: {
         signal: params?.signal,
         pinnedNodeUrl: params?.pinnedNodeUrl,
         headers: params?.headers,
       },
     })
-    return value
   }
 
   // =========================================================================

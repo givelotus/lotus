@@ -8,6 +8,7 @@ export {
 
 export {
   ChronikTransport,
+  JSON_CONTENT_TYPE,
   PROTOBUF_CONTENT_TYPE,
   deriveWsUrl,
   normalizeBaseUrl,
@@ -16,6 +17,7 @@ export {
   type ChronikBroadcastStrategy,
   type ChronikClientConfig,
   type ChronikStrategy,
+  type ChronikTransportMode,
   type DecodedErrorPayload,
   type DecodedNodeResult,
   type RawHttpResponse,
@@ -51,9 +53,17 @@ export {
   fromHex,
   fromReversedHex,
   reverseBytes,
+  reverseHex32,
   toHex,
   toReversedHex,
 } from './hex.js'
+
+export {
+  DEFAULT_SNAPSHOT_RETRY_DELAYS_MS,
+  isTransientSnapshotError,
+  runWithSnapshotRetry,
+  type SnapshotRetryOptions,
+} from './retry.js'
 
 export type * from './types.js'
 export { convertTxStatus } from './convert.js'

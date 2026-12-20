@@ -10,7 +10,6 @@ From the repository root (Node 24+):
 # 1. Build local TypeScript SDK dependencies in order
 (cd sdk/typescript/chronik-client && npm ci --ignore-scripts && npm run build)
 (cd sdk/typescript/nakamoto && npm ci --ignore-scripts && npm run build --if-present)
-(cd sdk/typescript/chronik && npm ci --ignore-scripts && npm run build)
 (cd sdk/typescript/browser-connect && npm ci --ignore-scripts && npm run build)
 
 # 2. Build Vase Web live bundle + store-clean extension ZIPs (zero localhost entries)

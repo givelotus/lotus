@@ -8,7 +8,6 @@ export default defineConfig({
         alias: {
             '@givelotus/nakamoto/lotus': resolve('../../sdk/typescript/nakamoto/src/lotus.ts'),
             '@givelotus/nakamoto': resolve('../../sdk/typescript/nakamoto/src/index.ts'),
-            '@givelotus/chronik': resolve('../../sdk/typescript/chronik/src/index.ts'),
             '@givelotus/lotus-wallet': resolve('../../sdk/typescript/lotus-wallet/src/index.ts'),
             '@givelotus/wallet-core': resolve('../../sdk/typescript/wallet-core/src/index.ts'),
             '@noble/hashes': resolve('node_modules/@noble/hashes/esm'),

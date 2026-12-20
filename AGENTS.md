@@ -95,7 +95,7 @@ lotus/
 │   │   └── browserconnect/ # Standalone Go browser-connect module
 │   ├── typescript/nakamoto/ # Browser-safe multichain TypeScript SDK
 │   ├── typescript/browser-connect/ # Browser and wallet connection SDK
-│   ├── typescript/{chronik,chronik-client}/ # Chronik clients
+│   ├── typescript/chronik-client/ # Unified Chronik client (Protobuf & Explorer JSON gateway)
 │   ├── typescript/{lotus-wallet,wallet-core}/ # Wallet engine and adapter types
 │   ├── dart/            # Dart SDK (extracted from wallets/vase)
 │   └── rust/            # Standalone Rust bitcoinsuite / chronik-client crates (see Issue #8)

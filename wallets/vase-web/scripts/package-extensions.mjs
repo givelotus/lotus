@@ -455,7 +455,6 @@ export async function packageFirefoxSourceArchive({
   const paths = [
     'wallets/vase-web',
     'sdk/typescript/chronik-client',
-    'sdk/typescript/chronik',
     'sdk/typescript/nakamoto',
     'sdk/typescript/browser-connect',
     'tools/lotus-compiler',
