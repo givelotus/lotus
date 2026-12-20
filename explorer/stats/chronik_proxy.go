@@ -229,8 +229,10 @@ type chronikProxy struct {
 	nodeHashOrder    string
 	watchResetBranch bool
 	mountPrefix      string
+	liveTraffic      bool
 
-	oracle *oracleService
+	oracle  *oracleService
+	liveHub *liveFeedHub
 }
 
 func (p *chronikProxy) hashOrder() string {
@@ -262,6 +264,10 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		nodeHashOrder:    order,
 		watchResetBranch: cfg.watchResetBranch,
 		mountPrefix:      cfg.chronikAPIPrefix,
+		liveTraffic:      cfg.liveTraffic,
+	}
+	if cfg.liveTraffic && cfg.chronikOrigin != nil {
+		p.liveHub = newLiveFeedHub(p)
 	}
 	if cfg.pinned && cfg.chronikOrigin != nil {
 		p.oracle = newOracleService(
@@ -492,6 +498,10 @@ func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, ctx context.Contex
 func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, routePath string) {
 	if routePath == watchFeedPath {
 		p.serveWatchFeed(w, r)
+		return
+	}
+	if routePath == liveFeedPath {
+		p.serveLiveFeed(w, r)
 		return
 	}
 	if r.Method != http.MethodGet && (r.Method != http.MethodPost || !branchQueryRoutes[routePath]) {

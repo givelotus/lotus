@@ -199,7 +199,8 @@ const bundledProfiles = new URL('./dist/network-profiles.json', import.meta.url)
 if (!assetEntries.some(([path]) => path === '/dist/network-profiles.json')) {
   try { await access(bundledProfiles); assetEntries.push(['/dist/network-profiles.json', bundledProfiles]); } catch { /* optional */ }
 }
-const liveTrafficEnabled = process.env.EXPLORER_LIVE_TRAFFIC === '1' && Boolean(api);
+const liveEnv = (process.env.EXPLORER_LIVE_TRAFFIC ?? '').trim().toLowerCase();
+const liveTrafficEnabled = Boolean(api) && liveEnv !== '0' && liveEnv !== 'false';
 const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) => {
   const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
   const type = assetTypes[ext] ?? 'application/octet-stream';

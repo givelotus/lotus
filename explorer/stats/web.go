@@ -87,6 +87,7 @@ type webConfig struct {
 	networkLabel     string
 	watchHrp         string
 	testnetReference bool
+	liveTraffic      bool
 }
 
 func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (webConfig, error) {
@@ -221,6 +222,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 
 	cfg.statsDatabaseURL = getenv("STATS_DATABASE_URL")
 	cfg.managedSuffix = getenv("STATS_MANAGED_ROLE_SUFFIX")
+	liveEnv := strings.ToLower(strings.TrimSpace(getenv("EXPLORER_LIVE_TRAFFIC")))
+	cfg.liveTraffic = cfg.chronikOrigin != nil && liveEnv != "0" && liveEnv != "false"
 
 	if cfg.pinned {
 		if err := loadPinnedProfile(&cfg, getenv, staticFS); err != nil {
@@ -866,6 +869,11 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 	order := s.cfg.hashOrder()
 	html := string(data)
 	html = strings.Replace(html, `data-hash-order=""`, `data-hash-order="`+order+`"`, 1)
+	liveFlag := "0"
+	if s.cfg.liveTraffic {
+		liveFlag = "1"
+	}
+	html = strings.Replace(html, `data-live-traffic=""`, `data-live-traffic="`+liveFlag+`"`, 1)
 	if s.cfg.pinned {
 		html = strings.Replace(html, "LOTUS EXPLORER", s.cfg.networkLabel, 1)
 		if s.cfg.testnetReference {
