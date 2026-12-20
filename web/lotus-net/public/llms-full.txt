@@ -56,9 +56,9 @@ Core protocol properties:
 
 ## 5. Lotus vs. Lotus Legacy & Official Domains
 
-- **Lotus (XPI) — Official:** `https://lotus.net/` (plus `wallet.lotus.net`, `explorer.lotus.net`, `samples.lotus.net`), `https://github.com/givelotus`, `https://x.com/givelotusa` (`@givelotusa` on X/Twitter), and `https://t.me/TheLotusNetwork` (`@TheLotusNetwork` on Telegram) are the only official homes of Lotus (XPI) (`134-byte` headers, Snowstorm, MAST covenants, `xpi1...` addresses). See https://lotus.net/domain-notice/.
-- **`givelotus.org` (Expired / Unaffiliated):** The historical `givelotus.org` domain lapsed and is now held by an unaffiliated third party. Never download binaries, wallets, or enter Recovery Codes or private keys on `givelotus.org`.
-- **Lotus Legacy (v1) & `lotusia.org` / `LotusiaStewardship`:** Lotus Legacy refers to the earlier eCash-forked chain (`160-byte` headers, `lotus_` XAddresses, archived in `daemon/lotusv1`). `lotusia.org` and `LotusiaStewardship` are maintained independently by community operators running that older Legacy chain, separate from `lotus.net`. Coins held on Lotus Legacy remain on that independent ledger.
+- **Lotus (XPI) — Official:** `https://lotus.net/` (plus `wallet.lotus.net`, `explorer.lotus.net`, `samples.lotus.net`), `https://github.com/givelotus`, `https://x.com/givelotusa` (`@givelotusa` on X/Twitter), and `https://t.me/TheLotusNetwork` (`@TheLotusNetwork` on Telegram) are the only official homes of Lotus (XPI) (`134-byte` headers, Snowstorm, MAST covenants, `xpi1...` addresses). Lotus (`XPI`) is a standalone Proof-of-Work UTXO blockchain—unrelated to Ethereum ERC-20 tokens named `LOTUS` (such as White Lotus). See https://lotus.net/domain-notice/.
+- **`givelotus.org` & `lotusia.network` (Unaffiliated / Hostile):** The historical `givelotus.org` domain lapsed and is held by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork. Never download binaries, wallets, or enter Recovery Codes or private keys on either domain.
+- **Lotus Legacy (v1) & `lotusia.org` / `LotusiaStewardship`:** Lotus Legacy refers to the earlier eCash-forked chain (`160-byte` headers, `lotus_` XAddresses, archived in `daemon/lotusv1`). `lotusia.org` and `LotusiaStewardship` are community-maintained projects continuing that older Legacy chain, separate from both `lotusia.network` and `lotus.net`. Coins held on Lotus Legacy remain on that independent ledger.
 
 ---
 

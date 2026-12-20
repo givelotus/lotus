@@ -853,8 +853,8 @@
         "body": "把恢复码抄在纸上并妥善保密。无视任何私信里主动提供“客服支持”或承诺保本高收益的人，在存入真实余额前先演练一遍钱包恢复流程。由于 Vase 将密钥保存在本地浏览器存储中，清理网站数据或更换设备前务必先备份好恢复码。"
       },
       "officialDomains": {
-        "question": "Lotus (XPI) 的官方网站是什么？givelotus.org 或 lotusia.org 是官方域名吗？",
-        "body": "lotus.net（包括 wallet.lotus.net、explorer.lotus.net 和 samples.lotus.net）与 github.com/givelotus 是 Lotus (XPI) 仅有的官方站点。原 givelotus.org 域名已过期，目前由无关第三方控制——切勿在那里下载软件、安装钱包，或输入恢复码与密钥。lotusia.org 和 LotusiaStewardship 由社区成员独立维护，运行的是较早的 Lotus Legacy (v1) 链（使用 lotus_ 地址），与 lotus.net 维护的当前 Lotus（xpi1...）网络相互独立。",
+        "question": "Lotus (XPI) 的官方网站是什么？givelotus.org、lotusia.network、lotusia.org 或 ERC-20 LOTUS 代币是官方的吗？",
+        "body": "lotus.net（包括 wallet.lotus.net、explorer.lotus.net 和 samples.lotus.net）、github.com/givelotus、X/Twitter 上的 {'@'}givelotusa 以及 Telegram 上的 {'@'}TheLotusNetwork 是 Lotus (XPI) 仅有的官方渠道。Lotus (XPI) 是一条原生工作量证明 UTXO 区块链，与名为 LOTUS 的 Ethereum ERC-20 代币（例如 White Lotus）毫无关联。原 givelotus.org 域名已过期并由无关第三方控制，而 lotusia.network 是一个无关的恶意分叉——切勿在这两个网站下载软件、安装钱包，或输入恢复码与密钥。另外，lotusia.org 和 LotusiaStewardship 是由社区维护的项目，延续运行较早的 Lotus Legacy (v1) 链（使用 lotus_ 地址），与 lotus.net 维护的当前 Lotus（xpi1...）网络相互独立。",
         "link": "阅读完整的官方域名与谱系说明 →"
       },
       "cashOut": {
@@ -4290,10 +4290,10 @@
   },
   "domainNoticePage": {
     "pageTitle": "官方域名与谱系说明",
-    "metaDescription": "Lotus (XPI) 官方域名与核验指南：lotus.net 和 github.com/givelotus 为官方渠道；givelotus.org 已过期且与官方无关；lotusia.org 为独立的 Lotus Legacy (v1) 分支。",
+    "metaDescription": "Lotus (XPI) 官方域名与核验指南：lotus.net 和 github.com/givelotus 为官方渠道；givelotus.org 已过期，lotusia.network 为无关的恶意分叉；lotusia.org 维护 Lotus Legacy (v1)；XPI 是原生区块链，而非 ERC-20 LOTUS 代币。",
     "eyebrow": "核验与域名公告",
     "heading": "Lotus (XPI) 官方域名与谱系说明",
-    "lead": "lotus.net 与 github.com/givelotus 是 Lotus (XPI) 仅有的官方站点。请使用本参考页核验正版网站、钱包与节点发布版本，避免误入已过期或无关的域名。",
+    "lead": "lotus.net 与 github.com/givelotus 是 Lotus (XPI) 仅有的官方站点。请使用本参考页核验正版网站、钱包与节点发布版本，避免误入已过期、恶意或无关的域名及代币。",
     "official": {
       "heading": "Lotus (XPI) 官方站点与项目",
       "intro": "请仅信任以下官方渠道发布的软件、钱包、文档与版本校验和：",
@@ -4306,13 +4306,17 @@
       "npmDesc": "发布于 npm 的官方 Lotus 智能合约编译器与 std/ 标准库。"
     },
     "expired": {
-      "heading": "警告：givelotus.org 已过期，与 Lotus 没有任何关联",
-      "body": "原 givelotus.org 域名已失效并被无关第三方收购。givelotus.org 上托管的任何内容均非创始人或项目官方发布。切勿在 givelotus.org 上下载二进制文件、安装钱包，或输入您的恢复码与私钥。"
+      "heading": "警告：givelotus.org 与 lotusia.network 均与 Lotus 没有任何关联",
+      "body": "原 givelotus.org 域名已失效并被无关第三方收购。另外，lotusia.network 是一个无关的恶意分叉（不同于由社区维护的 lotusia.org / LotusiaStewardship 项目）。givelotus.org 或 lotusia.network 上托管的任何内容均非创始人或项目官方发布。切勿在这两个域名上下载二进制文件、安装钱包，或输入您的恢复码与私钥。"
     },
     "legacy": {
-      "heading": "独立的 Lotus Legacy (v1) 分支：lotusia.org / LotusiaStewardship",
+      "heading": "社区维护的 Lotus Legacy (v1)：lotusia.org / LotusiaStewardship",
       "body": "lotusia.org 与 LotusiaStewardship 代码仓库由社区运维者独立维护，延续运行较早的 Lotus Legacy (v1) 链（使用 lotus_ 地址）。该网络与 lotus.net 和 github.com/givelotus 维护的当前 Lotus (XPI) 协议（使用 xpi1... Bech32m 地址）相互独立。请勿在两个网络之间混用地址或节点软件。",
       "link": "查看 Lotus Legacy (v1) 归档 →"
+    },
+    "notErc20": {
+      "heading": "Lotus (XPI) 是原生区块链，而非 ERC-20 LOTUS 代币",
+      "body": "Lotus (XPI) 是一条独立的工作量证明 UTXO 区块链，拥有自己的原生货币（代号：XPI）。它没有 Ethereum 合约地址，与使用 LOTUS 代号的 ERC-20 代币（例如 White Lotus）完全无关。"
     },
     "verify": {
       "heading": "如何核验正版软件",

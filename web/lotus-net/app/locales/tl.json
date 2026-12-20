@@ -853,8 +853,8 @@
         "body": "Isulat sa papel ang iyong Recovery Code at itago ito nang pribado. Huwag pansinin ang mga DM na nag-aalok ng 'support' o garantisadong kita, at magsanay munang mag-restore ng wallet bago magtabi ng totoong balanse. Dahil lokal na itinatabi ng Vase ang mga susi sa browser storage, i-backup ang code na iyon bago magbura ng site data o lumipat ng device."
       },
       "officialDomains": {
-        "question": "Ano ang opisyal na website ng Lotus (XPI)? Opisyal ba ang givelotus.org o lotusia.org?",
-        "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net) at github.com/givelotus lamang ang mga opisyal na tahanan ng Lotus (XPI). Nag-expire na ang dating domain na givelotus.org at kontrolado na ngayon ng isang hindi kaakibat na third party—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi roon. Ang lotusia.org at LotusiaStewardship ay pinapanatili nang nakapag-iisa ng mga miyembro ng komunidad na nagpapatakbo ng mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na hiwalay sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
+        "question": "Ano ang opisyal na website ng Lotus (XPI)? Opisyal ba ang givelotus.org, lotusia.network, lotusia.org, o ang mga ERC-20 LOTUS token?",
+        "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net), github.com/givelotus, {'@'}givelotusa sa X/Twitter, at {'@'}TheLotusNetwork sa Telegram lamang ang mga opisyal na tahanan ng Lotus (XPI). Ang Lotus (XPI) ay isang katutubong Proof-of-Work UTXO blockchain—walang kaugnayan sa mga Ethereum ERC-20 token na may pangalang LOTUS (tulad ng White Lotus). Nag-expire na ang dating domain na givelotus.org at kontrolado ito ng isang hindi kaakibat na third party, at ang lotusia.network ay isang hindi kaakibat na mapanirang fork—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi sa alinman sa dalawang site. Hiwalay naman, ang lotusia.org at LotusiaStewardship ay mga proyektong pinapanatili ng komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na iba sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
         "link": "Basahin ang buong Abiso sa Mga Opisyal na Domain at Pinagmulan →"
       },
       "cashOut": {
@@ -4290,10 +4290,10 @@
   },
   "domainNoticePage": {
     "pageTitle": "Abiso sa Mga Opisyal na Domain at Pinagmulan",
-    "metaDescription": "Mga opisyal na domain ng Lotus (XPI) at gabay sa pag-verify: opisyal ang lotus.net at github.com/givelotus; nag-expire na at hindi kaakibat ang givelotus.org; nakapag-iisang fork ng Lotus Legacy (v1) ang lotusia.org.",
+    "metaDescription": "Mga opisyal na domain ng Lotus (XPI) at gabay sa pag-verify: opisyal ang lotus.net at github.com/givelotus; nag-expire na ang givelotus.org at hindi kaakibat na mapanirang fork ang lotusia.network; pinapanatili ng lotusia.org ang Lotus Legacy (v1); ang XPI ay isang katutubong blockchain, hindi isang ERC-20 LOTUS token.",
     "eyebrow": "Pag-verify at Abiso sa Domain",
     "heading": "Abiso sa Mga Opisyal na Domain at Pinagmulan ng Lotus (XPI)",
-    "lead": "Ang lotus.net at github.com/givelotus lamang ang tanging mga opisyal na tahanan ng Lotus (XPI). Gamitin ang sangguniang ito upang i-verify ang mga tunay na website, wallet, at release ng node—at iwasan ang mga nag-expire o hindi kaakibat na domain.",
+    "lead": "Ang lotus.net at github.com/givelotus lamang ang tanging mga opisyal na tahanan ng Lotus (XPI). Gamitin ang sangguniang ito upang i-verify ang mga tunay na website, wallet, at release ng node—at iwasan ang mga nag-expire, mapanira, o walang kaugnayang domain at token.",
     "official": {
       "heading": "Mga opisyal na pag-aari ng Lotus (XPI)",
       "intro": "Magtiwala lamang sa software, mga wallet, dokumentasyon, at mga checksum ng release na inilathala sa ilalim ng mga opisyal na tahanang ito:",
@@ -4306,13 +4306,17 @@
       "npmDesc": "Opisyal na smart-contract compiler ng Lotus at library na std/ sa npm."
     },
     "expired": {
-      "heading": "Babala: nag-expire na ang givelotus.org at HINDI ito kaakibat ng Lotus",
-      "body": "Nag-expire ang dating domain na givelotus.org at nakuha ito ng isang hindi kaakibat na third party. Anumang naka-host sa givelotus.org ay HINDI opisyal na komunikasyon ng tagapagtatag o ng proyekto. Huwag kailanman mag-download ng mga binary, mag-install ng mga wallet, o maglagay ng iyong Recovery Code o mga private key sa givelotus.org."
+      "heading": "Babala: HINDI kaakibat ng Lotus ang givelotus.org at lotusia.network",
+      "body": "Nag-expire ang dating domain na givelotus.org at nakuha ito ng isang hindi kaakibat na third party. Hiwalay naman, ang lotusia.network ay isang hindi kaakibat na mapanirang fork (iba sa mga proyektong lotusia.org / LotusiaStewardship na pinapanatili ng komunidad). Anumang naka-host sa givelotus.org o lotusia.network ay HINDI opisyal na komunikasyon ng tagapagtatag o ng proyekto. Huwag kailanman mag-download ng mga binary, mag-install ng mga wallet, o maglagay ng iyong Recovery Code o mga private key sa alinman sa dalawang domain."
     },
     "legacy": {
-      "heading": "Nakapag-iisang fork ng Lotus Legacy (v1): lotusia.org / LotusiaStewardship",
+      "heading": "Lotus Legacy (v1) na pinapanatili ng komunidad: lotusia.org / LotusiaStewardship",
       "body": "Ang lotusia.org at ang mga repository ng LotusiaStewardship ay pinapanatili nang nakapag-iisa ng mga operator sa komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (na gumagamit ng mga lotus_ address). Hiwalay ang network na iyon sa kasalukuyang Lotus (XPI) protocol (na gumagamit ng mga xpi1... Bech32m address) na pinapanatili sa lotus.net at github.com/givelotus. Huwag paghaluin ang mga address o node software ng dalawang network.",
       "link": "Tingnan ang arsibo ng Lotus Legacy (v1) →"
+    },
+    "notErc20": {
+      "heading": "Ang Lotus (XPI) ay isang katutubong blockchain, hindi isang ERC-20 LOTUS token",
+      "body": "Ang Lotus (XPI) ay isang nakapag-iisang Proof-of-Work UTXO blockchain na may sariling katutubong pera (ticker: XPI). Wala itong Ethereum contract address at lubos na walang kaugnayan sa mga ERC-20 token na gumagamit ng ticker na LOTUS (tulad ng White Lotus)."
     },
     "verify": {
       "heading": "Paano i-verify ang tunay na software",

@@ -11,10 +11,11 @@ Always verify you are using authentic Lotus (`XPI`) properties before downloadin
 - **Official compiler package:** `https://www.npmjs.com/package/@givelotus/compiler`
 - **Full domain notice:** `https://lotus.net/domain-notice/`
 
-### Unaffiliated & Separate Domains
+### Unaffiliated, Hostile & Separate Domains / Tokens
 
-- **`givelotus.org` is NOT official.** The domain expired and is held by an unaffiliated third party. Never download binaries, install wallets, or enter Recovery Codes or private keys on `givelotus.org`.
-- **`lotusia.org` / `LotusiaStewardship`** is an independent community-maintained fork of the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from the current Lotus (`xpi1...`) protocol maintained under `lotus.net` and `github.com/givelotus`.
+- **`givelotus.org` and `lotusia.network` are NOT official.** `givelotus.org` expired and is held by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork. Never download binaries, install wallets, or enter Recovery Codes or private keys on either domain.
+- **`lotusia.org` / `LotusiaStewardship`** are community-maintained projects continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from both `lotusia.network` and the current Lotus (`xpi1...`) protocol maintained under `lotus.net` and `github.com/givelotus`.
+- **Not an ERC-20 token:** Lotus (`XPI`) is a standalone Proof-of-Work UTXO blockchain with no Ethereum contract address, unrelated to ERC-20 tokens named `LOTUS` (such as White Lotus).
 
 Always verify `SHA256SUMS` for any published binary release from `github.com/givelotus/lotusd/releases` or `github.com/givelotus/lotus/releases`.
 
