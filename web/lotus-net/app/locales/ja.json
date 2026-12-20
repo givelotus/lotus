@@ -853,8 +853,8 @@
         "body": "リカバリコードは紙に書いて厳重に保管してください。「サポート」を名乗る DM や利益保証の誘いは無視し、実際の残高を入れる前にウォレット復元の手順を練習しましょう。Vase は鍵をブラウザのローカルストレージに保存するため、サイトデータを消去したり端末を切り替えたりする前に必ずコードをバックアップしてください。"
       },
       "officialDomains": {
-        "question": "Lotus (XPI) の公式サイトはどこですか？givelotus.org や lotusia.org は公式ですか？",
-        "body": "Lotus (XPI) の公式拠点は lotus.net（wallet.lotus.net、explorer.lotus.net、samples.lotus.net を含む）と github.com/givelotus のみです。旧ドメインの givelotus.org は失効し、現在は無関係な第三者が管理しています。同サイトでソフトウェアのダウンロードやウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。lotusia.org および LotusiaStewardship は、旧 Lotus Legacy (v1) チェーン（lotus_ アドレス）を運用するコミュニティメンバーによって独立して維持されており、lotus.net の現行 Lotus（xpi1...）ネットワークとは別物です。",
+        "question": "Lotus (XPI) の公式サイトはどこですか？givelotus.org、lotusia.network、lotusia.org、または ERC-20 の LOTUS トークンは公式ですか？",
+        "body": "Lotus (XPI) の公式拠点は、lotus.net（wallet.lotus.net、explorer.lotus.net、samples.lotus.net を含む）、github.com/givelotus、X/Twitter の {'@'}givelotusa、および Telegram の {'@'}TheLotusNetwork のみです。Lotus (XPI) はネイティブの Proof-of-Work UTXO ブロックチェーンであり、LOTUS という名称の Ethereum ERC-20 トークン（White Lotus など）とは一切関係ありません。旧ドメインの givelotus.org は失効して無関係な第三者に管理されており、lotusia.network は無関係な敵対的フォークです。どちらのサイトでもソフトウェアのダウンロード、ウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。これらとは別に、lotusia.org および LotusiaStewardship は旧 Lotus Legacy (v1) チェーン（lotus_ アドレス）を継続するコミュニティ主導のプロジェクトであり、lotus.net の現行 Lotus（xpi1...）ネットワークとは別のものです。",
         "link": "公式ドメインと系統に関する詳細なお知らせを読む →"
       },
       "cashOut": {
@@ -4290,10 +4290,10 @@
   },
   "domainNoticePage": {
     "pageTitle": "公式ドメインと系統に関するお知らせ",
-    "metaDescription": "Lotus (XPI) 公式ドメインと検証ガイド：公式は lotus.net と github.com/givelotus のみ。givelotus.org は失効済みで無関係、lotusia.org は独立した Lotus Legacy (v1) フォークです。",
+    "metaDescription": "Lotus (XPI) 公式ドメインと検証ガイド：公式は lotus.net と github.com/givelotus のみ。givelotus.org は失効済み、lotusia.network は無関係な敵対的フォーク、lotusia.org は Lotus Legacy (v1) を維持しています。XPI はネイティブブロックチェーンであり、ERC-20 の LOTUS トークンではありません。",
     "eyebrow": "検証・ドメインに関するお知らせ",
     "heading": "Lotus (XPI) 公式ドメインと系統に関するお知らせ",
-    "lead": "lotus.net と github.com/givelotus は Lotus (XPI) の唯一の公式拠点です。正規のウェブサイト、ウォレット、ノードリリースを確認し、失効済みまたは無関係なドメインを避けるためのリファレンスとしてご活用ください。",
+    "lead": "lotus.net と github.com/givelotus は Lotus (XPI) の唯一の公式拠点です。正規のウェブサイト、ウォレット、ノードリリースを確認し、失効済み・敵対的・無関係なドメインやトークンを避けるためのリファレンスとしてご活用ください。",
     "official": {
       "heading": "Lotus (XPI) の公式プロパティ",
       "intro": "ソフトウェア、ウォレット、ドキュメント、リリースのチェックサムは、以下の公式拠点で公開されているもののみを信頼してください：",
@@ -4306,13 +4306,17 @@
       "npmDesc": "npm で公開されている公式 Lotus スマートコントラクトコンパイラおよび std/ ライブラリ。"
     },
     "expired": {
-      "heading": "警告：givelotus.org は失効しており、Lotus とは一切無関係です",
-      "body": "旧ドメインの givelotus.org は期限切れとなり、無関係な第三者によって取得されました。givelotus.org 上で公開されている内容は、創設者やプロジェクトの公式な発信ではありません。givelotus.org からバイナリをダウンロードしたり、ウォレットをインストールしたり、リカバリコードや秘密鍵を入力したりしないでください。"
+      "heading": "警告：givelotus.org および lotusia.network は Lotus とは一切無関係です",
+      "body": "旧ドメインの givelotus.org は期限切れとなり、無関係な第三者によって取得されました。また、lotusia.network は無関係な敵対的フォークです（コミュニティが維持する lotusia.org / LotusiaStewardship プロジェクトとは別物です）。givelotus.org や lotusia.network 上で公開されている内容は、創設者やプロジェクトの公式な発信ではありません。どちらのドメインでもバイナリのダウンロード、ウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。"
     },
     "legacy": {
-      "heading": "独立した Lotus Legacy (v1) フォーク：lotusia.org / LotusiaStewardship",
+      "heading": "コミュニティ維持の Lotus Legacy (v1)：lotusia.org / LotusiaStewardship",
       "body": "lotusia.org および LotusiaStewardship のリポジトリは、旧 Lotus Legacy (v1) チェーン（lotus_ アドレスを使用）を継続運用するコミュニティ運営者によって独立して管理されています。このネットワークは、lotus.net および github.com/givelotus で管理されている現行 Lotus (XPI) プロトコル（xpi1... Bech32m アドレスを使用）とは別のネットワークです。両ネットワーク間でアドレスやノードソフトウェアを混用しないでください。",
       "link": "Lotus Legacy (v1) アーカイブを見る →"
+    },
+    "notErc20": {
+      "heading": "Lotus (XPI) はネイティブブロックチェーンであり、ERC-20 の LOTUS トークンではありません",
+      "body": "Lotus (XPI) は独自のネイティブ通貨（ティッカー：XPI）を持つ独立した Proof-of-Work UTXO ブロックチェーンです。Ethereum のコントラクトアドレスは存在せず、LOTUS ティッカーを使用する ERC-20 トークン（White Lotus など）とは一切無関係です。"
     },
     "verify": {
       "heading": "正規ソフトウェアの検証方法",

@@ -40,6 +40,14 @@ const noticeStructuredData = computed(() => ({
         text: t('domainNoticePage.legacy.body'),
       },
     },
+    {
+      '@type': 'Question',
+      name: t('domainNoticePage.notErc20.heading'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('domainNoticePage.notErc20.body'),
+      },
+    },
   ],
 }))
 
@@ -116,6 +124,11 @@ useSeoMeta({
       <p>
         <NuxtLink :to="lp('/legacy/')">{{ t('domainNoticePage.legacy.link') }}</NuxtLink>
       </p>
+    </section>
+
+    <section class="notice-section" aria-labelledby="not-erc20-heading">
+      <h2 id="not-erc20-heading">{{ t('domainNoticePage.notErc20.heading') }}</h2>
+      <p>{{ t('domainNoticePage.notErc20.body') }}</p>
     </section>
 
     <section class="notice-section" aria-labelledby="verify-heading">

@@ -853,8 +853,8 @@
         "body": "Chép Mã khôi phục ra giấy và cất giữ riêng tư. Bỏ qua mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và tập khôi phục ví trước khi cất giữ số dư thực. Vì Vase lưu khóa cục bộ trong bộ nhớ trình duyệt, hãy sao lưu mã đó trước khi xóa dữ liệu trang web hoặc đổi thiết bị."
       },
       "officialDomains": {
-        "question": "Trang web chính thức của Lotus (XPI) là gì? givelotus.org hoặc lotusia.org có phải trang chính thức không?",
-        "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net) cùng github.com/givelotus là các địa chỉ chính thức duy nhất của Lotus (XPI). Tên miền cũ givelotus.org đã hết hạn và hiện do bên thứ ba không liên kết kiểm soát—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa tại đó. lotusia.org và LotusiaStewardship được các thành viên cộng đồng duy trì độc lập để vận hành chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), tách biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
+        "question": "Trang web chính thức của Lotus (XPI) là gì? givelotus.org, lotusia.network, lotusia.org hoặc các token ERC-20 LOTUS có phải chính thức không?",
+        "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net), github.com/givelotus, {'@'}givelotusa trên X/Twitter và {'@'}TheLotusNetwork trên Telegram là các địa chỉ chính thức duy nhất của Lotus (XPI). Lotus (XPI) là một blockchain UTXO Proof-of-Work độc lập—không liên quan đến các token ERC-20 trên Ethereum mang tên LOTUS (như White Lotus). Tên miền cũ givelotus.org đã hết hạn và do bên thứ ba không liên kết kiểm soát, còn lotusia.network là một nhánh tách thù địch không liên kết—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa trên cả hai trang đó. Tách biệt hoàn toàn, lotusia.org và LotusiaStewardship là các dự án do cộng đồng duy trì nhằm tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), khác biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
         "link": "Đọc toàn bộ Thông báo Tên miền Chính thức & Nguồn gốc →"
       },
       "cashOut": {
@@ -4290,10 +4290,10 @@
   },
   "domainNoticePage": {
     "pageTitle": "Thông báo Tên miền Chính thức & Nguồn gốc",
-    "metaDescription": "Các tên miền chính thức của Lotus (XPI) và hướng dẫn xác minh: lotus.net và github.com/givelotus là chính thức; givelotus.org đã hết hạn và không liên kết; lotusia.org là một nhánh tách độc lập của Lotus Legacy (v1).",
+    "metaDescription": "Các tên miền chính thức của Lotus (XPI) và hướng dẫn xác minh: lotus.net và github.com/givelotus là chính thức; givelotus.org đã hết hạn và lotusia.network là nhánh tách thù địch không liên kết; lotusia.org duy trì Lotus Legacy (v1); XPI là blockchain độc lập, không phải token ERC-20 LOTUS.",
     "eyebrow": "Xác minh & Thông báo Tên miền",
     "heading": "Thông báo Tên miền Chính thức & Nguồn gốc của Lotus (XPI)",
-    "lead": "lotus.net và github.com/givelotus là các địa chỉ chính thức duy nhất của Lotus (XPI). Hãy dùng tài liệu tham khảo này để xác minh trang web, ví và bản phát hành nút mạng chính chủ—và tránh các tên miền đã hết hạn hoặc không liên kết.",
+    "lead": "lotus.net và github.com/givelotus là các địa chỉ chính thức duy nhất của Lotus (XPI). Hãy dùng tài liệu tham khảo này để xác minh trang web, ví và bản phát hành nút mạng chính chủ—và tránh các tên miền cũng như token đã hết hạn, thù địch hoặc không liên quan.",
     "official": {
       "heading": "Các tài nguyên chính thức của Lotus (XPI)",
       "intro": "Chỉ tin tưởng phần mềm, ví, tài liệu và mã kiểm tra bản phát hành được công bố tại các địa chỉ chính thức sau:",
@@ -4306,13 +4306,17 @@
       "npmDesc": "Trình biên dịch hợp đồng thông minh Lotus và thư viện std/ chính thức trên npm."
     },
     "expired": {
-      "heading": "Cảnh báo: givelotus.org đã hết hạn và KHÔNG liên kết với Lotus",
-      "body": "Tên miền cũ givelotus.org đã hết hạn và bị một bên thứ ba không liên kết mua lại. Mọi nội dung đăng trên givelotus.org đều KHÔNG phải thông báo chính thức từ nhà sáng lập hay dự án. Tuyệt đối không tải bản nhị phân, cài đặt ví hay nhập Mã khôi phục hoặc khóa riêng tư của bạn trên givelotus.org."
+      "heading": "Cảnh báo: givelotus.org và lotusia.network KHÔNG liên kết với Lotus",
+      "body": "Tên miền cũ givelotus.org đã hết hạn và bị một bên thứ ba không liên kết mua lại. Tách biệt với đó, lotusia.network là một nhánh tách thù địch không liên kết (khác biệt với các dự án do cộng đồng duy trì là lotusia.org / LotusiaStewardship). Mọi nội dung đăng trên givelotus.org hoặc lotusia.network đều KHÔNG phải thông báo chính thức từ nhà sáng lập hay dự án. Tuyệt đối không tải bản nhị phân, cài đặt ví hay nhập Mã khôi phục hoặc khóa riêng tư của bạn trên cả hai tên miền này."
     },
     "legacy": {
-      "heading": "Nhánh tách Lotus Legacy (v1) độc lập: lotusia.org / LotusiaStewardship",
+      "heading": "Lotus Legacy (v1) do cộng đồng duy trì: lotusia.org / LotusiaStewardship",
       "body": "lotusia.org và các kho lưu trữ LotusiaStewardship được các nhà vận hành cộng đồng duy trì độc lập để tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (sử dụng địa chỉ lotus_). Mạng đó tách biệt với giao thức Lotus (XPI) hiện tại (sử dụng địa chỉ Bech32m dạng xpi1...) được duy trì tại lotus.net và github.com/givelotus. Không dùng lẫn địa chỉ hoặc phần mềm nút mạng giữa hai mạng.",
       "link": "Xem kho lưu trữ Lotus Legacy (v1) →"
+    },
+    "notErc20": {
+      "heading": "Lotus (XPI) là một blockchain độc lập, không phải token ERC-20 LOTUS",
+      "body": "Lotus (XPI) là một blockchain UTXO Proof-of-Work độc lập với đồng tiền gốc của riêng mình (mã: XPI). Mạng này không có địa chỉ hợp đồng trên Ethereum và hoàn toàn không liên quan đến các token ERC-20 sử dụng mã LOTUS (như White Lotus)."
     },
     "verify": {
       "heading": "Cách xác minh phần mềm chính chủ",

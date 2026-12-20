@@ -853,8 +853,8 @@
         "body": "Tulis Kode Pemulihan Anda di atas kertas dan simpan secara pribadi. Abaikan pesan langsung yang menawarkan 'bantuan' atau jaminan keuntungan, dan latih pemulihan dompet sebelum menyimpan saldo nyata. Karena Vase menyimpan kunci secara lokal di penyimpanan browser, cadangkan kode itu sebelum menghapus data situs atau berganti perangkat."
       },
       "officialDomains": {
-        "question": "Apa situs web resmi Lotus (XPI)? Apakah givelotus.org atau lotusia.org resmi?",
-        "body": "lotus.net (termasuk wallet.lotus.net, explorer.lotus.net, dan samples.lotus.net) serta github.com/givelotus adalah satu-satunya rumah resmi Lotus (XPI). Domain lama givelotus.org telah kedaluwarsa dan kini dikendalikan oleh pihak ketiga yang tidak terafiliasi—jangan pernah mengunduh perangkat lunak, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci di sana. lotusia.org dan LotusiaStewardship dikelola secara independen oleh anggota komunitas yang menjalankan rantai Lotus Legacy (v1) yang lebih lama (alamat lotus_), terpisah dari jaringan Lotus saat ini (xpi1...) di lotus.net.",
+        "question": "Apa situs web resmi Lotus (XPI)? Apakah givelotus.org, lotusia.network, lotusia.org, atau token ERC-20 LOTUS resmi?",
+        "body": "lotus.net (termasuk wallet.lotus.net, explorer.lotus.net, dan samples.lotus.net), github.com/givelotus, {'@'}givelotusa di X/Twitter, dan {'@'}TheLotusNetwork di Telegram adalah satu-satunya rumah resmi Lotus (XPI). Lotus (XPI) adalah blockchain UTXO Proof-of-Work asli—tidak terkait dengan token ERC-20 Ethereum bernama LOTUS (seperti White Lotus). Domain lama givelotus.org telah kedaluwarsa dan dikendalikan oleh pihak ketiga yang tidak terafiliasi, dan lotusia.network adalah fork bermusuhan yang tidak terafiliasi—jangan pernah mengunduh perangkat lunak, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci di kedua situs tersebut. Secara terpisah, lotusia.org dan LotusiaStewardship adalah proyek yang dikelola komunitas untuk melanjutkan rantai Lotus Legacy (v1) yang lebih lama (alamat lotus_), berbeda dari jaringan Lotus saat ini (xpi1...) di lotus.net.",
         "link": "Baca Pemberitahuan Domain Resmi & Silsilah selengkapnya →"
       },
       "cashOut": {
@@ -4290,10 +4290,10 @@
   },
   "domainNoticePage": {
     "pageTitle": "Pemberitahuan Domain Resmi & Silsilah",
-    "metaDescription": "Domain resmi Lotus (XPI) dan panduan verifikasi: lotus.net dan github.com/givelotus adalah resmi; givelotus.org telah kedaluwarsa dan tidak terafiliasi; lotusia.org adalah fork independen Lotus Legacy (v1).",
+    "metaDescription": "Domain resmi Lotus (XPI) dan panduan verifikasi: lotus.net dan github.com/givelotus adalah resmi; givelotus.org telah kedaluwarsa dan lotusia.network adalah fork bermusuhan yang tidak terafiliasi; lotusia.org mengelola Lotus Legacy (v1); XPI adalah blockchain asli, bukan token ERC-20 LOTUS.",
     "eyebrow": "Verifikasi & Pemberitahuan Domain",
     "heading": "Pemberitahuan Domain Resmi & Silsilah Lotus (XPI)",
-    "lead": "lotus.net dan github.com/givelotus adalah satu-satunya rumah resmi Lotus (XPI). Gunakan referensi ini untuk memverifikasi situs web, dompet, dan rilis node yang asli—serta menghindari domain yang kedaluwarsa atau tidak terafiliasi.",
+    "lead": "lotus.net dan github.com/givelotus adalah satu-satunya rumah resmi Lotus (XPI). Gunakan referensi ini untuk memverifikasi situs web, dompet, dan rilis node yang asli—serta menghindari domain dan token yang kedaluwarsa, bermusuhan, atau tidak terkait.",
     "official": {
       "heading": "Properti resmi Lotus (XPI)",
       "intro": "Hanya percayai perangkat lunak, dompet, dokumentasi, dan checksum rilis yang dipublikasikan di bawah rumah resmi berikut:",
@@ -4306,13 +4306,17 @@
       "npmDesc": "Kompiler kontrak pintar Lotus dan pustaka std/ resmi di npm."
     },
     "expired": {
-      "heading": "Peringatan: givelotus.org telah kedaluwarsa dan TIDAK berafiliasi dengan Lotus",
-      "body": "Domain lama givelotus.org telah kedaluwarsa dan diambil alih oleh pihak ketiga yang tidak terafiliasi. Apa pun yang dihosting di givelotus.org BUKAN komunikasi resmi dari pendiri maupun proyek. Jangan pernah mengunduh biner, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci privat Anda di givelotus.org."
+      "heading": "Peringatan: givelotus.org dan lotusia.network TIDAK berafiliasi dengan Lotus",
+      "body": "Domain lama givelotus.org telah kedaluwarsa dan diambil alih oleh pihak ketiga yang tidak terafiliasi. Secara terpisah, lotusia.network adalah fork bermusuhan yang tidak terafiliasi (berbeda dari proyek lotusia.org / LotusiaStewardship yang dikelola komunitas). Apa pun yang dihosting di givelotus.org atau lotusia.network BUKAN komunikasi resmi dari pendiri maupun proyek. Jangan pernah mengunduh biner, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci privat Anda di kedua domain tersebut."
     },
     "legacy": {
-      "heading": "Fork independen Lotus Legacy (v1): lotusia.org / LotusiaStewardship",
+      "heading": "Lotus Legacy (v1) yang dikelola komunitas: lotusia.org / LotusiaStewardship",
       "body": "lotusia.org dan repositori LotusiaStewardship dikelola secara independen oleh operator komunitas yang melanjutkan rantai Lotus Legacy (v1) yang lebih lama (menggunakan alamat lotus_). Jaringan tersebut terpisah dari protokol Lotus (XPI) saat ini (menggunakan alamat Bech32m xpi1...) yang dikelola di lotus.net dan github.com/givelotus. Jangan mencampur alamat atau perangkat lunak node antara kedua jaringan tersebut.",
       "link": "Lihat arsip Lotus Legacy (v1) →"
+    },
+    "notErc20": {
+      "heading": "Lotus (XPI) adalah blockchain asli, bukan token ERC-20 LOTUS",
+      "body": "Lotus (XPI) adalah blockchain UTXO Proof-of-Work mandiri dengan mata uang aslinya sendiri (ticker: XPI). Jaringan ini tidak memiliki alamat kontrak Ethereum dan sama sekali tidak terkait dengan token ERC-20 yang menggunakan ticker LOTUS (seperti White Lotus)."
     },
     "verify": {
       "heading": "Cara memverifikasi perangkat lunak asli",
