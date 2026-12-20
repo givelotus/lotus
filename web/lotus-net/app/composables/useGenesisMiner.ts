@@ -89,6 +89,7 @@ interface SharesResponse {
   account_hashes: number
   account_best_id?: string | null
   account_best_nonce?: string | null
+  share_target_hex?: string
 }
 
 export type MinerStatusCode =
@@ -289,6 +290,20 @@ export function useGenesisMiner() {
     })
   }
 
+  function applyShareTargetHex(nextHex: string | undefined) {
+    if (!nextHex || nextHex.length !== 64) return
+    if (job.value && job.value.share_target_hex === nextHex) return
+    if (job.value) {
+      job.value = {
+        ...job.value,
+        share_target_hex: nextHex,
+      }
+    }
+    if (running.value && worker) {
+      worker.postMessage({ type: 'target', shareTargetHex: nextHex })
+    }
+  }
+
   async function refreshLeaderboard() {
     try {
       const data = await apiFetch<LeaderboardResponse>('/leaderboard')
@@ -313,6 +328,7 @@ export function useGenesisMiner() {
             total_hashes: data.job.total_hashes,
             contributor_count: data.job.contributor_count,
           }
+          applyShareTargetHex(data.job.share_target_hex)
         }
       } else if (!signedIn.value) {
         job.value = null
@@ -543,6 +559,7 @@ export function useGenesisMiner() {
             },
           })
           transientAttempt = 0
+          applyShareTargetHex(res.share_target_hex)
           sessionShares.value += res.accepted
           if (account.value) {
             account.value = {
@@ -661,7 +678,7 @@ export function useGenesisMiner() {
     clearShareFlushTimer()
     lastPostShareRefreshAt = 0
 
-    worker = new Worker('/mining/genesis-worker.js?v=3', { type: 'module' })
+    worker = new Worker('/mining/genesis-worker.js?v=4', { type: 'module' })
 
     worker.onmessage = ({ data }) => {
       if (epoch !== sessionEpoch || !running.value) return

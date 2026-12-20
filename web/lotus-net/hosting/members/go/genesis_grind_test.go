@@ -1562,3 +1562,101 @@ func TestGenesisGrindStatelessRandomNonceShares(t *testing.T) {
 		t.Fatalf("closed job stateless submit status = %d, want 410", rr.Code)
 	}
 }
+
+func TestGenesisGrindShareTargetRatchet(t *testing.T) {
+	// Base target = 25 leading zero bits: BE 0000007f ff...ff.
+	var baseBE [32]byte
+	baseBE[3] = 0x7f
+	for i := 4; i < 32; i++ {
+		baseBE[i] = 0xff
+	}
+	baseLE := reverseBytes32(baseBE)
+
+	// No best share -> base target unchanged.
+	if got := effectiveGenesisShareTarget(baseLE, nil); got != baseLE {
+		t.Fatalf("nil best target changed: got %x, want %x", got, baseLE)
+	}
+
+	// Best with 30 leading zero bits -> 30 - 10 = 20 < 25, must NOT loosen past baseTarget.
+	var best30BE [32]byte
+	best30BE[3] = 0x02 // 24 + 6 = 30 leading zero bits
+	best30 := &genesisBestShare{BlockID: reverseBytes32(best30BE)}
+	if got := effectiveGenesisShareTarget(baseLE, best30); got != baseLE {
+		t.Fatalf("30-bit best loosened target: got %x, want base %x", got, baseLE)
+	}
+
+	// Best with 41 leading zero bits (matching live mainnet best 000000000061...) -> ratchets to 31 zero bits.
+	var best41BE [32]byte
+	best41BE[5] = 0x61 // 40 + 1 = 41 leading zero bits
+	best41 := &genesisBestShare{BlockID: reverseBytes32(best41BE)}
+	got31LE := effectiveGenesisShareTarget(baseLE, best41)
+	got31BE := reverseBytes32(got31LE)
+	// 31 leading zero bits -> BE bytes: 00 00 00 01 ff ... ff.
+	if got31BE[0] != 0 || got31BE[1] != 0 || got31BE[2] != 0 || got31BE[3] != 0x01 || got31BE[4] != 0xff {
+		t.Fatalf("41-bit best ratchet BE = %x, want 00000001ff...", got31BE[:8])
+	}
+
+	// A 31-bit block ID passes, a 30-bit block ID fails.
+	var pass31BE, fail30BE [32]byte
+	pass31BE[3] = 0x01
+	fail30BE[3] = 0x02
+	if compareUint256LE(reverseBytes32(pass31BE), got31LE) > 0 {
+		t.Fatalf("31-bit candidate should pass 31-bit ratcheted target")
+	}
+	if compareUint256LE(reverseBytes32(fail30BE), got31LE) <= 0 {
+		t.Fatalf("30-bit candidate should fail 31-bit ratcheted target")
+	}
+
+	// HTTP check: /job, /leaderboard, and /shares all return the ratcheted share_target_hex.
+	store, _, mux, now, job := newTestGenesisHarness(t, baseLE, newGenesisRateLimiter(1000, 1000, 1000, 1000))
+	acct := "33333333-3333-3333-3333-333333333333"
+	if _, err := store.SubmitStatelessShares(context.Background(), job.ID, acct, []verifiedGenesisShare{
+		{Nonce: 777, BlockID: reverseBytes32(best41BE)},
+	}, 1000, *now); err != nil {
+		t.Fatalf("seed 41-bit share: %v", err)
+	}
+	wantHex := hex.EncodeToString(got31LE[:])
+
+	rr := doGenesisReq(t, mux, http.MethodGet, genesisJobPath, acct, "198.51.100.60", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /job status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var jobResp struct {
+		Job struct {
+			ShareTargetHex string `json:"share_target_hex"`
+		} `json:"job"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &jobResp)
+	if jobResp.Job.ShareTargetHex != wantHex {
+		t.Fatalf("GET /job share_target_hex = %q, want %q", jobResp.Job.ShareTargetHex, wantHex)
+	}
+
+	rr = doGenesisReq(t, mux, http.MethodGet, genesisLeaderboardPath, "", "198.51.100.60", "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /leaderboard status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var lbResp struct {
+		Job struct {
+			ShareTargetHex string `json:"share_target_hex"`
+		} `json:"job"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &lbResp)
+	if lbResp.Job.ShareTargetHex != wantHex {
+		t.Fatalf("GET /leaderboard share_target_hex = %q, want %q", lbResp.Job.ShareTargetHex, wantHex)
+	}
+
+	rr = doGenesisReq(t, mux, http.MethodPost, genesisSharesPath, acct, "198.51.100.60", "", map[string]any{
+		"hashes_delta": 500,
+		"shares":       []map[string]any{},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /shares status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var shResp struct {
+		ShareTargetHex string `json:"share_target_hex"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &shResp)
+	if shResp.ShareTargetHex != wantHex {
+		t.Fatalf("POST /shares share_target_hex = %q, want %q", shResp.ShareTargetHex, wantHex)
+	}
+}
