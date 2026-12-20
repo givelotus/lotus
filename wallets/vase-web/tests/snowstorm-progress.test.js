@@ -41,11 +41,11 @@ test('getSnowstormProgress returns 3-step live progression from Broadcast -> Fro
   assert.equal(frozen.visible, true);
   assert.equal(frozen.shouldPoll, true);
   assert.deepEqual(
-    frozen.steps.map((s) => [s.id, s.state]),
+    frozen.steps.map((s) => [s.id, s.label, s.state]),
     [
-      ['broadcast', 'done'],
-      ['frozen', 'done'],
-      ['confirmed', 'active'],
+      ['broadcast', 'Broadcast', 'done'],
+      ['frozen', 'Frozen by Snowstorm', 'done'],
+      ['confirmed', 'Confirming', 'active'],
     ],
   );
 
@@ -95,7 +95,7 @@ test('getSnowstormProgress collapses to 2 steps (Broadcast -> Confirmed) when Sn
     unconfirmed.steps.map((s) => [s.id, s.label, s.state]),
     [
       ['broadcast', 'Broadcast', 'done'],
-      ['confirmed', 'Confirmed', 'active'],
+      ['confirmed', 'Confirming', 'active'],
     ],
   );
 

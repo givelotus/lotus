@@ -508,11 +508,11 @@ onBeforeUnmount(() => {
           </label>
         </div>
 
-        <p class="small muted">
-          Scan the <code>xpi.cash/p</code> QR code or enter the pairing link and 6-digit PIN shown in <strong>More → Pair / Add Device</strong> on your sending Lotus Vase wallet.
+        <p class="small muted pairing-receive-intro">
+          Scan the QR code or enter the pairing link and 6-digit PIN from your other Vase wallet.
         </p>
 
-        <p class="small muted pairing-server-note" data-testid="pairing-server-note">
+        <p v-if="scannedServerOverride" class="small muted pairing-server-note" data-testid="pairing-server-note">
           Server: <strong>{{ serverDisplayHost }}</strong>
         </p>
 
@@ -542,8 +542,10 @@ onBeforeUnmount(() => {
 
         <Scanner
           v-if="showScanner"
+          :auto-start="true"
           :check-recipient="parseVasePairingScan"
           @recipient="onQrScanned"
+          @close="showScanner = false"
         />
 
         <form class="pairing-receive-form" autocomplete="off" @submit.prevent="startReceiving">
@@ -676,7 +678,8 @@ onBeforeUnmount(() => {
   width: auto;
   margin-top: 0.2rem;
 }
-.pairing-server-note {
+.pairing-server-note,
+.pairing-receive-intro {
   margin: 0;
 }
 .pairing-manual-block,

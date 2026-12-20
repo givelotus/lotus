@@ -7,8 +7,9 @@ import { parseRecipient } from './profile.js';
 const props = defineProps({
   checkRecipient: { type: Function, default: null },
   allowLoopback: { type: Boolean, default: false },
+  autoStart: { type: Boolean, default: false },
 });
-const emit = defineEmits(['recipient', 'intent']);
+const emit = defineEmits(['recipient', 'intent', 'close']);
 const video = ref(null);
 const state = ref('idle');
 const message = ref('');
@@ -23,6 +24,11 @@ function stop() {
   stream = undefined;
   if (video.value) video.value.srcObject = null;
   state.value = 'idle';
+}
+
+function cancel() {
+  stop();
+  emit('close');
 }
 
 function handleDecodedText(raw) {
@@ -116,7 +122,12 @@ async function start() {
 }
 
 function onVisibility() { if (document.hidden) stop(); }
-onMounted(() => document.addEventListener('visibilitychange', onVisibility));
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility);
+  if (props.autoStart) {
+    void start();
+  }
+});
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibility);
   stop();
@@ -128,7 +139,7 @@ onBeforeUnmount(() => {
     <video ref="video" muted playsinline aria-hidden="true"></video>
     <div class="reticle">
       <button v-if="state === 'idle'" type="button" @click="start">Scan a QR code</button>
-      <button v-else type="button" @click="stop">{{ state === 'starting' ? 'Cancel camera' : 'Stop camera' }}</button>
+      <button v-else type="button" @click="cancel">{{ state === 'starting' ? 'Cancel camera' : 'Stop camera' }}</button>
     </div>
     <p class="scan-message" role="status">{{ message }}</p>
   </div>

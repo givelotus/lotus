@@ -18,6 +18,32 @@ import { isSnowstormActiveForIdentity } from './snowstorm-progress.js';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
+export const NODE_PROFILE_FETCH_TIMEOUT_MS = 10_000;
+
+function fetchWithTimeout(fetchImpl, url, options, timeoutMs = NODE_PROFILE_FETCH_TIMEOUT_MS) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return fetchImpl(url, options);
+  }
+  const controller = new AbortController();
+  const externalSignal = options?.signal;
+  const onExternalAbort = () => controller.abort(externalSignal.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => {
+    controller.abort(new Error('Network verification timed out.'));
+  }, timeoutMs);
+  return Promise.resolve()
+    .then(() => fetchImpl(url, { ...options, signal: controller.signal }))
+    .finally(() => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    });
+}
 
 export function nodeProfileCacheKey(origin, endpoint) {
   return `${NODE_PROFILE_CACHE_PREFIX}${origin}${endpoint}`;
@@ -217,6 +243,7 @@ export async function walletCheckpoint({
   extensionApi,
   now = Date.now,
   skipCache = false,
+  timeoutMs = NODE_PROFILE_FETCH_TIMEOUT_MS,
 } = {}) {
   const endpoint = networkEndpoint('nodeProfile', targetNetwork);
   if (isStandaloneOrigin) {
@@ -227,11 +254,16 @@ export async function walletCheckpoint({
     const url = `${walletOrigin}${endpoint}`;
     const cacheKey = nodeProfileCacheKey(walletOrigin, endpoint);
     const fetchLive = async (fetchSignal) => {
-      const response = await fetchImpl(url, {
-        cache: 'no-store',
-        signal: fetchSignal,
-        ...(!profile && { redirect: 'error' }),
-      });
+      const response = await fetchWithTimeout(
+        fetchImpl,
+        url,
+        {
+          cache: 'no-store',
+          signal: fetchSignal,
+          ...(!profile && { redirect: 'error' }),
+        },
+        timeoutMs,
+      );
       if (!response.ok) throw new Error('Vase could not verify the network.');
       const identity = await response.json();
       const checkpoint = await verifiedCheckpoint(
@@ -287,11 +319,19 @@ export async function walletCheckpoint({
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
   }
-  return verifiedCheckpoint(await fetchImpl(endpoint, {
-    cache: 'no-store',
-    signal,
-    ...(regtestCapture && { redirect: 'error' }),
-  }), targetNetwork);
+  return verifiedCheckpoint(
+    await fetchWithTimeout(
+      fetchImpl,
+      endpoint,
+      {
+        cache: 'no-store',
+        signal,
+        ...(regtestCapture && { redirect: 'error' }),
+      },
+      timeoutMs,
+    ),
+    targetNetwork,
+  );
 }
 
 function mainnetChainProfileFromIdentity(identity) {

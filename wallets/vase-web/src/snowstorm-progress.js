@@ -88,7 +88,7 @@ export function getSnowstormProgress(receipt, { wasLive = false, snowstormEnable
         summary: 'Broadcast to network · Waiting for block confirmation…',
         steps: [
           { ...DIRECT_CONFIRMATION_STEPS[0], state: 'done' },
-          { ...DIRECT_CONFIRMATION_STEPS[1], state: 'active' },
+          { ...DIRECT_CONFIRMATION_STEPS[1], label: 'Confirming', state: 'active' },
         ],
       };
     }
@@ -118,7 +118,7 @@ export function getSnowstormProgress(receipt, { wasLive = false, snowstormEnable
       steps: [
         { ...SNOWSTORM_STEPS[0], state: 'done' },
         { ...SNOWSTORM_STEPS[1], state: 'done' },
-        { ...SNOWSTORM_STEPS[2], state: 'active' },
+        { ...SNOWSTORM_STEPS[2], label: 'Confirming', state: 'active' },
       ],
     };
   }

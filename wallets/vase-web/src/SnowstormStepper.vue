@@ -21,7 +21,7 @@ defineProps({
       <span class="snowstorm-stepper-summary">{{ progress.summary }}</span>
     </div>
 
-    <ol class="snowstorm-steps">
+    <ol class="snowstorm-steps" :style="{ '--step-count': progress.steps.length }">
       <li
         v-for="(step, index) in progress.steps"
         :key="step.id"
@@ -122,7 +122,7 @@ defineProps({
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--step-count, 3), minmax(0, 1fr));
   gap: .35rem;
 }
 .snowstorm-step {
