@@ -242,7 +242,14 @@ export function connectSrcDirective({
   known = knownNetworks,
 } = {}) {
   const origins = new Set();
-  if (walletRelay) origins.add('wss://relay.lotus.net');
+  if (walletRelay) {
+    origins.add('wss://relay.lotus.net');
+    // Hosted Vase needs direct HTTPS fetches to relying-party origins for
+    // `/.well-known/lotus-connect.json` domain attestation, Open-Handle
+    // resolution, and `responseMode=post` auth callbacks (matching the
+    // extension's `connect-src 'self' https: wss:`).
+    if (hosted) origins.add('https:');
+  }
   if (miningPoolOrigin) origins.add(miningPoolOrigin);
   if (hosted && !miningPoolDisabled) {
     for (const network of offeredNetworks(networks, known)) {

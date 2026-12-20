@@ -289,6 +289,10 @@ test('canonical node pool origins default per network in hosted mode and remain 
     connectSrcDirective({ walletRelay: true }),
     "'self' wss://relay.lotus.net",
   );
+  assert.equal(
+    connectSrcDirective({ walletRelay: true, hosted: true, miningPoolOrigin: 'https://testnet.lotus.net', networks: 'testnet' }),
+    "'self' wss://relay.lotus.net https: https://testnet.lotus.net",
+  );
 });
 
 function createFakeEventSourceClass() {

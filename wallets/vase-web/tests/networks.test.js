@@ -268,8 +268,8 @@ test('one built wallet: offers what its page says, never requests a network that
 test('the opening screen shows a network selector only when there is a choice', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
-  assert.match(source, /<p class="network-pill">\{\{ networkLabel \}\}<\/p>\s*<label v-if="networkChoiceVisible" class="network-choice">/);
-  assert.match(source, /<option v-for="item in networkChoices" :key="item\.id" :value="item\.id">/);
+  assert.match(source, /<p class="network-pill">\{\{ networkLabel \}\}<\/p>\s*<div v-if="networkChoiceVisible" class="network-choice">/);
+  assert.match(source, /:options="networkChoices\.map\(\(item\) => \(\{ value: item\.id, label: item\.name \}\)\)"/);
   assert.equal(source.match(/networkChoiceVisible/g).length, 2, 'the selector is rendered in exactly one place');
 });
 
