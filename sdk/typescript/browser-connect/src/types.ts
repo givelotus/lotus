@@ -37,9 +37,15 @@ export {
 
 export const ALLOWED_AUTH_ACTIONS = AUTH_ACTIONS
 
+export const NO_WALLET_EXTENSION_ERROR_CODE = 'NO_WALLET_EXTENSION' as const
+
+export const DEFAULT_NO_WALLET_EXTENSION_MESSAGE =
+  'Timed out waiting for a browser-connect/1 wallet handshake-ack. No wallet extension responded — connect via Web Vase / Mobile QR relay or install the Vase browser extension.'
+
 export type BrowserConnectErrorCode =
   | 'UNSUPPORTED_ENVIRONMENT'
   | 'HANDSHAKE_TIMEOUT'
+  | 'NO_WALLET_EXTENSION'
   | 'HANDSHAKE_REJECTED'
   | 'REQUEST_TIMEOUT'
   | 'CONNECTION_CLOSED'
@@ -57,6 +63,38 @@ export class BrowserConnectError extends Error {
     this.code = code
     this.details = details
   }
+}
+
+/**
+ * Typed error thrown by `connectWallet()` when browser-extension discovery /
+ * `handshake-ack` times out without a wallet responding.
+ */
+export class NoWalletExtensionError extends BrowserConnectError {
+  override readonly code = NO_WALLET_EXTENSION_ERROR_CODE
+
+  constructor(
+    message: string = DEFAULT_NO_WALLET_EXTENSION_MESSAGE,
+    details?: unknown,
+  ) {
+    super(NO_WALLET_EXTENSION_ERROR_CODE, message, details)
+    this.name = 'NoWalletExtensionError'
+    Object.setPrototypeOf(this, NoWalletExtensionError.prototype)
+  }
+}
+
+/** Type guard for {@link NoWalletExtensionError} (safe across ESM/CJS boundaries). */
+export function isNoWalletExtensionError(err: unknown): err is NoWalletExtensionError {
+  if (err instanceof NoWalletExtensionError) {
+    return true
+  }
+  if (typeof err !== 'object' || err === null) {
+    return false
+  }
+  const candidate = err as { name?: unknown; code?: unknown }
+  return (
+    candidate.code === NO_WALLET_EXTENSION_ERROR_CODE &&
+    (candidate.name === 'NoWalletExtensionError' || err instanceof Error)
+  )
 }
 
 export interface HandshakeInitMessage {
@@ -503,6 +541,19 @@ export interface BrowserConnectWindowTarget {
   postMessage(message: unknown, targetOrigin: string, transfer?: Transferable[]): void
 }
 
+/** Alias for {@link BrowserConnectSession}. */
+export type WalletSession = BrowserConnectSession
+
+/**
+ * Callback invoked by `connectWallet()` when no browser wallet extension responds
+ * (`NoWalletExtensionError`). Return a fallback `BrowserConnectSession` (for example
+ * created from a `RelayTransport`) to resolve seamlessly, or return `null` / `void`
+ * (e.g. after opening a Web Vase / Mobile QR modal) to rethrow `NoWalletExtensionError`.
+ */
+export type NoExtensionFallback = (
+  err: NoWalletExtensionError,
+) => Promise<BrowserConnectSession | null | void> | BrowserConnectSession | null | void
+
 export interface ConnectWalletOptions {
   /** Handshake timeout in milliseconds (default `3000`). */
   timeoutMs?: number
@@ -524,6 +575,14 @@ export interface ConnectWalletOptions {
    * the helper reuses this session and does NOT close it in `finally`.
    */
   session?: BrowserConnectSession
+  /**
+   * Optional fallback invoked when browser-extension `handshake-ack` times out.
+   * If it returns a `BrowserConnectSession`, `connectWallet()` resolves with that session;
+   * if it returns `null` or `void`, `NoWalletExtensionError` is rethrown.
+   */
+  onNoExtension?: NoExtensionFallback
+  /** Alias for `onNoExtension`. */
+  relayFallback?: NoExtensionFallback
 }
 
 export interface RequestOptions {

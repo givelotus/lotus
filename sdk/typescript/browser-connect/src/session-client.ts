@@ -32,6 +32,8 @@ import {
   ALLOWED_AUTH_ACTIONS,
   BROWSER_CONNECT_PROTOCOL,
   BrowserConnectError,
+  DEFAULT_NO_WALLET_EXTENSION_MESSAGE,
+  NoWalletExtensionError,
   type BrowserConnectSession,
   type BurnIntentPayload,
   type BurnOptions,
@@ -720,14 +722,36 @@ export async function createSessionFromTransport(
  * Establish a `browser-connect/1` session over a stealth `MessageChannel`
  * (default) or a supplied `ClientWalletTransport` (such as `RelayTransport`).
  */
-export function connectWallet(options: ConnectWalletOptions = {}): Promise<BrowserConnectSession> {
+export async function connectWallet(options: ConnectWalletOptions = {}): Promise<BrowserConnectSession> {
   if (options.session && !options.session.closed) {
-    return Promise.resolve(options.session)
+    return options.session
   }
   const transport = options.transport ?? new MessagePortTransport(options)
-  return createSessionFromTransport(transport, {
-    requestTimeoutMs: options.requestTimeoutMs,
-  })
+  try {
+    return await createSessionFromTransport(transport, {
+      requestTimeoutMs: options.requestTimeoutMs,
+    })
+  } catch (err) {
+    const isExtensionTimeout =
+      transport instanceof MessagePortTransport &&
+      err instanceof BrowserConnectError &&
+      err.code === 'HANDSHAKE_TIMEOUT'
+    if (!isExtensionTimeout) {
+      throw err
+    }
+    const noExtensionErr = new NoWalletExtensionError(
+      DEFAULT_NO_WALLET_EXTENSION_MESSAGE,
+      err,
+    )
+    const fallback = options.onNoExtension ?? options.relayFallback
+    if (fallback) {
+      const fallbackSession = await fallback(noExtensionErr)
+      if (fallbackSession) {
+        return fallbackSession
+      }
+    }
+    throw noExtensionErr
+  }
 }
 
 async function withSession<T>(
@@ -747,6 +771,8 @@ async function withSession<T>(
     targetWindow: options.targetWindow,
     createMessageChannel: options.createMessageChannel,
     transport: options.transport,
+    onNoExtension: options.onNoExtension,
+    relayFallback: options.relayFallback,
   })
   try {
     return await run(session)
