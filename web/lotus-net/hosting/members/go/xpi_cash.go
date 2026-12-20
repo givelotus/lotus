@@ -8,6 +8,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/relay"
 )
 
 const androidReleaseSHA256Env = "LOTUS_ANDROID_RELEASE_SHA256_FINGERPRINTS"
@@ -127,10 +129,12 @@ var androidAssetLinksJSON = []byte(`[
 `)
 
 // registerXpiCashRoutes mounts the zero-disk xpi.cash universal-link redirector
-// and Apple/Android app-link manifests on the citizens HTTP mux. When fallback
-// is non-nil (LOTUS_VASE_STATIC_DIR configured), non-xpi.cash requests to "/"
-// delegate to fallback instead of returning 404.
-func registerXpiCashRoutes(routes *http.ServeMux, fallback http.Handler) {
+// and Apple/Android app-link manifests on the citizens HTTP mux. When relayWS
+// is non-nil, WebSocket upgrade requests to "/" (e.g. relay.lotus.net) are
+// routed to the embedded wallet relay. When fallback is non-nil
+// (LOTUS_VASE_STATIC_DIR configured), non-xpi.cash requests to "/" delegate to
+// fallback instead of returning 404.
+func registerXpiCashRoutes(routes *http.ServeMux, fallback http.Handler, relayWS http.HandlerFunc) {
 	routes.HandleFunc("GET /.well-known/apple-app-site-association", serveXpiCashWellKnown(appleAppSiteAssociationJSON))
 	routes.HandleFunc("GET /.well-known/assetlinks.json", serveXpiCashAssetLinks)
 
@@ -140,6 +144,10 @@ func registerXpiCashRoutes(routes *http.ServeMux, fallback http.Handler) {
 	}
 
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if relayWS != nil && relay.IsWebSocketUpgrade(r) {
+			relayWS(w, r)
+			return
+		}
 		if isXpiCashHost(r.Host) {
 			writeShortUniversalLinkRedirect(w, vaseWalletOrigin+"/")
 			return

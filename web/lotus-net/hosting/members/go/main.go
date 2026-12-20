@@ -17,6 +17,7 @@ import (
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/oracle"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/relay"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -176,6 +177,7 @@ func runMigrations(ctx context.Context) error {
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
 		{"claim envelopes", claims.SchemaSQL},
+		{"wallet relay", relay.RelayMessagesSchemaSQL},
 	} {
 		if _, err := pool.Exec(ctx, step.sql); err != nil {
 			return errors.New("Citizens " + step.name + " schema migration failed")
@@ -201,6 +203,7 @@ func runMigrations(ctx context.Context) error {
 			{"public", "payreq_inbox"},
 			{"public", "oracle_samples"},
 			{"public", "claim_envelopes"},
+			{"public", "relay_messages"},
 		} {
 			var exists bool
 			regName := tbl[0] + "." + tbl[1]
@@ -218,6 +221,7 @@ func runMigrations(ctx context.Context) error {
 			{"citizens", "genesis_jobs_id_seq"},
 			{"citizens", "genesis_assignments_id_seq"},
 			{"citizens", "genesis_shares_id_seq"},
+			{"public", "relay_messages_seq_seq"},
 		} {
 			var exists bool
 			regName := seq[0] + "." + seq[1]
@@ -280,6 +284,21 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	claimsHandler.Register(routes)
 	claimsHandler.StartPruner(ctx)
 
+	newWellKnownConnectHandler().register(routes)
+
+	relayServer, closeRelay, err := walletRelayServerFromEnvironment(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	relayServer.Register(routes)
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = relayServer.Shutdown(shutdownCtx)
+		closeRelay()
+	}()
+
 	var staticHandler http.Handler
 	if strings.TrimSpace(vaseStaticDir) != "" {
 		var err error
@@ -289,7 +308,7 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 		}
 		routes.Handle("/", staticHandler)
 	}
-	registerXpiCashRoutes(routes, staticHandler)
+	registerXpiCashRoutes(routes, staticHandler, relayServer.ServeWS)
 
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -503,6 +522,15 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	claimsHandler := claimsHandlerFromEnvironment(pool, hosted != nil)
 	claimsHandler.Register(routes)
 	claimsHandler.StartPruner(ctx)
+	newWellKnownConnectHandler().register(routes)
+
+	relayServer, closeRelay, err := walletRelayServerFromEnvironment(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer closeRelay()
+	relayServer.Register(routes)
+
 	var staticHandler http.Handler
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
@@ -517,7 +545,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			routes.Handle("/", staticHandler)
 		}
 	}
-	registerXpiCashRoutes(routes, staticHandler)
+	registerXpiCashRoutes(routes, staticHandler, relayServer.ServeWS)
 	var backupReady func(context.Context) error
 	if backupSvc != nil {
 		backupReady = backupSvc.cfg.Ready
@@ -604,6 +632,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		_ = relayServer.Shutdown(shutdown)
 		if internal != nil {
 			if err := internal.Shutdown(shutdown); err != nil {
 				return err
