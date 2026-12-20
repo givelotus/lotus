@@ -1,23 +1,23 @@
 /**
  * Transient `stale_snapshot` retry helpers for snapshot-pinned Lotus Chronik reads.
  */
-import { LotusSnapshotExpired } from "./types.ts";
+import { ChronikStaleSnapshotError } from './errors.js'
 
 export const DEFAULT_SNAPSHOT_RETRY_DELAYS_MS: readonly number[] = Object.freeze([
   250,
   375,
   500,
-]);
+])
 
 export interface SnapshotRetryOptions {
   /** Maximum number of retry attempts after the initial try. Default `3`. */
-  readonly maxRetries?: number;
+  readonly maxRetries?: number
   /** Backoff delays in milliseconds between retry attempts. Default `[250, 375, 500]`. */
-  readonly delaysMs?: readonly number[];
+  readonly delaysMs?: readonly number[]
   /** Optional `AbortSignal` to cancel retries and sleep delays. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal
   /** Test seam: custom async sleep function. */
-  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
 /**
@@ -26,44 +26,49 @@ export interface SnapshotRetryOptions {
  * Genuine chain, genesis, or checkpoint mismatches MUST return false.
  */
 export function isTransientSnapshotError(error: unknown): boolean {
-  if (error instanceof LotusSnapshotExpired) return true;
-  if (!error || typeof error !== "object") return false;
+  if (error instanceof ChronikStaleSnapshotError) return true
+  if (!error || typeof error !== 'object') return false
   const candidate = error as {
-    name?: unknown;
-    code?: unknown;
-    message?: unknown;
-    error?: unknown;
-  };
-  if (candidate.name === "LotusSnapshotExpired") return true;
-  if (candidate.code === "stale_snapshot") return true;
+    name?: unknown
+    code?: unknown
+    message?: unknown
+    error?: unknown
+  }
+  if (candidate.name === 'ChronikStaleSnapshotError' || candidate.name === 'LotusSnapshotExpired') {
+    return true
+  }
+  if (candidate.code === 'stale_snapshot' || candidate.code === 'StaleSnapshot') return true
   if (
     candidate.error &&
-    typeof candidate.error === "object" &&
-    (candidate.error as { code?: unknown }).code === "stale_snapshot"
+    typeof candidate.error === 'object' &&
+    (candidate.error as { code?: unknown }).code === 'stale_snapshot'
   ) {
-    return true;
+    return true
   }
-  const message = typeof candidate.message === "string" ? candidate.message : "";
-  return /stale_snapshot|confirmed index snapshot expired|snapshot expired/i.test(message);
+  const message = typeof candidate.message === 'string' ? candidate.message : ''
+  return /stale_snapshot|confirmed index snapshot expired|snapshot expired/i.test(message)
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
+  if (ms <= 0) {
+    signal?.throwIfAborted()
+    return Promise.resolve()
+  }
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(signal.reason);
-      return;
+      reject(signal.reason)
+      return
     }
     const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    };
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
     const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 /**
@@ -72,30 +77,30 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export async function runWithSnapshotRetry<T>(
   operation: (attempt: number) => Promise<T>,
-  options: SnapshotRetryOptions = {}
+  options: SnapshotRetryOptions = {},
 ): Promise<T> {
   const {
     maxRetries = 3,
     delaysMs = DEFAULT_SNAPSHOT_RETRY_DELAYS_MS,
     signal,
     sleep = defaultSleep,
-  } = options;
-  const safeMaxRetries = Number.isInteger(maxRetries) && maxRetries >= 0 ? maxRetries : 3;
+  } = options
+  const safeMaxRetries = Number.isInteger(maxRetries) && maxRetries >= 0 ? maxRetries : 3
 
   for (let attempt = 1; ; attempt += 1) {
-    signal?.throwIfAborted?.();
+    signal?.throwIfAborted()
     try {
-      return await operation(attempt);
+      return await operation(attempt)
     } catch (error) {
-      signal?.throwIfAborted?.();
+      signal?.throwIfAborted()
       if (!isTransientSnapshotError(error) || attempt > safeMaxRetries) {
-        throw error;
+        throw error
       }
       const delay =
         Array.isArray(delaysMs) && delaysMs.length > 0
           ? (delaysMs[Math.min(attempt - 1, delaysMs.length - 1)] ?? 250)
-          : 250;
-      await sleep(delay, signal);
+          : 250
+      await sleep(delay, signal)
     }
   }
 }

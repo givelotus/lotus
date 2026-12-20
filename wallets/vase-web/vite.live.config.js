@@ -77,7 +77,6 @@ export default defineConfig({
       '@givelotus/browser-connect/server': resolve('../../sdk/typescript/browser-connect/src/server.ts'),
       '@givelotus/browser-connect/verify': resolve('../../sdk/typescript/browser-connect/src/verify.ts'),
       '@givelotus/browser-connect': resolve('../../sdk/typescript/browser-connect/src/index.ts'),
-      '@givelotus/chronik': resolve('../../sdk/typescript/chronik/src/index.ts'),
       '@givelotus/lotus-wallet': resolve('../../sdk/typescript/lotus-wallet/src/index.ts'),
       '@givelotus/open-handle': resolve('../../sdk/typescript/open-handle/src/index.ts'),
       '@givelotus/passkey-envelope': resolve('../../sdk/typescript/passkey-envelope/src/index.ts'),

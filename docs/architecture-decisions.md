@@ -11,7 +11,7 @@ This repository contains the Lotus mainnet implementation and its supporting lib
 | Go browser connect         | `sdk/go/browserconnect/`                                      | Standalone Go module nested under the SDK                                     |
 | TypeScript core            | `sdk/typescript/nakamoto/`                                    | Browser-safe multichain package `@givelotus/nakamoto`                         |
 | TypeScript browser connect | `sdk/typescript/browser-connect/`                             | Browser and wallet connection library                                         |
-| TypeScript Chronik         | `sdk/typescript/chronik/`, `sdk/typescript/chronik-client/`   | Chronik HTTP and WebSocket clients                                            |
+| TypeScript Chronik         | `sdk/typescript/chronik-client/`                              | Chronik HTTP (Protobuf + Explorer JSON gateway) and WebSocket client          |
 | TypeScript wallet          | `sdk/typescript/lotus-wallet/`, `sdk/typescript/wallet-core/` | Lotus wallet engine and shared wallet adapter types                           |
 | Dart SDK                   | `sdk/dart/`                                                   | Libraries used by the Flutter wallet                                          |
 | Rust SDK                   | `sdk/rust/`                                                   | Standalone bitcoinsuite and Chronik client crates                             |

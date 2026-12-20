@@ -29,7 +29,6 @@ RAN_ANY=0
 # 1. TypeScript SDKs & lotus-compiler
 TS_PKGS=(
   sdk/typescript/browser-connect
-  sdk/typescript/chronik
   sdk/typescript/chronik-client
   sdk/typescript/electrum
   sdk/typescript/lotus-wallet

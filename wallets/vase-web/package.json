@@ -32,7 +32,6 @@
   },
   "dependencies": {
     "@givelotus/browser-connect": "file:../../sdk/typescript/browser-connect",
-    "@givelotus/chronik": "file:../../sdk/typescript/chronik",
     "@givelotus/chronik-client": "file:../../sdk/typescript/chronik-client",
     "@givelotus/compiler": "file:../../tools/lotus-compiler",
     "@givelotus/lotus-wallet": "file:../../sdk/typescript/lotus-wallet",

@@ -38,6 +38,16 @@ export function fromReversedHex(hex: string): Uint8Array {
   return reverseBytes(fromHex(hex))
 }
 
+const HEX_32_LOWER = /^[0-9a-f]{64}$/
+
+/** Reverse a 32-byte lowercase hex hash between digest byte order and RPC display text order. */
+export function reverseHex32(hex: string): string {
+  if (!HEX_32_LOWER.test(hex)) {
+    throw new TypeError(`Expected 32-byte lowercase hex string, got ${hex}`)
+  }
+  return toReversedHex(fromHex(hex))
+}
+
 export type ChronikCoreHashOrder = 'native' | 'reverse-native'
 
 // Standalone hash text defaults to byte-reversed order (d77e93ddce+).

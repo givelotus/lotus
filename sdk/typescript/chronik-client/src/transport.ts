@@ -10,8 +10,16 @@ import type { ChronikCoreHashOrder } from './hex.js'
 
 export type ChronikStrategy = 'failover' | 'random' | 'quorum'
 export type ChronikBroadcastStrategy = 'failover' | 'fanout'
+export type ChronikTransportMode = 'protobuf' | 'gateway'
 
 export interface ChronikClientConfig {
+  /**
+   * Wire transport for Lotus index & explorer reads.
+   * - `'protobuf'` (default): binary Protobuf directly against a Chronik node.
+   * - `'gateway'`: JSON against an Explorer gateway (`/api/v1/explorer/*`),
+   *   normalizing byte-reversed text hashes to digest order.
+   */
+  readonly transport?: ChronikTransportMode
   /**
    * Byte order for standalone hash text (HTTP URL path selectors, core decoded hashes, and
    * WebSocket string IDs). Defaults to `'reverse-native'` (`d77e93ddce`+); pass `'native'`
@@ -74,6 +82,7 @@ export interface DecodedNodeResult<T> {
 }
 
 export const PROTOBUF_CONTENT_TYPE = 'application/x-protobuf'
+export const JSON_CONTENT_TYPE = 'application/json'
 
 export function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
@@ -235,7 +244,7 @@ export class ChronikTransport {
     path: string,
     init: {
       method: 'GET' | 'POST'
-      body?: Uint8Array
+      body?: Uint8Array | string
       headers?: Readonly<Record<string, string>>
       signal?: AbortSignal
       decodeError?: (resp: RawHttpResponse) => DecodedErrorPayload | undefined
@@ -281,7 +290,12 @@ export class ChronikTransport {
           method: init.method,
           headers: mergedHeaders,
           ...(init.body !== undefined
-            ? { body: Uint8Array.from(init.body) }
+            ? {
+                body:
+                  typeof init.body === 'string'
+                    ? init.body
+                    : Uint8Array.from(init.body),
+              }
             : {}),
           ...(signal ? { signal } : {}),
         }
@@ -352,7 +366,8 @@ export class ChronikTransport {
   async read<T>(params: {
     path: string
     method?: 'GET' | 'POST'
-    body?: Uint8Array
+    body?: Uint8Array | string
+    headers?: Readonly<Record<string, string>>
     decode: (bytes: Uint8Array, url: string) => T
     canonicalKey?: (value: T) => string
     decodeError?: (resp: RawHttpResponse) => DecodedErrorPayload | undefined
@@ -360,13 +375,17 @@ export class ChronikTransport {
   }): Promise<DecodedNodeResult<T>> {
     const method = params.method ?? 'GET'
     const opts = params.options
+    const mergedRequestHeaders =
+      params.headers || opts?.headers
+        ? { ...(params.headers ?? {}), ...(opts?.headers ?? {}) }
+        : undefined
 
     if (opts?.pinnedNodeUrl) {
       const pinned = normalizeBaseUrl(opts.pinnedNodeUrl)
       const resp = await this.fetchSingleNode(pinned, params.path, {
         method,
         body: params.body,
-        headers: opts.headers,
+        headers: mergedRequestHeaders,
         signal: opts.signal,
         decodeError: params.decodeError,
       })
@@ -380,6 +399,7 @@ export class ChronikTransport {
         path: params.path,
         method,
         body: params.body,
+        headers: mergedRequestHeaders,
         decode: params.decode,
         canonicalKey: params.canonicalKey,
         decodeError: params.decodeError,
@@ -394,7 +414,7 @@ export class ChronikTransport {
         const resp = await this.fetchSingleNode(baseUrl, params.path, {
           method,
           body: params.body,
-          headers: opts?.headers,
+          headers: mergedRequestHeaders,
           signal: opts?.signal,
           decodeError: params.decodeError,
         })
@@ -417,7 +437,8 @@ export class ChronikTransport {
   private async readQuorum<T>(params: {
     path: string
     method: 'GET' | 'POST'
-    body?: Uint8Array
+    body?: Uint8Array | string
+    headers?: Readonly<Record<string, string>>
     decode: (bytes: Uint8Array, url: string) => T
     canonicalKey?: (value: T) => string
     decodeError?: (resp: RawHttpResponse) => DecodedErrorPayload | undefined
@@ -433,7 +454,7 @@ export class ChronikTransport {
           const resp = await this.fetchSingleNode(baseUrl, params.path, {
             method: params.method,
             body: params.body,
-            headers: params.options?.headers,
+            headers: params.headers,
             signal: params.options?.signal,
             decodeError: params.decodeError,
           })
