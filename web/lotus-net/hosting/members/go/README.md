@@ -243,3 +243,37 @@ request ID for repeat reconciliation. A lost submit response requires
 reconciliation before retry. Prepared bytes and their input reservations stay
 fixed across retries. Campaign amounts and remaining capacity count only
 testnet coins, and fee funding comes from the isolated campaign wallet.
+
+## Unified Vase & Citizens Single-Binary Architecture
+
+Both **Web Vase** (`wallets/vase-web`) and **Dart Mobile Vase**
+(`wallets/vase/vase-client`, configured via `VaseServerConfig` /
+`UnifiedBackendEndpoints`) talk to a single unified backend stack:
+`lotusd -chronik=1` (plus the Explorer API) for chain data, and this single Go
+`citizens` binary (`web/lotus-net/hosting/members/go/`) for all off-chain wallet
+and account services:
+
+- **Embedded Blind WebSocket Relay (`internal/relay/`, `wallet_relay_wire.go`)**:
+  Mounted at `/api/v1/relay/ws`, `/relay`, `/ws/relay`, and root `/` on
+  WebSocket upgrades (e.g. `relay.lotus.net`). Uses `PostgresBroker`
+  (`relay_messages` UNLOGGED table + 64-shard `LISTEN/NOTIFY`) when
+  `DATABASE_URL` is configured, or `MemoryBroker` in `public` / DB-free mode,
+  enforcing 64 KiB max frames, 32 messages / 256 KiB per-topic quotas, 5–300s
+  clamped TTLs, 16 subscriptions per connection, and per-topic publish rate
+  limits (`PUBLISH_RATE_LIMIT`, `PUBLISH_BURST`).
+- **SSRF-Hardened Domain Attestation Proxy (`well_known_connect.go`)**:
+  `GET /api/v1/well-known-connect?origin=<https-origin>` fetches
+  `/.well-known/lotus-connect.json` with strict `https://` origin validation,
+  `net.DefaultResolver.LookupIPAddr` + dial-time IP checks blocking loopback,
+  RFC1918, CGNAT (`100.64.0.0/10`), link-local/metadata (`169.254.0.0/16`),
+  multicast, and IPv6 ULA/link-local addresses, no redirects (`CheckRedirect`),
+  5s timeout, 8192-byte cap, Ed25519 key schema sanitization, and
+  `Cache-Control: no-store`.
+- **Pairing Bouncer (`pair_bouncer.go`)**: Ephemeral in-memory QR pairing
+  rendezvous at `/api/v1/pair/sessions` and `/api/v1/pair/{sessionId}`.
+- **Encrypted Backups (`vase_backup_service.go`)**: `/api/v1/backups`,
+  `/api/v1/backup-profiles`, and `/api/v1/backups/{profile}/{wallet}`.
+- **Handles, Push, Payreq, Oracle, Claims & Universal Links**:
+  `/api/v1/handles`, `/api/v1/push/*`, `/api/v1/payreq/*`, `/api/v1/oracle/*`,
+  `/api/v1/claims/*`, and `xpi.cash` short links (`/{s,a,p,c,w}`).
+
