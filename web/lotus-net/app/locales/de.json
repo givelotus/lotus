@@ -4302,6 +4302,7 @@
       "explorerDesc": "Offizieller Lotus-Explorer für Blöcke, Transaktionen und native Tokens.",
       "githubDesc": "Offizielle GitHub-Organisation Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
       "twitterDesc": "Offizieller Lotus-Account auf X (Twitter) ({'@'}givelotusa).",
+      "telegramDesc": "Offizieller Lotus-Telegram-Chat ({'@'}TheLotusNetwork).",
       "npmDesc": "Offizieller Lotus-Smart-Contract-Compiler und std/-Bibliothek auf npm."
     },
     "expired": {

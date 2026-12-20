@@ -6,6 +6,7 @@ Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary poli
 - **Official web wallet:** [https://wallet.lotus.net/](https://wallet.lotus.net/)
 - **Official GitHub organization:** [https://github.com/givelotus](https://github.com/givelotus)
 - **Official X / Twitter:** [@givelotusa](https://x.com/givelotusa)
+- **Official Telegram chat:** [@TheLotusNetwork](https://t.me/TheLotusNetwork)
 - **Official domains & verification notice:** [https://lotus.net/domain-notice/](https://lotus.net/domain-notice/)
 
 > **Domain & security notice:** `lotus.net` and `github.com/givelotus` are the only official homes of Lotus (`XPI`). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party — **never** download binaries, install wallets, or enter Recovery Codes or keys there. `lotusia.org` / `LotusiaStewardship` is an independent community fork maintaining the older Lotus Legacy (v1) chain (`lotus_` addresses), separate from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.

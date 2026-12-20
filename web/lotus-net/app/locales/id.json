@@ -4302,6 +4302,7 @@
       "explorerDesc": "Penjelajah blok, transaksi, dan token asli resmi Lotus.",
       "githubDesc": "Organisasi GitHub Give Lotus resmi (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
       "twitterDesc": "Akun resmi Lotus di X (Twitter) ({'@'}givelotusa).",
+      "telegramDesc": "Grup Telegram resmi Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Kompiler kontrak pintar Lotus dan pustaka std/ resmi di npm."
     },
     "expired": {

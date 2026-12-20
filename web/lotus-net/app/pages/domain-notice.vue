@@ -95,6 +95,10 @@ useSeoMeta({
           — {{ t('domainNoticePage.official.twitterDesc') }}
         </li>
         <li>
+          <strong><a href="https://t.me/TheLotusNetwork" target="_blank" rel="noopener noreferrer">https://t.me/TheLotusNetwork</a></strong>
+          — {{ t('domainNoticePage.official.telegramDesc') }}
+        </li>
+        <li>
           <strong><a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">@givelotus/compiler</a></strong>
           — {{ t('domainNoticePage.official.npmDesc') }}
         </li>

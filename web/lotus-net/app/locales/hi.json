@@ -4302,6 +4302,7 @@
       "explorerDesc": "आधिकारिक Lotus ब्लॉक, लेन-देन और नेटिव-टोकन एक्सप्लोरर।",
       "githubDesc": "आधिकारिक Give Lotus GitHub संगठन (givelotus/lotus, givelotus/lotusd, givelotus/ecashd)।",
       "twitterDesc": "आधिकारिक Lotus X (Twitter) खाता ({'@'}givelotusa)।",
+      "telegramDesc": "आधिकारिक Lotus Telegram चैट ({'@'}TheLotusNetwork)।",
       "npmDesc": "npm पर आधिकारिक Lotus स्मार्ट-कॉन्ट्रैक्ट कंपाइलर और std/ लाइब्रेरी।"
     },
     "expired": {

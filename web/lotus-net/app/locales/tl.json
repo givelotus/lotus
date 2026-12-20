@@ -4302,6 +4302,7 @@
       "explorerDesc": "Opisyal na block, transaksyon, at native-token explorer ng Lotus.",
       "githubDesc": "Opisyal na organisasyon sa GitHub ng Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
       "twitterDesc": "Opisyal na X (Twitter) account ng Lotus ({'@'}givelotusa).",
+      "telegramDesc": "Opisyal na Telegram chat ng Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Opisyal na smart-contract compiler ng Lotus at library na std/ sa npm."
     },
     "expired": {
