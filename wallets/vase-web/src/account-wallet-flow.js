@@ -46,8 +46,11 @@ function assertNotPreviousTestnet(record, auth, chain) {
 }
 function assertAccountRecord(record, auth, chain) {
   assertNotPreviousTestnet(record, auth, chain);
-  if (!record || record.scope.AccountID!==auth.accountId || !matchWalletChain(record.scope,chain)) {
-    throw new Error('This wallet belongs to a different Lotus account or network.');
+  if (!record || record.scope.AccountID!==auth.accountId) {
+    throw new Error('This browser’s stored wallet belongs to a different Lotus account. Use “Switch or reset wallet in this browser” below to sign in with this account.');
+  }
+  if (!matchWalletChain(record.scope,chain)) {
+    throw new Error('This browser’s stored wallet belongs to a different Lotus network. Use “Switch or reset wallet in this browser” below to switch or restore on this network.');
   }
 }
 // Another backup under the same account is either bound to the network this
