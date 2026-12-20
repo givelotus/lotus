@@ -690,61 +690,34 @@ func (s *pgGenesisGrindStore) AcquireAssignment(ctx context.Context, jobID int64
 			return errGenesisJobClosed
 		}
 
-		// Try to reissue an expired, un-reissued assignment first.
-		var oldID int64
-		var startStr, endStr string
-		err = tx.QueryRow(ctx, `
-			SELECT id, nonce_start::text, nonce_end::text
-			FROM citizens.genesis_assignments
-			WHERE job_id = $1 AND reissued_at IS NULL AND expires_at <= $2
-			ORDER BY expires_at ASC, id ASC
-			LIMIT 1
-			FOR UPDATE SKIP LOCKED
-		`, jobID, now).Scan(&oldID, &startStr, &endStr)
-		var nonceStart, nonceEnd uint64
-		if err == nil {
-			nonceStart, err = numericToUint64(startStr)
-			if err != nil {
-				return err
-			}
-			nonceEnd, err = numericToUint64(endStr)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `
-				UPDATE citizens.genesis_assignments
-				SET reissued_at = $1
-				WHERE id = $2
-			`, now, oldID); err != nil {
-				return err
-			}
-		} else if errors.Is(err, pgx.ErrNoRows) {
-			cursor, err := numericToBigInt(cursorStr)
-			if err != nil {
-				return err
-			}
-			maxU64 := new(big.Int).SetUint64(math.MaxUint64)
-			if cursor.Cmp(maxU64) > 0 {
-				return errGenesisRangeExhausted
-			}
-			nonceStart = cursor.Uint64()
-			if chunkSize == 0 {
-				chunkSize = genesisDefaultChunkSize
-			}
-			if math.MaxUint64-nonceStart < chunkSize-1 {
-				nonceEnd = math.MaxUint64
-			} else {
-				nonceEnd = nonceStart + chunkSize - 1
-			}
-			nextCursor := new(big.Int).Add(new(big.Int).SetUint64(nonceEnd), big.NewInt(1))
-			if _, err := tx.Exec(ctx, `
-				UPDATE citizens.genesis_jobs
-				SET next_nonce_cursor = $1::numeric(20, 0)
-				WHERE id = $2
-			`, nextCursor.String(), jobID); err != nil {
-				return err
-			}
+		// Always advance next_nonce_cursor monotonically into fresh disjoint
+		// nonces. With 2^64 nonces (~268M 2^36 chunks), reissuing expired
+		// leases is unnecessary and caused already-exhausted ranges to be
+		// re-mined in a loop after their 10-minute lease elapsed.
+		cursor, err := numericToBigInt(cursorStr)
+		if err != nil {
+			return err
+		}
+		maxU64 := new(big.Int).SetUint64(math.MaxUint64)
+		if cursor.Cmp(maxU64) > 0 {
+			return errGenesisRangeExhausted
+		}
+		nonceStart := cursor.Uint64()
+		if chunkSize == 0 {
+			chunkSize = genesisDefaultChunkSize
+		}
+		var nonceEnd uint64
+		if math.MaxUint64-nonceStart < chunkSize-1 {
+			nonceEnd = math.MaxUint64
 		} else {
+			nonceEnd = nonceStart + chunkSize - 1
+		}
+		nextCursor := new(big.Int).Add(new(big.Int).SetUint64(nonceEnd), big.NewInt(1))
+		if _, err := tx.Exec(ctx, `
+			UPDATE citizens.genesis_jobs
+			SET next_nonce_cursor = $1::numeric(20, 0)
+			WHERE id = $2
+		`, nextCursor.String(), jobID); err != nil {
 			return err
 		}
 
@@ -1539,39 +1512,24 @@ func (m *memGenesisGrindStore) AcquireAssignment(_ context.Context, jobID int64,
 		return nil, errGenesisJobClosed
 	}
 
-	// Look for earliest expired assignment not yet reissued.
-	var expired *genesisAssignment
-	for _, a := range m.assignments {
-		if a.JobID != jobID || a.ReissuedAt != nil || now.Before(a.ExpiresAt) {
-			continue
-		}
-		if expired == nil || a.ExpiresAt.Before(expired.ExpiresAt) || (a.ExpiresAt.Equal(expired.ExpiresAt) && a.ID < expired.ID) {
-			expired = a
-		}
+	// Always advance NextNonceCursor monotonically into fresh disjoint nonces
+	// instead of reissuing expired leases (which caused completed ranges to be
+	// re-mined in a loop after their lease elapsed).
+	maxU64 := new(big.Int).SetUint64(math.MaxUint64)
+	if j.NextNonceCursor.Cmp(maxU64) > 0 {
+		return nil, errGenesisRangeExhausted
 	}
-
-	var nonceStart, nonceEnd uint64
-	if expired != nil {
-		t := now
-		expired.ReissuedAt = &t
-		nonceStart = expired.NonceStart
-		nonceEnd = expired.NonceEnd
+	nonceStart := j.NextNonceCursor.Uint64()
+	if chunkSize == 0 {
+		chunkSize = genesisDefaultChunkSize
+	}
+	var nonceEnd uint64
+	if math.MaxUint64-nonceStart < chunkSize-1 {
+		nonceEnd = math.MaxUint64
 	} else {
-		maxU64 := new(big.Int).SetUint64(math.MaxUint64)
-		if j.NextNonceCursor.Cmp(maxU64) > 0 {
-			return nil, errGenesisRangeExhausted
-		}
-		nonceStart = j.NextNonceCursor.Uint64()
-		if chunkSize == 0 {
-			chunkSize = genesisDefaultChunkSize
-		}
-		if math.MaxUint64-nonceStart < chunkSize-1 {
-			nonceEnd = math.MaxUint64
-		} else {
-			nonceEnd = nonceStart + chunkSize - 1
-		}
-		j.NextNonceCursor = new(big.Int).Add(new(big.Int).SetUint64(nonceEnd), big.NewInt(1))
+		nonceEnd = nonceStart + chunkSize - 1
 	}
+	j.NextNonceCursor = new(big.Int).Add(new(big.Int).SetUint64(nonceEnd), big.NewInt(1))
 
 	a := &genesisAssignment{
 		ID:             m.nextAssignID,
