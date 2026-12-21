@@ -1027,11 +1027,26 @@ export interface ValidatedContractCallOutput {
   readonly burn?: boolean
 }
 
+/** One contract invocation: the artifact, the method it calls and its arguments. */
+export interface ValidatedContractCallWitness {
+  readonly artifact: Record<string, unknown>
+  readonly method: string
+  readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
+}
+
+/** How a contract input is spent: a path of the coin and one witness per branch on it. */
+export interface ValidatedContractCallSpend {
+  readonly path: readonly number[]
+  readonly witnesses: readonly ValidatedContractCallWitness[]
+}
+
 export interface ValidatedContractCallInput {
   readonly prevTxid: string
   readonly prevIndex: number
   readonly sequence: number
   readonly coin?: ValidatedContractCallOutput
+  /** Absent: the input runs the intent's top-level artifact, method and args alone. */
+  readonly spend?: ValidatedContractCallSpend
 }
 
 export interface ValidatedContractCallRead {
@@ -1431,6 +1446,126 @@ function validateContractCallOutput(
   })
 }
 
+type ContractCallArgs = Record<string, bigint | boolean | number | string | Uint8Array | null>
+
+/**
+ * Validate one contract invocation: a `lotus/contract-artifact/2` artifact,
+ * the method it calls and that method's arguments. The intent's top-level
+ * `artifact`/`method`/`args` and every witness of a `spend` share this rule.
+ */
+function validateContractCallWitness(
+  obj: Record<string, unknown>,
+  label: string,
+): ValidatedContractCallWitness {
+  const rawArtifact = obj.artifact
+  if (
+    rawArtifact === null ||
+    typeof rawArtifact !== 'object' ||
+    Array.isArray(rawArtifact) ||
+    (Object.getPrototypeOf(rawArtifact) !== Object.prototype &&
+      Object.getPrototypeOf(rawArtifact) !== null)
+  ) {
+    throw invalid(`${label} artifact must be a plain object.`)
+  }
+  const artifact = rawArtifact as Record<string, unknown>
+  if (Object.prototype.hasOwnProperty.call(artifact, '__proto__') || Object.prototype.hasOwnProperty.call(artifact, 'prototype')) {
+    throw invalid(`Forbidden prototype key in ${label} artifact.`)
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(artifact, 'constructor') &&
+    !Array.isArray(artifact.constructor)
+  ) {
+    throw invalid(`${label} artifact constructor must be an array.`)
+  }
+  if (artifact.schema !== 'lotus/contract-artifact/2') {
+    throw invalid(`${label} artifact must have schema "lotus/contract-artifact/2".`)
+  }
+  if (typeof artifact.contract !== 'string' || !CONTRACT_IDENTIFIER_RE.test(artifact.contract)) {
+    throw invalid(`${label} artifact has an invalid contract name.`)
+  }
+  if (!Array.isArray(artifact.methods) || artifact.methods.length === 0) {
+    throw invalid(`${label} artifact must declare at least one method.`)
+  }
+  const policy = assertPlainRecord(artifact.policy, `${label} artifact is missing policy.`)
+  validateHex32(policy.root, `${label} artifact.policy.root`)
+
+  if (typeof obj.method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(obj.method)) {
+    throw invalid(`${label} method must be a valid identifier.`)
+  }
+
+  const args: ContractCallArgs = {}
+  if (obj.args !== undefined) {
+    const rawArgs = assertPlainRecord(obj.args, `${label} args must be a plain object.`)
+    for (const [key, value] of Object.entries(rawArgs)) {
+      if (!CONTRACT_IDENTIFIER_RE.test(key)) {
+        throw invalid(`Invalid ${label} argument name: ${key}`)
+      }
+      if (
+        value === null ||
+        typeof value === 'bigint' ||
+        typeof value === 'boolean' ||
+        typeof value === 'string' ||
+        value instanceof Uint8Array
+      ) {
+        args[key] = value
+      } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+        args[key] = value
+      } else {
+        throw invalid(`Unsupported ${label} argument value for "${key}".`)
+      }
+    }
+  }
+  return Object.freeze({ artifact, method: obj.method, args })
+}
+
+/**
+ * Validate a contract input's `spend`: the path of the spent coin it takes
+ * (strictly increasing branch indices) and one witness per branch on that
+ * path, witness `j` invoking branch `path[j]` (transactions.md, spend inputs).
+ */
+function validateContractCallSpend(raw: unknown, label: string): ValidatedContractCallSpend {
+  const obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  const rawPath = obj.path
+  if (!Array.isArray(rawPath) || rawPath.length === 0 || rawPath.length > MAX_OUTPUT_BRANCHES) {
+    throw invalid(`${label}.path must be an array of 1..${MAX_OUTPUT_BRANCHES} branch indices.`)
+  }
+  const path = Object.freeze(
+    rawPath.map((idx, pos) => {
+      if (
+        typeof idx !== 'number' ||
+        !Number.isSafeInteger(idx) ||
+        idx < 0 ||
+        idx >= MAX_OUTPUT_BRANCHES ||
+        (pos > 0 && idx <= (rawPath[pos - 1] as number))
+      ) {
+        throw invalid(`${label}.path must hold strictly increasing branch indices below ${MAX_OUTPUT_BRANCHES}.`)
+      }
+      return idx
+    }),
+  )
+  if (!Array.isArray(obj.witnesses)) {
+    throw invalid(`${label}.witnesses must be an array.`)
+  }
+  if (obj.witnesses.length !== path.length) {
+    throw invalid(
+      `${label} has ${obj.witnesses.length} witnesses for a path of ${path.length} branches; it needs one witness per branch.`,
+    )
+  }
+  const witnesses = Object.freeze(
+    obj.witnesses.map((entry, idx) => {
+      const witnessLabel = `${label}.witnesses[${idx}]`
+      let witness: Record<string, unknown>
+      try {
+        witness = assertPlainRecord(entry, `Invalid ${witnessLabel}.`)
+      } catch {
+        throw invalid(`Invalid ${witnessLabel}: expected a plain object.`)
+      }
+      return validateContractCallWitness(witness, witnessLabel)
+    }),
+  )
+  return Object.freeze({ path, witnesses })
+}
+
 function validateContractCallInput(
   raw: unknown,
   expectedCaip2: string | undefined,
@@ -1446,11 +1581,14 @@ function validateContractCallInput(
     obj.coin !== undefined
       ? validateContractCallOutput(obj.coin, expectedCaip2, `${label}.coin`)
       : undefined
+  const spend =
+    obj.spend !== undefined ? validateContractCallSpend(obj.spend, `${label}.spend`) : undefined
   return Object.freeze({
     prevTxid,
     prevIndex,
     sequence,
     ...(coin !== undefined ? { coin } : {}),
+    ...(spend !== undefined ? { spend } : {}),
   })
 }
 
@@ -1637,64 +1775,7 @@ export function validateContractCallIntent(
   if (obj.kind !== 'contractCall') {
     throw invalid('Contract call intent must have kind: "contractCall".')
   }
-  const rawArtifact = obj.artifact
-  if (
-    rawArtifact === null ||
-    typeof rawArtifact !== 'object' ||
-    Array.isArray(rawArtifact) ||
-    (Object.getPrototypeOf(rawArtifact) !== Object.prototype &&
-      Object.getPrototypeOf(rawArtifact) !== null)
-  ) {
-    throw invalid('Contract call artifact must be a plain object.')
-  }
-  const artifact = rawArtifact as Record<string, unknown>
-  if (Object.prototype.hasOwnProperty.call(artifact, '__proto__') || Object.prototype.hasOwnProperty.call(artifact, 'prototype')) {
-    throw invalid('Forbidden prototype key in contract call artifact.')
-  }
-  if (
-    Object.prototype.hasOwnProperty.call(artifact, 'constructor') &&
-    !Array.isArray(artifact.constructor)
-  ) {
-    throw invalid('Contract call artifact constructor must be an array.')
-  }
-  if (artifact.schema !== 'lotus/contract-artifact/2') {
-    throw invalid('Contract call artifact must have schema "lotus/contract-artifact/2".')
-  }
-  if (typeof artifact.contract !== 'string' || !CONTRACT_IDENTIFIER_RE.test(artifact.contract)) {
-    throw invalid('Contract call artifact has an invalid contract name.')
-  }
-  if (!Array.isArray(artifact.methods) || artifact.methods.length === 0) {
-    throw invalid('Contract call artifact must declare at least one method.')
-  }
-  const policy = assertPlainRecord(artifact.policy, 'Contract call artifact is missing policy.')
-  validateHex32(policy.root, 'artifact.policy.root')
-
-  if (typeof obj.method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(obj.method)) {
-    throw invalid('Contract call method must be a valid identifier.')
-  }
-
-  const args: Record<string, bigint | boolean | number | string | Uint8Array | null> = {}
-  if (obj.args !== undefined) {
-    const rawArgs = assertPlainRecord(obj.args, 'Contract call args must be a plain object.')
-    for (const [key, value] of Object.entries(rawArgs)) {
-      if (!CONTRACT_IDENTIFIER_RE.test(key)) {
-        throw invalid(`Invalid contract call argument name: ${key}`)
-      }
-      if (
-        value === null ||
-        typeof value === 'bigint' ||
-        typeof value === 'boolean' ||
-        typeof value === 'string' ||
-        value instanceof Uint8Array
-      ) {
-        args[key] = value
-      } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
-        args[key] = value
-      } else {
-        throw invalid(`Unsupported contract call argument value for "${key}".`)
-      }
-    }
-  }
+  const { artifact, method, args } = validateContractCallWitness(obj, 'Contract call')
 
   let contractInputs: readonly ValidatedContractCallInput[] | undefined
   if (obj.contractInputs !== undefined) {
@@ -1775,7 +1856,7 @@ export function validateContractCallIntent(
   return Object.freeze({
     kind: 'contractCall',
     artifact,
-    method: obj.method,
+    method,
     args,
     ...(contractInputs !== undefined ? { contractInputs } : {}),
     ...(reads !== undefined ? { reads } : {}),
@@ -2187,16 +2268,106 @@ function computeIntentSpendAtoms(
 }
 
 /**
+ * Every (artifact, method) pair a `contractCall` would run: the top-level one
+ * and each witness of each `contractInputs[i].spend`. Returns `null` when the
+ * inputs are not shaped as arrays of plain objects.
+ */
+function collectContractCallInvocations(
+  intentObj: Record<string, unknown>,
+): { artifact: unknown; method: unknown }[] | null {
+  const out: { artifact: unknown; method: unknown }[] = [
+    { artifact: intentObj.artifact, method: intentObj.method },
+  ]
+  const inputs = intentObj.contractInputs
+  if (inputs === undefined) return out
+  if (!Array.isArray(inputs)) return null
+  for (const input of inputs) {
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+    const spend = (input as Record<string, unknown>).spend
+    if (spend === undefined) continue
+    if (typeof spend !== 'object' || spend === null || Array.isArray(spend)) return null
+    const witnesses = (spend as Record<string, unknown>).witnesses
+    if (!Array.isArray(witnesses)) return null
+    for (const witness of witnesses) {
+      if (typeof witness !== 'object' || witness === null || Array.isArray(witness)) return null
+      const w = witness as Record<string, unknown>
+      out.push({ artifact: w.artifact, method: w.method })
+    }
+  }
+  return out
+}
+
+/** The reason a grant does not cover this artifact and method, or `null` when it does. */
+function checkContractInvocationScope(
+  grant: SessionAllowanceGrantLike,
+  rawArtifact: unknown,
+  method: unknown,
+): string | null {
+  if (
+    rawArtifact === null ||
+    typeof rawArtifact !== 'object' ||
+    Array.isArray(rawArtifact) ||
+    Object.prototype.hasOwnProperty.call(rawArtifact, '__proto__') ||
+    Object.prototype.hasOwnProperty.call(rawArtifact, 'prototype')
+  ) {
+    return 'Invalid contractCall artifact.'
+  }
+  const artifact = rawArtifact as Record<string, unknown>
+  if (artifact.schema !== 'lotus/contract-artifact/2') {
+    return 'Unsupported contractCall artifact schema.'
+  }
+  const policy = artifact.policy
+  if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
+    return 'Contract artifact is missing policy.'
+  }
+  const rawRoot = (policy as Record<string, unknown>).root
+  if (typeof rawRoot !== 'string' || !HEX_32_RE.test(rawRoot)) {
+    return 'Contract artifact policy.root must be a 32-byte hex root.'
+  }
+  const artifactRoot = rawRoot.toLowerCase()
+
+  const hasContractRoots = grant.allowedContractRoots !== undefined
+  const hasBranchRoots = grant.allowedBranchRoots !== undefined
+  if (!hasContractRoots && !hasBranchRoots) {
+    return 'Contract call session allowance must specify allowedContractRoots or allowedBranchRoots.'
+  }
+  if (hasContractRoots) {
+    const contractRootSet = normalizeRootAllowlist(grant.allowedContractRoots)
+    if (!contractRootSet || !contractRootSet.has(artifactRoot)) {
+      return `Contract root "${artifactRoot}" is not in allowedContractRoots.`
+    }
+  }
+  if (hasBranchRoots) {
+    const branchRootSet = normalizeRootAllowlist(grant.allowedBranchRoots)
+    if (!branchRootSet || !branchRootSet.has(artifactRoot)) {
+      return `Contract root "${artifactRoot}" is not in allowedBranchRoots.`
+    }
+  }
+
+  if (typeof method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(method)) {
+    return 'Invalid contractCall method name.'
+  }
+  if (!Array.isArray(grant.allowedMethods) || grant.allowedMethods.length === 0) {
+    return 'Contract call session allowance must specify non-empty allowedMethods.'
+  }
+  if (!grant.allowedMethods.includes(method)) {
+    return `Contract method "${method}" is not in allowedMethods.`
+  }
+  return null
+}
+
+/**
  * Strictly verify whether an incoming intent is permitted under an active
  * `SessionAllowanceGrant`, returning `{ allowed, reason }`.
  *
  * Security invariants enforced:
  * - Rejects expired grants (`now >= grant.expiresAt`) and expired intents.
  * - Rejects origin or CAIP-2 mismatches when provided.
- * - Rejects any `contractCall` whose artifact is missing/invalid, whose
+ * - Rejects any `contractCall` with an artifact that is missing/invalid, whose
  *   `artifact.policy.root` is not in the grant's contract-root allowlist
  *   (`allowedContractRoots` / `allowedBranchRoots`), or whose `method` is not
- *   in `allowedMethods`. Unscoped `contractCall` grants are NEVER permitted.
+ *   in `allowedMethods`. This holds for the top-level artifact and for every
+ *   witness of every `contractInputs[i].spend`. Unscoped `contractCall` grants are NEVER permitted.
  * - Enforces `maxPerTxAtoms`, `maxPerCallAtoms`, and remaining `maxTotalAtoms`.
  */
 export function checkSessionAllowanceScope(
@@ -2305,78 +2476,15 @@ export function checkSessionAllowanceScope(
   }
 
   if (kind === 'contractCall') {
-    const rawArtifact = intentObj.artifact
-    if (
-      rawArtifact === null ||
-      typeof rawArtifact !== 'object' ||
-      Array.isArray(rawArtifact) ||
-      Object.prototype.hasOwnProperty.call(rawArtifact, '__proto__') ||
-      Object.prototype.hasOwnProperty.call(rawArtifact, 'prototype')
-    ) {
-      return Object.freeze({ allowed: false, reason: 'Invalid contractCall artifact.' })
+    const invocations = collectContractCallInvocations(intentObj)
+    if (invocations === null) {
+      return Object.freeze({ allowed: false, reason: 'Invalid contractCall contractInputs.' })
     }
-    const artifact = rawArtifact as Record<string, unknown>
-    if (artifact.schema !== 'lotus/contract-artifact/2') {
-      return Object.freeze({
-        allowed: false,
-        reason: 'Unsupported contractCall artifact schema.',
-      })
-    }
-    const policy = artifact.policy
-    if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
-      return Object.freeze({ allowed: false, reason: 'Contract artifact is missing policy.' })
-    }
-    const rawRoot = (policy as Record<string, unknown>).root
-    if (typeof rawRoot !== 'string' || !HEX_32_RE.test(rawRoot)) {
-      return Object.freeze({
-        allowed: false,
-        reason: 'Contract artifact policy.root must be a 32-byte hex root.',
-      })
-    }
-    const artifactRoot = rawRoot.toLowerCase()
-
-    const hasContractRoots = grant.allowedContractRoots !== undefined
-    const hasBranchRoots = grant.allowedBranchRoots !== undefined
-    if (!hasContractRoots && !hasBranchRoots) {
-      return Object.freeze({
-        allowed: false,
-        reason: 'Contract call session allowance must specify allowedContractRoots or allowedBranchRoots.',
-      })
-    }
-    if (hasContractRoots) {
-      const contractRootSet = normalizeRootAllowlist(grant.allowedContractRoots)
-      if (!contractRootSet || !contractRootSet.has(artifactRoot)) {
-        return Object.freeze({
-          allowed: false,
-          reason: `Contract root "${artifactRoot}" is not in allowedContractRoots.`,
-        })
+    for (const invocation of invocations) {
+      const denied = checkContractInvocationScope(grant, invocation.artifact, invocation.method)
+      if (denied !== null) {
+        return Object.freeze({ allowed: false, reason: denied })
       }
-    }
-    if (hasBranchRoots) {
-      const branchRootSet = normalizeRootAllowlist(grant.allowedBranchRoots)
-      if (!branchRootSet || !branchRootSet.has(artifactRoot)) {
-        return Object.freeze({
-          allowed: false,
-          reason: `Contract root "${artifactRoot}" is not in allowedBranchRoots.`,
-        })
-      }
-    }
-
-    const method = intentObj.method
-    if (typeof method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(method)) {
-      return Object.freeze({ allowed: false, reason: 'Invalid contractCall method name.' })
-    }
-    if (!Array.isArray(grant.allowedMethods) || grant.allowedMethods.length === 0) {
-      return Object.freeze({
-        allowed: false,
-        reason: 'Contract call session allowance must specify non-empty allowedMethods.',
-      })
-    }
-    if (!grant.allowedMethods.includes(method)) {
-      return Object.freeze({
-        allowed: false,
-        reason: `Contract method "${method}" is not in allowedMethods.`,
-      })
     }
   }
 
