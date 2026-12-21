@@ -697,7 +697,7 @@
       "sourceSetup": "Source at setup ↗"
     },
     "compiler": {
-      "tag": "Compiler · v0.4.0 · edisyon \"2026.3\"",
+      "tag": "Compiler · {version} · edisyon \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Ginagawang Lotus VM bytecode at mga MAST tree ang mga Lotus contract at token policy, at naglalabas ng mga typed ABI binding na may static na hangganan ng gastos sa ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "gabay sa API para sa mga developer"
     },
     "compilerInstall": {
-      "heading": "I-install ang Lotus Compiler ({pkg} v0.4.0)",
+      "heading": "I-install ang Lotus Compiler ({pkg} {version})",
       "npmIntro": "I-install ang inilathalang {pkg} ({version}) CLI mula sa npm (Node.js 20+), na nagbibigay ng {compileCmd}, {shortCmd}, {tokenCmd} CLI, at nakapaloob na Edition 2026.3 {stdPkg} package. Mag-browse ng mga kumpletong halimbawa sa {gallery}:",
       "galleryLink": "Gallery ng Kontrata",
       "npmAria": "I-install ang {pkg} mula sa npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Wika at VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Wika at VM",
         "body": "Mag-compile ng mga covenant na edition 2026.2 na may nominal hash types, declarative state, static na hangganan ng compute-unit, at mga na-audit na standard template.",
         "primaryLink": "I-install sa npm ↗",
         "secondaryLink": "Sanggunian ng wika"
@@ -1936,7 +1936,7 @@
       "heading": "Stack ng protocol",
       "compiler": {
         "title": "Lotus Compiler at Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edisyon \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edisyon \"2026.3\"",
         "body": "Statically typed na wika ng kontrata na naka-target sa Lotus VM Stack + MAST bytecode kasama ang mga policy tree at typed ABI binding. Kunin ito sa npm o tarball para sa mga compile-verified na std/ template na may build-time na hangganang staticInvocationCu.",
         "linkLabel": "Sanggunian ng wika"
       },

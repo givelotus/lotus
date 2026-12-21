@@ -52,7 +52,7 @@ useHead({
         <LotusCard class="eco-card">
           <div class="card-head">
             <h3>{{ t("ecosystemPage.cards.compiler.title") }}</h3>
-            <p class="card-subtitle">{{ t("ecosystemPage.cards.compiler.subtitle") }}</p>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.compiler.subtitle", { version: COMPILER_VERSION_TAG }) }}</p>
           </div>
           <p class="card-body">
             {{ t("ecosystemPage.cards.compiler.body") }}

@@ -697,7 +697,7 @@
       "sourceSetup": "Quellcode & Einrichtung ↗"
     },
     "compiler": {
-      "tag": "Compiler · v0.4.0 · Edition \"2026.3\"",
+      "tag": "Compiler · {version} · Edition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Übersetzt Lotus-Verträge und Token-Richtlinien in Lotus-VM-Bytecode und MAST-Bäume und erzeugt typisierte ABI-Bindings mit statischen ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "API-Leitfaden für Entwickler"
     },
     "compilerInstall": {
-      "heading": "Lotus-Compiler installieren ({pkg} v0.4.0)",
+      "heading": "Lotus-Compiler installieren ({pkg} {version})",
       "npmIntro": "Installiere die veröffentlichte {pkg}-CLI ({version}) über npm (Node.js 20+); enthalten sind {compileCmd}, {shortCmd}, die {tokenCmd}-CLI sowie das integrierte Paket {stdPkg} der Edition 2026.3. Vollständige Beispiele findest du in der {gallery}:",
       "galleryLink": "Vertragsgalerie",
       "npmAria": "{pkg} über npm installieren",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Sprache & VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Sprache & VM",
         "body": "Kompiliere Covenants der Edition 2026.2 mit nominalen Hash-Typen, deklarativem Zustand, statischen Compute-Unit-Grenzen und geprüften Standardvorlagen.",
         "primaryLink": "Über npm installieren ↗",
         "secondaryLink": "Sprachreferenz"
@@ -1936,7 +1936,7 @@
       "heading": "Protokoll-Stack",
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · Edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · Edition \"2026.3\"",
         "body": "Statisch typisierte Contract-Sprache für Lotus-VM-Stack-+-MAST-Bytecode samt Policy-Trees und typisierten ABI-Bindings. Über npm oder Tarball installieren, um kompilierzeitgeprüfte std/-Vorlagen mit staticInvocationCu-Grenzen beim Build zu nutzen.",
         "linkLabel": "Sprachreferenz"
       },

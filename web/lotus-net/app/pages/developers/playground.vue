@@ -810,7 +810,7 @@ onBeforeUnmount(() => {
         {{
           t('playground.eyebrow', {
             name: compilerApi?.COMPILER_NAME ?? '@givelotus/compiler',
-            version: compilerApi?.COMPILER_VERSION ?? '0.4.0',
+            version: compilerApi?.COMPILER_VERSION ?? COMPILER_VERSION,
           })
         }}
       </p>

@@ -697,7 +697,7 @@
       "sourceSetup": "Исходный код и настройка ↗"
     },
     "compiler": {
-      "tag": "Компилятор · v0.4.0 · редакция \"2026.3\"",
+      "tag": "Компилятор · {version} · редакция \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Превращает контракты и политики токенов Lotus в байткод Lotus VM и деревья MAST, выдавая типизированные ABI-привязки со статическими лимитами стоимости в ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "руководстве по API для разработчиков"
     },
     "compilerInstall": {
-      "heading": "Установка компилятора Lotus ({pkg} v0.4.0)",
+      "heading": "Установка компилятора Lotus ({pkg} {version})",
       "npmIntro": "Установите опубликованный CLI {pkg} ({version}) из npm (Node.js 20+): он включает {compileCmd}, {shortCmd}, утилиту {tokenCmd} и встроенный пакет {stdPkg} редакции 2026.3. Полные примеры доступны в {gallery}:",
       "galleryLink": "Галерее контрактов",
       "npmAria": "Установить {pkg} из npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Язык и VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Язык и VM",
         "body": "Компилируйте ковенанты редакции 2026.2 с номинальными типами хешей, декларативным состоянием, статическими лимитами вычислительных единиц и проверенными стандартными шаблонами.",
         "primaryLink": "Установить из npm ↗",
         "secondaryLink": "Справочник языка"
@@ -1936,7 +1936,7 @@
       "heading": "Стек протокола",
       "compiler": {
         "title": "Lotus Compiler и стандартные контракты",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edition \"2026.3\"",
         "body": "Статически типизированный язык контрактов с компиляцией в байткод Lotus VM Stack + MAST, деревьями политик и типизированными привязками ABI. Доступен через npm или архив tarball вместе с проверенными компилятором шаблонами std/ и границами staticInvocationCu на этапе сборки.",
         "linkLabel": "Справочник языка"
       },

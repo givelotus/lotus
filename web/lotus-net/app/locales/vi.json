@@ -697,7 +697,7 @@
       "sourceSetup": "Mã nguồn & cài đặt ↗"
     },
     "compiler": {
-      "tag": "Trình biên dịch · v0.4.0 · ấn bản \"2026.3\"",
+      "tag": "Trình biên dịch · {version} · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Biên dịch hợp đồng Lotus và chính sách token thành mã byte Lotus VM cùng cây MAST, xuất ra các liên kết ABI định kiểu kèm giới hạn chi phí ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "hướng dẫn API dành cho nhà phát triển"
     },
     "compilerInstall": {
-      "heading": "Cài đặt Trình biên dịch Lotus ({pkg} v0.4.0)",
+      "heading": "Cài đặt Trình biên dịch Lotus ({pkg} {version})",
       "npmIntro": "Cài đặt công cụ dòng lệnh {pkg} ({version}) đã phát hành từ npm (Node.js 20+), bao gồm {compileCmd}, {shortCmd}, công cụ {tokenCmd} và gói {stdPkg} tích hợp sẵn của Ấn bản 2026.3. Xem các ví dụ hoàn chỉnh trong {gallery}:",
       "galleryLink": "Thư viện hợp đồng",
       "npmAria": "Cài đặt {pkg} từ npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Ngôn ngữ & VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Ngôn ngữ & VM",
         "body": "Biên dịch các covenant phiên bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn đơn vị tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
         "primaryLink": "Cài đặt trên npm ↗",
         "secondaryLink": "Tài liệu tham khảo ngôn ngữ"
@@ -1936,7 +1936,7 @@
       "heading": "Ngăn xếp giao thức",
       "compiler": {
         "title": "Lotus Compiler & Hợp đồng Chuẩn",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edition \"2026.3\"",
         "body": "Ngôn ngữ hợp đồng kiểu tĩnh biên dịch ra mã byte Lotus VM Stack + MAST kèm cây chính sách và ràng buộc ABI có kiểu. Tải qua npm hoặc tarball để dùng các mẫu std/ đã kiểm chứng biên dịch với giới hạn staticInvocationCu ngay lúc build.",
         "linkLabel": "Tài liệu tham khảo ngôn ngữ"
       },

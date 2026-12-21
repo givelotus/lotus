@@ -149,7 +149,7 @@ const compilerBuild = [
       </LotusCard>
 
       <LotusCard class="dl-card">
-        <p class="dl-tag">{{ t('downloads.compiler.tag') }}</p>
+        <p class="dl-tag">{{ t('downloads.compiler.tag', { version: COMPILER_VERSION_TAG }) }}</p>
         <h2>{{ t('downloads.compiler.titlePrefix') }}<code>@givelotus/compiler</code>{{ t('downloads.compiler.titleSuffix') }}</h2>
         <p>{{ t('downloads.compiler.bodyBefore') }}<code>cu</code>{{ t('downloads.compiler.bodyAfter') }}</p>
         <div class="dl-actions">
@@ -211,12 +211,13 @@ const compilerBuild = [
 
     <i18n-t id="compiler" keypath="downloads.compilerInstall.heading" tag="h2" tabindex="-1" scope="global">
       <template #pkg><code>@givelotus/compiler</code></template>
+      <template #version>{{ COMPILER_VERSION_TAG }}</template>
     </i18n-t>
     <i18n-t keypath="downloads.compilerInstall.npmIntro" tag="p" scope="global">
       <template #pkg>
         <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
       </template>
-      <template #version><code>v0.4.0</code></template>
+      <template #version><code>{{ COMPILER_VERSION_TAG }}</code></template>
       <template #compileCmd><code>lotus-contract-compile</code></template>
       <template #shortCmd><code>lotus-compile</code></template>
       <template #tokenCmd><code>lotus-token</code></template>
@@ -231,7 +232,7 @@ const compilerBuild = [
         <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
       </template>
       <template #checksums><code>SHA256SUMS</code></template>
-      <template #latestVersion><code>v0.4.0</code></template>
+      <template #latestVersion><code>{{ COMPILER_VERSION_TAG }}</code></template>
       <template #tokenCmd><code>lotus-token</code></template>
       <template #stdPkg><code>std@0.2.0</code></template>
     </i18n-t>

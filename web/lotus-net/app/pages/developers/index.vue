@@ -114,7 +114,7 @@ const stack = computed(() => [
   {
     key: 'compiler',
     title: t('developersPage.stack.compiler.title'),
-    meta: t('developersPage.stack.compiler.meta'),
+    meta: t('developersPage.stack.compiler.meta', { version: COMPILER_VERSION_TAG }),
     body: t('developersPage.stack.compiler.body'),
     href: '/developers/specs/lotus-language/',
     linkLabel: t('developersPage.stack.compiler.linkLabel'),
@@ -190,10 +190,10 @@ const stack = computed(() => [
     <h2 id="quickstart">{{ t('developersPage.quickstart.heading') }}</h2>
     <p>{{ t('developersPage.quickstart.introBefore') }} <code>cu</code> {{ t('developersPage.quickstart.introAfter') }}</p>
 
-    <h3>{{ t('developersPage.quickstart.step1.headingBefore') }} (<code>@givelotus/compiler</code> v0.4.0)</h3>
+    <h3>{{ t('developersPage.quickstart.step1.headingBefore') }} (<code>@givelotus/compiler</code> {{ COMPILER_VERSION_TAG }})</h3>
     <p>
       {{ t('developersPage.quickstart.step1.p1') }} <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      (<code>v0.4.0</code>) {{ t('developersPage.quickstart.step1.p2') }} <code>npx</code>{{ t('developersPage.quickstart.step1.p3') }}
+      (<code>{{ COMPILER_VERSION_TAG }}</code>) {{ t('developersPage.quickstart.step1.p2') }} <code>npx</code>{{ t('developersPage.quickstart.step1.p3') }}
       <code>lotus-contract-compile</code>{{ t('developersPage.quickstart.step1.p4') }} <code>lotus-token</code> {{ t('developersPage.quickstart.step1.p5') }} <code>lotus-token init</code>{{ t('developersPage.quickstart.step1.p6') }}
       <code>std@0.2.0</code> {{ t('developersPage.quickstart.step1.p7') }}
       <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('developersPage.quickstart.step1.galleryLink') }}</a>
