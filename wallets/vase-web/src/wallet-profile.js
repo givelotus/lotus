@@ -4,8 +4,9 @@ import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
 import { matchWalletChain } from './account-backup-client.js';
 import {
-  deploymentNetworks, networkIdentityFailure, networkLabel as labelFor, offeredNetworks, selectNetwork,
-  showNetworkChoice, storeNetworkChoice, storedNetworkChoice,
+  deploymentNetworks, networkIdentityFailure, networkLabel as labelFor, offeredNetworks, openingRetryDelayMs,
+  openNetworks, pendingNetworks, recordNetworkOpened, selectNetwork, showNetworkChoice, standaloneNetworks,
+  storeNetworkChoice, storedNetworkChoice,
 } from './networks.js';
 import { getRawExtensionApi } from '../extension/runtime-adapter.js';
 import { isTauriOrigin } from './desktop-keyring.js';
@@ -62,13 +63,62 @@ export { regtestCapture };
 // block 1, Chronik index profile) is whatever this wallet's own gateway
 // verified against its node, so a testnet reset needs no new build.
 const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true) : null;
-// The networks this deployment offers and the one in use. A hosted wallet
-// with no network on offer opens nothing: every network read below refuses.
-export const networkChoices = hostedPayments ? offeredNetworks(deploymentNetworks()) : [];
+// The networks this deployment offers, the ones this browser can use now and
+// the one in use. A hosted wallet with no usable network opens nothing: every
+// network read below refuses.
+const offered = hostedPayments
+  ? offeredNetworks(deploymentNetworks(undefined, isStandaloneOrigin ? standaloneNetworks : undefined)) : [];
+export const networkChoices = openNetworks(offered);
 export const network = selectNetwork(networkChoices, storedNetworkChoice());
-export const networkChoiceVisible = showNetworkChoice(networkChoices);
+// Shown whenever there is more than one network to see, usable or waiting.
+export const networkChoiceVisible = showNetworkChoice(offered);
 let activeNetworkState = network;
 const verifiedProfiles = new Map();
+
+// Offered networks whose node has not shown block 1 yet.
+export function waitingNetworks() {
+  return pendingNetworks(offered);
+}
+
+// Asks the node of each waiting network whether it is open, now and then
+// again at growing intervals, until none is waiting. `onOpen` is called with a
+// network once it is usable in this page, whether this page verified it or
+// another tab did. By then the stored choice says whether to move to it.
+export function watchNetworkOpening(onOpen, { check = walletCheckpoint, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let attempt = 0;
+  let timer;
+  let asking = false;
+  let stopped = false;
+  async function ask() {
+    if (timer !== undefined) clearTimer(timer);
+    timer = undefined;
+    if (asking || stopped) return;
+    asking = true;
+    try {
+      for (const target of waitingNetworks()) {
+        try {
+          await check({ targetNetwork: target, skipCache: true });
+          recordNetworkOpened(offered, target.id);
+        } catch { /* not open yet */ }
+      }
+      const usable = openNetworks(offered);
+      const opened = usable.filter(item => !networkChoices.includes(item));
+      networkChoices.splice(0, networkChoices.length, ...usable);
+      if (!stopped) opened.forEach(item => onOpen(item));
+    } finally {
+      asking = false;
+      if (!stopped && waitingNetworks().length) timer = setTimer(ask, openingRetryDelayMs(attempt++));
+    }
+  }
+  if (offered.length > networkChoices.length) void ask();
+  return {
+    ask,
+    stop() {
+      stopped = true;
+      if (timer !== undefined) clearTimer(timer);
+    },
+  };
+}
 
 export function currentNetwork() {
   return activeNetworkState;
@@ -79,6 +129,7 @@ export function selectActiveNetwork(id) {
   if (!chosen) throw new Error('No Lotus network is available in this wallet.');
   storeNetworkChoice(networkChoices, chosen.id);
   activeNetworkState = chosen;
+  verifiedProfile = verifiedProfiles.get(chosen.id) ?? null;
   return chosen;
 }
 
@@ -102,10 +153,15 @@ function activeNetwork(target = activeNetworkState) {
   }
   return target;
 }
+// The verified chain of the network in use.
 let verifiedProfile = null;
 const verifiedPoolOrigins = new Map();
 const verifiedSnowstormStates = new Map();
-const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
+// One remembered checkpoint per network, so going offline on one network
+// never opens the other network's record.
+function verifiedCheckpointKey(target = activeNetworkState) {
+  return `vase.verified-checkpoint.${target?.rpcNetwork === 'main' ? target.backupProfile : profileId}`;
+}
 
 // The chain identity the gateway last verified in this page. Signing and
 // index reads bind to it. Never fall back to a different network's verified
@@ -213,7 +269,7 @@ export function snowstormActive(target = activeNetworkState) {
 export function lastVerifiedCheckpoint() {
   if (regtestCapture) return null;
   try {
-    const stored = localStorage.getItem(verifiedCheckpointKey);
+    const stored = localStorage.getItem(verifiedCheckpointKey());
     return /^[0-9a-f]{64}$/.test(stored ?? '') ? stored : null;
   } catch { return null; }
 }
@@ -428,7 +484,11 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
   let chainProfile;
   if (active.rpcNetwork === 'main') {
     try { chainProfile = mainnetChainProfileFromIdentity(identity); } catch { throw mismatch; }
+    // The genesis and the signing chain are fixed by the registry this build
+    // carries. Block 1 and the index profile are the ones the gateway read
+    // from its node.
     if (identity.walletPayments !== true || networkIdentityFailure(active, identity)
+        || chainProfile.signing_chain_id_hex !== CANONICAL_SIGNING_CHAIN_IDS.mainnet
         || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
   } else {
     try { chainProfile = gatewayChainProfile(profile, identity); } catch { throw mismatch; }
@@ -438,7 +498,7 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
   }
   verifiedProfiles.set(active.id, chainProfile);
   verifiedSnowstormStates.set(active.id, isSnowstormActiveForIdentity(identity));
-  if (!verifiedProfile || active.id === activeNetworkState?.id) {
+  if (active.id === activeNetworkState?.id) {
     verifiedProfile = chainProfile;
   }
   const reportedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
@@ -448,7 +508,7 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
     verifiedPoolOrigins.delete(active.id);
   }
   if (active.id === activeNetworkState?.id) {
-    try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
+    try { localStorage.setItem(verifiedCheckpointKey(active), identity.checkpoint.hash); } catch { /* storage is optional here */ }
   }
   return identity.checkpoint;
 }
@@ -461,7 +521,7 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
 // per network carries the identity of the chain it was made on. While that
 // chain is still the one being served it keeps opening under that identity.
 export function qualifiedAccountWalletChain(checkpoint, record = null) {
-  if (!sharedAccountWallet || !verifiedProfile || !network?.features.accountBackups || checkpoint !== verifiedProfile.block_1_rpc_hex
+  if (!sharedAccountWallet || !verifiedProfile || !activeNetworkState?.features.accountBackups || checkpoint !== verifiedProfile.block_1_rpc_hex
       || !walletOrigin || location.origin !== walletOrigin
       || !selectWalletAccountRealm(import.meta.env.VITE_LOTUS_ACCOUNT_REALMS, location.origin)) {
     throw new Error('This wallet network is not qualified for shared account backups.');

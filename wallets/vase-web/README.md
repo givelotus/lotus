@@ -97,6 +97,41 @@ For hosted browser mining, set `VASE_MINING_POOL_URL` (or build-time `VITE_VASE_
 
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 
+### Networks: testnet and mainnet
+
+A hosted wallet offers the networks its gateway turns on with `VASE_NETWORKS`
+(comma-separated names; unset means `testnet`). The gateway publishes the
+setting in the page it serves. The extension and the desktop app carry their
+own page and offer both. The list of networks, and what each one fixes, is
+[`src/networks.js`](src/networks.js).
+
+| Network | Wallet paths | Gateway node setting | Chain identity |
+| --- | --- | --- | --- |
+| testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
+| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the exact origin of the mainnet node's Chronik | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
+
+Mainnet needs no setting when it starts. Until its node has block 1, or while
+no node is set, `/mainnet/node-profile` answers 503 and the wallet lists the
+network as "not open yet" and works on testnet. An open wallet asks again
+after 30 seconds and then at growing intervals up to five minutes, and when it
+returns to the foreground. The first time a browser sees mainnet open, mainnet
+becomes the network in use: an unlocked wallet switches in place and any other
+screen reloads. That happens once per browser (`vase.network.opened` in local
+storage); after it the person's own choice (`vase.network`) is kept, including
+a choice to go back to testnet.
+
+What a wallet trusts when it accepts mainnet: the genesis and the signing
+chain are compiled in from the registry and must match. Block 1 and the
+Chronik index profile are taken from the wallet's own gateway, which read them
+from its node after checking that node against the same genesis and signing
+chain. The browser does not check proof of work.
+
+Wallet state is filed under each chain's block 1, and every node request goes
+to the path of the network in use, so the two networks never share balances,
+history or a signing chain. Vase does not mine on mainnet.
+[`tests/mainnet-opening.test.js`](tests/mainnet-opening.test.js) runs the
+whole sequence against a stand-in node.
+
 ### Firefox private testnet status launcher
 
 With the pinned private testnet gateway running, set

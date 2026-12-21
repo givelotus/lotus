@@ -1,8 +1,8 @@
 <script setup>
-import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
-import { networkLabel as formatNetworkLabel } from './networks.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { networkLabel as formatNetworkLabel, storedNetworkChoice } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
@@ -173,8 +173,18 @@ const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
 const activeNetId = ref(network?.id ?? '');
 const switchingNetwork = ref(false);
+// The networks this browser can use, and the ones still waiting for their
+// node to show its first block. Both change when a waiting network opens.
+const usableNetworks = ref([...networkChoices]);
+const notOpenNetworks = ref(waitingNetworks());
+const logoutNetworkOptions = computed(() => [
+  ...usableNetworks.value.map((item) => ({ value: item.id, label: item.name })),
+  ...notOpenNetworks.value.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
+]);
+let networkOpening = null;
+let openedNetworkId = '';
 const activeNetworkObj = computed(() =>
-  networkChoices.find((item) => item.id === activeNetId.value) ?? network,
+  usableNetworks.value.find((item) => item.id === activeNetId.value) ?? network,
 );
 const activeNetworkLabel = computed(() =>
   activeNetworkObj.value ? formatNetworkLabel(activeNetworkObj.value) : networkLabel,
@@ -206,6 +216,34 @@ async function handleSwitchNetwork(nextId) {
     error.value = failure?.message || 'Could not switch network.';
   } finally {
     switchingNetwork.value = false;
+  }
+}
+
+// A waiting network has opened. Its first opening makes it the stored choice,
+// and this page follows that choice: an unlocked wallet switches in place as
+// soon as it is idle, and any other screen loads again on the new network.
+function onNetworkOpened(opened) {
+  usableNetworks.value = [...networkChoices];
+  notOpenNetworks.value = waitingNetworks();
+  openedNetworkId = opened.id;
+  void followOpenedNetwork();
+}
+
+async function followOpenedNetwork() {
+  const nextId = openedNetworkId;
+  if (!nextId || storedNetworkChoice() !== nextId || nextId === activeNetId.value) {
+    openedNetworkId = '';
+    return;
+  }
+  if (busy.value || accountBusy.value || walletBusy.value || switchingNetwork.value) return;
+  openedNetworkId = '';
+  if (!seed.value) {
+    location.reload();
+    return;
+  }
+  await handleSwitchNetwork(nextId);
+  if (activeNetId.value === nextId) {
+    accountNotice.value = `${activeNetworkObj.value.name} is open, and this wallet now uses it. Your ${network.name} wallet is still there: choose it from the network menu.`;
   }
 }
 
@@ -420,6 +458,9 @@ const showPasskeyPromptBanner = computed(
 );
 let accountTask;
 const seed = shallowRef();
+watch([busy, accountBusy, walletBusy, switchingNetwork, seed], () => {
+  if (openedNetworkId) void followOpenedNetwork();
+});
 let silentSeed = null;
 
 function clearSilentSeed() {
@@ -1486,6 +1527,12 @@ async function resetActiveWallet() {
     error.value = failure.message;
   }
 }
+// Another tab may have seen the network open, or this one may have slept
+// through it.
+function askNetworkOpening() {
+  if (!document.hidden && notOpenNetworks.value.length) void networkOpening?.ask();
+}
+
 function onVisible() {
   if (!seed.value) return;
   const isBusy = walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value;
@@ -1536,9 +1583,18 @@ onMounted(() => {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
   document.addEventListener('visibilitychange', onVisible);
+  if (!props.extSilent && !props.extApproval) {
+    networkOpening = watchNetworkOpening(onNetworkOpened);
+    window.addEventListener('storage', askNetworkOpening);
+    document.addEventListener('visibilitychange', askNetworkOpening);
+  }
   void init();
 });
 onBeforeUnmount(() => {
+  networkOpening?.stop();
+  networkOpening = null;
+  window.removeEventListener('storage', askNetworkOpening);
+  document.removeEventListener('visibilitychange', askNetworkOpening);
   unsubscribeExtVaultSession?.();
   unsubscribeExtVaultSession = null;
   unsubscribeExtAccountSession?.();
@@ -1718,7 +1774,8 @@ onBeforeUnmount(() => {
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
-      :network-choices="networkChoices"
+      :network-choices="usableNetworks"
+      :waiting-networks="notOpenNetworks"
       :active-network-id="activeNetId"
       :active-network-label="activeNetworkLabel"
       :switching-network="switchingNetwork"
@@ -2014,7 +2071,7 @@ onBeforeUnmount(() => {
           class="network-choice-select"
           aria-label="Network"
           :model-value="network.id"
-          :options="networkChoices.map((item) => ({ value: item.id, label: item.name }))"
+          :options="logoutNetworkOptions"
           :disabled="busy || accountBusy"
           @update:model-value="chooseNetwork($event)"
         />

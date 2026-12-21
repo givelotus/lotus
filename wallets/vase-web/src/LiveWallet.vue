@@ -92,7 +92,7 @@ import {
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
-import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
+import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
@@ -126,12 +126,17 @@ const props = defineProps({
   externalBusy: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
   networkChoices: { type: Array, default: () => [] },
+  // Offered networks whose node has not shown its first block yet.
+  waitingNetworks: { type: Array, default: () => [] },
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
   switchingNetwork: { type: Boolean, default: false },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
-const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
+// Mining is built in or not, and a network can turn it off. This component is
+// created again when the network changes.
+const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__
+  && currentNetwork()?.features.mining !== false;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
 const miningActive = ref(false);
@@ -277,12 +282,16 @@ const contactFilterOptions = computed(() => [
   { value: ALL_CONTACTS_SENTINEL, label: 'All contacts' },
   ...savedContacts.value.map((contact) => ({ value: contact.address, label: contact.label })),
 ]);
-const headerNetworkOptions = computed(() =>
-  props.networkChoices.map((item) => ({
+const waitingNetworkOptions = computed(() =>
+  props.waitingNetworks.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
+);
+const headerNetworkOptions = computed(() => [
+  ...props.networkChoices.map((item) => ({
     value: item.id,
     label: item.notice ? `${item.name} · ${item.notice}` : item.name,
   })),
-);
+  ...waitingNetworkOptions.value,
+]);
 const attachContactOptions = computed(() =>
   savedContacts.value.map((contact) => ({
     value: contact.address,
@@ -1116,6 +1125,7 @@ function startBlockSubscription() {
     try {
       blockSubscription = subscribeChronikBlocks({
         origin: walletOrigin,
+        endpoint: networkEndpoint('chronik'),
         coreHashOrder: activeRpcHashOrder(),
         onBlock: scheduleBlockSync,
         onTransaction: scheduleBlockSync,
@@ -1926,7 +1936,8 @@ const networkSelectorOptions = computed(() => {
       label: item.notice ? `${item.name} · ${item.notice}` : item.name,
       disabled: false,
     }));
-    if (!props.networkChoices.some((item) => item.id === 'mainnet')) {
+    items.push(...waitingNetworkOptions.value);
+    if (!items.some((item) => item.value === 'mainnet')) {
       items.push({ value: 'mainnet', label: 'Lotus mainnet (unavailable)', disabled: true });
     }
     return items;
@@ -2443,7 +2454,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <UiSelect
-        v-if="props.networkChoices.length > 1"
+        v-if="headerNetworkOptions.length > 1"
         class="wallet-network network-pill network-pill-select"
         aria-label="Active Lotus network"
         data-testid="wallet-network-switch"
@@ -2626,7 +2637,7 @@ onBeforeUnmount(() => {
           :address="receiveAddress"
           :payment-code="paymentCodeAddress"
           :mode="receiveMode"
-          :qr-label="hostedPayments ? 'QR code for receiving testnet Lotus XPI' : 'QR code for receiving regtest Lotus XPI'"
+          :qr-label="hostedPayments ? `QR code for receiving XPI on ${activeNetworkDisplayName}` : 'QR code for receiving regtest Lotus XPI'"
           @update:mode="selectReceiveMode"
         />
       </template>

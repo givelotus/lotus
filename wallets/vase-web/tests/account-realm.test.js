@@ -131,7 +131,8 @@ test('one immutable compiled wallet-profile module selects both qualified enviro
     assert.equal(chunks[0].code.includes(reset.genesis),false,'the bundle does not contain the served genesis');
     // A wallet this browser connected to an account on this very chain under
     // the older chain-bound form keeps opening under that identity.
-    const chainBound={ProfileID:profileId,ChainID:networkBackup.ChainID,Genesis:reset.genesis,Checkpoint:checkpoint};
+    // It names the genesis as the index reports it.
+    const chainBound={ProfileID:profileId,ChainID:networkBackup.ChainID,Genesis:gateway.explorer.binding.genesis,Checkpoint:checkpoint};
     assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint,{scope:{...chainBound,AccountID:'a',WalletID:'w'}}),chainBound);
     // One made on an earlier chain is not this chain's wallet.
     assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint,{scope:{...chainBound,

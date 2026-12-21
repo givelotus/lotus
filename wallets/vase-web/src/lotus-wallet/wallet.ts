@@ -769,7 +769,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private readonly paymentCode: LotusPaymentCode;
   private readonly paymentCodeScanSecret: Uint8Array;
   private readonly paymentCodeSpendSecret: Uint8Array;
-  readonly network: LotusNetwork;
+  readonly network: LotusNetwork | "mainnet";
 
   private constructor(
     private readonly chain: LotusChainDescriptor,
@@ -785,7 +785,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   ) {
     this.chainIdentifier = chain.protocolId;
     this.networkId = chain.protocolId;
-    this.network = chain.network === "testnet" ? "testnet" : "regtest";
+    // Never report one network as another: requests are matched against this.
+    this.network =
+      chain.network === "mainnet" || chain.network === "testnet" ? chain.network : "regtest";
     this.paymentCodec = bindLotusPaymentCodec(chain);
     this.paymentCode = paymentCodeKeys.code;
     this.paymentCodeScanSecret = paymentCodeKeys.scanSecret;
@@ -1000,7 +1002,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       chainIdentifier: this.chainIdentifier,
       family: this.family,
       kind: this.kind,
-      symbol: this.chain.network === "testnet" ? "tXPI" : "rXPI",
+      symbol: { mainnet: "XPI", testnet: "tXPI", regtest: "rXPI" }[this.network],
       decimals: 6,
       caip2,
     };

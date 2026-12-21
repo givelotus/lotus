@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import networkRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2 } from '@givelotus/browser-connect';
 import { compileContract } from '@givelotus/compiler/generic';
 import {
@@ -361,7 +362,8 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
     },
     requestedCustomerInfo: { fields: ['name', 'email'], required: ['name'] },
   };
-  assert.equal(LOTUS_MAINNET_CAIP2, null);
+  // The mainnet chain is named by its genesis, and a testnet address is not a mainnet recipient.
+  assert.equal(LOTUS_MAINNET_CAIP2, `bip122:${networkRegistry.profiles[networkRegistry.signing_profiles.mainnet].genesis_rpc_hex.slice(0, 32)}`);
   assert.throws(() => validateBrowserConnectRequest({ ...paymentRequest, caip2: LOTUS_MAINNET_CAIP2 }),
     { code: 'invalid_request' });
   merchantPort.emitMessage({ type: 'request', request: paymentRequest });

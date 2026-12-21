@@ -30,9 +30,12 @@ function rejectUpgrade(socket, status, reason) {
   }
 }
 
+// `upstreamUrl` answers CHRONIK_WS_PATH. `networkUpstreams` adds the node of
+// another network under its own path, such as /mainnet/api/v1/chronik/ws.
 export function attachChronikWsProxy(httpServer, {
   origin,
   upstreamUrl,
+  networkUpstreams = {},
   maxConnections = DEFAULT_MAX_WS_CONNECTIONS,
   idleTimeoutMs = DEFAULT_WS_IDLE_TIMEOUT_MS,
   connectTimeoutMs = DEFAULT_WS_CONNECT_TIMEOUT_MS,
@@ -42,19 +45,23 @@ export function attachChronikWsProxy(httpServer, {
     throw new Error('Chronik WebSocket proxy requires an exact origin.');
   }
   const originHost = allowedOrigin.host;
-  const upstream = new URL(upstreamUrl);
-  if (!['http:', 'https:'].includes(upstream.protocol)) {
-    throw new Error('Chronik WebSocket upstream must use http: or https:.');
-  }
-  const upstreamPath = `${upstream.pathname.replace(/\/+$/, '')}/ws`;
-  const makeRequest = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const upstreams = new Map(Object.entries({ [CHRONIK_WS_PATH]: upstreamUrl, ...networkUpstreams }).map(([path, url]) => {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error('Chronik WebSocket upstream must use http: or https:.');
+    }
+    return [path, parsed];
+  }));
   const active = new Map();
 
   function onUpgrade(request, clientSocket, head) {
-    if (request.url !== CHRONIK_WS_PATH) {
+    const upstream = upstreams.get(request.url);
+    if (!upstream) {
       rejectUpgrade(clientSocket, 404, 'Not Found');
       return;
     }
+    const upstreamPath = `${upstream.pathname.replace(/\/+$/, '')}/ws`;
+    const makeRequest = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
     if (request.method !== 'GET') {
       rejectUpgrade(clientSocket, 405, 'Method Not Allowed');
       return;

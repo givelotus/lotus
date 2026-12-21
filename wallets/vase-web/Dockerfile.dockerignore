@@ -4,6 +4,7 @@
 !wallets/vase-web/package-lock.json
 !wallets/vase-web/scripts/live-server.mjs
 !wallets/vase-web/scripts/lab-node.mjs
+!wallets/vase-web/scripts/chronik-node.mjs
 !wallets/vase-web/scripts/loopback-node-fetch.mjs
 !wallets/vase-web/scripts/private-node-relay.mjs
 !wallets/vase-web/scripts/shared-account-proxy.mjs
