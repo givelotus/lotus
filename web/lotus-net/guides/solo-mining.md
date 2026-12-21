@@ -12,7 +12,7 @@ If you built from source as described below, the binary is `./target/release/lot
 
 Two things to check before you start:
 
-- **Use an ordinary receive address.** The payout address must be a regular Lotus address that starts with `xpi1p`. A payment code, which starts with `xpi1z`, is refused by the pool.
+- **Use an ordinary receive address.** The payout address must be a regular Lotus address that starts with `xpi1p`. A payment code, which starts with `xpi1z`, is refused by the pool. In Vase, copy the address that starts with `xpi1p`, not the payment code.
 - **Testnet addresses do not work on mainnet.** A `txpi1` address belongs to the public testnet. Leave out `--network mainnet` to keep mining there with test XPI.
 
 ## Build `lotus-miner-cli` from source
@@ -46,18 +46,40 @@ Force one with `--device opencl`, `--device wgpu` or `--device cpu`. A forced ba
 
 Every `lotusd` node with its RPC server enabled runs the pool, on the RPC port, and the pool routes need no RPC username or password. To mine on your own node, give the pool an address and point the miner at it.
 
-Add to `lotusd.conf` in the node's data directory:
+Two addresses are involved, and they do different jobs:
+
+| Address | Where it is set | What it is for |
+|---|---|---|
+| Pool address | `pooladdress` in the node's `lotusd.conf` | The node needs it before it hands out any job. |
+| Payout address | `--mine-to-address` on the miner | Where your mining rewards are paid. |
+
+They can be the same address. If you would rather keep them apart, use your Vase address for the payout and make the pool address in the node's own wallet:
+
+```bash
+lotus-cli createwallet "pool"
+lotus-cli -rpcwallet=pool getnewaddress "pool" native
+```
+
+Then add to `lotusd.conf`:
 
 ```ini
 server=1
-pooladdress=YOUR_XPI_ADDRESS
+pooladdress=YOUR_POOL_ADDRESS
 ```
+
+`lotusd.conf` is in the node's data directory: `~/.lotusd` on Linux, `~/Library/Application Support/Lotusd` on macOS and `%APPDATA%\Lotusd` on Windows.
 
 `pooladdress` is required: without it the node hands out no jobs. It must be an ordinary receive address for the node's network.
 
-By default the pool takes a 5% fee from the miners' part of each block and pays it to the network's fund address. To pay the fee to yourself, set `poolfeeaddress` to your own address; to take no fee, set `poolfeepercent=0`.
+The pool takes a 5% fee from the miners' part of each block and pays it to the network's fund address, which pays for Lotus development.
 
-Restart the node, wait for it to finish syncing (it hands out no work during initial sync), then start the miner:
+Restart the node and wait for it to finish syncing (it hands out no work during initial sync). To check that the pool is ready, run `lotus-cli getpoolinfo`, or fetch the same figures over HTTP:
+
+```bash
+curl -s http://127.0.0.1:10604/pool/stats
+```
+
+The pool is ready when the answer has `"payout_ready": true`. Then start the miner:
 
 ```bash
 ./target/release/lotus-miner-cli --pool-url http://127.0.0.1:10604 --mine-to-address YOUR_XPI_ADDRESS
@@ -86,6 +108,15 @@ gpu_index = 0
 - `pool_url`: a specific node or pool.
 - `rpc_poll_interval`: seconds between job requests when the pool does not support waiting for the next block.
 - `gpu_index`: zero-based GPU index.
+
+To tune a GPU, add a `[v2]` table to the same file. `global_size` is the number of work items in each batch (default `1048576`) and `iters` is the number of nonces tried per work item (default `16`); `device` is the same choice as `--device`.
+
+```toml
+[v2]
+device = "auto"
+global_size = 1048576
+iters = 16
+```
 
 Label a rig with `--worker-id rig1`. The miner then identifies itself to the pool as `YOUR_XPI_ADDRESS.rig1`; without a label it uses `.miner`. A label is 1 to 32 letters, digits, `_` or `-`.
 
