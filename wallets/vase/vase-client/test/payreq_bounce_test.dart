@@ -34,6 +34,8 @@ LotusPaymentCodeKeys _fixturePayCodeKeys(int fillByte) =>
     deriveLotusPaymentCodeKeys(Uint8List.fromList(List.filled(64, fillByte)));
 
 void main() {
+  // These fixtures are testnet records and payment codes.
+  constants.activeNetwork = V2Network.testnet;
   group('payreq_crypto ECIES + extensible envelope', () {
     test('encrypts and decrypts payment_request with zero plaintext leakage', () {
       // Test across multiple derived keys to exercise both even-Y and odd-Y scan secrets.
@@ -44,7 +46,7 @@ void main() {
         addTearDown(sender.destroy);
 
         final senderCode = encodeLotusPaymentCodeAddress(
-          constants.v2Network == V2Network.testnet
+          constants.activeNetwork == V2Network.testnet
               ? LotusPaymentCodeNetwork.testnet
               : LotusPaymentCodeNetwork.regtest,
           sender.code,
@@ -336,7 +338,7 @@ void main() {
         final recipient = _fixturePayCodeKeys(41);
         addTearDown(recipient.destroy);
         final recipientPayCode = encodeLotusPaymentCodeAddress(
-          constants.v2Network == V2Network.testnet
+          constants.activeNetwork == V2Network.testnet
               ? LotusPaymentCodeNetwork.testnet
               : LotusPaymentCodeNetwork.regtest,
           recipient.code,
@@ -396,7 +398,7 @@ void main() {
                       result = await showRequestFromContactSheet(
                         context: context,
                         contact: contactsModel.contacts.single,
-                        network: constants.v2Network,
+                        network: constants.activeNetwork,
                         replyDestination: fixtureAddress,
                         senderName: 'Alice',
                         payreqClient: payreqClient,

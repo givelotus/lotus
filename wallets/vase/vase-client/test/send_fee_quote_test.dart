@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/config/constants.dart' show v2Network;
+import 'package:vase/config/constants.dart' show activeNetwork;
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
@@ -87,7 +87,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: TransactionModal(
-              address: V2Address.root(v2Network, Uint8List(32)).encode(),
+              address: V2Address.root(activeNetwork, Uint8List(32)).encode(),
               amount: amount,
               onConsumed: () => consumed = true,
             ),

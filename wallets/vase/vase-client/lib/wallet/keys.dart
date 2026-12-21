@@ -15,9 +15,9 @@ class KeyInfo {
     required this.key,
     required this.keyIndex,
     this.isChange = false,
-    V2Network network = constants.v2Network,
+    V2Network? network,
     this.commitments = LotusCommitmentDomain.reset,
-  }) : address = key.address(network);
+  }) : address = key.address(network ?? constants.activeNetwork);
 
   final V2KeyPair key;
   final V2Address address;
@@ -37,7 +37,7 @@ class KeyInfo {
 List<KeyInfo> constructChildKeys({
   required HDPrivateKey rootKey,
   required int childKeyCount,
-  V2Network network = constants.v2Network,
+  V2Network? network,
   LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
   String accountPath = v2AccountPath,
 }) {
@@ -107,10 +107,10 @@ class Keys {
     this.password,
     this.rootKey,
     this.keys, {
-    this.network = constants.v2Network,
+    V2Network? network,
     this.commitments = LotusCommitmentDomain.reset,
     this.paymentCodeKeys,
-  });
+  }) : network = network ?? constants.activeNetwork;
 
   final V2Network network;
   final LotusCommitmentDomain commitments;
@@ -157,7 +157,7 @@ class Keys {
   List<Uint8List> get branchRoots => [for (final k in keys) k.branchRoot];
 
   static Future<Keys> construct(String? seed, [String? password = '']) =>
-      constructForNetwork(seed, password, constants.v2Network);
+      constructForNetwork(seed, password, constants.activeNetwork);
 
   static Future<Keys> constructForNetwork(
     String? seed,

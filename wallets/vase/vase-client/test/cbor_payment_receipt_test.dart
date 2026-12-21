@@ -36,6 +36,8 @@ LotusPaymentCodeKeys _keys(int seedByte) =>
     deriveLotusPaymentCodeKeys(Uint8List.fromList(List.filled(64, seedByte)));
 
 void main() {
+  // These fixtures are testnet records and payment codes.
+  constants.activeNetwork = V2Network.testnet;
   group('Rapture restricted canonical deterministic CBOR codec', () {
     test('round-trips ints, bytes, text, arrays, sorted uint maps, bools, null', () {
       final rawBytes = Uint8List.fromList([0xde, 0xad, 0xbe, 0xef]);
@@ -107,7 +109,7 @@ void main() {
       });
 
       final senderCode = encodeLotusPaymentCodeAddress(
-        constants.v2Network == V2Network.testnet
+        constants.activeNetwork == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest,
         sender.code,
@@ -254,7 +256,7 @@ void main() {
       });
 
       final senderCode = encodeLotusPaymentCodeAddress(
-        constants.v2Network == V2Network.testnet
+        constants.activeNetwork == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest,
         sender.code,
@@ -321,7 +323,7 @@ void main() {
         final sender = _keys(61);
         addTearDown(sender.destroy);
         final senderCode = encodeLotusPaymentCodeAddress(
-          constants.v2Network == V2Network.testnet
+          constants.activeNetwork == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest,
           sender.code,
@@ -411,7 +413,7 @@ void main() {
         final recipient = _keys(71);
         addTearDown(recipient.destroy);
         final recipientCode = encodeLotusPaymentCodeAddress(
-          constants.v2Network == V2Network.testnet
+          constants.activeNetwork == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest,
           recipient.code,

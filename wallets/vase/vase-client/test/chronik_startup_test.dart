@@ -45,7 +45,7 @@ void main() {
       final digest = HEX.decode(_blockOne);
       final public = (await openConfiguredChronik(network: V2Network.testnet))!;
       addTearDown(public.close);
-      expect(public.isPublicTestnet, isTrue);
+      expect(public.isPublic, isTrue);
       expect(
         public.formatRpcHash(digest),
         V2Network.testnet.transactionIdHex(digest),

@@ -19,3 +19,4 @@ const mainnetGenesisRpc =
 const mainnetGenesisChronik =
     '24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000';
 const mainnetCaip2 = 'bip122:00000000000079514549e150a0954d63';
+const mainnetProfileId = 'lotus-mainnet';

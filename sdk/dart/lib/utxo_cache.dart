@@ -35,9 +35,7 @@ class UtxoCacheScope {
         'A UTXO cache requires a configured network checkpoint',
       );
     }
-    final network = client.isPublicTestnet
-        ? V2Network.testnet
-        : V2Network.regtest;
+    final network = client.publicNetwork ?? V2Network.regtest;
     final roots = <String>{};
     for (final root in branchRoots) {
       if (root.length != 32 || root.any((b) => b < 0 || b > 255)) {

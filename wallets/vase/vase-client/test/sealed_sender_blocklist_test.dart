@@ -9,6 +9,8 @@ import 'package:lotus_dart/nakamoto.dart'
         LotusPaymentCodeNetwork,
         deriveLotusPaymentCodeKeys,
         encodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart' show V2Network;
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
 import 'package:vase/features/notifications/inbox_sheet.dart';
@@ -22,6 +24,8 @@ LotusPaymentCodeKeys _keys(int seedByte) =>
     deriveLotusPaymentCodeKeys(Uint8List.fromList(List.filled(64, seedByte)));
 
 void main() {
+  // The sender payment codes in these fixtures are regtest codes.
+  constants.activeNetwork = V2Network.regtest;
   group('Two-way sealed-sender BIP-340 inner authentication', () {
     test('verifies valid inner BIP-340 signature on payment_request and payment_receipt', () {
       final recipient = _keys(81);

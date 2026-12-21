@@ -23,10 +23,8 @@ class ParsedPayment {
 /// Parses a Lotus payment URI or bare address for this build's network.
 /// Throws [FormatException] or [V2AddressException] on anything else,
 /// including V1 `lotus_` addresses and addresses for another network.
-ParsedPayment parsePayment(
-  String text, {
-  V2Network network = constants.v2Network,
-}) {
+ParsedPayment parsePayment(String text, {V2Network? network}) {
+  network ??= constants.activeNetwork;
   final trimmed = text.trim();
   final lower = trimmed.toLowerCase();
   if (lower.startsWith('xpi1') ||
@@ -49,19 +47,17 @@ ParsedPayment parsePayment(
 }
 
 /// The recipient for a send, or a [V2AddressException].
-V2Address parseRecipient(
-  String address, {
-  V2Network network = constants.v2Network,
-}) => V2Address.decode(address.trim(), network: network);
+V2Address parseRecipient(String address, {V2Network? network}) =>
+    V2Address.decode(
+      address.trim(),
+      network: network ?? constants.activeNetwork,
+    );
 
 /// OS intent entry point. A handoff must use `lotus:` or a canonical Universal
 /// Link (`https://xpi.cash/s?...`, `https://xpi.cash/send?...`, or
 /// `https://wallet.lotus.net/send?...`) and supply a payable amount. A scanner
 /// or clipboard can still supply an amount-free address.
-ParsedPayment parseLotusAppLink(
-  String link, {
-  V2Network network = constants.v2Network,
-}) {
+ParsedPayment parseLotusAppLink(String link, {V2Network? network}) {
   final trimmed = link.trim();
   final lower = trimmed.toLowerCase();
   if (trimmed.length > 2048) {
@@ -100,4 +96,25 @@ ParsedPayment parseLotusAppLink(
     throw const FormatException('Payment link has no amount');
   }
   return payment;
+}
+
+/// The message for a link or address that is valid only on the other public
+/// network, or null when it is not. Never switches networks.
+String? otherNetworkMessage(String text) {
+  final other = switch (constants.activeNetwork) {
+    V2Network.mainnet => V2Network.testnet,
+    V2Network.testnet => V2Network.mainnet,
+    V2Network.regtest => null,
+  };
+  if (other == null) return null;
+  for (final parse in [parseLotusAppLink, parsePayment]) {
+    try {
+      parse(text, network: other);
+      return 'This link is for ${constants.walletNetworkName(other)}. '
+          'Switch networks in Settings > Network & Server to open it.';
+    } on Exception {
+      // Not valid on the other network by this rule; try the next.
+    }
+  }
+  return null;
 }

@@ -19,21 +19,21 @@ void main() {
 
       final parsedShort = parseUniversalSendRequest(
         shortUrl,
-        network: constants.v2Network,
+        network: constants.activeNetwork,
       );
       expect(parsedShort.payment.address, fixtureAddress);
       expect(parsedShort.payment.amount, BigInt.from(12500000));
 
       final parsedAppLink = parseLotusAppLink(
         shortUrl,
-        network: constants.v2Network,
+        network: constants.activeNetwork,
       );
       expect(parsedAppLink.address, fixtureAddress);
       expect(parsedAppLink.amount, BigInt.from(12500000));
 
       final parsedLongAppLink = parseLotusAppLink(
         longShortHostUrl,
-        network: constants.v2Network,
+        network: constants.activeNetwork,
       );
       expect(parsedLongAppLink.address, fixtureAddress);
       expect(parsedLongAppLink.amount, BigInt.from(12500000));
@@ -94,7 +94,7 @@ void main() {
       expect(isUniversalSendLink(bare), isTrue);
       final parsedBare = parseUniversalSendRequest(
         bare,
-        network: constants.v2Network,
+        network: constants.activeNetwork,
       );
       expect(parsedBare.payment.address, fixtureAddress);
       expect(parsedBare.payment.amount, BigInt.zero);

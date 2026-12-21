@@ -86,24 +86,32 @@ void main() {
   late FakeSocket socket;
   late Wallet wallet;
   late List<WalletBalance> updates;
-  final payee = fixtureKey(3).address(config.v2Network);
+  final payee = fixtureKey(3).address(config.activeNetwork);
   final xpi = atomsPerXpi;
 
   test('only admitted test networks can open the native preview', () {
-    expect(config.v2Network, V2Network.testnet);
+    // The public build (no selector) opens on mainnet.
+    expect(config.activeNetwork, V2Network.mainnet);
+    config.checkV2NetworkSelector('');
     config.checkV2NetworkSelector('regtest');
     config.checkV2NetworkSelector('testnet');
-    final chronik = config.configuredChronik(network: V2Network.testnet)!;
-    expect(chronik.isPublicTestnet, isTrue);
-    chronik.close();
-    expect(
-      () => config.configuredChronik(
-        network: V2Network.testnet,
-        url: 'https://other.example',
-      ),
-      throwsUnsupportedError,
-    );
-    for (final selector in ['mainnet', 'devnet', '', 'typo']) {
+    for (final network in [V2Network.mainnet, V2Network.testnet]) {
+      final chronik = config.configuredChronik(network: network)!;
+      expect(chronik.publicNetwork, network);
+      chronik.close();
+      expect(
+        () => config.configuredChronik(
+          network: network,
+          url: 'https://other.example',
+        ),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => config.configuredChronik(network: network, checkpoint: 'ab' * 32),
+        throwsUnsupportedError,
+      );
+    }
+    for (final selector in ['mainnet', 'devnet', 'typo']) {
       expect(
         () => config.checkV2NetworkSelector(selector),
         throwsUnsupportedError,
@@ -1802,7 +1810,7 @@ void main() {
   test('an address for another network is refused before signing', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
     await refresh();
-    final otherNetwork = config.v2Network == V2Network.testnet
+    final otherNetwork = config.activeNetwork == V2Network.testnet
         ? V2Network.regtest
         : V2Network.testnet;
     await expectLater(

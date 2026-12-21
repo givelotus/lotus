@@ -87,6 +87,8 @@ class _SyncDeviceContacts extends DeviceContacts {
 }
 
 void main() {
+  // These fixtures are testnet records and payment codes.
+  constants.activeNetwork = V2Network.testnet;
   test(
     'testnet contacts do not open or rewrite the regtest address book',
     () async {
@@ -110,7 +112,7 @@ void main() {
     },
   );
 
-  final activeContactsStorageKey = constants.v2Network == V2Network.testnet
+  final activeContactsStorageKey = constants.activeNetwork == V2Network.testnet
       ? 'vase_contacts_v2_public_testnet'
       : contactsStorageKey;
   final address = fixtureAddress;
@@ -254,7 +256,7 @@ void main() {
     'reject malformed, other-chain, and amount-bearing addresses before storing',
     () async {
       await model.load();
-      final otherNetwork = constants.v2Network == V2Network.testnet
+      final otherNetwork = constants.activeNetwork == V2Network.testnet
           ? V2Network.regtest
           : V2Network.testnet;
       for (final bad in [
@@ -493,7 +495,7 @@ void main() {
         Uint8List.fromList(List.filled(64, 7)),
       );
       final payCode = encodeLotusPaymentCodeAddress(
-        constants.v2Network == V2Network.testnet
+        constants.activeNetwork == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest,
         payCodeKeys.code,

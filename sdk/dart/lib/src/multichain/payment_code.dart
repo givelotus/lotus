@@ -502,17 +502,18 @@ Future<LotusPaymentCodeRecovery> fetchPinnedLotusPaymentCodeRecovery(
   List<String> knownNotificationOutpoints = const [],
 }) async {
   final profile = chronik.regtestProfile;
-  if (!chronik.isPublicTestnet && profile == null) {
+  final network = chronik.publicNetwork;
+  if (network == null && profile == null) {
     throw ArgumentError('Expected a pinned Chronik regtest profile');
   }
-  final chain = chronik.isPublicTestnet
-      ? LotusPaymentCodeNetwork.testnet
+  final chain = network != null
+      ? LotusPaymentCodeNetwork.forNetwork(network)
       : LotusPaymentCodeNetwork.forRegtestProfile(profile!);
   final binding = LotusPaymentCodeBinding.forNetwork(chain);
   _validateBinding(chain, binding);
   _validatePaymentCodeKeys(keys);
-  final publicSnapshot = chronik.isPublicTestnet
-      ? await chronik.verifiedPublicTestnetSnapshot()
+  final publicSnapshot = network != null
+      ? await chronik.verifiedPublicSnapshot()
       : null;
   return _recoverPaymentCodeHistory(
     chain,

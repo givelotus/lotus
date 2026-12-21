@@ -46,7 +46,8 @@ class FakeChronik {
   final requestedRoots = <Set<String>>[];
   final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
-  FakeChronik({this.network = constants.v2Network});
+  FakeChronik({V2Network? network})
+    : network = network ?? constants.activeNetwork;
   final V2Network network;
   int tipHeight = 200;
   String tipHash = 'dd' * 32;
@@ -71,9 +72,7 @@ class FakeChronik {
   Future<http.Response> _handle(http.Request req) async {
     final path = req.url.path;
     requestedPaths.add(path);
-    final descriptor = network == V2Network.testnet
-        ? LotusPaymentCodeNetwork.testnet
-        : LotusPaymentCodeNetwork.regtest;
+    final descriptor = LotusPaymentCodeNetwork.forNetwork(network);
 
     if (path == '/status') {
       final resp = LotusStatusResponse(

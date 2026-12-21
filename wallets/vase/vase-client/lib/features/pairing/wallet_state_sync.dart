@@ -124,10 +124,11 @@ class WalletStateImportSummary {
 class WalletStateBundleSyncService {
   WalletStateBundleSyncService({
     FlutterSecureStorage? storage,
-    this.network = constants.v2Network,
+    V2Network? network,
     VaseServerConfig? serverConfig,
     DateTime Function()? clock,
   }) : _storage = storage ?? walletSecureStorage,
+       network = network ?? constants.activeNetwork,
        _serverConfig = serverConfig ?? vaseServerConfig,
        _clock = clock ?? DateTime.now;
 
@@ -215,7 +216,7 @@ class WalletStateBundleSyncService {
         : Uint8List(0);
 
     final prefs = WalletPreferences(
-      activeNetwork: constants.walletProfileId,
+      activeNetwork: constants.walletProfileId(network),
       displayUnit: displayUnit,
       customServerUrl: _serverConfig.isCustom
           ? _serverConfig.origin

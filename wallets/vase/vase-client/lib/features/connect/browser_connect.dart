@@ -704,10 +704,11 @@ UniversalPairRequest parseUniversalPairLink(
 /// normative metadata (callback, broadcast, intentId, expiresAt, customer info).
 UniversalSendRequest parseUniversalSendRequest(
   String raw, {
-  V2Network network = constants.v2Network,
+  V2Network? network,
   DateTime? now,
   bool allowLoopback = false,
 }) {
+  network ??= constants.activeNetwork;
   final trimmed = raw.trim();
   if (!isUniversalSendLink(trimmed)) {
     throw const BrowserConnectException(
@@ -850,10 +851,8 @@ UniversalSendRequest parseUniversalSendRequest(
 
 /// Parses an HTTPS Universal Link `https://wallet.lotus.net/send?...` into a
 /// [ParsedPayment] using the same strict network rules as `lotus:` URIs.
-ParsedPayment parseUniversalSendLink(
-  String raw, {
-  V2Network network = constants.v2Network,
-}) => parseUniversalSendRequest(raw, network: network).payment;
+ParsedPayment parseUniversalSendLink(String raw, {V2Network? network}) =>
+    parseUniversalSendRequest(raw, network: network).payment;
 
 /// Builds the exact UTF-8 canonical challenge string defined in
 /// `docs/lotus/browser-connect.md` (`browser-connect-auth/1`).

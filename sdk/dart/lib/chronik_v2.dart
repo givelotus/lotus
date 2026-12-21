@@ -27,6 +27,7 @@ import 'src/v2/network.dart';
 import 'src/v2/node_hash_order.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
+import 'src/v2/signing_profiles.g.dart';
 import 'src/v2/transaction.dart';
 
 export 'src/chronik/chronik.pb.dart';
@@ -257,20 +258,38 @@ class ChronikV2Client {
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final ChronikRegtestProfile? regtestProfile;
-  final bool isPublicTestnet;
-  final String? _publicBlockOne;
-  final String? _publicIndexProfile;
+
+  /// The network of the hosted wallet gateway, or null for a direct node.
+  final V2Network? publicNetwork;
+
+  /// Testnet: block 1. Mainnet: the genesis block. Both in Chronik order.
+  final String? _publicCheckpoint;
+
+  /// Testnet pins the registry index profile. Mainnet has none in the
+  /// registry, so the first status or snapshot whose chain id and genesis
+  /// match supplies it, and every later one must repeat it.
+  String? _publicIndexProfile;
 
   static const publicTestnetGateway = 'https://wallet.lotus.net';
   static const _publicTestnetPath = '/api/v1/chronik/';
+  static const _publicMainnetPath = '/mainnet/api/v1/chronik/';
   static final _snapshotHex = RegExp(r'^[0-9a-f]{2,2048}$');
   static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
   static final _blockHeight = RegExp(r'^(?:0|[1-9][0-9]*|[+-][0-9]+)$');
   static final _blockAmount = RegExp(r'^(0|[1-9][0-9]*)$');
   static final _blockAmountLimit = BigInt.one << 128;
 
-  String? get checkpoint =>
-      isPublicTestnet ? _publicBlockOne : regtestCheckpointRpc;
+  bool get isPublic => publicNetwork != null;
+
+  String? get checkpoint => isPublic ? _publicCheckpoint : regtestCheckpointRpc;
+
+  bool get _isMainnet => publicNetwork == V2Network.mainnet;
+  String get _publicChainId =>
+      _isMainnet ? mainnetSigningChainId : publicTestnetChainId;
+  String get _publicGenesis =>
+      _isMainnet ? mainnetGenesisChronik : publicTestnetGenesis;
+  String get _publicName =>
+      _isMainnet ? mainnetSigningNetworkName : testnetSigningNetworkName;
 
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
@@ -302,8 +321,8 @@ class ChronikV2Client {
     required this.nodeHashOrder,
     required this.timeout,
     this.regtestProfile,
-  }) : isPublicTestnet = false,
-       _publicBlockOne = null,
+  }) : publicNetwork = null,
+       _publicCheckpoint = null,
        _publicIndexProfile = null,
        _base = _regtestBase(url, regtestCheckpointRpc),
        _http = client ?? http.Client(),
@@ -358,10 +377,11 @@ class ChronikV2Client {
     http.Client? client,
     Duration timeout = const Duration(seconds: 30),
     LotusNodeHashOrder? nodeHashOrder,
-  }) : this._publicTestnet(
+  }) : this._public(
+         V2Network.testnet,
          client: client,
          timeout: timeout,
-         blockOne: publicTestnetBlockOne,
+         checkpoint: publicTestnetBlockOne,
          indexProfile: publicTestnetIndexProfile,
          nodeHashOrder:
              nodeHashOrder ??
@@ -374,28 +394,51 @@ class ChronikV2Client {
     required String blockOne,
     required String indexProfile,
     LotusNodeHashOrder? nodeHashOrder,
-  }) : this._publicTestnet(
+  }) : this._public(
+         V2Network.testnet,
          client: client,
          timeout: const Duration(seconds: 30),
-         blockOne: blockOne,
+         checkpoint: blockOne,
          indexProfile: indexProfile,
          nodeHashOrder:
              nodeHashOrder ??
              LotusNodeHashOrder.fromProfile(publicTestnetRpcGenesisByteOrder),
        );
 
-  ChronikV2Client._publicTestnet({
+  /// The hosted mainnet gateway, pinned to the genesis block only so it works
+  /// while the tip is still height 0.
+  ChronikV2Client.publicMainnet({
+    http.Client? client,
+    Duration timeout = const Duration(seconds: 30),
+  }) : this._public(
+         V2Network.mainnet,
+         client: client,
+         timeout: timeout,
+         checkpoint: mainnetGenesisChronik,
+         indexProfile: null,
+         nodeHashOrder: LotusNodeHashOrder.fromProfile(
+           mainnetSigningRpcGenesisByteOrder,
+         ),
+       );
+
+  @visibleForTesting
+  ChronikV2Client.publicMainnetFixture({required http.Client client})
+    : this.publicMainnet(client: client);
+
+  ChronikV2Client._public(
+    V2Network this.publicNetwork, {
     required http.Client? client,
     required this.timeout,
-    required String? blockOne,
+    required String? checkpoint,
     required String? indexProfile,
     required this.nodeHashOrder,
-  }) : isPublicTestnet = true,
-       _publicBlockOne = blockOne,
+  }) : _publicCheckpoint = checkpoint,
        _publicIndexProfile = indexProfile,
        regtestCheckpointRpc = null,
        regtestProfile = null,
-       _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
+       _base = Uri.parse(
+         '$publicTestnetGateway${publicNetwork == V2Network.mainnet ? _publicMainnetPath : _publicTestnetPath}',
+       ),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
 
@@ -419,8 +462,8 @@ class ChronikV2Client {
   /// The active registry pins the network. The operator independently supplies
   /// block 1 in RPC byte order to distinguish two instances of this regtest.
   Future<void> verifyIdentity() async {
-    if (isPublicTestnet) {
-      await _publicTestnetSnapshot();
+    if (isPublic) {
+      await _publicSnapshot();
       return;
     }
     final checkpoint = regtestCheckpointRpc;
@@ -448,10 +491,25 @@ class ChronikV2Client {
     }
   }
 
-  bool _matchesPublicBinding(li.LotusBinding binding) =>
-      HEX.encode(binding.chainId) == publicTestnetChainId &&
-      HEX.encode(binding.genesis) == publicTestnetGenesis &&
-      HEX.encode(binding.profileId) == _publicIndexProfile;
+  bool _matchesPublicBinding(li.LotusBinding binding) => _matchesPublicIdentity(
+    binding.chainId,
+    binding.genesis,
+    binding.profileId,
+  );
+
+  bool _matchesPublicIdentity(
+    List<int> chainId,
+    List<int> genesis,
+    List<int> indexProfile,
+  ) {
+    if (HEX.encode(chainId) != _publicChainId ||
+        HEX.encode(genesis) != _publicGenesis ||
+        indexProfile.length != 32) {
+      return false;
+    }
+    final profile = HEX.encode(indexProfile);
+    return profile == (_publicIndexProfile ??= profile);
+  }
 
   bool _matchesRegtestBinding(li.LotusBinding binding) =>
       _matchesRegtestIdentity(
@@ -461,9 +519,11 @@ class ChronikV2Client {
       );
 
   bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
-      HEX.encode(snapshot.chainId) == publicTestnetChainId &&
-      HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
-      HEX.encode(snapshot.profileId) == _publicIndexProfile;
+      _matchesPublicIdentity(
+        snapshot.chainId,
+        snapshot.genesis,
+        snapshot.profileId,
+      );
 
   bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
       _matchesRegtestIdentity(
@@ -487,29 +547,30 @@ class ChronikV2Client {
             (profile?.indexProfile ?? regtestChronikIndexProfile);
   }
 
-  /// Validated public testnet status and the token used to verify its checkpoint.
+  /// Validated public gateway status and the token used to verify its checkpoint.
   Future<({String token, li.LotusStatusResponse status})>
-  verifiedPublicTestnetSnapshot() async {
-    if (!isPublicTestnet) {
-      throw StateError('A public testnet client is required');
+  verifiedPublicSnapshot() async {
+    if (!isPublic) {
+      throw StateError('A public gateway client is required');
     }
-    final snapshot = await _publicTestnetSnapshot();
+    final snapshot = await _publicSnapshot();
     return (token: snapshot.token, status: snapshot.status);
   }
 
   Future<({String token, _UtxoView view, li.LotusStatusResponse status})>
-  _publicTestnetSnapshot() async {
+  _publicSnapshot() async {
     final st = await status();
     if (!st.ready || !st.hasBinding() || !_matchesPublicBinding(st.binding)) {
       throw StateError(
-        'Connected node does not match the Lotus testnet profile',
+        'Connected node does not match the $_publicName profile',
       );
     }
     String? token;
     _UtxoView? view;
+    // Mainnet is pinned to its genesis block alone; testnet also to block 1.
     for (final (height, expected) in [
-      (0, publicTestnetGenesis),
-      (1, _publicBlockOne),
+      (0, _publicGenesis),
+      if (!_isMainnet) (1, _publicCheckpoint),
     ]) {
       final path = 'explorer/blocks/by-height/$height';
       final resp = li.LotusBlockResponse.fromBuffer(
@@ -518,7 +579,7 @@ class ChronikV2Client {
       if (!resp.hasSnapshot() ||
           !_matchesPublicSnapshot(resp.snapshot) ||
           !_snapshotHex.hasMatch(resp.snapshotToken)) {
-        throw StateError('The Chronik snapshot does not match Lotus testnet');
+        throw StateError('The Chronik snapshot does not match $_publicName');
       }
       final nextView = _UtxoView.fromSnapshot(resp.snapshot, requireTip: true);
       final summary = resp.block.summary;
@@ -528,7 +589,7 @@ class ChronikV2Client {
           HEX.encode(summary.blockId) != expected ||
           summary.status != 'confirmed') {
         throw StateError(
-          'Connected node does not match the Lotus testnet checkpoint',
+          'Connected node does not match the $_publicName checkpoint',
         );
       }
       if (token != null &&
@@ -542,7 +603,7 @@ class ChronikV2Client {
       if (nextView.height < height ||
           (nextView.height == height && nextView.tip != expected)) {
         throw StateError(
-          'The Chronik snapshot tip does not match the Lotus testnet checkpoint',
+          'The Chronik snapshot tip does not match the $_publicName checkpoint',
         );
       }
       token = resp.snapshotToken;
@@ -556,8 +617,8 @@ class ChronikV2Client {
     Map<String, String> headers, {
     List<int>? body,
   }) {
-    if (isPublicTestnet &&
-        (_publicBlockOne == null || _publicIndexProfile == null)) {
+    if (publicNetwork == V2Network.testnet &&
+        (_publicCheckpoint == null || _publicIndexProfile == null)) {
       throw StateError('Lotus testnet is waiting for its reset checkpoint');
     }
     final request =
@@ -565,7 +626,7 @@ class ChronikV2Client {
           ..headers.addAll(headers)
           ..followRedirects = false;
     if (body != null) {
-      if (isPublicTestnet) request.headers['origin'] = publicTestnetGateway;
+      if (isPublic) request.headers['origin'] = publicTestnetGateway;
       request.bodyBytes = body;
     }
     return _http.send(request).then(http.Response.fromStream).timeout(timeout);
@@ -634,8 +695,8 @@ class ChronikV2Client {
                 HEX.encode(reply.authoritativeAnchor.blockId))) {
       throw StateError('The payment fee does not match the connected network');
     }
-    if (isPublicTestnet || regtestCheckpointRpc != null) {
-      final matchesBinding = isPublicTestnet
+    if (isPublic || regtestCheckpointRpc != null) {
+      final matchesBinding = isPublic
           ? _matchesPublicBinding(reply.binding)
           : _matchesRegtestBinding(reply.binding);
       if (!matchesBinding) {
@@ -765,21 +826,21 @@ class ChronikV2Client {
   }
 
   /// Reads branch history through a pinned Chronik transport.
-  /// Public callers supply the token from [verifiedPublicTestnetSnapshot].
+  /// Public callers supply the token from [verifiedPublicSnapshot].
   Future<li.BranchQueryResponse> pinnedBranchOutputs(
     li.BranchQueryRequest query, {
     String? snapshotToken,
   }) async {
-    if (isPublicTestnet && snapshotToken == null) {
+    if (isPublic && snapshotToken == null) {
       throw ArgumentError('Public branch history requires a snapshot token');
     }
-    if (!isPublicTestnet && regtestProfile == null) {
+    if (!isPublic && regtestProfile == null) {
       throw StateError('A pinned regtest profile is required');
     }
     if (snapshotToken != null && !_snapshotHex.hasMatch(snapshotToken)) {
       throw ArgumentError('Invalid branch snapshot token');
     }
-    if (!isPublicTestnet) await verifyIdentity();
+    if (!isPublic) await verifyIdentity();
     final path = snapshotToken == null
         ? 'branches/outputs'
         : 'branches/outputs?snapshot_token=$snapshotToken';
@@ -788,7 +849,7 @@ class ChronikV2Client {
     );
     final matchesSnapshot =
         page.hasSnapshot() &&
-        (isPublicTestnet
+        (isPublic
             ? _matchesPublicSnapshot(page.snapshot)
             : _matchesRegtestSnapshot(page.snapshot));
     if (!matchesSnapshot ||
@@ -822,7 +883,7 @@ class ChronikV2Client {
     };
     final uniqueHex = uniqueMap.keys.toList();
     // The hosted gateway caps a branch query at 64 roots.
-    final batchSize = isPublicTestnet ? 64 : 100;
+    final batchSize = isPublic ? 64 : 100;
     for (var start = 0; start < uniqueHex.length; start += batchSize) {
       final batchHex = uniqueHex.sublist(
         start,
@@ -846,13 +907,13 @@ class ChronikV2Client {
         );
         final snapshotMatches =
             page.hasSnapshot() &&
-            (isPublicTestnet
+            (isPublic
                 ? _matchesPublicSnapshot(page.snapshot)
                 : _matchesRegtestSnapshot(page.snapshot));
         if (page.snapshotToken != snapshotToken || !snapshotMatches) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
-        if (isPublicTestnet || regtestProfile != null) {
+        if (isPublic || regtestProfile != null) {
           requireCompleteConfirmedCoverage(page);
         }
         final observed = _UtxoView.fromSnapshot(
@@ -896,10 +957,10 @@ class ChronikV2Client {
     int maxPagesPerBatch,
   ) async {
     if (regtestProfile != null) await verifyIdentity();
-    final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
+    final snapshot = isPublic ? await _publicSnapshot() : null;
     // Ordinary public scans use one root per request. Direct regtest supports
     // up to 256 roots per filter.
-    final batchSize = isPublicTestnet ? 1 : 256;
+    final batchSize = isPublic ? 1 : 256;
     final scan = _SpendableBranchScan();
     var view = snapshot?.view;
     for (var start = 0; start < rootsHex.length; start += batchSize) {
@@ -919,19 +980,19 @@ class ChronikV2Client {
           pageSize: pageSize,
           cursor: cursor ?? '',
         );
-        final path = isPublicTestnet
+        final path = isPublic
             ? 'branches/utxos?snapshot_token=${snapshot!.token}'
             : 'branches/utxos';
         final page = li.BranchQueryResponse.fromBuffer(
           await _protobuf(path, body: req.writeToBuffer()),
         );
-        if (isPublicTestnet) {
+        if (isPublic) {
           if (!page.hasSnapshot() ||
               !_matchesPublicSnapshot(page.snapshot) ||
               !_snapshotHex.hasMatch(page.snapshotToken) ||
               page.snapshotToken != snapshot!.token) {
             throw StateError(
-              'The Chronik snapshot does not match Lotus testnet',
+              'The Chronik snapshot does not match $_publicName',
             );
           }
         } else if (!page.hasSnapshot()) {
@@ -939,7 +1000,7 @@ class ChronikV2Client {
         }
         final nextView = _UtxoView.fromSnapshot(
           page.snapshot,
-          requireTip: isPublicTestnet || regtestCheckpointRpc != null,
+          requireTip: isPublic || regtestCheckpointRpc != null,
         );
         if (regtestCheckpointRpc != null &&
             !_matchesRegtestSnapshot(page.snapshot)) {
@@ -948,7 +1009,7 @@ class ChronikV2Client {
           );
         }
         if (view != null && !view.matches(nextView)) {
-          if (isPublicTestnet) {
+          if (isPublic) {
             throw StateError('Pinned Chronik output metadata changed');
           }
           throw ChronikV2Exception(
@@ -958,10 +1019,10 @@ class ChronikV2Client {
           );
         }
         view = nextView;
-        if (isPublicTestnet || regtestProfile != null) {
+        if (isPublic || regtestProfile != null) {
           requireCompleteConfirmedCoverage(page);
         }
-        if (isPublicTestnet && page.exhausted != page.nextCursor.isEmpty) {
+        if (isPublic && page.exhausted != page.nextCursor.isEmpty) {
           throw StateError('Chronik returned inconsistent page exhaustion');
         }
         _collectSpendablePage(
@@ -970,7 +1031,7 @@ class ChronikV2Client {
           batchHex,
           view.height,
           firstPage: cursor == null,
-          nativeOnly: isPublicTestnet,
+          nativeOnly: isPublic,
         );
         final next = page.nextCursor;
         if (next.isEmpty) break;

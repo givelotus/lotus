@@ -50,7 +50,7 @@ String _samplePaymentCode() {
   final seed = Uint8List.fromList(List<int>.generate(32, (i) => i + 7));
   final keys = deriveLotusPaymentCodeKeys(seed);
   return encodeLotusPaymentCodeAddress(
-    constants.v2Network == V2Network.testnet
+    constants.activeNetwork == V2Network.testnet
         ? LotusPaymentCodeNetwork.testnet
         : LotusPaymentCodeNetwork.regtest,
     keys.code,
@@ -58,6 +58,8 @@ String _samplePaymentCode() {
 }
 
 void main() {
+  // These fixtures are testnet records and payment codes.
+  constants.activeNetwork = V2Network.testnet;
   group('SaveAfterSendSheet post-send contact prompt', () {
     test('shortens long destinations and detects already-saved contacts', () async {
       final storage = MemoryStorage({});
@@ -162,7 +164,7 @@ void main() {
 
         final existingAddress = V2KeyPair.fromSecret(
           List<int>.filled(32, 9),
-        ).address(constants.v2Network).encode();
+        ).address(constants.activeNetwork).encode();
         await contacts.save(name: 'Vase Dan', address: existingAddress);
 
         final device = _RecordingDeviceContacts(const [

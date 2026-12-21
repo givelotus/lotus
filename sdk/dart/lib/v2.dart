@@ -20,6 +20,8 @@ export 'src/v2/public_testnet.dart'
         publicTestnetRpcGenesisByteOrder,
         publicTestnetRpcReversesHashes,
         publicTestnetSigningProfileId;
+export 'src/v2/signing_profiles.g.dart'
+    show mainnetGenesisChronik, mainnetProfileId, mainnetSigningChainId;
 export 'src/v2/units.dart';
 export 'src/v2/sighash.dart';
 export 'src/v2/transaction.dart';
