@@ -22,10 +22,12 @@ import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
+import 'package:vase/features/wallet/network_switcher.dart';
 import 'package:vase/features/wallet/wallet_lifecycle_watcher.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/services/biometric_lock_service.dart';
 import 'package:vase/utils/payment.dart';
+import 'package:vase/wallet/storage/secure_storage.dart';
 
 Future<void> main() async {
   checkV2NetworkSelector(walletNetworkSelector);
@@ -43,30 +45,87 @@ Future<void> main() async {
   } on PlatformException {
     // Listen for the native stream even if cold-link lookup is unavailable.
   }
-  final chronik = await openConfiguredChronik();
+  final startup = await readStartupNetwork(walletSecureStorage);
+  final switcher = NetworkSwitcher(
+    startup,
+    chronik: startup == null
+        ? null
+        : await openConfiguredChronik(network: startup),
+  );
   final biometricLock = BiometricLockService();
   await biometricLock.load();
-  final relaySessionManager = RelaySessionManager()
-    ..attachBiometricLock(biometricLock);
   runApp(
-    MultiProvider(
+    VaseRoot(
+      switcher: switcher,
+      biometricLock: biometricLock,
+      initialPaymentLink: initialLink,
+      paymentLinks: appLinks?.stringLinkStream.asBroadcastStream(),
+    ),
+  );
+}
+
+/// Mounts the app for the switcher's network and mounts it again, from the
+/// home screen, after every switch. Only the opening link is replayed, and
+/// only into the first mount.
+class VaseRoot extends StatefulWidget {
+  const VaseRoot({
+    super.key,
+    required this.switcher,
+    required this.biometricLock,
+    this.initialPaymentLink,
+    this.paymentLinks,
+  });
+
+  final NetworkSwitcher switcher;
+  final BiometricLockService biometricLock;
+  final String? initialPaymentLink;
+  final Stream<String>? paymentLinks;
+
+  @override
+  State<VaseRoot> createState() => _VaseRootState();
+}
+
+class _VaseRootState extends State<VaseRoot> {
+  late String? _openingLink = widget.initialPaymentLink;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.switcher.addListener(_remount);
+  }
+
+  void _remount() => setState(() => _openingLink = null);
+
+  @override
+  void dispose() {
+    widget.switcher.removeListener(_remount);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final switcher = widget.switcher;
+    return MultiProvider(
+      key: ValueKey(switcher.network),
       providers: [
-        ChangeNotifierProvider(create: (_) => WalletModel(chronik)),
+        ChangeNotifierProvider<NetworkSwitcher>.value(value: switcher),
+        ChangeNotifierProvider(create: (_) => switcher.createWalletModel()),
         ChangeNotifierProvider(create: (_) => SendModel()),
         ChangeNotifierProvider(create: (_) => NumpadModel()),
         ChangeNotifierProvider<BiometricLockService>.value(
-          value: biometricLock,
+          value: widget.biometricLock,
         ),
-        ChangeNotifierProvider<RelaySessionManager>.value(
-          value: relaySessionManager,
+        ChangeNotifierProvider<RelaySessionManager>(
+          create: (_) =>
+              RelaySessionManager()..attachBiometricLock(widget.biometricLock),
         ),
       ],
       child: VaseApp(
-        initialPaymentLink: initialLink,
-        paymentLinks: appLinks?.stringLinkStream,
+        initialPaymentLink: _openingLink,
+        paymentLinks: widget.paymentLinks,
       ),
-    ),
-  );
+    );
+  }
 }
 
 class VaseApp extends StatefulWidget {
@@ -121,7 +180,10 @@ class _VaseAppState extends State<VaseApp> {
           final payment = parseLotusAppLink(link);
           opensPayment = true;
           _afterFrame(() {
-            context.read<SendModel>().setPayment(payment.address, payment.amount);
+            context.read<SendModel>().setPayment(
+              payment.address,
+              payment.amount,
+            );
           });
         } on Exception {
           _showInvalidLink();
@@ -129,9 +191,7 @@ class _VaseAppState extends State<VaseApp> {
       }
     }
     _router = GoRouter(
-      initialLocation: opensPayment
-          ? '/send'
-          : (opensPairing ? '/pair' : null),
+      initialLocation: opensPayment ? '/send' : (opensPairing ? '/pair' : null),
       overridePlatformDefaultLocation: opensPayment || opensPairing,
       routes: [
         ...walletPageRoutes(scannerBuilder: widget.scannerBuilder),

@@ -3,9 +3,3 @@ build-android:
 
 build-ios:
     flutter build ipa --obfuscate --split-debug-info=build/app/outputs/symbols
-
-build-android-testnet:
-    flutter build appbundle --dart-define=LOTUS_NETWORK=testnet --obfuscate --split-debug-info=build/app/outputs/symbols
-
-build-ios-testnet:
-    flutter build ipa --dart-define=LOTUS_NETWORK=testnet --obfuscate --split-debug-info=build/app/outputs/symbols
