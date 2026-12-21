@@ -34,6 +34,7 @@ import {
   generateRandomGiftPin,
   listPendingGifts,
   normalizeGiftPin,
+  parseSafeGiftNote,
   quoteGiftFunding,
   redactGiftSecret,
   refundGift,
@@ -112,6 +113,7 @@ const activeNetwork = computed(() => chainNetworkName(props.chain));
 const paymentLinksAvailable = computed(() => supportsGiftClaim(props.chain));
 const activeTheme = computed(() => shortOuterPreview.value?.theme || props.parsedClaim?.theme || selectedTheme.value || GIFT_CLAIM_DEFAULT_THEME);
 const effectiveClaimNote = computed(() => shortOuterPreview.value?.messagePreview || props.parsedClaim?.note || '');
+const effectiveClaimNoteSegments = computed(() => parseSafeGiftNote(effectiveClaimNote.value));
 const effectiveSenderName = computed(() => shortOuterPreview.value?.senderName || props.parsedClaim?.senderName || '');
 const effectivePinRequired = computed(() => Boolean(shortOuterPreview.value?.pinRequired || props.parsedClaim?.pinProtected));
 
@@ -719,7 +721,13 @@ onBeforeUnmount(() => {
           <p v-else-if="utxoStatus?.status === 'unspent'" class="gift-amount-display">
             {{ formatGroupedExactXpi(utxoStatus.valueAtoms) }}
           </p>
-          <p v-if="effectiveClaimNote" class="gift-note-box">“{{ effectiveClaimNote }}”</p>
+          <p v-if="effectiveClaimNoteSegments.length" class="gift-note-box" data-testid="gift-claim-note">“<template v-for="(seg, idx) in effectiveClaimNoteSegments" :key="idx"><a
+            v-if="seg.type === 'link'"
+            :href="seg.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="gift-note-link"
+          >{{ seg.label }}</a><span v-else>{{ seg.text }}</span></template>”</p>
           <p v-if="!parsedClaim.isShortBlob" class="small envelope-subtitle">
             Network: <strong>{{ parsedClaim.network }}</strong> · Refund after block #{{ parsedClaim.refundHeight }}
           </p>
@@ -1452,6 +1460,15 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   margin: 0;
+  overflow-wrap: anywhere;
+}
+.gift-note-link {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gift-note-link:hover {
+  color: #bfdbfe;
 }
 .gift-pending-section {
   border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
