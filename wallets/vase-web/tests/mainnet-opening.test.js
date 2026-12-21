@@ -21,7 +21,7 @@ import { chronikOrigin, MAINNET_BLOCK_ONE_BURIAL, mainnetNode } from '../scripts
 import { attachChronikWsProxy } from '../scripts/chronik-ws-proxy.mjs';
 import { createLiveGateway, deploymentNetworkSetting } from '../scripts/live-server.mjs';
 import { hostedGatewayIdentity } from './connect-fixture.js';
-import { linkNetworkId } from '../src/link-network.js';
+import { linkNetworkId, requestChainsHash } from '../src/link-network.js';
 import { openNotice, startedFromOneTimeLink } from '../src/network-notice.js';
 import { readOneTimeLinks } from '../src/entry-handoffs.js';
 
@@ -685,6 +685,64 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     await assert.rejects(second.walletCheckpoint({ targetNetwork: testnet }), /does not match/);
     override = undefined;
 
+    // A site request names its chains in the address of the page that answers
+    // it, and that page loads on the first of them this browser can use. A
+    // sign-in for testnet, in a browser whose choice is mainnet, is answered
+    // by a testnet page with a testnet address.
+    storage.setItem(networkChoiceKey, 'mainnet');
+    const origin = '#origin=https%3A%2F%2Flotus.net';
+    const signIn = async (chains, { pathname = '/connect', search = '' } = {}) => {
+      at(pathname, search, origin + (chains ? '&chains=' + chains.map(encodeURIComponent).join(',') : ''));
+      const page = await load();
+      // The address a wallet opened on this page gives: its chain's encoding of the wallet's key.
+      return { page, address: address(page) };
+    };
+    const onTestnet = await signIn([profile.caip2]);
+    assert.equal(onTestnet.page.network.id, 'testnet');
+    assert.match(onTestnet.address, /^txpi1/);
+    onTestnet.page.refuseSignInForAnotherNetwork([profile.caip2]);
+    assert.equal(onTestnet.page.linkWaitsFor, null);
+    // One for mainnet, in a browser whose choice is testnet, by a mainnet page.
+    storage.setItem(networkChoiceKey, 'testnet');
+    const onMainnet = await signIn([mainnetCaip2]);
+    assert.equal(onMainnet.page.network.id, 'mainnet');
+    assert.match(onMainnet.address, /^xpi1/);
+    onMainnet.page.refuseSignInForAnotherNetwork([mainnetCaip2]);
+    assert.equal(storedNetworkChoice(storage), 'testnet', 'a request never changes the choice');
+    // The site's order decides between two this browser can use.
+    assert.equal((await signIn([mainnetCaip2, profile.caip2])).page.network.id, 'mainnet');
+    assert.equal((await signIn([profile.caip2, mainnetCaip2])).page.network.id, 'testnet');
+    assert.equal((await signIn(['eip155:1', mainnetCaip2])).page.network.id, 'mainnet');
+    // Only a request page reads them.
+    assert.equal((await signIn([mainnetCaip2], { pathname: '/' })).page.network.id, 'testnet');
+    assert.equal((await signIn([mainnetCaip2], { pathname: '/', search: '?extMode=approval' })).page.network.id, 'testnet');
+    // A site with the earlier connect code names no chain in the address: the
+    // page loads on the stored choice. Where that is the network asked for,
+    // nothing has changed; where it is not, the site is told so at once.
+    const sameAsBefore = await signIn();
+    assert.equal(sameAsBefore.page.network.id, 'testnet');
+    sameAsBefore.page.refuseSignInForAnotherNetwork([profile.caip2]);
+    storage.setItem(networkChoiceKey, 'mainnet');
+    const refused = await signIn();
+    assert.equal(refused.page.network.id, 'mainnet');
+    assert.throws(() => refused.page.refuseSignInForAnotherNetwork([profile.caip2]), { code: 'invalid_request',
+      message: 'Unsupported network: this site asks for Lotus testnet, and this wallet is on Lotus mainnet.' });
+    // A sign-in that asks for no address, or for chains that are not Lotus, is as before.
+    refused.page.refuseSignInForAnotherNetwork(undefined);
+    refused.page.refuseSignInForAnotherNetwork(['eip155:1']);
+    assert.equal(storedNetworkChoice(storage), 'mainnet');
+    // Mainnet asked for where it is not open yet: the page stays on testnet and refuses.
+    storage.removeItem(networksOpenedKey);
+    storage.setItem(networkChoiceKey, 'testnet');
+    const tooEarly = await signIn([mainnetCaip2]);
+    assert.equal(tooEarly.page.network.id, 'testnet');
+    assert.equal(tooEarly.page.linkWaitsFor, null);
+    assert.throws(() => tooEarly.page.refuseSignInForAnotherNetwork([mainnetCaip2]), /asks for Lotus mainnet, and this wallet is on Lotus testnet/);
+    assert.equal(storedNetworkChoice(storage), 'testnet');
+    assert.equal(storage.getItem(networksOpenedKey), null);
+    storage.setItem(networksOpenedKey, 'mainnet');
+    at();
+
     // A deployment that leaves mainnet off offers none of this.
     const off = await load('testnet');
     assert.deepEqual(ids(off.networkChoices), ['testnet']);
@@ -696,6 +754,26 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     const extension = await load(null);
     assert.deepEqual(ids(extension.networkChoices), ['testnet']);
     assert.deepEqual(ids(extension.waitingNetworks()), ['mainnet']);
+    // Its request pages are told the chains the same way, by the extension itself.
+    const extensionPage = (hash, choice) => {
+      const own = memoryStorage();
+      own.setItem(networkChoiceKey, choice);
+      own.setItem(networksOpenedKey, 'mainnet');
+      define('localStorage', own);
+      define('location', { origin: 'chrome-extension://' + 'a'.repeat(32), protocol: 'chrome-extension:', pathname: '/index.html',
+        search: '?extMode=approval', hash, reload() {} });
+      return load(null).then(page => [page.network.id, storedNetworkChoice(own)]);
+    };
+    const signInRequest = { method: 'wallet_authenticate', requestedChains: [profile.caip2] };
+    assert.deepEqual(await extensionPage(requestChainsHash(signInRequest), 'mainnet'), ['testnet', 'mainnet']);
+    assert.deepEqual(await extensionPage(requestChainsHash({ ...signInRequest, requestedChains: [mainnetCaip2] }), 'testnet'), ['mainnet', 'testnet']);
+    assert.deepEqual(await extensionPage(requestChainsHash({ method: 'wallet_disconnect' }), 'mainnet'), ['mainnet', 'mainnet']);
+    // Every other request names one chain: by CAIP-2, signing chain, network name or address.
+    for (const request of [{ caip2: mainnetCaip2 }, { intent: { chainId: row.signing_chain_id_hex } },
+      { params: { network: 'mainnet' } }, { params: { address: 'xpi1' + 'q'.repeat(40) } }, { intent: { recipient: 'xpi1' + 'q'.repeat(40) } }]) {
+      assert.deepEqual(await extensionPage(requestChainsHash(request), 'testnet'), ['mainnet', 'testnet'], JSON.stringify(request));
+    }
+    assert.equal(requestChainsHash({ params: { message: 'hello' } }), '');
   } finally {
     for (const [key, value] of Object.entries(original)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     for (const [name, descriptor] of Object.entries(saved)) {
@@ -917,7 +995,10 @@ test('the notice in an open page: what it says, and that nothing in it works whi
   const { createServer: createViteServer } = await import('vite');
   const { createSSRApp } = await import('vue');
   const { renderToString } = await import('vue/server-renderer');
+  // Rendered on the server only, so the browser dependency cache other test
+  // files rebuild at the same time is left alone.
   const vite = await createViteServer({ configFile: 'vite.live.config.js', logLevel: 'silent',
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
   try {
     const { default: NetworkOpenNotice } = await vite.ssrLoadModule('/src/NetworkOpenNotice.vue');

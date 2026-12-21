@@ -36,3 +36,29 @@ export function linkNetworkId(locationLike, caip2 = {}) {
   }
   return named.size === 1 ? [...named][0] : null;
 }
+
+// A site request (the `/connect` popup, or an extension request page) names
+// the chains it is for in the address too: `#chains=` followed by CAIP-2
+// chains or signing chains, comma separated, in the site's order of
+// preference. This returns the networks they name, in that order; the page
+// loads on the first one this browser can use. Nothing is stored.
+export function requestNetworkIds(locationLike, caip2 = {}, { extension = false } = {}) {
+  const requestPage = /^\/connect(?:\.html)?\/?$/.test(String(locationLike?.pathname ?? ''))
+    || (extension && new URLSearchParams(String(locationLike?.search ?? '')).has('extMode'));
+  if (!requestPage) return [];
+  const chains = new URLSearchParams(String(locationLike?.hash ?? '').replace(/^#/, '')).get('chains') ?? '';
+  const found = chains.split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
+    .map(item => names.find(name => CANONICAL_SIGNING_CHAIN_IDS[name] === item || caip2[name] === item));
+  return [...new Set(found.filter(Boolean))];
+}
+
+// The same, written by the extension for the page that will answer `request`:
+// the chains a sign-in asks for, or the one chain any other request names.
+export function requestChainsHash(request) {
+  const asked = Array.isArray(request?.requestedChains) ? request.requestedChains : [];
+  const one = request?.caip2 ?? request?.sessionAllowance?.caip2 ?? request?.intent?.chainId
+    ?? CANONICAL_SIGNING_CHAIN_IDS[String(request?.params?.network ?? '').toLowerCase()]
+    ?? CANONICAL_SIGNING_CHAIN_IDS[inferNetworkFromAddress(request?.params?.address ?? request?.intent?.recipient)];
+  const chains = (asked.length ? asked : [one]).filter(item => typeof item === 'string' && item);
+  return chains.length ? `#chains=${chains.map(encodeURIComponent).join(',')}` : '';
+}

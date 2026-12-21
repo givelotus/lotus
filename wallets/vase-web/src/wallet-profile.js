@@ -16,7 +16,8 @@ import {
   resolveRequestedNetwork,
 } from './network-routing.js';
 import { isSnowstormActiveForIdentity } from './snowstorm-progress.js';
-import { linkNetworkId } from './link-network.js';
+import { linkNetworkId, requestNetworkIds } from './link-network.js';
+import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
@@ -80,7 +81,13 @@ const knownCaip2 = Object.freeze({
 // This is decided here, before the link is read into memory and stripped from
 // the address. It does not change the stored choice.
 const linked = offered.find(item => item.id === linkNetworkId(globalThis.location, knownCaip2)) ?? null;
-export const network = selectNetwork(networkChoices, networkChoices.includes(linked) ? linked.id : storedNetworkChoice());
+// A site request is answered the same way: by a page on the first network it
+// asks for that this browser can use. When it can use none of them the page
+// loads as usual and refuses the request.
+const requested = requestNetworkIds(globalThis.location, knownCaip2, { extension: isExtensionOrigin })
+  .map(id => networkChoices.find(item => item.id === id)).find(Boolean) ?? null;
+export const network = selectNetwork(networkChoices,
+  requested?.id ?? (networkChoices.includes(linked) ? linked.id : storedNetworkChoice()));
 // The network a link on this load is for, when the page could not load on it
 // because it is not open yet. The link is left in the address, untouched, so a
 // reload once that network is open finds it.
@@ -268,6 +275,18 @@ export async function resolveTargetNetworkForRequest(request) {
     await walletCheckpoint().catch(() => {});
     return resolve();
   }
+}
+
+const nameWithKind = item => (item.id === 'mainnet' ? 'Lotus mainnet' : item.name);
+// A sign-in that asks for an address on networks this wallet offers, none of
+// them the one this page is on, is refused before the person is asked: the
+// site would otherwise be signed in with no address.
+export function refuseSignInForAnotherNetwork(requestedChains) {
+  const chains = Array.isArray(requestedChains) ? requestedChains : [];
+  const asked = offered.filter(item => knownCaip2[item.id] && chains.includes(knownCaip2[item.id]));
+  if (asked.length === 0 || asked.includes(activeNetworkState)) return;
+  throw new WalletConnectError('invalid_request',
+    `Unsupported network: this site asks for ${asked.map(nameWithKind).join(' or ')}, and this wallet is on ${activeNetworkState ? nameWithKind(activeNetworkState) : 'no network'}.`);
 }
 
 export function miningPoolOrigin(target = activeNetworkState) {

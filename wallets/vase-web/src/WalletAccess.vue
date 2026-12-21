@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
@@ -776,7 +776,10 @@ function startAuthBridge() {
     return {
       grants: createSignInGrantStore(checkpoint.value, grantWalletId.value),
       keys: createSeedKeyAccess(activeSeed),
-      approve: requestAuthApproval,
+      approve: (approval, signal) => {
+        refuseSignInForAnotherNetwork(approval?.requestedChains);
+        return requestAuthApproval(approval, signal);
+      },
       assertLive: () => {
         if (activeGen !== generation || !activeSeed()) {
           throw new WalletConnectError('wallet_locked');

@@ -14,10 +14,8 @@ export function createApprovalWindow({ api, pagePath = APPROVAL_PAGE_PATH, onClo
   let opening = null;
   let shows = 0;
 
-  const url =
-    typeof api?.runtime?.getURL === 'function'
-      ? String(api.runtime.getURL(pagePath))
-      : pagePath;
+  const urlFor = (path) =>
+    typeof api?.runtime?.getURL === 'function' ? String(api.runtime.getURL(path)) : path;
 
   const onWindowRemoved = (windowId) => {
     if (open?.kind === 'window' && open.id === windowId) {
@@ -50,7 +48,25 @@ export function createApprovalWindow({ api, pagePath = APPROVAL_PAGE_PATH, onClo
     }
   }
 
-  async function create() {
+  // Loads another page in the window that is already open. False when the
+  // window is gone or the browser will not do it.
+  async function navigate(url) {
+    try {
+      if (open.kind === 'window') {
+        const [tab] = await api.tabs.query({ windowId: open.id });
+        await api.tabs.update(tab.id, { url });
+        await api.windows.update(open.id, { focused: true });
+      } else {
+        await api.tabs.update(open.id, { url, active: true });
+      }
+      open.url = url;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function create(url) {
     if (typeof api?.windows?.create === 'function') {
       const win = await api.windows.create({
         url,
@@ -60,14 +76,14 @@ export function createApprovalWindow({ api, pagePath = APPROVAL_PAGE_PATH, onClo
         focused: true,
       });
       if (typeof win?.id === 'number') {
-        open = { kind: 'window', id: win.id };
+        open = { kind: 'window', id: win.id, url };
       }
       return;
     }
     if (typeof api?.tabs?.create === 'function') {
       const tab = await api.tabs.create({ url, active: true });
       if (typeof tab?.id === 'number') {
-        open = { kind: 'tab', id: tab.id };
+        open = { kind: 'tab', id: tab.id, url };
       }
     }
   }
@@ -79,11 +95,16 @@ export function createApprovalWindow({ api, pagePath = APPROVAL_PAGE_PATH, onClo
         ? sender.windowId === open.id
         : sender.id === open.id;
     },
-    show() {
+    // `hash` names the chains the request is for, so the page loads on its
+    // network. A window left open on another network's page is given this
+    // one: only one request waits at a time.
+    show(hash = '') {
       shows += 1;
       if (!opening) {
         opening = (async () => {
-          if (!(await focusExisting())) await create();
+          const url = urlFor(pagePath + hash);
+          if (open && open.url !== url && (await navigate(url))) return;
+          if (!(await focusExisting())) await create(url);
         })().finally(() => {
           opening = null;
         });

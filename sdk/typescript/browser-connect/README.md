@@ -72,6 +72,12 @@ button.addEventListener('click', async () => {
 })
 ```
 
+Pass `requestedChains` (CAIP-2 ids, in order of preference) to ask for an
+address on those chains. For the web popup they are also written into the
+popup address after the origin hint (`#origin=...&chains=...`), so a wallet
+that serves one network per page can load on the right one before the request
+arrives. A wallet that does not know `chains` ignores it.
+
 ### 3. Cross-Device QR Callback + Poll (`MemoryQrSessionStore`)
 
 ```ts

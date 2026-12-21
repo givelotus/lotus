@@ -165,10 +165,25 @@ which is what gives it `xpi` addresses.
 
 A request is answered only by a page loaded on the request's network:
 
-- A site request (sign-in addresses, message signing, a payment) that names
-  another network is refused as an unsupported network, whether or not that
-  network is open. The popup and extension requests arrive after the page has
-  loaded, so they cannot move it.
+- A site request (sign-in addresses, message signing, a payment) reaches the
+  page after it has loaded, so the request's chains are also written in the
+  address of the page that answers it: `#chains=` followed by CAIP-2 chains
+  or signing chains, comma separated, in the site's order. The connect client
+  ([`auth-client.ts`](../../sdk/typescript/browser-connect/src/auth-client.ts))
+  writes a sign-in's `requestedChains` into the `/connect` popup address. The
+  extension ([`extension/background.js`](extension/background.js)) has the
+  whole request before it opens its approval or silent page, and writes the
+  chains a sign-in asks for or the one chain any other request names (by
+  CAIP-2, signing chain, network name or address).
+  [`src/link-network.js`](src/link-network.js) reads them, and the page loads
+  on the first of those networks this browser can use, testnet always and
+  mainnet once it is open here. The stored choice is not read and not changed.
+- A request for a network the page is not on is refused as an unsupported
+  network: mainnet before it is open in this browser, or a popup opened by a
+  site with the earlier connect code (no chains in the address, so the page
+  loads on the stored choice). A sign-in that asks for an address on another
+  Lotus network is refused with that answer before the person is asked;
+  earlier it was approved and returned no address.
 - A one-time link that names a network (a `/send` link by its address or
   chain, an `/auth` link by its chains, a long gift link by name) loads the
   page on that network when it is open in this browser, without changing the
