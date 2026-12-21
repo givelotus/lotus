@@ -148,7 +148,12 @@
     "toursGroup": "Туры",
     "economicTour": "Экономический тур",
     "featuresTour": "Тур по функциям",
-    "samples": "Примеры"
+    "samples": "Примеры",
+    "shareGroup": "Поделиться",
+    "otherSoftware": "Другое ПО",
+    "stickers": "Стикеры",
+    "playground": "Песочница контрактов",
+    "exchanges": "Интеграция бирж"
   },
   "language": {
     "label": "Язык",

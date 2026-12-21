@@ -148,7 +148,12 @@
     "toursGroup": "ทัวร์แนะนำ",
     "economicTour": "ทัวร์เศรษฐกิจ",
     "featuresTour": "ทัวร์ฟีเจอร์",
-    "samples": "แอปตัวอย่าง"
+    "samples": "แอปตัวอย่าง",
+    "shareGroup": "แชร์",
+    "otherSoftware": "ซอฟต์แวร์อื่นๆ",
+    "stickers": "สติกเกอร์",
+    "playground": "สนามทดลองสัญญา",
+    "exchanges": "การเชื่อมต่อกระดานเทรด"
   },
   "language": {
     "label": "ภาษา",

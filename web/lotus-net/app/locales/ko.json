@@ -148,7 +148,12 @@
     "toursGroup": "투어",
     "economicTour": "경제 투어",
     "featuresTour": "기능 투어",
-    "samples": "샘플"
+    "samples": "샘플",
+    "shareGroup": "공유",
+    "otherSoftware": "기타 소프트웨어",
+    "stickers": "스티커",
+    "playground": "컨트랙트 플레이그라운드",
+    "exchanges": "거래소 연동"
   },
   "language": {
     "label": "언어",

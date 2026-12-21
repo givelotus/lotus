@@ -148,7 +148,12 @@
     "toursGroup": "Tham quan",
     "economicTour": "Tham quan Kinh tế",
     "featuresTour": "Tham quan Tính năng",
-    "samples": "Ứng dụng mẫu"
+    "samples": "Ứng dụng mẫu",
+    "shareGroup": "Chia sẻ",
+    "otherSoftware": "Phần mềm khác",
+    "stickers": "Nhãn dán",
+    "playground": "Sân chơi hợp đồng",
+    "exchanges": "Tích hợp sàn giao dịch"
   },
   "language": {
     "label": "Ngôn ngữ",

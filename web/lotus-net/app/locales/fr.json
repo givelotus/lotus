@@ -148,7 +148,12 @@
     "toursGroup": "Visites",
     "economicTour": "Visite économique",
     "featuresTour": "Visite des fonctionnalités",
-    "samples": "Exemples"
+    "samples": "Exemples",
+    "shareGroup": "Partager",
+    "otherSoftware": "Autres logiciels",
+    "stickers": "Autocollants",
+    "playground": "Bac à sable de contrats",
+    "exchanges": "Intégration exchanges"
   },
   "language": {
     "label": "Langue",
