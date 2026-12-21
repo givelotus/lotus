@@ -175,7 +175,7 @@
       "ctaWhy": "为什么选择 Lotus？",
       "ctaDevelopers": "开发者入口",
       "ctaTour": "开启经济导览 →",
-      "launchBanner": "主网将于 2026 年 12 月 21 日（20:50 UTC · 冬至）上线 · 立即体验公开测试网",
+      "launchBanner": "Lotus 主网已上线 · 2026 年 12 月 21 日 20:50 UTC（冬至）启动",
       "ctaMineVase": "在 Vase 免费挖矿（约 5 分钟）→",
       "countdownUnits": {
         "d": "天",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "无付费墙。无预挖，零门槛买入。你来挖矿，你掌私钥。",
-      "sub": "主网将于 2026 年 12 月 21 日冬至（UTC 20:50）正式启动。今天就打开 Vase，大约 5 分钟即可在公开测试网上开始挖矿。",
+      "sub": "主网已于 2026 年 12 月 21 日冬至（UTC 20:50）正式上线。打开 Vase，大约 5 分钟即可开始挖矿。想先练手的话，公开测试网依然开放。",
       "ctaMine": "在 Vase 免费开始挖矿（约 5 分钟）→"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "下载 Lotus (XPI) 节点与工具",
-    "metaDescription": "下载经校验的 Lotus (XPI) 测试网节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
+    "metaDescription": "下载经校验的 Lotus (XPI) 节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
     "heading": "下载",
-    "lead": "获取经校验的 Lotus 测试网节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
+    "lead": "获取经校验的 Lotus 节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
     "node": {
       "tag": "节点",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
-      "body": "完整测试网节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包面向 Linux x86-64；macOS 或 ARM64 请按下方指引从源码编译。",
+      "body": "适用于主网和公开测试网的完整节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包提供 Linux x86-64、Linux ARM64 和 Apple Silicon 版 macOS，全部文件列在本页下方。其他系统请从源码编译。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发行说明",
       "linuxSetup": "Linux 部署指南",
-      "sourceBuild": "macOS / ARM64 源码构建"
+      "sourceBuild": "从源码构建"
     },
     "miner": {
       "tag": "矿机",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "钱包 · Web",
       "title": "Vase Web Wallet",
-      "body": "无需安装，在浏览器中即可收发测试网 XPI。原生 iOS 与 Android 钱包仍在开发中。",
+      "body": "无需安装，在浏览器中即可收发 XPI。Vase 默认连接主网，也可切换到公开测试网练习。原生 iOS 与 Android 钱包仍在开发中。",
       "ctaOpen": "打开 Vase Web",
       "ctaStatus": "Vase Web 状态",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "这里列出发布流水线产出的全部构建及其校验和。运行任何文件前，请务必先用 SHA256SUMS 核对。",
       "node": {
         "title": "Lotus 节点",
-        "body": "当前 Lotus 节点发行版。主网上线前，此处均为测试网构建。"
+        "body": "当前 Lotus 节点发行版。同一个节点既可运行主网，也可运行公开测试网。"
       },
       "miner": {
         "title": "Lotus GPU 矿机",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 交易所接入",
-    "metaDescription": "交易所与托管机构如何在公开测试网上接入 Lotus (XPI) 充值、提现与 Chronik 索引。",
+    "metaDescription": "交易所与托管机构如何在主网上接入 Lotus (XPI) 充值、提现与 Chronik 索引，并先在公开测试网完成验证。",
     "backToDevelopers": "开发者",
     "heading": "Lotus 交易所接入",
-    "leadBefore": "仅限公开测试网：请勿开放主网充值。本指南涵盖交易所与托管团队接入并核验 Lotus (XPI) 充值、提现与账务所需的全部要点。测试网采用 Bech32m txpi1 地址（主网为 xpi1），与 Lotus Legacy 的 lotus_ 地址绝不混用，所有流程均由同一个",
+    "leadBefore": "Lotus 主网已上线。本指南涵盖交易所与托管团队接入并核验 Lotus (XPI) 充值、提现与账务所需的全部要点。主网采用 Bech32m xpi1 地址（测试网为 txpi1），与 Lotus Legacy 的 lotus_ 地址绝不混用，所有流程均由同一个",
     "leadAfter": "节点及其内置 Chronik 索引器驱动。",
     "parameters": {
       "heading": "网络参数与接入校验锚点",
-      "introBefore": "请先基于 Lotus 测试网完成集成验证（测试 XPI 不具现金价值），并在开放生产交易市场前锁定经批准的主网发行版、创世哈希、区块一检查点以及签名",
+      "introBefore": "请先基于 Lotus 测试网完成集成验证（测试 XPI 不具现金价值），并在开放生产交易市场前锁定经批准的主网发行版、创世哈希以及签名",
       "introAfter": "。",
       "colParam": "参数",
       "colSpec": "规范",
       "colRequirement": "运维要求",
       "pins": {
         "addressPrefix": {
-          "param": "地址前缀（测试网）",
+          "param": "地址前缀（主网 / 测试网）",
           "note": "在分配充值地址前，请对照已锁定的网络配置进行校验。"
+        },
+        "genesis": {
+          "param": "主网创世区块",
+          "note": "接受充值前，请确认你的节点返回的 0 号区块哈希与此一致。"
         },
         "baseUnit": {
           "param": "基础记账单位",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "启动时锁定节点与 Chronik 参数",
         "p1": "运行经过审查的",
-        "p2": "发行版及其嵌入式 Chronik 索引器。每次启动或重启时，断言校验创世区块、区块一检查点、签名",
+        "p2": "发行版及其嵌入式 Chronik 索引器。每次启动或重启时，断言校验创世区块、签名",
         "p3": "、地址前缀以及 RPC 网络选择器。若任一锚点出现偏差，立即自动暂停充值与提现。"
       },
       "step2": {

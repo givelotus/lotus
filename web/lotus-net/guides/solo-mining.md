@@ -1,5 +1,22 @@
 Solo mining on Lotus is straightforward. Run a local `lotusd` node, build `lotus-miner-cli` from the repository, and point it at your node's RPC port. You can also benchmark your GPU or CPU offline first without syncing a node at all.
 
+## Mine on mainnet
+
+Lotus mainnet is live. The quickest way to mine it is the public pool at `https://mainnet.lotus.net`, which is the pool built into `lotusd`. The miner connects to testnet unless you tell it otherwise, so select mainnet explicitly. With a miner package from the [Downloads page](/downloads/):
+
+```bash
+./bin/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+```
+
+If you built from source as described below, the binary is `./target/release/lotus-miner-cli` and takes the same options.
+
+Two things to check before you start:
+
+- **Use an ordinary receive address.** The payout address must be a regular Lotus address that starts with `xpi1p`. A payment code, which starts with `xpi1z`, is refused by the pool.
+- **Testnet addresses do not work on mainnet.** A `txpi1` address belongs to the public testnet. Leave out `--network mainnet` to keep mining there with test XPI.
+
+To mine through your own mainnet node instead of the public pool, set `pooladdress` to your own address in `lotus.conf` and point the miner at the node with `--pool-url http://127.0.0.1:10604`.
+
 ## Build `lotus-miner-cli` from source
 
 You need a current Rust toolchain (`rustup` / `cargo`) and OpenCL headers/drivers if you plan to mine on a GPU. From the root of the Lotus repository:

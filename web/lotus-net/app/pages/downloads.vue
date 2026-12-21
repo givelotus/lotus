@@ -45,10 +45,11 @@ const minerRepository = 'https://github.com/givelotus/lotus/releases'
 // so a site build after a release needs no edit here. Until one is published
 // the card links to the release list instead of to files that do not exist.
 const nodeRelease = releaseData.products.node
-const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64') || null : null
+// A release also carries a -debug archive per platform; link the ordinary one.
+const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64' && !file.name.includes('-debug.')) || null : null
 const minerRelease = releaseData.products.miner
-// Each archive unpacks to a directory named after its source revision.
-const linuxDirectory = 'lotusd-*-linux-amd64'
+// Each archive unpacks to lotus-<version>/ with the programs in bin/.
+const linuxDirectory = nodeRelease ? nodeRelease.tag.replace(/^lotus-v/, 'lotus-') : 'lotus-*'
 
 const linuxStart = nodeLinux ? [
   'sudo apt-get update &&',
@@ -57,12 +58,12 @@ const linuxStart = nodeLinux ? [
   'tar -xzf ' + nodeLinux.name + ' &&',
   'cd ' + linuxDirectory + ' &&',
   'mkdir -p testnet-data &&',
-  './lotusd -testnet -datadir="$PWD/testnet-data"',
+  './bin/lotusd -testnet -datadir="$PWD/testnet-data"',
 ].join('\n') : ''
 
 const linuxCheck = [
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
+  './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
+  './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
 ].join('\n')
 
 const buildFromSource = [

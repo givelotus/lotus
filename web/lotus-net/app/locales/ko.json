@@ -175,7 +175,7 @@
       "ctaWhy": "왜 Lotus인가요?",
       "ctaDevelopers": "개발자용",
       "ctaTour": "경제 투어 보기 →",
-      "launchBanner": "메인넷 2026년 12월 21일(20:50 UTC · 동지) 출시 · 오늘 공개 테스트넷 체험하기",
+      "launchBanner": "Lotus 메인넷 가동 중 · 2026년 12월 21일 20:50 UTC, 동지에 출시",
       "ctaMineVase": "Vase에서 무료 채굴 (~5분) →",
       "countdownUnits": {
         "d": "일",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "페이월 없음. 사전 채굴 없음, 진입 비용 없음. 당신이 채굴하고, 당신이 키를 쥡니다.",
-      "sub": "메인넷은 2026년 12월 21일 동지 20:50 UTC에 출시됩니다. 오늘 Vase를 열면 약 5분 만에 공개 테스트넷에서 채굴을 시작할 수 있습니다.",
+      "sub": "메인넷은 2026년 12월 21일 동지 20:50 UTC에 가동을 시작했습니다. Vase를 열면 약 5분 만에 채굴을 시작할 수 있습니다. 먼저 연습해 보고 싶다면 공개 테스트넷도 계속 이용할 수 있습니다.",
       "ctaMine": "Vase에서 무료 채굴 시작 (~5분) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Lotus (XPI) 노드 및 도구 다운로드",
-    "metaDescription": "검증된 Lotus (XPI) 테스트넷 노드 바이너리, Lotus Compiler, Vase Web 지갑, 적합성 테스트 벡터 다운로드.",
+    "metaDescription": "검증된 Lotus (XPI) 노드 바이너리, Lotus Compiler, Vase Web 지갑, 적합성 테스트 벡터 다운로드.",
     "heading": "다운로드",
-    "lead": "검증된 Lotus 테스트넷 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
+    "lead": "검증된 Lotus 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
     "node": {
       "tag": "노드",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
-      "body": "내장 Chronik 인덱싱과 WebSocket 피어링을 갖춘 풀 테스트넷 노드. 사전 빌드된 tarball은 Linux x86-64 대상이며, macOS나 ARM64에서는 아래 안내에 따라 소스에서 직접 빌드하세요.",
+      "body": "메인넷과 공개 테스트넷을 모두 지원하는 풀 노드로, Chronik 인덱싱과 WebSocket 피어링이 내장되어 있습니다. 사전 빌드된 아카이브는 Linux x86-64, Linux ARM64, Apple Silicon macOS용으로 제공되며, 모든 파일은 이 페이지 아래쪽에 정리되어 있습니다. 그 밖의 시스템에서는 소스에서 빌드하세요.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "릴리스 노트",
       "linuxSetup": "Linux 설정 가이드",
-      "sourceBuild": "macOS / ARM64 빌드"
+      "sourceBuild": "소스에서 빌드"
     },
     "miner": {
       "tag": "채굴기",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "지갑 · Web",
       "title": "Vase Web 지갑",
-      "body": "아무것도 설치하지 않고 브라우저에서 테스트넷 XPI를 주고받으세요. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
+      "body": "아무것도 설치하지 않고 브라우저에서 XPI를 주고받으세요. Vase는 메인넷으로 열리며, 연습용으로 공개 테스트넷으로 전환할 수 있습니다. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
       "ctaOpen": "Vase Web 열기",
       "ctaStatus": "Vase Web 상태",
       "ctaNative": "Vase 네이티브"
@@ -731,7 +731,7 @@
       "lead": "릴리스 파이프라인이 배포한 모든 빌드와 체크섬을 모았습니다. 실행하기 전에 반드시 SHA256SUMS와 대조하세요.",
       "node": {
         "title": "Lotus 노드",
-        "body": "현재 Lotus 노드 릴리스. 메인넷 출시 전까지는 테스트넷 빌드가 제공됩니다."
+        "body": "현재 Lotus 노드 릴리스. 같은 노드로 메인넷과 공개 테스트넷을 모두 실행할 수 있습니다."
       },
       "miner": {
         "title": "Lotus GPU 채굴기",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 거래소 연동",
-    "metaDescription": "거래소와 수탁 기관이 공개 테스트넷에서 Lotus (XPI) 입출금과 Chronik 인덱싱을 연동하는 방법.",
+    "metaDescription": "거래소와 수탁 기관이 공개 테스트넷에서 검증한 뒤 메인넷에서 Lotus (XPI) 입출금과 Chronik 인덱싱을 연동하는 방법.",
     "backToDevelopers": "개발자",
     "heading": "Lotus 거래소 연동",
-    "leadBefore": "공개 테스트넷 전용: 아직 메인넷 입금을 활성화하지 마세요. 이 가이드는 거래소와 수탁 팀이 Lotus (XPI) 입출금과 회계를 연동·검증하는 데 필요한 모든 내용을 다룹니다. 테스트넷은 Bech32m txpi1 주소(메인넷은 xpi1)를 사용하며 Lotus Legacy의 lotus_ 주소와 절대 섞이지 않습니다. 모든 구성은 동일한",
+    "leadBefore": "Lotus 메인넷이 가동 중입니다. 이 가이드는 거래소와 수탁 팀이 Lotus (XPI) 입출금과 회계를 연동·검증하는 데 필요한 모든 내용을 다룹니다. 메인넷은 Bech32m xpi1 주소(테스트넷은 txpi1)를 사용하며 Lotus Legacy의 lotus_ 주소와 절대 섞이지 않습니다. 모든 구성은 동일한",
     "leadAfter": "노드와 내장 Chronik 인덱서 위에서 동작합니다.",
     "parameters": {
       "heading": "네트워크 매개변수 및 연동 고정값(pin)",
-      "introBefore": "먼저 Lotus 테스트넷(테스트 XPI는 현금 가치가 없음)에서 연동을 검증한 뒤, 실제 마켓을 열기 전에 승인된 메인넷 릴리스, 제네시스 해시, 블록 1 체크포인트, 서명용",
+      "introBefore": "먼저 Lotus 테스트넷(테스트 XPI는 현금 가치가 없음)에서 연동을 검증한 뒤, 실제 마켓을 열기 전에 승인된 메인넷 릴리스, 제네시스 해시, 서명용",
       "introAfter": "을(를) 고정(pin)하세요.",
       "colParam": "매개변수",
       "colSpec": "명세",
       "colRequirement": "운영 요구사항",
       "pins": {
         "addressPrefix": {
-          "param": "주소 접두사 (테스트넷)",
+          "param": "주소 접두사 (메인넷 / 테스트넷)",
           "note": "입금 주소를 할당하기 전에 고정된 네트워크와 대조해 검증하세요."
+        },
+        "genesis": {
+          "param": "메인넷 제네시스 블록",
+          "note": "입금을 받기 전에 노드가 블록 0의 해시로 이 값을 반환하는지 확인하세요."
         },
         "baseUnit": {
           "param": "기본 회계 단위",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "시작 시 노드 및 Chronik 고정(pin) 검증",
         "p1": "검토된 단일",
-        "p2": "릴리스를 내장 Chronik 인덱서와 함께 실행하세요. 시작 또는 재시작할 때마다 제네시스 블록, 블록 1 체크포인트, 서명용",
+        "p2": "릴리스를 내장 Chronik 인덱서와 함께 실행하세요. 시작 또는 재시작할 때마다 제네시스 블록, 서명용",
         "p3": ", 주소 접두사, RPC 네트워크 선택자를 검증하세요. 고정 값이 하나라도 다르면 입출금을 자동으로 일시 중지해야 합니다."
       },
       "step2": {

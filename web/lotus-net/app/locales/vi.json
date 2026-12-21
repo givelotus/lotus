@@ -175,7 +175,7 @@
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
       "ctaTour": "Xem Tham quan Kinh tế →",
-      "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
+      "launchBanner": "Mainnet Lotus đã hoạt động · Ra mắt ngày 21/12/2026 lúc 20:50 UTC, đúng ngày Đông chí",
       "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →",
       "countdownUnits": {
         "d": "ng",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Không tường thu phí. Không đào trước, không phí tham gia. Bạn tự đào, bạn tự giữ khóa.",
-      "sub": "Mainnet khởi chạy vào ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase ngay hôm nay và đào thử trên testnet công khai trong khoảng 5 phút.",
+      "sub": "Mainnet đã hoạt động từ ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase và bắt đầu đào trong khoảng 5 phút. Testnet công khai vẫn mở nếu bạn muốn tập trước.",
       "ctaMine": "Bắt đầu đào miễn phí trên Vase (~5 phút) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Tải xuống nút mạng & công cụ Lotus (XPI)",
-    "metaDescription": "Tải tệp nhị phân nút mạng thử nghiệm Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
+    "metaDescription": "Tải tệp nhị phân nút Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
     "heading": "Tải xuống",
-    "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
+    "lead": "Tải tệp nhị phân đã xác minh cho nút Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
       "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",
+      "body": "Nút đầy đủ cho mạng chính và mạng thử nghiệm công khai, với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Có sẵn gói biên dịch cho Linux x86-64, Linux ARM64 và macOS trên Apple Silicon; mọi tệp đều được liệt kê ở phần dưới trang này. Trên hệ thống khác, hãy biên dịch từ mã nguồn.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
       "linuxSetup": "Cài đặt trên Linux",
-      "sourceBuild": "Biên dịch macOS / ARM64"
+      "sourceBuild": "Biên dịch từ mã nguồn"
     },
     "miner": {
       "tag": "Trình đào",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Ví · Web",
       "title": "Vase Web Wallet",
-      "body": "Gửi và nhận XPI thử nghiệm ngay trên trình duyệt mà không cần cài đặt gì. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
+      "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Đây là mọi bản dựng mà quy trình phát hành của chúng tôi đã công bố, đi kèm mã kiểm tra toàn vẹn. Luôn đối chiếu tệp với SHA256SUMS trước khi chạy.",
       "node": {
         "title": "Node Lotus",
-        "body": "Các bản phát hành nút Lotus hiện tại. Khu vực này sẽ cung cấp bản mạng thử nghiệm cho đến khi mạng chính ra mắt."
+        "body": "Các bản phát hành nút Lotus hiện tại. Cùng một nút chạy được cả mạng chính lẫn mạng thử nghiệm công khai."
       },
       "miner": {
         "title": "Trình đào GPU Lotus",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Tích hợp Lotus cho sàn giao dịch",
-    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng thử nghiệm công khai.",
+    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng chính, sau khi kiểm định trên mạng thử nghiệm công khai.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Tích hợp Lotus cho sàn giao dịch",
-    "leadBefore": "Chỉ dành cho mạng thử nghiệm công khai: chưa bật nạp tiền mạng chính. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng thử nghiệm dùng địa chỉ Bech32m txpi1 (xpi1 trên mạng chính), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
+    "leadBefore": "Mạng chính Lotus đã hoạt động. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng chính dùng địa chỉ Bech32m xpi1 (txpi1 trên mạng thử nghiệm), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
     "leadAfter": "cùng trình lập chỉ mục Chronik tích hợp sẵn.",
     "parameters": {
       "heading": "Tham số mạng & các mốc ghim tích hợp",
-      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy, điểm kiểm tra block-one và định danh ký",
+      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy và định danh ký",
       "introAfter": "trước khi mở thị trường sản xuất.",
       "colParam": "Tham số",
       "colSpec": "Quy cách",
       "colRequirement": "Yêu cầu vận hành",
       "pins": {
         "addressPrefix": {
-          "param": "Tiền tố địa chỉ (testnet)",
+          "param": "Tiền tố địa chỉ (mainnet / testnet)",
           "note": "Xác thực khớp với mạng đã ghim trước khi cấp địa chỉ nạp."
+        },
+        "genesis": {
+          "param": "Khối khởi thủy của mainnet",
+          "note": "Hãy kiểm tra rằng nút của bạn trả về đúng mã băm này cho khối 0 trước khi nhận tiền nạp."
         },
         "baseUnit": {
           "param": "Đơn vị hạch toán cơ sở",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "Ghim nút & Chronik khi khởi động",
         "p1": "Chạy một bản phát hành",
-        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, điểm kiểm tra block-one, định danh ký",
+        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, định danh ký",
         "p3": ", tiền tố địa chỉ và bộ chọn mạng RPC. Tự động tạm dừng nạp và rút nếu bất kỳ thông số ghim nào sai lệch."
       },
       "step2": {
