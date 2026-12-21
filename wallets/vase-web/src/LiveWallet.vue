@@ -130,7 +130,6 @@ const props = defineProps({
   waitingNetworks: { type: Array, default: () => [] },
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
-  switchingNetwork: { type: Boolean, default: false },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
 // Mining is built in or not, and a network can turn it off. This component is
@@ -2460,7 +2459,7 @@ onBeforeUnmount(() => {
         data-testid="wallet-network-switch"
         :model-value="props.activeNetworkId"
         :options="headerNetworkOptions"
-        :disabled="chainBusy || props.switchingNetwork"
+        :disabled="chainBusy"
         @update:model-value="emit('switch-network', $event)"
       />
       <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
@@ -3304,7 +3303,7 @@ onBeforeUnmount(() => {
             data-testid="more-network-select"
             :model-value="selectedNetworkOptionValue"
             :options="networkSelectorOptions"
-            :disabled="chainBusy || props.switchingNetwork"
+            :disabled="chainBusy"
             @update:model-value="onMoreNetworkChange($event)"
           />
           <p class="sr-only">{{ activeNetworkDisplayName }}</p>

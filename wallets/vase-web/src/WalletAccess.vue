@@ -1,8 +1,8 @@
 <script setup>
-import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
-import { networkLabel as formatNetworkLabel, storedNetworkChoice } from './networks.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { networkLabel as formatNetworkLabel } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
@@ -83,6 +83,8 @@ const RelayPairingApproval = defineAsyncComponent(() => import('./RelayPairingAp
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
 const UiPasswordStrength = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiPasswordStrength));
 const UiSelect = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiSelect));
+const UiBanner = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiBanner));
+const UiButton = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiButton));
 const WalletPairing = defineAsyncComponent(() => import('./WalletPairing.vue'));
 const GiftClaimView = defineAsyncComponent(() => import('./GiftClaimView.vue'));
 
@@ -172,7 +174,6 @@ const settingsRestoreInput = ref('');
 const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
 const activeNetId = ref(network?.id ?? '');
-const switchingNetwork = ref(false);
 // The networks this browser can use, and the ones still waiting for their
 // node to show its first block. Both change when a waiting network opens.
 const usableNetworks = ref([...networkChoices]);
@@ -182,7 +183,6 @@ const logoutNetworkOptions = computed(() => [
   ...notOpenNetworks.value.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
 ]);
 let networkOpening = null;
-let openedNetworkId = '';
 const activeNetworkObj = computed(() =>
   usableNetworks.value.find((item) => item.id === activeNetId.value) ?? network,
 );
@@ -190,61 +190,17 @@ const activeNetworkLabel = computed(() =>
   activeNetworkObj.value ? formatNetworkLabel(activeNetworkObj.value) : networkLabel,
 );
 
-async function handleSwitchNetwork(nextId) {
-  if (!seed.value || !nextId || nextId === activeNetId.value || switchingNetwork.value) return;
-  switchingNetwork.value = true;
-  error.value = '';
-  const previousId = activeNetId.value;
-  try {
-    const chosen = selectActiveNetwork(nextId);
-    const verified = await walletCheckpoint({ targetNetwork: chosen });
-    checkpoint.value = verified.hash;
-    walletIdentifier.value = vaultIdentifier(checkpoint.value);
-    activeNetId.value = chosen.id;
-    if (isExtensionOrigin) {
-      lastExtensionSessionTouchMs = Date.now();
-      void touchExtensionVaultSession({
-        checkpoint: checkpoint.value,
-        walletId: grantWalletId.value,
-        ttlMs: DEFAULT_VAULT_SESSION_TTL_MS,
-      });
-    }
-  } catch (failure) {
-    if (previousId) {
-      try { selectActiveNetwork(previousId); } catch { /* ignore */ }
-    }
-    error.value = failure?.message || 'Could not switch network.';
-  } finally {
-    switchingNetwork.value = false;
-  }
-}
-
-// A waiting network has opened. Its first opening makes it the stored choice,
-// and this page follows that choice: an unlocked wallet switches in place as
-// soon as it is idle, and any other screen loads again on the new network.
+// A waiting network has opened. Its first opening made it the stored choice,
+// so the next load of this page opens on it. This page keeps working on the
+// network it loaded on and offers a reload; nothing reloads or switches by
+// itself. A page that began from a one-time link is not offered one.
+const openedNetwork = shallowRef(null);
 function onNetworkOpened(opened) {
   usableNetworks.value = [...networkChoices];
   notOpenNetworks.value = waitingNetworks();
-  openedNetworkId = opened.id;
-  void followOpenedNetwork();
-}
-
-async function followOpenedNetwork() {
-  const nextId = openedNetworkId;
-  if (!nextId || storedNetworkChoice() !== nextId || nextId === activeNetId.value) {
-    openedNetworkId = '';
-    return;
-  }
-  if (busy.value || accountBusy.value || walletBusy.value || switchingNetwork.value) return;
-  openedNetworkId = '';
-  if (!seed.value) {
-    location.reload();
-    return;
-  }
-  await handleSwitchNetwork(nextId);
-  if (activeNetId.value === nextId) {
-    accountNotice.value = `${activeNetworkObj.value.name} is open, and this wallet now uses it. Your ${network.name} wallet is still there: choose it from the network menu.`;
-  }
+  const oneTimeLink = Boolean(props.paymentEntry || props.pairEntry || props.authEntry || props.claimEntry
+    || props.connectEntry || props.relayEntry || accountHashIntent);
+  openedNetwork.value = networkToReloadFor(opened, { oneTimeLink }) ?? openedNetwork.value;
 }
 
 function activeChainId() {
@@ -458,9 +414,6 @@ const showPasskeyPromptBanner = computed(
 );
 let accountTask;
 const seed = shallowRef();
-watch([busy, accountBusy, walletBusy, switchingNetwork, seed], () => {
-  if (openedNetworkId) void followOpenedNetwork();
-});
 let silentSeed = null;
 
 function clearSilentSeed() {
@@ -1529,6 +1482,9 @@ async function resetActiveWallet() {
 }
 // Another tab may have seen the network open, or this one may have slept
 // through it.
+function reloadPage() {
+  location.reload();
+}
 function askNetworkOpening() {
   if (!document.hidden && notOpenNetworks.value.length) void networkOpening?.ask();
 }
@@ -1616,6 +1572,12 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
+  <UiBanner v-if="openedNetwork" class="network-open-notice" tone="info" dense inline-actions data-testid="network-open-notice">
+    Lotus mainnet is open. Reload to switch.
+    <template #action>
+      <UiButton label="Reload" size="sm" no-caps :disabled="busy || walletBusy || accountBusy" @click="reloadPage" />
+    </template>
+  </UiBanner>
   <main v-if="paymentLinkError" class="wallet panel wallet-access">
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
@@ -1778,10 +1740,9 @@ onBeforeUnmount(() => {
       :waiting-networks="notOpenNetworks"
       :active-network-id="activeNetId"
       :active-network-label="activeNetworkLabel"
-      :switching-network="switchingNetwork"
       @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
-      @switch-network="handleSwitchNetwork"
+      @switch-network="chooseNetwork"
       @connect-intent="handleScannedConnectIntent"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-pair-entry="pendingPairEntry = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
       <template #home-prompt>

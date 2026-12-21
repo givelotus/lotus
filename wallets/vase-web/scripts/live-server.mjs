@@ -688,14 +688,19 @@ export function createLiveGateway({
       response.end();
       return;
     }
-    if (mainnetRequest && !node) {
-      // Turned off here, or its node is not set: to a wallet, not open yet.
-      send(response, 503, { error: 'Lotus mainnet is not open yet.' }, extensionCorsHeaders(request));
-      return;
+    // Nothing of mainnet is served until it is open: not its profile, not its
+    // index, not a broadcast. Turned off or without a node is the same answer.
+    let mainnetIdentity;
+    if (mainnetRequest && (!node || request.method !== 'OPTIONS')) {
+      mainnetIdentity = await node?.readIdentity().catch(() => undefined);
+      if (!mainnetIdentity) {
+        send(response, 503, { error: 'Lotus mainnet is not open yet.' }, extensionCorsHeaders(request));
+        return;
+      }
     }
     if (request.method === 'GET' && nodeUrl === '/node-profile') {
       try {
-        const identity = await node.readIdentity();
+        const identity = mainnetIdentity ?? await node.readIdentity();
         const payload = {
           ...identity,
           ...(paymentMarker && { walletPayments: true }),
@@ -704,8 +709,7 @@ export function createLiveGateway({
         };
         send(response, 200, payload, extensionCorsHeaders(request));
       } catch {
-        send(response, 503, { error: mainnetRequest ? 'Lotus mainnet is not open yet.'
-          : 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
+        send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
       }
       return;
     }
@@ -817,7 +821,7 @@ const paymentMarker = hostedPaymentBuildMarker(process.env);
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
 const networks = deploymentNetworkSetting(process.env);
 const mainnet = hosted ? mainnetNode(process.env, { networks }) : null;
-if (hosted && networks.split(',').includes('mainnet') && !mainnet) {
+if (hosted && networks.split(',').includes('mainnet') && !mainnet && !process.env.VASE_MAINNET_CHRONIK_ORIGIN) {
   console.warn('[vase] mainnet is turned on but has no node (set VASE_MAINNET_CHRONIK_ORIGIN); wallets show it as not open yet');
 }
 const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
@@ -952,7 +956,8 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
           attachChronikWsProxy(server.httpServer, {
             origin,
             upstreamUrl: chronikWsUpstreamUrl,
-            ...(mainnet && { networkUpstreams: { ['/mainnet' + CHRONIK_WS_PATH]: mainnet.wsUpstreamUrl } }),
+            ...(mainnet && { networkUpstreams: {
+              ['/mainnet' + CHRONIK_WS_PATH]: { url: mainnet.wsUpstreamUrl, open: mainnet.readIdentity } } }),
           });
         }
         if (!stageSite) return () => server.middlewares.use(handleMissingWalletAssetRequest);

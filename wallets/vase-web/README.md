@@ -108,22 +108,48 @@ own page and offer both. The list of networks, and what each one fixes, is
 | Network | Wallet paths | Gateway node setting | Chain identity |
 | --- | --- | --- | --- |
 | testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
-| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the exact origin of the mainnet node's Chronik | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
+| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
 
 Mainnet needs no setting when it starts. The gateway decides when it is open:
 block 1 must have six blocks on top of it (`MAINNET_BLOCK_ONE_BURIAL` in
 [`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)), because block 1 can
 be mined early and withheld, and wallet state is filed under it. Until then,
-or while no node is set, `/mainnet/node-profile` answers 503 and the wallet
-lists the network as "not open yet" and works on testnet. A gateway serves one
-block 1: if its node later shows a different one, it logs that and answers 503
-again instead of serving a second mainnet. An open wallet asks again
-after 30 seconds and then at growing intervals up to five minutes, and when it
-returns to the foreground. The first time a browser sees mainnet open, mainnet
-becomes the network in use: an unlocked wallet switches in place and any other
-screen reloads. That happens once per browser (`vase.network.opened` in local
-storage); after it the person's own choice (`vase.network`) is kept, including
-a choice to go back to testnet.
+or while no node is set, every path under `/mainnet` answers 503, the update
+socket included, and the wallet lists the network as "not open yet" and works
+on testnet. A gateway process serves one block 1: if its node later shows a
+different one, it logs that and answers 503 again instead of serving a second
+mainnet.
+
+A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
+query, another scheme; one trailing slash is accepted) is logged once at start
+and treated as unset. Testnet starts either way.
+
+The gateway keeps this in each process and shares nothing between replicas:
+
+- The answer to "is mainnet open" is reused for five seconds, open or not.
+  Replicas can therefore disagree for a few seconds around the moment of
+  opening; a wallet that is told "not yet" asks again.
+- The block 1 a process has served is remembered until that process stops. A
+  restarted or new replica takes the block 1 its node shows then, buried by
+  six blocks. If block 1 were replaced that deep, a replica that was running
+  would answer 503 while a fresh one would serve the new chain. Wallets file
+  state under block 1, so the two never mix; restarting the old replicas ends
+  the disagreement.
+
+An open wallet asks again after 30 seconds and then at growing intervals up to
+five minutes, and when it returns to the foreground. The first time a browser
+sees mainnet open, mainnet becomes its stored choice, so the next page load
+opens on mainnet. That happens once per browser (`vase.network.opened` in
+local storage); after it the person's own choice (`vase.network`) is kept,
+including a choice to go back to testnet.
+
+A page serves the network it loaded on until it is loaded again. Nothing
+switches network in place and nothing reloads by itself. A page that is open
+when mainnet opens shows "Lotus mainnet is open. Reload to switch." with a
+Reload button, which is disabled while the wallet is busy. A page that began
+from a one-time link (a payment request, a pairing, sign-in or claim link, an
+account email link) shows no notice and finishes on the network it started on.
+Choosing a network from either network menu stores the choice and reloads.
 
 What a wallet trusts when it accepts mainnet: the genesis and the signing
 chain are compiled in from the registry and must match. Block 1 and the

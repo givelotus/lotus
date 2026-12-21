@@ -195,7 +195,7 @@ test('Lotus Account with existing testnet backup seamlessly reuses master seed o
   });
 });
 
-test('selectActiveNetwork updates choice in memory without reloading when multiple networks are offered', async () => {
+test('a stored network choice selects that network when several are offered', async () => {
   await withVite(async ({ server }) => {
     const store = installMemoryLocalStorage();
     const networksMod = await server.ssrLoadModule('/src/networks.js');

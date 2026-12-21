@@ -31,7 +31,8 @@ function rejectUpgrade(socket, status, reason) {
 }
 
 // `upstreamUrl` answers CHRONIK_WS_PATH. `networkUpstreams` adds the node of
-// another network under its own path, such as /mainnet/api/v1/chronik/ws.
+// another network under its own path, such as /mainnet/api/v1/chronik/ws:
+// each is { url, open }, and a connection is made only once `open()` resolves.
 export function attachChronikWsProxy(httpServer, {
   origin,
   upstreamUrl,
@@ -45,21 +46,22 @@ export function attachChronikWsProxy(httpServer, {
     throw new Error('Chronik WebSocket proxy requires an exact origin.');
   }
   const originHost = allowedOrigin.host;
-  const upstreams = new Map(Object.entries({ [CHRONIK_WS_PATH]: upstreamUrl, ...networkUpstreams }).map(([path, url]) => {
+  const upstreams = new Map(Object.entries({ [CHRONIK_WS_PATH]: { url: upstreamUrl }, ...networkUpstreams }).map(([path, { url, open }]) => {
     const parsed = new URL(url);
     if (!['http:', 'https:'].includes(parsed.protocol)) {
       throw new Error('Chronik WebSocket upstream must use http: or https:.');
     }
-    return [path, parsed];
+    return [path, { upstream: parsed, open }];
   }));
   const active = new Map();
 
-  function onUpgrade(request, clientSocket, head) {
-    const upstream = upstreams.get(request.url);
-    if (!upstream) {
+  function onUpgrade(request, clientSocket, head, admitted = false) {
+    const route = upstreams.get(request.url);
+    if (!route) {
       rejectUpgrade(clientSocket, 404, 'Not Found');
       return;
     }
+    const { upstream } = route;
     const upstreamPath = `${upstream.pathname.replace(/\/+$/, '')}/ws`;
     const makeRequest = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
     if (request.method !== 'GET') {
@@ -84,6 +86,15 @@ export function attachChronikWsProxy(httpServer, {
     }
     if (active.size >= maxConnections) {
       rejectUpgrade(clientSocket, 503, 'Service Unavailable');
+      return;
+    }
+    if (route.open && !admitted) {
+      // A network that is not open has no updates to give.
+      clientSocket.on('error', () => {});
+      Promise.resolve().then(route.open).then(
+        () => { if (!clientSocket.destroyed) onUpgrade(request, clientSocket, head, true); },
+        () => rejectUpgrade(clientSocket, 503, 'Service Unavailable'),
+      );
       return;
     }
 

@@ -72,7 +72,9 @@ export const networkChoices = openNetworks(offered);
 export const network = selectNetwork(networkChoices, storedNetworkChoice());
 // Shown whenever there is more than one network to see, usable or waiting.
 export const networkChoiceVisible = showNetworkChoice(offered);
-let activeNetworkState = network;
+// A page serves the one network it loaded on: what it shows, what it reads
+// and what it signs for cannot come apart. Another network takes a reload.
+const activeNetworkState = network;
 const verifiedProfiles = new Map();
 
 // Offered networks whose node has not shown block 1 yet.
@@ -82,8 +84,8 @@ export function waitingNetworks() {
 
 // Asks the node of each waiting network whether it is open, now and then
 // again at growing intervals, until none is waiting. `onOpen` is called with a
-// network once it is usable in this page, whether this page verified it or
-// another tab did. By then the stored choice says whether to move to it.
+// network once this browser can use it, whether this page verified it or
+// another tab did. The page itself stays on the network it loaded on.
 export function watchNetworkOpening(onOpen, { check = walletCheckpoint, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   let attempt = 0;
   let timer;
@@ -124,18 +126,16 @@ export function currentNetwork() {
   return activeNetworkState;
 }
 
-export function selectActiveNetwork(id) {
-  const chosen = selectNetwork(networkChoices, id);
-  if (!chosen) throw new Error('No Lotus network is available in this wallet.');
-  storeNetworkChoice(networkChoices, chosen.id);
-  activeNetworkState = chosen;
-  verifiedProfile = verifiedProfiles.get(chosen.id) ?? null;
-  return chosen;
+// The network that has just opened, when the next load of this page would
+// open on it: the page offers a reload. A page that began from a one-time
+// link is left alone, because a reload would throw the link away.
+export function networkToReloadFor(opened, { oneTimeLink = false } = {}) {
+  return !oneTimeLink && opened.id !== network?.id && storedNetworkChoice() === opened.id ? opened : null;
 }
 
-// The page binds to one network when it loads, so choosing another reloads it
-// when called from the logged-out screen.
+// Choosing another network stores the choice and loads the page again on it.
 export function chooseNetwork(id) {
+  if (id === network?.id) return;
   storeNetworkChoice(networkChoices, id);
   location.reload();
 }

@@ -121,7 +121,7 @@ export async function chronikIdentity(chronik, { profile, profileId, expectedChe
   return identity;
 }
 
-const FAILED_READ_TTL_MS = 5_000;
+const READ_TTL_MS = 5_000;
 // Mainnet is open once this many blocks stand on top of block 1. Anyone can
 // mine block 1 ahead of time and hold it back, so several may compete in the
 // first minutes, and a wallet files its state under the block 1 it is given.
@@ -133,9 +133,20 @@ export const MAINNET_BLOCK_ONE_BURIAL = 6;
 // the node must match them. Block 1 and the Chronik index profile are not
 // written anywhere: they are read from the node, so the gateway needs no new
 // setting when mainnet starts. Until the node shows block 1 buried under
-// MAINNET_BLOCK_ONE_BURIAL blocks every read fails and the wallet shows the
-// network as not open yet. The block 1 first served is the only one this
-// gateway ever serves: if the node later shows another, reads fail again.
+// MAINNET_BLOCK_ONE_BURIAL blocks `readIdentity` fails, the gateway refuses
+// every mainnet route and the wallet shows the network as not open yet. The
+// block 1 first served is the only one this process ever serves: if the node
+// later shows another, mainnet is not open again. That memory is this
+// process's own; see the README for restarts and replicas.
+// The exact origin a setting names, without one trailing slash, or null.
+export function chronikOrigin(setting) {
+  try {
+    const url = new URL(setting);
+    const named = String(setting).replace(/\/$/, '');
+    return ['http:', 'https:'].includes(url.protocol) && url.origin === named ? url.origin : null;
+  } catch { return null; }
+}
+
 export function mainnetNode(env, {
   networks = '',
   network = knownNetworks.mainnet,
@@ -149,10 +160,13 @@ export function mainnetNode(env, {
   log = console.error,
 } = {}) {
   if (!String(networks).split(',').includes('mainnet')) return null;
-  const configured = env.VASE_MAINNET_CHRONIK_ORIGIN;
-  if (!configured || !network.genesis.hash) return null;
-  const origin = new URL(configured).origin;
-  if (origin !== configured) throw new Error('VASE_MAINNET_CHRONIK_ORIGIN must be an exact origin, such as http://10.0.0.1:10605.');
+  if (!env.VASE_MAINNET_CHRONIK_ORIGIN || !network.genesis.hash) return null;
+  // A wrong value must not stop the gateway: testnet is served either way.
+  const origin = chronikOrigin(env.VASE_MAINNET_CHRONIK_ORIGIN);
+  if (!origin) {
+    log('[vase] VASE_MAINNET_CHRONIK_ORIGIN must be an origin such as http://10.0.0.1:19445; it is ignored, and mainnet has no node and is not open');
+    return null;
+  }
   const profile = Object.freeze({
     rpc_network: network.rpcNetwork,
     native_address_hrp: network.addressPrefix,
@@ -182,14 +196,18 @@ export function mainnetNode(env, {
     }
     return identity;
   }
-  // Every open wallet asks while it waits for mainnet. Concurrent asks share
-  // one read, and a failed read is remembered briefly.
+  // Every mainnet request asks whether mainnet is open, and every open wallet
+  // asks while it waits. Concurrent asks share one read, and its answer,
+  // open or not, is reused for a few seconds.
   let reading;
-  let failedAt = -Infinity;
+  let last;
   function readIdentity() {
-    if (now() - failedAt < FAILED_READ_TTL_MS) return Promise.reject(new Error('Lotus mainnet is not open yet.'));
+    if (last && now() - last.at < READ_TTL_MS) {
+      return last.identity ? Promise.resolve(last.identity) : Promise.reject(new Error('Lotus mainnet is not open yet.'));
+    }
     reading ??= checkIdentity()
-      .catch((failure) => { failedAt = now(); throw failure; })
+      .then((identity) => { last = { at: now(), identity }; return identity; },
+        (failure) => { last = { at: now() }; throw failure; })
       .finally(() => { reading = undefined; });
     return reading;
   }
