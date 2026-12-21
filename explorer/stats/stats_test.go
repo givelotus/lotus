@@ -44,6 +44,9 @@ type fakeChronik struct {
 	blocks     []block
 	generation int
 	mutation   string
+	// pinsGenesis makes the fixture expect a mainnet reader, whose first
+	// read stops at the genesis; otherwise it must cover block one.
+	pinsGenesis bool
 }
 
 func (f *fakeChronik) set(chain []block, mutation string) {
@@ -94,7 +97,8 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		size, sizeErr := strconv.Atoi(query.Get("page_size"))
 		pin := query.Get("snapshot_token")
 		if beforeErr != nil || sizeErr != nil || before < 1 || size < 1 || size > pageSize ||
-			(pin == "" && (before != 2 || size != 2)) {
+			(pin == "" && !f.pinsGenesis && (before != 2 || size != 2)) ||
+			(pin == "" && f.pinsGenesis && (before != 1 || size != 1)) {
 			http.Error(w, "invalid range or missing pin", http.StatusBadRequest)
 			return
 		}
@@ -187,6 +191,51 @@ func TestNativeSourceValidation(t *testing.T) {
 				t.Fatalf("expected source rejection %v, got %v", failure.want, err)
 			}
 		})
+	}
+}
+
+// Mainnet is identified by its genesis alone. It is read from the first
+// moment the chain exists, and a replaced block 1 is an ordinary fork.
+func TestMainnetSourcePinsGenesis(t *testing.T) {
+	testnet, fixture := testSource(t)
+	mainnet := testnet
+	mainnet.id.BlockOne = mainnet.id.Binding.Genesis
+	if !mainnet.id.valid() || mainnet.id.checkpointHeight() != 0 || testnet.id.checkpointHeight() != 1 {
+		t.Fatal("mainnet is pinned at height 0 and testnet at height 1")
+	}
+	ctx := t.Context()
+	chain := testChain()
+	prepare := func(reader source, pinsGenesis bool, old state, retained map[int64]block) (plan, error) {
+		fixture.mu.Lock()
+		fixture.pinsGenesis = pinsGenesis
+		fixture.mu.Unlock()
+		return reader.prepare(ctx, old, retained)
+	}
+
+	fixture.set(chain[:1], "")
+	first, err := prepare(mainnet, true, state{tipHeight: -1}, nil)
+	if err != nil || first.source.height != 0 || len(first.suffix) != 1 || first.suffix[0] != chain[0] {
+		t.Fatalf("mainnet with only its genesis = %+v, %v", first, err)
+	}
+	if _, err := prepare(testnet, false, state{tipHeight: -1}, nil); err == nil {
+		t.Fatal("testnet was read before block one existed")
+	}
+
+	retained := map[int64]block{0: chain[0], 1: chain[1]}
+	stored := state{revision: 1, tipHeight: 1, tipHash: chain[1].hash}
+	replaced := []block{chain[0], {1, firstDay + 5, 3, digest(40), chain[0].hash}}
+	fixture.set(replaced, "")
+	fork, err := prepare(mainnet, true, stored, retained)
+	if err != nil || fork.ancestor != 0 || len(fork.suffix) != 1 || fork.suffix[0] != replaced[1] {
+		t.Fatalf("mainnet after block 1 was replaced = %+v, %v", fork, err)
+	}
+	if _, err := prepare(testnet, false, stored, retained); !errors.Is(err, errIdentity) {
+		t.Fatalf("testnet after block 1 was replaced: %v, want %v", err, errIdentity)
+	}
+
+	fixture.set(chain[:1], "genesis")
+	if _, err := prepare(mainnet, true, state{tipHeight: -1}, nil); !errors.Is(err, errIdentity) {
+		t.Fatalf("mainnet on another genesis: %v, want %v", err, errIdentity)
 	}
 }
 

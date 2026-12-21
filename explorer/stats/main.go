@@ -33,12 +33,21 @@ func run(ctx context.Context, args []string) error {
 	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
 		return errors.New("usage: stats {web [flags]|init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
 	}
-	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
-		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),
-		IndexProfile: os.Getenv("STATS_INDEX_PROFILE"),
-	}}
+	id, err := statsIdentityFromEnv(os.Getenv, embeddedWebUI())
+	if err != nil {
+		return err
+	}
+	if id.Binding.IndexProfile == "" && id.checkpointHeight() == 0 && hashPattern.MatchString(id.Binding.Genesis) {
+		base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
+		if err != nil {
+			return err
+		}
+		if id.Binding.IndexProfile, err = awaitNodeIndexProfile(ctx, sourceClient(), base.JoinPath("status"), id.Binding); err != nil {
+			return err
+		}
+	}
 	if !id.valid() {
-		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE")
+		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE (mainnet: STATS_BLOCK_ONE unset, STATS_INDEX_PROFILE optional)")
 	}
 	hashOrder, err := resolveStatsHashOrder(id.Profile, os.Getenv, embeddedWebUI())
 	if err != nil {

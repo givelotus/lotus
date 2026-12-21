@@ -405,7 +405,9 @@ func (p *chronikProxy) ready(ctx context.Context) (readyResult, bool) {
 
 	var status chronikpb.LotusStatusResponse
 	var blockOne chronikpb.LotusBlockResponse
-	if !p.readProto(readyCtx, "/status", &status) || !p.readProto(readyCtx, "/blocks/by-height/1", &blockOne) {
+	pinHeight := identity{Binding: p.binding, BlockOne: p.checkpointWire}.checkpointHeight()
+	if !p.readProto(readyCtx, "/status", &status) ||
+		!p.readProto(readyCtx, "/blocks/by-height/"+strconv.FormatInt(pinHeight, 10), &blockOne) {
 		return readyResult{}, false
 	}
 	state := statusFromPB(&status)
@@ -414,7 +416,7 @@ func (p *chronikProxy) ready(ctx context.Context) (readyResult, bool) {
 	summary := blockOne.GetBlock().GetSummary()
 	blockID, _ := pbHash(summary.GetBlockId())
 	valid := state.Ready && snapOK &&
-		summary.GetHeight() == 1 && blockID == p.checkpointWire &&
+		summary.GetHeight() == uint64(pinHeight) && blockID == p.checkpointWire &&
 		state.Binding == p.binding && snap.binding == p.binding &&
 		state.Epoch != "" && state.Epoch == snap.Epoch &&
 		state.Generation != "" && state.Generation == snap.Generation

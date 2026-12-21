@@ -11,4 +11,6 @@ configMapGenerator:
     literals:
       - CHRONIK_ORIGIN=http://chronik.NAMESPACE.svc.cluster.local:8331
       - LOTUS_PROFILE=REPLACE_WITH_GENERATED_PROFILE_NAME
+      # Block-1 RPC hash of the instance. Remove this line for mainnet,
+      # which is pinned to its genesis block.
       - LOTUS_BLOCK_ONE_RPC=REPLACE_WITH_APPROVED_INSTANCE_CHECKPOINT

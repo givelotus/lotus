@@ -251,7 +251,12 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 		return oracleObservation{}, errors.New("native status unqualified")
 	}
 	tipHeight, err := strconv.ParseUint(st.Indexed.Height, 10, 64)
-	if err != nil || tipHeight < 1 || !hashPattern.MatchString(st.Indexed.Hash) || st.Indexed.Hash == zeroHash {
+	pinHeight := uint64(o.id.checkpointHeight())
+	pinParent := zeroHash
+	if pinHeight == 1 {
+		pinParent = o.id.Binding.Genesis
+	}
+	if err != nil || tipHeight < pinHeight || !hashPattern.MatchString(st.Indexed.Hash) || st.Indexed.Hash == zeroHash {
 		return oracleObservation{}, errors.New("invalid native tip")
 	}
 	snap := snapshot{
@@ -262,22 +267,22 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 		Generation: st.Generation,
 	}
 
-	b1Raw, err := o.readNative(ctx, "/blocks/by-height/1")
+	b1Raw, err := o.readNative(ctx, "/blocks/by-height/"+strconv.FormatUint(pinHeight, 10))
 	if err != nil {
 		return oracleObservation{}, err
 	}
 	var b1Env economicEnvelope
 	if json.Unmarshal(b1Raw, &b1Env) != nil || b1Env.Version != "1" || b1Env.Snapshot != snap || b1Env.Token == "" || !b1Env.Coverage.covers(snap.Height) {
-		return oracleObservation{}, errors.New("invalid block-1 envelope")
+		return oracleObservation{}, errors.New("invalid checkpoint envelope")
 	}
 	var b1Data struct {
 		BlockID string `json:"block_id"`
 		PrevID  string `json:"prev_id"`
 		Height  string `json:"height"`
 	}
-	if json.Unmarshal(b1Env.Data, &b1Data) != nil || b1Data.Height != "1" ||
-		b1Data.BlockID != o.id.BlockOne || b1Data.PrevID != o.id.Binding.Genesis {
-		return oracleObservation{}, errors.New("block-1 checkpoint mismatch")
+	if json.Unmarshal(b1Env.Data, &b1Data) != nil || b1Data.Height != strconv.FormatUint(pinHeight, 10) ||
+		b1Data.BlockID != o.id.BlockOne || b1Data.PrevID != pinParent {
+		return oracleObservation{}, errors.New("checkpoint mismatch")
 	}
 
 	token := b1Env.Token
@@ -354,8 +359,8 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 			if top == 0 && (item.BlockID != o.id.Binding.Genesis || item.PrevID != zeroHash) {
 				return oracleObservation{}, errors.New("native genesis mismatch")
 			}
-			if top == 1 && (item.BlockID != o.id.BlockOne || item.PrevID != o.id.Binding.Genesis) {
-				return oracleObservation{}, errors.New("native block-1 mismatch")
+			if top == pinHeight && (item.BlockID != o.id.BlockOne || item.PrevID != pinParent) {
+				return oracleObservation{}, errors.New("native checkpoint mismatch")
 			}
 			summaries = append(summaries, summary{
 				blockID: item.BlockID,

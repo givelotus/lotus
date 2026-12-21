@@ -49,7 +49,19 @@ type identity struct {
 func (id identity) valid() bool {
 	return profilePattern.MatchString(id.Profile) && hashPattern.MatchString(id.Binding.ChainID) &&
 		hashPattern.MatchString(id.Binding.Genesis) && hashPattern.MatchString(id.Binding.IndexProfile) &&
-		hashPattern.MatchString(id.BlockOne) && id.BlockOne != zeroHash && id.BlockOne != id.Binding.Genesis
+		hashPattern.MatchString(id.BlockOne) && id.BlockOne != zeroHash
+}
+
+// checkpointHeight is the height of the block that pins this chain. Mainnet
+// is pinned to its genesis block, so BlockOne holds the genesis and a replaced
+// block 1 is an ordinary reorganisation. Every other network is pinned to
+// block 1. Only registryProfile.pinsGenesis decides which networks may carry
+// the genesis here.
+func (id identity) checkpointHeight() int64 {
+	if id.BlockOne == id.Binding.Genesis {
+		return 0
+	}
+	return 1
 }
 
 type anchor struct {
@@ -247,8 +259,8 @@ func (s source) open(ctx context.Context) (observation, error) {
 	heightVal := status.GetIndexedAnchor().GetHeight()
 	if !status.GetReady() || status.GetReason() != "ready" || caps == nil || !caps.GetBlocks() ||
 		!idxOK || !authOK || indexed != authority || !covOK || !cov.covers(indexed.Height) ||
-		heightVal < 1 || heightVal > math.MaxInt64-1 || status.Generation == nil || !epochOK {
-		return observation{}, errors.New("source lacks a ready observation covering block one")
+		heightVal > math.MaxInt64-1 || int64(heightVal) < s.id.checkpointHeight() || status.Generation == nil || !epochOK {
+		return observation{}, errors.New("source lacks a ready observation covering its checkpoint block")
 	}
 	obs := observation{
 		snapshot: snapshot{
@@ -261,12 +273,14 @@ func (s source) open(ctx context.Context) (observation, error) {
 		height:   int64(heightVal),
 		economic: caps.GetTransactions() && caps.GetOutputs(),
 	}
-	checkpoint, token, err := s.page(ctx, obs, 1, 2)
+	// The page runs from the checkpoint down to the genesis, and page verifies
+	// that each block is the parent of the one above it.
+	top := s.id.checkpointHeight()
+	checkpoint, token, err := s.page(ctx, obs, top, int(top)+1)
 	if err != nil {
 		return observation{}, err
 	}
-	if checkpoint[0].hash != s.id.BlockOne || checkpoint[0].parent != s.id.Binding.Genesis ||
-		checkpoint[1].hash != s.id.Binding.Genesis {
+	if checkpoint[0].hash != s.id.BlockOne || checkpoint[top].hash != s.id.Binding.Genesis {
 		return observation{}, errIdentity
 	}
 	obs.token = token

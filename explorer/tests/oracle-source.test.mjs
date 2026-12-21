@@ -96,7 +96,7 @@ function fixture(tipHeight = 5, hashOrder = 'reverse-native') {
     const parts = path.split('/').slice(1);
     const byHeight = parts[0] === 'blocks' && parts[1] === 'by-height';
     const pinned = url.searchParams.get('snapshot_token');
-    if (path !== '/status' && !(byHeight && parts[2] === '1' && pinned === null)) assert.equal(pinned, token());
+    if (path !== '/status' && !(byHeight && ['0', '1'].includes(parts[2]) && pinned === null)) assert.equal(pinned, token());
     let result;
     if (path === '/status') {
       const current = snapshot();
@@ -151,7 +151,7 @@ function fixture(tipHeight = 5, hashOrder = 'reverse-native') {
   }
 
   const source = options => createOracleSource({
-    read, binding, blockOne: blocks[1].id, hashOrder, ...options,
+    read, binding, blockOne: blocks[1]?.id, hashOrder, ...options,
   });
   return {
     read, source, calls, binding, overrides, reorg,
@@ -182,6 +182,26 @@ test('qualifies ascending exact payout and work inputs at a pinned canonical tip
     assert.ok(Object.isFrozen(value));
   }
   assert.ok(Object.isFrozen(result.blocksAsc) && Object.isFrozen(result.snapshot));
+});
+
+test('a mainnet source is pinned to its genesis: it reads before block 1 exists and through its replacement', async () => {
+  const f = fixture(0);
+  const source = f.source({blockOne: f.binding.genesis});
+  const first = await source.collect({windowBlocks: 4});
+  assert.deepEqual(first.blocksAsc.map(block => block.height), [0n]);
+  assert.equal(first.snapshot.tip, f.binding.genesis);
+  assert.ok(f.calls.includes('/blocks/by-height/0') && !f.calls.includes('/blocks/by-height/1'));
+  f.reorg(1, 2, 'first-block-one');
+  assert.equal((await source.collect({windowBlocks: 4})).blocksAsc[1].blockId, f.block(1).id);
+  f.reorg(1, 2, 'replaced-block-one');
+  const replaced = await source.collect({windowBlocks: 4});
+  assert.deepEqual(replaced.blocksAsc.map(block => block.blockId), [0, 1, 2].map(height => f.block(height).id));
+  // A block-1 source still refuses that replacement.
+  const testnet = fixture(2);
+  const pinned = testnet.source();
+  await pinned.collect({windowBlocks: 2});
+  testnet.reorg(1, 2, 'replaced-block-one');
+  await assert.rejects(pinned.collect({windowBlocks: 2}), /Native checkpoint mismatch/);
 });
 
 test('bounds pages to 100 records and returns genesis when the requested window reaches it', async () => {

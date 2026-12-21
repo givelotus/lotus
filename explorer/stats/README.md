@@ -19,6 +19,19 @@ three modes using independently recorded network identity values.
 - `STATS_BLOCK_ONE` is the independently recorded block-one checkpoint in
   native Chronik hex. Convert an RPC display hash only when the configured
   profile says the RPC byte order is reversed.
+
+Mainnet is the exception. Its identity is its genesis block alone: the first
+block can take days to mine and can be replaced like any other, so nothing
+waits for it or pins it. For the registry's mainnet profile
+(`signing_profiles.mainnet`) `STATS_BLOCK_ONE` must be unset, and
+`STATS_INDEX_PROFILE` may be unset, in which case the process reads the index
+profile from the node's status at `STATS_CHRONIK_ORIGIN` before it starts and
+retries until the node answers on the configured genesis. The stored
+`block_one` column and the `block_one` field in responses then carry the
+genesis hash. One rule decides this: `pinsGenesis` in [web.go](web.go). The
+service runs with only the genesis block present and treats a replaced block 1
+as an ordinary fork. Every other network keeps its block-one checkpoint.
+
 - `STATS_RPC_GENESIS_BYTE_ORDER` optionally overrides the hash text byte order
   (`reverse-native` or `native`) used for Chronik URL paths and JSON API hash
   fields. When unset, it is resolved from `STATS_PROFILE` in the network profile
@@ -59,7 +72,7 @@ HTTP 503 if it is busy or has no available revision.
 ## Reconciliation bounds
 
 Each poll matches ready status to a pinned block page and checks genesis
-and block one. Continuations must stay in that pin with complete height
+and block one (on mainnet, the genesis alone). Continuations must stay in that pin with complete height
 coverage. The service works in up to 512-block stages when starting from an
 empty database or appending to a known tip. Economic stages have a separate 32-block budget because they read additional native details. Each stage verifies its full
 ancestry from the prior revision and also rechecks the pin at the source

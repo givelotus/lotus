@@ -244,7 +244,19 @@ origin reachable from the explorer Pods.
 Select a generated registry entry with `LOTUS_PROFILE` and supply the instance's
 independently recorded block-1 RPC display hash in `LOTUS_BLOCK_ONE_RPC`.
 Both readiness and the read proxy require the indexed checkpoint and selected
-chain, genesis and index profile. For private local review, add `--pinned` to
+chain, genesis and index profile.
+
+Mainnet is pinned to its genesis block instead. For the registry's mainnet
+profile (`signing_profiles.mainnet`) leave `LOTUS_BLOCK_ONE_RPC` unset: the
+Explorer refuses to start with it. The server is ready as soon as the node
+serves that genesis, at tip height 0, and readiness reads block 0, never
+block 1, so a replaced block 1 is an ordinary reorganisation. The registry does
+not record mainnet's Chronik index profile; the server reads it from the node's
+status before serving (`/healthz` answers meanwhile, every other route answers
+503), unless `LOTUS_INDEX_PROFILE` supplies it. Testnet and regtest still
+require their block-1 hash, and a block-1 hash equal to the genesis is refused.
+The rule lives in `pinsGenesis` in [stats/web.go](stats/web.go), mirrored for
+the development server in [server.mjs](server.mjs). For private local review, add `--pinned` to
 the loopback server invocation and supply the same environment variables.
 
 To review a captured regtest chain, point `LOTUS_PROFILE_REGISTRY` at the
