@@ -2289,7 +2289,7 @@ onBeforeUnmount(() => {
       :chain="accountChain" :checkpoint="checkpoint"
       :previous="accountPrevious"
       :start-expanded="mode === 'account'"
-      :hide-heading="mode === 'account'"
+      :hide-heading="true"
       :busy="busy || applying"
       :perform="performAccount"
       @busy-change="setAccountBusy"
@@ -2683,7 +2683,22 @@ onBeforeUnmount(() => {
   border: 1px solid currentColor;
   color: var(--warning, #92400e);
 }
+.network-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-basis: 100%;
+}
+.network-choice > span {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.network-choice-select {
+  min-width: 11rem;
+}
 .ext-auth-banner {
+  margin: 0 0 0.85rem;
   padding: .6rem .8rem;
   border-radius: 10px;
   border: 1px solid rgba(52, 211, 153, 0.35);
