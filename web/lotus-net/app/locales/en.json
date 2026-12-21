@@ -697,7 +697,7 @@
       "sourceSetup": "Source & setup ↗"
     },
     "compiler": {
-      "tag": "Compiler · v0.4.0 · edition \"2026.3\"",
+      "tag": "Compiler · {version} · edition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Turns Lotus contracts and token policies into Lotus VM bytecode and MAST trees, outputting typed ABI bindings with static ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "the developer API guide"
     },
     "compilerInstall": {
-      "heading": "Install the Lotus Compiler ({pkg} v0.4.0)",
+      "heading": "Install the Lotus Compiler ({pkg} {version})",
       "npmIntro": "Install the published {pkg} ({version}) CLI from npm (Node.js 20+), which provides {compileCmd}, {shortCmd}, the {tokenCmd} CLI, and the built-in Edition 2026.3 {stdPkg} package. Browse complete examples in the {gallery}:",
       "galleryLink": "Contract Gallery",
       "npmAria": "Install {pkg} from npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Language & VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Language & VM",
         "body": "Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute-unit bounds, and audited standard templates.",
         "primaryLink": "Install on npm ↗",
         "secondaryLink": "Language reference"
@@ -1936,7 +1936,7 @@
       "heading": "Protocol stack",
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edition \"2026.3\"",
         "body": "Statically typed contract language targeting Lotus VM Stack + MAST bytecode along with policy trees and typed ABI bindings. Grab it via npm or tarball for compile-verified std/ templates with build-time staticInvocationCu bounds.",
         "linkLabel": "Language reference"
       },

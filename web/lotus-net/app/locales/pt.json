@@ -697,7 +697,7 @@
       "sourceSetup": "Código-fonte e configuração ↗"
     },
     "compiler": {
-      "tag": "Compilador · v0.4.0 · edição \"2026.3\"",
+      "tag": "Compilador · {version} · edição \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Transforma contratos Lotus e políticas de tokens em bytecode da Lotus VM e árvores MAST, gerando bindings ABI tipados com limites estáticos de custo em ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "o guia de API para desenvolvedores"
     },
     "compilerInstall": {
-      "heading": "Instalar o Compilador Lotus ({pkg} v0.4.0)",
+      "heading": "Instalar o Compilador Lotus ({pkg} {version})",
       "npmIntro": "Instale a CLI publicada {pkg} ({version}) via npm (Node.js 20+), que fornece {compileCmd}, {shortCmd}, a CLI {tokenCmd} e o pacote integrado {stdPkg} da Edição 2026.3. Veja exemplos completos na {gallery}:",
       "galleryLink": "Galeria de Contratos",
       "npmAria": "Instalar {pkg} via npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Linguagem e VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Linguagem e VM",
         "body": "Compile covenants da edição 2026.2 com tipos hash nominais, estado declarativo, limites estáticos de unidades de computação e modelos padrão auditados.",
         "primaryLink": "Instalar via npm ↗",
         "secondaryLink": "Referência da linguagem"
@@ -1936,7 +1936,7 @@
       "heading": "Pilha do protocolo",
       "compiler": {
         "title": "Lotus Compiler e Contratos Padrão",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edition \"2026.3\"",
         "body": "Linguagem de contratos de tipagem estática voltada a bytecode Stack + MAST da Lotus VM, junto com árvores de políticas e bindings ABI tipados. Instale via npm ou tarball para obter templates std/ verificados na compilação com limites staticInvocationCu em tempo de build.",
         "linkLabel": "Referência da linguagem"
       },

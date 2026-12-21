@@ -697,7 +697,7 @@
       "sourceSetup": "Sumber & pengaturan ↗"
     },
     "compiler": {
-      "tag": "Kompiler · v0.4.0 · edisi \"2026.3\"",
+      "tag": "Kompiler · {version} · edisi \"2026.3\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
       "bodyBefore": "Mengubah kontrak Lotus dan kebijakan token menjadi bytecode Lotus VM serta pohon MAST, menghasilkan binding ABI bertipe dengan batas biaya ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "panduan API pengembang"
     },
     "compilerInstall": {
-      "heading": "Instal Kompiler Lotus ({pkg} v0.4.0)",
+      "heading": "Instal Kompiler Lotus ({pkg} {version})",
       "npmIntro": "Instal CLI {pkg} ({version}) dari npm (Node.js 20+), yang menyediakan {compileCmd}, {shortCmd}, CLI {tokenCmd}, serta paket bawaan Edition 2026.3 {stdPkg}. Telusuri contoh lengkap di {gallery}:",
       "galleryLink": "Galeri Kontrak",
       "npmAria": "Instal {pkg} dari npm",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Kompiler Lotus",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Bahasa & VM",
+        "subtitle": "{'@'}givelotus/compiler {version} · Bahasa & VM",
         "body": "Kompilasi covenant edisi 2026.2 dengan tipe hash nominal, state deklaratif, batas unit komputasi statis, dan templat standar yang telah diaudit.",
         "primaryLink": "Pasang di npm ↗",
         "secondaryLink": "Referensi bahasa"
@@ -1936,7 +1936,7 @@
       "heading": "Tumpukan protokol",
       "compiler": {
         "title": "Kompiler Lotus & Kontrak Standar",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edisi \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edisi \"2026.3\"",
         "body": "Bahasa kontrak bertipe statis yang menargetkan bytecode Lotus VM Stack + MAST beserta pohon kebijakan dan binding ABI bertipe. Ambil melalui npm atau tarball untuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat build.",
         "linkLabel": "Referensi bahasa"
       },

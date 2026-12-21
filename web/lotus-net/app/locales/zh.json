@@ -697,7 +697,7 @@
       "sourceSetup": "源码与配置 ↗"
     },
     "compiler": {
-      "tag": "编译器 · v0.4.0 · 版本 \"2026.3\"",
+      "tag": "编译器 · {version} · 版本 \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "将 Lotus 合约与代币策略编译为 Lotus VM 字节码与 MAST 树，输出带静态 ",
@@ -764,7 +764,7 @@
       "apiGuideLink": "开发者 API 指南"
     },
     "compilerInstall": {
-      "heading": "安装 Lotus 编译器（{pkg} v0.4.0）",
+      "heading": "安装 Lotus 编译器（{pkg} {version}）",
       "npmIntro": "通过 npm（需 Node.js 20+）安装已发布的 {pkg}（{version}）命令行工具，内含 {compileCmd}、{shortCmd}、{tokenCmd} CLI 以及内置的 2026.3 版 {stdPkg} 标准库包。可在{gallery}中浏览完整示例：",
       "galleryLink": "合约示例库",
       "npmAria": "通过 npm 安装 {pkg}",
@@ -1221,7 +1221,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.4.0 · 语言与虚拟机",
+        "subtitle": "{'@'}givelotus/compiler {version} · 语言与虚拟机",
         "body": "编译 2026.2 版契约合约，支持名义哈希类型、声明式状态、静态计算单元上限，以及经过审计的标准模板。",
         "primaryLink": "通过 npm 安装 ↗",
         "secondaryLink": "语言参考"
@@ -1936,7 +1936,7 @@
       "heading": "协议技术栈",
       "compiler": {
         "title": "Lotus Compiler 与标准合约",
-        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler {version} · edition \"2026.3\"",
         "body": "面向 Lotus VM Stack + MAST 字节码的静态类型合约语言，同时生成策略树与类型化 ABI 绑定。可通过 npm 或压缩包获取，内置经编译验证的 std/ 模板及构建期 staticInvocationCu 上限。",
         "linkLabel": "语言参考"
       },
