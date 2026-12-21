@@ -14,7 +14,7 @@
     "summary": "How Snowstorm validators govern the 25% treasury coinbase split, why we recommend keeping the default developer treasury, and how key rotation avoids scheduled hardforks.",
     "category": "staking",
     "audience": "Validators & node operators",
-    "updated": "2026-12-10",
+    "updated": "2026-12-21",
     "readTime": "7 min read"
   },
   {
@@ -32,7 +32,7 @@
     "summary": "Build lotus-miner-cli from source, benchmark your hardware offline, configure solo or pool mining, and test on regtest or testnet.",
     "category": "mining",
     "audience": "Miners",
-    "updated": "2026-12-10",
+    "updated": "2026-12-21",
     "readTime": "7 min read"
   },
   {

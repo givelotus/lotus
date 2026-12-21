@@ -175,7 +175,7 @@
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer",
       "ctaTour": "Kunin ang Economic Tour →",
-      "launchBanner": "Ilulunsad ang Mainnet sa Dis 21, 2026 (20:50 UTC · Winter Solstice) · Subukan ang pampublikong testnet ngayon",
+      "launchBanner": "Live na ang Lotus mainnet · Inilunsad noong Dis 21, 2026, 20:50 UTC, sa Winter Solstice",
       "ctaMineVase": "Mag-mine nang libre sa Vase (~5 min) →",
       "countdownUnits": {
         "d": "a",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Walang paywall. Walang pre‑mine, walang buy‑in. Ikaw ang magmi-mine, ikaw ang may hawak ng susi.",
-      "sub": "Ilulunsad ang Mainnet sa Winter Solstice, Disyembre 21, 2026 sa 20:50 UTC. Buksan ang Vase ngayon at magmina sa pampublikong testnet sa loob lang ng mga 5 minuto.",
+      "sub": "Naging live ang mainnet noong Winter Solstice, Disyembre 21, 2026 sa 20:50 UTC. Buksan ang Vase at magsimulang magmina sa loob lang ng mga 5 minuto. Bukas pa rin ang pampublikong testnet kung gusto mo munang magsanay.",
       "ctaMine": "Magsimulang Mag-mine nang Libre sa Vase (~5 min) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "I-download ang Lotus (XPI) Node at mga Tool",
-    "metaDescription": "Mag-download ng mga beripikadong binary ng Lotus (XPI) testnet node, Lotus Compiler, Vase Web Wallet, at mga conformance test vector.",
+    "metaDescription": "Mag-download ng mga beripikadong binary ng Lotus (XPI) node, Lotus Compiler, Vase Web Wallet, at mga conformance test vector.",
     "heading": "Mga Download",
-    "lead": "Kumuha ng mga beripikadong binary para sa Lotus testnet node, i-install ang contract compiler, buksan ang Vase sa iyong browser, o suriin ang sarili mong client laban sa aming mga inilathalang test vector.",
+    "lead": "Kumuha ng mga beripikadong binary para sa Lotus node, i-install ang contract compiler, buksan ang Vase sa iyong browser, o suriin ang sarili mong client laban sa aming mga inilathalang test vector.",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Buong testnet node na may naka-embed na Chronik indexing at WebSocket peering. Nakalaan ang mga prebuilt tarball para sa Linux x86-64. Sa macOS o ARM64, direktang mag-build mula sa source sa ibaba.",
+      "body": "Buong node para sa mainnet at sa pampublikong testnet, na may naka-embed na Chronik indexing at WebSocket peering. May mga prebuilt na archive para sa Linux x86-64, Linux ARM64, at macOS sa Apple Silicon; nakalista ang bawat file sa ibaba ng pahinang ito. Sa ibang system, mag-build mula sa source.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Mga tala ng release",
       "linuxSetup": "Pag-setup sa Linux",
-      "sourceBuild": "Pag-build sa macOS / ARM64"
+      "sourceBuild": "Mag-build mula sa source"
     },
     "miner": {
       "tag": "Miner",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Magpadala at tumanggap ng testnet XPI sa iyong browser nang walang ini-install. Ginagawa pa ang mga native na iOS at Android wallet.",
+      "body": "Magpadala at tumanggap ng XPI sa iyong browser nang walang ini-install. Sa mainnet nagbubukas ang Vase, at puwede kang lumipat sa pampublikong testnet para magsanay. Ginagawa pa ang mga native na iOS at Android wallet.",
       "ctaOpen": "Buksan ang Vase Web",
       "ctaStatus": "Status ng Vase Web",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Narito ang bawat build na inilathala ng aming release pipeline, kasama ang mga checksum nito. Laging suriin ang file laban sa SHA256SUMS bago ito patakbuhin.",
       "node": {
         "title": "Lotus node",
-        "body": "Mga kasalukuyang release ng Lotus node. Mga testnet build muna ang makikita rito hanggang sa mailunsad ang mainnet."
+        "body": "Mga kasalukuyang release ng Lotus node. Iisang node ang nagpapatakbo ng mainnet at ng pampublikong testnet."
       },
       "miner": {
         "title": "Lotus GPU Miner",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Integrasyon ng exchange sa Lotus",
-    "metaDescription": "Paano ikinakabit ng mga exchange at custodian ang mga deposito, withdrawal, at Chronik indexing ng Lotus (XPI) sa pampublikong testnet.",
+    "metaDescription": "Paano ikinakabit ng mga exchange at custodian ang mga deposito, withdrawal, at Chronik indexing ng Lotus (XPI) sa mainnet, matapos subukin sa pampublikong testnet.",
     "backToDevelopers": "Mga Developer",
     "heading": "Integrasyon ng exchange sa Lotus",
-    "leadBefore": "Para sa pampublikong Testnet lang: huwag munang paganahin ang mga deposito sa mainnet. Sinasaklaw ng gabay na ito ang lahat ng kailangan ng team ng exchange o custody para ikabit at beripikahin ang mga deposito, withdrawal, at accounting ng Lotus (XPI). Gumagamit ang testnet ng mga Bech32m txpi1 address (xpi1 sa mainnet), na hindi kailanman nakakahalo sa mga lotus_ address ng Lotus Legacy, at lahat ay tumatakbo mula sa iisang",
+    "leadBefore": "Live na ang Lotus mainnet. Sinasaklaw ng gabay na ito ang lahat ng kailangan ng team ng exchange o custody para ikabit at beripikahin ang mga deposito, withdrawal, at accounting ng Lotus (XPI). Gumagamit ang mainnet ng mga Bech32m xpi1 address (txpi1 sa testnet), na hindi kailanman nakakahalo sa mga lotus_ address ng Lotus Legacy, at lahat ay tumatakbo mula sa iisang",
     "leadAfter": "node at ang built-in nitong Chronik indexer.",
     "parameters": {
       "heading": "Mga parameter ng network at mga pin ng integrasyon",
-      "introBefore": "Ihanda muna ang iyong integrasyon sa Lotus testnet (walang halagang pera ang test XPI), pagkatapos ay i-pin ang aprubadong mainnet release, genesis hash, block-one checkpoint, at signing",
+      "introBefore": "Ihanda muna ang iyong integrasyon sa Lotus testnet (walang halagang pera ang test XPI), pagkatapos ay i-pin ang aprubadong mainnet release, genesis hash, at signing",
       "introAfter": "bago buksan ang mga production market.",
       "colParam": "Parameter",
       "colSpec": "Espesipikasyon",
       "colRequirement": "Kinakailangan sa operasyon",
       "pins": {
         "addressPrefix": {
-          "param": "Prefix ng address (testnet)",
+          "param": "Prefix ng address (mainnet / testnet)",
           "note": "I-validate laban sa naka-pin na network bago magtalaga ng mga deposit address."
+        },
+        "genesis": {
+          "param": "Genesis block ng mainnet",
+          "note": "Tiyaking ito ang hash na iniuulat ng iyong node para sa block 0 bago tumanggap ng mga deposito."
         },
         "baseUnit": {
           "param": "Pangunahing yunit ng pagtutuos",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "I-pin ang node at Chronik sa pagsisimula",
         "p1": "Magpatakbo ng isang nasuring",
-        "p2": "release na may nakapaloob na Chronik indexer. Sa bawat pag-start o pag-restart, tiyakin ang genesis block, block-one checkpoint, signing",
+        "p2": "release na may nakapaloob na Chronik indexer. Sa bawat pag-start o pag-restart, tiyakin ang genesis block, signing",
         "p3": ", address prefix, at RPC network selector. Awtomatikong ihinto ang mga deposito at withdrawal kung mag-iba ang alinmang pin."
       },
       "step2": {
