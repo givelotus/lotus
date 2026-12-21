@@ -442,7 +442,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
     <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
-      <p v-if="record" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
+      <p v-if="record && unlocked" class="small muted" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
       <form v-if="!auth && forgotPasswordMode" method="post" name="lotus-account-password-reset" @submit.prevent="requestAccountPasswordReset" autocomplete="on">
         <p class="recovery-status is-invalid reset-warning-box" role="note" data-testid="lotus-account-reset-warning">
           Resetting your password (instead of changing it while signed in) cannot decrypt your existing cloud wallet backup. Your wallet will be lost unless you have your Recovery Code or Recovery Shares.

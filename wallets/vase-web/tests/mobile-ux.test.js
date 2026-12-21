@@ -70,3 +70,12 @@ test('Vase global button styles do not clobber @givelotus/ui primitives and noti
   assert.match(css, /button:not\(\[class\*="ui-"\]\)\s*\{/);
   assert.match(live, /async function onEnableNotificationsFromBanner\(\)[\s\S]*?Promise\.race\(/);
 });
+
+test('Account unlock screen avoids duplicate headings, debug revision copy, and cramped header/banner spacing', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
+  assert.match(access, /<AccountWalletPanel[\s\S]*?:hide-heading="true"/);
+  assert.match(access, /\.network-choice\s*\{[\s\S]*?display:\s*flex;[\s\S]*?gap:\s*0\.65rem;/);
+  assert.match(access, /\.ext-auth-banner\s*\{[\s\S]*?margin:\s*0 0 0\.85rem;/);
+  assert.match(panel, /v-if="record && unlocked"[\s\S]*?data-testid="lotus-wallet-record"/);
+});
