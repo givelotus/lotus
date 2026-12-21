@@ -82,6 +82,9 @@
       "genesis_chronik_hex": "24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000",
       "caip2": "bip122:00000000000079514549e150a0954d63",
       "rpc_genesis_byte_order": "reverse-native",
+      "source_commit": "4efc5da7fb46e5609289587eadcebcf519332d8a",
+      "source_tree": "1d7b7343d0cfaf1a781c53aa7e690026cc47524b",
+      "daemon_sha256": "04be968d1655ba11fbfe368b6c4ddd36c3aef3777e872005ae6dbd5cfb99530f",
       "extension_signing_enabled": false,
       "genesis": {
         "bits_hex": "1a280830",
