@@ -1,11 +1,14 @@
 // Read-only live acceptance against the staged candidate or exact-digest prod.
 // Run in a pinned Playwright environment; a loopback Host-header adapter is
 // used only for the CI port-forward, never for an arbitrary remote host.
+// When the Explorer serves several networks, name the one with a price and
+// history by its path: LOTUS_EXPLORER_URL=https://explorer.lotus.net/testnet.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {pathToFileURL} from 'node:url';
 const origin=new URL(process.env.LOTUS_EXPLORER_URL??'https://explorer.lotus.net');
-if (origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash||
+const network=origin.pathname==='/'?'':origin.pathname;
+if (origin.username||origin.password||!/^(|\/[a-z][a-z0-9]{0,15})$/.test(network)||origin.search||origin.hash||
   !((origin.protocol==='https:'&&origin.hostname==='explorer.lotus.net')||
     (origin.protocol==='http:'&&origin.hostname==='127.0.0.1'))) throw new Error('Use the approved public Explorer or a local candidate port-forward');
 const entry=process.env.PLAYWRIGHT_ENTRY;
@@ -60,7 +63,7 @@ try{
       });
       page.setDefaultTimeout(40000);
       await page.setViewportSize({width:1440,height:900});
-      await page.goto(base);
+      await page.goto(base+network);
       const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
       await card.waitFor();
       await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();

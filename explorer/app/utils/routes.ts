@@ -71,3 +71,23 @@ export function isSpaPath(path: string): boolean {
   return SPA_ROUTE_PREFIXES.some(prefix => prefix.endsWith('/') ? path.startsWith(prefix) && path.length > prefix.length
     : path === prefix || path.startsWith(prefix + '/'));
 }
+
+/** Pages of one record, and the list that holds such records on any network. */
+const RECORD_LISTS: [string, string][] = [
+  ['/block/', '/blocks'], ['/tx/', '/transactions'], ['/output/', '/transactions'], ['/token/', '/tokens'], ['/address/', '/'],
+];
+
+/** The list page for a record page, or null when the path is not one record's page. */
+export function recordListPath(path: string): string | null {
+  return RECORD_LISTS.find(([prefix]) => path.startsWith(prefix) && path.length > prefix.length)?.[1] ?? null;
+}
+
+/**
+ * Where the network selector sends this page on another network: the same
+ * view, or the matching list when the page shows one record, because a block,
+ * transaction, token or address of one network does not exist on another.
+ */
+export function networkSwitchPath(base: string, path: string): string {
+  const target = recordListPath(path) ?? (isSpaPath(path) ? path : '/');
+  return base + (target === '/' && base ? '' : target) || '/';
+}

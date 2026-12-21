@@ -1,3 +1,5 @@
+import { networkBase } from './network-base.js';
+
 export type WatchStatus = 'unconfirmed' | 'frozen' | 'confirmed';
 export type WatchEvent = {kind: 'status'; txid: string; status: WatchStatus}
   | {kind: 'refresh'; txid?: string};
@@ -45,7 +47,7 @@ export class WatchEvents {
       const selected = [...this.listeners].map(item => item.selection);
       for (const id of [...new Set(selected.flatMap(item => item.txids ?? []))].sort()) queries.append('txid', id);
       for (const root of [...new Set(selected.flatMap(item => item.branches ?? []))].sort()) queries.append('branch', root);
-      const path = queries.size ? '/api/v1/explorer/watch-events?' + queries : '';
+      const path = queries.size ? networkBase() + '/api/v1/explorer/watch-events?' + queries : '';
       if (path === this.path) return;
       this.path = path;
       this.connect();

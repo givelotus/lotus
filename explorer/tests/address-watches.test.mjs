@@ -49,6 +49,19 @@ test('address lookup derives the node-verified branch for each shared key-hash a
   assert.throws(() => nativeAddress('r' + uppercase.slice(1), vector.hrp));
 });
 
+test('mainnet addresses are watched on mainnet and nowhere else', () => {
+  const map = new Map();
+  const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+  const mainnetAddress = encodeTyped('xpi', keyhash, 1);
+  const watches = new AddressWatches(scope, 'xpi', storage);
+  assert.throws(() => watches.add(address));
+  watches.add(mainnetAddress);
+  assert.deepEqual(watches.list(), [mainnetAddress]);
+  assert.equal(watches.decode(mainnetAddress).root, nativeAddress(address, 'txpi').root);
+  assert.throws(() => new AddressWatches(scope, 'txpi', storage).add(mainnetAddress));
+  assert.throws(() => new AddressWatches(scope, '', storage), /pinned network/);
+});
+
 test('canonical testnet address checks checksum, network and wallet type before storing', () => {
   const map = new Map();
   const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };

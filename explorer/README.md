@@ -319,6 +319,70 @@ by Cloudflare Pages. Link from that page to the explorer hostname when the
 approved frontend is live. Near a rollout or Chronik restart, the page reports
 unavailable or stale observations until the index is ready again.
 
+## One host, several networks
+
+One `web` process can serve several networks on one host. Set
+`EXPLORER_NETWORKS` to their names, default first:
+
+```sh
+EXPLORER_NETWORKS=mainnet,testnet
+```
+
+- The default network is served at the root. Every other network is served
+  under `/<name>`, pages and API alike: `/testnet/blocks`,
+  `/testnet/api/v1/explorer/status`, `/testnet/readyz`. A link therefore names
+  its network and can be shared.
+- Each network has its own configuration: the variables `web` reads, prefixed
+  with the name in capitals. `MAINNET_CHRONIK_ORIGIN`, `MAINNET_LOTUS_PROFILE`,
+  `MAINNET_STATS_DATABASE_URL`, `MAINNET_STATS_MANAGED_ROLE_SUFFIX`;
+  `TESTNET_CHRONIK_ORIGIN`, `TESTNET_LOTUS_PROFILE`,
+  `TESTNET_LOTUS_BLOCK_ONE_RPC`, `TESTNET_STATS_DATABASE_URL` and so on. `PORT`,
+  `EXPLORER_STATIC_DIR` and `EXPLORER_PUBLIC_HOST` are shared. The flags that
+  name one network (`--chronik-origin`, `--stats-api`, `--profile-registry`)
+  are refused. Every network must be pinned to a registry profile.
+- Each network waits for its own node and opens its own statistics database,
+  so one network being down answers 503 on its own paths only. `/healthz` is
+  local to the process and always answers.
+- The web process only reads statistics. Each network's writers
+  (`ingest`, `sources-poll`, and `init` for migrations) run as separate
+  processes with that network's `STATS_*` variables and database; see
+  [stats/README.md](stats/README.md#managed-staging-and-production-roles).
+- The page shows a network selector in its header. The server writes the list
+  (`id`, display name from the profile's network, path prefix) and the page's
+  own prefix into `index.html` (`data-networks`, `data-network-base`); the page
+  keeps no list of its own. Choosing a network loads the same view under the
+  other network's path, where the server hands the page that network's
+  configuration. A page that shows one block, transaction, output, token or
+  address switches to the list of those records instead, because the record
+  does not exist on the other network.
+- Address watches are offered on every pinned network. The address prefix
+  (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
+  (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
+  no second list of prefixes. Saved watches are kept per chain, so a mainnet
+  watch is not listed on testnet. Every network the registry signs for hashes
+  branch roots with the current `Lotus/branch` label.
+- Links made when the host served only testnet have no prefix and now open on
+  the default network. An address is redirected by the server to the network
+  its prefix names (`/address/txpi1...` to `/testnet/address/txpi1...`). A
+  block, transaction, output or token that the default network does not have
+  shows "Look on Testnet", which opens the same record there. `/mainnet/...`
+  redirects to the root.
+
+With `EXPLORER_NETWORKS` unset the process serves one network from the
+unprefixed variables, exactly as before. `server.mjs` serves one network only.
+
+The rule lives in [stats/networks.go](stats/networks.go); the page side is
+[src/network-base.ts](src/network-base.ts), [app/utils/boot-config.ts](app/utils/boot-config.ts)
+and [app/components/NetworkSelector.vue](app/components/NetworkSelector.vue).
+`tests/browser-networks.mjs` drives the selector in a browser against a running
+two-network Explorer.
+
+`--public` is the public mode for any network the site serves: one Host
+(`EXPLORER_PUBLIC_HOST`, default `explorer.lotus.net`), read routes only, and
+the registry bundled with the release. It accepts mainnet and the qualified
+public testnet. `--public-testnet` is the same and refuses every profile but
+the public testnet.
+
 ## Observations and error states
 
 The first data response pins the complete screen. Every following detail,

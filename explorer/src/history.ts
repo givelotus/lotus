@@ -1,4 +1,5 @@
 import { decimal, hash, object } from './client.js';
+import { networkBase } from './network-base.js';
 import { node } from './records.js';
 
 const dayMillis = 86_400_000;
@@ -197,7 +198,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     }
     const range = start === lastDay ? start : start + ' through ' + lastDay;
     status.textContent = 'Loading chain history…';
-    const request = new URL(historyPath, location.origin);
+    const request = new URL(networkBase() + historyPath, location.origin);
     request.search = new URLSearchParams({from: start, to: end}).toString();
     try {
       const response = await fetch(request, { signal, cache: 'no-store' });

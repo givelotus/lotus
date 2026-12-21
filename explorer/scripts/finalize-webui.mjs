@@ -5,6 +5,8 @@
 // - Moves Nuxt's inline boot script into a same-origin file, because the
 //   Explorer CSP is `script-src 'self'` (no inline scripts).
 // - Adds the runtime-config markers the servers rewrite in index.html.
+//   `data-networks` and `data-network-base` are filled only by a server that
+//   serves several networks on one host (stats/networks.go).
 // - Copies dist/network-profiles.json (from build:public-testnet) if present.
 import { createHash } from 'node:crypto';
 import { cp, readFile, rm, writeFile, access, mkdir, copyFile } from 'node:fs/promises';
@@ -13,7 +15,7 @@ const root = new URL('../', import.meta.url);
 const source = new URL('.output/public/', root);
 const target = new URL(process.env.EXPLORER_WEBUI_DIR ? process.env.EXPLORER_WEBUI_DIR.replace(/\/?$/, '/') : 'webui/', root);
 
-export const BODY_MARKERS = 'data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats="" data-live-traffic=""';
+export const BODY_MARKERS = 'data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats="" data-live-traffic="" data-networks="" data-network-base=""';
 export const BOOT_MARKERS = '<div id="explorer-boot" hidden><p class="network-label">LOTUS EXPLORER</p>' +
   '<div aria-label="Network" hidden></div><form id="connect"></form></div>';
 

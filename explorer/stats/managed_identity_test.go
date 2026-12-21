@@ -10,7 +10,7 @@ import (
 
 func TestManagedDatabaseTarget(t *testing.T) {
 	modes := map[string]string{"init": "owner", "ingest": "chain", "serve": "reader", "sources-poll": "sources", "sources-poll-once": "sources", "sources-import-hardware": "sources"}
-	for _, suffix := range []string{"stage", "prod"} {
+	for _, suffix := range []string{"stage", "prod", "mainnet_stage", "mainnet_prod"} {
 		for mode, role := range modes {
 			target, err := managedDatabaseTarget(suffix, mode)
 			database := "lotus_stats_" + suffix
@@ -28,6 +28,19 @@ func TestManagedDatabaseTarget(t *testing.T) {
 	}
 	if _, err := managedDatabaseTarget("prod", "unknown"); err == nil {
 		t.Fatal("invalid managed mode accepted")
+	}
+	// A mainnet process can only hold a mainnet database, and no other can.
+	genesis := "11"
+	mainnet, testnet := identity{BlockOne: genesis, Binding: binding{Genesis: genesis}}, identity{BlockOne: "22", Binding: binding{Genesis: genesis}}
+	for suffix, id := range map[string]identity{"prod": mainnet, "stage": mainnet, "mainnet_prod": testnet, "mainnet_stage": testnet} {
+		if managedChain(suffix, id) == nil {
+			t.Fatalf("suffix %s accepted the other network's chain", suffix)
+		}
+	}
+	for suffix, id := range map[string]identity{"prod": testnet, "mainnet_prod": mainnet, "": mainnet} {
+		if err := managedChain(suffix, id); err != nil {
+			t.Fatalf("suffix %q refused its own chain: %v", suffix, err)
+		}
 	}
 	local, err := managedDatabaseTarget("", "serve")
 	if err != nil || local.validate("local_db", "local_user") != nil {

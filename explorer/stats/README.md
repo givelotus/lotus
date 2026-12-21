@@ -330,6 +330,23 @@ separate fence matters because stage and production intentionally share the
 same canonical public testnet identity. Mismatches fail closed without logging
 credentials; unmanaged local development still works with the suffix unset.
 
+Mainnet statistics have databases of their own. The suffixes `mainnet_stage`
+and `mainnet_prod` name the databases `lotus_stats_mainnet_stage` and
+`lotus_stats_mainnet_prod` with the same four roles
+(`lotus_stats_mainnet_prod_owner`, `_chain`, `_sources`, `_reader`). A mainnet
+identity is accepted only with a `mainnet_` suffix and a `mainnet_` suffix only
+with a mainnet identity (`managedChain` in [managed_roles.go](managed_roles.go)),
+so `init` can never rebind a testnet database to mainnet and discard its rows,
+or the reverse.
+
+### One website, one writer set per network
+
+`web` only reads statistics. The writers are `ingest` and `sources-poll`, one
+of each per network, each given its own network's variables and database. One
+`web` process can serve several networks and reads each network's database
+through that network's reader role: see
+[One host, several networks](../README.md#one-host-several-networks).
+
 CI may compile the stats test binary and race-enabled service binary in a Go
 builder, then run them in a PostgreSQL runtime container. Set
 `STATS_TEST_PREBUILT_BINARY` to the absolute existing executable path for the

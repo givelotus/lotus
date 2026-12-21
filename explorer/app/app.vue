@@ -52,6 +52,7 @@ function submitConnect() {
           <span>Lotus Explorer</span>
         </NuxtLink>
         <UiBadge class="explorer-network" :label="config.networkLabel" outline rounded data-testid="network-label" />
+        <NetworkSelector />
         <ExplorerSearch />
       </div>
       <nav class="explorer-nav" aria-label="Primary">

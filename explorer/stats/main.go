@@ -66,6 +66,9 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := managedChain(suffix, id); err != nil {
+		return err
+	}
 	if err := target.validate(config.ConnConfig.Database, config.ConnConfig.User); err != nil {
 		return err
 	}

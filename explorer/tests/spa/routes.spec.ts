@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockApiRoute, isSpaPath, legacyToPath, transactionApiRoute, SPA_ROUTE_PREFIXES } from '~/utils/routes';
+import { blockApiRoute, isSpaPath, legacyToPath, networkSwitchPath, recordListPath, transactionApiRoute, SPA_ROUTE_PREFIXES } from '~/utils/routes';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -68,5 +68,29 @@ describe('SPA route list stays in sync with both servers', () => {
     const nodeList = [...node.match(/const spaRoutePrefixes = \[([\s\S]*?)\];/)![1]!.matchAll(/'([^']+)'/g)].map(m => m[1]);
     expect(goList).toEqual([...SPA_ROUTE_PREFIXES]);
     expect(nodeList).toEqual([...SPA_ROUTE_PREFIXES]);
+  });
+});
+
+describe('switching network keeps the visitor on the equivalent view', () => {
+  it.each([
+    ['/', '/', '/testnet'],
+    ['/blocks', '/blocks', '/testnet/blocks'],
+    ['/stats', '/stats', '/testnet/stats'],
+    ['/economics', '/economics', '/testnet/economics'],
+    ['/block/12', '/blocks', '/testnet/blocks'],
+    ['/block/' + h, '/blocks', '/testnet/blocks'],
+    ['/tx/' + h, '/transactions', '/testnet/transactions'],
+    ['/output/' + h + '/0', '/transactions', '/testnet/transactions'],
+    ['/token/' + h, '/tokens', '/testnet/tokens'],
+    ['/address/txpi1q', '/', '/testnet'],
+    ['/nope', '/', '/testnet'],
+  ])('%s', (path, onDefault, onTestnet) => {
+    expect(networkSwitchPath('', path)).toBe(onDefault);
+    expect(networkSwitchPath('/testnet', path)).toBe(onTestnet);
+  });
+  it('knows which pages show one record', () => {
+    expect(recordListPath('/tx/' + h)).toBe('/transactions');
+    expect(recordListPath('/blocks')).toBeNull();
+    expect(recordListPath('/block/')).toBeNull();
   });
 });

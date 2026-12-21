@@ -72,6 +72,10 @@ test('mainnet serves from its genesis alone and through a replaced block 1', asy
   const index = await (await fetch(origin + '/')).text();
   assert.match(index, new RegExp(`data-watch-scope="${binding.chain_id}:${mainnet.genesis_rpc_hex}:${indexProfile}"`));
   assert.doesNotMatch(index, /TEST FUNDS ONLY/);
+  // Address watches are offered on mainnet with the prefix its profile records.
+  assert.match(index, new RegExp(`data-watch-hrp="${mainnet.native_address_hrp}"`));
+  assert.equal(mainnet.native_address_hrp, 'xpi');
+  assert.match(index, /data-watch-branch-domain="reset"/);
 
   async function ready(when) {
     assert.equal((await fetch(origin + '/readyz')).status, 200, when);

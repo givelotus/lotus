@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	htmlpkg "html"
 	"io/fs"
 	"log"
 	"mime"
@@ -20,7 +21,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
@@ -36,8 +36,10 @@ const (
 )
 
 var (
-	sha1HexPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	dailyQueryRe   = regexp.MustCompile(`^(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}&(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+	publicHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	networkIDPattern  = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
+	sha1HexPattern    = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	dailyQueryRe      = regexp.MustCompile(`^(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}&(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 )
 
 type networkProfileRegistry struct {
@@ -66,6 +68,17 @@ type networkProfile struct {
 	DaemonSHA256            string `json:"daemon_sha256"`
 }
 
+// signs reports whether the registry names this profile as a network wallets
+// sign for today.
+func (r networkProfileRegistry) signs(profileID string) bool {
+	for _, id := range r.SigningProfiles {
+		if id == profileID {
+			return true
+		}
+	}
+	return false
+}
+
 // pinsGenesis is the one rule for which network is identified by its genesis
 // block alone: Lotus mainnet, as named by the registry. Its first block can
 // take days to mine and can be replaced like any other, so nothing may wait
@@ -78,10 +91,23 @@ func (r networkProfileRegistry) pinsGenesis(profileID string) bool {
 		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex
 }
 
+// networkInfo is one entry of the page's network selector. Base is the path
+// prefix that names the network in a request: empty for the default network.
+type networkInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Base string `json:"base"`
+}
+
 type webConfig struct {
-	deployed         bool
-	hostedReview     bool
+	deployed     bool
+	hostedReview bool
+	// public is the canonical public site: one Host, the read-route allowlist
+	// and the registry bundled with the release. --public-testnet is the same
+	// and also requires the testnet profile.
+	public           bool
 	publicTestnet    bool
+	publicHost       string
 	canonicalHost    bool
 	pinned           bool
 	listenAddr       string
@@ -100,9 +126,14 @@ type webConfig struct {
 	nodeHashOrder    string
 	watchResetBranch bool
 	networkLabel     string
-	watchHrp         string
 	testnetReference bool
 	liveTraffic      bool
+	// network and networks are set when one process serves several networks
+	// (EXPLORER_NETWORKS); nativeHrp and networkName come from the profile.
+	network     networkInfo
+	networks    []networkInfo
+	nativeHrp   string
+	networkName string
 	// indexProfileFromNode is set for mainnet when no index profile is
 	// configured: it is read from the node before anything is served.
 	indexProfileFromNode bool
@@ -126,8 +157,10 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 			cfg.deployed = true
 		case "--hosted-review":
 			cfg.hostedReview = true
+		case "--public":
+			cfg.public = true
 		case "--public-testnet":
-			cfg.publicTestnet = true
+			cfg.public, cfg.publicTestnet = true, true
 		case "--pinned":
 			cfg.pinned = true
 		case "--port":
@@ -177,17 +210,21 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 		}
 	}
 
-	if cfg.hostedReview && (cfg.deployed || cfg.publicTestnet) {
+	if cfg.hostedReview && (cfg.deployed || cfg.public) {
 		return cfg, errors.New("hosted review runs as a separate loopback mode")
 	}
-	cfg.canonicalHost = cfg.hostedReview || cfg.publicTestnet
+	cfg.canonicalHost = cfg.hostedReview || cfg.public
+	cfg.publicHost = getenv("EXPLORER_PUBLIC_HOST")
+	if !publicHostPattern.MatchString(cfg.host()) {
+		return cfg, errors.New("EXPLORER_PUBLIC_HOST must be a lowercase host name, with an optional port")
+	}
 	cfg.pinned = cfg.pinned || cfg.deployed || cfg.canonicalHost
 
 	if cfg.staticDir == "" {
 		cfg.staticDir = getenv("EXPLORER_STATIC_DIR")
 	}
 	// Public admission always reads the release's embedded registry.
-	if cfg.staticDir != "" && !cfg.publicTestnet {
+	if cfg.staticDir != "" && !cfg.public {
 		staticFS = os.DirFS(cfg.staticDir)
 	}
 
@@ -268,6 +305,14 @@ func normalizeNodeHashOrder(order string) (string, error) {
 		return order, nil
 	}
 	return "", fmt.Errorf("unsupported node hash order: %s", order)
+}
+
+// host is the one Host the canonical public site answers to.
+func (cfg webConfig) host() string {
+	if cfg.publicHost != "" {
+		return cfg.publicHost
+	}
+	return "explorer.lotus.net"
 }
 
 func (cfg webConfig) hashOrder() string {
@@ -476,8 +521,8 @@ func convertNodeHash(hash, order string) string {
 
 func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.FS) error {
 	envRegistry := getenv("LOTUS_PROFILE_REGISTRY")
-	if cfg.publicTestnet && (envRegistry != "" || cfg.profileRegistry != "") {
-		return errors.New("the public testnet explorer uses the canonical registry bundled with its release")
+	if cfg.public && (envRegistry != "" || cfg.profileRegistry != "") {
+		return errors.New("the public explorer uses the canonical registry bundled with its release")
 	}
 	regPath := cfg.profileRegistry
 	if regPath == "" {
@@ -488,7 +533,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	var err error
 	if regPath != "" {
 		regBytes, err = os.ReadFile(regPath)
-	} else if cfg.publicTestnet || cfg.deployed {
+	} else if cfg.public || cfg.deployed {
 		regBytes, err = fs.ReadFile(staticFS, "dist/network-profiles.json")
 	} else {
 		regBytes, err = fs.ReadFile(staticFS, "dist/network-profiles.json")
@@ -508,11 +553,14 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	profile, ok := registry.Profiles[profileID]
 	checkpoint := getenv("LOTUS_BLOCK_ONE_RPC")
 	mainnet := registry.pinsGenesis(profileID)
+	if cfg.publicTestnet && mainnet {
+		return errors.New("select the owner-approved, qualified public testnet from the canonical profile registry")
+	}
 	if mainnet && checkpoint != "" {
 		return errors.New("mainnet is pinned to its genesis block: unset LOTUS_BLOCK_ONE_RPC")
 	}
 
-	privateTestnetReview := !cfg.deployed && !cfg.publicTestnet &&
+	privateTestnetReview := !cfg.deployed && !cfg.public &&
 		registry.Schema == "lotus-v2/release-testnet-review/1" &&
 		ok && profile.Status == "provisional-daemon" && profile.RPCNetwork == "test" &&
 		profile.NativeAddressHRP == "txpi" && !profile.OwnerApproved &&
@@ -528,9 +576,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		sha1HexPattern.MatchString(profile.SourceTree) &&
 		hashPattern.MatchString(profile.DaemonSHA256)
 
-	if cfg.publicTestnet {
+	if cfg.public && !mainnet {
 		if !qualifiedPublicTestnet {
-			return errors.New("select the owner-approved, qualified public testnet from the canonical profile registry")
+			return errors.New("select mainnet or the owner-approved, qualified public testnet from the canonical profile registry")
 		}
 		if !hashPattern.MatchString(checkpoint) {
 			return errors.New("the explorer checkpoint must be a 64-hex block-1 RPC hash")
@@ -556,7 +604,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 	matchesRegistry := signingChain == profile.SigningChainIDHex && genesisChronik == profile.GenesisChronikHex &&
 		indexProfile == profile.ChronikIndexProfileID
-	if cfg.publicTestnet && !matchesRegistry {
+	if cfg.public && !mainnet && !matchesRegistry {
 		return errors.New("the explorer chain binding differs from the canonical public testnet")
 	}
 	checkpointWire := convertNodeHash(checkpoint, profile.RPCGenesisByteOrder)
@@ -592,9 +640,10 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	default:
 		cfg.networkLabel = "LOTUS"
 	}
-	if profile.NativeAddressHRP == "txpi" || profile.NativeAddressHRP == "rxpi" {
-		cfg.watchHrp = profile.NativeAddressHRP
-	}
+	// The profile's address prefix names the network's addresses, for watches
+	// and for sending an address opened under the wrong network to its own.
+	cfg.nativeHrp = profile.NativeAddressHRP
+	cfg.networkName = map[string]string{"main": "Mainnet", "test": "Testnet", "regtest": "Regtest"}[profile.RPCNetwork]
 	cfg.binding = binding{
 		ChainID:      signingChain,
 		Genesis:      genesisChronik,
@@ -602,8 +651,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 	cfg.checkpointWire = checkpointWire
 	cfg.nodeHashOrder = profile.RPCGenesisByteOrder
-	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" &&
-		(profileID == registry.SigningProfiles["regtest"] || profileID == registry.SigningProfiles["testnet"])
+	// Every network the registry signs for hashes branches with the current
+	// label; only an older retained profile keeps the earlier one.
+	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" && registry.signs(profileID)
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,
@@ -722,7 +772,7 @@ func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.cfg.canonicalHost && r.Host != "explorer.lotus.net" {
+	if s.cfg.canonicalHost && r.Host != s.cfg.host() {
 		w.WriteHeader(http.StatusMisdirectedRequest)
 		return
 	}
@@ -975,12 +1025,18 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 		liveFlag = "1"
 	}
 	html = strings.Replace(html, `data-live-traffic=""`, `data-live-traffic="`+liveFlag+`"`, 1)
+	if len(s.cfg.networks) > 1 {
+		// The selector's whole list comes from here; the page keeps no copy.
+		list, _ := json.Marshal(s.cfg.networks)
+		html = strings.Replace(html, `data-networks=""`, `data-networks="`+htmlpkg.EscapeString(string(list))+`"`, 1)
+		html = strings.Replace(html, `data-network-base=""`, `data-network-base="`+s.cfg.network.Base+`"`, 1)
+	}
 	if s.cfg.pinned {
 		html = strings.Replace(html, "LOTUS EXPLORER", s.cfg.networkLabel, 1)
 		if s.cfg.testnetReference {
 			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
 		}
-		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.watchHrp+`"`, 1)
+		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.nativeHrp+`"`, 1)
 		watchDomain := "commissioned"
 		if s.cfg.watchResetBranch {
 			watchDomain = "reset"
@@ -1032,107 +1088,49 @@ func detectAssetContentType(name string) string {
 
 func runWeb(ctx context.Context, args []string) error {
 	staticFS := embeddedWebUI()
-	cfg, err := parseWebConfig(args, os.Getenv, staticFS)
+	served, err := parseServedNetworks(args, os.Getenv, staticFS)
 	if err != nil {
 		return err
 	}
-	if cfg.staticDir != "" {
-		staticFS = os.DirFS(cfg.staticDir)
+	if dir := served[0].cfg.staticDir; dir != "" {
+		staticFS = os.DirFS(dir)
 	}
 
-	// Listen before anything that waits for the node, so the local health
-	// check answers while the node is down.
-	listener, err := net.Listen("tcp", cfg.listenAddr)
+	// Listen before anything that waits for a node, so the local health
+	// check answers while a node is down.
+	listener, err := net.Listen("tcp", served[0].cfg.listenAddr)
 	if err != nil {
 		return err
 	}
-	var explorer atomic.Pointer[http.Handler]
+	router := newNetworkRouter(served)
 	server := &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if handler := explorer.Load(); handler != nil {
-				(*handler).ServeHTTP(w, r)
-			} else if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
-				_, _ = w.Write([]byte("ok"))
-			} else {
-				writeUnavailableJSON(w, "Explorer is waiting for its node", "index_unavailable")
-			}
-		}),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       620 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
-	serverErr := make(chan error, 1)
+	serverErr := make(chan error, 1+len(served))
 	go func() { serverErr <- server.Serve(listener) }()
 	defer server.Close()
 	log.Printf("Lotus Explorer: http://%s/", listener.Addr())
 
-	if cfg.indexProfileFromNode {
-		statusURL := *cfg.chronikOrigin
-		statusURL.Path = cfg.chronikAPIPrefix + "/status"
-		profile, err := awaitNodeIndexProfile(ctx, sourceClient(), &statusURL, cfg.binding)
-		if err != nil {
-			return nil // Asked to stop before the node answered.
-		}
-		cfg.setIndexProfile(profile)
+	// Each network waits for its own node and opens its own statistics
+	// database, so one network being down does not hold back another.
+	for i, network := range served {
+		go func() {
+			handler, closeNetwork, err := openNetwork(ctx, network.cfg, staticFS, network.getenv)
+			if err != nil {
+				serverErr <- err
+				return
+			}
+			if handler == nil {
+				return // Asked to stop before the node answered.
+			}
+			go func() { <-ctx.Done(); closeNetwork() }()
+			router.handlers[i].Store(&handler)
+		}()
 	}
 
-	var inProcessStats http.Handler
-	var pool *pgxpool.Pool
-	if cfg.statsDatabaseURL != "" {
-		dbID := cfg.statsIdentity
-		if !dbID.valid() {
-			if dbID, err = statsIdentityFromEnv(os.Getenv, staticFS); err != nil {
-				return err
-			}
-		}
-		if !dbID.valid() {
-			return errors.New("set pinned Lotus profile or STATS_PROFILE/STATS_SIGNING_CHAIN/STATS_GENESIS/STATS_INDEX_PROFILE/STATS_BLOCK_ONE (mainnet: no STATS_BLOCK_ONE) when using STATS_DATABASE_URL")
-		}
-		pgCfg, err := pgxpool.ParseConfig(cfg.statsDatabaseURL)
-		if err != nil {
-			return errors.New("invalid STATS_DATABASE_URL")
-		}
-		target, err := managedDatabaseTarget(cfg.managedSuffix, "serve")
-		if err != nil {
-			return err
-		}
-		if err := target.validate(pgCfg.ConnConfig.Database, pgCfg.ConnConfig.User); err != nil {
-			return err
-		}
-		if cfg.managedSuffix != "" {
-			pgCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return target.verify(ctx, conn) }
-		}
-		pgCfg.MaxConns = 4
-		pgCfg.ConnConfig.ConnectTimeout = 3 * time.Second
-		pool, err = pgxpool.NewWithConfig(ctx, pgCfg)
-		if err != nil {
-			if cfg.managedSuffix != "" {
-				return errors.New("could not configure managed statistics database connection")
-			}
-			return err
-		}
-		defer pool.Close()
-		if cfg.managedSuffix != "" {
-			verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := pool.Ping(verifyCtx)
-			cancel()
-			if err != nil {
-				return errors.New("managed statistics database identity verification failed")
-			}
-		}
-		storeOrder := cfg.hashOrder()
-		if !cfg.pinned {
-			storeOrder, err = resolveStatsHashOrder(dbID.Profile, os.Getenv, staticFS)
-			if err != nil {
-				return err
-			}
-		}
-		db := store{db: pool, id: dbID, hashOrder: storeOrder}
-		inProcessStats = db.handler()
-	}
-
-	handler := newExplorerHandler(cfg, staticFS, inProcessStats)
-	explorer.Store(&handler)
 	select {
 	case err := <-serverErr:
 		if errors.Is(err, http.ErrServerClosed) {
@@ -1144,4 +1142,83 @@ func runWeb(ctx context.Context, args []string) error {
 		defer cancel()
 		return server.Shutdown(shutdown)
 	}
+}
+
+// openNetwork builds the handler for one network: it reads the index profile
+// from the node when the registry does not record it, and opens the network's
+// own statistics database when one is configured. The web process only reads
+// it; `ingest` and `sources-poll` are the per-network writers.
+func openNetwork(ctx context.Context, cfg webConfig, staticFS fs.FS, getenv func(string) string) (http.Handler, func(), error) {
+	if cfg.indexProfileFromNode {
+		statusURL := *cfg.chronikOrigin
+		statusURL.Path = cfg.chronikAPIPrefix + "/status"
+		profile, err := awaitNodeIndexProfile(ctx, sourceClient(), &statusURL, cfg.binding)
+		if err != nil {
+			return nil, nil, nil
+		}
+		cfg.setIndexProfile(profile)
+	}
+
+	var inProcessStats http.Handler
+	closeNetwork := func() {}
+	if cfg.statsDatabaseURL != "" {
+		dbID := cfg.statsIdentity
+		var err error
+		if !dbID.valid() {
+			if dbID, err = statsIdentityFromEnv(getenv, staticFS); err != nil {
+				return nil, nil, err
+			}
+		}
+		if !dbID.valid() {
+			return nil, nil, errors.New("set pinned Lotus profile or STATS_PROFILE/STATS_SIGNING_CHAIN/STATS_GENESIS/STATS_INDEX_PROFILE/STATS_BLOCK_ONE (mainnet: no STATS_BLOCK_ONE) when using STATS_DATABASE_URL")
+		}
+		pgCfg, err := pgxpool.ParseConfig(cfg.statsDatabaseURL)
+		if err != nil {
+			return nil, nil, errors.New("invalid STATS_DATABASE_URL")
+		}
+		target, err := managedDatabaseTarget(cfg.managedSuffix, "serve")
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := managedChain(cfg.managedSuffix, dbID); err != nil {
+			return nil, nil, err
+		}
+		if err := target.validate(pgCfg.ConnConfig.Database, pgCfg.ConnConfig.User); err != nil {
+			return nil, nil, err
+		}
+		if cfg.managedSuffix != "" {
+			pgCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return target.verify(ctx, conn) }
+		}
+		pgCfg.MaxConns = 4
+		pgCfg.ConnConfig.ConnectTimeout = 3 * time.Second
+		pool, err := pgxpool.NewWithConfig(ctx, pgCfg)
+		if err != nil {
+			if cfg.managedSuffix != "" {
+				return nil, nil, errors.New("could not configure managed statistics database connection")
+			}
+			return nil, nil, err
+		}
+		closeNetwork = pool.Close
+		if cfg.managedSuffix != "" {
+			verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := pool.Ping(verifyCtx)
+			cancel()
+			if err != nil {
+				pool.Close()
+				return nil, nil, errors.New("managed statistics database identity verification failed")
+			}
+		}
+		storeOrder := cfg.hashOrder()
+		if !cfg.pinned {
+			storeOrder, err = resolveStatsHashOrder(dbID.Profile, getenv, staticFS)
+			if err != nil {
+				pool.Close()
+				return nil, nil, err
+			}
+		}
+		db := store{db: pool, id: dbID, hashOrder: storeOrder}
+		inProcessStats = db.handler()
+	}
+
+	return newExplorerHandler(cfg, staticFS, inProcessStats), closeNetwork, nil
 }

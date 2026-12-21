@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { ApiError } from '~~/src/client';
 import { useExplorer } from '~/composables/useExplorer';
+import { networkBase } from '~~/src/network-base';
 
 export type LiveConnectionStatus = 'disabled' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 export type LiveTxState = 'mempool' | 'snowstorm' | 'confirmed';
@@ -144,7 +145,7 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
       return;
     }
     status.value = 'connecting';
-    const url = '/api/v1/explorer/live-events';
+    const url = networkBase() + '/api/v1/explorer/live-events';
     const es = new EventSourceImpl(url);
     source = es;
 

@@ -4,6 +4,7 @@ import { TransactionWatches } from '~~/src/watches';
 import { AddressWatches } from '~~/src/address-watches';
 import { readBootConfig, resolveApiBase, DEFAULT_NETWORK_LABEL, DEFAULT_NODE_HASH_ORDER, type ExplorerBootConfig } from '~/utils/boot-config';
 import { describeLoadError } from '~/utils/legacy-render';
+import { recordListPath } from '~/utils/routes';
 
 export interface ExplorerNotice {
   message: string;
@@ -24,6 +25,7 @@ const state = reactive<ExplorerState>({
   config: {
     pinned: false, networkLabel: DEFAULT_NETWORK_LABEL, testnetReference: false,
     watchScope: '', watchHrp: '', resetBranch: false, hashOrder: DEFAULT_NODE_HASH_ORDER, dailyStats: false, liveTraffic: false,
+    networks: [], networkBase: '',
   },
   apiBase: '',
   notice: null,
@@ -104,7 +106,18 @@ export function useExplorer() {
     reportError(error: unknown, route: string, hasPrevious: boolean, retry?: () => void) {
       const { message, retry: canRetry } = describeLoadError(error, { route, hasPrevious });
       if (error instanceof ApiError && error.status === 503) state.stale = hasPrevious;
-      setNotice({ message, error: true, retry: canRetry ? retry : undefined });
+      // A record that is missing here may belong to another network this host
+      // serves: links made before mainnet shared the host name testnet records.
+      const here = location.pathname.slice(state.config.networkBase.length) || '/';
+      const other = error instanceof ApiError && error.status === 404 && recordListPath(here)
+        ? state.config.networks.find(network => network.base !== state.config.networkBase)
+        : undefined;
+      setNotice({
+        message,
+        error: true,
+        retry: canRetry ? retry : undefined,
+        action: other && { label: 'Look on ' + other.name, run: () => { location.assign(other.base + here + location.search); } },
+      });
     },
   };
 }
