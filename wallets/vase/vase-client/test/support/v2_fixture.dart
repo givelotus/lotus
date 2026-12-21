@@ -12,7 +12,7 @@ V2KeyPair fixtureKey(int n) => V2KeyPair.fromSecret(Uint8List(32)..[31] = n);
 
 /// Keys with one receive key (secret 1) and one change key (secret 2).
 Keys fixtureKeys({
-  V2Network network = constants.v2Network,
+  V2Network? network,
   LotusPaymentCodeKeys? paymentCodeKeys,
 }) => Keys(
   null,
@@ -27,7 +27,7 @@ Keys fixtureKeys({
 );
 
 /// A payee address (secret 3) on the active default network for scan and paste fixtures.
-final fixtureAddress = fixtureKey(3).address(constants.v2Network).encode();
+final fixtureAddress = fixtureKey(3).address(constants.activeNetwork).encode();
 
 /// `lotus:` payment URI for [atoms] to [fixtureAddress].
 String fixtureUri(int atoms) =>

@@ -36,6 +36,13 @@ const STORAGE_XPUB_KEY = 'rootKey';
 const storageBalanceKey = 'balance_v2';
 const currentWalletStorageKey = 'vase_lotus_wallet_1';
 
+/// Seed record key per network. Regtest keeps the original unsuffixed key.
+String walletSeedStorageKey(V2Network network) => switch (network) {
+  V2Network.mainnet => '${currentWalletStorageKey}_mainnet',
+  V2Network.testnet => '${currentWalletStorageKey}_public_testnet',
+  V2Network.regtest => currentWalletStorageKey,
+};
+
 /// Maps [WalletTxRecord]s into [WalletLedgerEntry]s, resolving counterparty
 /// addresses to saved contact labels (`name` / `@handle`) when available.
 List<WalletLedgerEntry> buildLedgerEntries(
@@ -89,18 +96,17 @@ class WalletModel with ChangeNotifier {
   final ChronikV2Client? chronik;
   final V2Network network;
 
-  String get _seedStorageKey => network == V2Network.testnet
-      ? '${currentWalletStorageKey}_public_testnet'
-      : currentWalletStorageKey;
+  String get _seedStorageKey => walletSeedStorageKey(network);
   final Future<Wallet> Function(String?, String?)? _walletFactory;
 
   WalletModel(
     this.chronik, {
-    this.network = config.v2Network,
+    V2Network? network,
     FlutterSecureStorage? storage,
     this._walletFactory,
     bool initialize = true,
-  }) : _storage = storage ?? walletSecureStorage {
+  }) : network = network ?? config.activeNetwork,
+       _storage = storage ?? walletSecureStorage {
     if (initialize) unawaited(initializeModel());
   }
 
@@ -137,7 +143,7 @@ class WalletModel with ChangeNotifier {
         }
         seed = record['seed'] as String;
         password = record['password'] as String?;
-      } else if (network == V2Network.testnet) {
+      } else if (network != V2Network.regtest) {
         seed = Mnemonic().generateMnemonic();
         _createdFreshWallet = true;
       } else {
@@ -275,6 +281,9 @@ class WalletModel with ChangeNotifier {
 
   Wallet? get wallet => _wallet;
 
+  /// True while the wallet is sending or checking a payment.
+  bool get sending => _wallet?.sending ?? false;
+
   /// Live recent Chronik / locally-broadcast transactions mapped to ledger
   /// entries, resolving counterparty labels from [contacts] when available.
   List<WalletLedgerEntry> ledgerEntries({
@@ -321,6 +330,15 @@ class WalletModel with ChangeNotifier {
   set wallet(Wallet? newValue) {
     _wallet = newValue;
     notifyListeners();
+  }
+
+  /// Stops the wallet's timers, socket and state queue and waits for any
+  /// payment in flight. The model is unusable afterwards.
+  Future<void> close() async {
+    _disposed = true;
+    final open = _wallet;
+    _wallet = null;
+    await open?.close();
   }
 
   @override

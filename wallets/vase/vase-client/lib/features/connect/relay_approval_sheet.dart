@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/relay_connect.dart';
-import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
@@ -646,9 +645,9 @@ Future<bool> handleRelayPairingUri(
       ? Provider.of<WalletModel?>(context, listen: false)
       : null;
   final address = walletModel?.wallet?.keys.receiveKey.address.encode();
-  final defaultChain = walletModel?.network == V2Network.testnet
-      ? constants.publicTestnetProfileId
-      : constants.walletProfileId;
+  final defaultChain = constants.walletProfileId(
+    walletModel?.network ?? constants.activeNetwork,
+  );
   final approvedChains = pending.proposal.proposal.requestedChains.isNotEmpty
       ? pending.proposal.proposal.requestedChains
       : <String>[defaultChain];

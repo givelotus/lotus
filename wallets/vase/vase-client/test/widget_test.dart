@@ -111,7 +111,7 @@ void main() {
         error: StateError('fixture backend unavailable'),
       );
       await launch(tester);
-      expect(find.text('Balance unavailable'), findsOneWidget);
+      expect(find.text("Lotus can't be reached right now"), findsOneWidget);
       expect(find.text('Wallet unavailable'), findsNothing);
       expect(find.textContaining('fixture backend unavailable'), findsNothing);
       expect(find.byKey(const ValueKey('scanner')), findsOneWidget);

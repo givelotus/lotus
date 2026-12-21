@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/config/constants.dart' show v2Network;
+import 'package:vase/config/constants.dart' show activeNetwork;
 import 'package:vase/features/dashboard/dashboard_view.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/home/wallet_pager.dart';
@@ -607,7 +607,7 @@ void main() {
         addTearDown(sendModel.dispose);
 
         final recipient = V2Address.root(
-          v2Network,
+          activeNetwork,
           Uint8List(32),
         ).encode();
         var consumed = false;

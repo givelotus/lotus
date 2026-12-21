@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -14,8 +15,11 @@ import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/push/lotus_fortunes.dart';
 import 'package:vase/features/push/push_client.dart';
 import 'package:vase/features/settings/recovery_page.dart';
+import 'package:vase/features/wallet/network_switcher.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/screens/cloud_backup_screen.dart';
 import 'package:vase/services/biometric_lock_service.dart';
+import 'package:vase/wallet/wallet.dart' show PendingPaymentException;
 
 final packageInfoFuture = PackageInfo.fromPlatform();
 
@@ -141,9 +145,7 @@ class SettingsPage extends HookWidget {
                 ListTile(
                   dense: true,
                   title: const Text('Recovery Code'),
-                  subtitle: const Text(
-                    'Back up code & recovery shares',
-                  ),
+                  subtitle: const Text('Back up code & recovery shares'),
                   leading: const Icon(
                     Icons.key_outlined,
                     color: LotusTokens.darkAccentPrimary,
@@ -159,9 +161,7 @@ class SettingsPage extends HookWidget {
                 ListTile(
                   dense: true,
                   title: const Text('Restore Recovery Code'),
-                  subtitle: const Text(
-                    'From recovery code or shares',
-                  ),
+                  subtitle: const Text('From recovery code or shares'),
                   leading: const Icon(
                     Icons.upload,
                     color: LotusTokens.darkAccentPrimary,
@@ -298,7 +298,7 @@ class SettingsPage extends HookWidget {
                   dense: true,
                   title: const Text('Network & Server'),
                   subtitle: Text(
-                    '${activeServerConfig.displayHost} · $walletProfileId',
+                    '${activeServerConfig.displayHost} · ${walletNetworkLabel(activeNetwork)}',
                   ),
                   leading: const Icon(
                     Icons.dns_outlined,
@@ -442,106 +442,182 @@ class _NetworkAndServerPageState extends State<_NetworkAndServerPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: IconButton(
-        splashRadius: AppTheme.splashRadius,
-        onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(Icons.navigate_before),
-      ),
-      title: const Text('Network & Server', style: TextStyle(fontSize: 20)),
-      centerTitle: true,
-    ),
-    body: ListView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LotusTokens.space3,
-        vertical: LotusTokens.space2,
-      ),
-      children: [
-        const _SettingsSectionHeader('Active Network'),
-        const _SettingsCard(
-          children: [
-            ListTile(
-              dense: true,
-              leading: Icon(
-                Icons.public,
-                color: LotusTokens.darkAccentPrimary,
-              ),
-              title: Text(walletProfileId),
-              subtitle: Text(walletNetworkLabel),
-            ),
-          ],
+  Future<void> _confirmSwitch(NetworkSwitcher switcher, V2Network next) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Switch to ${walletNetworkName(next)}?'),
+        content: Text(
+          'Your ${walletNetworkName(activeNetwork)} wallet stays on this '
+          'phone and comes back when you switch again.',
         ),
-        const SizedBox(height: LotusTokens.space4),
-        const _SettingsSectionHeader('Server'),
-        _SettingsCard(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(LotusTokens.space4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Used for device pairing, encrypted inbox, and push notifications.',
-                    style: TextStyle(
-                      color: LotusTokens.darkInkMuted,
-                      fontSize: LotusTokens.fontSizeSm,
-                    ),
+        actions: [
+          TextButton(
+            key: const ValueKey('settings-network-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const ValueKey('settings-network-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Switch'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await switcher.switchTo(next);
+    } on PendingPaymentException {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Finish the payment in progress before switching networks.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final switcher = Provider.of<NetworkSwitcher?>(context, listen: false);
+    final sending = context.select<WalletModel?, bool>(
+      (w) => w?.sending ?? false,
+    );
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          splashRadius: AppTheme.splashRadius,
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.navigate_before),
+        ),
+        title: const Text('Network & Server', style: TextStyle(fontSize: 20)),
+        centerTitle: true,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        children: [
+          const _SettingsSectionHeader('Active Network'),
+          _SettingsCard(
+            children: [
+              ListTile(
+                key: const ValueKey('settings-active-network'),
+                dense: true,
+                leading: const Icon(
+                  Icons.public,
+                  color: LotusTokens.darkAccentPrimary,
+                ),
+                title: Text(walletNetworkLabel(activeNetwork)),
+              ),
+              if (switcher != null && switcher.canSwitch) ...[
+                for (final option in const [
+                  (V2Network.mainnet, 'Lotus'),
+                  (V2Network.testnet, 'Lotus testnet (test funds)'),
+                ])
+                  ListTile(
+                    key: ValueKey('settings-network-${option.$1.name}'),
+                    dense: true,
+                    enabled: !sending,
+                    title: Text(option.$2),
+                    trailing: option.$1 == activeNetwork
+                        ? const Icon(
+                            Icons.check,
+                            color: LotusTokens.darkAccentPrimary,
+                          )
+                        : null,
+                    onTap: option.$1 == activeNetwork
+                        ? null
+                        : () => _confirmSwitch(switcher, option.$1),
                   ),
-                  const SizedBox(height: LotusTokens.space4),
-                  TextField(
-                    key: const ValueKey('settings-server-input'),
-                    controller: _controller,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      labelText: 'Server URL',
-                      hintText: widget.config.defaultOrigin,
-                      errorText: _error,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onSubmitted: (_) => _save(),
-                  ),
-                  const SizedBox(height: LotusTokens.space4),
-                  Row(
-                    children: [
-                      TextButton(
-                        key: const ValueKey('settings-server-reset-btn'),
-                        onPressed: _saving ? null : _reset,
-                        child: const Text('Reset to default'),
+                if (sending)
+                  const Padding(
+                    padding: EdgeInsets.all(LotusTokens.space3),
+                    child: Text(
+                      'Finish the payment in progress before switching networks.',
+                      style: TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeSm,
                       ),
-                      const Spacer(),
-                      FilledButton(
-                        key: const ValueKey('settings-server-save-btn'),
-                        onPressed: _saving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: LotusTokens.darkAccentPrimary,
-                          foregroundColor: LotusTokens.darkInkOnAccent,
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+          const SizedBox(height: LotusTokens.space4),
+          const _SettingsSectionHeader('Server'),
+          _SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(LotusTokens.space4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Used for device pairing, encrypted inbox, and push notifications.',
+                      style: TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeSm,
+                      ),
+                    ),
+                    const SizedBox(height: LotusTokens.space4),
+                    TextField(
+                      key: const ValueKey('settings-server-input'),
+                      controller: _controller,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: 'Server URL',
+                        hintText: widget.config.defaultOrigin,
+                        errorText: _error,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _save(),
+                    ),
+                    const SizedBox(height: LotusTokens.space4),
+                    Row(
+                      children: [
+                        TextButton(
+                          key: const ValueKey('settings-server-reset-btn'),
+                          onPressed: _saving ? null : _reset,
+                          child: const Text('Reset to default'),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          key: const ValueKey('settings-server-save-btn'),
+                          onPressed: _saving ? null : _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: LotusTokens.darkAccentPrimary,
+                            foregroundColor: LotusTokens.darkInkOnAccent,
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                          ),
+                          child: const Text(
+                            'Save',
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
-                        child: const Text(
-                          'Save',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _HelpAndCommunityPage extends StatelessWidget {

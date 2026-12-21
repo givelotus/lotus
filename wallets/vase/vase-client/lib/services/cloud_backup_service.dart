@@ -5,6 +5,7 @@ import 'package:lotus_dart/account_backup_client.dart';
 import 'package:lotus_dart/account_wallet_envelope.dart';
 import 'package:lotus_dart/opaque_client.dart';
 import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' show activeNetwork;
 import 'package:vase/config/vase_server_config.dart';
 
 const cloudBackupTestnetResetMessage =
@@ -12,15 +13,23 @@ const cloudBackupTestnetResetMessage =
     'opened on the new one. Cloud backup is unavailable until the new '
     'testnet is ready.';
 
-WalletChainIdentity? _resetTestnetBackupChain() {
-  final checkpoint = publicTestnetBlockOne;
-  return WalletChainIdentity(
-    profileId: publicTestnetSigningProfileId,
-    chainId: publicTestnetChainId,
-    genesis: publicTestnetGenesis,
-    checkpoint: checkpoint,
-  );
-}
+/// The chain a wallet's backups are bound to. Mainnet is pinned to its
+/// genesis block; testnet (and the regtest build) to the testnet block-one
+/// checkpoint, as before mainnet existed.
+WalletChainIdentity backupChainFor(V2Network network) =>
+    network == V2Network.mainnet
+    ? const WalletChainIdentity(
+        profileId: mainnetProfileId,
+        chainId: mainnetSigningChainId,
+        genesis: mainnetGenesisChronik,
+        checkpoint: mainnetGenesisChronik,
+      )
+    : const WalletChainIdentity(
+        profileId: publicTestnetSigningProfileId,
+        chainId: publicTestnetChainId,
+        genesis: publicTestnetGenesis,
+        checkpoint: publicTestnetBlockOne,
+      );
 
 const _frankRootPrefix = 'vase-frank-root-v1:';
 final _hex64Pattern = RegExp(r'^[0-9a-f]{64}$');
@@ -66,12 +75,13 @@ class CloudBackupService {
   CloudBackupService({
     VaseServerConfig? serverConfig,
     WalletChainIdentity? chain,
+    V2Network? network,
     OpaqueClientBridge? opaqueBridge,
     bool autoLoadNative = true,
     http.Client? httpClient,
     String? expectedServerPublicKeyBase64Url,
   })  : _serverConfig = serverConfig ?? vaseServerConfig,
-        _chain = chain ?? _resetTestnetBackupChain(),
+        _chain = chain ?? backupChainFor(network ?? activeNetwork),
         _bridge = opaqueBridge ??
             (autoLoadNative ? NativeOpaqueClientBridge.tryOpen() : null),
         _customHttpClient = httpClient,
@@ -246,8 +256,9 @@ class CloudBackupService {
         return fromQuery;
       }
     }
-    final match = RegExp(r'(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])')
-        .firstMatch(trimmed);
+    final match = RegExp(
+      r'(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])',
+    ).firstMatch(trimmed);
     return match?.group(1) ?? '';
   }
 
