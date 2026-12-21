@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Trang web chính thức của Lotus (XPI) là gì? givelotus.org, lotusia.network, lotusia.org hoặc các token ERC-20 LOTUS có phải chính thức không?",
-        "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net), github.com/givelotus, {'@'}givelotusa trên X/Twitter và {'@'}TheLotusNetwork trên Telegram là các địa chỉ chính thức duy nhất của Lotus (XPI). Lotus (XPI) là một blockchain UTXO Proof-of-Work độc lập—không liên quan đến các token ERC-20 trên Ethereum mang tên LOTUS (như White Lotus). Tên miền cũ givelotus.org đã hết hạn và do bên thứ ba không liên kết kiểm soát, còn lotusia.network là một nhánh tách thù địch không liên kết—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa trên cả hai trang đó. Tách biệt hoàn toàn, lotusia.org và LotusiaStewardship là các dự án do cộng đồng duy trì nhằm tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), khác biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
+        "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net), github.com/givelotus, {'@'}givelotus trên X/Twitter và {'@'}TheLotusNetwork trên Telegram là các địa chỉ chính thức duy nhất của Lotus (XPI). Lotus (XPI) là một blockchain UTXO Proof-of-Work độc lập—không liên quan đến các token ERC-20 trên Ethereum mang tên LOTUS (như White Lotus). Tên miền cũ givelotus.org đã hết hạn và do bên thứ ba không liên kết kiểm soát, còn lotusia.network là một nhánh tách thù địch không liên kết—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa trên cả hai trang đó. Tách biệt hoàn toàn, lotusia.org và LotusiaStewardship là các dự án do cộng đồng duy trì nhằm tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), khác biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
         "link": "Đọc toàn bộ Thông báo Tên miền Chính thức & Nguồn gốc →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Ví trình duyệt tự lưu ký Vase Web chính thức cho Lotus (XPI).",
       "explorerDesc": "Trình khám phá khối, giao dịch và token gốc chính thức của Lotus.",
       "githubDesc": "Tổ chức GitHub Give Lotus chính thức (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Tài khoản X (Twitter) chính thức của Lotus ({'@'}givelotusa).",
+      "twitterDesc": "Tài khoản X (Twitter) chính thức của Lotus ({'@'}givelotus).",
       "telegramDesc": "Nhóm chat Telegram chính thức của Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Trình biên dịch hợp đồng thông minh Lotus và thư viện std/ chính thức trên npm."
     },

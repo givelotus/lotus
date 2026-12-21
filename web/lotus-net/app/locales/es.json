@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "¿Cuál es el sitio web oficial de Lotus (XPI)? ¿Son oficiales givelotus.org, lotusia.network, lotusia.org o los tokens ERC-20 LOTUS?",
-        "body": "lotus.net (incluidos wallet.lotus.net, explorer.lotus.net y samples.lotus.net), github.com/givelotus, {'@'}givelotusa en X/Twitter y {'@'}TheLotusNetwork en Telegram son las únicas sedes oficiales de Lotus (XPI). Lotus (XPI) es una cadena de bloques UTXO nativa de Proof-of-Work, sin relación con tokens ERC-20 de Ethereum llamados LOTUS (como White Lotus). El antiguo dominio givelotus.org expiró y está controlado por un tercero sin afiliación, y lotusia.network es una bifurcación hostil sin afiliación: nunca descargues software, instales carteras ni introduzcas códigos de recuperación o claves en ninguno de esos sitios. Por separado, lotusia.org y LotusiaStewardship son proyectos mantenidos por la comunidad que continúan la cadena anterior Lotus Legacy (v1) (direcciones lotus_), distinta de la red actual de Lotus (xpi1...) en lotus.net.",
+        "body": "lotus.net (incluidos wallet.lotus.net, explorer.lotus.net y samples.lotus.net), github.com/givelotus, {'@'}givelotus en X/Twitter y {'@'}TheLotusNetwork en Telegram son las únicas sedes oficiales de Lotus (XPI). Lotus (XPI) es una cadena de bloques UTXO nativa de Proof-of-Work, sin relación con tokens ERC-20 de Ethereum llamados LOTUS (como White Lotus). El antiguo dominio givelotus.org expiró y está controlado por un tercero sin afiliación, y lotusia.network es una bifurcación hostil sin afiliación: nunca descargues software, instales carteras ni introduzcas códigos de recuperación o claves en ninguno de esos sitios. Por separado, lotusia.org y LotusiaStewardship son proyectos mantenidos por la comunidad que continúan la cadena anterior Lotus Legacy (v1) (direcciones lotus_), distinta de la red actual de Lotus (xpi1...) en lotus.net.",
         "link": "Lee el Aviso oficial de dominios y linaje completo →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Cartera web oficial Vase Web de autocustodia en el navegador para Lotus (XPI).",
       "explorerDesc": "Explorador oficial de bloques, transacciones y tokens nativos de Lotus.",
       "githubDesc": "Organización oficial de Give Lotus en GitHub (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Cuenta oficial de Lotus en X (Twitter) ({'@'}givelotusa).",
+      "twitterDesc": "Cuenta oficial de Lotus en X (Twitter) ({'@'}givelotus).",
       "telegramDesc": "Chat oficial de Lotus en Telegram ({'@'}TheLotusNetwork).",
       "npmDesc": "Compilador oficial de contratos inteligentes de Lotus y biblioteca std/ en npm."
     },

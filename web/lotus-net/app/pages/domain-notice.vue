@@ -99,7 +99,7 @@ useSeoMeta({
           — {{ t('domainNoticePage.official.githubDesc') }}
         </li>
         <li>
-          <strong><a href="https://x.com/givelotusa" target="_blank" rel="noopener noreferrer">https://x.com/givelotusa</a></strong>
+          <strong><a href="https://x.com/givelotus" target="_blank" rel="noopener noreferrer">https://x.com/givelotus</a></strong>
           — {{ t('domainNoticePage.official.twitterDesc') }}
         </li>
         <li>

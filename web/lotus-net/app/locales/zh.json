@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Lotus (XPI) 的官方网站是什么？givelotus.org、lotusia.network、lotusia.org 或 ERC-20 LOTUS 代币是官方的吗？",
-        "body": "lotus.net（包括 wallet.lotus.net、explorer.lotus.net 和 samples.lotus.net）、github.com/givelotus、X/Twitter 上的 {'@'}givelotusa 以及 Telegram 上的 {'@'}TheLotusNetwork 是 Lotus (XPI) 仅有的官方渠道。Lotus (XPI) 是一条原生工作量证明 UTXO 区块链，与名为 LOTUS 的 Ethereum ERC-20 代币（例如 White Lotus）毫无关联。原 givelotus.org 域名已过期并由无关第三方控制，而 lotusia.network 是一个无关的恶意分叉——切勿在这两个网站下载软件、安装钱包，或输入恢复码与密钥。另外，lotusia.org 和 LotusiaStewardship 是由社区维护的项目，延续运行较早的 Lotus Legacy (v1) 链（使用 lotus_ 地址），与 lotus.net 维护的当前 Lotus（xpi1...）网络相互独立。",
+        "body": "lotus.net（包括 wallet.lotus.net、explorer.lotus.net 和 samples.lotus.net）、github.com/givelotus、X/Twitter 上的 {'@'}givelotus 以及 Telegram 上的 {'@'}TheLotusNetwork 是 Lotus (XPI) 仅有的官方渠道。Lotus (XPI) 是一条原生工作量证明 UTXO 区块链，与名为 LOTUS 的 Ethereum ERC-20 代币（例如 White Lotus）毫无关联。原 givelotus.org 域名已过期并由无关第三方控制，而 lotusia.network 是一个无关的恶意分叉——切勿在这两个网站下载软件、安装钱包，或输入恢复码与密钥。另外，lotusia.org 和 LotusiaStewardship 是由社区维护的项目，延续运行较早的 Lotus Legacy (v1) 链（使用 lotus_ 地址），与 lotus.net 维护的当前 Lotus（xpi1...）网络相互独立。",
         "link": "阅读完整的官方域名与谱系说明 →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Lotus (XPI) 官方 Vase Web 自托管浏览器钱包。",
       "explorerDesc": "Lotus 官方区块、交易与原生代币浏览器。",
       "githubDesc": "官方 Give Lotus GitHub 组织（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
-      "twitterDesc": "Lotus 官方 X（Twitter）账号（{'@'}givelotusa）。",
+      "twitterDesc": "Lotus 官方 X（Twitter）账号（{'@'}givelotus）。",
       "telegramDesc": "Lotus 官方 Telegram 聊天群（{'@'}TheLotusNetwork）。",
       "npmDesc": "发布于 npm 的官方 Lotus 智能合约编译器与 std/ 标准库。"
     },

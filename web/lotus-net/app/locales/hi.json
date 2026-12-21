@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Lotus (XPI) की आधिकारिक वेबसाइट कौन सी है? क्या givelotus.org, lotusia.network, lotusia.org या ERC-20 LOTUS टोकन आधिकारिक हैं?",
-        "body": "lotus.net (जिसमें wallet.lotus.net, explorer.lotus.net और samples.lotus.net शामिल हैं), github.com/givelotus, X/Twitter पर {'@'}givelotusa और Telegram पर {'@'}TheLotusNetwork ही Lotus (XPI) के एकमात्र आधिकारिक स्थान हैं। Lotus (XPI) एक नेटिव Proof-of-Work UTXO ब्लॉकचेन है—जिसका LOTUS नाम वाले Ethereum ERC-20 टोकन (जैसे White Lotus) से कोई संबंध नहीं है। पुराना givelotus.org डोमेन समाप्त हो चुका है और किसी असंबद्ध तीसरे पक्ष के नियंत्रण में है, और lotusia.network एक असंबद्ध शत्रुतापूर्ण फ़ॉर्क है—इन दोनों में से किसी भी साइट पर कभी भी सॉफ़्टवेयर डाउनलोड न करें, वॉलेट इंस्टॉल न करें, या अपने रिकवरी कोड या कुंजियाँ दर्ज न करें। इससे अलग, lotusia.org और LotusiaStewardship समुदाय द्वारा संचालित प्रोजेक्ट हैं जो पुरानी Lotus Legacy (v1) चेन (lotus_ पते) को जारी रखे हुए हैं, और यह lotus.net पर मौजूदा Lotus (xpi1...) नेटवर्क से अलग है।",
+        "body": "lotus.net (जिसमें wallet.lotus.net, explorer.lotus.net और samples.lotus.net शामिल हैं), github.com/givelotus, X/Twitter पर {'@'}givelotus और Telegram पर {'@'}TheLotusNetwork ही Lotus (XPI) के एकमात्र आधिकारिक स्थान हैं। Lotus (XPI) एक नेटिव Proof-of-Work UTXO ब्लॉकचेन है—जिसका LOTUS नाम वाले Ethereum ERC-20 टोकन (जैसे White Lotus) से कोई संबंध नहीं है। पुराना givelotus.org डोमेन समाप्त हो चुका है और किसी असंबद्ध तीसरे पक्ष के नियंत्रण में है, और lotusia.network एक असंबद्ध शत्रुतापूर्ण फ़ॉर्क है—इन दोनों में से किसी भी साइट पर कभी भी सॉफ़्टवेयर डाउनलोड न करें, वॉलेट इंस्टॉल न करें, या अपने रिकवरी कोड या कुंजियाँ दर्ज न करें। इससे अलग, lotusia.org और LotusiaStewardship समुदाय द्वारा संचालित प्रोजेक्ट हैं जो पुरानी Lotus Legacy (v1) चेन (lotus_ पते) को जारी रखे हुए हैं, और यह lotus.net पर मौजूदा Lotus (xpi1...) नेटवर्क से अलग है।",
         "link": "पूरी आधिकारिक डोमेन और वंशावली सूचना पढ़ें →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Lotus (XPI) के लिए आधिकारिक Vase Web सेल्फ़-कस्टोडियल ब्राउज़र वॉलेट।",
       "explorerDesc": "आधिकारिक Lotus ब्लॉक, लेन-देन और नेटिव-टोकन एक्सप्लोरर।",
       "githubDesc": "आधिकारिक Give Lotus GitHub संगठन (givelotus/lotus, givelotus/lotusd, givelotus/ecashd)।",
-      "twitterDesc": "आधिकारिक Lotus X (Twitter) खाता ({'@'}givelotusa)।",
+      "twitterDesc": "आधिकारिक Lotus X (Twitter) खाता ({'@'}givelotus)।",
       "telegramDesc": "आधिकारिक Lotus Telegram चैट ({'@'}TheLotusNetwork)।",
       "npmDesc": "npm पर आधिकारिक Lotus स्मार्ट-कॉन्ट्रैक्ट कंपाइलर और std/ लाइब्रेरी।"
     },

@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Ano ang opisyal na website ng Lotus (XPI)? Opisyal ba ang givelotus.org, lotusia.network, lotusia.org, o ang mga ERC-20 LOTUS token?",
-        "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net), github.com/givelotus, {'@'}givelotusa sa X/Twitter, at {'@'}TheLotusNetwork sa Telegram lamang ang mga opisyal na tahanan ng Lotus (XPI). Ang Lotus (XPI) ay isang katutubong Proof-of-Work UTXO blockchain—walang kaugnayan sa mga Ethereum ERC-20 token na may pangalang LOTUS (tulad ng White Lotus). Nag-expire na ang dating domain na givelotus.org at kontrolado ito ng isang hindi kaakibat na third party, at ang lotusia.network ay isang hindi kaakibat na mapanirang fork—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi sa alinman sa dalawang site. Hiwalay naman, ang lotusia.org at LotusiaStewardship ay mga proyektong pinapanatili ng komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na iba sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
+        "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net), github.com/givelotus, {'@'}givelotus sa X/Twitter, at {'@'}TheLotusNetwork sa Telegram lamang ang mga opisyal na tahanan ng Lotus (XPI). Ang Lotus (XPI) ay isang katutubong Proof-of-Work UTXO blockchain—walang kaugnayan sa mga Ethereum ERC-20 token na may pangalang LOTUS (tulad ng White Lotus). Nag-expire na ang dating domain na givelotus.org at kontrolado ito ng isang hindi kaakibat na third party, at ang lotusia.network ay isang hindi kaakibat na mapanirang fork—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi sa alinman sa dalawang site. Hiwalay naman, ang lotusia.org at LotusiaStewardship ay mga proyektong pinapanatili ng komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na iba sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
         "link": "Basahin ang buong Abiso sa Mga Opisyal na Domain at Pinagmulan →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Opisyal na self-custodial browser wallet na Vase Web para sa Lotus (XPI).",
       "explorerDesc": "Opisyal na block, transaksyon, at native-token explorer ng Lotus.",
       "githubDesc": "Opisyal na organisasyon sa GitHub ng Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Opisyal na X (Twitter) account ng Lotus ({'@'}givelotusa).",
+      "twitterDesc": "Opisyal na X (Twitter) account ng Lotus ({'@'}givelotus).",
       "telegramDesc": "Opisyal na Telegram chat ng Lotus ({'@'}TheLotusNetwork).",
       "npmDesc": "Opisyal na smart-contract compiler ng Lotus at library na std/ sa npm."
     },

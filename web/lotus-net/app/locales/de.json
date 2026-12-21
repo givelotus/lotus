@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Was ist die offizielle Website von Lotus (XPI)? Sind givelotus.org, lotusia.network, lotusia.org oder ERC-20-LOTUS-Tokens offiziell?",
-        "body": "lotus.net (einschließlich wallet.lotus.net, explorer.lotus.net und samples.lotus.net), github.com/givelotus, {'@'}givelotusa auf X/Twitter sowie {'@'}TheLotusNetwork auf Telegram sind die einzigen offiziellen Anlaufstellen von Lotus (XPI). Lotus (XPI) ist eine native Proof-of-Work-UTXO-Blockchain – ohne Verbindung zu Ethereum-ERC-20-Tokens mit dem Namen LOTUS (wie White Lotus). Die frühere Domain givelotus.org ist abgelaufen und wird von einem nicht verbundenen Dritten kontrolliert, und lotusia.network ist ein nicht verbundener feindlicher Fork – lade auf keiner der beiden Seiten jemals Software herunter, installiere dort keine Wallets und gib dort niemals Wiederherstellungscodes oder Schlüssel ein. Davon getrennt sind lotusia.org und LotusiaStewardship von der Community gepflegte Projekte, die die ältere Chain Lotus Legacy (v1) (lotus_-Adressen) weiterführen, getrennt vom aktuellen Lotus-Netzwerk (xpi1...) auf lotus.net.",
+        "body": "lotus.net (einschließlich wallet.lotus.net, explorer.lotus.net und samples.lotus.net), github.com/givelotus, {'@'}givelotus auf X/Twitter sowie {'@'}TheLotusNetwork auf Telegram sind die einzigen offiziellen Anlaufstellen von Lotus (XPI). Lotus (XPI) ist eine native Proof-of-Work-UTXO-Blockchain – ohne Verbindung zu Ethereum-ERC-20-Tokens mit dem Namen LOTUS (wie White Lotus). Die frühere Domain givelotus.org ist abgelaufen und wird von einem nicht verbundenen Dritten kontrolliert, und lotusia.network ist ein nicht verbundener feindlicher Fork – lade auf keiner der beiden Seiten jemals Software herunter, installiere dort keine Wallets und gib dort niemals Wiederherstellungscodes oder Schlüssel ein. Davon getrennt sind lotusia.org und LotusiaStewardship von der Community gepflegte Projekte, die die ältere Chain Lotus Legacy (v1) (lotus_-Adressen) weiterführen, getrennt vom aktuellen Lotus-Netzwerk (xpi1...) auf lotus.net.",
         "link": "Vollständigen Hinweis zu offiziellen Domains & Abstammung lesen →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Offizielle selbstverwahrte Browser-Wallet Vase Web für Lotus (XPI).",
       "explorerDesc": "Offizieller Lotus-Explorer für Blöcke, Transaktionen und native Tokens.",
       "githubDesc": "Offizielle GitHub-Organisation Give Lotus (givelotus/lotus, givelotus/lotusd, givelotus/ecashd).",
-      "twitterDesc": "Offizieller Lotus-Account auf X (Twitter) ({'@'}givelotusa).",
+      "twitterDesc": "Offizieller Lotus-Account auf X (Twitter) ({'@'}givelotus).",
       "telegramDesc": "Offizieller Lotus-Telegram-Chat ({'@'}TheLotusNetwork).",
       "npmDesc": "Offizieller Lotus-Smart-Contract-Compiler und std/-Bibliothek auf npm."
     },

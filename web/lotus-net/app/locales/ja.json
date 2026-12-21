@@ -854,7 +854,7 @@
       },
       "officialDomains": {
         "question": "Lotus (XPI) の公式サイトはどこですか？givelotus.org、lotusia.network、lotusia.org、または ERC-20 の LOTUS トークンは公式ですか？",
-        "body": "Lotus (XPI) の公式拠点は、lotus.net（wallet.lotus.net、explorer.lotus.net、samples.lotus.net を含む）、github.com/givelotus、X/Twitter の {'@'}givelotusa、および Telegram の {'@'}TheLotusNetwork のみです。Lotus (XPI) はネイティブの Proof-of-Work UTXO ブロックチェーンであり、LOTUS という名称の Ethereum ERC-20 トークン（White Lotus など）とは一切関係ありません。旧ドメインの givelotus.org は失効して無関係な第三者に管理されており、lotusia.network は無関係な敵対的フォークです。どちらのサイトでもソフトウェアのダウンロード、ウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。これらとは別に、lotusia.org および LotusiaStewardship は旧 Lotus Legacy (v1) チェーン（lotus_ アドレス）を継続するコミュニティ主導のプロジェクトであり、lotus.net の現行 Lotus（xpi1...）ネットワークとは別のものです。",
+        "body": "Lotus (XPI) の公式拠点は、lotus.net（wallet.lotus.net、explorer.lotus.net、samples.lotus.net を含む）、github.com/givelotus、X/Twitter の {'@'}givelotus、および Telegram の {'@'}TheLotusNetwork のみです。Lotus (XPI) はネイティブの Proof-of-Work UTXO ブロックチェーンであり、LOTUS という名称の Ethereum ERC-20 トークン（White Lotus など）とは一切関係ありません。旧ドメインの givelotus.org は失効して無関係な第三者に管理されており、lotusia.network は無関係な敵対的フォークです。どちらのサイトでもソフトウェアのダウンロード、ウォレットのインストール、リカバリコードや秘密鍵の入力を絶対に行わないでください。これらとは別に、lotusia.org および LotusiaStewardship は旧 Lotus Legacy (v1) チェーン（lotus_ アドレス）を継続するコミュニティ主導のプロジェクトであり、lotus.net の現行 Lotus（xpi1...）ネットワークとは別のものです。",
         "link": "公式ドメインと系統に関する詳細なお知らせを読む →"
       },
       "cashOut": {
@@ -4301,7 +4301,7 @@
       "walletDesc": "Lotus (XPI) 向けの公式 Vase Web セルフカストディ型ブラウザウォレット。",
       "explorerDesc": "Lotus の公式ブロック・トランザクション・ネイティブトークンエクスプローラー。",
       "githubDesc": "公式 Give Lotus GitHub オーガニゼーション（givelotus/lotus、givelotus/lotusd、givelotus/ecashd）。",
-      "twitterDesc": "Lotus 公式 X（Twitter）アカウント（{'@'}givelotusa）。",
+      "twitterDesc": "Lotus 公式 X（Twitter）アカウント（{'@'}givelotus）。",
       "telegramDesc": "Lotus 公式 Telegram チャット（{'@'}TheLotusNetwork）。",
       "npmDesc": "npm で公開されている公式 Lotus スマートコントラクトコンパイラおよび std/ ライブラリ。"
     },

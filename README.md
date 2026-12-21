@@ -5,11 +5,11 @@ Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary poli
 - **Official website:** [https://lotus.net/](https://lotus.net/)
 - **Official web wallet:** [https://wallet.lotus.net/](https://wallet.lotus.net/)
 - **Official GitHub organization:** [https://github.com/givelotus](https://github.com/givelotus)
-- **Official X / Twitter:** [@givelotusa](https://x.com/givelotusa)
+- **Official X / Twitter:** [@givelotus](https://x.com/givelotus)
 - **Official Telegram chat:** [@TheLotusNetwork](https://t.me/TheLotusNetwork)
 - **Official domains & verification notice:** [https://lotus.net/domain-notice/](https://lotus.net/domain-notice/)
 
-> **Domain & security notice:** `lotus.net`, `github.com/givelotus`, `@givelotusa` (X/Twitter), and `@TheLotusNetwork` (Telegram) are the only official homes of Lotus (`XPI`), a standalone Proof-of-Work UTXO blockchain (unrelated to ERC-20 `LOTUS` tokens). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork — **never** download binaries, install wallets, or enter Recovery Codes or keys on either domain. Separately, `lotusia.org` / `LotusiaStewardship` are community-maintained projects continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), distinct from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.
+> **Domain & security notice:** `lotus.net`, `github.com/givelotus`, `@givelotus` (X/Twitter), and `@TheLotusNetwork` (Telegram) are the only official homes of Lotus (`XPI`), a standalone Proof-of-Work UTXO blockchain (unrelated to ERC-20 `LOTUS` tokens). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork — **never** download binaries, install wallets, or enter Recovery Codes or keys on either domain. Separately, `lotusia.org` / `LotusiaStewardship` are community-maintained projects continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), distinct from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.
 
 This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), historical patch exports, mining software, and SDKs.
 
