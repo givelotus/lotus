@@ -215,37 +215,38 @@ const explorerMenuItems = computed(() => {
 const isSection = (prefix) => basePath.value === prefix || basePath.value.startsWith(prefix)
 const navGroups = computed(() => [
   {
-    label: t('navigation.toursGroup'),
-    items: [
-      { label: t('navigation.economicTour'), href: toLocale('/tour/'), active: isSection('/tour/') },
-      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/'), active: isSection('/why-lotus/') },
-    ],
-  },
-  {
     label: t('navigation.learn'),
     items: [
-      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: isSection('/economic-rapture/') },
-      { label: t('navigation.vision'), href: toLocale('/vision/'), active: isSection('/vision/') },
       { label: t('navigation.learnQuick'), href: toLocale('/learn/'), active: isSection('/learn/') },
       { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/'), active: isSection('/what-is-cryptocurrency/') },
+      { label: t('navigation.vision'), href: toLocale('/vision/'), active: isSection('/vision/') },
       { label: t('navigation.history'), href: toLocale('/history/'), active: isSection('/history/') },
       { label: t('navigation.writing'), href: toLocale('/writing/'), active: isSection('/writing/') },
       { label: t('navigation.faq'), href: toLocale('/faq/'), active: isSection('/faq/') },
+      { label: t('navigation.updates'), href: toLocale('/updates/'), active: isSection('/updates/') },
     ],
   },
   {
     label: t('navigation.useGroup'),
     items: [
       { label: t('navigation.getStarted'), href: toLocale('/get-started/'), active: isSection('/get-started/') },
-      { label: t('navigation.software'), href: toLocale('/software/'), active: basePath.value === '/software/' },
       { label: t('navigation.vase'), href: toLocale('/software/vase/'), active: isSection('/software/vase/') },
-      { label: t('navigation.wallets'), href: toLocale('/wallets/'), active: isSection('/wallets/') },
-      { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: isSection('/gameplan/') },
       { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: isSection('/rapture/') },
+      { label: t('navigation.otherSoftware'), href: toLocale('/software/'), active: basePath.value === '/software/' },
       { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/'), active: isSection('/ecosystem/') },
-      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
-      { label: t('navigation.community'), href: toLocale('/community/'), active: basePath.value === '/community/' || isSection('/community/stickers/') },
+      ...explorerMenuItems.value,
+    ],
+  },
+  {
+    label: t('navigation.shareGroup'),
+    items: [
+      { label: t('navigation.economicTour'), href: toLocale('/tour/'), active: isSection('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/'), active: isSection('/why-lotus/') },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: isSection('/gameplan/') },
       { label: t('flyersPage.flyersCta'), href: toLocale('/community/flyers/'), active: isSection('/community/flyers/') },
+      { label: t('navigation.stickers'), href: toLocale('/community/stickers/'), active: isSection('/community/stickers/') },
+      { label: t('navigation.brand'), href: toLocale('/brand/'), active: isSection('/brand/') },
+      { label: t('navigation.community'), href: toLocale('/community/'), active: basePath.value === '/community/' },
     ],
   },
   {
@@ -261,11 +262,12 @@ const navGroups = computed(() => [
   {
     label: t('navigation.buildGroup'),
     items: [
-      { label: t('navigation.developers'), href: toLocale('/developers/'), active: basePath.value === '/developers/' || (basePath.value.startsWith('/developers/') && basePath.value !== '/developers/explorer/') },
+      { label: t('navigation.developers'), href: toLocale('/developers/'), active: basePath.value === '/developers/' || isSection('/developers/specs/') },
+      { label: t('navigation.playground'), href: toLocale('/developers/playground/'), active: isSection('/developers/playground/') },
+      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
       { label: t('navigation.guides'), href: toLocale('/guides/'), active: isSection('/guides/') },
       { label: t('navigation.downloads'), href: toLocale('/downloads/'), active: isSection('/downloads/') },
-      ...explorerMenuItems.value,
-      { label: t('navigation.updates'), href: toLocale('/updates/'), active: isSection('/updates/') },
+      { label: t('navigation.exchanges'), href: toLocale('/developers/exchanges/'), active: isSection('/developers/exchanges/') },
     ],
   },
 ])
@@ -273,33 +275,39 @@ const footerColumns = computed(() => [
   {
     title: t('navigation.learn'),
     links: [
-      { label: t('navigation.economicTour'), href: toLocale('/tour/') },
-      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/') },
-      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/') },
-      { label: t('navigation.vision'), href: toLocale('/vision/') },
       { label: t('navigation.learnQuick'), href: toLocale('/learn/') },
       { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/') },
+      { label: t('navigation.vision'), href: toLocale('/vision/') },
       { label: t('navigation.history'), href: toLocale('/history/') },
       { label: t('navigation.writing'), href: toLocale('/writing/') },
       { label: t('navigation.faq'), href: toLocale('/faq/') },
+      { label: t('navigation.updates'), href: toLocale('/updates/') },
     ],
   },
   {
     title: t('navigation.useGroup'),
     links: [
       { label: t('navigation.getStarted'), href: toLocale('/get-started/') },
-      { label: t('navigation.software'), href: toLocale('/software/') },
       { label: t('navigation.vase'), href: toLocale('/software/vase/') },
-      { label: t('navigation.wallets'), href: toLocale('/wallets/') },
-      { label: t('navigation.gameplan'), href: toLocale('/gameplan/') },
       { label: t('navigation.rapture'), href: toLocale('/rapture/') },
+      { label: t('navigation.otherSoftware'), href: toLocale('/software/') },
+      { label: t('navigation.wallets'), href: toLocale('/wallets/') },
       { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/') },
-      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
-      { label: t('navigation.community'), href: toLocale('/community/') },
-      { label: t('flyersPage.flyersCta'), href: toLocale('/community/flyers/') },
+      ...explorerMenuItems.value.map(item => ({ label: item.label, href: item.href, external: item.external })),
       { label: t('help.heading'), href: toLocale('/help/') },
-      { label: t('navigation.shop'), href: toLocale('/shop/') },
       ...(canJoin.value ? [{ label: t('navigation.citizens'), href: citizensLink.to }] : []),
+    ],
+  },
+  {
+    title: t('navigation.shareGroup'),
+    links: [
+      { label: t('navigation.economicTour'), href: toLocale('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/') },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/') },
+      { label: t('flyersPage.flyersCta'), href: toLocale('/community/flyers/') },
+      { label: t('navigation.stickers'), href: toLocale('/community/stickers/') },
+      { label: t('navigation.brand'), href: toLocale('/brand/') },
+      { label: t('navigation.community'), href: toLocale('/community/') },
     ],
   },
   {
@@ -316,10 +324,11 @@ const footerColumns = computed(() => [
     title: t('navigation.buildGroup'),
     links: [
       { label: t('navigation.developers'), href: toLocale('/developers/') },
+      { label: t('navigation.playground'), href: toLocale('/developers/playground/') },
+      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
       { label: t('navigation.guides'), href: toLocale('/guides/') },
       { label: t('navigation.downloads'), href: toLocale('/downloads/') },
-      ...explorerMenuItems.value.map(item => ({ label: item.label, href: item.href, external: item.external })),
-      { label: t('navigation.updates'), href: toLocale('/updates/') },
+      { label: t('navigation.exchanges'), href: toLocale('/developers/exchanges/') },
       { label: t('navigation.legacy'), href: toLocale('/legacy/') },
     ],
   },

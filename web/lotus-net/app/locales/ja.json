@@ -148,7 +148,12 @@
     "toursGroup": "ツアー",
     "economicTour": "経済ツアー",
     "featuresTour": "機能ツアー",
-    "samples": "サンプル"
+    "samples": "サンプル",
+    "shareGroup": "共有",
+    "otherSoftware": "その他のソフトウェア",
+    "stickers": "ステッカー",
+    "playground": "コントラクト・プレイグラウンド",
+    "exchanges": "取引所連携"
   },
   "language": {
     "label": "言語",

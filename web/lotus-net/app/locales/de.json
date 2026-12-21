@@ -148,7 +148,12 @@
     "toursGroup": "Touren",
     "economicTour": "Wirtschafts-Tour",
     "featuresTour": "Funktions-Tour",
-    "samples": "Beispiele"
+    "samples": "Beispiele",
+    "shareGroup": "Teilen",
+    "otherSoftware": "Weitere Software",
+    "stickers": "Sticker",
+    "playground": "Vertrags-Playground",
+    "exchanges": "Börsen-Integration"
   },
   "language": {
     "label": "Sprache",

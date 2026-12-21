@@ -148,7 +148,12 @@
     "toursGroup": "导览",
     "economicTour": "经济导览",
     "featuresTour": "特性导览",
-    "samples": "示例应用"
+    "samples": "示例应用",
+    "shareGroup": "分享",
+    "otherSoftware": "其他软件",
+    "stickers": "贴纸",
+    "playground": "合约演练场",
+    "exchanges": "交易所集成"
   },
   "language": {
     "label": "语言",

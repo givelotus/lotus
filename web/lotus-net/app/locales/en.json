@@ -148,7 +148,12 @@
     "toursGroup": "Tours",
     "economicTour": "Economic Tour",
     "featuresTour": "Features Tour",
-    "samples": "Samples"
+    "samples": "Samples",
+    "shareGroup": "Share",
+    "otherSoftware": "Other Software",
+    "stickers": "Stickers",
+    "playground": "Contract Playground",
+    "exchanges": "Exchange Integration"
   },
   "language": {
     "label": "Language",

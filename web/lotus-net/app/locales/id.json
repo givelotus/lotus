@@ -148,7 +148,12 @@
     "toursGroup": "Tur",
     "economicTour": "Tur Ekonomi",
     "featuresTour": "Tur Fitur",
-    "samples": "Sampel"
+    "samples": "Sampel",
+    "shareGroup": "Bagikan",
+    "otherSoftware": "Perangkat Lunak Lainnya",
+    "stickers": "Stiker",
+    "playground": "Playground Kontrak",
+    "exchanges": "Integrasi Bursa"
   },
   "language": {
     "label": "Bahasa",

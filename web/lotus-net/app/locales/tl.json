@@ -148,7 +148,12 @@
     "toursGroup": "Mga Tour",
     "economicTour": "Economic Tour",
     "featuresTour": "Features Tour",
-    "samples": "Mga Halimbawa"
+    "samples": "Mga Halimbawa",
+    "shareGroup": "Ibahagi",
+    "otherSoftware": "Iba Pang Software",
+    "stickers": "Mga Sticker",
+    "playground": "Contract Playground",
+    "exchanges": "Integrasyon ng Exchange"
   },
   "language": {
     "label": "Wika",
