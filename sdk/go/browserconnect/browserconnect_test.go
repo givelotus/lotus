@@ -319,8 +319,11 @@ func TestTimestampsAndChallengeValidation(t *testing.T) {
 	}
 }
 
-func TestRejectUncommissionedLotusMainnetAddressScope(t *testing.T) {
-	for _, chain := range []string{"bip122:lotus", uncommissionedLotusMainnetCAIP2} {
+func TestRejectRetiredLotusMainnetAddressScope(t *testing.T) {
+	if err := ValidateCAIP2(LotusMainnetCAIP2); err != nil {
+		t.Fatalf("expected the Lotus mainnet identifier to be valid, got %v", err)
+	}
+	for _, chain := range []string{"bip122:lotus", retiredLotusMainnetCAIP2} {
 		err := ValidateCAIP2(chain)
 		code, ok := ErrorCodeOf(err)
 		if !ok || code != ErrInvalidChallenge {

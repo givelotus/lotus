@@ -19,6 +19,8 @@ import '../v2/network.dart' show V2Network;
 import '../v2/public_testnet.dart'
     show publicTestnetChainId, publicTestnetGenesis;
 import '../v2/regtest.g.dart' show regtestGenesisChronik, regtestSigningDomain;
+import '../v2/signing_profiles.g.dart'
+    show mainnetGenesisChronik, mainnetSigningChainId;
 import 'hd.dart';
 import 'keys.dart';
 import 'curve.dart' as curve;
@@ -93,15 +95,20 @@ class LotusPaymentCodeNetwork {
     checksumConstantHex: 'adda0f1635',
   );
 
-  /// The registered payment-code network of [network]. Mainnet has none
-  /// until its genesis is configured.
+  static const mainnet = LotusPaymentCodeNetwork(
+    protocolId: 'lotus-mainnet',
+    chainId: mainnetSigningChainId,
+    genesisHash: mainnetGenesisChronik,
+    hrp: 'xpi',
+    checksumConstantHex: 'b70061479e',
+  );
+
+  /// The registered payment-code network of [network].
   static LotusPaymentCodeNetwork forNetwork(V2Network network) =>
       switch (network) {
+        V2Network.mainnet => mainnet,
         V2Network.testnet => testnet,
         V2Network.regtest => regtest,
-        V2Network.mainnet => throw UnsupportedError(
-          'Lotus mainnet genesis is not configured',
-        ),
       };
 }
 

@@ -169,7 +169,7 @@ A coinbase is a transaction whose only input has flags `02`. The first transacti
 
 - The genesis coinbase has zero native issuance and initializes the monetary state without advancing a recurrence ([State and commitments](state.md)).
 - Testnet and regtest use a single zero-value burn output. Mainnet has two symbolic transactions at height 0, a version 7 coinbase and a version 1 “Returned to sender” transaction. Neither creates a spendable coin.
-- The mainnet genesis bytes are fixed except the header nonce, which is set at launch ([Network parameters](network-parameters.md)).
+- The mainnet genesis bytes, header nonce included, are fixed ([Network parameters](network-parameters.md)).
 
 ### Coinbase maturity
 

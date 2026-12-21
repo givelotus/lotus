@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/src/multichain/payment_code.dart'
+    show LotusPaymentCodeNetwork;
 import 'package:lotus_dart/src/v2/public_testnet.dart';
 import 'package:lotus_dart/src/v2/regtest.g.dart';
 import 'package:lotus_dart/src/v2/signing_profiles.g.dart';
@@ -23,20 +25,14 @@ void main() {
         final expectedOrder = LotusNodeHashOrder.fromProfile(orderName);
         expect(network.rpcGenesisByteOrder, orderName);
         expect(network.nodeHashOrder, expectedOrder);
-        if (network != V2Network.mainnet) {
-          expect(
-            network.transactionIdHex(
-              HEX.decode(signing['genesis_chronik_hex']),
-            ),
-            signing['genesis_rpc_hex'],
-          );
-          expect(
-            HEX.encode(
-              network.transactionIdFromHex(signing['genesis_rpc_hex']),
-            ),
-            signing['genesis_chronik_hex'],
-          );
-        }
+        expect(
+          network.transactionIdHex(HEX.decode(signing['genesis_chronik_hex'])),
+          signing['genesis_rpc_hex'],
+        );
+        expect(
+          HEX.encode(network.transactionIdFromHex(signing['genesis_rpc_hex'])),
+          signing['genesis_chronik_hex'],
+        );
       }
       expect(
         HEX.encode(const LotusWalletProfile(V2Network.regtest).chainId),
@@ -61,7 +57,6 @@ void main() {
         );
         expect(explicit.nodeHashOrder, order);
       }
-      expect(() => V2Network.mainnet.chainId, throwsUnsupportedError);
     },
   );
   test(
@@ -87,22 +82,38 @@ void main() {
             mainnetSigningRpcReversesHashes,
             expectedOrder == 'reverse-native',
           );
-          expect(signing['genesis_rpc_hex'], isNull);
-          expect(signing['genesis_chronik_hex'], isNull);
+          expect(signing['genesis_rpc_hex'], mainnetGenesisRpc);
+          expect(signing['genesis_chronik_hex'], mainnetGenesisChronik);
+          expect(signing['caip2'], mainnetCaip2);
+          // Mainnet has no block one before it opens.
           expect(signing['block_1_rpc_hex'], isNull);
           expect(signing['chronik_index_profile_id'], isNull);
-          expect(() => network.chainId, throwsUnsupportedError);
           expect(
-            () => LotusWalletProfile.explicit(
-              network: network,
-              chainId: HEX.decode(expected),
-              commitments: LotusCommitmentDomain.reset,
+            network.matchesNetwork(
+              rpcGenesis: mainnetGenesisRpc,
+              chronikGenesis: mainnetGenesisChronik,
+              rpcDomain: expected,
+              chronikDomain: expected,
+              caip2: mainnetCaip2,
             ),
-            throwsUnsupportedError,
+            isTrue,
           );
-        } else {
-          expect(HEX.encode(network.chainId), expected);
+          expect(
+            network.matchesNetwork(
+              rpcGenesis: mainnetGenesisChronik,
+              chronikGenesis: mainnetGenesisChronik,
+              rpcDomain: expected,
+              chronikDomain: expected,
+              caip2: mainnetCaip2,
+            ),
+            isFalse,
+          );
+          expect(
+            LotusPaymentCodeNetwork.forNetwork(network).genesisHash,
+            mainnetGenesisChronik,
+          );
         }
+        expect(HEX.encode(network.chainId), expected);
       }
     },
   );
@@ -261,14 +272,6 @@ void main() {
     expect(
       V2Network.testnet.nodeHashOrder,
       LotusNodeHashOrder.fromProfile(testnetSigningRpcGenesisByteOrder),
-    );
-    expect(
-      () => V2Network.mainnet.transactionIdHex(wire),
-      throwsUnsupportedError,
-    );
-    expect(
-      () => V2Network.mainnet.transactionIdFromHex(HEX.encode(wire)),
-      throwsUnsupportedError,
     );
   });
 

@@ -304,7 +304,7 @@
 
     <article>
       <h1 id="network-parameters">Network parameters</h1>
-<p>Lotus runs three networks with one set of rules: mainnet, the public testnet and regtest, the local test network. This page lists the values that differ between them and the mainnet values that are set at launch. Every rule these values feed is specified on its topic page.</p>
+<p>Lotus runs three networks with one set of rules: mainnet, the public testnet and regtest, the local test network. This page lists the values that differ between them. Every rule these values feed is specified on its topic page.</p>
 <h2 id="networks">Networks</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>Parameter</th>
@@ -402,13 +402,13 @@
 </tr>
 <tr>
 <td>Genesis nonce</td>
-<td>Set at launch</td>
+<td>17503505717181416971</td>
 <td>901469460</td>
 <td>1</td>
 </tr>
 <tr>
 <td>Genesis block id</td>
-<td>Set at launch (<code>rpc_genesis_byte_order: &quot;reverse-native&quot;</code>)</td>
+<td><code>00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000</code>)</td>
 <td><code>00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000</code>)</td>
 <td><code>40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440</code>)</td>
 </tr>
@@ -429,12 +429,13 @@
 </ul>
 <h3 id="mainnet-launch-values">Mainnet launch values</h3>
 <p>The mainnet genesis block contains a version 7 coinbase with “In the beginning was the Logos” and the Lotus Legacy genesis ID. A symbolic version 1 “Returned to sender” transaction references output zero of the Bitcoin genesis coinbase. Both 50 XPI outputs name the Bitcoin genesis key. Neither enters the coin set or supply. This exception applies only to the configured genesis block.</p>
-<p>The mainnet genesis nonce and genesis block id are set at launch, when the genesis block is ground.</p>
+<p>The mainnet genesis nonce and genesis block id were set when the genesis block was ground.</p>
 <ul>
-<li>The nonce is the one found by the launch deadline that gives the lowest block id.</li>
+<li>The nonce is the one found by the launch deadline that gave the lowest block id.</li>
 <li>The id need not meet the genesis target, because nothing checks a genesis block's proof of work.</li>
-<li>Mainnet does not start until the block built with the nonce has the id. Until the nonce and id are set, the node refuses to start on mainnet and reports them as an unset launch constant.</li>
-<li>The mainnet CAIP-2 identifier, derived from the genesis block id, exists from launch.</li>
+<li>The node refuses to start on mainnet unless the block built with the nonce has the id.</li>
+<li>The mainnet CAIP-2 identifier, derived from the genesis block id, is <code>bip122:00000000000079514549e150a0954d63</code>.</li>
+<li>Mainnet has no block 1 before the genesis time. The network registry (<code>docs/lotus/network-profiles/v1.json</code>) therefore records the mainnet genesis with status <code>genesis-published-mainnet</code> and no block-1 checkpoint or index profile; both are added once the network has produced blocks. The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.</li>
 </ul>
 <h2 id="avalanche-stakes-and-quorum">Avalanche stakes and quorum</h2>
 <p>The rules that use these values are in <a href="blocks.html">Blocks, headers and proof of work</a> and <a href="networking.html#stake-ownership">Networking and sync</a>.</p>

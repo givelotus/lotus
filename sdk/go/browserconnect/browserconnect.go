@@ -25,8 +25,8 @@ const (
 	AuthScheme = "browser-connect-auth/1"
 	// AuthMethod is the RPC method name for wallet authentication.
 	AuthMethod = "wallet_authenticate"
-	// Former placeholder used before Lotus mainnet's genesis was commissioned.
-	uncommissionedLotusMainnetCAIP2 = "bip122:000000000abc0cde58ee7e919d3d4de1"
+	// Placeholder used before Lotus mainnet had a genesis; LotusMainnetCAIP2 replaces it.
+	retiredLotusMainnetCAIP2 = "bip122:000000000abc0cde58ee7e919d3d4de1"
 
 	// ActionLogin, ActionSignup, and ActionLink are the allowed authentication actions.
 	ActionLogin  = "login"
@@ -285,8 +285,8 @@ func ValidateAction(action string) error {
 
 // ValidateCAIP2 validates a CAIP-2 chain identifier.
 func ValidateCAIP2(chainID string) error {
-	if chainID == "bip122:lotus" || strings.EqualFold(chainID, uncommissionedLotusMainnetCAIP2) {
-		return newAuthError(ErrInvalidChallenge, "Lotus mainnet is unavailable until its genesis block is configured.")
+	if chainID == "bip122:lotus" || strings.EqualFold(chainID, retiredLotusMainnetCAIP2) {
+		return newAuthError(ErrInvalidChallenge, "This Lotus mainnet chain identifier is retired.")
 	}
 	if !caip2Re.MatchString(chainID) {
 		return newAuthError(ErrInvalidChallenge, fmt.Sprintf("Invalid CAIP-2 chain identifier %q.", chainID))

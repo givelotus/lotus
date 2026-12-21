@@ -318,7 +318,7 @@
       <h1 id="browser-connect-browser-connect-1">Browser Connect (<code>browser-connect/1</code>)</h1>
 <p><code>browser-connect/1</code> connects a web page to a user's Lotus wallet: a browser extension, or a companion wallet on another device. It defines the private W3C <code>MessageChannel</code> (<code>MessagePort</code>) handshake, the intent requests a page sends (<code>wallet_fulfillIntent</code>), bounded session allowances, passwordless sign-in (<code>wallet_authenticate</code>, <code>browser-connect-auth/1</code>), and the mobile link and callback routes. It is an application protocol, not a consensus rule.</p>
 <p>Implementations: <code>@givelotus/browser-connect</code> (<code>sdk/typescript/browser-connect</code>), the Dart SDK (<code>sdk/dart/lib/src/v2/lotus_connect.dart</code>), the Go SDK (<code>sdk/go/browserconnect</code>), and the Vase wallet (<code>wallets/vase-web</code>).</p>
-<p>In examples, <code>bip122:&lt;genesis-id-prefix&gt;</code> stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (<code>getblockhash 0</code>, following the profile's <code>rpc_genesis_byte_order</code>). The mainnet value does not exist until the mainnet genesis is mined.</p>
+<p>In examples, <code>bip122:&lt;genesis-id-prefix&gt;</code> stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (<code>getblockhash 0</code>, following the profile's <code>rpc_genesis_byte_order</code>).</p>
 <h2 id="why-legacy-web3-attachment-protocols-fail">Why legacy Web3 attachment protocols fail</h2>
 <p>Existing browser wallet injection standards (<code>window.ethereum</code> / EIP-1193, EIP-6963, Solana <code>@wallet-standard</code>, Bitcoin WBIP004 / <code>window.unisat</code>, and eCash Cashtab <code>window.postMessage</code> broadcasts) share four structural flaws:</p>
 <ol>
@@ -368,7 +368,7 @@ window.postMessage(
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Mainnet</td>
-<td><code>bip122:</code> and the first 32 hex characters of the genesis block id (set at launch)</td>
+<td><code>bip122:00000000000079514549e150a0954d63</code></td>
 <td><code>36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab</code> (<code>hrp = xpi</code>)</td>
 </tr>
 <tr>
@@ -426,7 +426,7 @@ window.postMessage(
 <td>Genesis hash prefix</td>
 </tr>
 </tbody></table></div>
-<p>The mainnet Lotus value is set at launch, from the mainnet genesis block id (<code>rpc_genesis_byte_order: &quot;reverse-native&quot;</code>). Standalone hashes in text forms (RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and <code>decodepsbt</code>) are byte-reversed across mainnet, testnet (<code>preview.10</code>+), and regtest; binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and <code>xpi1...</code> addresses) stay raw. The other chain families are listed so that a request naming one is identified. Vase fulfils requests only for the Lotus network it is on and rejects any other <code>caip2</code>.</p>
+<p>Each Lotus value comes from the network's genesis block id (<code>rpc_genesis_byte_order: &quot;reverse-native&quot;</code>). Standalone hashes in text forms (RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and <code>decodepsbt</code>) are byte-reversed across mainnet, testnet (<code>preview.10</code>+), and regtest; binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and <code>xpi1...</code> addresses) stay raw. The other chain families are listed so that a request naming one is identified. Vase fulfils requests only for the Lotus network it is on and rejects any other <code>caip2</code>.</p>
 <h2 id="core-primitive-1-wallet-fulfillintent-connectless-transaction-and-contract-call-fulfillment">Core primitive 1: <code>wallet_fulfillIntent</code> (connectless transaction and contract-call fulfillment)</h2>
 <p>The primary operation in <code>browser-connect/1</code> is <code>wallet_fulfillIntent</code>. A web application submits a declarative payment, token transfer, or covenant interaction <strong>without first calling <code>connect()</code> or learning the user's persistent address or UTXO inventory</strong>. The wallet enclave privately selects funding inputs, derives fresh receive/change policies, verifies contract artifacts and state proofs, presents the exact net balance deltas to the user, signs, and broadcasts or returns the finalized transaction.</p>
 <h3 id="request-and-response-envelopes">Request and response envelopes</h3>

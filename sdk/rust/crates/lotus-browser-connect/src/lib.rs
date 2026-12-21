@@ -304,7 +304,7 @@ fn is_lower_hex(s: &str, expected_len: usize) -> bool {
 pub fn validate_caip2(chain_id: &str) -> Result<(), AuthError> {
     if chain_id == "bip122:lotus" || chain_id == RETIRED_LOTUS_MAINNET_CAIP2 {
         return Err(AuthError::InvalidChallenge(
-            "Lotus mainnet genesis is not configured.".into(),
+            "This Lotus mainnet chain identifier is retired.".into(),
         ));
     }
     let Some((ns, reference)) = chain_id.split_once(':') else {
@@ -1179,10 +1179,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_retired_mainnet_identities_before_genesis() {
+    fn rejects_retired_mainnet_identities() {
         for retired in ["bip122:lotus", RETIRED_LOTUS_MAINNET_CAIP2] {
             let error = validate_caip2(retired).unwrap_err();
-            assert!(error.to_string().contains("genesis is not configured"));
+            assert!(error.to_string().contains("identifier is retired"));
         }
     }
 

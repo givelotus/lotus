@@ -209,7 +209,7 @@ DateTime parseAuthTimestamp(Object? value) {
 
 void _validateCaip2(String chainId) {
   if (chainId == 'bip122:lotus' || chainId == _retiredLotusMainnetCaip2) {
-    throw _invalid('Lotus mainnet genesis is not configured.');
+    throw _invalid('This Lotus mainnet chain identifier is retired.');
   }
   if (!_caip2Pattern.hasMatch(chainId)) {
     throw _invalid('Invalid CAIP-2 chain identifier: $chainId');

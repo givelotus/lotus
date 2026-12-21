@@ -10,6 +10,9 @@ import { test } from 'node:test';
 // mainnet, testnet (preview.10), and regtest all use reverse-native.
 const NODE = {
   mainnet: {
+    // MAINNET_GENESIS_ID in givelotus/lotusd src/kernel/chainparams.cpp, the
+    // text getblockhash 0 prints, reversed here to raw digest order.
+    genesis: '24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000',
     chainId: '36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab',
     rpcOrder: 'reverse-native',
   },
@@ -45,15 +48,18 @@ const reviewRegistry = JSON.parse(
   ),
 );
 
-test('the mainnet signing profile starts with reversed hash text order', () => {
+test('the mainnet profile has a genesis and no block one before the network opens', () => {
   const profile = registry.profiles[registry.signing_profiles.mainnet];
-  assert.equal(profile.signing_chain_id_hex, NODE.mainnet.chainId);
-  assert.equal(profile.rpc_genesis_byte_order, NODE.mainnet.rpcOrder);
-  assert.equal(profile.genesis_rpc_hex, undefined);
-  assert.equal(profile.genesis_chronik_hex, undefined);
+  assert.equal(profile.status, 'genesis-published-mainnet');
+  assert.equal(profile.block_1_rpc_hex, undefined);
+  assert.equal(profile.chronik_index_profile_id, undefined);
+  // The nonce is above 2^53, so it is a decimal string.
+  assert.equal(profile.genesis.nonce, '17503505717181416971');
+  assert.equal(profile.genesis.unix_time, 1797886200);
+  assert.equal(profile.genesis.bits_hex, '1a280830');
 });
 
-for (const network of ['testnet', 'regtest']) {
+for (const network of ['mainnet', 'testnet', 'regtest']) {
   test(`the ${network} signing profile matches the node's genesis in its declared byte order`, () => {
     const profile = registry.profiles[registry.signing_profiles[network]];
     assert.equal(profile.signing_chain_id_hex, NODE[network].chainId);

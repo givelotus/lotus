@@ -14,3 +14,8 @@ const regtestSigningChainId =
     '244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a';
 const regtestSigningRpcGenesisByteOrder = 'reverse-native';
 const regtestSigningRpcReversesHashes = true;
+const mainnetGenesisRpc =
+    '00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324';
+const mainnetGenesisChronik =
+    '24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000';
+const mainnetCaip2 = 'bip122:00000000000079514549e150a0954d63';

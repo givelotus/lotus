@@ -125,7 +125,7 @@ Node: `src/validation.cpp` `ContextualCheckBlockHeader` (`bad-blk-size`).
 - Genesis has a zero previous ID, its network's target and time, and the initial monetary state ([genesis state](state.md#genesis-state-and-monetary-indexing)).
 - The genesis target is not passed through the difficulty rule.
 - Nothing checks a genesis block's proof of work.
-- Each network's genesis target, time, nonce and block ID are in [network parameters](network-parameters.md). Until the mainnet nonce and ID are set, the node refuses to start on mainnet.
+- Each network's genesis target, time, nonce and block ID are in [network parameters](network-parameters.md).
 
 Node: `src/kernel/chainparams.cpp:268-277` (mainnet genesis, `m_unset_launch_constants`), `:390-392` (testnet).
 

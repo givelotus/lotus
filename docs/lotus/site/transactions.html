@@ -593,7 +593,7 @@
 <ul>
 <li>The genesis coinbase has zero native issuance and initializes the monetary state without advancing a recurrence (<a href="state.html">State and commitments</a>).</li>
 <li>Testnet and regtest use a single zero-value burn output. Mainnet has two symbolic transactions at height 0, a version 7 coinbase and a version 1 “Returned to sender” transaction. Neither creates a spendable coin.</li>
-<li>The mainnet genesis bytes are fixed except the header nonce, which is set at launch (<a href="network-parameters.html">Network parameters</a>).</li>
+<li>The mainnet genesis bytes, header nonce included, are fixed (<a href="network-parameters.html">Network parameters</a>).</li>
 </ul>
 <h3 id="coinbase-maturity">Coinbase maturity</h3>
 <div class="table-wrap"><table><thead><tr>

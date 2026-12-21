@@ -55,15 +55,17 @@ export interface LotusChainDescriptor {
   readonly decimals: number;
 }
 
-export const LOTUS_MAINNET = Object.freeze({
+export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
+  caip2: LOTUS_SIGNING_PROFILES.mainnet.caip2,
   hrp: 'xpi',
   chainId: LOTUS_SIGNING_PROFILES.mainnet.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.mainnet.genesisHash,
   rpcGenesisByteOrder: LOTUS_SIGNING_PROFILES.mainnet.rpcGenesisByteOrder,
   symbol: 'XPI',
   decimals: 6,
-} satisfies Omit<LotusChainDescriptor, 'genesisHash' | 'caip2'>);
+});
 
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
@@ -92,9 +94,7 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
 
 export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
-    super(requested === 'mainnet'
-      ? 'Lotus mainnet is unavailable until its genesis is published'
-      : `Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
+    super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
     this.name = 'LotusUnsupportedNetworkError';
   }
 }
@@ -102,7 +102,7 @@ export class LotusUnsupportedNetworkError extends Error {
 export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDescriptor {
   switch (network) {
     case 'mainnet':
-      throw new LotusUnsupportedNetworkError(network);
+      return LOTUS_MAINNET;
     case 'testnet':
       return LOTUS_TESTNET;
     case 'regtest':
@@ -116,10 +116,8 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor || typeof descriptor !== 'object') {
     throw new LotusUnsupportedNetworkError('undefined');
   }
-  if (descriptor.network === 'mainnet') {
-    throw new LotusUnsupportedNetworkError(descriptor.network);
-  }
   if (
+    descriptor.network !== 'mainnet' &&
     descriptor.network !== 'testnet' &&
     descriptor.network !== 'regtest'
   ) {
@@ -145,9 +143,6 @@ function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain[
 }
 
 function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
-  if (descriptor.network === 'mainnet') {
-    throw new LotusUnsupportedNetworkError(descriptor.network);
-  }
   return {
     ...NAKAMOTO_REGTEST,
     network: descriptor.network,

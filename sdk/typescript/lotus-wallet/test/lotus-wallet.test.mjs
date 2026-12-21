@@ -144,7 +144,7 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   wallet.dispose();
 });
 
-test('wallet signing domains match the network names and mainnet fails without genesis', () => {
+test('wallet signing domains and genesis match the network profiles on every network', () => {
   const registry = JSON.parse(readFileSync(new URL(
     '../../../../docs/lotus/network-profiles/v1.json', import.meta.url,
   ), 'utf8'));
@@ -156,11 +156,12 @@ test('wallet signing domains match the network names and mainnet fails without g
     assert.equal(Buffer.from(derived).toString('hex'), profile.signing_chain_id_hex);
     assert.equal(descriptor.chainId, profile.signing_chain_id_hex);
     assert.equal(descriptor.genesisHash, profile.genesis_chronik_hex);
+    assert.equal(descriptor.caip2, profile.caip2);
     assert.equal(descriptor.rpcGenesisByteOrder, profile.rpc_genesis_byte_order);
   }
-  assert.throws(() => lotusDescriptorForNetwork('mainnet'), /mainnet.*genesis/);
-  assert.throws(() => deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED), /mainnet.*genesis/);
-  assert.throws(() => lotusRecipientRoot(LOTUS_MAINNET, RECIPIENT_ROOT), /mainnet.*genesis/);
+  assert.equal(lotusDescriptorForNetwork('mainnet'), LOTUS_MAINNET);
+  assert.match(deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED).address, /^xpi1/);
+  assert.equal(lotusRecipientRoot(LOTUS_MAINNET, RECIPIENT_ROOT), RECIPIENT_ROOT);
 });
 
 // lotusd cda82be7e1 src/test/data/fee_vectors.json "keyhash-payment-1in-2out": the coin of the

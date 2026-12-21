@@ -1,6 +1,6 @@
 # Network parameters
 
-Lotus runs three networks with one set of rules: mainnet, the public testnet and regtest, the local test network. This page lists the values that differ between them and the mainnet values that are set at launch. Every rule these values feed is specified on its topic page.
+Lotus runs three networks with one set of rules: mainnet, the public testnet and regtest, the local test network. This page lists the values that differ between them. Every rule these values feed is specified on its topic page.
 
 ## Networks
 
@@ -30,8 +30,8 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 | Genesis time | 2026-12-21T20:50:00Z (Unix 1797886200) | 2026-12-11T00:00:00Z (Unix 1796947200) | Unix 1296688602 |
 | Genesis target (`nBits`) | `0x1a280830` | `0x1d050000` | `0x207fffff` |
 | Genesis work $W_g$ | 1,800,000,641,450,944 | 858,993,459 | 2 |
-| Genesis nonce | Set at launch | 901469460 | 1 |
-| Genesis block id | Set at launch (`rpc_genesis_byte_order: "reverse-native"`) | `00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150` (byte-reversed text, as `getblockhash 0` prints it; raw digest `5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000`) | `40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5` (byte-reversed text, as `getblockhash 0` prints it; raw digest `a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440`) |
+| Genesis nonce | 17503505717181416971 | 901469460 | 1 |
+| Genesis block id | `00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324` (byte-reversed text, as `getblockhash 0` prints it; raw digest `24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000`) | `00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150` (byte-reversed text, as `getblockhash 0` prints it; raw digest `5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000`) | `40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5` (byte-reversed text, as `getblockhash 0` prints it; raw digest `a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440`) |
 | Genesis allocations | None; the genesis coin set is empty | None | None |
 
 - Genesis has a zero previous id, its network's target and time, and the initial monetary state ([State and commitments](state.md)).
@@ -45,12 +45,13 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 
 The mainnet genesis block contains a version 7 coinbase with “In the beginning was the Logos” and the Lotus Legacy genesis ID. A symbolic version 1 “Returned to sender” transaction references output zero of the Bitcoin genesis coinbase. Both 50 XPI outputs name the Bitcoin genesis key. Neither enters the coin set or supply. This exception applies only to the configured genesis block.
 
-The mainnet genesis nonce and genesis block id are set at launch, when the genesis block is ground.
+The mainnet genesis nonce and genesis block id were set when the genesis block was ground.
 
-- The nonce is the one found by the launch deadline that gives the lowest block id.
+- The nonce is the one found by the launch deadline that gave the lowest block id.
 - The id need not meet the genesis target, because nothing checks a genesis block's proof of work.
-- Mainnet does not start until the block built with the nonce has the id. Until the nonce and id are set, the node refuses to start on mainnet and reports them as an unset launch constant.
-- The mainnet CAIP-2 identifier, derived from the genesis block id, exists from launch.
+- The node refuses to start on mainnet unless the block built with the nonce has the id.
+- The mainnet CAIP-2 identifier, derived from the genesis block id, is `bip122:00000000000079514549e150a0954d63`.
+- Mainnet has no block 1 before the genesis time. The network registry (`docs/lotus/network-profiles/v1.json`) therefore records the mainnet genesis with status `genesis-published-mainnet` and no block-1 checkpoint or index profile; both are added once the network has produced blocks. The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.
 
 ## Avalanche stakes and quorum
 
