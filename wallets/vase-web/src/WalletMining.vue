@@ -25,6 +25,7 @@ const props = defineProps({
 const emit = defineEmits(['mining-status', 'pool-block']);
 
 const gpu = ref(false);
+const gpuAdapter = ref('');
 const intensity = ref(50);
 const reviewed = ref(null);
 const termsLoading = ref(false);
@@ -219,6 +220,7 @@ async function startMining(event) {
         running.value = true;
         if (state.status) poolStatus.value = state.status;
       }
+      if (typeof state.gpuAdapter === 'string' && state.gpuAdapter) gpuAdapter.value = state.gpuAdapter;
       if (Number.isFinite(state.hashRate)) hashRate.value = state.hashRate;
       if (state.workerStats) readWorkerStats(state.workerStats);
       if (state.shareResult && Number.isSafeInteger(state.acceptedShares)) acceptedShares.value = state.acceptedShares;
@@ -307,8 +309,29 @@ watch(displayAddress, () => {
   showFullPayoutAddress.value = false;
 });
 watch(() => props.address, () => { if (!canStop.value) void loadPoolTerms(); });
+async function detectGpuAdapter() {
+  if (!navigator.gpu) return;
+  try {
+    const adapter = (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
+      ?? (await navigator.gpu.requestAdapter());
+    if (!adapter) return;
+    const info = adapter.info ?? (await adapter.requestAdapterInfo?.().catch(() => null));
+    if (!info || typeof info !== 'object') return;
+    const primary = String(info.description || '').trim();
+    const parts = [info.vendor, info.architecture, info.device]
+      .map(value => String(value || '').trim())
+      .filter(Boolean);
+    const base = primary || parts.filter((value, index) => parts.indexOf(value) === index).join(' ');
+    const labelText = base
+      ? (info.isFallbackAdapter ? `${base} (software fallback)` : base)
+      : (info.isFallbackAdapter ? 'Software WebGPU fallback' : '');
+    if (labelText && !gpuAdapter.value) gpuAdapter.value = labelText;
+  } catch { /* best-effort adapter preview */ }
+}
+
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu);
+  void detectGpuAdapter();
   window.addEventListener('pagehide', whenPageHides);
   void loadPoolTerms();
 });
@@ -401,7 +424,10 @@ onBeforeUnmount(() => {
             :aria-valuetext="`${intensity}% mining intensity`"
             @input="setIntensity"
           >
-          <p class="small muted mining-intensity-hint">Lower intensity leaves more GPU capacity for other apps.</p>
+          <p class="small muted mining-intensity-hint">Set to 100% for full speed; lower intensity leaves more GPU capacity for other apps.</p>
+          <p v-if="gpuAdapter" class="small muted mining-gpu-info" data-testid="mining-gpu-adapter">
+            Active GPU: <span>{{ gpuAdapter }}</span>
+          </p>
         </div>
 
         <div class="mining-status-slot">

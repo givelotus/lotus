@@ -79,3 +79,15 @@ test('Account unlock screen avoids duplicate headings, debug revision copy, and 
   assert.match(access, /\.ext-auth-banner\s*\{[\s\S]*?margin:\s*0 0 0\.85rem;/);
   assert.match(panel, /v-if="record && unlocked"[\s\S]*?data-testid="lotus-wallet-record"/);
 });
+
+test('Browser miner requests high-performance WebGPU adapter and WalletMining displays active GPU', () => {
+  const worker = readFileSync(resolve(APP_DIR, '../node-pwa/src/mining/worker.js'), 'utf8');
+  const poolMiner = readFileSync(resolve(APP_DIR, '../node-pwa/src/lib/browser-pool-miner.js'), 'utf8');
+  const soloMiner = readFileSync(resolve(APP_DIR, '../node-pwa/src/lib/browser-miner.js'), 'utf8');
+  const ui = readFileSync(resolve(APP_DIR, 'src/WalletMining.vue'), 'utf8');
+  assert.match(worker, /requestAdapter\(\{\s*powerPreference:\s*'high-performance'\s*\}\)/);
+  assert.match(worker, /postMessage\(\{\s*type:\s*'adapter',\s*gpu:\s*gpuLabel\s*\}\)/);
+  assert.match(poolMiner, /if \(data\.type === 'adapter'\)/);
+  assert.match(soloMiner, /if \(data\.type === 'adapter'\) return;/);
+  assert.match(ui, /data-testid="mining-gpu-adapter"/);
+});
