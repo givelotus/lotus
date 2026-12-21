@@ -65,7 +65,7 @@ func runSourcePollLoop(ctx context.Context, s store, one bool) error {
 		if err == nil {
 			log.Print("reference source observation verified")
 		} else if !errors.Is(err, errSourcePollDue) && !errors.Is(err, errOtherWriter) && ctx.Err() == nil {
-			log.Print("reference source poll failed; retaining verified revision")
+			log.Printf("reference source poll failed; retaining verified revision: %v", err)
 		}
 		select {
 		case <-ctx.Done():

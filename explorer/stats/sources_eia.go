@@ -23,6 +23,9 @@ const (
 	eiaWorkbookLimit = 512 << 10
 	eiaXMLLimit      = 512 << 10
 	eiaMetadataLimit = 256 << 10
+	// EIA's web edge answers HTTP 403 to a client name it does not know unless
+	// the name carries a contact URL in the "(+https://...)" form.
+	eiaUserAgent = "LotusExplorer/reference-data/1 (+https://lotus.net)"
 )
 
 var (
@@ -284,7 +287,7 @@ func fetchSource(ctx context.Context, client *http.Client, url string, max int64
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "LotusExplorer/reference-data/1 (lotus.net)")
+	req.Header.Set("User-Agent", eiaUserAgent)
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("EIA request failed")
