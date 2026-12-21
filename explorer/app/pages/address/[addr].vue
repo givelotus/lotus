@@ -112,7 +112,7 @@ const rows = computed(() => (history.value?.events ?? []).map((event, index) => 
             <StatTile label="Unspent outputs" :value="history.utxoCount + (history.utxoCount === 1 ? ' UTXO' : ' UTXOs')" />
           </div>
           <div class="address-hero__actions">
-            <UiTooltip :content="canWatch ? undefined : 'Address watches require browser storage on a pinned test network.'" :disabled="canWatch">
+            <UiTooltip :content="canWatch ? undefined : 'Address watches require browser storage on a pinned network.'" :disabled="canWatch">
               <UiButton
                 :outline="watched"
                 :unelevated="!watched"

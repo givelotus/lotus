@@ -226,8 +226,8 @@ export class AddressWatches {
     private readonly resetBranch = false,
     readonly hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER,
   ) {
-    if (!/^(?:[0-9a-f]{64}:){2}[0-9a-f]{64}$/.test(scope) || !['txpi', 'rxpi'].includes(hrp)) {
-      throw new Error('A pinned test network is required.');
+    if (!/^(?:[0-9a-f]{64}:){2}[0-9a-f]{64}$/.test(scope) || !hrp) {
+      throw new Error('A pinned network is required.');
     }
     this.key = 'lotus-explorer-address-watches-v1:' + scope;
   }
@@ -281,7 +281,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
   const section = node('section');
   section.append(node('h3', 'Addresses'));
   if (!store) {
-    section.append(node('p', 'Address watches require browser storage and a pinned test network.'));
+    section.append(node('p', 'Address watches require browser storage and a pinned network.'));
     return section;
   }
   section.append(node('p', 'Follow payments received and spent at one Vase address. Updates run while this page is open.'));

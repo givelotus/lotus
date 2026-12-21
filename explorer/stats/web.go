@@ -68,6 +68,17 @@ type networkProfile struct {
 	DaemonSHA256            string `json:"daemon_sha256"`
 }
 
+// signs reports whether the registry names this profile as a network wallets
+// sign for today.
+func (r networkProfileRegistry) signs(profileID string) bool {
+	for _, id := range r.SigningProfiles {
+		if id == profileID {
+			return true
+		}
+	}
+	return false
+}
+
 // pinsGenesis is the one rule for which network is identified by its genesis
 // block alone: Lotus mainnet, as named by the registry. Its first block can
 // take days to mine and can be replaced like any other, so nothing may wait
@@ -115,7 +126,6 @@ type webConfig struct {
 	nodeHashOrder    string
 	watchResetBranch bool
 	networkLabel     string
-	watchHrp         string
 	testnetReference bool
 	liveTraffic      bool
 	// network and networks are set when one process serves several networks
@@ -630,9 +640,8 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	default:
 		cfg.networkLabel = "LOTUS"
 	}
-	if profile.NativeAddressHRP == "txpi" || profile.NativeAddressHRP == "rxpi" {
-		cfg.watchHrp = profile.NativeAddressHRP
-	}
+	// The profile's address prefix names the network's addresses, for watches
+	// and for sending an address opened under the wrong network to its own.
 	cfg.nativeHrp = profile.NativeAddressHRP
 	cfg.networkName = map[string]string{"main": "Mainnet", "test": "Testnet", "regtest": "Regtest"}[profile.RPCNetwork]
 	cfg.binding = binding{
@@ -642,8 +651,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 	cfg.checkpointWire = checkpointWire
 	cfg.nodeHashOrder = profile.RPCGenesisByteOrder
-	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" &&
-		(profileID == registry.SigningProfiles["regtest"] || profileID == registry.SigningProfiles["testnet"])
+	// Every network the registry signs for hashes branches with the current
+	// label; only an older retained profile keeps the earlier one.
+	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" && registry.signs(profileID)
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,
@@ -1026,7 +1036,7 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 		if s.cfg.testnetReference {
 			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
 		}
-		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.watchHrp+`"`, 1)
+		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.nativeHrp+`"`, 1)
 		watchDomain := "commissioned"
 		if s.cfg.watchResetBranch {
 			watchDomain = "reset"

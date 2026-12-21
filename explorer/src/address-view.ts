@@ -319,7 +319,7 @@ function buildWatchButton(address: string, hrp: string, watches?: AddressWatches
     if (!canWatch || !watches) {
       btn.textContent = 'Watch this address';
       btn.disabled = true;
-      btn.title = 'Address watches require browser storage on a pinned test network.';
+      btn.title = 'Address watches require browser storage on a pinned network.';
       return;
     }
     const watched = watches.list().includes(address);

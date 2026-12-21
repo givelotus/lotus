@@ -164,7 +164,7 @@ if (pinned) {
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
-  if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
+  watchHrp = profile.native_address_hrp;
   nodeHashOrder = profile.rpc_genesis_byte_order;
   const genesisDisplay = convertNodeHash(profile.genesis_chronik_hex, nodeHashOrder);
   binding = {chain_id: profile.signing_chain_id_hex, genesis: genesisDisplay,
@@ -172,7 +172,7 @@ if (pinned) {
   checkpointDisplay = checkpoint;
   checkpointHeight = mainnet ? 0 : 1;
   watchResetBranch = Boolean(captured || (profile.signing_network_name &&
-    [registry.signing_profiles?.regtest, registry.signing_profiles?.testnet].includes(id)));
+    Object.values(registry.signing_profiles ?? {}).includes(id)));
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointDisplay};
 }

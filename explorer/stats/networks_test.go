@@ -57,7 +57,7 @@ func TestServedNetworksReadTheirOwnConfiguration(t *testing.T) {
 		t.Fatalf("networks = %+v / %+v", main.networks, test.networks)
 	}
 	if !main.canonicalHost || !main.indexProfileFromNode || main.testnetReference || main.checkpointWire != mainnet.GenesisChronikHex ||
-		main.nativeHrp != "xpi" || main.managedSuffix != "mainnet_prod" || !strings.HasSuffix(main.statsDatabaseURL, "/lotus_stats_mainnet_prod") ||
+		main.nativeHrp != "xpi" || !main.watchResetBranch || !test.watchResetBranch || main.managedSuffix != "mainnet_prod" || !strings.HasSuffix(main.statsDatabaseURL, "/lotus_stats_mainnet_prod") ||
 		main.chronikOrigin.Host != "127.0.0.1:2" {
 		t.Fatalf("mainnet = %+v", main)
 	}

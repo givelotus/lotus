@@ -6,6 +6,7 @@
 // PLAYWRIGHT_ENTRY names a Playwright install; the default is Vase Web's.
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {encodeTyped} from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 
 const origin = new URL(process.env.LOTUS_EXPLORER_URL ?? 'https://explorer.lotus.net');
 const entry = process.env.PLAYWRIGHT_ENTRY;
@@ -100,13 +101,27 @@ try {
   await page.getByText(testnetBlock).first().waitFor();
   assert.equal(await current(), 'Testnet');
 
+  // Mainnet offers address watches for its own addresses, kept apart from testnet's.
+  const watched = encodeTyped('xpi', new Uint8Array(32).fill(7), 1);
+  await page.goto(new URL('/watches', origin).href);
+  await page.getByLabel('Vase receiving address').fill(watched);
+  await page.getByRole('button', {name: 'Watch address'}).click();
+  await page.locator('.watch-list').getByText(watched).first().waitFor();
+  await page.goto(new URL('/testnet/watches', origin).href);
+  await page.getByLabel('Vase receiving address').waitFor();
+  assert.equal(await page.locator('.watch-list').getByText(watched).count(), 0, 'a mainnet watch is not listed on testnet');
+  await page.getByLabel('Vase receiving address').fill(watched);
+  await page.getByRole('button', {name: 'Watch address'}).click();
+  await page.getByText('Enter a native wallet receiving address for this network.').waitFor();
+  requests.length = 0;
+
   // An address names its network by its prefix, so the server redirects it.
   await page.goto(new URL('/address/txpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsqxv7p9', origin).href);
   assert.ok(new URL(page.url()).pathname.startsWith('/testnet/address/txpi1'), page.url());
 
   const unexpected = failures.filter(text => !/404|Failed to load resource/.test(text));
   assert.deepEqual(unexpected, [], 'no page errors');
-  console.log('network selector: mainnet default, testnet and back, deep link and old links verified at ' + origin.origin);
+  console.log('network selector: mainnet default, testnet and back, deep link, old links and address watches verified at ' + origin.origin);
 } finally {
   await browser.close();
 }

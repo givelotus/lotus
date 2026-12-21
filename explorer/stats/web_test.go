@@ -643,7 +643,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		checkpointWire:   id.BlockOne,
 		nodeHashOrder:    order,
 		networkLabel:     "TESTNET · LOTUS · TEST FUNDS ONLY",
-		watchHrp:         "txpi",
+		nativeHrp:        "txpi",
 		testnetReference: true,
 	}
 	memFS := fstest.MapFS{

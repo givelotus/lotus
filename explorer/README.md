@@ -355,6 +355,12 @@ EXPLORER_NETWORKS=mainnet,testnet
   configuration. A page that shows one block, transaction, output, token or
   address switches to the list of those records instead, because the record
   does not exist on the other network.
+- Address watches are offered on every pinned network. The address prefix
+  (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
+  (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
+  no second list of prefixes. Saved watches are kept per chain, so a mainnet
+  watch is not listed on testnet. Every network the registry signs for hashes
+  branch roots with the current `Lotus/branch` label.
 - Links made when the host served only testnet have no prefix and now open on
   the default network. An address is redirected by the server to the network
   its prefix names (`/address/txpi1...` to `/testnet/address/txpi1...`). A
