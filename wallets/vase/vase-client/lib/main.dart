@@ -186,7 +186,7 @@ class _VaseAppState extends State<VaseApp> {
             );
           });
         } on Exception {
-          _showInvalidLink();
+          _showInvalidLink(link);
         }
       }
     }
@@ -320,7 +320,7 @@ class _VaseAppState extends State<VaseApp> {
     try {
       payment = parseLotusAppLink(link);
     } on Exception {
-      _showInvalidLink();
+      _showInvalidLink(link);
       return;
     }
     _afterFrame(() {
@@ -350,10 +350,13 @@ class _VaseAppState extends State<VaseApp> {
     });
   }
 
-  void _showInvalidLink() => _afterFrame(() {
+  void _showInvalidLink([String? link]) => _afterFrame(() {
     _messenger.currentState?.showSnackBar(
-      const SnackBar(
-        content: Text('This Lotus link is invalid for this wallet.'),
+      SnackBar(
+        content: Text(
+          (link == null ? null : otherNetworkMessage(link)) ??
+              'This Lotus link is invalid for this wallet.',
+        ),
       ),
     );
   });

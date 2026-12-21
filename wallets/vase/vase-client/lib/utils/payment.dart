@@ -97,3 +97,24 @@ ParsedPayment parseLotusAppLink(String link, {V2Network? network}) {
   }
   return payment;
 }
+
+/// The message for a link or address that is valid only on the other public
+/// network, or null when it is not. Never switches networks.
+String? otherNetworkMessage(String text) {
+  final other = switch (constants.activeNetwork) {
+    V2Network.mainnet => V2Network.testnet,
+    V2Network.testnet => V2Network.mainnet,
+    V2Network.regtest => null,
+  };
+  if (other == null) return null;
+  for (final parse in [parseLotusAppLink, parsePayment]) {
+    try {
+      parse(text, network: other);
+      return 'This link is for ${constants.walletNetworkName(other)}. '
+          'Switch networks in Settings > Network & Server to open it.';
+    } on Exception {
+      // Not valid on the other network by this rule; try the next.
+    }
+  }
+  return null;
+}

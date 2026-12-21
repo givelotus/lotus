@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' show walletNetworkLabel;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
@@ -157,14 +159,19 @@ class _HomePageState extends State<HomePage> {
       _openPage('/send');
     } catch (_) {
       HapticFeedback.heavyImpact();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Unable to parse QR code')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(otherNetworkMessage(raw) ?? 'Unable to parse QR code'),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final network = context.select<WalletModel, V2Network>(
+      (wallet) => wallet.network,
+    );
     final balance = context.select<WalletModel, BigInt?>(
       (wallet) => wallet.balance?.balance,
     );
@@ -318,35 +325,51 @@ class _HomePageState extends State<HomePage> {
                                   horizontal: 18,
                                   vertical: 10,
                                 ),
-                                child: Row(
+                                child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      margin: const EdgeInsets.only(right: 10),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: balance != null
-                                            ? LotusTokens.darkSemanticSuccess
-                                            : walletError != null
-                                            ? LotusTokens.darkSemanticDanger
-                                            : LotusTokens.darkAccentPrimary,
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          margin: const EdgeInsets.only(
+                                            right: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: balance != null
+                                                ? LotusTokens
+                                                      .darkSemanticSuccess
+                                                : walletError != null
+                                                ? LotusTokens.darkSemanticDanger
+                                                : LotusTokens.darkAccentPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          balance == null
+                                              ? (walletError == null
+                                                    ? 'Loading balance…'
+                                                    : initialized
+                                                    ? "Lotus can't be reached right now"
+                                                    : 'Wallet unavailable')
+                                              : formatAmount(amount: balance),
+                                          style: const TextStyle(
+                                            color: LotusTokens.darkInkPrimary,
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     Text(
-                                      balance == null
-                                          ? (walletError == null
-                                                ? 'Loading balance…'
-                                                : initialized
-                                                ? 'Balance unavailable'
-                                                : 'Wallet unavailable')
-                                          : formatAmount(amount: balance),
+                                      walletNetworkLabel(network),
+                                      key: const ValueKey('home-network-label'),
                                       style: const TextStyle(
-                                        color: LotusTokens.darkInkPrimary,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.2,
+                                        color: LotusTokens.darkInkMuted,
+                                        fontSize: LotusTokens.fontSizeSm,
                                       ),
                                     ),
                                   ],

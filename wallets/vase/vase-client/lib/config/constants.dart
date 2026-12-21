@@ -148,6 +148,13 @@ String walletProfileId(V2Network network) => switch (network) {
   V2Network.regtest => 'lotus-regtest',
 };
 
+/// The plain name of [network], without the test-funds note.
+String walletNetworkName(V2Network network) => switch (network) {
+  V2Network.mainnet => 'Lotus',
+  V2Network.testnet => 'Lotus testnet',
+  V2Network.regtest => 'Lotus regtest',
+};
+
 String walletNetworkLabel(V2Network network) => switch (network) {
   V2Network.mainnet => 'Lotus',
   V2Network.testnet => 'Lotus testnet · Test funds',
