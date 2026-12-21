@@ -12,6 +12,7 @@ import {
   requestWalletAuth,
 } from '../dist/client.js'
 import { createAuthChallenge } from '../dist/server.js'
+import { parseOriginDeliveryHint } from '../dist/wallet-transport.js'
 
 function createMockBrowserWindow(options = {}) {
   const listeners = new Map()
@@ -93,6 +94,26 @@ describe('hardened de-branded client (C5, C6, C7)', () => {
         () => requestWalletAuth({ challenge: ch, transport: 'extension' }),
         err => err instanceof WalletConnectClientError && err.code === 'unavailable',
       )
+    } finally {
+      globalThis.window = prevWindow
+    }
+  })
+
+  it('names the requested chains in the popup address, after the origin hint a wallet without them still reads', async () => {
+    const prevWindow = globalThis.window
+    const { win, opened } = createMockBrowserWindow({ hasExtension: false })
+    globalThis.window = win
+    try {
+      const chains = ['bip122:00000003bcd153666757a5cfe795200b', 'bip122:00000000000079514549e150a0954d63']
+      await assert.rejects(
+        () => requestWalletAuth({ challenge: createAuthChallenge({ origin: 'https://app.example' }), transport: 'web', walletUrl: 'https://wallet.example', requestedChains: chains }),
+        err => err instanceof WalletConnectClientError && err.code === 'popup_blocked',
+      )
+      assert.equal(opened[0].url,
+        'https://wallet.example/connect#origin=https%3A%2F%2Fapp.example&chains=bip122%3A00000003bcd153666757a5cfe795200b,bip122%3A00000000000079514549e150a0954d63')
+      const hash = new URL(opened[0].url).hash
+      assert.equal(parseOriginDeliveryHint(hash), 'https://app.example')
+      assert.deepEqual(new URLSearchParams(hash.slice(1)).get('chains').split(','), chains)
     } finally {
       globalThis.window = prevWindow
     }

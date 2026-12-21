@@ -3,7 +3,6 @@ import { useI18n } from 'vue-i18n'
 import { encode as encodeQr } from 'uqr'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
-  LOTUS_MAINNET_CAIP2,
   LOTUS_TESTNET_CAIP2,
   WalletConnectClientError,
   parseAuthFragmentResponse,
@@ -928,7 +927,13 @@ async function consumeVaseFragmentAuth() {
 
 async function signInWithVase() {
   if (busy.value) return
-  const targetCaip2 = LOTUS_MAINNET_CAIP2 ?? LOTUS_TESTNET_CAIP2
+  // Sign-in asks for the testnet chain by name. Vase answers a request on a
+  // page loaded for the chain it names, whichever network that browser has
+  // chosen, and refuses a chain it cannot use yet. It serves mainnet only
+  // once mainnet is open, which this page cannot see. Moving sign-in to
+  // mainnet is a change to make here after mainnet has opened, not one that
+  // happens when the mainnet genesis is published.
+  const targetCaip2 = LOTUS_TESTNET_CAIP2
   if (!targetCaip2) {
     error.value = t('citizensAuth.vaseAuthFailed')
     return

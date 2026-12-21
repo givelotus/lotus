@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
-import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
+import { chronikIdentity, readNativeCheckpoints, toExplorerStatusView } from './chronik-node.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
 
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
@@ -117,112 +118,13 @@ async function requestRpc(authorization, method, params = []) {
   return result;
 }
 
-function toExplorerStatusView(status) {
-  return {
-    api_version: '1',
-    ready: status.ready,
-    reason: status.reason,
-    service_epoch: status.serviceEpoch,
-    generation: status.generation !== undefined ? String(status.generation) : undefined,
-    binding: status.binding && {
-      chain_id: status.binding.chainId,
-      genesis: status.binding.genesis,
-      profile_id: status.binding.profileId,
-    },
-    indexed_anchor: status.indexedAnchor && {
-      block_id: status.indexedAnchor.blockId,
-      height: String(status.indexedAnchor.height),
-    },
-    authoritative_anchor: status.authoritativeAnchor && {
-      block_id: status.authoritativeAnchor.blockId,
-      height: String(status.authoritativeAnchor.height),
-    },
-  };
-}
-
-function toSnapshotView(snapshot) {
-  return snapshot && {
-    chain_id: snapshot.chainId,
-    genesis: snapshot.genesis,
-    profile_id: snapshot.profileId,
-    tip: snapshot.tip,
-    height: String(snapshot.height),
-    service_epoch: snapshot.serviceEpoch,
-    generation: String(snapshot.generation),
-  };
-}
-
-async function readNativeCheckpoints() {
-  const signal = AbortSignal.timeout(5_000);
-  const genesis = await chronik.explorerBlockByHeight(0, { signal });
-  if (typeof genesis.snapshotToken !== 'string' || !genesis.snapshotToken.length) {
-    throw new Error('Native Chronik did not pin the genesis observation.');
-  }
-  const checkpoint = await chronik.explorerBlockByHeight(1, {
-    snapshotToken: genesis.snapshotToken,
-    signal,
-  });
-  return [genesis, checkpoint].map((entry) => ({
-    version: '1',
-    token: entry.snapshotToken,
-    snapshot: toSnapshotView(entry.snapshot),
-    blockId: entry.block?.summary?.blockId,
-    height: entry.block?.summary ? String(entry.block.summary.height) : undefined,
-    status: entry.block?.summary?.status,
-  }));
-}
-
 export async function checkIdentity(request = rpc, options) {
   if (directChronikOrigin) {
-    const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
-    const explorer = toExplorerStatusView(status);
-    if (!status.ready || !status.binding || !status.indexedAnchor) {
-      throw new Error('Chronik is not ready.');
-    }
-    const nativeCheckpoints = await readNativeCheckpoints();
-    const genesisId = nativeCheckpoints[0]?.blockId ?? status.binding.genesis;
-    const blockOneId = nativeCheckpoints[1]?.blockId;
-    if (!blockOneId) {
-      throw new Error('Chronik block-1 checkpoint unavailable.');
-    }
-    const rpcByteOrder = testnetProfile?.rpc_genesis_byte_order ?? 'reverse-native';
-    const formatRpc = digest => coreHashHex(fromHex(digest), rpcByteOrder);
-    const rpcGenesis = formatRpc(genesisId);
-    const rpcBlockOne = formatRpc(blockOneId);
-    const chainDescription = rpcChainDescription(testnetProfile, rpcGenesis);
-    if (!chainDescription) throw new Error('The pinned profile has an unsupported RPC chain kind.');
-    const height = Number(status.indexedAnchor.height);
-    const tip = {
-      chain: chainDescription.network,
-      blocks: height,
-      bestblockhash: formatRpc(status.indexedAnchor.blockId),
-    };
-    const identity = {
-      configVersion: 1,
-      chain: {
-        family: 'bitcoin',
-        ...chainDescription,
-        genesis: rpcGenesis,
-        chainid: status.binding.chainId,
-      },
-      addressHrp: testnetProfile?.native_address_hrp ?? 'txpi',
-      networkActive: true,
-      peerCount: 1,
-      ...(testnetProfile && { profileId: testnetProfileId }),
-      rpcBefore: tip,
-      rpcAfter: tip,
-      rpcGenesis,
-      checkpoint: { height: 1, hash: rpcBlockOne },
-      expectedCheckpoint: checkpoint || rpcBlockOne,
-      ...(testnetProfile && { expectedIdentity: publishedChainIdentity(testnetProfile) }),
-      explorer,
-      nativeCheckpoints,
-    };
-    // Chronik is the only upstream here, so it must itself prove the
-    // configured genesis, block 1 and index profile before anything is served.
-    const failure = testnetProfile && profileIdentityFailure(identity, testnetProfile, true);
-    if (failure) throw new Error(failure.error);
-    return identity;
+    return chronikIdentity(chronik, {
+      profile: testnetProfile,
+      profileId: testnetProfile ? testnetProfileId : undefined,
+      expectedCheckpoint: checkpoint,
+    });
   }
   const rpcBefore = await request('getblockchaininfo');
   const [configuration, network, genesis, blockOne, snowstormInfo] =
@@ -238,7 +140,7 @@ export async function checkIdentity(request = rpc, options) {
   const explorer = toExplorerStatusView(status);
   let indexed;
   if (testnetProfile) {
-    indexed = { nativeCheckpoints: await readNativeCheckpoints() };
+    indexed = { nativeCheckpoints: await readNativeCheckpoints(chronik) };
   } else {
     const [indexedGenesis, indexedBlock] = await Promise.all([chronik.block(0), chronik.block(1)]);
     const snapshot = {
@@ -254,7 +156,7 @@ export async function checkIdentity(request = rpc, options) {
     };
     indexed = { snapshot, chronikGenesis: indexedGenesis.blockInfo?.hash,
       chronikCheckpoint: indexedBlock.blockInfo?.hash,
-      ...(options?.pinNativeCheckpoints && { nativeCheckpoints: await readNativeCheckpoints() }) };
+      ...(options?.pinNativeCheckpoints && { nativeCheckpoints: await readNativeCheckpoints(chronik) }) };
   }
   const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });

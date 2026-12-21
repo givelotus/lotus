@@ -590,9 +590,24 @@ export function removeContactAllowlistToken(checkpoint, recipientPaymentCode, st
  * - `payment_receipt` -> section `'updates'` + automatic local note save for `txid`
  * Unknown future envelope kinds are ignored cleanly.
  */
+// The address prefix an inbox item names, from its reply address or its
+// sender's payment code, or '' when it names none.
+function itemAddressPrefix(envelope) {
+  for (const value of [envelope.body?.replyDestination, envelope.sender?.paymentCode]) {
+    const match = typeof value === 'string' && /^\s*(xpi|txpi|rxpi)1/i.exec(value);
+    if (match) return match[1].toLowerCase();
+  }
+  return '';
+}
+
+// The inbox is addressed by keys that are the same on every network, so one
+// inbox holds items for all of them. With `addressPrefix`, an item that names
+// another network is skipped whole: not shown, not saved and not deleted, so
+// the wallet on that network still finds it.
 export async function ingestDecryptedInboxItems({
   items,
   checkpoint = '',
+  addressPrefix = '',
   storage,
   onRemoteDelete,
   onSaveNote = (txid, note) => (checkpoint ? savePaymentNote(checkpoint, txid, note, storage) : false),
@@ -603,6 +618,8 @@ export async function ingestDecryptedInboxItems({
   for (const entry of items ?? []) {
     const envelope = entry?.envelope;
     if (!envelope || typeof envelope !== 'object') continue;
+    const named = itemAddressPrefix(envelope);
+    if (addressPrefix && named && named !== addressPrefix) continue;
     const itemId = (typeof entry.id === 'string' && entry.id.trim()) ? entry.id.trim() : envelope.id;
     const kindCode = envelope.kindCode;
     const isRequest = kindCode === PAYREQ_KIND_CODE_PAYMENT_REQUEST || envelope.kind === PAYREQ_KIND_PAYMENT_REQUEST;

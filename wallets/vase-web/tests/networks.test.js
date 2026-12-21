@@ -18,6 +18,9 @@ const ids = networks => networks.map(network => network.id);
 const mainnetGenesis = '00' + 'ab'.repeat(31);
 const afterLaunch = Object.freeze({ ...knownNetworks,
   mainnet: Object.freeze({ ...knownNetworks.mainnet, genesis: Object.freeze({ from: 'constant', hash: mainnetGenesis }) }) });
+// And the same entry while the registry records no genesis for it.
+const notRecorded = Object.freeze({ ...knownNetworks,
+  mainnet: Object.freeze({ ...knownNetworks.mainnet, genesis: Object.freeze({ from: 'constant', hash: null }) }) });
 const memoryStorage = () => {
   const all = new Map();
   return { getItem: key => all.get(key) ?? null, setItem: (key, value) => all.set(key, String(value)),
@@ -35,13 +38,15 @@ test('the wallet knows testnet and mainnet, each with its own endpoints, prefix,
   assert.equal(testnet.features.testFunds, true);
   assert.equal(mainnet.features.testFunds, false);
   assert.equal(mainnet.features.mining, false);
-  // No chain identity is written into the list.
+  // No chain identity is written into the list: testnet's comes from its
+  // node, and mainnet's genesis is the registry's.
   assert.deepEqual(testnet.genesis, { from: 'node' });
-  assert.deepEqual(mainnet.genesis, { from: 'constant', hash: null });
-  assert.equal(JSON.stringify(knownNetworks).match(/[0-9a-f]{64}/), null);
+  assert.deepEqual(mainnet.genesis, { from: 'constant',
+    hash: registry.profiles[registry.signing_profiles.mainnet].genesis_rpc_hex ?? null });
+  assert.equal(JSON.stringify({ ...knownNetworks, mainnet: notRecorded.mainnet }).match(/[0-9a-f]{64}/), null);
 });
 
-test('only networks the deployment turns on are offered, and today that is testnet alone', () => {
+test('only networks the deployment turns on are offered, and unset that is testnet alone', () => {
   assert.equal(defaultNetworks, 'testnet');
   for (const setting of [undefined, '', 'testnet', ' testnet ', 'testnet,testnet']) {
     assert.deepEqual(ids(offeredNetworks(setting)), ['testnet']);
@@ -60,15 +65,15 @@ test('only networks the deployment turns on are offered, and today that is testn
   assert.equal(networkLabel(afterLaunch.mainnet), 'Lotus');
 });
 
-test('mainnet has not launched: turning it on offers nothing and it cannot be chosen', () => {
-  assert.equal(networkAvailable(knownNetworks.mainnet), false);
-  assert.deepEqual(ids(enabledNetworks('testnet,mainnet')), ['testnet', 'mainnet']);
-  assert.deepEqual(ids(offeredNetworks('testnet,mainnet')), ['testnet']);
-  assert.deepEqual(offeredNetworks('mainnet'), []);
-  assert.equal(selectNetwork(offeredNetworks('mainnet'), 'mainnet'), null);
+test('without a genesis in the registry, turning mainnet on offers nothing and it cannot be chosen', () => {
+  assert.equal(networkAvailable(notRecorded.mainnet), false);
+  assert.deepEqual(ids(enabledNetworks('testnet,mainnet', notRecorded)), ['testnet', 'mainnet']);
+  assert.deepEqual(ids(offeredNetworks('testnet,mainnet', notRecorded)), ['testnet']);
+  assert.deepEqual(offeredNetworks('mainnet', notRecorded), []);
+  assert.equal(selectNetwork(offeredNetworks('mainnet', notRecorded), 'mainnet'), null);
   // Any report from a node is refused, even one that looks like mainnet.
   const report = { chain: { network: 'main' }, addressHrp: 'xpi', rpcGenesis: mainnetGenesis };
-  assert.equal(networkIdentityFailure(knownNetworks.mainnet, report), 'This network is not available.');
+  assert.equal(networkIdentityFailure(notRecorded.mainnet, report), 'This network is not available.');
 });
 
 test('a network that is off cannot be selected or stored as a choice', () => {
@@ -108,13 +113,13 @@ test('the gateway publishes its VASE_NETWORKS setting in the wallet page', async
   assert.equal(deploymentNetworkSetting({}, warn), 'testnet');
   assert.equal(deploymentNetworkSetting({ VASE_NETWORKS: 'testnet' }, warn), 'testnet');
   assert.deepEqual(warnings, []);
-  // Mainnet turned on before launch: testnet keeps working, mainnet is not offered.
-  assert.equal(deploymentNetworkSetting({ VASE_NETWORKS: 'testnet,mainnet' }, warn), 'testnet,mainnet');
-  assert.match(warnings.pop(), /has not launched; it is not offered/);
+  // Mainnet turned on with no genesis recorded: testnet keeps working, mainnet is not offered.
+  assert.equal(deploymentNetworkSetting({ VASE_NETWORKS: 'testnet,mainnet' }, warn, notRecorded), 'testnet,mainnet');
+  assert.match(warnings.pop(), /not in the network registry; it is not offered/);
   assert.equal(deploymentNetworkSetting({ VASE_NETWORKS: 'testnet,devnet' }, warn), 'testnet,devnet');
   assert.match(warnings.pop(), /does not know/);
   // Nothing openable, or a malformed value, stops the gateway.
-  assert.throws(() => deploymentNetworkSetting({ VASE_NETWORKS: 'mainnet' }, warn), /offers no network/);
+  assert.throws(() => deploymentNetworkSetting({ VASE_NETWORKS: 'mainnet' }, warn, notRecorded), /offers no network/);
   assert.throws(() => deploymentNetworkSetting({ VASE_NETWORKS: 'testnet"><script>' }, warn), /network names/);
   assert.throws(() => networksMeta('Testnet, mainnet'), /network names/);
 
@@ -218,14 +223,13 @@ test('one built wallet: offers what its page says, never requests a network that
       assert.equal(wallet.networkLabel, 'Lotus testnet · Test funds only');
     }
 
-    // Mainnet turned on before launch, and even chosen earlier: still testnet
-    // only, and nothing of mainnet is requested.
+    // Mainnet turned on before it is open, and even chosen earlier: still
+    // testnet only, and nothing of mainnet is requested by loading the page.
     const early = await load('testnet,mainnet', 'mainnet');
     assert.deepEqual(ids(early.networkChoices), ['testnet']);
     assert.equal(early.network.id, 'testnet');
     assert.equal(early.miningPoolOrigin(), 'https://testnet.lotus.net');
     assert.equal(early.miningPoolOrigin(knownNetworks.mainnet), 'https://mainnet.lotus.net');
-    assert.equal(early.networkChoiceVisible, false);
     assert.throws(() => early.chooseNetwork('mainnet'), /not available/);
     served = { ...chain('73' + '38'.repeat(27) + '00000000', 'a8' + '4e'.repeat(29) + '0000'), miningPoolUrl: 'https://override-testnet.lotus.net' };
     assert.equal((await early.walletCheckpoint()).hash, 'a8' + '4e'.repeat(29) + '0000');
@@ -269,7 +273,9 @@ test('the opening screen shows a network selector only when there is a choice', 
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   assert.match(source, /<p class="network-pill">\{\{ networkLabel \}\}<\/p>\s*<div v-if="networkChoiceVisible" class="network-choice">/);
-  assert.match(source, /:options="networkChoices\.map\(\(item\) => \(\{ value: item\.id, label: item\.name \}\)\)"/);
+  assert.match(source, /:options="logoutNetworkOptions"/);
+  // A network that is not open yet is listed there, and cannot be picked.
+  assert.match(source, /notOpenNetworks\.value\.map\(\(item\) => \(\{ value: item\.id, label: `\$\{item\.name\} · not open yet`, disabled: true \}\)\)/);
   assert.equal(source.match(/networkChoiceVisible/g).length, 2, 'the selector is rendered in exactly one place');
 });
 

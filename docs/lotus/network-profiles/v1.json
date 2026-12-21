@@ -72,14 +72,24 @@
       "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
     },
     "lotus-mainnet": {
-      "status": "uncommissioned-mainnet",
+      "status": "genesis-published-mainnet",
       "rpc_network": "main",
       "signing_network_name": "Lotus mainnet",
       "signing_chain_id_hex": "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
-      "rpc_genesis_byte_order": "reverse-native",
       "native_address_hrp": "xpi",
       "native_transaction_version": 7,
-      "extension_signing_enabled": false
+      "genesis_rpc_hex": "00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324",
+      "genesis_chronik_hex": "24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000",
+      "caip2": "bip122:00000000000079514549e150a0954d63",
+      "rpc_genesis_byte_order": "reverse-native",
+      "extension_signing_enabled": false,
+      "genesis": {
+        "bits_hex": "1a280830",
+        "nonce": "17503505717181416971",
+        "unix_time": 1797886200,
+        "block_work": 1800000641450944,
+        "retargeting": true
+      }
     },
     "lotus-testnet": {
       "status": "implemented-testnet",

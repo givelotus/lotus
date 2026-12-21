@@ -3,7 +3,9 @@ import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
 const DEFAULT_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 60_000;
 
-export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis.location?.origin) {
+// `endpoint` is the path on the wallet's origin that reaches the node of the
+// network in use, so each network's updates come from its own node.
+export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis.location?.origin, endpoint = '/api/v1/chronik') {
   if (typeof origin !== 'string' || !origin) {
     throw new Error('Chronik WebSocket requires a configured origin.');
   }
@@ -14,11 +16,15 @@ export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis
   if (currentOrigin !== undefined && parsed.origin !== currentOrigin) {
     throw new Error('Chronik WebSocket must connect strictly to the same origin.');
   }
-  return `${parsed.origin}/api/v1/chronik`;
+  if (!/^(?:\/[a-z0-9-]+)+$/.test(endpoint)) {
+    throw new Error('Chronik WebSocket requires a path on the wallet origin.');
+  }
+  return parsed.origin + endpoint;
 }
 
 export function subscribeChronikBlocks({
   origin,
+  endpoint,
   coreHashOrder = 'reverse-native',
   onBlock,
   onTransaction = onBlock,
@@ -30,7 +36,7 @@ export function subscribeChronikBlocks({
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
   currentOrigin = globalThis.location?.origin,
 }) {
-  const chronikUrl = validatedSameOriginChronikUrl(origin, currentOrigin);
+  const chronikUrl = validatedSameOriginChronikUrl(origin, currentOrigin, endpoint);
   let closed = false;
   let ws;
   let reconnectTimer;

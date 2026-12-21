@@ -26,7 +26,7 @@ void main() {
         isA<UnsupportedError>().having(
           (error) => error.message,
           'message',
-          contains('genesis is not configured'),
+          contains('use V2Network.mainnet'),
         ),
       ),
     );

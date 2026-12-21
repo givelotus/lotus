@@ -79,6 +79,33 @@ export function parseAuthEntry(locationLike, historyLike, options = {}) {
 }
 
 /**
+ * Read the one-time link the wallet was opened with, by path: a payment
+ * request, a pairing, a sign-in or a gift claim. Reading strips what works
+ * only once from the address.
+ *
+ * With `waitsFor` (the network the link names, which is not open yet) nothing
+ * is read and nothing is stripped: the link has to still be in the address
+ * when the page loads again on that network.
+ */
+export function readOneTimeLinks(locationLike, historyLike, { waitsFor = null, returnOrigins, allowLoopback = false, claim } = {}) {
+  if (waitsFor) return {};
+  const pathname = locationLike?.pathname ?? '';
+  const links = {};
+  if (pathname === '/send') links.paymentEntry = parseSendEntry(locationLike, historyLike, { returnOrigins, allowLoopback });
+  if (pathname === '/pair') links.pairEntry = parsePairEntry(locationLike, { allowLoopback });
+  if (pathname === '/auth') links.authEntry = parseAuthEntry(locationLike, historyLike, { allowLoopback });
+  if (claim && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(pathname)) {
+    try {
+      const parsed = claim.consume(locationLike, historyLike);
+      links.claimEntry = parsed ? { parsed } : { error: 'Missing gift claim payload in link.' };
+    } catch (error) {
+      links.claimEntry = { error: claim.redact(error?.message || 'Invalid gift claim link.') };
+    }
+  }
+  return links;
+}
+
+/**
  * Read and strip one-time account email fragments (`#enroll=<token>` or
  * `#signin=<token>`) from `location.hash`.
  */

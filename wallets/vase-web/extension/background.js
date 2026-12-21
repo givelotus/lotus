@@ -23,6 +23,7 @@ import {
   inferNetworkFromAddress,
   resolveRequestedNetwork,
 } from '../src/network-routing.js';
+import { requestChainsHash } from '../src/link-network.js';
 import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const CANONICAL_PROFILES_BY_CAIP2 = Object.freeze(
@@ -742,7 +743,8 @@ export function createBackgroundController(api, options = {}) {
     if (!item || item.session.finished) return;
     item.mode = 'interactive';
     notifyApprovalPort();
-    approvalWindow.show().catch(() =>
+    // The page that answers loads on the network the request names.
+    approvalWindow.show(requestChainsHash(item.request)).catch(() =>
       finishSession(item.session, { code: 'unavailable', message: 'Could not open the approval window.' }),
     );
   }
@@ -779,7 +781,7 @@ export function createBackgroundController(api, options = {}) {
               : false;
           if (!alreadyExists) {
             await api.offscreen.createDocument({
-              url: SILENT_OFFSCREEN_PATH,
+              url: SILENT_OFFSCREEN_PATH + requestChainsHash(item.request),
               reasons: ['LOCAL_STORAGE'],
               justification:
                 'Execute pre-authorized scoped session allowance transactions without opening a visible popup window.',
@@ -1087,7 +1089,7 @@ export function createBackgroundController(api, options = {}) {
       const urlOk =
         !expectedSilentUrl ||
         typeof sender?.url !== 'string' ||
-        sender.url === expectedSilentUrl;
+        sender.url.split('#')[0] === expectedSilentUrl;
       if (
         !sender ||
         (runtimeId && sender.id !== runtimeId) ||

@@ -30,31 +30,65 @@ function rejectUpgrade(socket, status, reason) {
   }
 }
 
+// `upstreamUrl` answers CHRONIK_WS_PATH. `networkUpstreams` adds the node of
+// another network under its own path, such as /mainnet/api/v1/chronik/ws:
+// each is { url, open }. A connection is made only once `open()` resolves, and
+// while such connections exist `open()` is asked again every `recheckMs`: when
+// it stops resolving they are all closed.
 export function attachChronikWsProxy(httpServer, {
   origin,
   upstreamUrl,
+  networkUpstreams = {},
   maxConnections = DEFAULT_MAX_WS_CONNECTIONS,
   idleTimeoutMs = DEFAULT_WS_IDLE_TIMEOUT_MS,
   connectTimeoutMs = DEFAULT_WS_CONNECT_TIMEOUT_MS,
+  recheckMs = 5_000,
 }) {
   const allowedOrigin = new URL(origin);
   if (allowedOrigin.origin !== origin) {
     throw new Error('Chronik WebSocket proxy requires an exact origin.');
   }
   const originHost = allowedOrigin.host;
-  const upstream = new URL(upstreamUrl);
-  if (!['http:', 'https:'].includes(upstream.protocol)) {
-    throw new Error('Chronik WebSocket upstream must use http: or https:.');
-  }
-  const upstreamPath = `${upstream.pathname.replace(/\/+$/, '')}/ws`;
-  const makeRequest = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const upstreams = new Map(Object.entries({ [CHRONIK_WS_PATH]: { url: upstreamUrl }, ...networkUpstreams }).map(([path, { url, open }]) => {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error('Chronik WebSocket upstream must use http: or https:.');
+    }
+    return [path, { upstream: parsed, open }];
+  }));
   const active = new Map();
+  // Upgrades waiting to hear whether their network is open. They count
+  // towards the connection limit.
+  let waiting = 0;
+  // Connections by gated route, and the timer that asks whether it is still open.
+  const gated = new Map();
+  function watchGate(route, clientSocket) {
+    const entry = gated.get(route) ?? { sockets: new Set(), timer: undefined };
+    gated.set(route, entry);
+    entry.sockets.add(clientSocket);
+    entry.timer ??= setInterval(() => {
+      Promise.resolve().then(route.open).catch(() => {
+        for (const socket of [...entry.sockets]) active.get(socket)?.();
+      });
+    }, recheckMs);
+    entry.timer.unref?.();
+  }
+  function unwatchGate(route, clientSocket) {
+    const entry = gated.get(route);
+    if (!entry?.sockets.delete(clientSocket) || entry.sockets.size) return;
+    clearInterval(entry.timer);
+    gated.delete(route);
+  }
 
-  function onUpgrade(request, clientSocket, head) {
-    if (request.url !== CHRONIK_WS_PATH) {
+  function onUpgrade(request, clientSocket, head, admitted = false) {
+    const route = upstreams.get(request.url);
+    if (!route) {
       rejectUpgrade(clientSocket, 404, 'Not Found');
       return;
     }
+    const { upstream } = route;
+    const upstreamPath = `${upstream.pathname.replace(/\/+$/, '')}/ws`;
+    const makeRequest = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
     if (request.method !== 'GET') {
       rejectUpgrade(clientSocket, 405, 'Method Not Allowed');
       return;
@@ -75,10 +109,25 @@ export function attachChronikWsProxy(httpServer, {
       rejectUpgrade(clientSocket, 400, 'Bad Request');
       return;
     }
-    if (active.size >= maxConnections) {
+    if (active.size + (admitted ? waiting - 1 : waiting) >= maxConnections) {
+      if (admitted) waiting -= 1;
       rejectUpgrade(clientSocket, 503, 'Service Unavailable');
       return;
     }
+    if (route.open && !admitted) {
+      // A network that is not open has no updates to give.
+      clientSocket.on('error', () => {});
+      waiting += 1;
+      Promise.resolve().then(route.open).then(
+        () => {
+          if (clientSocket.destroyed) waiting -= 1;
+          else onUpgrade(request, clientSocket, head, true);
+        },
+        () => { waiting -= 1; rejectUpgrade(clientSocket, 503, 'Service Unavailable'); },
+      );
+      return;
+    }
+    if (admitted) waiting -= 1;
 
     let cleaned = false;
     let upgraded = false;
@@ -92,6 +141,7 @@ export function attachChronikWsProxy(httpServer, {
       }
       cleaned = true;
       active.delete(clientSocket);
+      if (route.open) unwatchGate(route, clientSocket);
       if (upstreamReq && !upgraded && !upstreamReq.destroyed) {
         upstreamReq.destroy();
       }
@@ -104,6 +154,7 @@ export function attachChronikWsProxy(httpServer, {
     };
 
     active.set(clientSocket, () => cleanup());
+    if (route.open) watchGate(route, clientSocket);
     clientSocket.on('error', () => cleanup());
     clientSocket.on('close', () => cleanup());
     clientSocket.on('end', () => cleanup());

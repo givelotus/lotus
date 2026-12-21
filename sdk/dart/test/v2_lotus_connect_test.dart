@@ -314,7 +314,7 @@ void main() {
               isA<BrowserConnectAuthException>().having(
                 (error) => error.message,
                 'message',
-                contains('genesis is not configured'),
+                contains('identifier is retired'),
               ),
             ),
           );

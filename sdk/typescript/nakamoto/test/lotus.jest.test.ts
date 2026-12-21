@@ -182,6 +182,7 @@ describe('Lotus descriptor', () => {
         profile.rpc_genesis_byte_order === 'reverse-native',
       )
     }
+    const mainnet = registry.profiles[registry.signing_profiles.mainnet]
     const testnet = registry.profiles[registry.signing_profiles.testnet]
     const regtest = registry.profiles[registry.signing_profiles.regtest]
     expect(LOTUS_REGTEST).toMatchObject({
@@ -202,7 +203,12 @@ describe('Lotus descriptor', () => {
       allowedProxyCapabilities: [],
     })
     expect(LOTUS_TESTNET.chainId).toBe(testnet.signing_chain_id_hex)
-    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('genesisHash')
+    // Mainnet's genesis is published; its block one does not exist until the
+    // network opens, so the profile carries no checkpoint.
+    expect(LOTUS_SIGNING_PROFILES.mainnet.genesisHash).toBe(
+      mainnet.genesis_chronik_hex,
+    )
+    expect(LOTUS_SIGNING_PROFILES.mainnet.caip2).toBe(mainnet.caip2)
     expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('blockOneDigest')
     expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('indexProfile')
     // The offline descriptor never carries a checkpoint. A public endpoint is

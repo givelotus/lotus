@@ -159,6 +159,7 @@ function newId(): string {
 function walletConnectUrl(
   walletUrl: string,
   expectedOrigin: string,
+  requestedChains?: readonly string[],
 ): { readonly origin: string; readonly connectUrl: string } {
   let url: URL
   try {
@@ -171,6 +172,11 @@ function walletConnectUrl(
   const connect = new URL('connect', base)
   // Unauthenticated delivery hint ONLY (never trusted for auth; C5).
   connect.hash = `origin=${encodeURIComponent(expectedOrigin)}`
+  // The chains the site asks for, in its order, so the wallet page can load
+  // on one of them. A wallet that does not know this key ignores it.
+  if (requestedChains?.length) {
+    connect.hash += `&chains=${requestedChains.map(encodeURIComponent).join(',')}`
+  }
   return { origin: normalizedWalletOrigin, connectUrl: connect.href }
 }
 
@@ -651,6 +657,7 @@ function runSyncEntryGate(options: {
   readonly transport?: WalletConnectTransport | 'auto'
   readonly walletUrl?: string
   readonly walletName?: string
+  readonly requestedChains?: readonly string[]
 }): SyncGatePlan {
   const messages = createWalletConnectMessages(options.walletName)
   const win = getWindow(messages)
@@ -705,6 +712,7 @@ function runSyncEntryGate(options: {
   const { origin: walletOrigin, connectUrl } = walletConnectUrl(
     options.walletUrl!,
     expectedOrigin,
+    options.requestedChains,
   )
   const popup = win.open(connectUrl, '', 'popup,width=440,height=720')
   if (!popup) {
@@ -755,7 +763,7 @@ export async function requestWalletAuth(
     )
   }
 
-  const plan = runSyncEntryGate(options)
+  const plan = runSyncEntryGate({ ...options, requestedChains })
   const nav = attachNavigationAbort(plan.win, options.signal)
 
   let session: PortSession | undefined

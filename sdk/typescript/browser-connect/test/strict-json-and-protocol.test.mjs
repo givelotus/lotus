@@ -44,7 +44,7 @@ import {
 
 const VALID_NONCE = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
 
-it('uses the network profile identifiers and omits mainnet until genesis is commissioned', () => {
+it('uses the network profile identifiers', () => {
   const registry = JSON.parse(readFileSync(new URL(
     '../../../../docs/lotus/network-profiles/v1.json', import.meta.url,
   ), 'utf8'))
@@ -55,12 +55,12 @@ it('uses the network profile identifiers and omits mainnet until genesis is comm
   assert.equal(CAIP2_CHAINS.LOTUS_TESTNET, LOTUS_TESTNET_CAIP2)
   assert.equal(LOTUS_REGTEST_CAIP2, regtest.caip2)
   assert.equal(CAIP2_CHAINS.LOTUS_REGTEST, LOTUS_REGTEST_CAIP2)
-  assert.equal(LOTUS_MAINNET_CAIP2, null)
+  assert.equal(LOTUS_MAINNET_CAIP2, mainnet.caip2)
   assert.equal(Object.hasOwn(CAIP2_CHAINS, 'LOTUS_MAINNET'), false)
   assert.equal(LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER, mainnet.rpc_genesis_byte_order)
   assert.equal(LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER, testnet.rpc_genesis_byte_order)
   assert.equal(LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER, regtest.rpc_genesis_byte_order)
-  assert.throws(() => validateCaip2ChainId(LOTUS_MAINNET_CAIP2), WalletConnectError)
+  assert.equal(validateCaip2ChainId(LOTUS_MAINNET_CAIP2), mainnet.caip2)
 })
 
 describe('strict JSON parser & object allowlists (C3)', () => {

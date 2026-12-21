@@ -11,7 +11,7 @@ Implementations: `@givelotus/browser-connect` (`sdk/typescript/browser-connect`)
 the Dart SDK (`sdk/dart/lib/src/v2/lotus_connect.dart`), the Go SDK
 (`sdk/go/browserconnect`), and the Vase wallet (`wallets/vase-web`).
 
-In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`, following the profile's `rpc_genesis_byte_order`). The mainnet value does not exist until the mainnet genesis is mined.
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`, following the profile's `rpc_genesis_byte_order`).
 
 ## Why legacy Web3 attachment protocols fail
 
@@ -131,7 +131,7 @@ chains).
 
 | Chain family | Network | Canonical `caip2` identifier | Lotus `ChainID[32]` / native binding |
 | --- | --- | --- | --- |
-| Lotus (`xpi`) | Mainnet | `bip122:` and the first 32 hex characters of the genesis block id (set at launch) | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
+| Lotus (`xpi`) | Mainnet | `bip122:00000000000079514549e150a0954d63` | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
 | Lotus (`xpi`) | Testnet | `bip122:00000003bcd153666757a5cfe795200b` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
 | Lotus (`xpi`) | Regtest | `bip122:40c4d549e3c74ebfafa991bdee3f79ef` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
@@ -142,7 +142,7 @@ chains).
 | Dogecoin (`doge`) | Mainnet / Testnet | `bip122:1a91e3dace36e2be3bf030a65679fe82` / `bip122:bb0a78264637406b6360aad926284d54` | Genesis hash prefix |
 | Litecoin (`ltc`) | Mainnet / Testnet | `bip122:12a765e31ffd4059bada1e25190f6e98` / `bip122:4966625a4b2851d9fdee139e56211a0d` | Genesis hash prefix |
 
-The mainnet Lotus value is set at launch, from the mainnet genesis block id
+Each Lotus value comes from the network's genesis block id
 (`rpc_genesis_byte_order: "reverse-native"`). Standalone hashes in text forms
 (RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and
 `decodepsbt`) are byte-reversed across mainnet, testnet (`preview.10`+), and

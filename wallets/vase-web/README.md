@@ -97,6 +97,126 @@ For hosted browser mining, set `VASE_MINING_POOL_URL` (or build-time `VITE_VASE_
 
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 
+### Networks: testnet and mainnet
+
+A hosted wallet offers the networks its gateway turns on with `VASE_NETWORKS`
+(comma-separated names; unset means `testnet`). The gateway publishes the
+setting in the page it serves. The extension and the desktop app carry their
+own page and offer both. The list of networks, and what each one fixes, is
+[`src/networks.js`](src/networks.js).
+
+| Network | Wallet paths | Gateway node setting | Chain identity |
+| --- | --- | --- | --- |
+| testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
+| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
+
+Mainnet needs no setting when it starts. The gateway decides when it is open:
+block 1 must have six blocks on top of it (`MAINNET_BLOCK_ONE_BURIAL` in
+[`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)), because block 1 can
+be mined early and withheld, and wallet state is filed under it. Until then,
+or while no node is set, every path under `/mainnet` answers 503, the update
+socket included, and the wallet lists the network as "not open yet" and works
+on testnet. A gateway process serves one block 1: if its node later shows a
+different one, it logs that and answers 503 again instead of serving a second
+mainnet. Update sockets that were already open are closed within five
+seconds. A broadcast is checked against the node every time and answers 503
+when mainnet is not open.
+
+A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
+query, another scheme; one trailing slash is accepted) is logged once at start
+and treated as unset. Testnet starts either way.
+
+The gateway keeps this in each process and shares nothing between replicas:
+
+- The answer to "is mainnet open" is reused for five seconds, open or not.
+  Replicas can therefore disagree for a few seconds around the moment of
+  opening; a wallet that is told "not yet" asks again.
+- The block 1 a process has served is remembered until that process stops. A
+  restarted or new replica takes the block 1 its node shows then, buried by
+  six blocks. If block 1 were replaced that deep, a replica that was running
+  would answer 503 while a fresh one would serve the new chain. Wallets file
+  state under block 1, so the two never mix; restarting the old replicas ends
+  the disagreement.
+
+An open wallet asks again after 30 seconds and then at growing intervals up to
+five minutes, and when it returns to the foreground. The first time a browser
+sees mainnet open, mainnet becomes its stored choice, so the next page load
+opens on mainnet. That happens once per browser (`vase.network.opened` in
+local storage); after it the person's own choice (`vase.network`) is kept,
+including a choice to go back to testnet.
+
+A page serves the network it loaded on until it is loaded again. Nothing
+switches network in place and nothing reloads by itself. A page that is open
+when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
+Reload and "Stay on Lotus testnet". A page that began from a one-time link (a
+payment request, a pairing, sign-in or claim link, an account email link)
+shows no notice and finishes on the network it started on. Choosing a network
+from either menu, or "Stay", stores the choice; the page loads again only if
+it is on another network. The notice and both menus are disabled while
+anything is in progress: a send, an account action, a site request, a Rain or
+a gift.
+
+One page, one chain. [`src/live-wallet.js`](src/live-wallet.js) exports the
+chain of the network the page loaded on, and the wallet, the recipient field,
+Rain, gifts, handles and coupons are all given that object. A mainnet chain is
+made in one place,
+[`src/lotus-wallet/mainnet-chain.js`](src/lotus-wallet/mainnet-chain.js),
+which is what gives it `xpi` addresses.
+
+A request is answered only by a page loaded on the request's network:
+
+- A site request (sign-in addresses, message signing, a payment) reaches the
+  page after it has loaded, so the request's chains are also written in the
+  address of the page that answers it: `#chains=` followed by CAIP-2 chains
+  or signing chains, comma separated, in the site's order. The connect client
+  ([`auth-client.ts`](../../sdk/typescript/browser-connect/src/auth-client.ts))
+  writes a sign-in's `requestedChains` into the `/connect` popup address. The
+  extension ([`extension/background.js`](extension/background.js)) has the
+  whole request before it opens its approval or silent page, and writes the
+  chains a sign-in asks for or the one chain any other request names (by
+  CAIP-2, signing chain, network name or address).
+  [`src/link-network.js`](src/link-network.js) reads them, and the page loads
+  on the first of those networks this browser can use, testnet always and
+  mainnet once it is open here. The stored choice is not read and not changed.
+- A request for a network the page is not on is refused as an unsupported
+  network: mainnet before it is open in this browser, or a popup opened by a
+  site with the earlier connect code (no chains in the address, so the page
+  loads on the stored choice). A sign-in that asks for an address on another
+  Lotus network is refused with that answer before the person is asked;
+  earlier it was approved and returned no address.
+- A one-time link that names a network (a `/send` link by its address or
+  chain, an `/auth` link by its chains, a long gift link by name) loads the
+  page on that network when it is open in this browser, without changing the
+  stored choice. [`src/link-network.js`](src/link-network.js) reads this
+  before the link is stripped from the address.
+- When the link's network is not open yet, the page says "This link is for
+  Lotus mainnet", leaves the link in the address, and offers "Continue on
+  Lotus mainnet" once its own check finds mainnet open. A short gift link
+  (`/c/<id>`) and a `#pay=` request keep their network where the page cannot
+  read it before loading; they are refused on the wrong network as before.
+
+If the stored choice is mainnet and the gateway cannot serve it, a page with
+no earlier mainnet record asks four times over about five seconds (another
+replica may answer) and then shows "Lotus mainnet can't be reached right
+now." with Retry and "Use testnet". It does not reload by itself.
+
+On mainnet the wallet turns off mining and the links to free test XPI. The
+payment request inbox is addressed by keys that are the same on every
+network, so one inbox holds items for all of them: a page takes only the
+items whose address is on its own network and leaves the rest on the server.
+
+What a wallet trusts when it accepts mainnet: the genesis and the signing
+chain are compiled in from the registry and must match. Block 1 and the
+Chronik index profile are taken from the wallet's own gateway, which read them
+from its node after checking that node against the same genesis and signing
+chain. The browser does not check proof of work.
+
+Wallet state is filed under each chain's block 1, and every node request goes
+to the path of the network in use, so the two networks never share balances,
+history or a signing chain. Vase does not mine on mainnet.
+[`tests/mainnet-opening.test.js`](tests/mainnet-opening.test.js) runs the
+whole sequence against a stand-in node.
+
 ### Firefox private testnet status launcher
 
 With the pinned private testnet gateway running, set

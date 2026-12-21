@@ -86,15 +86,16 @@ async function walletShell(outDir, networks) {
 // VASE_NETWORKS turns networks on by name. Unset, the deployment offers what
 // it always has. A network that is turned on but cannot be verified is not
 // offered by the wallet; say so here rather than fail the networks that work.
-export function deploymentNetworkSetting(env, warn = console.warn) {
+// Mainnet's node is named by VASE_MAINNET_CHRONIK_ORIGIN; see chronik-node.mjs.
+export function deploymentNetworkSetting(env, warn = console.warn, table = knownNetworks) {
   const setting = env.VASE_NETWORKS || defaultNetworks;
   networksMeta(setting);
   const names = setting.split(',');
-  const known = enabledNetworks(setting);
+  const known = enabledNetworks(setting, table);
   for (const name of names) {
     const network = known.find(item => item.id === name);
     if (!network) warn(`[vase] VASE_NETWORKS names "${name}", which this wallet does not know; it is not offered`);
-    else if (!networkAvailable(network)) warn(`[vase] ${network.name} (${name}) is turned on but has not launched; it is not offered`);
+    else if (!networkAvailable(network)) warn(`[vase] ${network.name} (${name}) is turned on but its genesis is not in the network registry; it is not offered`);
   }
   if (!known.some(networkAvailable)) throw new Error('VASE_NETWORKS offers no network this wallet can open.');
   return setting;
@@ -600,6 +601,9 @@ export function createLiveGateway({
   readIdentity,
   checkIdentity = readIdentity,
   fetchChronik,
+  // The mainnet node ({ readIdentity, checkIdentity, fetchChronik }), served
+  // under /mainnet beside the node above. Null when the deployment has none.
+  mainnet = null,
   proxySharedAccount = async () => {},
   allowQualifiedBroadcast = defaultAllowQualifiedBroadcast,
   retryNativeIndexRead = (fn) => fn(),
@@ -636,6 +640,11 @@ export function createLiveGateway({
     // Requests for wallet data and Chronik continue to require a same-origin context
     // unless they come from an allowlisted browser extension or desktop app origin targeting wallet API paths.
     const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
+    // A request under /mainnet is the same request for the mainnet node.
+    const mainnetRequest = !regtestCapture
+      && (request.url === '/mainnet/node-profile' || request.url.startsWith('/mainnet/api/v1/chronik/'));
+    const nodeUrl = mainnetRequest ? request.url.slice('/mainnet'.length) : request.url;
+    const node = mainnetRequest ? mainnet : { readIdentity, checkIdentity, fetchChronik };
     if (!exactRequestHost(request, originHost) || (regtestCapture && standaloneClientRequest && !capturedExtension)
         || (site && !capturedExtension && !extensionWalletRequest && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
       send(response, 403, { error: 'Open Vase at its configured origin.' });
@@ -679,13 +688,24 @@ export function createLiveGateway({
       response.end();
       return;
     }
-    if (request.method === 'GET' && request.url === '/node-profile') {
+    // Nothing of mainnet is served until it is open: not its profile, not its
+    // index, not a broadcast. Turned off or without a node is the same answer.
+    let mainnetIdentity;
+    if (mainnetRequest && (!node || request.method !== 'OPTIONS')) {
+      mainnetIdentity = await node?.readIdentity().catch(() => undefined);
+      if (!mainnetIdentity) {
+        send(response, 503, { error: 'Lotus mainnet is not open yet.' }, extensionCorsHeaders(request));
+        return;
+      }
+    }
+    if (request.method === 'GET' && nodeUrl === '/node-profile') {
       try {
-        const identity = await readIdentity();
+        const identity = mainnetIdentity ?? await node.readIdentity();
         const payload = {
           ...identity,
           ...(paymentMarker && { walletPayments: true }),
-          ...(miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
+          // Vase mines on testnet only.
+          ...(!mainnetRequest && miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
         };
         send(response, 200, payload, extensionCorsHeaders(request));
       } catch {
@@ -694,7 +714,7 @@ export function createLiveGateway({
       return;
     }
     if (testnetProfileId && (request.url.startsWith('/connect.html')
-        || (!paymentMarker && (request.url.startsWith('/api/v1/chronik/')
+        || (!paymentMarker && (nodeUrl.startsWith('/api/v1/chronik/')
           || request.url.split('?', 1)[0] === WELL_KNOWN_CONNECT_PATH)))) {
       send(response, 404, { error: 'This testnet preview serves network status only.' });
       return;
@@ -704,7 +724,7 @@ export function createLiveGateway({
       fetchUpstream: wellKnownFetch,
       allowIpLiterals: allowWellKnownIpLiterals,
     })) return;
-    if (!request.url.startsWith('/api/v1/chronik/')) {
+    if (!nodeUrl.startsWith('/api/v1/chronik/')) {
       if (request.url.startsWith('/api/')) {
         await proxySharedAccount(request, response, account);
         return;
@@ -713,7 +733,7 @@ export function createLiveGateway({
       return;
     }
 
-    const path = request.url.slice('/api/v1/chronik'.length);
+    const path = nodeUrl.slice('/api/v1/chronik'.length);
     const read = request.method === 'GET' &&
       ((!hosted && /^\/block\/[01]$/.test(path))
         || /^\/(?:tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
@@ -746,7 +766,16 @@ export function createLiveGateway({
       }
     }
     try {
-      if (broadcast) await checkIdentity();
+      // A broadcast is checked against the node itself, never a remembered answer.
+      if (broadcast) {
+        try {
+          await node.checkIdentity();
+        } catch (failure) {
+          if (!mainnetRequest) throw failure;
+          send(response, 503, { error: 'Lotus mainnet is not open yet.' }, cors);
+          return;
+        }
+      }
       const signal = AbortSignal.timeout(10_000);
       const upstreamHeaders = {};
       const accept = request.headers.accept?.split(',')[0]?.split(';')[0]?.trim();
@@ -754,7 +783,7 @@ export function createLiveGateway({
         upstreamHeaders.accept = accept;
       }
       if (!read) upstreamHeaders['content-type'] = contentType;
-      const fetchFromNode = () => fetchChronik(path, {
+      const fetchFromNode = () => node.fetchChronik(path, {
         method: request.method,
         body,
         headers: Object.keys(upstreamHeaders).length ? upstreamHeaders : undefined,
@@ -779,7 +808,8 @@ export function createLiveGateway({
 async function startLiveServer() {
 const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
-const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
+const { mainnetNode } = await import('./chronik-node.mjs');
+const { attachChronikWsProxy, CHRONIK_WS_PATH } = await import('./chronik-ws-proxy.mjs');
 const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast } = await import('./shared-account-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
@@ -799,6 +829,10 @@ if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned 
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
 const networks = deploymentNetworkSetting(process.env);
+const mainnet = hosted ? mainnetNode(process.env, { networks }) : null;
+if (hosted && networks.split(',').includes('mainnet') && !mainnet && !process.env.VASE_MAINNET_CHRONIK_ORIGIN) {
+  console.warn('[vase] mainnet is turned on but has no node (set VASE_MAINNET_CHRONIK_ORIGIN); wallets show it as not open yet');
+}
 const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
 const accountMarker = sharedAccountBuildMarker(process.env);
 const accountRuntime = await sharedAccountRuntime(process.env, { hosted, paymentMarker, bindHost, port });
@@ -830,6 +864,7 @@ const gateway = createLiveGateway({
   readIdentity,
   checkIdentity,
   fetchChronik,
+  mainnet,
   proxySharedAccount,
   allowQualifiedBroadcast,
   retryNativeIndexRead,
@@ -930,6 +965,8 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
           attachChronikWsProxy(server.httpServer, {
             origin,
             upstreamUrl: chronikWsUpstreamUrl,
+            ...(mainnet && { networkUpstreams: {
+              ['/mainnet' + CHRONIK_WS_PATH]: { url: mainnet.wsUpstreamUrl, open: mainnet.readIdentity } } }),
           });
         }
         if (!stageSite) return () => server.middlewares.use(handleMissingWalletAssetRequest);

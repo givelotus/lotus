@@ -6,6 +6,9 @@ export const LOTUS_SIGNING_PROFILES = Object.freeze({
     chainId: "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
     rpcGenesisByteOrder: "reverse-native" as LotusRpcGenesisByteOrder,
     reversesRpcHashes: true,
+    genesisHash: "24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000",
+    rpcGenesisHash: "00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324",
+    caip2: "bip122:00000000000079514549e150a0954d63",
   }),
   testnet: Object.freeze({
     profileId: "lotus-testnet",

@@ -71,7 +71,7 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close', 'complete', 'create-wallet-and-claim', 'switch-mode']);
+const emit = defineEmits(['close', 'complete', 'create-wallet-and-claim', 'switch-mode', 'working']);
 
 // Create / Generate Payment Link state
 const amountUnit = ref('XPI');
@@ -83,6 +83,8 @@ const pinEnabled = ref(false);
 const giftPin = ref(generateRandomGiftPin());
 const selectedTheme = ref(GIFT_CLAIM_DEFAULT_THEME);
 const working = ref(false);
+// Lets the wallet hold back anything that would reload the page meanwhile.
+watch(working, value => emit('working', value));
 const error = ref('');
 const createdShareUrl = ref('');
 const createdPin = ref('');

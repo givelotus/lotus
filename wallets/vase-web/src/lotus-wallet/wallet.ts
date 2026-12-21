@@ -10,6 +10,7 @@
  *   coins known spent by a mined send, what each pending or mined send paid for History, and
  *   public payment-code derivation metadata (never private keys).
  */
+import { lotusMainnetDescriptor } from "./mainnet-chain.js";
 import { schnorr, secp256k1 } from "@noble/curves/secp256k1";
 import { p256 } from "@noble/curves/p256";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -769,7 +770,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private readonly paymentCode: LotusPaymentCode;
   private readonly paymentCodeScanSecret: Uint8Array;
   private readonly paymentCodeSpendSecret: Uint8Array;
-  readonly network: LotusNetwork;
+  readonly network: LotusNetwork | "mainnet";
 
   private constructor(
     private readonly chain: LotusChainDescriptor,
@@ -785,7 +786,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   ) {
     this.chainIdentifier = chain.protocolId;
     this.networkId = chain.protocolId;
-    this.network = chain.network === "testnet" ? "testnet" : "regtest";
+    // Never report one network as another: requests are matched against this.
+    this.network =
+      chain.network === "mainnet" || chain.network === "testnet" ? chain.network : "regtest";
     this.paymentCodec = bindLotusPaymentCodec(chain);
     this.paymentCode = paymentCodeKeys.code;
     this.paymentCodeScanSecret = paymentCodeKeys.scanSecret;
@@ -927,12 +930,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         "Select the pinned genesis, index profile and block one for Lotus mainnet"
       );
     }
-    const base = lotusTestnetDescriptor(params.profileId, params.chainId, genesis);
-    const chain = Object.freeze({
-      ...base,
-      network: "mainnet" as const,
-      addressHrp: "xpi" as const,
-    });
+    const chain: LotusChainDescriptor = lotusMainnetDescriptor(params.profileId, params.chainId, genesis);
     const indexer = chronikLotusIndexer({
       url: params.chronikUrl,
       nativeRead: {
@@ -1000,7 +998,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       chainIdentifier: this.chainIdentifier,
       family: this.family,
       kind: this.kind,
-      symbol: this.chain.network === "testnet" ? "tXPI" : "rXPI",
+      symbol: { mainnet: "XPI", testnet: "tXPI", regtest: "rXPI" }[this.network],
       decimals: 6,
       caip2,
     };

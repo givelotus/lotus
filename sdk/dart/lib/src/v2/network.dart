@@ -36,9 +36,7 @@ final class LotusWalletProfile {
     required this.commitments,
     LotusNodeHashOrder? nodeHashOrder,
   }) : _chainIdHex = _encodeChainId(chainId),
-       _nodeHashOrder = nodeHashOrder {
-    network._requireSigningProfile();
-  }
+       _nodeHashOrder = nodeHashOrder;
 
   Uint8List get chainId {
     final hex = _chainIdHex;
@@ -115,34 +113,18 @@ enum V2Network {
       LotusNodeHashOrder.fromProfile(rpcGenesisByteOrder);
 
   /// The profile for the named network on current nodes.
-  Uint8List get chainId {
-    _requireSigningProfile();
-    return Uint8List.fromList(HEX.decode(_chainIdHex));
-  }
-
-  void _requireSigningProfile() {
-    if (this == mainnet) {
-      throw UnsupportedError('Lotus mainnet genesis is not configured');
-    }
-  }
-
-  LotusNodeHashOrder get _transactionIdOrder => switch (this) {
-    testnet || regtest => nodeHashOrder,
-    mainnet => throw UnsupportedError(
-      'No admitted transaction ID profile for $name',
-    ),
-  };
+  Uint8List get chainId => Uint8List.fromList(HEX.decode(_chainIdHex));
 
   /// Transaction ID rendered according to the selected network's profile.
   String transactionIdHex(List<int> wireOrder) =>
-      _transactionIdOrder.formatDigest(wireOrder);
+      nodeHashOrder.formatDigest(wireOrder);
 
   /// Decode the network's displayed ID back to the 32 transaction wire bytes.
   Uint8List transactionIdFromHex(String displayed) =>
-      _transactionIdOrder.parseDigest(displayed);
+      nodeHashOrder.parseDigest(displayed);
 
-  /// Checks the testnet or commissioned regtest admission profile.
-  /// Private instances also require a checkpoint.
+  /// Checks a node's genesis and signing identity against the network's
+  /// registered profile. Private instances also require a checkpoint.
   bool matchesNetwork({
     required String? rpcGenesis,
     required String? chronikGenesis,
@@ -162,7 +144,12 @@ enum V2Network {
           rpcDomain == publicTestnetChainId &&
           chronikDomain == publicTestnetChainId &&
           caip2 == publicTestnetCaip2,
-    mainnet => false,
+    mainnet =>
+      rpcGenesis == mainnetGenesisRpc &&
+          chronikGenesis == mainnetGenesisChronik &&
+          rpcDomain == mainnetSigningChainId &&
+          chronikDomain == mainnetSigningChainId &&
+          caip2 == mainnetCaip2,
   };
 
   static V2Network? fromHrp(String hrp) {

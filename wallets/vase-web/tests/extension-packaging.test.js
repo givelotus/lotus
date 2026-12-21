@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import networkRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2 } from '@givelotus/browser-connect';
 import { compileContract } from '@givelotus/compiler/generic';
 import {
@@ -219,6 +220,7 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
   const tabReplacedListeners = [];
   let createdWindows = 0;
   let removedWindows = 0;
+  const approvalUrls = [];
 
   const mockApi = {
     runtime: {
@@ -242,8 +244,9 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
       onAlarm: { addListener: () => {} },
     },
     windows: {
-      create: async () => {
+      create: async (opts) => {
         createdWindows += 1;
+        approvalUrls.push(opts.url);
         return { id: 100 + createdWindows };
       },
       update: async () => {},
@@ -251,6 +254,8 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
       onRemoved: { addListener: (fn) => windowRemovedListeners.push(fn) },
     },
     tabs: {
+      query: async ({ windowId }) => [{ id: 99, windowId }],
+      update: async (tabId, opts) => { approvalUrls.push(opts.url); },
       onRemoved: { addListener: (fn) => tabRemovedListeners.push(fn) },
       onUpdated: { addListener: (fn) => tabUpdatedListeners.push(fn) },
       onReplaced: { addListener: (fn) => tabReplacedListeners.push(fn) },
@@ -361,12 +366,16 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
     },
     requestedCustomerInfo: { fields: ['name', 'email'], required: ['name'] },
   };
-  assert.equal(LOTUS_MAINNET_CAIP2, null);
+  // The mainnet chain is named by its genesis, and a testnet address is not a mainnet recipient.
+  assert.equal(LOTUS_MAINNET_CAIP2, `bip122:${networkRegistry.profiles[networkRegistry.signing_profiles.mainnet].genesis_rpc_hex.slice(0, 32)}`);
   assert.throws(() => validateBrowserConnectRequest({ ...paymentRequest, caip2: LOTUS_MAINNET_CAIP2 }),
     { code: 'invalid_request' });
   merchantPort.emitMessage({ type: 'request', request: paymentRequest });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(createdWindows, 1);
+  // The page that answers is told the chain the request names, so it loads on that network.
+  const approvalPage = 'chrome-extension://vase-test-ext/index.html?extMode=approval';
+  assert.deepEqual(approvalUrls, [`${approvalPage}#chains=${encodeURIComponent(LOTUS_TESTNET_CAIP2)}`]);
   assert.equal(sessionState[SESSION_STORAGE_KEY].length, 1);
 
   // Second concurrent tab MUST be rejected with structured { code: 'busy' }
@@ -418,6 +427,42 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(merchantPort.sent[1].error.code, 'account_unsupported');
   assert.equal(removedWindows, 0, 'approvalWindow MUST stay open on account_unsupported');
+
+  // A sign-in that asks for other chains is answered by a page told those
+  // chains: the window left open is given that page, not a second window.
+  const signInPort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
+    origin: 'https://lotus.net',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 6 },
+  });
+  connectListeners[0](signInPort);
+  await new Promise((r) => setTimeout(r, 0));
+  signInPort.emitMessage({ type: 'handshake-init', protocol: PROTOCOL, origin: 'https://lotus.net', isTopFrame: true });
+  signInPort.emitMessage({
+    type: 'request',
+    request: {
+      protocol: PROTOCOL,
+      id: 'auth-chains',
+      method: 'wallet_authenticate',
+      nonce: 'AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+      issuedAt: formatUtcTimestamp(Date.now()),
+      expiresAt: formatUtcTimestamp(Date.now() + 60_000),
+      action: 'login',
+      requestedChains: [LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2],
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(createdWindows, 1);
+  assert.equal(approvalUrls.at(-1),
+    `${approvalPage}#chains=${encodeURIComponent(LOTUS_MAINNET_CAIP2)},${encodeURIComponent(LOTUS_TESTNET_CAIP2)}`);
+  const signInApproval = makePort('vase-approval', { id: 'vase-test-ext', frameId: 0, tab: { id: 99, windowId: 101 } });
+  connectListeners[0](signInApproval);
+  await new Promise((r) => setTimeout(r, 0));
+  signInApproval.emitMessage({ id: 'auth-chains', approved: false });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(signInPort.sent.at(-1).error.code, 'user_rejected');
 
   // tabs.onUpdated cancels active tab session
   const navTabPort = makePort('vase-browser-connect', {
@@ -871,13 +916,15 @@ contract Chess {
     await new Promise((r) => setTimeout(r, 15));
 
     assert.equal(h.stats().offscreenCreated, 1, 'Matching silent contractCall should create offscreen document');
-    assert.equal(h.stats().lastOffscreenOpts?.url, SILENT_OFFSCREEN_PATH);
+    // The silent page is told the request's chain too, and is still the page the background trusts.
+    const silentPage = `${SILENT_OFFSCREEN_PATH}#chains=${encodeURIComponent(LOTUS_TESTNET_CAIP2)}`;
+    assert.equal(h.stats().lastOffscreenOpts?.url, silentPage);
     assert.equal(h.stats().windowsCreated, 0, 'Matching silent contractCall must NEVER call windows.create');
 
     // Offscreen connects on 'vase-silent' and completes the transaction
     const silentPort = makePort('vase-silent', {
       id: 'vase-silent-test',
-      url: `chrome-extension://vase-silent-test/${SILENT_OFFSCREEN_PATH}`,
+      url: `chrome-extension://vase-silent-test/${silentPage}`,
     });
     h.connect(silentPort);
     await new Promise((r) => setTimeout(r, 10));

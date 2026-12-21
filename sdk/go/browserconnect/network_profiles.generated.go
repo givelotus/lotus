@@ -2,5 +2,5 @@
 
 package browserconnect
 
-// LotusMainnetCAIP2 is empty until the network has a verified genesis.
-const LotusMainnetCAIP2 = ""
+// LotusMainnetCAIP2 identifies Lotus mainnet by its genesis block.
+const LotusMainnetCAIP2 = "bip122:00000000000079514549e150a0954d63"
