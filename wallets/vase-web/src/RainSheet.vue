@@ -34,7 +34,7 @@ const props = defineProps({
   formatTxid: { type: Function, default: (txid) => txid },
 });
 
-const emit = defineEmits(['close', 'complete']);
+const emit = defineEmits(['close', 'complete', 'working']);
 
 const amountMode = ref('percent');
 const selectedPercent = ref(5);
@@ -47,6 +47,8 @@ const manualAddressInput = ref('');
 const note = ref('');
 const error = ref('');
 const sending = ref(false);
+// Lets the wallet hold back anything that would reload the page meanwhile.
+watch(sending, value => emit('working', value));
 const preview = ref(null);
 const minimumPayment = ref(null);
 watch(() => [props.open, props.wallet], async ([open, wallet], _, onCleanup) => {

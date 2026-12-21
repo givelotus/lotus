@@ -1,21 +1,27 @@
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
-import { admittedRegtestPaymentChain, capturedRegtestPaymentChain, hostedPaymentChain, paymentChainForVerifiedProfile } from './payment-chain.js';
+import { admittedRegtestPaymentChain, capturedRegtestPaymentChain, hostedPaymentChain, mainnetPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
 import { currentNetwork, hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture);
-export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : resetChain ?? admittedRegtestPaymentChain;
+// The chain of the network this page loaded on. It is the page's only chain:
+// the wallet it opens, the addresses it accepts and every feature use it.
+export const paymentChain = !hostedPayments ? resetChain ?? admittedRegtestPaymentChain
+  : currentNetwork()?.rpcNetwork === 'main' ? mainnetPaymentChain() : hostedPaymentChain(profileId);
 
-export async function openVaseWallet(seed, onIdentity, { targetNetwork = currentNetwork() } = {}) {
+export async function openVaseWallet(seed, onIdentity) {
+  const targetNetwork = currentNetwork();
   const checkpoint = await walletCheckpoint({ targetNetwork });
   const chronikUrl = walletOrigin + networkEndpoint('chronik', targetNetwork);
   if (hostedPayments) {
     // Bind signing and index reads to the chain the gateway just verified.
     const verified = verifiedChainProfile(targetNetwork);
-    const isMainnet = targetNetwork?.rpcNetwork === 'main' || verified.rpc_network === 'main';
-    const activeChain = isMainnet
-      ? paymentChainForVerifiedProfile('lotus-mainnet', verified)
-      : paymentChain;
+    const isMainnet = paymentChain.network === 'mainnet';
+    if (isMainnet !== (verified.rpc_network === 'main')
+        || (isMainnet && (verified.signing_chain_id_hex !== paymentChain.chainId || verified.genesis_chronik_hex !== paymentChain.genesisHash))) {
+      throw new Error('Vase has not verified the network.');
+    }
+    const activeChain = paymentChain;
     const chainIdentifier = activeChain.protocolId;
     const storeFor = (firstAddress) => {
       onIdentity?.({ network: chainIdentifier, chainId: activeChain.chainId,

@@ -112,8 +112,11 @@ export function pendingNetworks(offered, storage = globalThis.localStorage) {
 // only time the wallet changes the network on its own. Returns whether it did.
 export function recordNetworkOpened(offered, id, storage = globalThis.localStorage) {
   if (!pendingNetworks(offered, storage).some(network => network.id === id)) return false;
-  storage.setItem(networksOpenedKey, [...storedOpened(storage), id].join(','));
+  // The choice is written first: another tab that hears of the opening then
+  // already finds the choice that goes with it.
+  const opened = [...storedOpened(storage), id].join(',');
   storage.setItem(networkChoiceKey, id);
+  storage.setItem(networksOpenedKey, opened);
   return true;
 }
 

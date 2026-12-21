@@ -118,7 +118,9 @@ or while no node is set, every path under `/mainnet` answers 503, the update
 socket included, and the wallet lists the network as "not open yet" and works
 on testnet. A gateway process serves one block 1: if its node later shows a
 different one, it logs that and answers 503 again instead of serving a second
-mainnet.
+mainnet. Update sockets that were already open are closed within five
+seconds. A broadcast is checked against the node every time and answers 503
+when mainnet is not open.
 
 A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
 query, another scheme; one trailing slash is accepted) is logged once at start
@@ -145,11 +147,48 @@ including a choice to go back to testnet.
 
 A page serves the network it loaded on until it is loaded again. Nothing
 switches network in place and nothing reloads by itself. A page that is open
-when mainnet opens shows "Lotus mainnet is open. Reload to switch." with a
-Reload button, which is disabled while the wallet is busy. A page that began
-from a one-time link (a payment request, a pairing, sign-in or claim link, an
-account email link) shows no notice and finishes on the network it started on.
-Choosing a network from either network menu stores the choice and reloads.
+when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
+Reload and "Stay on Lotus testnet". A page that began from a one-time link (a
+payment request, a pairing, sign-in or claim link, an account email link)
+shows no notice and finishes on the network it started on. Choosing a network
+from either menu, or "Stay", stores the choice; the page loads again only if
+it is on another network. The notice and both menus are disabled while
+anything is in progress: a send, an account action, a site request, a Rain or
+a gift.
+
+One page, one chain. [`src/live-wallet.js`](src/live-wallet.js) exports the
+chain of the network the page loaded on, and the wallet, the recipient field,
+Rain, gifts, handles and coupons are all given that object. A mainnet chain is
+made in one place,
+[`src/lotus-wallet/mainnet-chain.js`](src/lotus-wallet/mainnet-chain.js),
+which is what gives it `xpi` addresses.
+
+A request is answered only by a page loaded on the request's network:
+
+- A site request (sign-in addresses, message signing, a payment) that names
+  another network is refused as an unsupported network, whether or not that
+  network is open. The popup and extension requests arrive after the page has
+  loaded, so they cannot move it.
+- A one-time link that names a network (a `/send` link by its address or
+  chain, an `/auth` link by its chains, a long gift link by name) loads the
+  page on that network when it is open in this browser, without changing the
+  stored choice. [`src/link-network.js`](src/link-network.js) reads this
+  before the link is stripped from the address.
+- When the link's network is not open yet, the page says "This link is for
+  Lotus mainnet", leaves the link in the address, and offers "Continue on
+  Lotus mainnet" once its own check finds mainnet open. A short gift link
+  (`/c/<id>`) and a `#pay=` request keep their network where the page cannot
+  read it before loading; they are refused on the wrong network as before.
+
+If the stored choice is mainnet and the gateway cannot serve it, a page with
+no earlier mainnet record asks four times over about five seconds (another
+replica may answer) and then shows "Lotus mainnet can't be reached right
+now." with Retry and "Use testnet". It does not reload by itself.
+
+On mainnet the wallet turns off mining and the links to free test XPI. The
+payment request inbox is addressed by keys that are the same on every
+network, so one inbox holds items for all of them: a page takes only the
+items whose address is on its own network and leaves the rest on the server.
 
 What a wallet trusts when it accepts mainnet: the genesis and the signing
 chain are compiled in from the registry and must match. Block 1 and the

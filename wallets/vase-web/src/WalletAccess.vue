@@ -1,8 +1,10 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
-import { networkLabel as formatNetworkLabel } from './networks.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
+import { openNotice, startedFromOneTimeLink } from './network-notice.js';
+import NetworkOpenNotice from './NetworkOpenNotice.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
@@ -83,8 +85,6 @@ const RelayPairingApproval = defineAsyncComponent(() => import('./RelayPairingAp
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
 const UiPasswordStrength = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiPasswordStrength));
 const UiSelect = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiSelect));
-const UiBanner = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiBanner));
-const UiButton = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiButton));
 const WalletPairing = defineAsyncComponent(() => import('./WalletPairing.vue'));
 const GiftClaimView = defineAsyncComponent(() => import('./GiftClaimView.vue'));
 
@@ -131,6 +131,8 @@ const props = defineProps({
   relayEntry: Object,
   extApproval: Boolean,
   extSilent: Boolean,
+  // The network a link on this load is for, when that network is not open yet.
+  linkNetwork: Object,
 });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
@@ -195,13 +197,36 @@ const activeNetworkLabel = computed(() =>
 // network it loaded on and offers a reload; nothing reloads or switches by
 // itself. A page that began from a one-time link is not offered one.
 const openedNetwork = shallowRef(null);
+let notice = null;
+function refreshOpenNotice() {
+  openedNetwork.value = notice?.current() ?? null;
+}
 function onNetworkOpened(opened) {
   usableNetworks.value = [...networkChoices];
   notOpenNetworks.value = waitingNetworks();
-  const oneTimeLink = Boolean(props.paymentEntry || props.pairEntry || props.authEntry || props.claimEntry
-    || props.connectEntry || props.relayEntry || accountHashIntent);
-  openedNetwork.value = networkToReloadFor(opened, { oneTimeLink }) ?? openedNetwork.value;
+  notice ??= openNotice({ oneTimeLink: startedFromOneTimeLink(props, accountHashIntent), reloadFor: networkToReloadFor });
+  notice.add(opened);
+  refreshOpenNotice();
 }
+// Either network menu, and "Stay on" in the notice. The choice is stored; the
+// page loads again only when it is on another network.
+const networkChoiceError = ref('');
+function pickNetwork(id) {
+  networkChoiceError.value = '';
+  try {
+    chooseNetwork(id);
+  } catch (failure) {
+    networkChoiceError.value = failure.message;
+  }
+  refreshOpenNotice();
+}
+// The link this page was opened with is for a network that is not open yet.
+// Once it is, a reload finds the link still in the address and loads there.
+const linkNetworkOpen = computed(() => Boolean(props.linkNetwork && usableNetworks.value.includes(props.linkNetwork)));
+const linkNetworkTitle = computed(() => (props.linkNetwork?.rpcNetwork === 'main' ? 'Lotus mainnet' : props.linkNetwork?.name ?? ''));
+// The page's network opens at launch and cannot be reached now.
+const networkUnreachable = ref(false);
+const otherNetwork = computed(() => usableNetworks.value.find(item => item.id !== network?.id && !opensAtLaunch(item)) ?? null);
 
 function activeChainId() {
   try {
@@ -343,7 +368,7 @@ async function createQuickWalletForClaim() {
   if (!checkpoint.value) return;
   claimOverlayOpen.value = false;
   error.value = '';
-  accountNotice.value = claimWalletNotice(vaultStatus(checkpoint.value, { chainId: network.value.chainId }));
+  accountNotice.value = claimWalletNotice(vaultStatus(checkpoint.value, { chainId: activeChainId() }));
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -580,16 +605,11 @@ async function decideSignIn(approved, extra = {}) {
   const requestedChains = connectApproval.value?.requestedChains;
   if (approved && Array.isArray(requestedChains) && requestedChains.length > 0 && seed.value) {
     try {
+      // An address is given only for the network this page loaded on.
       const liveMod = await loadLiveWallet();
-      let targetNetwork;
-      try {
-        targetNetwork = (await resolveTargetNetworkForRequest({ requestedChains }))?.targetNetwork ?? undefined;
-      } catch {
-        targetNetwork = undefined;
-      }
-      const wallet = await liveMod.openVaseWallet(seed.value, undefined, ...(targetNetwork ? [{ targetNetwork }] : []));
+      const wallet = await liveMod.openVaseWallet(seed.value);
       let verifiedCaip2;
-      try { verifiedCaip2 = verifiedChainProfile(targetNetwork)?.caip2; } catch { /* ignore */ }
+      try { verifiedCaip2 = verifiedChainProfile()?.caip2; } catch { /* ignore */ }
       const activeCaip2 = wallet.caip2 || wallet.chain?.caip2 || verifiedCaip2 || liveMod.paymentChain?.caip2;
       if (activeCaip2 && requestedChains.includes(activeCaip2)) {
         const addr = wallet.localReceiveAddress?.()?.raw;
@@ -766,16 +786,9 @@ function startAuthBridge() {
         getWallet: async (networkContext = {}) => {
           const current = activeSeed();
           if (!current) return null;
-          let targetNetwork;
-          if (networkContext?.network || networkContext?.address) {
-            const match = await resolveTargetNetworkForRequest(networkContext);
-            targetNetwork = match?.targetNetwork ?? undefined;
-          }
-          return (await loadLiveWallet()).openVaseWallet(
-            current,
-            undefined,
-            ...(targetNetwork ? [{ targetNetwork }] : []),
-          );
+          // Refuses a request that names another network than this page's.
+          if (networkContext?.network || networkContext?.address) await resolveTargetNetworkForRequest(networkContext);
+          return (await loadLiveWallet()).openVaseWallet(current);
         },
         approve: requestSignMessageApproval,
       },
@@ -788,12 +801,7 @@ function startAuthBridge() {
       },
       couponDrops: {
         getSeed: () => activeSeed(),
-        getChain: async () => {
-          const { LOTUS_REGTEST, LOTUS_TESTNET } = await import('@givelotus/nakamoto/lotus');
-          const prefix = network?.value?.addressPrefix;
-          if (prefix === 'rxpi') return LOTUS_REGTEST;
-          return LOTUS_TESTNET;
-        },
+        getChain: async () => (await loadLiveWallet()).paymentChain,
       },
       ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
         resolveNetwork: async (routingInput) => {
@@ -804,16 +812,11 @@ function startAuthBridge() {
         getWallet: async (networkContext = {}) => {
           const current = activeSeed();
           if (!current) return null;
-          const targetNetwork =
-            networkContext?.resolvedNetwork?.targetNetwork
-            ?? (networkContext?.caip2 || networkContext?.network
-              ? (await resolveTargetNetworkForRequest(networkContext))?.targetNetwork
-              : undefined);
-          return (await loadLiveWallet()).openVaseWallet(
-            current,
-            undefined,
-            ...(targetNetwork ? [{ targetNetwork }] : []),
-          );
+          // Refuses a request that names another network than this page's.
+          if (!networkContext?.resolvedNetwork && (networkContext?.caip2 || networkContext?.network)) {
+            await resolveTargetNetworkForRequest(networkContext);
+          }
+          return (await loadLiveWallet()).openVaseWallet(current);
         },
         getOriginSigner: async (origin) => {
           const current = activeSeed();
@@ -925,10 +928,16 @@ function startAuthBridge() {
 }
 async function init() {
   offlineNotice.value = '';
+  networkUnreachable.value = false;
+  let unreachable = false;
   try {
     try {
-      checkpoint.value = (await walletCheckpoint()).hash;
+      // A network that opens at launch may be answered at first by a gateway
+      // that has not seen it open yet: ask a few times before giving up.
+      const launched = opensAtLaunch(network) && !lastVerifiedCheckpoint();
+      checkpoint.value = (await (launched ? walletCheckpointWithRetry() : walletCheckpoint())).hash;
     } catch (failure) {
+      unreachable = opensAtLaunch(network);
       // Allow unlocking any existing wallet in this browser (local or account-backed)
       // using its last verified checkpoint when the network/node is unreachable,
       // so users can always access their Recovery Code or download a backup.
@@ -964,7 +973,8 @@ async function init() {
     error.value = '';
   } catch {
     mode.value = '';
-    error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+    networkUnreachable.value = unreachable && !checkpoint.value;
+    error.value = networkUnreachable.value ? '' : 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
     if (props.extSilent) {
       startAuthBridge();
     }
@@ -1062,7 +1072,7 @@ async function submitLocalPasswordChange() {
   localPwBusy.value = true;
   try {
     await changeVaultPassword(checkpoint.value, localPwCurrent.value, localPwNext.value, {
-      chainId: network.value.chainId,
+      chainId: activeChainId(),
     });
     localPwCurrent.value = '';
     localPwNext.value = '';
@@ -1436,7 +1446,7 @@ function download() {
     const url = URL.createObjectURL(new Blob([sealed], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = hostedPayments ? 'vase-testnet-backup.json' : 'vase-regtest-backup.json';
+    a.download = `vase-${hostedPayments ? network?.id ?? 'testnet' : 'regtest'}-backup.json`;
     try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   } catch {
     backupError.value = 'Vase couldn’t download the backup. Check browser storage and try again.';
@@ -1485,7 +1495,17 @@ async function resetActiveWallet() {
 function reloadPage() {
   location.reload();
 }
+// A send, an account action, a site request or a gift in progress: nothing
+// that would load the page again is offered until it is done.
+const walletWorking = ref(false);
+const claimWorking = ref(false);
+const inProgress = computed(() => busy.value || walletBusy.value || accountBusy.value || connectBusy.value
+  || walletWorking.value || claimWorking.value);
+// Another tab may have seen the network open, changed the choice, or this one
+// may have slept through it. The two stored values can arrive in either order,
+// so every change asks again and re-reads the choice.
 function askNetworkOpening() {
+  refreshOpenNotice();
   if (!document.hidden && notOpenNetworks.value.length) void networkOpening?.ask();
 }
 
@@ -1544,6 +1564,11 @@ onMounted(() => {
     window.addEventListener('storage', askNetworkOpening);
     document.addEventListener('visibilitychange', askNetworkOpening);
   }
+  // A link for a network that is not open yet: the page only waits for it.
+  if (props.linkNetwork) {
+    restoringSession.value = false;
+    return;
+  }
   void init();
 });
 onBeforeUnmount(() => {
@@ -1572,13 +1597,24 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
-  <UiBanner v-if="openedNetwork" class="network-open-notice" tone="info" dense inline-actions data-testid="network-open-notice">
-    Lotus mainnet is open. Reload to switch.
-    <template #action>
-      <UiButton label="Reload" size="sm" no-caps :disabled="busy || walletBusy || accountBusy" @click="reloadPage" />
-    </template>
-  </UiBanner>
-  <main v-if="paymentLinkError" class="wallet panel wallet-access">
+  <NetworkOpenNotice v-if="openedNetwork && !props.linkNetwork" :opened="openedNetwork" :current="network" :locked="inProgress"
+    @reload="reloadPage" @stay="pickNetwork(network.id)" />
+  <p v-if="networkChoiceError" class="error" role="alert" data-testid="network-choice-error">{{ networkChoiceError }}</p>
+  <main v-if="props.linkNetwork" class="wallet panel wallet-access" data-testid="link-network-waiting">
+    <h1>This link is for {{ linkNetworkTitle }}</h1>
+    <p v-if="linkNetworkOpen" role="status">{{ linkNetworkTitle }} is open. Continue to use this link there.</p>
+    <p v-else role="status">{{ linkNetworkTitle }} is not open yet. Keep this page open: you can continue as soon as it opens.</p>
+    <button type="button" data-testid="link-network-continue" :disabled="!linkNetworkOpen" @click="reloadPage">Continue on {{ linkNetworkTitle }}</button>
+    <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
+    <h1>{{ network.rpcNetwork === 'main' ? 'Lotus mainnet' : network.name }} can't be reached right now.</h1>
+    <p role="status">Nothing in your wallet has changed. Try again in a moment.</p>
+    <button type="button" data-testid="network-retry" :disabled="busy" @click="init">Retry</button>
+    <button v-if="otherNetwork" type="button" class="secondary" data-testid="network-use-other" :disabled="busy"
+      @click="pickNetwork(otherNetwork.id)">Use {{ otherNetwork.name.replace(/^Lotus /, '') }}</button>
+  </main>
+  <main v-else-if="paymentLinkError" class="wallet panel wallet-access">
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
     <a href="/">Open Vase wallet</a>
@@ -1742,7 +1778,9 @@ onBeforeUnmount(() => {
       :active-network-label="activeNetworkLabel"
       @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
-      @switch-network="chooseNetwork"
+      @switch-network="pickNetwork"
+      :network-locked="inProgress"
+      @working-change="walletWorking = $event"
       @connect-intent="handleScannedConnectIntent"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-pair-entry="pendingPairEntry = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
       <template #home-prompt>
@@ -2034,7 +2072,7 @@ onBeforeUnmount(() => {
           :model-value="network.id"
           :options="logoutNetworkOptions"
           :disabled="busy || accountBusy"
-          @update:model-value="chooseNetwork($event)"
+          @update:model-value="pickNetwork($event)"
         />
       </div>
     </header>
@@ -2295,6 +2333,7 @@ onBeforeUnmount(() => {
     :wallet="null"
     :has-existing-wallet="hasExistingWallet"
     :busy="busy"
+    @working="claimWorking = $event"
     @create-wallet-and-claim="createQuickWalletForClaim"
     @close="clearClaimEntryFromUrl"
   />

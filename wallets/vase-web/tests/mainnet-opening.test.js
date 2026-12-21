@@ -16,11 +16,14 @@ import {
 } from '../src/networks.js';
 import { createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { chronikOrigin, MAINNET_BLOCK_ONE_BURIAL, mainnetNode } from '../scripts/chronik-node.mjs';
 import { attachChronikWsProxy } from '../scripts/chronik-ws-proxy.mjs';
 import { createLiveGateway, deploymentNetworkSetting } from '../scripts/live-server.mjs';
 import { hostedGatewayIdentity } from './connect-fixture.js';
+import { linkNetworkId } from '../src/link-network.js';
+import { openNotice, startedFromOneTimeLink } from '../src/network-notice.js';
+import { readOneTimeLinks } from '../src/entry-handoffs.js';
 
 const ids = networks => networks.map(network => network.id);
 const reversed = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
@@ -51,6 +54,7 @@ function chronikNode({ chainId = row.signing_chain_id_hex, genesisRpc = genesis,
     replaceBlockOne(rpcHash) { const height = blocks.length - 1; blocks.length = 1; node.mine(rpcHash); node.grow(height); },
     client: {
       async status() {
+        node.statusReads = (node.statusReads ?? 0) + 1;
         if (node.down) throw new Error('unreachable');
         return { ready: true, serviceEpoch: 'epoch', generation: 3, binding, indexedAnchor: tip(), authoritativeAnchor: tip() };
       },
@@ -84,8 +88,9 @@ async function request(gateway, url, headers = {}, method = 'GET') {
     end(payload) { body = payload; },
   };
   let passed = false;
-  await gateway({ method, url, headers: { host: 'wallet.lotus.net', 'sec-fetch-site': 'same-origin', ...headers } },
-    response, () => { passed = true; }, walletOrigin, null);
+  const incoming = Object.assign(Readable.from(method === 'POST' ? [Buffer.from('body')] : []),
+    { method, url, headers: { host: 'wallet.lotus.net', 'sec-fetch-site': 'same-origin', ...headers } });
+  await gateway(incoming, response, () => { passed = true; }, walletOrigin, null);
   return { status, headers: sent, passed, json: () => JSON.parse(String(body)), text: () => String(body) };
 }
 
@@ -98,9 +103,16 @@ test('the first time a waiting network opens it becomes the network in use, and 
   assert.equal(selectNetwork(openNetworks(offered, storage), 'mainnet').id, 'testnet');
   assert.throws(() => storeNetworkChoice(openNetworks(offered, storage), 'mainnet', storage), /not available/);
 
-  // A person who chose testnet earlier is moved once.
+  // A person who chose testnet earlier is moved once. The choice is written
+  // before the record of the opening, so a tab that hears of the opening
+  // never finds it without the choice that goes with it.
   storage.setItem(networkChoiceKey, 'testnet');
+  const writes = [];
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => { writes.push(key); setItem(key, value); };
   assert.equal(recordNetworkOpened(offered, 'mainnet', storage), true);
+  assert.deepEqual(writes, [networkChoiceKey, networksOpenedKey]);
+  storage.setItem = setItem;
   assert.equal(storage.getItem(networksOpenedKey), 'mainnet');
   assert.equal(storedNetworkChoice(storage), 'mainnet');
   // Open, and the default: listed first.
@@ -250,16 +262,20 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
 
   // Not open yet, and testnet is unaffected. Nothing of mainnet is served:
   // not its profile, not an index read, not a branch query, not a broadcast.
+  const post = { origin: walletOrigin, 'content-type': 'application/x-protobuf', 'content-length': '4' };
   const mainnetRoutes = [['GET', '/mainnet/node-profile'], ['GET', '/mainnet/api/v1/chronik/status'],
-    ['GET', '/mainnet/api/v1/chronik/tx/' + 'ab'.repeat(32)], ['POST', '/mainnet/api/v1/chronik/branch/query'],
-    ['POST', '/mainnet/api/v1/chronik/broadcast-tx']];
+    ['GET', '/mainnet/api/v1/chronik/tx/' + 'ab'.repeat(32)],
+    ['GET', '/mainnet/api/v1/chronik/explorer/blocks/by-height/1'],
+    ['POST', '/mainnet/api/v1/chronik/branches/utxos', post], ['POST', '/mainnet/api/v1/chronik/branches/outputs', post],
+    ['POST', '/mainnet/api/v1/chronik/broadcast-tx', post]];
   const allRefused = async (why) => {
-    for (const [method, path] of mainnetRoutes) {
-      const refused = await request(gateway, path, {}, method);
+    const before = asked.length;
+    for (const [method, path, headers = {}] of mainnetRoutes) {
+      const refused = await request(gateway, path, headers, method);
       assert.equal(refused.status, 503, `${why}: ${method} ${path}`);
       assert.deepEqual(refused.json(), { error: 'Lotus mainnet is not open yet.' });
     }
-    assert.deepEqual(asked.filter(line => line.startsWith('mainnet')), [], why + ': the mainnet index is not reached');
+    assert.deepEqual(asked.slice(before), [], why + ': no index is reached');
   };
   await allRefused('only the genesis exists');
   const testnet = await request(gateway, '/node-profile');
@@ -294,23 +310,46 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   assert.equal(extension.status, 200);
   assert.equal(extension.headers['access-control-allow-origin'], 'chrome-extension://' + 'a'.repeat(32));
 
-  // The node moves to another block 1: 503 again on every route, not a second mainnet.
-  node.replaceBlockOne('00000000' + 'd2'.repeat(28));
-  clock.now = 90_000;
+  // "Is mainnet open" is answered from the node once and reused for five
+  // seconds: these reads did not ask the node again.
+  const asksOfNode = () => node.statusReads;
+  const reads = asksOfNode();
+  clock.now = 64_999;
+  assert.equal((await request(gateway, '/mainnet/node-profile')).status, 200);
+  assert.equal((await request(gateway, '/mainnet/api/v1/chronik/status')).text(), 'main');
+  assert.equal(asksOfNode(), reads, 'reused');
+  // A broadcast is different: it is checked against the node every time.
   asked.length = 0;
+  const sent = await request(gateway, '/mainnet/api/v1/chronik/broadcast-tx', post, 'POST');
+  assert.equal(sent.text(), 'main');
+  assert.deepEqual(asked, ['mainnet /broadcast-tx']);
+  assert.ok(asksOfNode() > reads, 'the broadcast asked the node');
+
+  // The node moves to another block 1. Within the five seconds a read is
+  // still answered from what was known, and a broadcast is already refused,
+  // as "not open", without reaching the index.
+  node.replaceBlockOne('00000000' + 'd2'.repeat(28));
+  asked.length = 0;
+  assert.equal((await request(gateway, '/mainnet/api/v1/chronik/status')).text(), 'main');
+  const refusedBroadcast = await request(gateway, '/mainnet/api/v1/chronik/broadcast-tx', post, 'POST');
+  assert.equal(refusedBroadcast.status, 503);
+  assert.deepEqual(refusedBroadcast.json(), { error: 'Lotus mainnet is not open yet.' });
+  assert.deepEqual(asked, ['mainnet /status']);
+  // After them: 503 again on every route, not a second mainnet.
+  clock.now = 90_000;
   await allRefused('block 1 changed');
   assert.equal((await request(gateway, '/node-profile')).status, 200);
   assert.equal((await request(gateway, '/api/v1/chronik/status')).text(), 'test');
-  asked.length = 3;
 
   // A deployment without a mainnet node answers the same way as one whose node has no block 1.
   const without = createLiveGateway(options);
+  asked.length = 0;
   for (const path of ['/mainnet/node-profile', '/mainnet/api/v1/chronik/status']) {
     const refused = await request(without, path);
     assert.equal(refused.status, 503);
     assert.equal(refused.passed, false);
   }
-  assert.equal(asked.length, 3, 'and reaches no node');
+  assert.deepEqual(asked, [], 'and reaches no node');
   assert.equal((await request(without, '/node-profile')).status, 200);
 });
 
@@ -325,12 +364,13 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     Object.assign(process.env, environment);
     // The wallet as it is built from a registry that records this genesis.
     const compiled = await build({ configFile: false, logLevel: 'silent',
+      resolve: { alias: { '#frank-lotus-wallet': resolve('src/lotus-wallet') } },
       plugins: [{ name: 'registry-with-mainnet-genesis', enforce: 'pre', load(id) {
         if (!id.endsWith('/docs/lotus/network-profiles/v1.json')) return null;
         return JSON.stringify({ ...registry, profiles: { ...registry.profiles, [registry.signing_profiles.mainnet]:
           { ...row, genesis_rpc_hex: genesis, genesis_chronik_hex: reversed(genesis), caip2: `bip122:${genesis.slice(0, 32)}` } } });
       } }],
-      build: { write: false, minify: false, lib: { entry: resolve('src/wallet-profile.js'), formats: ['es'], fileName: 'wallet-profile' },
+      build: { write: false, minify: false, lib: { entry: resolve('tests/page-fixture.js'), formats: ['es'], fileName: 'page' },
         rollupOptions: { output: { inlineDynamicImports: true } } } });
     const chunks = (Array.isArray(compiled) ? compiled : [compiled]).flatMap(item => item.output ?? []).filter(item => item.type === 'chunk');
     assert.equal(chunks.length, 1);
@@ -357,7 +397,9 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
       return new Response(answer.text(), { status: answer.status, headers: { 'content-type': 'application/json' } });
     });
     let reloads = 0;
-    define('location', { origin: walletOrigin, protocol: 'https:', reload() { reloads += 1; } });
+    const at = (pathname = '/', search = '', hash = '') => define('location',
+      { origin: walletOrigin, protocol: 'https:', pathname, search, hash, reload() { reloads += 1; } });
+    at();
     const storage = memoryStorage();
     define('localStorage', storage);
     let run = 0;
@@ -426,10 +468,32 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     // A page that began from a one-time link is not offered one: a reload would lose the link.
     assert.equal(waiting.networkToReloadFor(mainnet, { oneTimeLink: true }), null);
     assert.equal(waiting.networkToReloadFor(waiting.networkChoices[1]), null);
-    // Choosing the network already in use does nothing.
+    // The chain every feature of this page is given is still testnet's.
+    const keyhash = new Uint8Array(32).fill(7);
+    const address = wallet => wallet.encodeLotusKeyhashAddress(wallet.paymentChain, keyhash);
+    assert.deepEqual([waiting.paymentChain.network, waiting.paymentChain.address.hrp, waiting.paymentChain.chainId],
+      ['testnet', 'txpi', profile.signing_chain_id_hex]);
+    assert.match(address(waiting), /^txpi1/);
+    // A site request for mainnet is not answered from this page, although
+    // mainnet is open now: exactly as before mainnet existed.
+    const mainnetCaip2 = `bip122:${genesis.slice(0, 32)}`;
+    assert.deepEqual(waiting.availableRoutingProfiles().map(item => item.networkId), ['testnet']);
+    for (const named of [{ caip2: mainnetCaip2 }, { network: 'mainnet' }, { chainId: row.signing_chain_id_hex },
+      { address: 'xpi1' + 'q'.repeat(40) }]) {
+      await assert.rejects(waiting.resolveTargetNetworkForRequest(named), /Unsupported network/, JSON.stringify(named));
+    }
+    assert.equal(await waiting.resolveTargetNetworkForRequest({ requestedChains: [mainnetCaip2] }), null, 'no chain it serves is named');
+    assert.equal((await waiting.resolveTargetNetworkForRequest({ network: 'testnet' })).targetNetwork, waiting.network);
+    assert.equal((await waiting.resolveTargetNetworkForRequest({ requestedChains: [mainnetCaip2, profile.caip2] })).targetNetwork, waiting.network);
+
+    // The person would rather stay: choosing the network the page is on
+    // stores that choice, reloads nothing and ends the offer.
     waiting.chooseNetwork('testnet');
     assert.equal(reloads, 0);
-    assert.equal(storedNetworkChoice(storage), 'mainnet');
+    assert.equal(storedNetworkChoice(storage), 'testnet');
+    assert.equal(waiting.networkToReloadFor(mainnet), null);
+    // (The rest of this story follows the person who did not.)
+    storage.setItem(networkChoiceKey, 'mainnet');
 
     // A page loaded from now on starts on mainnet and has nothing to wait for.
     requested.length = 0;
@@ -448,6 +512,43 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     assert.deepEqual(shownAndSigned(after), ['Lotus', 'Lotus', 'main', 'xpi', '/mainnet/api/v1/chronik']);
     assert.equal(after.lastVerifiedCheckpoint(), blockOne);
     assert.equal(after.networkToReloadFor(after.networkChoices[0]), null, 'already on it');
+    // On a mainnet page the one chain is mainnet's: prefix, signing chain,
+    // genesis and CAIP-2. Rain, gifts, handles, coupons and the recipient
+    // field are all given this object.
+    assert.deepEqual([after.paymentChain.network, after.paymentChain.address.hrp, after.paymentChain.chainId,
+      after.paymentChain.genesisHash, after.paymentChain.caip2, after.paymentChain.protocolId],
+    ['mainnet', 'xpi', row.signing_chain_id_hex, reversed(genesis), mainnetCaip2, registry.signing_profiles.mainnet]);
+    assert.match(address(after), /^xpi1/);
+    assert.equal(after.parseLiveRecipient(address(after), after.paymentChain), address(after));
+    assert.throws(() => after.parseLiveRecipient(address(waiting), after.paymentChain), /valid Lotus mainnet address/);
+    assert.throws(() => waiting.parseLiveRecipient(address(after), waiting.paymentChain), /valid Lotus testnet address/);
+    // And a testnet request is not answered from a mainnet page.
+    assert.deepEqual(after.availableRoutingProfiles().map(item => [item.networkId, item.caip2, item.chainId, item.addressPrefix]),
+      [['mainnet', mainnetCaip2, row.signing_chain_id_hex, 'xpi']]);
+    await assert.rejects(after.resolveTargetNetworkForRequest({ caip2: profile.caip2 }), /Unsupported network/);
+    await assert.rejects(after.resolveTargetNetworkForRequest({ address: address(waiting) }), /Unsupported network/);
+    assert.equal((await after.resolveTargetNetworkForRequest({ caip2: mainnetCaip2, address: address(after) })).targetNetwork, after.network);
+    // A browser that will not store the choice: nothing is reloaded.
+    const setItem = storage.setItem;
+    storage.setItem = () => { throw new Error('denied'); };
+    assert.throws(() => after.chooseNetwork('testnet'), /did not let Vase save the network choice/);
+    storage.setItem = setItem;
+    assert.equal(reloads, 0);
+    assert.equal(storedNetworkChoice(storage), 'mainnet');
+
+    // With several gateways behind one address, the first to answer after a
+    // reload may not have seen mainnet open. The page asks again a few times.
+    const lagging = [true, true];
+    const waits = [];
+    const viaLagging = options => (lagging.shift() ? Promise.reject(new Error('Vase could not verify the network.')) : after.walletCheckpoint(options));
+    assert.equal((await after.walletCheckpointWithRetry({ check: viaLagging, sleep: async ms => { waits.push(ms); } })).hash, blockOne);
+    assert.deepEqual(waits, [500, 1_500]);
+    // A gateway that keeps saying no is given up on after four asks, with no loop.
+    let asks = 0;
+    await assert.rejects(after.walletCheckpointWithRetry({ check: async () => { asks += 1; throw new Error('not open'); },
+      sleep: async ms => { waits.push(ms); } }), /not open/);
+    assert.equal(asks, 4);
+    assert.deepEqual(waits.slice(2), [500, 1_500, 3_000]);
 
     // The person switches back to testnet and stays there.
     after.chooseNetwork('testnet');
@@ -463,19 +564,89 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     assert.equal(back.lastVerifiedCheckpoint(), testnetCheckpoint, 'each network remembers its own checkpoint');
     assert.equal(reloads, 1, 'the only reload was the one the person asked for');
 
-    // A page that began from a one-time link while mainnet opens: the choice
-    // is recorded for the next load, and this load is left as it is.
+    // A page that began from a one-time link that names no network (a
+    // pairing) while mainnet opens: the choice is recorded for the next load,
+    // no reload is offered, and this load is left as it is.
     storage.removeItem(networksOpenedKey);
     storage.setItem(networkChoiceKey, 'testnet');
+    at('/pair', '?s=abc');
     const linked = await load();
-    const linkedOpened = [];
-    watch(linked, linkedOpened);
+    const offer = openNotice({ oneTimeLink: startedFromOneTimeLink({ pairEntry: { request: {} } }), reloadFor: linked.networkToReloadFor });
+    watch(linked, []);
     await settled();
-    assert.deepEqual(linkedOpened, ['mainnet']);
+    offer.add(linked.networkChoices[0]);
     assert.equal(storedNetworkChoice(storage), 'mainnet');
-    assert.equal(linked.networkToReloadFor(linked.networkChoices[0], { oneTimeLink: true }), null);
+    assert.equal(offer.current(), null);
     assert.equal(linked.currentNetwork().id, 'testnet');
+    assert.equal(linked.linkWaitsFor, null);
     assert.equal(reloads, 1);
+
+    // A one-time link that names a network is handled by a page on that
+    // network. A payment link to a mainnet address, opened in a browser whose
+    // choice is testnet, loads on mainnet when mainnet is open here.
+    storage.setItem(networkChoiceKey, 'testnet');
+    at('/send', '?to=' + address(after) + '&amount=5');
+    const paying = await load();
+    assert.equal(paying.network.id, 'mainnet');
+    assert.equal(paying.paymentChain.address.hrp, 'xpi');
+    assert.equal(paying.linkWaitsFor, null);
+    assert.equal(storedNetworkChoice(storage), 'testnet', 'the link does not change the choice');
+    // And a testnet link in a browser whose choice is mainnet loads on testnet.
+    storage.setItem(networkChoiceKey, 'mainnet');
+    at('/send', '?to=' + address(waiting));
+    assert.equal((await load()).network.id, 'testnet');
+    // Before mainnet is open in this browser the page cannot load on it. It
+    // loads where it would have, says which network the link waits for, and
+    // leaves the link in the address.
+    storage.removeItem(networksOpenedKey);
+    storage.setItem(networkChoiceKey, 'testnet');
+    at('/send', '?to=' + address(after) + '&amount=5');
+    const early = await load();
+    assert.equal(early.network.id, 'testnet');
+    assert.equal(early.linkWaitsFor?.id, 'mainnet');
+    const stripped = [];
+    const history = { replaceState: (...args) => stripped.push(args) };
+    assert.deepEqual(readOneTimeLinks(globalThis.location, history, { waitsFor: early.linkWaitsFor, returnOrigins: new Set() }), {});
+    assert.deepEqual(stripped, [], 'nothing is stripped');
+    // The page keeps asking. Once mainnet is confirmed open the same address,
+    // loaded again, is a mainnet page, and there the link is read and stripped.
+    const earlyOpened = [];
+    watch(early, earlyOpened);
+    await settled();
+    assert.deepEqual(earlyOpened, ['mainnet']);
+    assert.equal(reloads, 1, 'still nothing reloads by itself');
+    const arrived = await load();
+    assert.equal(arrived.network.id, 'mainnet');
+    assert.equal(arrived.linkWaitsFor, null);
+    const read = readOneTimeLinks({ ...globalThis.location, href: walletOrigin + '/send?to=' + address(after) + '&amount=5', hostname: 'wallet.lotus.net' },
+      history, { waitsFor: arrived.linkWaitsFor, returnOrigins: new Set() });
+    assert.equal(read.paymentEntry.request?.recipient ?? read.paymentEntry.request?.to, address(after), JSON.stringify(read.paymentEntry));
+    assert.deepEqual(stripped, [[null, '', '/send']]);
+    // A deployment that does not offer mainnet treats the link as it always did.
+    assert.equal((await load('testnet')).linkWaitsFor, null);
+    at();
+    storage.setItem(networkChoiceKey, 'testnet');
+
+    // Another tab records the opening while this page is still asking its own
+    // gateway, which says no: what was stored in the meantime is read when the
+    // ask finishes, so it is not missed.
+    storage.removeItem(networksOpenedKey);
+    const racing = await load();
+    let fail;
+    const heard = [];
+    const racingWatch = racing.watchNetworkOpening(item => heard.push(item.id),
+      { check: () => new Promise((yes, no) => { fail = no; }), setTimer, clearTimer() {} });
+    await settled();
+    storage.setItem(networkChoiceKey, 'mainnet');
+    await racingWatch.ask();
+    storage.setItem(networksOpenedKey, 'mainnet');
+    await racingWatch.ask();
+    assert.deepEqual(heard, []);
+    fail(new Error('not yet'));
+    await settled();
+    assert.deepEqual(heard, ['mainnet']);
+    assert.equal(racing.networkToReloadFor(racing.networkChoices[0])?.id, 'mainnet');
+    timers.length = 0;
     storage.setItem(networkChoiceKey, 'testnet');
 
     // Another tab saw it open first: this one learns from the shared record, without asking the node.
@@ -533,30 +704,83 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
   }
 });
 
-test('the open wallet page offers a reload when a network opens and never reloads or switches by itself', async () => {
-  const access = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
-  const wallet = await readFile(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
-  const profile = await readFile(new URL('../src/wallet-profile.js', import.meta.url), 'utf8');
-  // No in-place switch is left anywhere.
-  for (const source of [access, wallet, profile]) assert.doesNotMatch(source, /selectActiveNetwork|handleSwitchNetwork|switchingNetwork|followOpenedNetwork/);
-  assert.match(profile, /^const activeNetworkState = network;$/m);
-  assert.doesNotMatch(profile, /^\s+activeNetworkState\s*=[^=]/m);
-  // Opening updates the lists and the notice, and nothing else.
-  const onOpened = access.match(/function onNetworkOpened\(opened\) \{[\s\S]*?\n\}/)[0];
-  assert.doesNotMatch(onOpened, /reload|chooseNetwork|lock\(|seed\.value/);
-  assert.match(onOpened, /props\.paymentEntry \|\| props\.pairEntry \|\| props\.authEntry \|\| props\.claimEntry\s+\|\| props\.connectEntry \|\| props\.relayEntry \|\| accountHashIntent/);
-  assert.match(onOpened, /openedNetwork\.value = networkToReloadFor\(opened, \{ oneTimeLink \}\)/);
-  // The page reloads only from a control a person uses: the notice's button,
-  // a network menu, or the existing update and recovery actions.
-  const notice = access.match(/<UiBanner v-if="openedNetwork"[\s\S]*?<\/UiBanner>/)[0];
-  assert.match(notice, /Lotus mainnet is open\. Reload to switch\./);
-  assert.match(notice, /<UiButton label="Reload"[^>]*:disabled="busy \|\| walletBusy \|\| accountBusy"[^>]*@click="reloadPage"/);
-  assert.match(access, /function reloadPage\(\) \{\n {2}location\.reload\(\);\n\}/);
-  assert.equal(access.match(/reloadPage/g).length, 2, 'only the button calls it');
-  // Both network menus go through the one path that stores the choice and reloads.
-  assert.match(access, /@switch-network="chooseNetwork"/);
-  assert.match(access, /@update:model-value="chooseNetwork\(\$event\)"/);
-  assert.match(profile, /export function chooseNetwork\(id\) \{\n {2}if \(id === network\?\.id\) return;\n {2}storeNetworkChoice\(networkChoices, id\);\n {2}location\.reload\(\);\n\}/);
+test('a link names its network by address, chain or name, and only when it names one', () => {
+  const caip2 = { mainnet: 'bip122:' + 'ab'.repeat(16), testnet: 'bip122:' + 'cd'.repeat(16) };
+  const of = (pathname, search = '', hash = '') => linkNetworkId({ pathname, search, hash }, caip2);
+  assert.equal(of('/send', '?to=xpi1qqqq&amount=5'), 'mainnet');
+  assert.equal(of('/send', '?address=txpi1qqqq'), 'testnet');
+  assert.equal(of('/send', '?to=rxpi1qqqq'), 'regtest');
+  assert.equal(of('/send', '?to=someone@example.com'), null);
+  assert.equal(of('/send', '?to=someone@example.com&chainId=' + row.signing_chain_id_hex), 'mainnet');
+  assert.equal(of('/send', '?to=txpi1qqqq&chainId=' + row.signing_chain_id_hex), null, 'two networks named: neither');
+  assert.equal(of('/auth', '?chainId=' + caip2.mainnet), 'mainnet');
+  assert.equal(of('/auth', '?requestedChains=eip155:1,' + caip2.testnet + ',' + caip2.mainnet), 'testnet', 'the first the wallet knows');
+  assert.equal(of('/auth', '?requestedChains=eip155:1'), null);
+  assert.equal(of('/c', '', '#v=1&n=mainnet&k=abc'), 'mainnet');
+  assert.equal(of('/claim', '', '#v=1&n=testnet'), 'testnet');
+  assert.equal(of('/c/abcdef12', '', '#secret'), null, 'a short gift link keeps its network in the sealed envelope');
+  assert.equal(of('/pair', '?s=abc'), null);
+  assert.equal(of('/', '?to=xpi1qqqq'), null, 'only a link path is read');
+  assert.equal(linkNetworkId(undefined), null);
+});
+
+test('reading the one-time link strips it, except while it waits for its network', () => {
+  const location = { pathname: '/auth', search: '?v=1&nonce=abc', href: 'https://wallet.lotus.net/auth?v=1&nonce=abc', hostname: 'wallet.lotus.net' };
+  const stripped = [];
+  const history = { replaceState: (...args) => stripped.push(args[2]) };
+  assert.deepEqual(readOneTimeLinks(location, history, { waitsFor: knownNetworks.mainnet }), {});
+  assert.deepEqual(stripped, []);
+  assert.deepEqual(Object.keys(readOneTimeLinks(location, history, {})), ['authEntry']);
+  assert.deepEqual(stripped, ['/auth']);
+  const claim = { consume: (at, past) => { past.replaceState(null, '', '/c'); return { network: 'testnet' }; }, redact: text => text };
+  assert.deepEqual(readOneTimeLinks({ pathname: '/c', hash: '#v=1' }, history, { claim }), { claimEntry: { parsed: { network: 'testnet' } } });
+  assert.deepEqual(readOneTimeLinks({ pathname: '/c', hash: '#v=1' }, history, { claim, waitsFor: knownNetworks.mainnet }), {});
+  assert.deepEqual(stripped, ['/auth', '/c']);
+});
+
+test('the reload offer follows the stored choice, whichever of the two stored values another tab hears of first', async () => {
+  const offered = offeredNetworks('testnet,mainnet', launched);
+  const [testnet, mainnet] = offered;
+  const storage = memoryStorage();
+  // The rule the page uses, on a page that loaded on testnet.
+  const reloadFor = (opened, { oneTimeLink = false } = {}) =>
+    (!oneTimeLink && opened.id !== testnet.id && storedNetworkChoice(storage) === opened.id ? opened : null);
+
+  // Which loads began from a one-time link.
+  assert.equal(startedFromOneTimeLink({}), false);
+  assert.equal(startedFromOneTimeLink({ registration: Promise.resolve(), extApproval: true, connectEntry: false }), false);
+  for (const entry of ['paymentEntry', 'pairEntry', 'authEntry', 'claimEntry', 'relayEntry']) {
+    assert.equal(startedFromOneTimeLink({ [entry]: { request: {} } }), true, entry);
+    assert.equal(startedFromOneTimeLink({ [entry]: { error: 'Invalid link.' } }), true, entry + ' that failed to parse');
+  }
+  assert.equal(startedFromOneTimeLink({ connectEntry: true }), true);
+  assert.equal(startedFromOneTimeLink({}, { kind: 'enroll', token: 'x' }), true);
+  assert.equal(startedFromOneTimeLink({}, { kind: 'signin', token: 'x' }), true);
+
+  // Another tab records the opening. This tab hears of the opening first, when
+  // the choice has not arrived: no offer yet. Then the choice arrives.
+  const notice = openNotice({ oneTimeLink: false, reloadFor });
+  assert.equal(notice.current(), null);
+  storage.setItem(networksOpenedKey, 'mainnet');
+  notice.add(mainnet);
+  assert.equal(notice.current(), null);
+  storage.setItem(networkChoiceKey, 'mainnet');
+  assert.equal(notice.current(), mainnet);
+  // The other order: the choice first, the opening after.
+  const second = openNotice({ oneTimeLink: false, reloadFor });
+  assert.equal(second.current(), null, 'nothing has opened in this page yet');
+  second.add(mainnet);
+  second.add(mainnet);
+  assert.equal(second.current(), mainnet);
+  // The person chooses testnet in any tab: the offer goes away everywhere.
+  storage.setItem(networkChoiceKey, 'testnet');
+  assert.equal(notice.current(), null);
+  assert.equal(second.current(), null);
+  // A page that began from a one-time link never offers.
+  storage.setItem(networkChoiceKey, 'mainnet');
+  const linked = openNotice({ oneTimeLink: startedFromOneTimeLink({ authEntry: {} }), reloadFor });
+  linked.add(mainnet);
+  assert.equal(linked.current(), null);
 });
 
 test('the mainnet update socket connects only while mainnet is open', async () => {
@@ -580,11 +804,13 @@ test('the mainnet update socket connects only while mainnet is open', async () =
   const port = await listen(server);
   const origin = `http://127.0.0.1:${port}`;
   const proxy = attachChronikWsProxy(server, { origin, upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+    recheckMs: 10,
     networkUpstreams: { '/mainnet/api/v1/chronik/ws': { url: mainnet.wsUpstreamUrl, open: mainnet.readIdentity } } });
-  const upgrade = path => new Promise((done, failed) => {
-    const sent = httpRequest({ hostname: '127.0.0.1', port, path, agent: false, headers: { host: `127.0.0.1:${port}`, origin,
+  const clients = [];
+  const upgrade = (path, at = port) => new Promise((done, failed) => {
+    const sent = httpRequest({ hostname: '127.0.0.1', port: at, path, agent: false, headers: { host: `127.0.0.1:${at}`, origin: `http://127.0.0.1:${at}`,
       connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' } });
-    sent.on('upgrade', (response, socket) => { sockets.push(socket); done(101); });
+    sent.on('upgrade', (response, socket) => { sockets.push(socket); clients.push(socket); done(101); });
     sent.on('response', (response) => { response.resume(); done(response.statusCode); });
     sent.on('error', failed);
     sent.end();
@@ -602,9 +828,43 @@ test('the mainnet update socket connects only while mainnet is open', async () =
     clock.now = 20_000;
     assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 101);
     assert.deepEqual(upstreamSeen, ['/ws', '/ws']);
+    const [testnetSocket, mainnetSocket] = clients;
+    assert.equal(proxy.activeCount(), 2);
+    // Block 1 is replaced. The mainnet connection that was already open is
+    // closed within the recheck interval; testnet's is left alone.
+    const closed = new Promise(done => mainnetSocket.once('close', done));
     node.replaceBlockOne('00000000' + 'd2'.repeat(28));
     clock.now = 30_000;
+    await closed;
+    assert.equal(proxy.activeCount(), 1);
+    assert.equal(testnetSocket.destroyed, false);
     assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'block 1 changed');
+
+    // An upgrade that is still waiting to hear whether mainnet is open counts
+    // towards the connection limit.
+    let answer;
+    const slow = createServer();
+    const slowPort = await listen(slow);
+    const limited = attachChronikWsProxy(slow, { origin: `http://127.0.0.1:${slowPort}`, upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+      maxConnections: 1, networkUpstreams: { '/mainnet/api/v1/chronik/ws': {
+        url: `http://127.0.0.1:${upstreamPort}`, open: () => new Promise((yes) => { answer = yes; }) } } });
+    try {
+      const first = upgrade('/mainnet/api/v1/chronik/ws', slowPort);
+      while (!answer) await new Promise(done => setImmediate(done));
+      assert.equal(await upgrade('/mainnet/api/v1/chronik/ws', slowPort), 503, 'the one place is taken by the waiting upgrade');
+      assert.equal(await upgrade('/api/v1/chronik/ws', slowPort), 503);
+      answer();
+      assert.equal(await first, 101);
+      assert.equal(limited.activeCount(), 1);
+      clients.at(-1).destroy();
+      while (limited.activeCount()) await new Promise(done => setImmediate(done));
+      // The place is free again, for either network.
+      assert.equal(await upgrade('/api/v1/chronik/ws', slowPort), 101);
+    } finally {
+      limited.detach();
+      slow.closeAllConnections?.();
+      await new Promise(done => slow.close(done));
+    }
   } finally {
     sockets.forEach(socket => socket.destroy());
     proxy.detach();
@@ -612,4 +872,85 @@ test('the mainnet update socket connects only while mainnet is open', async () =
     upstream.closeAllConnections?.();
     await Promise.all([server, upstream].map(item => new Promise(done => item.close(done))));
   }
+});
+
+test('mainnet addresses are mainnet addresses: prefix xpi, never a testnet address under another name', async () => {
+  const { lotusMainnetDescriptor } = await import('../src/lotus-wallet/mainnet-chain.js');
+  const { decodeLotusAddress, encodeLotusKeyhashAddress, lotusTestnetDescriptor } = await import('@givelotus/nakamoto/lotus');
+  const chainId = row.signing_chain_id_hex;
+  const mainnet = lotusMainnetDescriptor('lotus-mainnet', chainId, reversed(genesis));
+  const testnet = lotusTestnetDescriptor('lotus-testnet-x', '11'.repeat(32), reversed(genesis));
+  assert.deepEqual([mainnet.network, mainnet.address.hrp, mainnet.chainId, mainnet.genesisHash, mainnet.protocolId],
+    ['mainnet', 'xpi', chainId, reversed(genesis), 'lotus-mainnet']);
+  const keyhash = new Uint8Array(32).fill(9);
+  const address = encodeLotusKeyhashAddress(mainnet, keyhash);
+  assert.match(address, /^xpi1/);
+  assert.equal(decodeLotusAddress(mainnet, address).ok, true);
+  // Each network refuses the other's addresses.
+  assert.equal(decodeLotusAddress(testnet, address).ok, false);
+  assert.equal(decodeLotusAddress(mainnet, encodeLotusKeyhashAddress(testnet, keyhash)).ok, false);
+  // The same key is a different address on each.
+  assert.notEqual(address.slice(3), encodeLotusKeyhashAddress(testnet, keyhash).slice(4));
+});
+
+test('one inbox serves every network: a page takes only the items for its own', async () => {
+  const { ingestDecryptedInboxItems } = await import('../src/payreq-inbox.js');
+  const item = (id, replyDestination, extra = {}) => ({ id, envelope: { id, kindCode: 1, kind: 'payment_request', createdAt: new Date(0),
+    body: { amountSats: 1000n, replyDestination }, sender: {}, ...extra } });
+  const { PAYREQ_KIND_CODE_PAYMENT_REQUEST, PAYREQ_KIND_PAYMENT_REQUEST } = await import('../src/rapture-cbor.js');
+  const request = (id, replyDestination, sender = {}) => {
+    const made = item(id, replyDestination);
+    return { ...made, envelope: { ...made.envelope, kindCode: PAYREQ_KIND_CODE_PAYMENT_REQUEST, kind: PAYREQ_KIND_PAYMENT_REQUEST, sender } };
+  };
+  const items = [request('m1', 'xpi1zmainnet'), request('t1', 'txpi1ztestnet'), request('t2', 'TXPI1ZUPPER'),
+    request('s1', 'someone@example.com', { paymentCode: 'xpi1zsender' }), request('u1', 'someone@example.com')];
+  const deleted = [];
+  const take = async addressPrefix => (await ingestDecryptedInboxItems({ items, addressPrefix, storage: memoryStorage(),
+    onRemoteDelete: entry => deleted.push(entry.id) })).items.map(entry => entry.id);
+  assert.deepEqual(await take('xpi'), ['m1', 's1', 'u1']);
+  assert.deepEqual(await take('txpi'), ['t1', 't2', 'u1']);
+  assert.deepEqual(await take(''), ['m1', 't1', 't2', 's1', 'u1'], 'a caller that names no network gets everything, as before');
+  assert.deepEqual(deleted, [], 'nothing of another network is removed from the server');
+});
+
+test('the notice in an open page: what it says, and that nothing in it works while something is in progress', async () => {
+  const { createServer: createViteServer } = await import('vite');
+  const { createSSRApp } = await import('vue');
+  const { renderToString } = await import('vue/server-renderer');
+  const vite = await createViteServer({ configFile: 'vite.live.config.js', logLevel: 'silent',
+    server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  try {
+    const { default: NetworkOpenNotice } = await vite.ssrLoadModule('/src/NetworkOpenNotice.vue');
+    const render = props => renderToString(createSSRApp(NetworkOpenNotice, props));
+    const button = (html, id) => html.match(new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? '';
+    const idle = await render({ opened: knownNetworks.mainnet, current: knownNetworks.testnet, locked: false });
+    assert.match(idle, /Lotus mainnet is open\. Reload to switch\./);
+    assert.match(idle, /Stay on Lotus testnet/);
+    assert.ok(button(idle, 'network-open-reload') && button(idle, 'network-open-stay'));
+    assert.doesNotMatch(button(idle, 'network-open-reload'), /\sdisabled/);
+    assert.doesNotMatch(button(idle, 'network-open-stay'), /\sdisabled/);
+    const working = await render({ opened: knownNetworks.mainnet, current: knownNetworks.testnet, locked: true });
+    assert.match(button(working, 'network-open-reload'), /\sdisabled/);
+    assert.match(button(working, 'network-open-stay'), /\sdisabled/);
+  } finally {
+    await vite.close();
+  }
+});
+
+test('one "anything in progress" state locks the reload notice and both network menus', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const access = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const wallet = await readFile(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  // It covers a send, an account action, a site request, and a Rain or gift being sent.
+  assert.match(access, /const inProgress = computed\(\(\) => busy\.value \|\| walletBusy\.value \|\| accountBusy\.value \|\| connectBusy\.value\s+\|\| walletWorking\.value \|\| claimWorking\.value\);/);
+  assert.match(access, /<NetworkOpenNotice[^>]*:locked="inProgress"/);
+  assert.match(access, /:network-locked="inProgress"/);
+  assert.equal(wallet.match(/:disabled="chainBusy \|\| props\.networkLocked \|\| childWorking"/g).length, 2, 'the header menu and the one under More');
+  // No page of this wallet switches network in place.
+  const profile = await readFile(new URL('../src/wallet-profile.js', import.meta.url), 'utf8');
+  for (const source of [access, wallet, profile]) assert.doesNotMatch(source, /selectActiveNetwork|handleSwitchNetwork|switchingNetwork|followOpenedNetwork/);
+  // A wallet is only ever opened for the page's own network.
+  const live = await readFile(new URL('../src/live-wallet.js', import.meta.url), 'utf8');
+  assert.match(live, /export async function openVaseWallet\(seed, onIdentity\) \{\n {2}const targetNetwork = currentNetwork\(\);/);
+  assert.doesNotMatch(access + wallet, /openVaseWallet\([^)]*targetNetwork/);
 });

@@ -16,6 +16,7 @@ import {
   resolveRequestedNetwork,
 } from './network-routing.js';
 import { isSnowstormActiveForIdentity } from './snowstorm-progress.js';
+import { linkNetworkId } from './link-network.js';
 
 export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
@@ -69,7 +70,21 @@ const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true) : nul
 const offered = hostedPayments
   ? offeredNetworks(deploymentNetworks(undefined, isStandaloneOrigin ? standaloneNetworks : undefined)) : [];
 export const networkChoices = openNetworks(offered);
-export const network = selectNetwork(networkChoices, storedNetworkChoice());
+// The CAIP-2 chain this build knows for each network before a node is asked.
+const knownCaip2 = Object.freeze({
+  testnet: profile?.caip2 ?? null,
+  mainnet: offered.find(item => item.id === 'mainnet')?.genesis.hash
+    ? `bip122:${offered.find(item => item.id === 'mainnet').genesis.hash.slice(0, 32)}` : null,
+});
+// A one-time link that names a network is handled by a page on that network.
+// This is decided here, before the link is read into memory and stripped from
+// the address. It does not change the stored choice.
+const linked = offered.find(item => item.id === linkNetworkId(globalThis.location, knownCaip2)) ?? null;
+export const network = selectNetwork(networkChoices, networkChoices.includes(linked) ? linked.id : storedNetworkChoice());
+// The network a link on this load is for, when the page could not load on it
+// because it is not open yet. The link is left in the address, untouched, so a
+// reload once that network is open finds it.
+export const linkWaitsFor = linked && linked !== network ? linked : null;
 // Shown whenever there is more than one network to see, usable or waiting.
 export const networkChoiceVisible = showNetworkChoice(offered);
 // A page serves the one network it loaded on: what it shows, what it reads
@@ -94,6 +109,8 @@ export function watchNetworkOpening(onOpen, { check = walletCheckpoint, setTimer
   async function ask() {
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
+    // An ask already under way reads what is stored when it finishes, so
+    // whatever prompted this one is not missed.
     if (asking || stopped) return;
     asking = true;
     try {
@@ -133,11 +150,35 @@ export function networkToReloadFor(opened, { oneTimeLink = false } = {}) {
   return !oneTimeLink && opened.id !== network?.id && storedNetworkChoice() === opened.id ? opened : null;
 }
 
-// Choosing another network stores the choice and loads the page again on it.
+// Choosing a network stores the choice, and loads the page again when the
+// page is on another one. Choosing the network the page is already on still
+// stores it: that is how a person on a page that was open when mainnet opened
+// stays on testnet. Throws, and reloads nothing, when the network cannot be
+// chosen or the browser will not store the choice.
 export function chooseNetwork(id) {
-  if (id === network?.id) return;
-  storeNetworkChoice(networkChoices, id);
-  location.reload();
+  if (!networkChoices.some(item => item.id === id)) throw new Error('That network is not available in this wallet.');
+  if (storedNetworkChoice() !== id) {
+    try { storeNetworkChoice(networkChoices, id); } catch {
+      throw new Error('This browser did not let Vase save the network choice. Allow site data for Vase and try again.');
+    }
+  }
+  if (id !== network?.id) location.reload();
+}
+
+// Reads the page's network from its node, trying again a few times at short
+// intervals. With several gateways behind one address, the first to answer
+// after a reload may not have seen the network open yet.
+export async function walletCheckpointWithRetry({ check = walletCheckpoint, delaysMs = [500, 1_500, 3_000],
+  sleep = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
+  for (const delay of [...delaysMs, null]) {
+    try {
+      return await check({ skipCache: true });
+    } catch (failure) {
+      if (delay === null) throw failure;
+      await sleep(delay);
+    }
+  }
+  throw new Error('Vase could not verify the network.');
 }
 // A path on the wallet's origin that reaches the node of the network in use.
 // A local build has one node, at the paths the wallet has always used.
@@ -193,61 +234,39 @@ export function availableRoutingProfiles() {
     }
     return [];
   }
-  return networkChoices
-    .map((choice) => {
-      const verified = verifiedProfiles.get(choice.id);
-      if (verified) {
-        return normalizeProfileEntry({ ...choice, ...verified, id: choice.id }, choice.id);
-      }
-      const fallbackChainId = CANONICAL_SIGNING_CHAIN_IDS[choice.id] ?? null;
-      const fallbackCaip2 =
-        choice.id === 'testnet' && profile?.caip2
-          ? profile.caip2
-          : choice.genesis?.from === 'constant' && choice.genesis?.hash
-            ? `bip122:${choice.genesis.hash.slice(0, 32)}`
-            : null;
-      return normalizeProfileEntry(
-        {
-          ...choice,
-          id: choice.id,
-          ...(fallbackChainId ? { signing_chain_id_hex: fallbackChainId } : {}),
-          ...(fallbackCaip2 ? { caip2: fallbackCaip2 } : {}),
-        },
-        choice.id,
-      );
-    })
-    .filter(Boolean);
+  // One network: the one this page loaded on. A request for another network
+  // is never answered from here, whether or not that network is open.
+  const choice = activeNetworkState;
+  if (!choice) return [];
+  const verified = verifiedProfiles.get(choice.id);
+  const entry = verified ? { ...choice, ...verified, id: choice.id } : {
+    ...choice,
+    ...(CANONICAL_SIGNING_CHAIN_IDS[choice.id] && { signing_chain_id_hex: CANONICAL_SIGNING_CHAIN_IDS[choice.id] }),
+    ...(knownCaip2[choice.id] && { caip2: knownCaip2[choice.id] }),
+  };
+  const normalized = normalizeProfileEntry(entry, choice.id);
+  return normalized ? [normalized] : [];
 }
 
 /**
- * Resolve the target network descriptor for a site request (`caip2`, `chainId`,
- * `network`, `address`, or `requestedChains`) without changing the user's global
- * active network toggle. When `verifyMissing` is true and the request names a
- * CAIP-2 not yet in `verifiedProfiles`, verifies offered networks on demand so
- * live/reset chains match cleanly.
+ * Check a site request (`caip2`, `chainId`, `network`, `address` or
+ * `requestedChains`) against the network this page loaded on. Returns that
+ * network when the request names it, null when the request names none, and
+ * throws "Unsupported network" when it names any other.
  */
-export async function resolveTargetNetworkForRequest(request, { verifyMissing = true } = {}) {
-  const tryResolve = () => {
+export async function resolveTargetNetworkForRequest(request) {
+  const resolve = () => {
     const profiles = availableRoutingProfiles();
-    if (profiles.length === 0) return null;
-    const resolved = resolveRequestedNetwork(request, profiles);
-    if (!resolved) return null;
-    const targetNetwork = hostedPayments
-      ? networkChoices.find((choice) => choice.id === resolved.networkId) ?? null
-      : activeNetworkState;
-    return { targetNetwork, resolved };
+    const resolved = profiles.length ? resolveRequestedNetwork(request, profiles) : null;
+    return resolved ? { targetNetwork: activeNetworkState, resolved } : null;
   };
-
   try {
-    return tryResolve();
-  } catch (initialError) {
-    if (!hostedPayments || !verifyMissing) throw initialError;
-    const unverified = networkChoices.filter((choice) => !verifiedProfiles.has(choice.id));
-    if (unverified.length === 0) throw initialError;
-    await Promise.allSettled(
-      unverified.map((choice) => walletCheckpoint({ targetNetwork: choice })),
-    );
-    return tryResolve();
+    return resolve();
+  } catch (failure) {
+    // A reset testnet has a new CAIP-2: read it from the node once, then decide.
+    if (!hostedPayments || !activeNetworkState || verifiedProfiles.has(activeNetworkState.id)) throw failure;
+    await walletCheckpoint().catch(() => {});
+    return resolve();
   }
 }
 

@@ -137,7 +137,7 @@ test('#743 Create Wallet & Claim never opens a vault; it points at the create/un
   assert.ok(start > 0 && body.length > 0);
   assert.doesNotMatch(body, /openVault|crypto\.getRandomValues|'new'/);
   assert.match(body, /claimOverlayOpen\.value = false;/);
-  assert.match(body, /claimWalletNotice\(vaultStatus\(checkpoint\.value, \{ chainId: network\.value\.chainId \}\)\)/);
+  assert.match(body, /claimWalletNotice\(vaultStatus\(checkpoint\.value, \{ chainId: activeChainId\(\) \}\)\)/);
   assert.match(source, /@create-wallet-and-claim="createQuickWalletForClaim"/);
 
   assert.equal(claimWalletNotice('create'), CLAIM_CREATE_NOTICE);

@@ -124,6 +124,8 @@ const props = defineProps({
   claimEntry: { type: Object, default: null },
   initialScreen: { type: String, default: '' },
   externalBusy: { type: Boolean, default: false },
+  // Something is in progress that choosing another network would interrupt.
+  networkLocked: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
   networkChoices: { type: Array, default: () => [] },
   // Offered networks whose node has not shown its first block yet.
@@ -131,7 +133,7 @@ const props = defineProps({
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'connect-intent']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'working-change', 'connect-intent']);
 // Mining is built in or not, and a network can turn it off. This component is
 // created again when the network changes.
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__
@@ -156,6 +158,8 @@ function onMiningStatus(status) {
   miningHashRate.value = status?.hashRate ?? '';
 }
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
+// Free practice coins exist only on a network whose funds are test funds.
+const testFunds = currentNetwork()?.features.testFunds !== false;
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const handleDefaultDomain = import.meta.env.VITE_VASE_HANDLE_DOMAIN ?? '';
 const title = ref(null);
@@ -351,6 +355,8 @@ function refreshPassesCount() {
 }
 const giftOpen = ref(Boolean(props.claimEntry));
 const giftMode = ref(props.claimEntry ? 'claim' : 'create');
+// The address prefix of the network this page is on.
+const addressHrp = paymentChain.address.hrp;
 const paymentLinksAvailable = supportsGiftClaim(paymentChain);
 const pendingOutgoingGifts = ref(props.checkpoint ? listPendingGifts(props.checkpoint) : []);
 const pendingOutgoingGiftCount = computed(() =>
@@ -397,6 +403,7 @@ async function refreshInbox({ background = false } = {}) {
     const { items } = await ingestDecryptedInboxItems({
       items: rawItems,
       checkpoint: props.checkpoint,
+      addressPrefix: addressHrp,
       onRemoteDelete: item => acknowledgePayreqItem({
         serverOrigin: payreqServerOrigin.value,
         keys,
@@ -598,6 +605,11 @@ const syncError = ref('');
 // that has something to say, so a line shown after a refresh does not vanish on the next block.
 const fundsExpiryNotices = ref([]);
 const chainBusy = computed(() => busy.value || syncing.value);
+// A Rain or a gift being sent, which the parent cannot see otherwise.
+const rainWorking = ref(false);
+const giftWorking = ref(false);
+const childWorking = computed(() => rainWorking.value || giftWorking.value);
+watch(childWorking, value => emit('working-change', value));
 const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
 const BACKGROUND_POLL_MS = 12_000;
 let wallet;
@@ -1973,7 +1985,7 @@ const activeAddressPrefix = computed(() => {
   if (sample.startsWith('xpi1')) return 'xpi';
   if (sample.startsWith('txpi1')) return 'txpi';
   if (sample.startsWith('rxpi1')) return 'rxpi';
-  return paymentChain?.addressHrp || (hostedPayments ? 'txpi' : 'rxpi');
+  return addressHrp;
 });
 const recipientIsValid = computed(() => {
   const raw = recipient.value.trim();
@@ -2459,7 +2471,7 @@ onBeforeUnmount(() => {
         data-testid="wallet-network-switch"
         :model-value="props.activeNetworkId"
         :options="headerNetworkOptions"
-        :disabled="chainBusy"
+        :disabled="chainBusy || props.networkLocked || childWorking"
         @update:model-value="emit('switch-network', $event)"
       />
       <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
@@ -2541,10 +2553,11 @@ onBeforeUnmount(() => {
         <aside v-if="balanceFresh && balance === 0n && immatureBalance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p v-if="miningEnabled" class="small muted">Share your receiving address to get paid, or mine Lotus (XPI) directly in your browser.</p>
-          <p v-else class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
+          <p v-else-if="testFunds" class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
+          <p v-else class="small muted">Share your receiving address to get paid.</p>
           <div class="empty-onboarding-actions">
             <button v-if="miningEnabled" type="button" class="citizens-cta" :disabled="!walletReady || busy" @click="show('mine')">Mine XPI in browser</button>
-            <a v-else class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
+            <a v-else-if="testFunds" class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
             <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Show receiving address</button>
           </div>
         </aside>
@@ -2670,7 +2683,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
-          <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
+          <a v-if="testFunds" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
         <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" @paste-fallback="focusAmountInput" />
         <div class="send-composer-to-field">
@@ -2679,7 +2692,7 @@ onBeforeUnmount(() => {
           <input id="live-recipient" v-model="recipient" type="text" spellcheck="false" autocomplete="off"
             autocapitalize="off" maxlength="140" class="send-composer-to-input" role="combobox"
             aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
-            :placeholder="hostedPayments ? 'Contact, txpi1…, code, or handle' : 'Contact, rxpi1…, code, or handle'"
+            :placeholder="`Contact, ${addressHrp}1…, code, or handle`"
             :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
             @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri">
           <button
@@ -2788,7 +2801,7 @@ onBeforeUnmount(() => {
         <ContactEditor
           v-if="showAddContactForm"
           :initial-address="newContactAddress"
-          :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
+          :address-placeholder="`${addressHrp}1… or payment code`"
           :error-message="contactFormError"
           :can-pay="walletReady && !busy && !unresolved"
           @save="draft => addContactFromTab(draft)"
@@ -2878,7 +2891,7 @@ onBeforeUnmount(() => {
             :initial-address="selectedContact.address"
             :initial-name="selectedContact.label"
             :initial-notes="selectedContact.notes || ''"
-            :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
+            :address-placeholder="`${addressHrp}1… or payment code`"
             :error-message="editContactError"
             :can-pay="walletReady && !busy && !unresolved"
             @save="draft => saveEditedContact(draft)"
@@ -3303,7 +3316,7 @@ onBeforeUnmount(() => {
             data-testid="more-network-select"
             :model-value="selectedNetworkOptionValue"
             :options="networkSelectorOptions"
-            :disabled="chainBusy"
+            :disabled="chainBusy || props.networkLocked || childWorking"
             @update:model-value="onMoreNetworkChange($event)"
           />
           <p class="sr-only">{{ activeNetworkDisplayName }}</p>
@@ -3555,6 +3568,7 @@ onBeforeUnmount(() => {
       :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
       :format-txid="displayTxid"
+      @working="rainWorking = $event"
       @close="rainOpen = false"
       @complete="() => void sync()"
     />
@@ -3577,6 +3591,7 @@ onBeforeUnmount(() => {
       :sender-keys="getWalletPaymentCodeKeys()"
       :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
+      @working="giftWorking = $event"
       @close="(detail) => { giftOpen = false; refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); if (detail?.returnHome) void show('home'); }"
       @switch-mode="(nextMode) => { giftMode = nextMode; }"
       @complete="() => { refreshContacts(); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); void sync(); }"

@@ -766,7 +766,16 @@ export function createLiveGateway({
       }
     }
     try {
-      if (broadcast) await node.checkIdentity();
+      // A broadcast is checked against the node itself, never a remembered answer.
+      if (broadcast) {
+        try {
+          await node.checkIdentity();
+        } catch (failure) {
+          if (!mainnetRequest) throw failure;
+          send(response, 503, { error: 'Lotus mainnet is not open yet.' }, cors);
+          return;
+        }
+      }
       const signal = AbortSignal.timeout(10_000);
       const upstreamHeaders = {};
       const accept = request.headers.accept?.split(',')[0]?.split(';')[0]?.trim();
