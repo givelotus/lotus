@@ -19,9 +19,13 @@ The default preview uses the current Lotus regtest profile and a loopback Chroni
 
 The Dart SDK uses the native Chronik index for wallet outputs and the protobuf and WebSocket routes for broadcast and notifications. The SDK primitives and protocol fixtures came from the native current-Lotus review snapshot at `bd31620d56553496a5b555da65eb9eab4ba2d21a`. The existing wallet seed remains available through its secure storage. New imports use a separate current wallet record. Balances come from the verified current chain. Historical keys and balances stay in their original records.
 
-### Public testnet handset build
+### Public handset build
 
-Set `--dart-define=LOTUS_NETWORK=testnet` when building the Android or iOS app. This build accepts only `txpi1…` payment links. It uses its own seed and contacts in secure storage and shows **Lotus testnet · Test funds** when reviewing a payment. The build verifies the public testnet genesis, signing domain, index profile and block-one checkpoint against the pinned Vase Chronik gateway at `https://wallet.lotus.net`. It reads confirmed balances on a timer because that gateway does not provide WebSocket notifications. Use the regtest build for isolated funded tests.
+Build the Android or iOS app without `LOTUS_NETWORK` (`just build-android`, `just build-ios`). The app offers Lotus mainnet and Lotus testnet and picks between them at run time. A new install opens on mainnet. An install that already holds a testnet wallet opens on testnet until the user switches. The choice is stored in secure storage under `vase_network_v1`.
+
+Each network keeps its own seed, contacts and payment history in secure storage, accepts only its own payment links and payment codes (`xpi1…` on mainnet, `txpi1…` on testnet), and backs up to its own chain identity. Switching closes the current wallet and reopens the app on the other network; neither network's data is changed. A switch is refused while a payment is being sent. Testnet payments show **Lotus testnet · Test funds**.
+
+Both networks use the pinned Vase Chronik gateway at `https://wallet.lotus.net`: testnet at `/api/v1/chronik/`, mainnet at `/mainnet/api/v1/chronik/`. Mainnet is pinned to its genesis block only, so the wallet works while the chain tip is height 0; testnet keeps its genesis and block-one pins. Chain identity comes from the generated bindings in `sdk/dart`, built from `docs/lotus/network-profiles/v1.json`. The gateway has no WebSocket notifications, so confirmed balances are read on a timer. `LOTUS_NETWORK=testnet` is still accepted as an alias of the public build until the CI build scripts stop passing it. `LOTUS_NETWORK=regtest` is the developer build: regtest only, no switch. Use it for isolated funded tests.
 
 The application and its primitive tests import `sdk/dart` through the `lotus_dart` path dependency. The historical `lib/lotus` source copy remains for reference, but is not the implementation used by the wallet or these tests.
 
