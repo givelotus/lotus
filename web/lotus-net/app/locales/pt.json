@@ -175,7 +175,7 @@
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores",
       "ctaTour": "Fazer o Tour Econômico →",
-      "launchBanner": "Lançamento da mainnet: 21 dez 2026 (20:50 UTC · Solstício de inverno) · Teste hoje a testnet pública",
+      "launchBanner": "A mainnet do Lotus está no ar · Lançada em 21 dez 2026 às 20:50 UTC, no solstício de inverno",
       "ctaMineVase": "Minere grátis no Vase (~5 min) →",
       "countdownUnits": {
         "d": "d",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Sem paywall. Sem pré-mineração, sem taxa de entrada. Você minera, você guarda as chaves.",
-      "sub": "A mainnet é lançada no Solstício de Inverno, em 21 de dezembro de 2026 às 20:50 UTC. Abra a Vase hoje e minere na testnet pública em cerca de 5 minutos.",
+      "sub": "A mainnet entrou no ar no Solstício de Inverno, em 21 de dezembro de 2026 às 20:50 UTC. Abra a Vase e comece a minerar em cerca de 5 minutos. A testnet pública continua disponível se você quiser praticar antes.",
       "ctaMine": "Começar a minerar grátis no Vase (~5 min) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Baixar nó e ferramentas Lotus (XPI)",
-    "metaDescription": "Baixe binários verificados do nó de testnet do Lotus (XPI), o Lotus Compiler, a carteira Vase Web e vetores de teste de conformidade.",
+    "metaDescription": "Baixe binários verificados do nó do Lotus (XPI), o Lotus Compiler, a carteira Vase Web e vetores de teste de conformidade.",
     "heading": "Downloads",
-    "lead": "Baixe binários verificados do nó de testnet do Lotus, instale o compilador de contratos, abra o Vase no navegador ou valide seu próprio cliente com nossos vetores de teste publicados.",
+    "lead": "Baixe binários verificados do nó do Lotus, instale o compilador de contratos, abra o Vase no navegador ou valide seu próprio cliente com nossos vetores de teste publicados.",
     "node": {
       "tag": "Nó",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Nó completo de testnet com indexação Chronik embutida e conexão entre pares via WebSocket. Os pacotes pré-compilados são para Linux x86-64. No macOS ou ARM64, compile direto do código-fonte abaixo.",
+      "body": "Nó completo para a mainnet e a testnet pública, com indexação Chronik embutida e conexão entre pares via WebSocket. Há pacotes pré-compilados para Linux x86-64, Linux ARM64 e macOS em Apple Silicon; todos os arquivos estão listados mais abaixo nesta página. Em outros sistemas, compile a partir do código-fonte.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de lançamento",
       "linuxSetup": "Instalação no Linux",
-      "sourceBuild": "Compilação macOS / ARM64"
+      "sourceBuild": "Compilar do código-fonte"
     },
     "miner": {
       "tag": "Minerador",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Carteira · Web",
       "title": "Vase Web Wallet",
-      "body": "Envie e receba XPI de testnet no navegador sem instalar nada. As carteiras nativas para iOS e Android ainda estão em desenvolvimento.",
+      "body": "Envie e receba XPI no navegador sem instalar nada. A Vase abre na mainnet, e você pode mudar para a testnet pública para praticar. As carteiras nativas para iOS e Android ainda estão em desenvolvimento.",
       "ctaOpen": "Abrir Vase Web",
       "ctaStatus": "Status da Vase Web",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Aqui estão todas as compilações publicadas pelo nosso pipeline de lançamentos, acompanhadas de suas somas de verificação. Sempre confira o arquivo com SHA256SUMS antes de executá-lo.",
       "node": {
         "title": "Nó do Lotus",
-        "body": "Lançamentos atuais do nó Lotus. Espere compilações de testnet aqui até o lançamento da mainnet."
+        "body": "Lançamentos atuais do nó Lotus. O mesmo nó roda a mainnet e a testnet pública."
       },
       "miner": {
         "title": "Minerador GPU Lotus",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Integração de corretoras ao Lotus",
-    "metaDescription": "Como corretoras e custodiantes integram depósitos, saques e indexação com Chronik do Lotus (XPI) na testnet pública.",
+    "metaDescription": "Como corretoras e custodiantes integram depósitos, saques e indexação com Chronik do Lotus (XPI) na mainnet, depois de qualificar na testnet pública.",
     "backToDevelopers": "Desenvolvedores",
     "heading": "Integração de corretoras ao Lotus",
-    "leadBefore": "Apenas testnet pública: ainda não habilite depósitos em mainnet. Este guia cobre tudo o que uma equipe de corretora ou custódia precisa para conectar e verificar depósitos, saques e contabilidade de Lotus (XPI). A testnet usa endereços Bech32m txpi1 (xpi1 na mainnet), que nunca se misturam aos endereços lotus_ do Lotus Legacy, e tudo roda no mesmo nó",
+    "leadBefore": "A mainnet do Lotus está no ar. Este guia cobre tudo o que uma equipe de corretora ou custódia precisa para conectar e verificar depósitos, saques e contabilidade de Lotus (XPI). A mainnet usa endereços Bech32m xpi1 (txpi1 na testnet), que nunca se misturam aos endereços lotus_ do Lotus Legacy, e tudo roda no mesmo nó",
     "leadAfter": "e em seu indexador Chronik integrado.",
     "parameters": {
       "heading": "Parâmetros de rede e pinos de integração",
-      "introBefore": "Qualifique sua integração primeiro na testnet do Lotus (XPI de teste não têm valor financeiro) e depois fixe a versão aprovada da mainnet, o hash gênese, o ponto de verificação do bloco um e o",
+      "introBefore": "Qualifique sua integração primeiro na testnet do Lotus (XPI de teste não têm valor financeiro) e depois fixe a versão aprovada da mainnet, o hash gênese e o",
       "introAfter": "de assinatura antes de abrir mercados em produção.",
       "colParam": "Parâmetro",
       "colSpec": "Especificação",
       "colRequirement": "Requisito operacional",
       "pins": {
         "addressPrefix": {
-          "param": "Prefixo de endereço (testnet)",
+          "param": "Prefixo de endereço (mainnet / testnet)",
           "note": "Valide contra a rede fixada antes de atribuir endereços de depósito."
+        },
+        "genesis": {
+          "param": "Bloco gênese da mainnet",
+          "note": "Confirme que seu nó informa este hash para o bloco 0 antes de aceitar depósitos."
         },
         "baseUnit": {
           "param": "Unidade contábil base",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "Fixe o nó e o Chronik na inicialização",
         "p1": "Execute uma versão revisada do",
-        "p2": "com seu indexador Chronik integrado. Em toda inicialização ou reinício, verifique o bloco gênese, o ponto de verificação do bloco um, o",
+        "p2": "com seu indexador Chronik integrado. Em toda inicialização ou reinício, verifique o bloco gênese, o",
         "p3": "de assinatura, o prefixo de endereço e o seletor de rede RPC. Pause depósitos e saques automaticamente se qualquer pino divergir."
       },
       "step2": {

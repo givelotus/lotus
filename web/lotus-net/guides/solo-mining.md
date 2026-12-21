@@ -1,8 +1,23 @@
-Solo mining on Lotus is straightforward. Run a local `lotusd` node, build `lotus-miner-cli` from the repository, and point it at your node's HTTP pool URL. You can also benchmark your GPU or CPU offline first without syncing a node at all.
+`lotus-miner-cli` gets its work from a mining pool over HTTP, and that pool is built into `lotusd`. There are two ways to use it: mine on the public pool, or run your own node and mine on its pool with nobody else. The second is what this guide calls solo mining. You can also benchmark your hardware first without a node or an address.
+
+## Mine on mainnet
+
+Lotus mainnet is live. The quickest way to mine it is the public pool at `https://mainnet.lotus.net`, which is the pool built into `lotusd`. The miner connects to testnet unless you tell it otherwise, so select mainnet explicitly. With a miner package from the [Downloads page](/downloads/):
+
+```bash
+./bin/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+```
+
+If you built from source as described below, the binary is `./target/release/lotus-miner-cli` and takes the same options.
+
+Two things to check before you start:
+
+- **Use an ordinary receive address.** The payout address must be a regular Lotus address that starts with `xpi1p`. A payment code, which starts with `xpi1z`, is refused by the pool. In Vase, copy the address that starts with `xpi1p`, not the payment code.
+- **Testnet addresses do not work on mainnet.** A `txpi1` address belongs to the public testnet. Leave out `--network mainnet` to keep mining there with test XPI.
 
 ## Build `lotus-miner-cli` from source
 
-You need a current Rust toolchain (`rustup` / `cargo`) and OpenCL headers/drivers if you plan to mine on a GPU. From the root of the Lotus repository:
+You need Rust installed through `rustup` (the repository pins the toolchain version for the miner) and your platform's C/C++ build tools. To mine on a GPU you also need your GPU vendor's OpenCL driver. From the root of the Lotus repository:
 
 ```bash
 cd miner
@@ -13,105 +28,104 @@ The compiled binary is written to `miner/target/release/lotus-miner-cli`.
 
 ## Benchmark your hardware without a node
 
-Before configuring `lotusd`, run a 10-second offline benchmark to verify your OpenCL device detection and measure hashing speed:
+Run a 10-second benchmark to check that your GPU is detected and to measure its hash rate. It contacts no node and needs no address:
 
 ```bash
-./target/release/lotus-miner-cli --protocol v2 --bench 10
+./target/release/lotus-miner-cli --bench 10
 ```
 
-Watch the output for your detected GPU device name and reported hashrate. If no compatible OpenCL GPU is available on the machine, the miner can fall back to CPU hashing so you can still test jobs on regtest or testnet.
+At start-up the `Chose backend:` line names the backend in use and the device. The miner tries three backends in order:
 
-## Address roles
+1. `opencl`, the fastest, which needs an OpenCL driver.
+2. `wgpu`, a GPU fallback over Vulkan, DirectX 12 or Metal.
+3. `cpu`, far slower than either GPU backend.
 
-| Address | Where to get it | Used for |
+Force one with `--device opencl`, `--device wgpu` or `--device cpu`. A forced backend that cannot start is an error; only the default `auto` falls back. With several GPUs, pick one with `--gpu-index 0`, `--gpu-index 1` and so on. `--cpu-threads` sets the number of CPU threads (`0`, the default, uses all cores).
+
+## Mine solo on your own node
+
+Every `lotusd` node with its RPC server enabled runs the pool, on the RPC port, and the pool routes need no RPC username or password. To mine on your own node, give the pool an address and point the miner at it.
+
+Two addresses are involved, and they do different jobs:
+
+| Address | Where it is set | What it is for |
 |---|---|---|
-| Local pool address | `lotus-cli getnewaddress "pool" native` on your `lotusd` node | `pooladdress=` in `lotusd.conf`; required for pool jobs and used as the fallback payout address |
-| Miner payout address | Your mainnet Vase wallet receive address (`xpi1...`) | `mine_to_address` and the address part of `--worker-id` (`<vase-address>.<label>`) |
+| Pool address | `pooladdress` in the node's `lotusd.conf` | The node needs it before it hands out any job. |
+| Payout address | `--mine-to-address` on the miner | Where your mining rewards are paid. |
 
-These are normally different addresses. With `poolfeepercent=0`, address workers are paid directly by the pool coinbase to their own address; the local `pooladdress` receives no fee and no miner payouts when all workers mine to their Vase address. All workers using the same Vase address are one payout recipient even if they have different rig labels.
-
-## Configure `lotusd` for a local pool
-
-The built-in pool is enabled by default (`miningpool=1`) and serves the HTTP pool API on the node's RPC port. Start `lotusd` once with default paths so `lotus-cli` can connect, then create the local pool wallet and address:
+They can be the same address. If you would rather keep them apart, use your Vase address for the payout and make the pool address in the node's own wallet:
 
 ```bash
 lotus-cli createwallet "pool"
-POOL_ADDR=$(lotus-cli getnewaddress "pool" native)
-echo "$POOL_ADDR"
-lotus-cli stop
+lotus-cli -rpcwallet=pool getnewaddress "pool" native
 ```
 
-After the node has stopped, edit `lotusd.conf` (`~/.lotusd/lotusd.conf` on Linux, `~/Library/Application Support/Lotusd/lotusd.conf` on macOS, `%APPDATA%\Lotusd\lotusd.conf` on Windows) and set:
+Then add to `lotusd.conf`:
 
 ```ini
-miningpool=1
-pooladdress=xpi1qyourlocalpooladdress...
-poolfeepercent=0
-wallet=pool
+server=1
+pooladdress=YOUR_POOL_ADDRESS
 ```
 
-Use `$POOL_ADDR` for `pooladdress=` and keep `wallet=pool` so the node loads the local wallet on startup. Restart `lotusd` after editing `lotusd.conf`.
+`lotusd.conf` is in the node's data directory: `~/.lotusd` on Linux, `~/Library/Application Support/Lotusd` on macOS and `%APPDATA%\Lotusd` on Windows.
 
-- `pooladdress` is required for job creation and must be a native address for the active network (`xpi1...` on mainnet, `txpi1...` on testnet, `rxpi1...` on regtest). It is the fallback payout address.
-- `poolfeepercent=0` disables the default 5% operator fee so a local solo miner keeps the full miner portion of the block reward.
-- The HTTP pool endpoints require no RPC username or password; the RPC listener is loopback-only by default.
-- Verify the node is ready with `lotus-cli getpoolinfo` or `curl -s http://127.0.0.1:10604/pool/stats`. `getpoolinfo` should show `"payout_ready": true` and `"operator_fee_bps": 0`.
+`pooladdress` is required: without it the node hands out no jobs. It must be an ordinary receive address for the node's network.
 
-## Configure `~/.lotus-miner/config.toml`
+The pool takes a 5% fee from the miners' part of each block and pays it to the network's fund address, which pays for Lotus development.
 
-Create `~/.lotus-miner/config.toml` with your Vase payout address and local pool URL. In Vase, open the wallet for the network you are mining (mainnet by default), generate or copy a receive address (`xpi1...` on mainnet, `txpi1...` on testnet), and use it as `mine_to_address`. You do not need a separate miner payout address; your Vase address is paid directly by the pool.
+Restart the node and wait for it to finish syncing (it hands out no work during initial sync). To check that the pool is ready, run `lotus-cli getpoolinfo`, or fetch the same figures over HTTP:
+
+```bash
+curl -s http://127.0.0.1:10604/pool/stats
+```
+
+The pool is ready when the answer has `"payout_ready": true`. Then start the miner:
+
+```bash
+./target/release/lotus-miner-cli --pool-url http://127.0.0.1:10604 --mine-to-address YOUR_XPI_ADDRESS
+```
+
+The RPC port is `10604` on mainnet, `11604` on testnet and `12604` on regtest. `--pool-url` also accepts a DNS name or an `IP:port`, so a rig on your network can mine through a node on another machine if that node allows the rig's address with `rpcallowip`.
+
+When you are the only miner on your node's pool, each block you find pays the miners' part of its coinbase, less any pool fee, to your address. You find blocks less often than a large pool does, so payouts are less regular.
+
+## Keep settings in a config file
+
+The first run writes `~/.lotus-miner/config.toml`. Command-line options override it, and `--config path/to/config.toml` selects another file.
 
 ```toml
-mine_to_address = "xpi1qyourvaseaddress..."
-pool_url = "http://127.0.0.1:10604"
+mine_to_address = "YOUR_XPI_ADDRESS"
+# "testnet" (https://testnet.lotus.net) or "mainnet" (https://mainnet.lotus.net)
+network = "mainnet"
+# Optional: any Lotus node's pool by URL, DNS name or IP:port. Overrides network.
+# pool_url = "http://127.0.0.1:10604"
 rpc_poll_interval = 3
 gpu_index = 0
+```
 
+- `mine_to_address`: the address that is paid.
+- `network`: which public pool to use when `pool_url` is not set. The default is `testnet`.
+- `pool_url`: a specific node or pool.
+- `rpc_poll_interval`: seconds between job requests when the pool does not support waiting for the next block.
+- `gpu_index`: zero-based GPU index.
+
+To tune a GPU, add a `[v2]` table to the same file. `global_size` is the number of work items in each batch (default `1048576`) and `iters` is the number of nonces tried per work item (default `16`); `device` is the same choice as `--device`.
+
+```toml
 [v2]
-# Optional overrides:
-# worker_id = "rig1"
-# device = "auto"
-# global_size = 1048576
-# iters = 16
+device = "auto"
+global_size = 1048576
+iters = 16
 ```
 
-Key settings to check:
+Label a rig with `--worker-id rig1`. The miner then identifies itself to the pool as `YOUR_XPI_ADDRESS.rig1`; without a label it uses `.miner`. A label is 1 to 32 letters, digits, `_` or `-`.
 
-- `mine_to_address`: your mainnet Vase `xpi1...` address where the pool pays coinbase rewards. With `--worker-id` omitted, the miner uses `<mine_to_address>.miner`; a label such as `--worker-id rig1` produces `<mine_to_address>.rig1`, while `--worker-id <vase-address>.rig1` is also accepted. Address workers are paid directly to that address; the node's `pooladdress` is only a fallback for plain-label workers sent directly to the pool API. Use a different label per rig for separate worker stats and nonce prefixes; all rigs using the same Vase address still share one payout recipient.
-- `pool_url`: `http://127.0.0.1:10604` for mainnet, `http://127.0.0.1:11604` for testnet, or `http://127.0.0.1:12604` for regtest. `--rpc-url` is accepted as an alias for `--pool-url`. `--network mainnet|testnet` selects the public pool presets (`https://mainnet.lotus.net` or `https://testnet.lotus.net`) and overrides a config-file `pool_url`; for a local node, set `pool_url` in config without `--network`, or pass `--pool-url` alongside `--network`.
-- `rpc_poll_interval`: seconds between job polls (default `3`).
-- `gpu_index`: zero-based OpenCL device index if you have multiple GPUs.
-- `[v2]`: `global_size` (default `1048576`) and `iters` (default `16`) control the OpenCL batch shape; `device` selects `auto`, `opencl`, `wgpu`, or `cpu`. `kernel_size` is only used by legacy V1 and Dogecoin mining.
-- The Lotus HTTP pool API requires no RPC username or password. `rpc_user` and `rpc_password` are Dogecoin/legacy-only settings and are ignored for Lotus pool mining; the miner does not read the node's RPC cookie.
-- If you want the miner paid to the local node wallet instead, use that local address as `mine_to_address`; if the two addresses are the same, the pool collapses them into one payee and still makes one payout output.
+## Try it on testnet first
 
-## Mining mode
-
-`lotus-miner-cli` mines Lotus over the daemon's HTTP pool API only: it requests jobs from `GET /pool/jobs` and submits shares to `POST /pool/submit`. There is no JSON-RPC solo mode; `--v2-mode` accepts only `pool` (the default). V1 (`--protocol v1`) and Dogecoin (`--chain dogecoin`) are separate legacy paths.
-
-To mine solo, run `lotusd` with its built-in pool configured as above and point the miner at the local pool URL. With only your own worker on that pool, the pool's coinbase pays the miner portion of the block reward to your payout address. Mining against a public pool uses the same HTTP pool API with a remote URL and smoother variance.
-
-Start mining once `lotusd` is synced:
+Testnet is the miner's default network, so leaving out `--network` mines test XPI on `https://testnet.lotus.net`. Use a testnet address, which starts with `txpi1p`:
 
 ```bash
-./target/release/lotus-miner-cli --protocol v2 --pool-url http://127.0.0.1:10604 --mine-to-address xpi1qyourvaseaddress... --worker-id rig1
+./target/release/lotus-miner-cli --mine-to-address YOUR_TESTNET_ADDRESS
 ```
 
-If `pool_url` and `mine_to_address` are set in `~/.lotus-miner/config.toml`, run:
-
-```bash
-./target/release/lotus-miner-cli
-```
-
-## GPU vs. CPU fallback
-
-GPUs outperform CPUs by orders of magnitude on the 3-stage tagged BLAKE3 proof-of-work hash, so any serious mainnet mining setup should run on an OpenCL-capable GPU (AMD, NVIDIA, or Apple Silicon).
-
-CPU fallback is still useful in practice:
-
-1. **Regtest development:** spin up a local chain and mine blocks on demand while testing contracts, wallets, or pool software.
-2. **Testnet validation:** check your node configuration and coinbase payouts before moving dedicated GPU rigs over.
-
-## Testnet and regtest readiness
-
-Before pointing a full rig at mainnet, test your setup on regtest or testnet. On regtest (`lotusd -regtest`, RPC port `12604`), difficulty stays minimal so you can verify jobs and payouts in seconds; use a native `rxpi1...` `pooladdress` and payout address. Once everything checks out on testnet (`lotusd -testnet`, RPC port `11604`), use your Vase testnet receive address (`txpi1...`) and `pool_url = "http://127.0.0.1:11604"`, then switch `pool_url`, your `pooladdress`, and your payout address over to mainnet (`xpi1...`; pool URL `http://127.0.0.1:10604`).
+To test against your own node, start it with `lotusd -testnet`, set `pooladdress` to a testnet address, and use `--pool-url http://127.0.0.1:11604`. When that works, switch the address and the port to mainnet.

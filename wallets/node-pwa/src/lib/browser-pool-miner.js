@@ -309,6 +309,10 @@ export class BrowserPoolMiner extends BrowserMiner {
     if (session !== this.session) return;
     try {
       if (data.type === 'error') throw new Error(data.message);
+      if (data.type === 'adapter') {
+        if (typeof data.gpu === 'string' && data.gpu) this.onState({ gpuAdapter: data.gpu });
+        return;
+      }
       if (!['progress', 'candidate', 'candidates', 'retired', 'exhausted'].includes(data.type)) throw new Error('Invalid GPU pool response.');
       const dispatch = session.dispatches.get(data.dispatchId);
       if (!dispatch) return;

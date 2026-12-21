@@ -175,7 +175,7 @@
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs",
       "ctaTour": "Faire la visite économique →",
-      "launchBanner": "Lancement du mainnet le 21 déc. 2026 (20:50 UTC · Solstice d'hiver) · Essayez le testnet public aujourd'hui",
+      "launchBanner": "Le mainnet Lotus est en ligne · Lancé le 21 déc. 2026 à 20:50 UTC, au solstice d'hiver",
       "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →",
       "countdownUnits": {
         "d": "j",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Sans paywall. Zéro préminage, zéro mise de départ. Vous minez, vous détenez les clés.",
-      "sub": "Le réseau principal se lance au solstice d’hiver, le 21 décembre 2026 à 20 h 50 UTC. Ouvrez Vase aujourd’hui et minez sur le testnet public en environ 5 minutes.",
+      "sub": "Le réseau principal est en ligne depuis le solstice d’hiver, le 21 décembre 2026 à 20 h 50 UTC. Ouvrez Vase et commencez à miner en environ 5 minutes. Le testnet public reste disponible si vous préférez vous exercer d’abord.",
       "ctaMine": "Commencer à miner gratuitement dans Vase (~5 min) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Télécharger le nœud et les outils Lotus (XPI)",
-    "metaDescription": "Téléchargez les binaires vérifiés du nœud testnet Lotus (XPI), le Lotus Compiler, le portefeuille Vase Web et les vecteurs de test de conformité.",
+    "metaDescription": "Téléchargez les binaires vérifiés du nœud Lotus (XPI), le Lotus Compiler, le portefeuille Vase Web et les vecteurs de test de conformité.",
     "heading": "Téléchargements",
-    "lead": "Récupérez les binaires vérifiés du nœud testnet Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
+    "lead": "Récupérez les binaires vérifiés du nœud Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
     "node": {
       "tag": "Nœud",
       "titlePrefix": "Nœud Lotus (",
       "titleSuffix": ")",
-      "body": "Nœud testnet complet avec indexation Chronik intégrée et pairage WebSocket. Les archives précompilées ciblent Linux x86-64. Sur macOS ou ARM64, compilez directement depuis les sources ci-dessous.",
+      "body": "Nœud complet pour le mainnet et le testnet public, avec indexation Chronik intégrée et pairage WebSocket. Des archives précompilées sont publiées pour Linux x86-64, Linux ARM64 et macOS sur Apple Silicon ; tous les fichiers sont listés plus bas sur cette page. Sur les autres systèmes, compilez depuis les sources.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notes de version",
       "linuxSetup": "Installation Linux",
-      "sourceBuild": "Compilation macOS / ARM64"
+      "sourceBuild": "Compiler depuis les sources"
     },
     "miner": {
       "tag": "Mineur",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Portefeuille · Web",
       "title": "Vase Web Wallet",
-      "body": "Envoyez et recevez des XPI de testnet dans votre navigateur sans rien installer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
+      "body": "Envoyez et recevez des XPI dans votre navigateur sans rien installer. Vase s’ouvre sur le mainnet, et vous pouvez passer au testnet public pour vous exercer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
       "ctaOpen": "Ouvrir Vase Web",
       "ctaStatus": "État de Vase Web",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Voici chaque version publiée par notre chaîne de publication, accompagnée de ses sommes de contrôle. Vérifiez toujours un fichier avec SHA256SUMS avant de l’exécuter.",
       "node": {
         "title": "Nœud Lotus",
-        "body": "Versions actuelles du nœud Lotus. Attendez-vous à trouver ici des versions testnet jusqu’au lancement du mainnet."
+        "body": "Versions actuelles du nœud Lotus. Le même nœud fait tourner le mainnet et le testnet public."
       },
       "miner": {
         "title": "Mineur GPU Lotus",
@@ -2027,22 +2027,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Intégration des plateformes d’échange Lotus",
-    "metaDescription": "Comment les plateformes d’échange et les dépositaires intègrent les dépôts, retraits et l’indexation Chronik de Lotus (XPI) sur le testnet public.",
+    "metaDescription": "Comment les plateformes d’échange et les dépositaires intègrent les dépôts, retraits et l’indexation Chronik de Lotus (XPI) sur le mainnet, après qualification sur le testnet public.",
     "backToDevelopers": "Développeurs",
     "heading": "Intégration des plateformes d’échange Lotus",
-    "leadBefore": "Testnet public uniquement : n’activez pas encore les dépôts mainnet. Ce guide couvre tout ce dont une équipe d’échange ou de garde a besoin pour brancher et vérifier les dépôts, retraits et la comptabilité Lotus (XPI). Le testnet utilise des adresses Bech32m txpi1 (xpi1 sur mainnet), qui ne se mélangent jamais aux adresses lotus_ de Lotus Legacy, et tout repose sur le même nœud",
+    "leadBefore": "Le mainnet Lotus est en ligne. Ce guide couvre tout ce dont une équipe d’échange ou de garde a besoin pour brancher et vérifier les dépôts, retraits et la comptabilité Lotus (XPI). Le mainnet utilise des adresses Bech32m xpi1 (txpi1 sur testnet), qui ne se mélangent jamais aux adresses lotus_ de Lotus Legacy, et tout repose sur le même nœud",
     "leadAfter": "et son indexeur Chronik intégré.",
     "parameters": {
       "heading": "Paramètres réseau et ancrages d’intégration",
-      "introBefore": "Qualifiez d’abord votre intégration sur le testnet Lotus (les XPI de test n’ont aucune valeur marchande), puis épinglez la version mainnet approuvée, le hachage de genèse, le point de contrôle du bloc 1 et le",
+      "introBefore": "Qualifiez d’abord votre intégration sur le testnet Lotus (les XPI de test n’ont aucune valeur marchande), puis épinglez la version mainnet approuvée, le hachage de genèse et le",
       "introAfter": "de signature avant d’ouvrir les marchés en production.",
       "colParam": "Paramètre",
       "colSpec": "Spécification",
       "colRequirement": "Exigence opérationnelle",
       "pins": {
         "addressPrefix": {
-          "param": "Préfixe d’adresse (testnet)",
+          "param": "Préfixe d’adresse (mainnet / testnet)",
           "note": "Validez par rapport au réseau épinglé avant d’attribuer des adresses de dépôt."
+        },
+        "genesis": {
+          "param": "Bloc de genèse du mainnet",
+          "note": "Vérifiez que votre nœud renvoie ce hachage pour le bloc 0 avant d’accepter des dépôts."
         },
         "baseUnit": {
           "param": "Unité comptable de base",
@@ -2076,7 +2080,7 @@
       "step1": {
         "title": "Épingler le nœud et Chronik au démarrage",
         "p1": "Exécutez une version validée de",
-        "p2": "avec son indexeur Chronik intégré. À chaque démarrage ou redémarrage, vérifiez le bloc de genèse, le point de contrôle du bloc 1, le",
+        "p2": "avec son indexeur Chronik intégré. À chaque démarrage ou redémarrage, vérifiez le bloc de genèse, le",
         "p3": "de signature, le préfixe d’adresse et le sélecteur réseau RPC. Suspendez automatiquement dépôts et retraits si l’un des ancrages diverge."
       },
       "step2": {

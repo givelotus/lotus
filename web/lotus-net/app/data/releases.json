@@ -1,47 +1,54 @@
 {
   "products": {
     "node": {
-      "tag": "lotus-v20.0.0-preview.10",
-      "name": "Lotus lotus-v20.0.0-preview.10",
+      "tag": "lotus-v20.0.0",
+      "name": "Lotus lotus-v20.0.0",
       "repository": "givelotus/lotusd",
-      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0-preview.10",
-      "published": "2026-12-17",
-      "prerelease": true,
-      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/SHA256SUMS",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0",
+      "published": "2026-12-21",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/SHA256SUMS",
       "files": [
         {
-          "name": "lotus-v20.0.0-preview.10-aarch64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-aarch64-linux-gnu-debug.tar.gz",
-          "size": 368760061,
-          "sha256": "b0ac49513dae19e1813cb90e7af18f40c8732e5663df13073cc763725341fdee",
+          "name": "lotus-v20.0.0-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-aarch64-linux-gnu-debug.tar.gz",
+          "size": 369953432,
+          "sha256": "993207f5b7c12577b45541b284be0f7f0a73d39aedae8be79b6a3f77007858f7",
           "platform": "Linux ARM64"
         },
         {
-          "name": "lotus-v20.0.0-preview.10-aarch64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-aarch64-linux-gnu.tar.gz",
-          "size": 42476661,
-          "sha256": "9663a9d7886d3e36f703ca63bc015551b90633feef819f942f08139e812c9581",
+          "name": "lotus-v20.0.0-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-aarch64-linux-gnu.tar.gz",
+          "size": 42557489,
+          "sha256": "e41a4bf7708d1336a0c80da0339f30eb5020b3d92c92628a83d0b2a040bb2b76",
           "platform": "Linux ARM64"
         },
         {
-          "name": "lotus-v20.0.0-preview.10-source.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-source.tar.gz",
-          "size": 38884707,
-          "sha256": "19b07d37b292bb57f68d173e80b63faca8f0cc360ff094ce7cc3a5a7b6372192",
+          "name": "lotus-v20.0.0-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-arm64-apple-darwin.tar.gz",
+          "size": 33216136,
+          "sha256": "1cdabb97787b226f8a78120e8c9a01a90d70f2183397aa0b0b8f37c59d2da89c",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-source.tar.gz",
+          "size": 38931315,
+          "sha256": "61626597dcd7cdd2b1865c959aaa63313230bdc41b64ac91cc7ba88d6d3bc8db",
           "platform": "Source"
         },
         {
-          "name": "lotus-v20.0.0-preview.10-x86_64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-x86_64-linux-gnu-debug.tar.gz",
-          "size": 389732399,
-          "sha256": "f6ccec87a540ec49ad81fa06dc024ad1ed64f71a00e201094352548739587d50",
+          "name": "lotus-v20.0.0-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-x86_64-linux-gnu-debug.tar.gz",
+          "size": 391019442,
+          "sha256": "1d8a46babc9436f301e953997e7597f3e002ff48f79a4da05beecd1a3c5d2495",
           "platform": "Linux x86-64"
         },
         {
-          "name": "lotus-v20.0.0-preview.10-x86_64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.10/lotus-v20.0.0-preview.10-x86_64-linux-gnu.tar.gz",
-          "size": 45512560,
-          "sha256": "15f353ca37f063f1028f9b69d594ed60a1774261e2a30ab7f1ba6cc0b06284f1",
+          "name": "lotus-v20.0.0-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-x86_64-linux-gnu.tar.gz",
+          "size": 45589262,
+          "sha256": "7994298566581c69e03e8416a6fb9b491a9735489b92ad892c154fe118c0d8bf",
           "platform": "Linux x86-64"
         }
       ]
@@ -111,61 +118,68 @@
       ]
     },
     "ecashd": {
-      "tag": "ecashd-v0.34.6-preview.3",
-      "name": "eCashd ecashd-v0.34.6-preview.3",
+      "tag": "ecashd-v0.34.6",
+      "name": "eCashd ecashd-v0.34.6",
       "repository": "givelotus/ecashd",
-      "url": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6-preview.3",
-      "published": "2026-12-10",
-      "prerelease": true,
-      "checksums": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/SHA256SUMS",
+      "url": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6",
+      "published": "2026-12-21",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/SHA256SUMS",
       "files": [
         {
-          "name": "ecashd-v0.34.6-preview.3-aarch64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-aarch64-linux-gnu-debug.tar.gz",
-          "size": 260308358,
-          "sha256": "8f5aa112e47cb52c4657cd82b545f29201c95df0f904cc52863252768a4a6a16",
+          "name": "ecashd-v0.34.6-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-aarch64-linux-gnu-debug.tar.gz",
+          "size": 261014008,
+          "sha256": "c0176041a7dac9daba457320b44715883a45f26eda20b823bef597e1486f4468",
           "platform": "Linux ARM64"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-aarch64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-aarch64-linux-gnu.tar.gz",
-          "size": 31225058,
-          "sha256": "30fc18c31812b8532bad6baab8fb1e68c5e8eb89b567ff6103634edd710bca37",
+          "name": "ecashd-v0.34.6-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-aarch64-linux-gnu.tar.gz",
+          "size": 31268382,
+          "sha256": "61d57e06db87d3544ba8588be6013c972b13a33654ddd7027d86a1f99a623e1c",
           "platform": "Linux ARM64"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-source.tar.gz",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-source.tar.gz",
-          "size": 35616334,
-          "sha256": "b813525f2344337cc8f3f4994e46f3b5bd89fe129c12e8aa36d77191f0a035fd",
+          "name": "ecashd-v0.34.6-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-arm64-apple-darwin.tar.gz",
+          "size": 24877135,
+          "sha256": "2d42225f9f5299a132040014311a114e2f0ba13f188b398f278bc2d3f360bf62",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-source.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-source.tar.gz",
+          "size": 35717368,
+          "sha256": "38410da7c4a8a47a0ef40164f4919ecb1732f7437d88f7969653fe2814b20a6d",
           "platform": "Source"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-win64-setup-unsigned.exe",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-win64-setup-unsigned.exe",
-          "size": 12177792,
-          "sha256": "f4e978e3646e68c390b88eede645a34bd1a032ff8b92429e83e4f3b04dd43d7f",
+          "name": "ecashd-v0.34.6-win64-setup-unsigned.exe",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-win64-setup-unsigned.exe",
+          "size": 12207890,
+          "sha256": "82111d827aec0862ba3684ffa18894d5a670423c9d719fa5402695b2be852c34",
           "platform": "Windows x86-64"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-win64.zip",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-win64.zip",
-          "size": 28273526,
-          "sha256": "995d34ea8ef1d4f98e79793b6ad7107e260d0c6eab700f7cf49ed6d18c3121ab",
+          "name": "ecashd-v0.34.6-win64.zip",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-win64.zip",
+          "size": 28315984,
+          "sha256": "08de25d41e61b29b3afec9f89bc01bf31a8aa308722409afb215815bfd54d19f",
           "platform": "Windows x86-64"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-x86_64-linux-gnu-debug.tar.gz",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-x86_64-linux-gnu-debug.tar.gz",
-          "size": 273653770,
-          "sha256": "2b68b692980775c95db9f473f6b8c7470f40aedadbee2c735bcdef6afdf30bb5",
+          "name": "ecashd-v0.34.6-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-x86_64-linux-gnu-debug.tar.gz",
+          "size": 274397355,
+          "sha256": "c6e979da703359bebcf35a0c34a7dc8031d922cd4daf1acc24f001e67a81a90c",
           "platform": "Linux x86-64"
         },
         {
-          "name": "ecashd-v0.34.6-preview.3-x86_64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-x86_64-linux-gnu.tar.gz",
-          "size": 32982778,
-          "sha256": "6a8e56a563cc3dd6ddf10f5f1c869edeeca6d42a6abc8cc8beb5a763b00deb9e",
+          "name": "ecashd-v0.34.6-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-x86_64-linux-gnu.tar.gz",
+          "size": 33027037,
+          "sha256": "460a14fcfd2784fb5a0a6c15fcdfff5ca191fa710a67b43ab36b1a7002d64d52",
           "platform": "Linux x86-64"
         }
       ]

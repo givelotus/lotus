@@ -3,6 +3,7 @@ const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import developerSections from '../../data/developer-sections.json'
 import catalog from '../../data/tooling.json'
+import releaseData from '../../data/releases.json'
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -28,6 +29,9 @@ useSeoMeta({
   twitterTitle: fullPageTitle,
   twitterDescription: metaDescription,
 })
+
+// The node release the quick start names: the one the Downloads page lists.
+const nodeReleaseTag = releaseData.products.node.tag
 
 const config = useRuntimeConfig().public
 const integratedReview = config.integratedReview
@@ -218,16 +222,16 @@ ls std/</code></pre>
 
     <h3 id="testnet-api" tabindex="-1">{{ t('developersPage.quickstart.step3.heading') }}</h3>
     <p>
-      {{ t('developersPage.quickstart.step3.p1') }} <code>0.34.1-testnet.1</code>
+      {{ t('developersPage.quickstart.step3.p1') }} <code>{{ nodeReleaseTag }}</code>
       {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria1')"><code>mkdir -p api-testnet-data
-./lotusd -testnet -datadir="$PWD/api-testnet-data" \
+./bin/lotusd -testnet -datadir="$PWD/api-testnet-data" \
   -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 \
   -chronik=1 -chronikbind=127.0.0.1:18331 -chronikpubliconrpcport=0</code></pre>
     <p>{{ t('developersPage.quickstart.step3.secondTerminal') }}</p>
-    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria2')"><code>./lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockchaininfo
-./lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockhash 0
+    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria2')"><code>./bin/lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockchaininfo
+./bin/lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockhash 0
 curl -fsS http://127.0.0.1:18331/blockchain-info -o chain-tip.pb
 curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <p class="note">
