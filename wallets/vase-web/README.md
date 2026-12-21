@@ -110,9 +110,14 @@ own page and offer both. The list of networks, and what each one fixes, is
 | testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
 | mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the exact origin of the mainnet node's Chronik | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
 
-Mainnet needs no setting when it starts. Until its node has block 1, or while
-no node is set, `/mainnet/node-profile` answers 503 and the wallet lists the
-network as "not open yet" and works on testnet. An open wallet asks again
+Mainnet needs no setting when it starts. The gateway decides when it is open:
+block 1 must have six blocks on top of it (`MAINNET_BLOCK_ONE_BURIAL` in
+[`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)), because block 1 can
+be mined early and withheld, and wallet state is filed under it. Until then,
+or while no node is set, `/mainnet/node-profile` answers 503 and the wallet
+lists the network as "not open yet" and works on testnet. A gateway serves one
+block 1: if its node later shows a different one, it logs that and answers 503
+again instead of serving a second mainnet. An open wallet asks again
 after 30 seconds and then at growing intervals up to five minutes, and when it
 returns to the foreground. The first time a browser sees mainnet open, mainnet
 becomes the network in use: an unlocked wallet switches in place and any other

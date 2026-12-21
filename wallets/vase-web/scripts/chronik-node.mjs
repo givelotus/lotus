@@ -122,14 +122,20 @@ export async function chronikIdentity(chronik, { profile, profileId, expectedChe
 }
 
 const FAILED_READ_TTL_MS = 5_000;
+// Mainnet is open once this many blocks stand on top of block 1. Anyone can
+// mine block 1 ahead of time and hold it back, so several may compete in the
+// first minutes, and a wallet files its state under the block 1 it is given.
+export const MAINNET_BLOCK_ONE_BURIAL = 6;
 
 // The mainnet node of a gateway whose deployment turns mainnet on, or null.
 //
 // The registry fixes mainnet's genesis, signing chain and address prefix, and
 // the node must match them. Block 1 and the Chronik index profile are not
 // written anywhere: they are read from the node, so the gateway needs no new
-// setting when mainnet starts. Until the node shows block 1 every read fails
-// and the wallet shows the network as not open yet.
+// setting when mainnet starts. Until the node shows block 1 buried under
+// MAINNET_BLOCK_ONE_BURIAL blocks every read fails and the wallet shows the
+// network as not open yet. The block 1 first served is the only one this
+// gateway ever serves: if the node later shows another, reads fail again.
 export function mainnetNode(env, {
   networks = '',
   network = knownNetworks.mainnet,
@@ -140,6 +146,7 @@ export function mainnetNode(env, {
     fetch: (url, init) => fetchChronik(String(url).slice(baseUrl.length), init),
   }),
   now = Date.now,
+  log = console.error,
 } = {}) {
   if (!String(networks).split(',').includes('mainnet')) return null;
   const configured = env.VASE_MAINNET_CHRONIK_ORIGIN;
@@ -154,15 +161,27 @@ export function mainnetNode(env, {
   });
   const fetchChronik = (path, options) => fetch(origin + path, { ...options, redirect: 'error' });
   const chronik = client(origin, fetchChronik);
-  const checkIdentity = () => chronikIdentity(chronik, {
-    profile,
-    chainProfile: identity => withChainIdentity(profile, {
-      checkpoint: identity.checkpoint.hash,
-      genesisRpc: network.genesis.hash,
-      genesisChronik: coreHashHex(fromHex(network.genesis.hash), profile.rpc_genesis_byte_order),
-      indexProfile: identity.explorer.binding?.profile_id,
-    }),
-  });
+  let servedBlockOne;
+  async function checkIdentity() {
+    const identity = await chronikIdentity(chronik, {
+      profile,
+      chainProfile: report => withChainIdentity(profile, {
+        checkpoint: report.checkpoint.hash,
+        genesisRpc: network.genesis.hash,
+        genesisChronik: coreHashHex(fromHex(network.genesis.hash), profile.rpc_genesis_byte_order),
+        indexProfile: report.explorer.binding?.profile_id,
+      }),
+    });
+    if (identity.rpcBefore.blocks < 1 + MAINNET_BLOCK_ONE_BURIAL) {
+      throw new Error('Lotus mainnet block 1 is not buried yet.');
+    }
+    servedBlockOne ??= identity.checkpoint.hash;
+    if (identity.checkpoint.hash !== servedBlockOne) {
+      log(`[vase] the mainnet node now shows block 1 ${identity.checkpoint.hash}; this gateway served ${servedBlockOne} and will not serve another`);
+      throw new Error('Lotus mainnet block 1 changed.');
+    }
+    return identity;
+  }
   // Every open wallet asks while it waits for mainnet. Concurrent asks share
   // one read, and a failed read is remembered briefly.
   let reading;
