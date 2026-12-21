@@ -14,7 +14,7 @@ import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
-import { checkConnectIdentity, configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
+import { checkConnectIdentity, checkpointHash, checkpointHeight, configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, testnetStatusEntry, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
@@ -640,6 +640,72 @@ test('a qualified reversed-RPC profile admits only matching native Chronik check
   identity.nativeCheckpoints[1].blockId = checkpoint;
   assert.equal(profileIdentityFailure(identity, runtime, true).code, 'CHECKPOINT_UNAVAILABLE');
   assert.throws(() => qualifiedHostedVaseProfile(registry, id, reverse(checkpoint)), /checkpoint differs/);
+});
+
+test('mainnet is pinned to its genesis at height 0, and no other network may be', () => {
+  const row = profiles.profiles[profiles.signing_profiles.mainnet];
+  const genesis = '00000000' + 'ab'.repeat(28);
+  const indexProfile = '16' + '9e'.repeat(31);
+  const network = { rpc_network: 'main', native_address_hrp: 'xpi', rpc_genesis_byte_order: 'reverse-native',
+    signing_chain_id_hex: row.signing_chain_id_hex };
+  // Mainnet's profile takes its checkpoint from the genesis and records no block 1.
+  const mainnet = withChainIdentity(network, { genesisRpc: genesis, genesisChronik: reverse(genesis), indexProfile });
+  assert.equal('block_1_rpc_hex' in mainnet, false);
+  assert.equal(checkpointHeight(mainnet), 0);
+  assert.equal(checkpointHash(mainnet), genesis);
+  // What a gateway reports for a mainnet node at a given tip. `blockOne`
+  // is reported as the checkpoint only where a case asks for it.
+  const report = (blocks, tipRpc, pinned = [genesis]) => {
+    const anchor = { height: String(blocks), block_id: reverse(tipRpc) };
+    const rpcTip = { chain: 'main', blocks, bestblockhash: tipRpc };
+    return {
+      ...hostedGatewayIdentity(network, undefined, { genesis, indexProfile, checkpoint: pinned.at(-1) }),
+      rpcBefore: { ...rpcTip }, rpcAfter: { ...rpcTip },
+      checkpoint: { height: pinned.length - 1, hash: pinned.at(-1) },
+      explorer: { api_version: '1', ready: true, service_epoch: 'epoch', generation: '3',
+        binding: { chain_id: network.signing_chain_id_hex, genesis: reverse(genesis), profile_id: indexProfile },
+        indexed_anchor: { ...anchor }, authoritative_anchor: { ...anchor } },
+      nativeCheckpoints: pinned.map((hash, height) => ({
+        version: '1', token: 'snapshot', status: 'confirmed', height: String(height), blockId: reverse(hash),
+        snapshot: { tip: reverse(tipRpc), height: String(blocks), service_epoch: 'epoch', generation: '3',
+          chain_id: network.signing_chain_id_hex, profile_id: indexProfile, genesis: reverse(genesis) },
+      })),
+    };
+  };
+  const blockOne = '00000000' + 'c1'.repeat(28);
+  const tip = '00000000' + 'f7'.repeat(28);
+  // Open before any block is mined, and at any later tip.
+  assert.equal(profileIdentityFailure(report(0, genesis), mainnet, true), undefined);
+  assert.equal(profileIdentityFailure(report(7, tip), mainnet, true), undefined);
+  // The checkpoint must be the registry's genesis at height 0: not block 1,
+  // not the genesis called block 1, and not another block called the genesis.
+  assert.equal(profileIdentityFailure(report(7, tip, [genesis, blockOne]), mainnet, true)?.code, 'CHAIN_IDENTITY_MISMATCH');
+  assert.equal(profileIdentityFailure({ ...report(7, tip), checkpoint: { height: 1, hash: genesis } }, mainnet, true)?.code,
+    'CHAIN_IDENTITY_MISMATCH');
+  assert.equal(profileIdentityFailure({ ...report(7, tip), checkpoint: { height: 0, hash: blockOne }, expectedCheckpoint: blockOne },
+    mainnet, true)?.code, 'CHAIN_IDENTITY_MISMATCH');
+  // The genesis read from the index must be the one pinned, alone.
+  assert.equal(profileIdentityFailure({ ...report(7, tip), nativeCheckpoints: report(7, tip, [genesis, blockOne]).nativeCheckpoints },
+    mainnet, true)?.code, 'CHECKPOINT_UNAVAILABLE');
+
+  // Testnet keeps block 1: the same report on a testnet profile is refused
+  // at height 0, and a testnet with no block 1 is not available.
+  const id = profiles.active_profiles.testnet;
+  const bundled = hostedVaseNetworkProfile(profiles, id);
+  const chain = { genesis: bundled.genesis_rpc_hex, indexProfile: bundled.chronik_index_profile_id, checkpoint: bundled.block_1_rpc_hex };
+  const testnetReport = hostedGatewayIdentity(bundled, id, chain);
+  const testnet = gatewayChainProfile(bundled, testnetReport);
+  assert.equal(checkpointHeight(testnet), 1);
+  assert.equal(checkpointHash(testnet), bundled.block_1_rpc_hex);
+  assert.equal(profileIdentityFailure(testnetReport, testnet, true), undefined);
+  assert.equal(profileIdentityFailure({ ...testnetReport, checkpoint: { height: 0, hash: bundled.genesis_rpc_hex },
+    expectedCheckpoint: bundled.genesis_rpc_hex, nativeCheckpoints: testnetReport.nativeCheckpoints.slice(0, 1) }, testnet, true)?.code,
+  'CHAIN_IDENTITY_MISMATCH');
+  const atGenesis = { chain: 'test', blocks: 0, bestblockhash: bundled.genesis_rpc_hex };
+  assert.equal(profileIdentityFailure({ ...testnetReport, rpcBefore: atGenesis, rpcAfter: atGenesis }, testnet, true)?.code,
+    'CHECKPOINT_UNAVAILABLE');
+  assert.throws(() => withChainIdentity(bundled, { genesisRpc: chain.genesis, genesisChronik: bundled.genesis_chronik_hex,
+    indexProfile: chain.indexProfile }), /missing or malformed/);
 });
 
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {

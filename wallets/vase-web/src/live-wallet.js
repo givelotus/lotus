@@ -30,13 +30,15 @@ export async function openVaseWallet(seed, onIdentity) {
         chainIdentifier, checkpointHash: checkpoint.hash, firstAddress,
       });
     };
-    const factory = isMainnet ? LotusWallet.createForMainnet.bind(LotusWallet) : LotusWallet.createForTestnet.bind(LotusWallet);
-    return factory({
+    const pins = {
       profileId: chainIdentifier, chainId: activeChain.chainId, genesis: verified.genesis_chronik_hex,
-      indexProfile: verified.chronik_index_profile_id, blockOne: checkpoint.hash,
+      indexProfile: verified.chronik_index_profile_id,
       rpcOrder: verified.rpc_genesis_byte_order,
       chronikUrl, seed, storeFor,
-    });
+    };
+    // Mainnet is pinned to its genesis block, testnet to its block 1.
+    return isMainnet ? LotusWallet.createForMainnet({ ...pins, genesisRpc: checkpoint.hash })
+      : LotusWallet.createForTestnet({ ...pins, blockOne: checkpoint.hash });
   }
   let activeRegtestProfile = regtestCapture?.profile ?? regtestProfile;
   let activePaymentChain = paymentChain;

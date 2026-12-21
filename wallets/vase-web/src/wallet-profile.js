@@ -1,4 +1,4 @@
-import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, resolveRegtestProfile, rpcHashToNative } from './connect-check.js';
+import { checkpointHash, liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, resolveRegtestProfile, rpcHashToNative } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
@@ -99,7 +99,7 @@ export const networkChoiceVisible = showNetworkChoice(offered);
 const activeNetworkState = network;
 const verifiedProfiles = new Map();
 
-// Offered networks whose node has not shown block 1 yet.
+// Offered networks this browser has not yet seen open.
 export function waitingNetworks() {
   return pendingNetworks(offered);
 }
@@ -434,8 +434,7 @@ function mainnetChainProfileFromIdentity(identity) {
   const genesisChronik = expected.genesisChronik ?? identity?.explorer?.binding?.genesis ?? identity?.chain?.genesis;
   const genesisRpc = expected.genesisRpc ?? identity?.rpcGenesis ?? identity?.chain?.genesis;
   const indexProfile = expected.indexProfile ?? identity?.explorer?.binding?.profile_id;
-  const blockOne = identity?.checkpoint?.hash;
-  if (![chainId, genesisChronik, genesisRpc, indexProfile, blockOne].every(v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))) {
+  if (![chainId, genesisChronik, genesisRpc, indexProfile].every(v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))) {
     throw new Error('Incomplete mainnet identity from node.');
   }
   const reversedRpc = genesisRpc.match(/../g)?.reverse().join('') ?? '';
@@ -457,7 +456,6 @@ function mainnetChainProfileFromIdentity(identity) {
     genesis_chronik_hex: genesisChronik,
     genesis_rpc_hex: genesisRpc,
     chronik_index_profile_id: indexProfile,
-    block_1_rpc_hex: blockOne,
     caip2: `bip122:${genesisRpc.slice(0, 32)}`,
   });
 }
@@ -523,8 +521,8 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
   if (active.rpcNetwork === 'main') {
     try { chainProfile = mainnetChainProfileFromIdentity(identity); } catch { throw mismatch; }
     // The genesis and the signing chain are fixed by the registry this build
-    // carries. Block 1 and the index profile are the ones the gateway read
-    // from its node.
+    // carries, and the genesis is also the checkpoint this wallet is pinned
+    // to. The index profile is the one the gateway read from its node.
     if (identity.walletPayments !== true || networkIdentityFailure(active, identity)
         || chainProfile.signing_chain_id_hex !== CANONICAL_SIGNING_CHAIN_IDS.mainnet
         || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
@@ -559,7 +557,7 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
 // per network carries the identity of the chain it was made on. While that
 // chain is still the one being served it keeps opening under that identity.
 export function qualifiedAccountWalletChain(checkpoint, record = null) {
-  if (!sharedAccountWallet || !verifiedProfile || !activeNetworkState?.features.accountBackups || checkpoint !== verifiedProfile.block_1_rpc_hex
+  if (!sharedAccountWallet || !verifiedProfile || !activeNetworkState?.features.accountBackups || checkpoint !== checkpointHash(verifiedProfile)
       || !walletOrigin || location.origin !== walletOrigin
       || !selectWalletAccountRealm(import.meta.env.VITE_LOTUS_ACCOUNT_REALMS, location.origin)) {
     throw new Error('This wallet network is not qualified for shared account backups.');

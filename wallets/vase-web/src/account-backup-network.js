@@ -5,8 +5,9 @@
 // that changes the signing domain also changes the wallet's encrypted scope.
 //
 // The backup record format has six fixed fields, two of which name a chain
-// instance (genesis and block 1). A network-bound backup carries `anyChain`
-// in both. No real block hash is all zeros, so it cannot be mistaken for one.
+// instance (genesis and its pinned checkpoint block). A network-bound backup
+// carries `anyChain` in both. No real block hash is all zeros, so it cannot be mistaken for one.
+import { checkpointHash } from './connect-check.js';
 import { knownNetworks, networkForRpcName } from './networks.js';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
@@ -79,5 +80,5 @@ export function knownNetworkBackupChain(scope, chain) {
 // They stay readable for as long as that chain is the one being served.
 export function chainBoundBackupChain(profileId, profile) {
   return Object.freeze({ ProfileID: profileId, ChainID: profile.signing_chain_id_hex,
-    Genesis: profile.genesis_chronik_hex, Checkpoint: profile.block_1_rpc_hex });
+    Genesis: profile.genesis_chronik_hex, Checkpoint: checkpointHash(profile) });
 }

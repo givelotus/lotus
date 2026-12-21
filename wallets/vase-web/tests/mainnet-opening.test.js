@@ -1,10 +1,12 @@
 // Mainnet is offered before it starts and opens by itself: a wallet shows it
-// as not open until its node has block 1 buried, then makes it the stored
-// choice once and offers a reload. No page changes network while it is open.
+// as not open until its gateway's node answers on the registry's genesis,
+// then makes it the stored choice once and offers a reload. No page changes
+// network while it is open. Mainnet is pinned to its genesis block, so it is
+// open before any block is mined and stays open when block 1 is replaced.
 //
-// No mainnet block 1 can be mined here, so the node is a stand-in for Chronik
-// whose chain grows when the test says so. Everything above it is the real
-// code: the gateway's second node, its routes, and one compiled wallet module.
+// The node is a stand-in for Chronik whose chain grows when the test says so.
+// Everything above it is the real code: the gateway's second node, its
+// routes, and one compiled wallet module.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolve } from 'node:path';
@@ -17,7 +19,7 @@ import {
 import { createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
-import { chronikOrigin, MAINNET_BLOCK_ONE_BURIAL, mainnetNode } from '../scripts/chronik-node.mjs';
+import { chronikOrigin, mainnetNode } from '../scripts/chronik-node.mjs';
 import { attachChronikWsProxy } from '../scripts/chronik-ws-proxy.mjs';
 import { createLiveGateway, deploymentNetworkSetting } from '../scripts/live-server.mjs';
 import { hostedGatewayIdentity } from './connect-fixture.js';
@@ -59,6 +61,7 @@ function chronikNode({ chainId = row.signing_chain_id_hex, genesisRpc = genesis,
         return { ready: true, serviceEpoch: 'epoch', generation: 3, binding, indexedAnchor: tip(), authoritativeAnchor: tip() };
       },
       async explorerBlockByHeight(height) {
+        (node.heightsRead ??= []).push(height);
         if (height >= blocks.length) throw new Error('not found');
         return {
           snapshotToken: 'snapshot',
@@ -191,55 +194,57 @@ test('a wrong mainnet node setting is reported once and leaves mainnet not open;
   assert.equal((await request(gateway, '/mainnet/node-profile')).status, 503);
 });
 
-test('the gateway reads mainnet from its own node: nothing until block 1, then the chain that node proves', async () => {
+test('the gateway reads mainnet from its own node: open at the genesis alone, and a replaced block 1 does not close it', async () => {
   const clock = { now: 0 };
   const node = chronikNode();
   const mainnet = gatewayNode(node, clock);
-  // Only the genesis exists.
-  await assert.rejects(mainnet.readIdentity(), /not found/);
-  // Block 1 alone does not open it: several may compete at first. It opens
-  // when block 1 has six blocks on top of it.
-  const blockOne = '00000000' + 'c1'.repeat(28);
-  node.mine(blockOne);
-  assert.equal(MAINNET_BLOCK_ONE_BURIAL, 6);
-  for (let height = 1; height <= 6; height += 1) {
-    node.grow(height);
-    await assert.rejects(mainnet.checkIdentity(), /not buried yet/, `height ${height}`);
-  }
-  node.grow(7);
-  // A failed read is remembered briefly, so waiting wallets do not pile onto the node.
+  // A node that does not answer is not open, and a failed read is remembered
+  // briefly, so waiting wallets do not pile onto the node.
+  node.down = true;
+  await assert.rejects(mainnet.readIdentity(), /unreachable/);
+  node.down = false;
   clock.now = 4_999;
   await assert.rejects(mainnet.readIdentity(), /not open yet/);
   clock.now = 5_000;
+  // Only the genesis exists, and that is enough: the tip is height 0.
   const identity = await mainnet.readIdentity();
-  assert.equal(identity.rpcBefore.blocks, 7);
+  assert.equal(identity.rpcBefore.blocks, 0);
+  assert.equal(identity.rpcBefore.bestblockhash, genesis);
   assert.equal(identity.rpcGenesis, genesis);
-  assert.deepEqual(identity.checkpoint, { height: 1, hash: blockOne });
-  assert.equal(identity.expectedCheckpoint, blockOne, 'block 1 is the one the node has; none is configured');
+  assert.deepEqual(identity.checkpoint, { height: 0, hash: genesis });
+  assert.equal(identity.expectedCheckpoint, genesis);
+  assert.equal(identity.nativeCheckpoints.length, 1);
   assert.deepEqual(identity.expectedIdentity, { genesisRpc: genesis, genesisChronik: reversed(genesis),
     indexProfile: '16' + '9e'.repeat(31), rpcGenesisByteOrder: 'reverse-native' });
   assert.deepEqual([identity.chain.network, identity.addressHrp, identity.chain.chainid], ['main', 'xpi', row.signing_chain_id_hex]);
 
-  // A node on another chain is never served as mainnet.
+  // A node on another chain is never served as mainnet, with or without blocks.
+  const blockOne = '00000000' + 'c1'.repeat(28);
   for (const other of [chronikNode({ genesisRpc: '00000000' + 'ee'.repeat(28) }), chronikNode({ chainId: '77'.repeat(32) })]) {
+    await assert.rejects(gatewayNode(other).checkIdentity(), /do not match/);
     other.mine(blockOne);
     other.grow(7);
     await assert.rejects(gatewayNode(other).checkIdentity(), /do not match/);
   }
 
-  // A deep reorganisation replaces block 1. The gateway has served one
-  // mainnet and never serves a second: it goes back to "not open".
+  // Blocks arrive, and then a reorganisation replaces block 1 and everything
+  // above it. Mainnet stays open on the same checkpoint throughout: block 1
+  // is a block like any other.
+  node.mine(blockOne);
+  clock.now = 60_000;
+  assert.deepEqual((await mainnet.readIdentity()).checkpoint, { height: 0, hash: genesis });
+  node.grow(7);
   const replacement = '00000000' + 'd2'.repeat(28);
   node.replaceBlockOne(replacement);
   node.grow(20);
-  clock.now = 60_000;
-  await assert.rejects(mainnet.readIdentity(), /block 1 changed/);
-  await assert.rejects(mainnet.checkIdentity(), /block 1 changed/);
-  assert.equal(node.logged.length, 2);
-  assert.match(node.logged[0], new RegExp(`now shows block 1 ${replacement}; this gateway served ${blockOne}`));
-  // The chain it served comes back: so does the gateway.
-  node.replaceBlockOne(blockOne);
-  assert.equal((await mainnet.checkIdentity()).checkpoint.hash, blockOne);
+  clock.now = 120_000;
+  const after = await mainnet.readIdentity();
+  assert.equal(after.rpcBefore.blocks, 20);
+  assert.deepEqual(after.checkpoint, { height: 0, hash: genesis });
+  assert.deepEqual((await mainnet.checkIdentity()).checkpoint, { height: 0, hash: genesis });
+  assert.equal(node.logged, undefined);
+  // The gateway never asked its node for block 1.
+  assert.deepEqual([...new Set(node.heightsRead)], [0]);
   node.down = true;
   await assert.rejects(mainnet.checkIdentity(), /unreachable/);
 });
@@ -258,6 +263,7 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
     fetchChronik: async (path) => { asked.push('testnet ' + path); return new Response('test'); },
   };
   const clock = { now: 0 };
+  node.down = true;
   const gateway = createLiveGateway({ ...options, mainnet: withChronik(gatewayNode(node, clock)) });
 
   // Not open yet, and testnet is unaffected. Nothing of mainnet is served:
@@ -277,23 +283,20 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
     }
     assert.deepEqual(asked.slice(before), [], why + ': no index is reached');
   };
-  await allRefused('only the genesis exists');
+  await allRefused('the mainnet node does not answer');
   const testnet = await request(gateway, '/node-profile');
   assert.equal(testnet.status, 200);
   assert.deepEqual(testnet.json(), { network: 'test', walletPayments: true, miningPoolUrl: 'https://testnet.lotus.net' });
 
-  // Block 1 arrives and is not enough; buried, the same gateway answers, with
-  // no restart and no new setting.
-  node.mine('00000000' + 'c1'.repeat(28));
-  node.grow(6);
-  clock.now = 30_000;
-  await allRefused('block 1 is not buried');
-  node.grow(7);
+  // The node answers with only its genesis, tip height 0, and the same
+  // gateway serves mainnet, with no restart, no new setting and no block 1.
+  node.down = false;
   clock.now = 60_000;
   const open = await request(gateway, '/mainnet/node-profile');
   assert.equal(open.status, 200);
   assert.equal(open.json().walletPayments, true);
-  assert.equal(open.json().checkpoint.hash, '00000000' + 'c1'.repeat(28));
+  assert.equal(open.json().rpcBefore.blocks, 0);
+  assert.deepEqual(open.json().checkpoint, { height: 0, hash: genesis });
   assert.equal('miningPoolUrl' in open.json(), false, 'Vase does not mine on mainnet');
 
   // Index reads go to the node the path names.
@@ -325,23 +328,36 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   assert.deepEqual(asked, ['mainnet /broadcast-tx']);
   assert.ok(asksOfNode() > reads, 'the broadcast asked the node');
 
-  // The node moves to another block 1. Within the five seconds a read is
-  // still answered from what was known, and a broadcast is already refused,
-  // as "not open", without reaching the index.
+  // Block 1 is mined, buried and then replaced by a reorganisation. Mainnet
+  // stays open and its checkpoint is still the genesis.
+  node.mine('00000000' + 'c1'.repeat(28));
+  node.grow(7);
+  clock.now = 70_000;
+  assert.equal((await request(gateway, '/mainnet/node-profile')).json().rpcBefore.blocks, 7);
   node.replaceBlockOne('00000000' + 'd2'.repeat(28));
+  clock.now = 80_000;
+  const reorganised = await request(gateway, '/mainnet/node-profile');
+  assert.equal(reorganised.status, 200);
+  assert.deepEqual(reorganised.json().checkpoint, { height: 0, hash: genesis });
+  assert.equal((await request(gateway, '/mainnet/api/v1/chronik/broadcast-tx', post, 'POST')).text(), 'main');
+
+  // The node stops answering. Within the five seconds a read is still
+  // answered from what was known, and a broadcast is already refused, as
+  // "not open", without reaching the index.
+  node.down = true;
   asked.length = 0;
   assert.equal((await request(gateway, '/mainnet/api/v1/chronik/status')).text(), 'main');
   const refusedBroadcast = await request(gateway, '/mainnet/api/v1/chronik/broadcast-tx', post, 'POST');
   assert.equal(refusedBroadcast.status, 503);
   assert.deepEqual(refusedBroadcast.json(), { error: 'Lotus mainnet is not open yet.' });
   assert.deepEqual(asked, ['mainnet /status']);
-  // After them: 503 again on every route, not a second mainnet.
+  // After them: 503 again on every route.
   clock.now = 90_000;
-  await allRefused('block 1 changed');
+  await allRefused('the mainnet node stopped answering');
   assert.equal((await request(gateway, '/node-profile')).status, 200);
   assert.equal((await request(gateway, '/api/v1/chronik/status')).text(), 'test');
 
-  // A deployment without a mainnet node answers the same way as one whose node has no block 1.
+  // A deployment without a mainnet node answers the same way as one whose node does not answer.
   const without = createLiveGateway(options);
   asked.length = 0;
   for (const path of ['/mainnet/node-profile', '/mainnet/api/v1/chronik/status']) {
@@ -353,7 +369,7 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   assert.equal((await request(without, '/node-profile')).status, 200);
 });
 
-test('one built wallet waits on testnet, opens mainnet by itself when block 1 appears, and never mixes the two', async () => {
+test('one built wallet waits on testnet, opens mainnet by itself when its node answers, and never mixes the two', async () => {
   const profileId = registry.active_profiles.testnet;
   const profile = registry.profiles[profileId];
   const environment = { VITE_VASE_HOSTED_PAYMENTS: '1', VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_TESTNET_REVIEW_PROFILE: profileId };
@@ -380,6 +396,7 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     const testnetReport = () => hostedGatewayIdentity(profile, profileId,
       { genesis: profile.genesis_rpc_hex, indexProfile: profile.chronik_index_profile_id, checkpoint: testnetCheckpoint });
     const node = chronikNode();
+    node.down = true;
     const clock = { now: 0 };
     const gateway = createLiveGateway({
       output: 'dist-live', hosted: true, networks: 'testnet,mainnet', testnetProfileId: profileId,
@@ -432,16 +449,14 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     assert.deepEqual(timers.map(timer => timer.delay), [30_000]);
     assert.equal(storage.getItem(networksOpenedKey), null);
 
-    // Block 1 is mined, and the wallet keeps waiting while it is fresh.
-    const blockOne = '00000000' + 'c1'.repeat(28);
-    node.mine(blockOne);
-    node.grow(6);
+    // The mainnet node still does not answer, so the wallet keeps waiting.
     clock.now = 30_000;
     await timers.pop().ask();
     assert.deepEqual(opened, []);
     assert.deepEqual(timers.map(timer => timer.delay), [45_000]);
-    // Buried. The next ask finds it: no deploy, no reload by anyone.
-    node.grow(7);
+    // The node answers with only its genesis: no block has been mined. The
+    // next ask finds mainnet open: no deploy, no reload by anyone.
+    node.down = false;
     clock.now = 75_000;
     await timers.pop().ask();
     assert.deepEqual(opened, ['mainnet']);
@@ -504,13 +519,26 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     await settled();
     assert.deepEqual(requested, []);
     clock.now = 80_000;
-    assert.equal((await after.walletCheckpoint()).hash, blockOne);
+    // The wallet is pinned to the genesis block, at height 0.
+    assert.deepEqual(await after.walletCheckpoint(), { height: 0, hash: genesis });
     assert.deepEqual(requested, ['/mainnet/node-profile']);
     const chain = after.verifiedChainProfile();
-    assert.deepEqual([chain.rpc_network, chain.native_address_hrp, chain.genesis_rpc_hex, chain.block_1_rpc_hex, chain.signing_chain_id_hex],
-      ['main', 'xpi', genesis, blockOne, row.signing_chain_id_hex]);
+    assert.deepEqual([chain.rpc_network, chain.native_address_hrp, chain.genesis_rpc_hex, chain.signing_chain_id_hex],
+      ['main', 'xpi', genesis, row.signing_chain_id_hex]);
+    assert.equal('block_1_rpc_hex' in chain, false, 'mainnet records no block 1');
     assert.deepEqual(shownAndSigned(after), ['Lotus', 'Lotus', 'main', 'xpi', '/mainnet/api/v1/chronik']);
-    assert.equal(after.lastVerifiedCheckpoint(), blockOne);
+    assert.equal(after.lastVerifiedCheckpoint(), genesis);
+    // Block 1 arrives and is later replaced: the wallet's checkpoint, and so
+    // everything it files under it, does not move.
+    const blockOne = '00000000' + 'c1'.repeat(28);
+    node.mine(blockOne);
+    node.grow(7);
+    clock.now = 90_000;
+    assert.deepEqual(await after.walletCheckpoint(), { height: 0, hash: genesis });
+    node.replaceBlockOne('00000000' + 'd2'.repeat(28));
+    clock.now = 100_000;
+    assert.deepEqual(await after.walletCheckpoint(), { height: 0, hash: genesis });
+    assert.equal(after.lastVerifiedCheckpoint(), genesis);
     assert.equal(after.networkToReloadFor(after.networkChoices[0]), null, 'already on it');
     // On a mainnet page the one chain is mainnet's: prefix, signing chain,
     // genesis and CAIP-2. Rain, gifts, handles, coupons and the recipient
@@ -541,7 +569,7 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
     const lagging = [true, true];
     const waits = [];
     const viaLagging = options => (lagging.shift() ? Promise.reject(new Error('Vase could not verify the network.')) : after.walletCheckpoint(options));
-    assert.equal((await after.walletCheckpointWithRetry({ check: viaLagging, sleep: async ms => { waits.push(ms); } })).hash, blockOne);
+    assert.equal((await after.walletCheckpointWithRetry({ check: viaLagging, sleep: async ms => { waits.push(ms); } })).hash, genesis);
     assert.deepEqual(waits, [500, 1_500]);
     // A gateway that keeps saying no is given up on after four asks, with no loop.
     let asks = 0;
@@ -673,13 +701,18 @@ test('one built wallet waits on testnet, opens mainnet by itself when block 1 ap
         expectedIdentity: { ...good.expectedIdentity, genesisRpc: otherGenesis, genesisChronik: reversed(otherGenesis) } },
       { ...good, chain: { ...good.chain, chainid: '77'.repeat(32) },
         explorer: { ...good.explorer, binding: { ...good.explorer.binding, chain_id: '77'.repeat(32) } } },
+      // The checkpoint is the genesis at height 0 and nothing else: not a
+      // block 1, and not another block offered as the genesis.
       { ...good, checkpoint: { height: 1, hash: '00000000' + 'd2'.repeat(28) } },
+      { ...good, checkpoint: { height: 1, hash: '00000000' + 'd2'.repeat(28) }, expectedCheckpoint: '00000000' + 'd2'.repeat(28) },
+      { ...good, checkpoint: { height: 1, hash: genesis } },
+      { ...good, checkpoint: { height: 0, hash: '00000000' + 'd2'.repeat(28) }, expectedCheckpoint: '00000000' + 'd2'.repeat(28) },
     ]) {
       override = { '/mainnet/node-profile': report };
       await assert.rejects(second.walletCheckpoint({ targetNetwork: target }), /does not match/);
     }
     override = { '/mainnet/node-profile': good };
-    assert.equal((await second.walletCheckpoint({ targetNetwork: target })).hash, blockOne);
+    assert.deepEqual(await second.walletCheckpoint({ targetNetwork: target }), { height: 0, hash: genesis });
     // And a mainnet node behind the testnet path is refused as testnet.
     override = { '/node-profile': good };
     await assert.rejects(second.walletCheckpoint({ targetNetwork: testnet }), /does not match/);
@@ -875,6 +908,7 @@ test('the mainnet update socket connects only while mainnet is open', async () =
   });
   const upstreamPort = await listen(upstream);
   const node = chronikNode();
+  node.down = true;
   const clock = { now: 0 };
   const mainnet = mainnetNode({ VASE_MAINNET_CHRONIK_ORIGIN: `http://127.0.0.1:${upstreamPort}/` },
     { networks: 'testnet,mainnet', network: launched.mainnet, client: () => node.client, now: () => clock.now, log() {} });
@@ -894,29 +928,35 @@ test('the mainnet update socket connects only while mainnet is open', async () =
     sent.end();
   });
   try {
-    assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'only the genesis exists');
-    node.mine('00000000' + 'c1'.repeat(28));
-    node.grow(6);
-    clock.now = 10_000;
-    assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'block 1 is not buried');
+    assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'the mainnet node does not answer');
     assert.deepEqual(upstreamSeen, [], 'the mainnet node is not connected to');
     // Testnet's socket never waits on mainnet.
     assert.equal(await upgrade('/api/v1/chronik/ws'), 101);
-    node.grow(7);
+    // The node answers with only its genesis: that is open.
+    node.down = false;
     clock.now = 20_000;
     assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 101);
     assert.deepEqual(upstreamSeen, ['/ws', '/ws']);
     const [testnetSocket, mainnetSocket] = clients;
     assert.equal(proxy.activeCount(), 2);
-    // Block 1 is replaced. The mainnet connection that was already open is
-    // closed within the recheck interval; testnet's is left alone.
-    const closed = new Promise(done => mainnetSocket.once('close', done));
+    // Block 1 is mined and then replaced. The mainnet connection stays open
+    // through several rechecks.
+    node.mine('00000000' + 'c1'.repeat(28));
+    node.grow(7);
     node.replaceBlockOne('00000000' + 'd2'.repeat(28));
     clock.now = 30_000;
+    await new Promise(done => setTimeout(done, 100));
+    assert.equal(proxy.activeCount(), 2);
+    assert.equal(mainnetSocket.destroyed, false);
+    // The node stops answering. The mainnet connection that was already open
+    // is closed within the recheck interval; testnet's is left alone.
+    const closed = new Promise(done => mainnetSocket.once('close', done));
+    node.down = true;
+    clock.now = 40_000;
     await closed;
     assert.equal(proxy.activeCount(), 1);
     assert.equal(testnetSocket.destroyed, false);
-    assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'block 1 changed');
+    assert.equal(await upgrade('/mainnet/api/v1/chronik/ws'), 503, 'the mainnet node stopped answering');
 
     // An upgrade that is still waiting to hear whether mainnet is open counts
     // towards the connection limit.

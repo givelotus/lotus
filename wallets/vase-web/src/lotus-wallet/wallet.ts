@@ -906,28 +906,31 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     });
   }
 
-  /** Opens a hosted Lotus mainnet wallet bound to its verified genesis, index profile, and block 1. */
+  /**
+   * Opens a hosted Lotus mainnet wallet bound to its verified genesis and index profile. The
+   * genesis block is the wallet's checkpoint; `genesisRpc` is its hash in RPC display order.
+   */
   static async createForMainnet(
     params: LotusWalletAccess & {
       readonly profileId: string;
       readonly chainId: string;
       readonly genesis: string;
       readonly indexProfile: string;
-      readonly blockOne: string;
+      readonly genesisRpc: string;
       readonly rpcOrder?: "native" | "reverse-native";
       readonly chronikUrl: string;
     }
   ): Promise<LotusWallet> {
-    const { genesis, indexProfile, blockOne } = params;
+    const { genesis, indexProfile, genesisRpc } = params;
     const rpcOrder = params.rpcOrder ?? "reverse-native";
     if (
-      ![genesis, indexProfile, blockOne].every(
+      ![genesis, indexProfile, genesisRpc].every(
         (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h) && h !== "0".repeat(64)
       ) ||
       (rpcOrder !== "native" && rpcOrder !== "reverse-native")
     ) {
       throw new Error(
-        "Select the pinned genesis, index profile and block one for Lotus mainnet"
+        "Select the pinned genesis and index profile for Lotus mainnet"
       );
     }
     const chain: LotusChainDescriptor = lotusMainnetDescriptor(params.profileId, params.chainId, genesis);
@@ -945,7 +948,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       seed: params.seed,
       storeFor: params.storeFor,
       indexer,
-      checkpoint: { height: 1, hash: blockOne },
+      checkpoint: { height: 0, hash: genesisRpc },
     });
   }
 
