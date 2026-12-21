@@ -2230,17 +2230,22 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   justify-content: center;
   width: 2rem;
   height: 2rem;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: var(--ui-radius-pill, 9999px);
   background: transparent;
+  box-shadow: none;
   color: var(--ui-ink-secondary);
   cursor: pointer;
 }
 
-.ui-drawer__close:hover {
+.ui-drawer__close:hover:not(:disabled) {
   background: var(--ui-surface-muted);
   color: var(--ui-ink-primary);
+  box-shadow: none;
+  transform: none;
 }
 
 .ui-drawer__close:focus-visible {

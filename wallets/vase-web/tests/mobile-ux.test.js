@@ -63,3 +63,10 @@ test('WalletAccess.vue exposes Switch or reset wallet on account-unlock and arch
   assert.match(flow, /belongs to a different Lotus account\. Use “Switch or reset wallet in this browser”/);
   assert.match(flow, /belongs to a different Lotus network\. Use “Switch or reset wallet in this browser”/);
 });
+
+test('Vase global button styles do not clobber @givelotus/ui primitives and notification enable has a timeout guard', () => {
+  const css = readFileSync(resolve(APP_DIR, 'src/style.css'), 'utf8');
+  const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
+  assert.match(css, /button:not\(\[class\*="ui-"\]\)\s*\{/);
+  assert.match(live, /async function onEnableNotificationsFromBanner\(\)[\s\S]*?Promise\.race\(/);
+});
