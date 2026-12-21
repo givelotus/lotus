@@ -29,6 +29,16 @@ function fromHex(hex) {
   return out;
 }
 
+async function waitUntil(predicate, label, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error(`Timed out waiting for ${label}`);
+    }
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 function makeMemoryStorage() {
   const map = new Map();
   return {
@@ -145,7 +155,7 @@ test('startOpenerAuthSession enforces #origin hint, isTrusted: true, async isUnl
       data: { protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-init' },
     });
   }
-  await new Promise((r) => setTimeout(r, 15));
+  await waitUntil(() => received[0]?.type === 'handshake-ack', 'handshake-ack');
   assert.equal(received[0]?.type, 'handshake-ack');
 
   // Locked wallet -> port.onmessage awaits async isUnlocked() and enters 'locked' state
@@ -159,7 +169,7 @@ test('startOpenerAuthSession enforces #origin hint, isTrusted: true, async isUnl
     expiresAt: challenge.expiresAt,
     action: challenge.action,
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await waitUntil(() => state === 'locked', 'locked state');
   assert.equal(state, 'locked');
 
   // Concurrent second message while pending receives explicit 'busy' error
@@ -172,17 +182,20 @@ test('startOpenerAuthSession enforces #origin hint, isTrusted: true, async isUnl
     expiresAt: challenge.expiresAt,
     action: challenge.action,
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await waitUntil(() => received.some((m) => m.id === 'req-busy'), 'busy response');
   const busyMsg = received.find((m) => m.id === 'req-busy');
   assert.equal(busyMsg?.error?.code, 'busy');
 
   // Unlock and approve
   unlocked = true;
   session.notifyUnlocked();
-  await new Promise((r) => setTimeout(r, 20));
+  await waitUntil(() => approveResolve !== null, 'approve prompt');
   assert.ok(approveResolve);
   approveResolve({ approved: true, rememberOrigin: true });
-  await new Promise((r) => setTimeout(r, 80));
+  await waitUntil(
+    () => received.some((m) => m.id === 'req-1') && closeInfo !== null,
+    'auth response and session close',
+  );
 
   const authMsg = received.find((m) => m.id === 'req-1');
   assert.ok(authMsg?.result);
@@ -240,7 +253,7 @@ test('startOpenerAuthSession & startExtensionApprovalSession keep window open on
       data: { protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-init' },
     });
   }
-  await new Promise((r) => setTimeout(r, 15));
+  await waitUntil(() => received[0]?.type === 'handshake-ack', 'handshake-ack');
   const challenge = createAuthChallenge({ origin });
   ch.port1.postMessage({
     protocol: BROWSER_CONNECT_PROTOCOL,
@@ -251,7 +264,10 @@ test('startOpenerAuthSession & startExtensionApprovalSession keep window open on
     expiresAt: challenge.expiresAt,
     action: 'login',
   });
-  await new Promise((r) => setTimeout(r, 40));
+  await waitUntil(
+    () => received.some((m) => m.id === 'req-unsupported') && closeInfo !== null,
+    'account_unsupported response and close',
+  );
   const errMsg = received.find((m) => m.id === 'req-unsupported');
   assert.equal(errMsg?.error?.code, 'account_unsupported');
   assert.equal(unsupportedErr?.code, 'account_unsupported');
@@ -306,7 +322,7 @@ test('startOpenerAuthSession & startExtensionApprovalSession keep window open on
       },
     }],
   });
-  await new Promise((r) => setTimeout(r, 30));
+  await waitUntil(() => runtimeSent.length > 0 && extClose !== null, 'extension approval close');
   assert.equal(runtimeSent[0]?.id, 'ext-1');
   assert.equal(runtimeSent[0]?.approved, false);
   assert.equal(runtimeSent[0]?.error?.code, 'account_unsupported');
