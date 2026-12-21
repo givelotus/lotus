@@ -1607,8 +1607,10 @@ onBeforeUnmount(() => {
     <h1>This link is for {{ linkNetworkTitle }}</h1>
     <p v-if="linkNetworkOpen" role="status">{{ linkNetworkTitle }} is open. Continue to use this link there.</p>
     <p v-else role="status">{{ linkNetworkTitle }} is not open yet. Keep this page open: you can continue as soon as it opens.</p>
-    <button type="button" data-testid="link-network-continue" :disabled="!linkNetworkOpen" @click="reloadPage">Continue on {{ linkNetworkTitle }}</button>
-    <a href="/">Open Vase wallet</a>
+    <div class="actions link-network-actions">
+      <button type="button" data-testid="link-network-continue" :disabled="!linkNetworkOpen" @click="reloadPage">Continue on {{ linkNetworkTitle }}</button>
+      <a href="/">Open Vase wallet</a>
+    </div>
   </main>
   <main v-else-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
     <h1>{{ network.rpcNetwork === 'main' ? 'Lotus mainnet' : network.name }} can't be reached right now.</h1>
@@ -2066,7 +2068,7 @@ onBeforeUnmount(() => {
     </section>
     <header class="access-header">
       <p class="access-brand"><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span><span class="brand-sub">Vase</span></p>
-      <p class="network-pill">{{ networkLabel }}</p>
+      <p class="network-pill" :class="{ 'network-pill--offline': !checkpoint && !busy }">{{ networkLabel }}</p>
       <div v-if="networkChoiceVisible" class="network-choice">
         <span>Network</span>
         <UiSelect
@@ -2668,6 +2670,8 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .wallet-access .actions.unlock-actions button { width: 100%; }
+.link-network-actions { align-items: center; justify-items: start; }
+.link-network-actions a { white-space: nowrap; }
 @media (min-width: 36rem) {
   .wallet-access .actions { display: flex; flex-wrap: wrap; }
   .wallet-access .actions.unlock-actions button { width: 100%; }

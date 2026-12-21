@@ -148,7 +148,9 @@ including a choice to go back to testnet.
 A page serves the network it loaded on until it is loaded again. Nothing
 switches network in place and nothing reloads by itself. A page that is open
 when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
-Reload and "Stay on Lotus testnet". A page that began from a one-time link (a
+Reload and "Stay on Lotus testnet". The notice reports its height as
+`--vase-notice-block`, and everything sized to the viewport subtracts it, so
+the notice never makes the page taller than the window. A page that began from a one-time link (a
 payment request, a pairing, sign-in or claim link, an account email link)
 shows no notice and finishes on the network it started on. Choosing a network
 from either menu, or "Stay", stores the choice; the page loads again only if

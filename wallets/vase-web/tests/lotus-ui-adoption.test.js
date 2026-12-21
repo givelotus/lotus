@@ -586,7 +586,7 @@ test('Send composer prevents clipped recipient placeholder and provides one-tap 
       expectedPrefix: 'rxpi',
       networkName: 'Local Lotus regtest',
     }),
-    /Lotus Testnet \(txpi1…\).*Local Lotus regtest \(expects rxpi1…\)/,
+    /Lotus testnet \(txpi1…\).*Local Lotus regtest \(expects rxpi1…\)/,
   );
   assert.match(
     describeRecipientValidationError('lotus_16PSJM5h9', { expectedPrefix: 'txpi', networkName: 'Lotus Testnet' }),

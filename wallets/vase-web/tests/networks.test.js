@@ -272,7 +272,7 @@ test('one built wallet: offers what its page says, never requests a network that
 test('the opening screen shows a network selector only when there is a choice', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
-  assert.match(source, /<p class="network-pill">\{\{ networkLabel \}\}<\/p>\s*<div v-if="networkChoiceVisible" class="network-choice">/);
+  assert.match(source, /<p class="network-pill"[^>]*>\{\{ networkLabel \}\}<\/p>\s*<div v-if="networkChoiceVisible" class="network-choice">/);
   assert.match(source, /:options="logoutNetworkOptions"/);
   // A network that is not open yet is listed there, and cannot be picked.
   assert.match(source, /notOpenNetworks\.value\.map\(\(item\) => \(\{ value: item\.id, label: `\$\{item\.name\} · not open yet`, disabled: true \}\)\)/);
