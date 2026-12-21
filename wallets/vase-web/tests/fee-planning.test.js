@@ -969,21 +969,27 @@ test('createForTestnet and createForMainnet honor both native and reverse-native
       status, headers: { 'content-type': 'application/x-protobuf' },
     });
 
-    for (const [label, factory, profileId, defaultOrder] of [
-      ['testnet', LotusWallet.createForTestnet.bind(LotusWallet), 'lotus-testnet-fixture', 'reverse-native'],
-      ['mainnet', LotusWallet.createForMainnet.bind(LotusWallet), 'lotus-mainnet-fixture', 'reverse-native'],
+    // Testnet is pinned to block 1 and mainnet to its genesis block, so each
+    // wallet reads its own checkpoint height from the index when it opens.
+    const genesisSummary = { ...summary, blockId: genesisBytes, prevId: new Uint8Array(32), height: 0n, confirmations: 2n };
+    for (const [label, factory, profileId, defaultOrder, pin, pinnedBytes, pinnedSummary] of [
+      ['testnet', LotusWallet.createForTestnet.bind(LotusWallet), 'lotus-testnet-fixture', 'reverse-native', 'blockOne', blockOneBytes, summary],
+      ['mainnet', LotusWallet.createForMainnet.bind(LotusWallet), 'lotus-mainnet-fixture', 'reverse-native', 'genesisRpc', genesisBytes, genesisSummary],
     ]) {
+      const checkpointPath = `/explorer/blocks/by-height/${pinnedSummary.height}`;
       for (const explicitOrder of [undefined, 'reverse-native', 'native']) {
         const order = explicitOrder ?? defaultOrder;
-        const blockOneRpc = order === 'native' ? hex(blockOneBytes) : hex(blockOneBytes.slice().reverse());
+        const pinnedRpc = order === 'native' ? hex(pinnedBytes) : hex(pinnedBytes.slice().reverse());
+        const seenBlockPaths = [];
         const expectedTxLookup = order === 'native' ? pendingHex : hex(pendingDigest.slice().reverse());
         const seenTxPaths = [];
         t.mock.method(globalThis, 'fetch', async input => {
           const { pathname } = new URL(String(input));
-          if (pathname === '/explorer/blocks/by-height/1') {
+          if (pathname.startsWith('/explorer/blocks/by-height/')) seenBlockPaths.push(pathname);
+          if (pathname === checkpointPath) {
             return proto(LotusProto.LotusBlockResponse.encode({
               snapshot, coverage, snapshotToken: `${label}-${order}`,
-              block: { summary, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
+              block: { summary: pinnedSummary, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
             }).finish());
           }
           if (pathname === '/branches/utxos' || pathname === '/branches/outputs') {
@@ -1007,17 +1013,18 @@ test('createForTestnet and createForMainnet honor both native and reverse-native
         });
         const wallet = await factory({
           profileId, chainId: hex(chainIdBytes), genesis: hex(genesisBytes),
-          indexProfile: hex(indexProfileBytes), blockOne: blockOneRpc,
+          indexProfile: hex(indexProfileBytes), [pin]: pinnedRpc,
           ...(explicitOrder !== undefined && { rpcOrder: explicitOrder }),
           chronikUrl: 'https://chronik.example', seed: bytes(99),
           storeFor: () => memoryLotusWalletStore(),
         });
         assert.equal(await wallet.readWatchedTransactionStatus(pendingHex), 'frozen');
         assert.deepEqual(seenTxPaths, [`/tx/${expectedTxLookup}`]);
+        assert.deepEqual([...new Set(seenBlockPaths)], [checkpointPath]);
       }
       await assert.rejects(() => factory({
         profileId, chainId: hex(chainIdBytes), genesis: hex(genesisBytes),
-        indexProfile: hex(indexProfileBytes), blockOne: hex(blockOneBytes),
+        indexProfile: hex(indexProfileBytes), [pin]: hex(pinnedBytes),
         rpcOrder: 'invalid', chronikUrl: 'https://chronik.example', seed: bytes(99),
         storeFor: () => memoryLotusWalletStore(),
       }), /pinned genesis/);

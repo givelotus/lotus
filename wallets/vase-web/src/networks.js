@@ -11,9 +11,10 @@
 // registry, the one place it is written, and the node must match it. Until
 // the registry records it, mainnet cannot be offered.
 //
-// Mainnet also has to be open before it can be used: its node must show
-// block 1. Until then it is offered but not selectable. The first time this
-// browser sees it open, it becomes the network in use, once.
+// Mainnet also has to be open before it can be used: this wallet's gateway
+// must answer for a node on that genesis. Until then it is offered but not
+// selectable. The first time this browser sees it open, it becomes the
+// network in use, once. Wallets on mainnet are pinned to the genesis block.
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const hash = /^[0-9a-f]{64}$/;
@@ -82,7 +83,7 @@ export function offeredNetworks(setting, known = knownNetworks) {
 }
 
 // A network with a fixed genesis starts once. It can be used only after this
-// browser has seen its node show block 1.
+// browser has verified its node.
 export function opensAtLaunch(network) {
   return network?.genesis?.from === 'constant';
 }
@@ -101,7 +102,7 @@ export function openNetworks(offered, storage = globalThis.localStorage) {
   ];
 }
 
-// The offered networks that are waiting for their node to show block 1.
+// The offered networks that are waiting for their node to be verified.
 export function pendingNetworks(offered, storage = globalThis.localStorage) {
   const open = openNetworks(offered, storage);
   return offered.filter(network => !open.includes(network));

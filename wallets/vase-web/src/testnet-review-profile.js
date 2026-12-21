@@ -1,6 +1,6 @@
 import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import reviewRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
-import { rpcHashToNative } from './connect-check.js';
+import { checkpointHeight, rpcHashToNative } from './connect-check.js';
 
 export const testnetStatusPath = '/testnet-status.html';
 
@@ -71,10 +71,14 @@ export function selectVaseTestnetProfile(id, hosted) {
 // the network facts stay the same. The gateway takes these from its runtime
 // environment and proves them against its node; the browser takes them from
 // its gateway's /node-profile. Neither is compiled into a build.
+//
+// Mainnet is pinned to its genesis (see checkpointHeight), so its profile
+// takes no separate checkpoint and records no block 1.
 export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChronik, indexProfile, rpcGenesisByteOrder } = {}) {
   const byteOrder = rpcGenesisByteOrder ?? profile?.rpc_genesis_byte_order;
+  const pinsGenesis = checkpointHeight(profile) === 0;
   if (!['native', 'reverse-native'].includes(byteOrder)
-      || ![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)
+      || ![...(pinsGenesis ? [] : [checkpoint]), genesisRpc, genesisChronik, indexProfile].every(isChainHash)
       || rpcHashToNative(genesisRpc, { rpc_genesis_byte_order: byteOrder }) !== genesisChronik) {
     throw new Error('The chain identity for this testnet is missing or malformed.');
   }
@@ -84,7 +88,7 @@ export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChro
     genesis_rpc_hex: genesisRpc,
     genesis_chronik_hex: genesisChronik,
     chronik_index_profile_id: indexProfile,
-    block_1_rpc_hex: checkpoint,
+    ...(!pinsGenesis && { block_1_rpc_hex: checkpoint }),
     caip2: `bip122:${genesisRpc.slice(0, 32)}`,
   });
 }

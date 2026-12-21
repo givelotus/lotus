@@ -83,13 +83,27 @@ export function rpcChainDescription(profile, genesis) {
   return { kind, network, identifier: `${kind}-${network}:${genesis}` };
 }
 
-function nativeCheckpointsMatch(blocks, explorer, tip, height, genesis, checkpoint) {
-  if (!Array.isArray(blocks) || blocks.length !== 2) return false;
+// The height of the block a network's wallets are pinned to and file their
+// state under. Mainnet's genesis is fixed by the registry and already names
+// the chain, so mainnet pins its genesis: a replaced block 1 there is an
+// ordinary reorganisation. Every other network pins block 1.
+export function checkpointHeight(profile) {
+  return profile?.rpc_network === 'main' ? 0 : 1;
+}
+
+// That block's hash for a verified chain profile, in RPC display order.
+export function checkpointHash(profile) {
+  return checkpointHeight(profile) === 0 ? profile.genesis_rpc_hex : profile.block_1_rpc_hex;
+}
+
+// `pinned` lists the blocks read under one snapshot, by height from genesis.
+function nativeCheckpointsMatch(blocks, explorer, tip, height, pinned) {
+  if (!Array.isArray(blocks) || blocks.length !== pinned.length) return false;
   const token = blocks[0]?.token;
   if (typeof token !== 'string' || token.length === 0
       || typeof explorer.service_epoch !== 'string' || explorer.service_epoch.length === 0
       || typeof explorer.generation !== 'string' || !/^[0-9]+$/.test(explorer.generation)) return false;
-  return [genesis, checkpoint].every((id, position) => {
+  return pinned.every((id, position) => {
     const entry = blocks[position];
     const view = entry?.snapshot;
     return entry?.version === '1' && entry.token === token && entry.status === 'confirmed'
@@ -108,12 +122,13 @@ export function profileIdentityFailure(identity, profile, peerEnabled, { pinNati
   if (!chain || !rpcBefore || !rpcAfter || !checkpoint || !isHash(identity.expectedCheckpoint)
       || (!peerEnabled && (snapshot?.ready !== true || !snapshot.snapshot)) || explorer?.ready !== true
       || !explorer.binding || !explorer.indexed_anchor || !explorer.authoritative_anchor
-      || !Number.isSafeInteger(rpcBefore.blocks) || rpcBefore.blocks < 1
+      || !Number.isSafeInteger(rpcBefore.blocks) || rpcBefore.blocks < checkpointHeight(profile)
       || !isHash(rpcBefore.bestblockhash) || rpcAfter.blocks !== rpcBefore.blocks
       || rpcBefore.bestblockhash !== rpcAfter.bestblockhash) {
     return unavailable;
   }
   const binding = explorer.binding;
+  const pinnedHeight = checkpointHeight(profile);
   const nativeGenesis = rpcHashToNative(identity.rpcGenesis, profile);
   const nativeCheckpoint = rpcHashToNative(checkpoint.hash, profile);
   const expectedChain = rpcChainDescription(profile, profile.genesis_rpc_hex);
@@ -129,8 +144,8 @@ export function profileIdentityFailure(identity, profile, peerEnabled, { pinNati
       || chain.chainid !== profile.signing_chain_id_hex
       || binding.chain_id !== profile.signing_chain_id_hex || binding.genesis !== profile.genesis_chronik_hex
       || binding.profile_id !== profile.chronik_index_profile_id
-      || checkpoint.height !== 1 || checkpoint.hash !== identity.expectedCheckpoint
-      || !nativeCheckpoint
+      || checkpoint.height !== pinnedHeight || checkpoint.hash !== identity.expectedCheckpoint
+      || !nativeCheckpoint || (pinnedHeight === 0 && checkpoint.hash !== profile.genesis_rpc_hex)
       || (!peerEnabled && (snapshot.version !== 2 || snapshot.snapshot.chain_id !== profile.signing_chain_id_hex
         || snapshot.snapshot.profile_id !== profile.chronik_index_profile_id
         || identity.chronikGenesis !== nativeGenesis
@@ -150,7 +165,7 @@ export function profileIdentityFailure(identity, profile, peerEnabled, { pinNati
     return unavailable;
   }
   if ((peerEnabled || pinNativeCheckpoints) && !nativeCheckpointsMatch(identity.nativeCheckpoints, explorer, tip, height,
-    nativeGenesis, nativeCheckpoint)) return unavailable;
+    pinnedHeight === 0 ? [nativeGenesis] : [nativeGenesis, nativeCheckpoint])) return unavailable;
   return undefined;
 }
 

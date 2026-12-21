@@ -2,7 +2,7 @@
 // gateway serves when its deployment turns mainnet on.
 import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
-import { profileIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
+import { checkpointHeight, profileIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
 import { knownNetworks } from '../src/networks.js';
 import { publishedChainIdentity, withChainIdentity } from '../src/testnet-review-profile.js';
 
@@ -41,18 +41,19 @@ function toSnapshotView(snapshot) {
   };
 }
 
-// Genesis and block 1 as the index holds them, read under one snapshot.
-export async function readNativeCheckpoints(chronik) {
+// Genesis and block 1 as the index holds them, read under one snapshot. A
+// network pinned to its genesis (`pinnedHeight` 0) reads the genesis alone.
+export async function readNativeCheckpoints(chronik, pinnedHeight = 1) {
   const signal = AbortSignal.timeout(5_000);
   const genesis = await chronik.explorerBlockByHeight(0, { signal });
   if (typeof genesis.snapshotToken !== 'string' || !genesis.snapshotToken.length) {
     throw new Error('Native Chronik did not pin the genesis observation.');
   }
-  const checkpoint = await chronik.explorerBlockByHeight(1, {
+  const blocks = pinnedHeight === 0 ? [genesis] : [genesis, await chronik.explorerBlockByHeight(1, {
     snapshotToken: genesis.snapshotToken,
     signal,
-  });
-  return [genesis, checkpoint].map((entry) => ({
+  })];
+  return blocks.map((entry) => ({
     version: '1',
     token: entry.snapshotToken,
     snapshot: toSnapshotView(entry.snapshot),
@@ -63,8 +64,9 @@ export async function readNativeCheckpoints(chronik) {
 }
 
 // The report a gateway publishes when Chronik is its only upstream.
-// `profile` carries what is fixed for the network; the genesis, block 1 and
-// tip are the ones Chronik holds. `chainProfile` turns the report into the
+// `profile` carries what is fixed for the network; the genesis, the pinned
+// checkpoint (block 1, or the genesis itself on mainnet) and the tip are the
+// ones Chronik holds. `chainProfile` turns the report into the
 // chain the node must prove before anything is served; when it returns
 // nothing the report is returned unchecked.
 export async function chronikIdentity(chronik, { profile, profileId, expectedCheckpoint, chainProfile = () => profile } = {}) {
@@ -73,16 +75,17 @@ export async function chronikIdentity(chronik, { profile, profileId, expectedChe
   if (!status.ready || !status.binding || !status.indexedAnchor) {
     throw new Error('Chronik is not ready.');
   }
-  const nativeCheckpoints = await readNativeCheckpoints(chronik);
+  const pinnedHeight = checkpointHeight(profile);
+  const nativeCheckpoints = await readNativeCheckpoints(chronik, pinnedHeight);
   const genesisId = nativeCheckpoints[0]?.blockId ?? status.binding.genesis;
-  const blockOneId = nativeCheckpoints[1]?.blockId;
-  if (!blockOneId) {
-    throw new Error('Chronik block-1 checkpoint unavailable.');
+  const checkpointId = nativeCheckpoints[pinnedHeight]?.blockId;
+  if (!checkpointId) {
+    throw new Error(pinnedHeight === 0 ? 'Chronik genesis checkpoint unavailable.' : 'Chronik block-1 checkpoint unavailable.');
   }
   const rpcByteOrder = profile?.rpc_genesis_byte_order ?? 'reverse-native';
   const formatRpc = digest => coreHashHex(fromHex(digest), rpcByteOrder);
   const rpcGenesis = formatRpc(genesisId);
-  const rpcBlockOne = formatRpc(blockOneId);
+  const rpcCheckpoint = formatRpc(checkpointId);
   const chainDescription = rpcChainDescription(profile, rpcGenesis);
   if (!chainDescription) throw new Error('The pinned profile has an unsupported RPC chain kind.');
   const tip = {
@@ -105,13 +108,13 @@ export async function chronikIdentity(chronik, { profile, profileId, expectedChe
     rpcBefore: tip,
     rpcAfter: tip,
     rpcGenesis,
-    checkpoint: { height: 1, hash: rpcBlockOne },
-    expectedCheckpoint: expectedCheckpoint || rpcBlockOne,
+    checkpoint: { height: pinnedHeight, hash: rpcCheckpoint },
+    expectedCheckpoint: expectedCheckpoint || rpcCheckpoint,
     explorer,
     nativeCheckpoints,
   };
   // Chronik is the only upstream here, so it must itself prove the genesis,
-  // block 1 and index profile before anything is served.
+  // checkpoint and index profile before anything is served.
   const proven = chainProfile(identity);
   if (proven) {
     identity.expectedIdentity = publishedChainIdentity(proven);
@@ -122,22 +125,16 @@ export async function chronikIdentity(chronik, { profile, profileId, expectedChe
 }
 
 const READ_TTL_MS = 5_000;
-// Mainnet is open once this many blocks stand on top of block 1. Anyone can
-// mine block 1 ahead of time and hold it back, so several may compete in the
-// first minutes, and a wallet files its state under the block 1 it is given.
-export const MAINNET_BLOCK_ONE_BURIAL = 6;
-
 // The mainnet node of a gateway whose deployment turns mainnet on, or null.
 //
 // The registry fixes mainnet's genesis, signing chain and address prefix, and
-// the node must match them. Block 1 and the Chronik index profile are not
-// written anywhere: they are read from the node, so the gateway needs no new
-// setting when mainnet starts. Until the node shows block 1 buried under
-// MAINNET_BLOCK_ONE_BURIAL blocks `readIdentity` fails, the gateway refuses
-// every mainnet route and the wallet shows the network as not open yet. The
-// block 1 first served is the only one this process ever serves: if the node
-// later shows another, mainnet is not open again. That memory is this
-// process's own; see the README for restarts and replicas.
+// the node must match them. The Chronik index profile is not written
+// anywhere: it is read from the node. Mainnet is open as soon as the node
+// answers on that genesis, before any block is mined, and wallets are pinned
+// to the genesis block. Later blocks, block 1 included, can be replaced like
+// any others without closing mainnet. While the node is unreachable or on
+// another genesis `readIdentity` fails, the gateway refuses every mainnet
+// route and the wallet shows the network as not open yet.
 // The exact origin a setting names, without one trailing slash, or null.
 export function chronikOrigin(setting) {
   try {
@@ -175,26 +172,15 @@ export function mainnetNode(env, {
   });
   const fetchChronik = (path, options) => fetch(origin + path, { ...options, redirect: 'error' });
   const chronik = client(origin, fetchChronik);
-  let servedBlockOne;
-  async function checkIdentity() {
-    const identity = await chronikIdentity(chronik, {
+  function checkIdentity() {
+    return chronikIdentity(chronik, {
       profile,
       chainProfile: report => withChainIdentity(profile, {
-        checkpoint: report.checkpoint.hash,
         genesisRpc: network.genesis.hash,
         genesisChronik: coreHashHex(fromHex(network.genesis.hash), profile.rpc_genesis_byte_order),
         indexProfile: report.explorer.binding?.profile_id,
       }),
     });
-    if (identity.rpcBefore.blocks < 1 + MAINNET_BLOCK_ONE_BURIAL) {
-      throw new Error('Lotus mainnet block 1 is not buried yet.');
-    }
-    servedBlockOne ??= identity.checkpoint.hash;
-    if (identity.checkpoint.hash !== servedBlockOne) {
-      log(`[vase] the mainnet node now shows block 1 ${identity.checkpoint.hash}; this gateway served ${servedBlockOne} and will not serve another`);
-      throw new Error('Lotus mainnet block 1 changed.');
-    }
-    return identity;
   }
   // Every mainnet request asks whether mainnet is open, and every open wallet
   // asks while it waits. Concurrent asks share one read, and its answer,

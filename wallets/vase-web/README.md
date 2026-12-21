@@ -108,35 +108,32 @@ own page and offer both. The list of networks, and what each one fixes, is
 | Network | Wallet paths | Gateway node setting | Chain identity |
 | --- | --- | --- | --- |
 | testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
-| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json); block 1 and the index profile read from the node |
+| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json), with the genesis block as the wallet's checkpoint; the index profile read from the node |
 
-Mainnet needs no setting when it starts. The gateway decides when it is open:
-block 1 must have six blocks on top of it (`MAINNET_BLOCK_ONE_BURIAL` in
-[`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)), because block 1 can
-be mined early and withheld, and wallet state is filed under it. Until then,
-or while no node is set, every path under `/mainnet` answers 503, the update
-socket included, and the wallet lists the network as "not open yet" and works
-on testnet. A gateway process serves one block 1: if its node later shows a
-different one, it logs that and answers 503 again instead of serving a second
-mainnet. Update sockets that were already open are closed within five
-seconds. A broadcast is checked against the node every time and answers 503
-when mainnet is not open.
+Mainnet needs no setting when it starts. It is open as soon as the gateway's
+mainnet node answers and its genesis is the one in the registry
+(`mainnetNode` in [`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)).
+That is true before any block is mined, so the wallet does not wait for
+block 1. The genesis block is the checkpoint mainnet wallets are pinned to
+and file their state under; on testnet it is still block 1. The genesis
+already names the chain, so a replaced block 1 is an ordinary reorganisation
+and does not close mainnet. If the chain ever forks, its chain id changes
+instead.
+
+While no node is set, the node cannot be reached or it is on another genesis,
+every path under `/mainnet` answers 503, the update socket included, and the
+wallet lists the network as "not open yet" and works on testnet. Update
+sockets that were already open are closed within five seconds. A broadcast is
+checked against the node every time and answers 503 when mainnet is not open.
 
 A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
 query, another scheme; one trailing slash is accepted) is logged once at start
 and treated as unset. Testnet starts either way.
 
-The gateway keeps this in each process and shares nothing between replicas:
-
-- The answer to "is mainnet open" is reused for five seconds, open or not.
-  Replicas can therefore disagree for a few seconds around the moment of
-  opening; a wallet that is told "not yet" asks again.
-- The block 1 a process has served is remembered until that process stops. A
-  restarted or new replica takes the block 1 its node shows then, buried by
-  six blocks. If block 1 were replaced that deep, a replica that was running
-  would answer 503 while a fresh one would serve the new chain. Wallets file
-  state under block 1, so the two never mix; restarting the old replicas ends
-  the disagreement.
+Each gateway process reuses its answer to "is mainnet open" for five seconds,
+open or not, and shares nothing between replicas. Replicas can therefore
+disagree for a few seconds around the moment of opening; a wallet that is
+told "not yet" asks again.
 
 An open wallet asks again after 30 seconds and then at growing intervals up to
 five minutes, and when it returns to the foreground. The first time a browser
@@ -208,12 +205,14 @@ network, so one inbox holds items for all of them: a page takes only the
 items whose address is on its own network and leaves the rest on the server.
 
 What a wallet trusts when it accepts mainnet: the genesis and the signing
-chain are compiled in from the registry and must match. Block 1 and the
-Chronik index profile are taken from the wallet's own gateway, which read them
-from its node after checking that node against the same genesis and signing
-chain. The browser does not check proof of work.
+chain are compiled in from the registry and must match, and the checkpoint the
+gateway reports must be that genesis at height 0. The Chronik index profile is
+taken from the wallet's own gateway, which read it from its node after
+checking that node against the same genesis and signing chain. The browser
+does not check proof of work.
 
-Wallet state is filed under each chain's block 1, and every node request goes
+Wallet state is filed under each chain's checkpoint (the genesis block on
+mainnet, block 1 on testnet), and every node request goes
 to the path of the network in use, so the two networks never share balances,
 history or a signing chain. Vase does not mine on mainnet.
 [`tests/mainnet-opening.test.js`](tests/mainnet-opening.test.js) runs the
