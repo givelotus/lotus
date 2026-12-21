@@ -6,9 +6,16 @@
   found no newer master commit.
 - `rust-toolchain.toml` pins Rust 1.99.0 for this component. Do not change the
   global default toolchain or the daemon's separately validated Rust version.
-- Preserve Lotus's 160-byte header, layered SHA-256 hashing, metadata/body
-  serialization, and `getrawunsolvedblock`/`submitblock` interface. CPU tests
-  include the mainnet genesis header obtained by read-only RPC.
+- Lotus mining (the default, `--protocol v2`) is a client of the pool built into
+  `lotusd`: 134-byte headers, tagged BLAKE3, `GET /pool/jobs` and
+  `POST /pool/submit`. There is no separate pool service and the miner never
+  calls `getrawunsolvedblock` for the current chain. `--network` defaults to
+  testnet; `mainnet` selects `https://mainnet.lotus.net`. `README.md` describes
+  this for users; keep it in step with `cli.yaml` and `settings.rs`.
+- The Lotus Legacy path (`--protocol v1`) keeps the old chain's 160-byte header,
+  layered SHA-256 hashing, metadata/body serialization and the
+  `getrawunsolvedblock`/`submitblock` interface. Preserve it; its CPU tests
+  include the Legacy mainnet genesis header obtained by read-only RPC.
 - Embed the OpenCL kernel in the Rust library. Installed CLI/GUI executables
   must work without the source checkout or a particular working directory.
 - `python3 scripts/package.py` builds native CLI and GUI archives; macOS includes
