@@ -94,7 +94,7 @@ void main() {
     config.checkV2NetworkSelector('regtest');
     config.checkV2NetworkSelector('testnet');
     final chronik = config.configuredChronik(network: V2Network.testnet)!;
-    expect(chronik.isPublicTestnet, isTrue);
+    expect(chronik.isPublic, isTrue);
     chronik.close();
     expect(
       () => config.configuredChronik(

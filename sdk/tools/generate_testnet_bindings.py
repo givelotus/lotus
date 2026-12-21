@@ -105,6 +105,7 @@ def bindings(registry):
         f"const mainnetGenesisRpc =\n    '{mainnet['rpcGenesisHash']}';\n"
         f"const mainnetGenesisChronik =\n    '{mainnet['genesisHash']}';\n"
         f"const mainnetCaip2 = '{mainnet['caip2']}';\n"
+        f"const mainnetProfileId = '{registry['signing_profiles']['mainnet']}';\n"
     )
     yield 'sdk/dart/lib/src/v2/signing_profiles.g.dart', HEADER + dart_identities
 

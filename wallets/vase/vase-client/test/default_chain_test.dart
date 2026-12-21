@@ -18,7 +18,7 @@ void main() {
     expect(config.v2Network, V2Network.testnet);
     final chronik = config.configuredChronik()!;
     addTearDown(chronik.close);
-    expect(chronik.isPublicTestnet, isTrue);
+    expect(chronik.isPublic, isTrue);
     final keys = await Keys.construct(seed);
     final wallet = Wallet(keys, chronik: chronik);
 

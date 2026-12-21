@@ -469,7 +469,7 @@ class Wallet {
     if (_closed) return;
     if (!_started) {
       _started = true;
-      if (client.isPublicTestnet ||
+      if (client.isPublic ||
           (_explicitProfile != null && !client.webSocketUri.isScheme('ws'))) {
         _startPolling();
       } else {
@@ -718,7 +718,7 @@ class Wallet {
 
   Future<void> _updateUtxosChronik() async {
     final chronik = _requireChronik();
-    if (!chronik.isPublicTestnet && chronik.regtestProfile == null) {
+    if (!chronik.isPublic && chronik.regtestProfile == null) {
       await chronik.verifyIdentity();
     }
     await _loadReservations();
@@ -733,7 +733,7 @@ class Wallet {
       if (paymentKeys != null) {
         final descriptor = paymentCodeNetwork;
         final pinned =
-            chronik.isPublicTestnet || chronik.regtestProfile != null;
+            chronik.isPublic || chronik.regtestProfile != null;
         paymentRecovery = pinned
             ? await fetchPinnedLotusPaymentCodeRecovery(
                 chronik,
@@ -1416,7 +1416,7 @@ class Wallet {
   Future<V2FeePolicy> _indexedSendPolicy(ChronikV2Client client) async {
     var quote = await client.feeParameters();
     final pinned =
-        client.isPublicTestnet || client.regtestCheckpointRpc != null;
+        client.isPublic || client.regtestCheckpointRpc != null;
     if (quote is ChronikFeeQuote &&
         (pinned || _confirmedTip != null) &&
         quote.reportedTip != _confirmedTip) {
