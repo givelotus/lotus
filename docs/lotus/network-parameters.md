@@ -51,7 +51,7 @@ The mainnet genesis nonce and genesis block id were set when the genesis block w
 - The id need not meet the genesis target, because nothing checks a genesis block's proof of work.
 - The node refuses to start on mainnet unless the block built with the nonce has the id.
 - The mainnet CAIP-2 identifier, derived from the genesis block id, is `bip122:00000000000079514549e150a0954d63`.
-- Mainnet has no block 1 before the genesis time. The network registry (`docs/lotus/network-profiles/v1.json`) therefore records the mainnet genesis with status `genesis-published-mainnet` and no block-1 checkpoint or index profile; both are added once the network has produced blocks. The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.
+- Mainnet has no block 1 before the genesis time. The network registry (`docs/lotus/network-profiles/v1.json`) therefore records the mainnet genesis with status `genesis-published-mainnet` and no block-1 checkpoint or index profile; both are added once the network has produced blocks. It names the node release that carries this genesis by `source_commit`, `source_tree` and `daemon_sha256` (the `lotusd` binary of the x86_64 Linux build of `lotus-v20.0.0`). The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.
 
 ## Avalanche stakes and quorum
 
