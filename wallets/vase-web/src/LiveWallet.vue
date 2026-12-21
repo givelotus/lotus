@@ -605,6 +605,8 @@ const syncError = ref('');
 // that has something to say, so a line shown after a refresh does not vanish on the next block.
 const fundsExpiryNotices = ref([]);
 const chainBusy = computed(() => busy.value || syncing.value);
+// No balance and nothing in progress: the node has not answered.
+const disconnected = computed(() => balance.value === undefined && !chainBusy.value);
 // A Rain or a gift being sent, which the parent cannot see otherwise.
 const rainWorking = ref(false);
 const giftWorking = ref(false);
@@ -2467,6 +2469,7 @@ onBeforeUnmount(() => {
       <UiSelect
         v-if="headerNetworkOptions.length > 1"
         class="wallet-network network-pill network-pill-select"
+        :class="{ 'network-pill--offline': disconnected }"
         aria-label="Active Lotus network"
         data-testid="wallet-network-switch"
         :model-value="props.activeNetworkId"
@@ -2474,7 +2477,7 @@ onBeforeUnmount(() => {
         :disabled="chainBusy || props.networkLocked || childWorking"
         @update:model-value="emit('switch-network', $event)"
       />
-      <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
+      <p v-else class="wallet-network network-pill" :class="{ 'network-pill--offline': disconnected }">{{ props.activeNetworkLabel || networkLabel }}</p>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section
@@ -3748,7 +3751,7 @@ onBeforeUnmount(() => {
   max-width: none;
   margin: 0;
   padding: 0;
-  min-block-size: 100dvh;
+  min-block-size: calc(100dvh - var(--vase-notice-block, 0px));
   background: #0c1018;
   display: flex;
   flex-direction: column;
@@ -3974,7 +3977,7 @@ onBeforeUnmount(() => {
 :global(html[data-ext-mode="sidebar"]) .vase-shell,
 :global(html[data-ext-mode="sidepanel"]) .vase-shell,
 :global(html[data-ext-mode="popup"]) .vase-shell {
-  block-size: 100dvh;
+  block-size: calc(100dvh - var(--vase-notice-block, 0px));
   overflow: hidden;
 }
 :global(html[data-ext-mode="sidebar"]) .vase-workspace,
@@ -4525,7 +4528,7 @@ onBeforeUnmount(() => {
   .vase-shell {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    block-size: 100dvh;
+    block-size: calc(100dvh - var(--vase-notice-block, 0px));
     overflow: hidden;
   }
   .vase-rail {
@@ -4619,7 +4622,7 @@ onBeforeUnmount(() => {
     font-size: .72rem;
   }
   .vase-workspace {
-    block-size: 100dvh;
+    block-size: calc(100dvh - var(--vase-notice-block, 0px));
     overflow: hidden;
   }
   .desktop-wallet-header {

@@ -62,8 +62,8 @@ export function parsePastedAmount(raw, { locale } = {}) {
 }
 
 const PREFIX_NETWORKS = Object.freeze({
-  xpi: 'Lotus Mainnet',
-  txpi: 'Lotus Testnet',
+  xpi: 'Lotus mainnet',
+  txpi: 'Lotus testnet',
   rxpi: 'Local Lotus network (regtest)',
 });
 

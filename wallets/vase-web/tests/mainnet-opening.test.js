@@ -1035,3 +1035,23 @@ test('one "anything in progress" state locks the reload notice and both network 
   assert.match(live, /export async function openVaseWallet\(seed, onIdentity\) \{\n {2}const targetNetwork = currentNetwork\(\);/);
   assert.doesNotMatch(access + wallet, /openVaseWallet\([^)]*targetNetwork/);
 });
+
+test('the notice and the network button stay inside the page: no extra height, a readable hover, an honest status dot', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [style, shell, notice, access] = await Promise.all(['src/style.css', 'src/LiveWallet.vue', 'src/NetworkOpenNotice.vue', 'src/WalletAccess.vue']
+    .map(file => readFile(resolve(file), 'utf8')));
+  // The notice reports its height, and everything sized to the viewport gives that much up.
+  assert.match(notice, /setProperty\('--vase-notice-block'/);
+  assert.match(notice, /removeProperty\('--vase-notice-block'\)/);
+  assert.doesNotMatch(shell.replaceAll('calc(100dvh - var(--vase-notice-block, 0px))', ''), /100dvh/);
+  assert.match(style, /\.panel \{[^}]*calc\(100svh - var\(--vase-notice-block, 0px\)\)/);
+  // The page's white button hover does not reach a select, whose text is light.
+  assert.match(style, /\.ui-select__trigger:hover:not\(:disabled\) \{\s*background: var\(--ui-surface-elevated\);/);
+  // The dot is green only while the node answers.
+  assert.match(style, /\.network-pill--offline::before \{\s*background: var\(--ui-danger\);/);
+  assert.equal(shell.match(/'network-pill--offline': disconnected/g)?.length, 2);
+  assert.match(shell, /const disconnected = computed\(\(\) => balance\.value === undefined && !chainBusy\.value\);/);
+  assert.match(access, /'network-pill--offline': !checkpoint && !busy/);
+  // The link card's button and link sit in one spaced row.
+  assert.match(access, /<div class="actions link-network-actions">\s*<button[^>]*link-network-continue[^>]*>[^<]*<\/button>\s*<a href="\/">Open Vase wallet<\/a>\s*<\/div>/);
+});

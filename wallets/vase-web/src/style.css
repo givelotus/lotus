@@ -40,7 +40,9 @@ html, body {
 .wallet-startup { padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem; }
 .wallet-startup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-soft); }
 
-.scan-home, .panel { min-height: 100vh; min-height: 100svh; }
+/* A notice above the wallet (NetworkOpenNotice.vue) reports its height here,
+   so the wallet under it fills what is left of the viewport and no more. */
+.scan-home, .panel { min-height: 100vh; min-height: calc(100svh - var(--vase-notice-block, 0px)); }
 .scan-home {
   background: var(--bg-canvas);
   display: grid;
@@ -133,6 +135,13 @@ button:hover:not(:disabled) {
   background: #ffffff;
   transform: translateY(-1px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+/* A @lotus/ui select is a button too. It keeps its own fill when hovered:
+   the white one above left its light text unreadable. */
+.ui-select__trigger:hover:not(:disabled) {
+  background: var(--ui-surface-elevated);
+  transform: none;
+  box-shadow: none;
 }
 button:active:not(:disabled) {
   transform: translateY(0);
@@ -277,6 +286,11 @@ input[type="file"]::file-selector-button:hover {
   background: var(--status-ok);
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
   flex-shrink: 0;
+}
+/* The wallet has no answer from this network's node. */
+.network-pill--offline::before {
+  background: var(--ui-danger);
+  box-shadow: none;
 }
 
 .ledger-direction-pills {
