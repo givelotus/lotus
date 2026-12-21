@@ -13,6 +13,7 @@ import {
   formatHashRate,
 } from './mining-display.js';
 import { createNativeMiningPool } from './native-mining-pool.js';
+import { DESKTOP_MINER_RELEASES_URL, detectBrowserEnvironment, isWebGpuAdapterError, webGpuSetupGuide } from './webgpu-guide.js';
 import { explorerOrigin, hostedPayments, miningPoolOrigin, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const props = defineProps({
@@ -26,6 +27,10 @@ const emit = defineEmits(['mining-status', 'pool-block']);
 
 const gpu = ref(false);
 const gpuAdapter = ref('');
+const gpuAdapterUnavailable = ref(false);
+const webGpuGuide = ref(null);
+const copiedGuideCode = ref('');
+let guideCopyTimer;
 const intensity = ref(50);
 const reviewed = ref(null);
 const termsLoading = ref(false);
@@ -220,7 +225,10 @@ async function startMining(event) {
         running.value = true;
         if (state.status) poolStatus.value = state.status;
       }
-      if (typeof state.gpuAdapter === 'string' && state.gpuAdapter) gpuAdapter.value = state.gpuAdapter;
+      if (typeof state.gpuAdapter === 'string' && state.gpuAdapter) {
+        gpuAdapter.value = state.gpuAdapter;
+        gpuAdapterUnavailable.value = false;
+      }
       if (Number.isFinite(state.hashRate)) hashRate.value = state.hashRate;
       if (state.workerStats) readWorkerStats(state.workerStats);
       if (state.shareResult && Number.isSafeInteger(state.acceptedShares)) acceptedShares.value = state.acceptedShares;
@@ -309,12 +317,29 @@ watch(displayAddress, () => {
   showFullPayoutAddress.value = false;
 });
 watch(() => props.address, () => { if (!canStop.value) void loadPoolTerms(); });
+const showWebGpuGuide = computed(() =>
+  !gpu.value || gpuAdapterUnavailable.value || isWebGpuAdapterError(poolError.value));
+
+async function copyGuideCode(value) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    copiedGuideCode.value = value;
+    clearTimeout(guideCopyTimer);
+    guideCopyTimer = setTimeout(() => { copiedGuideCode.value = ''; }, 1600);
+  } catch { /* clipboard unavailable */ }
+}
+
 async function detectGpuAdapter() {
   if (!navigator.gpu) return;
   try {
     const adapter = (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
       ?? (await navigator.gpu.requestAdapter());
-    if (!adapter) return;
+    if (!adapter) {
+      gpuAdapterUnavailable.value = true;
+      return;
+    }
+    gpuAdapterUnavailable.value = false;
     const info = adapter.info ?? (await adapter.requestAdapterInfo?.().catch(() => null));
     if (!info || typeof info !== 'object') return;
     const primary = String(info.description || '').trim();
@@ -326,17 +351,21 @@ async function detectGpuAdapter() {
       ? (info.isFallbackAdapter ? `${base} (software fallback)` : base)
       : (info.isFallbackAdapter ? 'Software WebGPU fallback' : '');
     if (labelText && !gpuAdapter.value) gpuAdapter.value = labelText;
-  } catch { /* best-effort adapter preview */ }
+  } catch {
+    gpuAdapterUnavailable.value = true;
+  }
 }
 
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu);
+  webGpuGuide.value = webGpuSetupGuide(detectBrowserEnvironment());
   void detectGpuAdapter();
   window.addEventListener('pagehide', whenPageHides);
   void loadPoolTerms();
 });
 onBeforeUnmount(() => {
   clearTimeout(addressCopyTimer);
+  clearTimeout(guideCopyTimer);
   termsController?.abort();
   window.removeEventListener('pagehide', whenPageHides);
   if (canStop.value) emit('mining-status', { active: false, phase: 'idle', hashRate: '' });
@@ -404,11 +433,31 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <p v-if="!gpu" role="status" class="mining-notice">
-        Browser mining requires WebGPU, which is not available in this browser or device.
-      </p>
+      <section v-if="showWebGpuGuide && webGpuGuide" class="mining-webgpu-guide" data-testid="webgpu-setup-guide" aria-label="WebGPU setup instructions">
+        <p class="mining-webgpu-title">{{ webGpuGuide.title }}</p>
+        <p class="small muted mining-webgpu-summary">{{ webGpuGuide.summary }}</p>
+        <ol class="mining-webgpu-steps">
+          <li v-for="(step, idx) in webGpuGuide.steps" :key="idx">
+            <span>{{ step.prefix }}</span>
+            <template v-if="step.code">
+              {{ ' ' }}<button
+                type="button"
+                class="mining-code-copy"
+                :title="copiedGuideCode === step.code ? 'Copied' : `Copy ${step.code}`"
+                @click="copyGuideCode(step.code)"
+              ><code>{{ step.code }}</code><span v-if="copiedGuideCode === step.code" class="mining-code-copied">Copied</span></button>
+            </template>
+            <template v-if="step.suffix">{{ ' ' }}<span>{{ step.suffix }}</span></template>
+          </li>
+        </ol>
+        <p v-if="webGpuGuide.tip" class="small muted mining-webgpu-tip">{{ webGpuGuide.tip }}</p>
+        <p class="small mining-desktop-cta">
+          Prefer native GPU mining?
+          <a :href="DESKTOP_MINER_RELEASES_URL" target="_blank" rel="noopener noreferrer" data-testid="desktop-miner-link">Download the latest Lotus desktop miner</a>.
+        </p>
+      </section>
 
-      <template v-else>
+      <template v-if="gpu">
         <div class="mining-intensity" data-no-swipe>
           <div class="mining-intensity-head">
             <label for="wallet-mining-intensity">GPU intensity</label>
@@ -424,7 +473,10 @@ onBeforeUnmount(() => {
             :aria-valuetext="`${intensity}% mining intensity`"
             @input="setIntensity"
           >
-          <p class="small muted mining-intensity-hint">Set to 100% for full speed; lower intensity leaves more GPU capacity for other apps.</p>
+          <p class="small muted mining-intensity-hint">
+            Set to 100% for full speed; lower intensity leaves more GPU capacity for other apps.
+            For maximum hashrate, use the <a :href="DESKTOP_MINER_RELEASES_URL" target="_blank" rel="noopener noreferrer">desktop GPU miner</a>.
+          </p>
           <p v-if="gpuAdapter" class="small muted mining-gpu-info" data-testid="mining-gpu-adapter">
             Active GPU: <span>{{ gpuAdapter }}</span>
           </p>
@@ -800,6 +852,80 @@ onBeforeUnmount(() => {
   margin: 0;
   color: #fca5a5;
   font-size: .9rem;
+}
+
+.mining-webgpu-guide {
+  display: grid;
+  gap: .5rem;
+  padding: .85rem .95rem;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.mining-webgpu-title {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.mining-webgpu-summary,
+.mining-webgpu-tip,
+.mining-desktop-cta {
+  margin: 0;
+}
+
+.mining-webgpu-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: .4rem;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.mining-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 0;
+  min-width: 0;
+  padding: .1rem .4rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  font-size: .84em;
+  font-weight: 500;
+  box-shadow: none;
+  vertical-align: baseline;
+}
+
+.mining-code-copy:hover:not(:disabled) {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(244, 114, 182, 0.45);
+  transform: none;
+  box-shadow: none;
+}
+
+.mining-code-copy code {
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.mining-code-copied {
+  font-size: .78em;
+  font-weight: 700;
+  color: #34d399;
+}
+
+.mining-desktop-cta a,
+.mining-intensity-hint a {
+  color: #f472b6;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .mining-stats {
