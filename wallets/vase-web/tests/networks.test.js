@@ -37,7 +37,7 @@ test('the wallet knows testnet and mainnet, each with its own endpoints, prefix,
   assert.deepEqual([testnet.poolOrigin, mainnet.poolOrigin], ['https://testnet.lotus.net', 'https://mainnet.lotus.net']);
   assert.equal(testnet.features.testFunds, true);
   assert.equal(mainnet.features.testFunds, false);
-  assert.equal(mainnet.features.mining, false);
+  assert.equal(mainnet.features.mining, true);
   // No chain identity is written into the list: testnet's comes from its
   // node, and mainnet's genesis is the registry's.
   assert.deepEqual(testnet.genesis, { from: 'node' });

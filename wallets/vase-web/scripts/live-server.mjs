@@ -701,11 +701,13 @@ export function createLiveGateway({
     if (request.method === 'GET' && nodeUrl === '/node-profile') {
       try {
         const identity = mainnetIdentity ?? await node.readIdentity();
+        const nodeMiningPoolOrigin = mainnetRequest
+          ? (hosted && !miningPoolDisabled ? String(knownNetworks.mainnet?.poolOrigin ?? '').trim() : '')
+          : miningPoolOrigin;
         const payload = {
           ...identity,
           ...(paymentMarker && { walletPayments: true }),
-          // Vase mines on testnet only.
-          ...(!mainnetRequest && miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
+          ...(nodeMiningPoolOrigin && { miningPoolUrl: nodeMiningPoolOrigin }),
         };
         send(response, 200, payload, extensionCorsHeaders(request));
       } catch {
