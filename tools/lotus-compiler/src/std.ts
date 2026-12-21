@@ -26,7 +26,12 @@ export type StandardContractSpec = {
   readonly actions: Readonly<Record<string, string>>;
   /** For zero-parameter universal templates, the fixed well-known MAST BranchRoot. */
   readonly universalRoot?: string;
-  /** Shared std helper files (pure `function`s) appended to this contract's source. */
+  /**
+   * Shared std helper files (pure `function`s) appended to this contract's source. Std contracts
+   * compile and verify as one source text (`compileContract`, `createSpendBundle`); a package
+   * import would need a `lotus.toml`, a lock and `compilePackage`, and would change every std
+   * artifact's source record.
+   */
   readonly helpers?: readonly string[];
 };
 

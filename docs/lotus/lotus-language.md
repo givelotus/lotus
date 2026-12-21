@@ -1715,7 +1715,7 @@ The maker is paid by the **token-output rule** (`std/tokens/token-output.lotus`)
 - **Sell a token for XPI:** the order coin holds the token as `[R, order]` with path `[0, 1]` (so `StandardTransferRules` runs beside `fill`), `quote_token` and `quote_rules` are zero, and the maker is paid XPI.
 - **Buy a token with XPI:** the order coin holds XPI under the order alone, `quote_token` is the token and `quote_rules` is `R`, and the maker is paid `[R, maker_payout]`.
 
-Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and a payout to `[R, maker, extra]` are refused.
+Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and payouts to `[R, maker, extra]` (with a second path, or on the single path `[0, 1, 2]`) are refused. No separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave `[[0, 1]]` as the only layout.
 
 The std library appends the helper to the contract's source when it compiles it (`readStandardContractSource`), so the listing below is the complete compiled source:
 
@@ -1771,12 +1771,13 @@ contract IndexedLimitOrder<
 // asset's mint demands no rules (native XPI, or a rule-less token).
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
     require(tx.outputs[k].token_id == token);
+    // No byte literals: the empty cat widens Bytes32 to Bytes to compare with num2bin's zeros.
     if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
         require(tx.outputs[k].exclusive_branch(payee));
     } else {
-        // Exactly [R, payee], R at slot 0, and the single path [0, 1].
+        // Exactly [R, payee], R at slot 0. Both branches on every path, and consensus allows only
+        // distinct, ordered paths, so the single path [0, 1] follows.
         require(tx.outputs[k].branch_count() == 2);
-        require(tx.outputs[k].path_count() == 1);
         require(tx.outputs[k].branch(0) == bytes32(rules));
         require(tx.outputs[k].branch(1) == bytes32(payee));
         require(tx.outputs[k].requires_branch(rules));

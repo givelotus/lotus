@@ -12,9 +12,9 @@ import { ChainConfig } from '../../../wallets/node-pwa/src/lib/chainconfig.js';
 import { launchRuleArgs, requireLaunchRuleQuote } from '../../../wallets/node-pwa/test/smoke/regtest.mjs';
 import { hex, unhex } from '../dist/compiler.js';
 
-export const lotusd = process.env.LOTUS_V2_REGTEST_BIN;
-const scratch = process.env.LOTUS_V2_REGTEST_SCRATCH;
-export const skipWithoutNode = !lotusd && 'set LOTUS_V2_REGTEST_BIN to a Chronik-enabled lotusd';
+export const lotusd = process.env.LOTUS_REGTEST_BIN;
+const scratch = process.env.LOTUS_REGTEST_SCRATCH;
+export const skipWithoutNode = !lotusd && 'set LOTUS_REGTEST_BIN to a Chronik-enabled lotusd';
 export const coinbaseMaturity = 100;
 const hash = /^[0-9a-f]{64}$/;
 
@@ -59,8 +59,8 @@ function rpcFor(port, datadir) {
 
 /** Run `run(rpc, chronikUrl)` against a fresh regtest node; keeps the node log on failure. */
 export async function withRegtest(run) {
-  assert.ok(isAbsolute(lotusd), 'LOTUS_V2_REGTEST_BIN must be an absolute path');
-  assert.ok(scratch && isAbsolute(scratch), 'set LOTUS_V2_REGTEST_SCRATCH to an existing private scratch directory');
+  assert.ok(isAbsolute(lotusd), 'LOTUS_REGTEST_BIN must be an absolute path');
+  assert.ok(scratch && isAbsolute(scratch), 'set LOTUS_REGTEST_SCRATCH to an existing private scratch directory');
   const launchArgs = launchRuleArgs(lotusd);
   const port = await freePort();
   const chronikPort = await freePort();

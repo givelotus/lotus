@@ -175,6 +175,11 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     // Attack: the maker's token paid to [R, maker, extra] with a second path the taker can spend.
     const extra = { flags: 1, value: 10_000n, tokenId, branches: [R, maker.policy.root, taker.policy.root], paths: [[0, 1], [0, 2]] };
     await scriptRefused(sign(await plan(buyInputs(), buyOutputs(extra))), '0:0');
+    // Attack: [R, maker, extra] on the single path [0, 1, 2]; only the branch count refuses it.
+    const thirdBranch = { ...extra, paths: [[0, 1, 2]] };
+    await scriptRefused(sign(await plan(buyInputs(), buyOutputs(thirdBranch))), '0:0');
+    // No path-count attack exists: consensus requires strictly ordered, distinct paths, so with two
+    // branches that every path must require, [[0, 1]] is the only layout the node will decode.
     // Attack: the old payout shape, the token under the maker's branch alone.
     await scriptRefused(sign(await plan(buyInputs(), buyOutputs({ flags: 1, value: 10_000n, tokenId, branches: [maker.policy.root], paths: [[0]] }))), '0:0', '1:0');
     const boughtPlan = await plan(buyInputs(), buyOutputs(held(maker, 10_000n)));

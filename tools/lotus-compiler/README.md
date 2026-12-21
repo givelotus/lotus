@@ -26,15 +26,15 @@ resolved coin's complete branch and path layout before preparing signatures.
 The Python runtime applies the same checks to named spends.
 
 With a current Lotus daemon built with Chronik, run the isolated node suites from this directory.
-They are skipped when `LOTUS_V2_REGTEST_BIN` is unset, so CI does not run them; run them
+They are skipped when `LOTUS_REGTEST_BIN` is unset, so CI does not run them; run them
 locally when you change a std contract they cover:
 
 ```sh
 npm run build
 npm --prefix ../../sdk/typescript/nakamoto ci && npm --prefix ../../sdk/typescript/nakamoto run build
 npm --prefix ../../sdk/typescript/chronik-client ci && npm --prefix ../../sdk/typescript/chronik-client run build
-LOTUS_V2_REGTEST_BIN=/absolute/path/to/lotusd \
-  LOTUS_V2_REGTEST_SCRATCH=/absolute/path/to/existing/private/scratch \
+LOTUS_REGTEST_BIN=/absolute/path/to/lotusd \
+  LOTUS_REGTEST_SCRATCH=/absolute/path/to/existing/private/scratch \
   node --test test/lotusd-regtest.test.mjs test/std-regtest-orders-htlc.test.mjs
 ```
 

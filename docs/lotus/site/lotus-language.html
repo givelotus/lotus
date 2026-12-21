@@ -3090,7 +3090,7 @@ contract RoyaltyTransferRules&lt;
 <li><strong>Sell a token for XPI:</strong> the order coin holds the token as <code>[R, order]</code> with path <code>[0, 1]</code> (so <code>StandardTransferRules</code> runs beside <code>fill</code>), <code>quote_token</code> and <code>quote_rules</code> are zero, and the maker is paid XPI.</li>
 <li><strong>Buy a token with XPI:</strong> the order coin holds XPI under the order alone, <code>quote_token</code> is the token and <code>quote_rules</code> is <code>R</code>, and the maker is paid <code>[R, maker_payout]</code>.</li>
 </ul>
-<p>Proven on a real node by <code>test/std-regtest-orders-htlc.test.mjs</code>: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and a payout to <code>[R, maker, extra]</code> are refused.</p>
+<p>Proven on a real node by <code>test/std-regtest-orders-htlc.test.mjs</code>: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and payouts to <code>[R, maker, extra]</code> (with a second path, or on the single path <code>[0, 1, 2]</code>) are refused. No separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave <code>[[0, 1]]</code> as the only layout.</p>
 <p>The std library appends the helper to the contract's source when it compiles it (<code>readStandardContractSource</code>), so the listing below is the complete compiled source:</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
@@ -3143,12 +3143,13 @@ contract IndexedLimitOrder&lt;
 // asset&#x27;s mint demands no rules (native XPI, or a rule-less token).
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
     require(tx.outputs[k].token_id == token);
+    // No byte literals: the empty cat widens Bytes32 to Bytes to compare with num2bin&#x27;s zeros.
     if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
         require(tx.outputs[k].exclusive_branch(payee));
     } else {
-        // Exactly [R, payee], R at slot 0, and the single path [0, 1].
+        // Exactly [R, payee], R at slot 0. Both branches on every path, and consensus allows only
+        // distinct, ordered paths, so the single path [0, 1] follows.
         require(tx.outputs[k].branch_count() == 2);
-        require(tx.outputs[k].path_count() == 1);
         require(tx.outputs[k].branch(0) == bytes32(rules));
         require(tx.outputs[k].branch(1) == bytes32(payee));
         require(tx.outputs[k].requires_branch(rules));
