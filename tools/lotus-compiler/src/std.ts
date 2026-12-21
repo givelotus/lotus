@@ -26,6 +26,8 @@ export type StandardContractSpec = {
   readonly actions: Readonly<Record<string, string>>;
   /** For zero-parameter universal templates, the fixed well-known MAST BranchRoot. */
   readonly universalRoot?: string;
+  /** Shared std helper files (pure `function`s) appended to this contract's source. */
+  readonly helpers?: readonly string[];
 };
 
 /** Universal BranchRoot of StandardTransferRules (zero-parameter, zero-freeze, zero-tax). */
@@ -232,8 +234,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     summary: 'Hash Time-Locked Contract for trustless cross-chain atomic swaps.',
     walletBadge: 'Atomic Swap HTLC',
     actions: {
-      claim: 'Claim HTLC coins by revealing SHA-256 preimage with recipient signature',
-      refund: 'Refund HTLC coins after timeout height with refund signature',
+      claim: 'Claim HTLC coins by revealing the 32-byte SHA-256 preimage with recipient signature',
+      refund: 'Refund HTLC coins after the refund time with refund signature',
     },
   },
   {
@@ -257,6 +259,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'defi',
     file: 'defi/indexed-limit-order.lotus',
+    helpers: ['tokens/token-output.lotus'],
     summary: '0x-style partial-fill limit order with indexed injective payouts.',
     walletBadge: 'Partial-Fill Limit Order',
     actions: {
@@ -286,7 +289,7 @@ export function getStandardContract(id: string): StandardContractSpec | undefine
 export function readStandardContractSource(id: string): string {
   const spec = getStandardContract(id);
   if (!spec) throw new Error(`unknown standard contract ${id}`);
-  return readFileSync(join(STD_ROOT, spec.file), 'utf8');
+  return [spec.file, ...(spec.helpers ?? [])].map(file => readFileSync(join(STD_ROOT, file), 'utf8')).join('');
 }
 
 export type StandardInterfaceSpec = {

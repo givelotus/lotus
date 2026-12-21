@@ -1244,24 +1244,26 @@ contract VaultWithRecovery<owner: PublicKey, guardian: PublicKey, recovery_heigh
 ```
 
 #### 4. `HTLC` (Hash Time-Locked Contract)
-Canonical atomic swap primitive: `recipient` claims with a SHA-256 preimage, or `refund_key` reclaims after `refund_height`.
+Canonical atomic swap primitive: `recipient` claims with the 32-byte SHA-256 preimage, or `refund_key` reclaims once the median time past reaches `refund_time` (Unix seconds). The other chain of a swap checks the same thing (`OP_SIZE 32 OP_EQUALVERIFY` and SHA-256 on Bitcoin-family chains), so a preimage that opens one side always opens the other, and one time-lock rule fits every chain. Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: a 32-byte claim and a refund after `refund_time` are mined; a 31-byte or 33-byte preimage whose hash is the bound `secret_hash`, and a refund before `refund_time`, are refused.
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Hash Time-Locked Contract (HTLC) for non-custodial cross-chain atomic swaps.
-contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_height: Int> {
-    function claim(sig: Signature, preimage: Bytes(64)) {
-        // Bound preimage width (<= 64 bytes) prevents oversized witness griefing.
+contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_time: Int> {
+    function claim(sig: Signature, preimage: Bytes32) {
+        // Exactly 32 bytes, checked in script: without it a taker could lock the other chain
+        // to the hash of a secret this side accepts but that side refuses, and keep both coins.
+        require(size(preimage) == 32);
         require(sha256(preimage) == secret_hash);
         // Signature binds the claim to the intended recipient (prevents front-running in mempool).
         require(checksig(sig, recipient));
     }
 
     function refund(sig: Signature) {
-        // Absolute block-height lock ensures refund cannot race before swap timeout.
-        require(check_lock(1, refund_height));
+        // Absolute lock by median time past (kind 2), so refund cannot race before the swap timeout.
+        require(check_lock(2, refund_time));
         require(checksig(sig, refund_key));
     }
 }
@@ -1706,19 +1708,29 @@ contract RoyaltyTransferRules<
 ### 8.4 DeFi Primitives
 
 #### 14. `IndexedLimitOrder`
-0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability.
+0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability. Every other input and output is free, so a taker adds fee inputs, receives the asset and takes change in the same transaction.
+
+The maker is paid by the **token-output rule** (`std/tokens/token-output.lotus`), the one std helper for every contract that pays or holds an asset. `quote_rules` is the transfer-rules root `R` the quote asset's mint demands. A token under rules is paid to exactly the branches `[R, maker_payout]` with the single path `[0, 1]`, because its transfer rules refuse any output that `R` does not guard. Native XPI and rule-less tokens pass 32 zero bytes as `quote_rules` and are paid to `exclusive_branch(maker_payout)`. Both directions use the one contract:
+
+- **Sell a token for XPI:** the order coin holds the token as `[R, order]` with path `[0, 1]` (so `StandardTransferRules` runs beside `fill`), `quote_token` and `quote_rules` are zero, and the maker is paid XPI.
+- **Buy a token with XPI:** the order coin holds XPI under the order alone, `quote_token` is the token and `quote_rules` is `R`, and the maker is paid `[R, maker_payout]`.
+
+Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and a payout to `[R, maker, extra]` are refused.
+
+The std library appends the helper to the contract's source when it compiles it (`readStandardContractSource`), so the listing below is the complete compiled source:
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:
-// For order input at index i: outputs[2*i] = maker payout (exclusive_branch),
+// For order input at index i: outputs[2*i] = maker payout (token-output rule),
 // outputs[2*i+1] = order remainder (continues_branch).
 contract IndexedLimitOrder<
     maker: PublicKey,
     maker_payout: BranchRoot,
     quote_token: TokenId,
+    quote_rules: BranchRoot,
     price_num: Int,
     price_den: Int,
     min_fill: Amount
@@ -1736,13 +1748,12 @@ contract IndexedLimitOrder<
         require(payout_idx == 2 * this.input_index);
         require(remainder_idx == 2 * this.input_index + 1);
 
-        // Verify maker receives at least fill_amount * (price_num / price_den) in quote_token,
-        // locked exclusively to maker_payout so takers cannot attach hostile branches.
-        require(tx.outputs[payout_idx].token_id == quote_token);
-        require(tx.outputs[payout_idx].exclusive_branch(maker_payout));
+        // The maker receives at least fill_amount * (price_num / price_den) in quote_token,
+        // in the one output shape the quote asset's transfer rules accept.
+        require(token_output_pays(payout_idx, quote_token, quote_rules, maker_payout));
         require(tx.outputs[payout_idx].value * price_den >= fill_amount * price_num);
 
-        // If partially filled, recreate the exact order covenant for the remaining base tokens.
+        // If partially filled, recreate the exact order covenant for the remaining asset.
         if rem > 0 {
             require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
             require(tx.outputs[remainder_idx].value == rem);
@@ -1751,9 +1762,27 @@ contract IndexedLimitOrder<
     }
 
     function cancel(maker_sig: Signature) {
-        // Maker can cancel and reclaim remaining tokens at any time.
+        // Maker can cancel and reclaim remaining funds at any time.
         require(checksig(maker_sig, maker));
     }
+}
+
+// Token-output rule (std/tokens/token-output.lotus). `rules` is 32 zero bytes when the
+// asset's mint demands no rules (native XPI, or a rule-less token).
+function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
+    require(tx.outputs[k].token_id == token);
+    if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+        require(tx.outputs[k].exclusive_branch(payee));
+    } else {
+        // Exactly [R, payee], R at slot 0, and the single path [0, 1].
+        require(tx.outputs[k].branch_count() == 2);
+        require(tx.outputs[k].path_count() == 1);
+        require(tx.outputs[k].branch(0) == bytes32(rules));
+        require(tx.outputs[k].branch(1) == bytes32(payee));
+        require(tx.outputs[k].requires_branch(rules));
+        require(tx.outputs[k].requires_branch(payee));
+    }
+    return true;
 }
 ```
 

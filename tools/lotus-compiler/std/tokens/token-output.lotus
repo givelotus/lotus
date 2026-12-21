@@ -1,0 +1,24 @@
+
+// Token-output rule, shared by every std contract that pays or holds an asset.
+// Appended to the source of each contract that lists it (src/std.ts), so the rule lives here only.
+//
+// `rules` is the transfer-rules root R that the asset's mint demands, or 32 zero bytes when it
+// demands none (native XPI, or a rule-less token).
+// - With rules: output k has exactly the branches [R, payee], R at slot 0, and the single path [0, 1].
+//   The standard transfer rules refuse a token output that R does not guard, so `exclusive_branch`
+//   is never used for such a token.
+// - Without rules: output k is guarded by `payee` alone (`exclusive_branch`).
+function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
+  require(tx.outputs[k].token_id == token);
+  if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+    require(tx.outputs[k].exclusive_branch(payee));
+  } else {
+    require(tx.outputs[k].branch_count() == 2);
+    require(tx.outputs[k].path_count() == 1);
+    require(tx.outputs[k].branch(0) == bytes32(rules));
+    require(tx.outputs[k].branch(1) == bytes32(payee));
+    require(tx.outputs[k].requires_branch(rules));
+    require(tx.outputs[k].requires_branch(payee));
+  }
+  return true;
+}
