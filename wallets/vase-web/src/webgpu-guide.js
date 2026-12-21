@@ -69,8 +69,10 @@ export function webGpuSetupGuide(env = detectBrowserEnvironment()) {
   if (scheme) {
     if (os === 'linux') {
       return {
-        title: `Enable WebGPU in ${where}`,
-        summary: `${browserLabel} on Linux requires graphics acceleration, WebGPU, and Vulkan enabled.`,
+        title: `WebGPU is disabled in ${where}`,
+        summary: 'On Linux, the native desktop GPU miner is recommended — it uses your GPU directly without experimental browser flags.',
+        preferDesktopMiner: true,
+        stepsHeading: `Or try enabling WebGPU in ${browserLabel} (experimental on Linux)`,
         steps: [
           {
             prefix: 'Open',
@@ -93,6 +95,7 @@ export function webGpuSetupGuide(env = detectBrowserEnvironment()) {
             suffix: 'to confirm WebGPU says Hardware accelerated.',
           },
         ],
+        warning: `Warning: #enable-vulkan switches ${browserLabel}’s compositor to Vulkan and can cause blank pages on some Linux GPU drivers. If pages stop rendering, set #enable-vulkan back to Default (or launch ${browserLabel} with --disable-features=Vulkan).`,
         tip: 'Click any address above to copy it into your address bar.',
         desktopMinerUrl: DESKTOP_MINER_RELEASES_URL,
       };

@@ -17,7 +17,9 @@ test('detects Brave on Linux and returns Brave + Vulkan setup instructions', () 
   assert.equal(env.browser, 'brave');
   assert.equal(env.os, 'linux');
   const guide = webGpuSetupGuide(env);
-  assert.equal(guide.title, 'Enable WebGPU in Brave on Linux');
+  assert.equal(guide.title, 'WebGPU is disabled in Brave on Linux');
+  assert.equal(guide.preferDesktopMiner, true);
+  assert.match(guide.warning, /--disable-features=Vulkan/);
   const codes = guide.steps.map(step => step.code).filter(Boolean);
   assert.deepEqual(codes, [
     'brave://settings/system',
