@@ -1,4 +1,5 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
+import { networkBase } from './network-base.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
@@ -251,7 +252,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   const observed = node('span', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.');
   observed.className = 'analytics-observed';
   const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-  methodApi.href = '/api/v1/explorer/oracle/methodology';
+  methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
   metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
   return [metaRow];
 }
@@ -585,7 +586,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection, history.section)] : []), details];
     if (selection.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-      method.href = '/api/v1/explorer/oracle/methodology';
+      method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
       details.append(method);
     }
     return elements;

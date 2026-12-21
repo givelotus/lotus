@@ -1,5 +1,6 @@
 import { initExplorer } from '~/composables/useExplorer';
 import { isSpaPath, legacyToPath } from '~/utils/routes';
+import { networkBase } from '~~/src/network-base';
 
 // Boots runtime configuration from the server-injected index.html markers and
 // keeps legacy `#/...` links working: old bookmarks, shared links, and the hash
@@ -13,7 +14,14 @@ export default defineNuxtPlugin(nuxtApp => {
 
   // Covers the initial load (`/#/blocks/1`) and any later navigation that
   // carries a legacy fragment.
+  const base = networkBase();
   router.beforeEach(to => {
+    // Nuxt resolves the first route from the address bar without the history
+    // base (router.options.ts), so the network's path prefix is still on it.
+    if (base && (to.path === base || to.path.startsWith(base + '/'))) {
+      const rest = to.fullPath.slice(base.length);
+      return rest.startsWith('/') ? rest : '/' + rest;
+    }
     const target = legacyTarget(to.hash);
     return target ?? true;
   });
@@ -29,7 +37,7 @@ export default defineNuxtPlugin(nuxtApp => {
       ? event.target.closest<HTMLAnchorElement>('a[href^="#/"], .explorer-records a[href^="/"]')
       : null;
     if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
-    const rawHref = anchor.getAttribute('href') ?? '';
+    let rawHref = anchor.getAttribute('href') ?? '';
     if (rawHref.startsWith('#/')) {
       const target = legacyTarget(rawHref);
       if (!target) return;
@@ -37,6 +45,8 @@ export default defineNuxtPlugin(nuxtApp => {
       void router.push(target);
       return;
     }
+    // Record links carry the network's path prefix; the router adds it itself.
+    if (base && (rawHref === base || rawHref.startsWith(base + '/') || rawHref.startsWith(base + '?'))) rawHref = rawHref.slice(base.length) || '/';
     const qIdx = rawHref.indexOf('?');
     const pathOnly = qIdx < 0 ? rawHref : rawHref.slice(0, qIdx);
     if (isSpaPath(pathOnly)) {

@@ -5,7 +5,11 @@
 //   <p class="network-label">LOTUS EXPLORER</p>     (replaced by the network label)
 //   <div aria-label="Network" hidden>               (unhidden for testnet reference)
 //   <form id="connect">                              (gains `hidden` when pinned)
+// A server that serves several networks on one host also fills
+//   body[data-networks]      JSON list of {id, name, base} for the network selector
+//   body[data-network-base]  this page's own entry in that list ("" is the default network)
 import { DEFAULT_NODE_HASH_ORDER, type NodeHashOrder } from '~~/src/address-codec';
+import { networkBase } from '~~/src/network-base';
 
 export { DEFAULT_NODE_HASH_ORDER, type NodeHashOrder };
 
@@ -20,6 +24,34 @@ export interface ExplorerBootConfig {
   hashOrder: NodeHashOrder;
   dailyStats: boolean;
   liveTraffic: boolean;
+  /** Networks this host serves, default first; empty when it serves only one. */
+  networks: ExplorerNetwork[];
+  /** Path prefix that names this page's network ("" for the default network). */
+  networkBase: string;
+}
+
+export interface ExplorerNetwork {
+  id: string;
+  name: string;
+  /** Path prefix of the network's pages and API ("" for the default network). */
+  base: string;
+}
+
+/** The server's network list. Anything malformed yields no selector. */
+function readNetworks(raw: string | undefined): ExplorerNetwork[] {
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    if (!Array.isArray(list)) return [];
+    const networks: ExplorerNetwork[] = [];
+    for (const item of list as Record<string, unknown>[]) {
+      const { id, name, base } = item ?? {};
+      if (typeof id !== 'string' || typeof name !== 'string' || typeof base !== 'string') return [];
+      if (!/^[a-z][a-z0-9]{0,15}$/.test(id) || !name || (base !== '' && base !== '/' + id)) return [];
+      networks.push({ id, name, base });
+    }
+    return networks;
+  } catch { return []; }
 }
 
 export const DEFAULT_NETWORK_LABEL = 'LOTUS EXPLORER';
@@ -43,13 +75,15 @@ export function readBootConfig(doc: Document): ExplorerBootConfig {
     hashOrder,
     dailyStats: body?.dataset.dailyStats === 'true',
     liveTraffic: body?.dataset.liveTraffic === '1',
+    networks: readNetworks(body?.dataset.networks),
+    networkBase: networkBase(doc),
   };
 }
 
-/** Chronik API origin: same origin when pinned, otherwise `?api=`, session, or same origin. */
+/** Chronik API base: this network on the same origin when pinned, otherwise `?api=`, session, or same origin. */
 export function resolveApiBase(config: ExplorerBootConfig, href: string, session?: Pick<Storage, 'getItem'>): string {
   const url = new URL(href);
-  if (config.pinned) return url.origin;
+  if (config.pinned) return url.origin + config.networkBase;
   let stored: string | null = null;
   try { stored = session?.getItem('lotus-explorer-base') ?? null; } catch { /* storage unavailable */ }
   return url.searchParams.get('api') ?? stored ?? url.origin;

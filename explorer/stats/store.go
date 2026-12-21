@@ -74,8 +74,11 @@ func (s store) initManaged(ctx context.Context, suffix string) error {
 // chain. prove asks the native source whether it serves that chain; it is
 // consulted only when the database is bound to another chain.
 func (s store) initProving(ctx context.Context, suffix string, prove func(context.Context) error) error {
-	if suffix != "" && suffix != "stage" && suffix != "prod" {
-		return errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
+	if _, err := managedDatabaseTarget(suffix, "init"); err != nil {
+		return err
+	}
+	if err := managedChain(suffix, s.id); err != nil {
+		return err
 	}
 	var rebound string
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {

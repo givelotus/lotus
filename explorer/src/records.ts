@@ -1,5 +1,6 @@
 import { object, type Json, type ObjectValue } from './client.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
+import { networkBase } from './network-base.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -877,7 +878,7 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   for (const branch of branches) {
     const item = node('li');
     const anchor = node('a', branch) as HTMLAnchorElement;
-    anchor.href = '/branches?root=' + encodeURIComponent(branch);
+    anchor.href = networkBase() + '/branches?root=' + encodeURIComponent(branch);
     anchor.className = 'id-pill id-pill-link';
     anchor.setAttribute('aria-label', 'Branch root ' + branch);
     item.append(copyableWrap(anchor, branch, 'branch root'));

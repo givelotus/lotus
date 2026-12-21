@@ -14,14 +14,19 @@ import (
 // identity. Fail closed on the managed database and login identity separately
 // from the chain checkpoint, including actual server identity on every pool
 // connection (not just credential parsing or secret name conventions).
+// Mainnet statistics live in databases of their own (lotus_stats_mainnet_stage
+// and lotus_stats_mainnet_prod), so a mainnet process can never be pointed at
+// a testnet database or the reverse.
 type managedDatabaseIdentity struct{ database, user string }
+
+var managedSuffixes = map[string]bool{"stage": true, "prod": true, "mainnet_stage": true, "mainnet_prod": true}
 
 func managedDatabaseTarget(suffix, mode string) (managedDatabaseIdentity, error) {
 	if suffix == "" {
 		return managedDatabaseIdentity{}, nil
 	}
-	if suffix != "stage" && suffix != "prod" {
-		return managedDatabaseIdentity{}, errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
+	if !managedSuffixes[suffix] {
+		return managedDatabaseIdentity{}, errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage, prod, mainnet_stage or mainnet_prod")
 	}
 	role := ""
 	switch mode {
@@ -38,6 +43,17 @@ func managedDatabaseTarget(suffix, mode string) (managedDatabaseIdentity, error)
 	}
 	database := "lotus_stats_" + suffix
 	return managedDatabaseIdentity{database, database + "_" + role}, nil
+}
+
+// managedChain keeps each managed database with its own network: the mainnet
+// databases hold only the chain pinned to its genesis block, and the others
+// never do. `init` rebinds a database to the chain it is given and discards
+// the rows of the chain it held, so a wrong pairing must stop before it.
+func managedChain(suffix string, id identity) error {
+	if suffix != "" && strings.HasPrefix(suffix, "mainnet_") != (id.checkpointHeight() == 0) {
+		return errors.New("mainnet statistics use STATS_MANAGED_ROLE_SUFFIX mainnet_stage or mainnet_prod, and no other network does")
+	}
+	return nil
 }
 
 func (target managedDatabaseIdentity) validate(database, user string) error {
@@ -69,7 +85,7 @@ func (target managedDatabaseIdentity) verify(ctx context.Context, db databaseIde
 // inside the same advisory-locked transaction. No application process creates
 // logins, passwords, role memberships or cross-database privileges.
 func grantManagedRoles(ctx context.Context, tx pgx.Tx, suffix string) error {
-	if suffix != "stage" && suffix != "prod" {
+	if !managedSuffixes[suffix] {
 		return errors.New("invalid managed statistics role suffix")
 	}
 	role := func(kind string) string { return pgx.Identifier{"lotus_stats_" + suffix + "_" + kind}.Sanitize() }
