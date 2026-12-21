@@ -36,6 +36,15 @@ identified internally as `EIA-EPM-5.3-US-industrial-monthly`.
   release metadata are public. The separate [API v2](https://www.eia.gov/opendata/documentation.php)
   supports the electricity retail-sales dataset and requires an API key in
   requests. We avoid key handling for this source.
+- EIA's web edge refuses (HTTP 403 "Access Denied") a client name it does not
+  recognise unless the `User-Agent` carries a contact URL in the
+  `(+https://...)` form. The poller therefore identifies itself as
+  `LotusExplorer/reference-data/1 (+https://lotus.net)` (`eiaUserAgent` in
+  [`sources_eia.go`](sources_eia.go)); the earlier `(lotus.net)` suffix was
+  accepted until mid-December 2026 and then refused, which left the series
+  `upstream_failed`. A failed poll logs its reason in the `economic-sources`
+  container. To check the provider by hand, run
+  `STATS_TEST_EIA_LIVE=1 go test -run TestEIALiveProvider -count=1 -v .`
 
 ### Verified bundled baseline
 

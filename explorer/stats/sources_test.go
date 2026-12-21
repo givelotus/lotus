@@ -149,6 +149,9 @@ func sourceMockClient(t *testing.T, workbook, metadata []byte) *http.Client {
 		if r.Method != http.MethodGet {
 			t.Error("unexpected upstream method")
 		}
+		if got := r.Header.Get("User-Agent"); !strings.HasPrefix(got, "LotusExplorer/") || !strings.HasSuffix(got, " (+https://lotus.net)") {
+			t.Errorf("upstream client name %q lacks the contact URL EIA requires", got)
+		}
 		var data []byte
 		switch r.URL.String() {
 		case eiaWorkbookURL:
