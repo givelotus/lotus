@@ -14,7 +14,7 @@ Open the P2P port (`10605` on mainnet) in your firewall if you want inbound peer
 
 ## Enable the Chronik indexer
 
-Chronik runs in-process inside `lotusd` rather than as a separate daemon. Enable it in `lotus.conf` (or via command-line flags):
+Chronik runs in-process inside `lotusd` rather than as a separate daemon. Enable it in `lotusd.conf` (or via command-line flags):
 
 ```ini
 server=1
@@ -49,7 +49,7 @@ Moving off NNG onto WebSockets and SSE means you no longer need native C++ NNG l
 
 `lotusd` exposes native Prometheus metrics at `/metrics` on its RPC listener under the `fullnode_*` namespace. Metrics are served without RPC authentication to hosts listed in `-rpcallowip`, and they are never exposed on `-publicbind` listeners.
 
-Add two flags to `lotus.conf`:
+Add two flags to `lotusd.conf`:
 
 ```ini
 metrics=1
