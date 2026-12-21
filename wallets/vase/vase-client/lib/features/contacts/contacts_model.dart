@@ -18,15 +18,12 @@ String _recordNetwork(V2Network network) =>
     network == V2Network.testnet ? 'testnet' : 'mainnet';
 
 /// Returns `true` when [text] is a valid reusable Lotus Payment Code for [network].
-bool isPaymentCodeContact(
-  String text, {
-  V2Network network = constants.v2Network,
-}) {
+bool isPaymentCodeContact(String text, {V2Network? network}) {
   final value = text.trim();
   if (value.isEmpty || value.contains('?')) return false;
   try {
     decodeLotusPaymentCodeAddress(
-      LotusPaymentCodeNetwork.forNetwork(network),
+      LotusPaymentCodeNetwork.forNetwork(network ?? constants.activeNetwork),
       value,
     );
     return true;
@@ -39,7 +36,7 @@ bool isPaymentCodeContact(
 }
 
 /// A current Lotus contact address, reusable Payment Code, or an amount-free payment URI.
-String contactAddress(String text, {V2Network network = constants.v2Network}) {
+String contactAddress(String text, {V2Network? network}) {
   final value = text.trim();
   if (value.contains('?')) {
     throw const FormatException(
@@ -73,24 +70,25 @@ class WalletContact {
   final String? note;
   final int updatedAtUnixMs;
 
-  bool isPaymentCode({V2Network network = constants.v2Network}) =>
+  bool isPaymentCode({V2Network? network}) =>
       isPaymentCodeContact(address, network: network);
 
-  Map<String, Object?> toJson({V2Network network = constants.v2Network}) => {
+  Map<String, Object?> toJson({V2Network? network}) => {
     'id': id,
     'name': name,
     'addresses': [
-      {'chain': 'XPI', 'network': _recordNetwork(network), 'address': address},
+      {
+        'chain': 'XPI',
+        'network': _recordNetwork(network ?? constants.activeNetwork),
+        'address': address,
+      },
     ],
     if (deviceContactId != null) 'deviceContactId': deviceContactId,
     if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
     if (updatedAtUnixMs > 0) 'updatedAtUnixMs': updatedAtUnixMs,
   };
 
-  factory WalletContact.fromJson(
-    Object? value, {
-    V2Network network = constants.v2Network,
-  }) {
+  factory WalletContact.fromJson(Object? value, {V2Network? network}) {
     if (value is! Map<String, dynamic> ||
         value['id'] is! String ||
         value['name'] is! String ||
@@ -105,7 +103,8 @@ class WalletContact {
     if (addresses.length != 1 ||
         addresses.first is! Map ||
         addresses.first['chain'] != 'XPI' ||
-        addresses.first['network'] != _recordNetwork(network)) {
+        addresses.first['network'] !=
+            _recordNetwork(network ?? constants.activeNetwork)) {
       throw const FormatException('Unsupported contact address');
     }
     final id = value['id'] as String, name = value['name'] as String;
@@ -130,15 +129,15 @@ class WalletContact {
 
 /// App-owned identities; phone links are optional, never wallet/key identifiers.
 class ContactsModel extends ChangeNotifier {
-  ContactsModel({
-    this._storage = walletSecureStorage,
-    this.network = constants.v2Network,
-  });
+  ContactsModel({this._storage = walletSecureStorage, V2Network? network})
+    : network = network ?? constants.activeNetwork;
   final FlutterSecureStorage _storage;
   final V2Network network;
-  String get _storageKey => network == V2Network.testnet
-      ? '${contactsStorageKey}_public_testnet'
-      : contactsStorageKey;
+  String get _storageKey => switch (network) {
+    V2Network.mainnet => '${contactsStorageKey}_mainnet',
+    V2Network.testnet => '${contactsStorageKey}_public_testnet',
+    V2Network.regtest => contactsStorageKey,
+  };
   List<WalletContact> _contacts = [];
   List<WalletContact> get contacts => List.unmodifiable(_contacts);
   bool loaded = false, unavailable = false, busy = false;

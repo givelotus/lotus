@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
-import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -335,9 +334,7 @@ Future<bool> showBrowserConnectSheet(
       request.chainId ??
       (request.requestedChains.isNotEmpty
           ? request.requestedChains.first
-          : (walletModel.network == V2Network.testnet
-                ? constants.publicTestnetProfileId
-                : constants.walletProfileId));
+          : constants.walletProfileId(walletModel.network));
 
   String? publicKeyHex;
   String? signatureHex;

@@ -298,7 +298,7 @@ class SettingsPage extends HookWidget {
                   dense: true,
                   title: const Text('Network & Server'),
                   subtitle: Text(
-                    '${activeServerConfig.displayHost} · $walletProfileId',
+                    '${activeServerConfig.displayHost} · ${walletProfileId(activeNetwork)}',
                   ),
                   leading: const Icon(
                     Icons.dns_outlined,
@@ -462,16 +462,16 @@ class _NetworkAndServerPageState extends State<_NetworkAndServerPage> {
       ),
       children: [
         const _SettingsSectionHeader('Active Network'),
-        const _SettingsCard(
+        _SettingsCard(
           children: [
             ListTile(
               dense: true,
-              leading: Icon(
+              leading: const Icon(
                 Icons.public,
                 color: LotusTokens.darkAccentPrimary,
               ),
-              title: Text(walletProfileId),
-              subtitle: Text(walletNetworkLabel),
+              title: Text(walletProfileId(activeNetwork)),
+              subtitle: Text(walletNetworkLabel(activeNetwork)),
             ),
           ],
         ),

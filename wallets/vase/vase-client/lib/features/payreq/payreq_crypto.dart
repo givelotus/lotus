@@ -13,6 +13,7 @@ import 'package:lotus_dart/nakamoto.dart'
         verifySchnorrBip340;
 import 'package:lotus_dart/v2.dart' show maxNativePaymentAtoms;
 import 'package:pointycastle/export.dart';
+import 'package:vase/config/constants.dart' show activeNetwork;
 
 import 'cbor.dart';
 
@@ -137,20 +138,18 @@ String payreqTopicHashForPaymentCode(LotusPaymentCode paymentCode) =>
 Uint8List payreqSealedSenderDigest(Uint8List innerPayloadCborBytes) =>
     _sha256([...utf8.encode('lotus/vase-msg/v1:'), ...innerPayloadCborBytes]);
 
-LotusPaymentCode? _tryDecodePaymentCodeAnyNetwork(String address) {
+/// Decodes [address] only as the active network's payment code.
+LotusPaymentCode? _tryDecodeActivePaymentCode(String address) {
   final trimmed = address.trim();
   if (trimmed.isEmpty) return null;
-  for (final net in const [
-    LotusPaymentCodeNetwork.testnet,
-    LotusPaymentCodeNetwork.regtest,
-  ]) {
-    try {
-      return decodeLotusPaymentCodeAddress(net, trimmed);
-    } on FormatException {
-      // Try next network descriptor.
-    }
+  try {
+    return decodeLotusPaymentCodeAddress(
+      LotusPaymentCodeNetwork.forNetwork(activeNetwork),
+      trimmed,
+    );
+  } on FormatException {
+    return null;
   }
-  return null;
 }
 
 /// Computes `sha256("lotus/payreq/v1:pull:" + topicHash + ":" + timestamp)`.
@@ -886,7 +885,7 @@ class PayreqEnvelope {
     if (sealedSigRaw is Uint8List && sealedSigRaw.length == 64) {
       sealedSig = sealedSigRaw;
       if (senderPayCode != null && senderPayCode.trim().isNotEmpty) {
-        final decodedSender = _tryDecodePaymentCodeAnyNetwork(senderPayCode);
+        final decodedSender = _tryDecodeActivePaymentCode(senderPayCode);
         if (decodedSender != null) {
           final digest = payreqSealedSenderDigest(payloadBytesRaw);
           try {

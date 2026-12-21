@@ -1,4 +1,4 @@
-// A wallet opened on the default build's client (public testnet) commits to
+// A wallet opened on the default build's client (public mainnet) commits to
 // branch roots under the node's tags: lotusd src/lotus_v2/tagged_hash.cpp
 // names the branch domain "Lotus/branch" on every network.
 import 'dart:convert';
@@ -15,10 +15,10 @@ void main() {
     const seed =
         'abandon abandon abandon abandon abandon abandon abandon '
         'abandon abandon abandon abandon about';
-    expect(config.v2Network, V2Network.testnet);
+    expect(config.activeNetwork, V2Network.mainnet);
     final chronik = config.configuredChronik()!;
     addTearDown(chronik.close);
-    expect(chronik.isPublic, isTrue);
+    expect(chronik.publicNetwork, V2Network.mainnet);
     final keys = await Keys.construct(seed);
     final wallet = Wallet(keys, chronik: chronik);
 

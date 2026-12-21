@@ -8,17 +8,20 @@ import 'package:lotus_dart/v2.dart'
         LotusCommitmentDomain,
         LotusWalletProfile,
         V2Network,
+        mainnetProfileId,
         publicTestnetProfileId,
         v2TxVersion;
 
-/// Active public testnet profile ID, generated from
-/// `docs/lotus/network-profiles/v1.json`.
-export 'package:lotus_dart/v2.dart' show publicTestnetProfileId;
+/// Public profile IDs, generated from `docs/lotus/network-profiles/v1.json`.
+export 'package:lotus_dart/v2.dart'
+    show mainnetProfileId, publicTestnetProfileId;
 
-const walletNetworkSelector = String.fromEnvironment(
-  'LOTUS_NETWORK',
-  defaultValue: 'testnet',
-);
+/// Build selector. Unset (or `testnet`) is the public build, which offers
+/// mainnet and testnet at run time; `regtest` is the developer build.
+const walletNetworkSelector = String.fromEnvironment('LOTUS_NETWORK');
+
+/// True for the developer build: regtest only, no network switch.
+const isRegtestBuild = walletNetworkSelector == 'regtest';
 
 /// Canonical short Universal Link / App Link origin (`https://xpi.cash/{s,a,p}`).
 const shortUniversalLinkOrigin = 'https://xpi.cash';
@@ -132,36 +135,51 @@ class UnifiedBackendEndpoints {
 
 const unifiedBackendEndpoints = UnifiedBackendEndpoints();
 
-const v2Network = walletNetworkSelector == 'testnet'
-    ? V2Network.testnet
-    : V2Network.regtest;
-const walletProfileId = walletNetworkSelector == 'testnet'
-    ? publicTestnetProfileId
-    : 'lotus-regtest';
-const walletNetworkLabel = walletNetworkSelector == 'testnet'
-    ? 'Lotus testnet · Test funds'
-    : 'Lotus regtest · Test funds';
+/// The network of the mounted app tree. Set once before each mount (startup
+/// and every network switch); objects that hold wallet state capture it when
+/// they are built.
+V2Network activeNetwork = isRegtestBuild
+    ? V2Network.regtest
+    : V2Network.mainnet;
+
+String walletProfileId(V2Network network) => switch (network) {
+  V2Network.mainnet => mainnetProfileId,
+  V2Network.testnet => publicTestnetProfileId,
+  V2Network.regtest => 'lotus-regtest',
+};
+
+String walletNetworkLabel(V2Network network) => switch (network) {
+  V2Network.mainnet => 'Lotus',
+  V2Network.testnet => 'Lotus testnet · Test funds',
+  V2Network.regtest => 'Lotus regtest · Test funds',
+};
 
 /// Reject an unexpected build selector before accessing any wallet storage.
+/// `testnet` is an alias of the public build; drop it when the CI build
+/// scripts stop passing `LOTUS_NETWORK=testnet`.
 void checkV2NetworkSelector(String selector) {
-  if (selector != 'regtest' && selector != 'testnet') {
+  if (selector != '' && selector != 'regtest' && selector != 'testnet') {
     throw UnsupportedError('No admitted native wallet profile for $selector');
   }
 }
 
-/// Public testnet uses the pinned wallet gateway. Regtest remains loopback-only.
+/// Mainnet and testnet use the pinned wallet gateway. Regtest remains
+/// loopback-only.
 ChronikV2Client? configuredChronik({
-  V2Network network = v2Network,
+  V2Network? network,
   String url = const String.fromEnvironment('CHRONIK_URL'),
   String checkpoint = const String.fromEnvironment('LOTUS_REGTEST_BLOCK_ONE'),
 }) {
-  if (network == V2Network.testnet) {
+  network ??= activeNetwork;
+  if (network != V2Network.regtest) {
     if (url.isNotEmpty || checkpoint.isNotEmpty) {
-      throw UnsupportedError('Public testnet uses the pinned wallet gateway');
+      throw UnsupportedError('Public networks use the pinned wallet gateway');
     }
-    return ChronikV2Client.publicTestnet();
+    return network == V2Network.mainnet
+        ? ChronikV2Client.publicMainnet()
+        : ChronikV2Client.publicTestnet();
   }
-  if (network != V2Network.regtest || url.isEmpty || checkpoint.isEmpty) {
+  if (url.isEmpty || checkpoint.isEmpty) {
     return null;
   }
   try {
@@ -175,13 +193,14 @@ ChronikV2Client? configuredChronik({
 
 /// Resolve the wallet's startup connection before opening its storage.
 Future<ChronikV2Client?> openConfiguredChronik({
-  V2Network network = v2Network,
+  V2Network? network,
   String url = const String.fromEnvironment('CHRONIK_URL'),
   String checkpoint = const String.fromEnvironment('LOTUS_REGTEST_BLOCK_ONE'),
   String? resetProfile = const bool.hasEnvironment('LOTUS_REGTEST_PROFILE')
       ? const String.fromEnvironment('LOTUS_REGTEST_PROFILE')
       : null,
 }) async {
+  network ??= activeNetwork;
   if (resetProfile == null) {
     return configuredChronik(
       network: network,

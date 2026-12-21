@@ -245,6 +245,9 @@ class Wallet {
   Future<void>? _stateQueue;
   bool _sending = false;
 
+  /// True while a payment is being sent or checked.
+  bool get sending => _sending;
+
   String? get _storageScope {
     final profile = chronik?.regtestProfile;
     return profile == null

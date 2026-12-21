@@ -102,7 +102,7 @@ void main() {
   test(
     'mine to Vase, spend exact URI amount, confirm through Chronik and RPC',
     () async {
-      expect(constants.v2Network, V2Network.regtest);
+      expect(constants.activeNetwork, V2Network.regtest);
       final chronik = await constants.openConfiguredChronik(
         network: V2Network.regtest,
         url: _env['CHRONIK_URL']!,

@@ -25,7 +25,7 @@ void main() {
     expect(parseLotusAppLink(fixtureUri(1000001)).amount, BigInt.from(1000001));
     expect(parseLotusAppLink(fixtureUri(1000000)).amount, BigInt.from(1000000));
     expect(parseLotusAppLink(fixtureUri(1)).amount, BigInt.one);
-    final otherNetwork = config.v2Network == V2Network.testnet
+    final otherNetwork = config.activeNetwork == V2Network.testnet
         ? V2Network.regtest
         : V2Network.testnet;
     for (final invalid in [
@@ -103,28 +103,32 @@ void main() {
     },
   );
 
-  testWidgets('public testnet build opens a cold txpi checkout link', (
-    tester,
-  ) async {
-    final send = SendModel();
-    final model = WalletModel(null, initialize: false);
-    final address = fixtureKey(1).address(V2Network.testnet).encode();
-    addTearDown(model.dispose);
-    addTearDown(send.dispose);
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider.value(value: model),
-          ChangeNotifierProvider.value(value: send),
-        ],
-        child: VaseApp(initialPaymentLink: 'lotus:$address?amount=1.234567'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(send.address, address);
-    expect(send.amount, BigInt.from(1234567));
-    expect(find.text('Confirm & send'), findsNothing);
-  }, skip: config.v2Network != V2Network.testnet);
+  for (final network in [V2Network.mainnet, V2Network.testnet]) {
+    testWidgets('public build opens a cold ${network.hrp} checkout link on '
+        '${network.name}', (tester) async {
+      final previous = config.activeNetwork;
+      config.activeNetwork = network;
+      addTearDown(() => config.activeNetwork = previous);
+      final send = SendModel();
+      final model = WalletModel(null, initialize: false);
+      final address = fixtureKey(1).address(network).encode();
+      addTearDown(model.dispose);
+      addTearDown(send.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: model),
+            ChangeNotifierProvider.value(value: send),
+          ],
+          child: VaseApp(initialPaymentLink: 'lotus:$address?amount=1.234567'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(send.address, address);
+      expect(send.amount, BigInt.from(1234567));
+      expect(find.text('Confirm & send'), findsNothing);
+    });
+  }
 
   testWidgets(
     'cold and warm links prefill and only explicit confirmation pays',
@@ -181,7 +185,7 @@ void main() {
       expect(find.text('1.000001 XPI'), findsOneWidget);
       expect(chronik.broadcasts, isEmpty);
 
-      final warm = fixtureKey(4).address(config.v2Network).encode();
+      final warm = fixtureKey(4).address(config.activeNetwork).encode();
       links.add('lotus:$warm?amount=1.250001');
       await tester.pumpAndSettle();
       expect(send.address, warm);
@@ -272,7 +276,7 @@ void main() {
         find.byKey(const ValueKey('camera'), skipOffstage: false),
         findsNothing,
       );
-      final unrelated = fixtureKey(4).address(config.v2Network).encode();
+      final unrelated = fixtureKey(4).address(config.activeNetwork).encode();
       coveredCamera('lotus:$unrelated?amount=1');
       await tester.pumpAndSettle();
       expect(send.address, fixtureAddress);

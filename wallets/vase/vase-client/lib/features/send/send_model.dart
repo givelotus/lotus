@@ -18,12 +18,12 @@ class SendModel extends ChangeNotifier {
 
   /// Returns `true` when the current recipient text is a valid reusable Lotus
   /// Payment Code (BIP-47 / ACN) for [network].
-  bool isPaymentCode({V2Network network = constants.v2Network}) {
+  bool isPaymentCode({V2Network? network}) {
     final trimmed = _address.trim();
     if (trimmed.isEmpty) return false;
     try {
       decodeLotusPaymentCodeAddress(
-        LotusPaymentCodeNetwork.forNetwork(network),
+        LotusPaymentCodeNetwork.forNetwork(network ?? constants.activeNetwork),
         trimmed,
       );
       return true;
