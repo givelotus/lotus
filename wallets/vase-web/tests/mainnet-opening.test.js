@@ -297,7 +297,7 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   assert.equal(open.json().walletPayments, true);
   assert.equal(open.json().rpcBefore.blocks, 0);
   assert.deepEqual(open.json().checkpoint, { height: 0, hash: genesis });
-  assert.equal('miningPoolUrl' in open.json(), false, 'Vase does not mine on mainnet');
+  assert.equal(open.json().miningPoolUrl, 'https://mainnet.lotus.net');
 
   // Index reads go to the node the path names.
   assert.equal((await request(gateway, '/mainnet/api/v1/chronik/status')).text(), 'main');
