@@ -47,11 +47,18 @@ if (statsOrigin && (!pinned || !['http:', 'https:'].includes(statsOrigin.protoco
     || (!deployed && !loopback.includes(statsOrigin.hostname)))) {
   throw new Error('Daily statistics require a pinned Explorer and a trusted HTTP(S) origin.');
 }
+const allowedUpstreamPrefixes = new Set(['', '/chronik']);
+const configuredApiPrefix = process.env.CHRONIK_API_PREFIX;
+if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configuredApiPrefix)) {
+  throw new Error('CHRONIK_API_PREFIX must be empty or /chronik.');
+}
+const upstreamMountPrefix = configuredApiPrefix ?? '';
 let statsBinding;
 let binding;
 let networkLabel;
 let watchHrp;
 let checkpointDisplay;
+let checkpointHeight = 1;
 let nodeHashOrder = workbench && process.env.LOTUS_WORKBENCH_HASH_ORDER || DEFAULT_NODE_HASH_ORDER;
 if (!['native', 'reverse-native'].includes(nodeHashOrder)) throw new Error('Invalid workbench hash order.');
 let watchResetBranch = false;
@@ -101,7 +108,33 @@ if (pinned) {
     ? readRegtestCapture(registry, configuredProfile, configuredCheckpoint) : null;
   const id = captured?.id ?? configuredProfile;
   const profile = captured?.profile ?? (Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined);
-  const checkpoint = captured?.checkpoint ?? configuredCheckpoint;
+  // Mainnet is identified by its genesis block alone: its first block can
+  // take days to mine and can be replaced like any other. Every other network
+  // keeps a block-1 checkpoint. Keep in step with pinsGenesis in stats/web.go.
+  const mainnet = !captured && registry.schema === 'lotus-v2/network-profiles/1' &&
+    id === registry.signing_profiles?.mainnet && profile?.rpc_network === 'main' &&
+    profile.native_address_hrp === 'xpi' && isHash(profile.genesis_chronik_hex) &&
+    convertNodeHash(profile.genesis_rpc_hex, profile.rpc_genesis_byte_order) === profile.genesis_chronik_hex;
+  if (mainnet && configuredCheckpoint !== undefined) {
+    throw new Error('Mainnet is pinned to its genesis block: unset LOTUS_BLOCK_ONE_RPC.');
+  }
+  const checkpoint = mainnet ? profile.genesis_rpc_hex : captured?.checkpoint ?? configuredCheckpoint;
+  if (!mainnet && profile && checkpoint === profile.genesis_rpc_hex) {
+    throw new Error('LOTUS_BLOCK_ONE_RPC must be the block-1 hash; only mainnet is pinned to its genesis block.');
+  }
+  // The registry does not write mainnet's Chronik index profile: the node is its source.
+  let indexProfile = profile?.chronik_index_profile_id;
+  while (mainnet && api && indexProfile === undefined) {
+    try {
+      const remote = await readResponse(upstreamMountPrefix + '/status',
+        {headers: {Accept: 'application/x-protobuf'}, signal: AbortSignal.timeout(1500)}, api);
+      const reported = remote.status === 200
+        ? decodeRouteResponse('/status', remote.bytes, profile.rpc_genesis_byte_order).binding : null;
+      if (reported?.chain_id === profile.signing_chain_id_hex && reported.genesis === profile.genesis_rpc_hex &&
+          isHash(reported.profile_id)) indexProfile = reported.profile_id;
+    } catch { /* The node is not answering yet. */ }
+    if (indexProfile === undefined) await new Promise(resolve => setTimeout(resolve, 2000));
+  }
   const privateTestnetReview = !deployed && !publicTestnet && registry.schema === 'lotus-v2/release-testnet-review/1'
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
@@ -123,10 +156,9 @@ if (pinned) {
   const validRegistryProfile = (!hosted || privateTestnetReview) &&
     (registry.schema === 'lotus-v2/network-profiles/1' || privateTestnetReview) &&
     profile?.source_commit && ['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) &&
-    [profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
-      checkpoint].every(isHash);
+    [profile.signing_chain_id_hex, profile.genesis_chronik_hex, indexProfile, checkpoint].every(isHash);
   if (!api || !(captured || validRegistryProfile)) {
-    throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
+    throw new Error('Select a generated Lotus profile and, except on mainnet, a trusted instance block-1 RPC hash.');
   }
   testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
@@ -136,8 +168,9 @@ if (pinned) {
   nodeHashOrder = profile.rpc_genesis_byte_order;
   const genesisDisplay = convertNodeHash(profile.genesis_chronik_hex, nodeHashOrder);
   binding = {chain_id: profile.signing_chain_id_hex, genesis: genesisDisplay,
-    profile_id: profile.chronik_index_profile_id};
+    profile_id: indexProfile};
   checkpointDisplay = checkpoint;
+  checkpointHeight = mainnet ? 0 : 1;
   watchResetBranch = Boolean(captured || (profile.signing_network_name &&
     [registry.signing_profiles?.regtest, registry.signing_profiles?.testnet].includes(id)));
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
@@ -145,12 +178,6 @@ if (pinned) {
 }
 
 const apiPrefix = '/api/v1/explorer';
-const allowedUpstreamPrefixes = new Set(['', '/chronik']);
-const configuredApiPrefix = process.env.CHRONIK_API_PREFIX;
-if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configuredApiPrefix)) {
-  throw new Error('CHRONIK_API_PREFIX must be empty or /chronik.');
-}
-const upstreamMountPrefix = configuredApiPrefix ?? '';
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
 const blockDetailRoute = /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64})$/;
 const pendingTxRoute = /^\/transactions\/by-id\/([0-9a-f]{64})\/pending$/;
@@ -294,12 +321,12 @@ async function ready(requestSignal) {
   const signal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
   const status = await readChronik('/status', '', {signal});
   if (status.status !== 200) return false;
-  const block = await readChronik('/blocks/by-height/1', '', {signal});
+  const block = await readChronik('/blocks/by-height/' + checkpointHeight, '', {signal});
   if (block.status !== 200) return false;
   const state = status.decoded;
   const anchor = block.decoded;
   const valid = state.api_version === '1' && state.ready === true && anchor.api_version === '1' &&
-    anchor.data?.height === '1' && anchor.data.block_id === checkpointDisplay &&
+    anchor.data?.height === String(checkpointHeight) && anchor.data.block_id === checkpointDisplay &&
     Object.entries(binding).every(([key, value]) =>
       state.binding?.[key] === value && anchor.snapshot?.[key] === value) &&
     typeof state.service_epoch === 'string' && state.service_epoch === anchor.snapshot.service_epoch &&

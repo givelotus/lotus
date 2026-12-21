@@ -78,9 +78,9 @@ function readStatus(value, expectedBinding) {
   requireFact(status.api_version === '1' && status.ready === true && status.reason === 'ready' &&
     capabilities.blocks === true && capabilities.transactions === true && capabilities.outputs === true,
     'Native block, transaction or output index unavailable');
-  const height = uint(indexed.height, U64_MAX - 1n);
+  uint(indexed.height, U64_MAX - 1n);
   const tip = hash(indexed.block_id);
-  requireFact(height >= 1n && tip !== ZERO_HASH &&
+  requireFact(tip !== ZERO_HASH &&
     authoritative.height === indexed.height && authoritative.block_id === tip,
     'Native indexed and authoritative tips differ');
   readCoverage(status.coverage, indexed.height);
@@ -260,14 +260,19 @@ function waitWithSignal(promise, signal) {
  * caller-pinned origin/prefix, imposing its own bounded HTTP response size.
  * Each collect opens a fresh observation. Concurrent callers may join the
  * same pinned work while each retains its independent cancellation.
+ *
+ * blockOne is the checkpoint that pins the chain: block 1, or the genesis
+ * itself for mainnet, where a replaced block 1 is an ordinary reorganisation.
+ * The caller decides which networks may pass their genesis.
  */
 export function createOracleSource({read, binding, blockOne, hashOrder = DEFAULT_NODE_HASH_ORDER, maxCacheEntries = 2048,
   concurrency = 1, timeoutMs = 45000} = {}) {
   requireFact(typeof read === 'function', 'Missing native read callback');
   const expectedBinding = readBinding(binding);
   const expectedBlockOne = hash(blockOne);
-  requireFact(expectedBlockOne !== ZERO_HASH && expectedBlockOne !== expectedBinding.genesis,
-    'Missing independent native block-one checkpoint');
+  requireFact(expectedBlockOne !== ZERO_HASH, 'Missing native checkpoint');
+  const pinHeight = expectedBlockOne === expectedBinding.genesis ? 0n : 1n;
+  const pinParent = pinHeight === 0n ? ZERO_HASH : expectedBinding.genesis;
   requireFact(Number.isInteger(maxCacheEntries) && maxCacheEntries >= 1 && maxCacheEntries <= 4096 &&
     Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 16 &&
     Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 120000, 'Invalid oracle source limits');
@@ -323,10 +328,11 @@ export function createOracleSource({read, binding, blockOne, hashOrder = DEFAULT
 
   async function open(signal) {
     const snapshot = readStatus(await callRead('/status', signal), expectedBinding);
-    const anchor = readEnvelope(await callRead('/blocks/by-height/1', signal), snapshot);
-    const summary = readSummary(anchor.data, 1n, BigInt(snapshot.height));
-    requireFact(summary.blockId === expectedBlockOne && summary.prevId === expectedBinding.genesis &&
-      (snapshot.height !== '1' || snapshot.tip === expectedBlockOne), 'Native block-one checkpoint mismatch');
+    requireFact(BigInt(snapshot.height) >= pinHeight, 'Native index has not reached its checkpoint');
+    const anchor = readEnvelope(await callRead('/blocks/by-height/' + pinHeight, signal), snapshot);
+    const summary = readSummary(anchor.data, pinHeight, BigInt(snapshot.height));
+    requireFact(summary.blockId === expectedBlockOne && summary.prevId === pinParent &&
+      (BigInt(snapshot.height) !== pinHeight || snapshot.tip === expectedBlockOne), 'Native checkpoint mismatch');
     return Object.freeze({snapshot, snapshot_token: anchor.snapshot_token, coverage: anchor.coverage});
   }
 
@@ -362,8 +368,8 @@ export function createOracleSource({read, binding, blockOne, hashOrder = DEFAULT
           'Native block window ancestry breaks');
         if (top === 0n) requireFact(summary.blockId === expectedBinding.genesis && summary.prevId === ZERO_HASH,
           'Native genesis mismatch');
-        else if (top === 1n) requireFact(summary.blockId === expectedBlockOne && summary.prevId === expectedBinding.genesis,
-          'Native block-one checkpoint mismatch');
+        else if (top === 1n) requireFact(summary.prevId === expectedBinding.genesis &&
+          (pinHeight === 0n || summary.blockId === expectedBlockOne), 'Native checkpoint mismatch');
         else requireFact(summary.prevId !== ZERO_HASH, 'Invalid non-genesis native parent');
         summaries.push(summary);
         hashes.add(summary.blockId);

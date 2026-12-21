@@ -87,6 +87,11 @@ STATS_CHRONIK_ORIGIN=<same trusted native origin as Explorer>
 STATS_HTTP_ADDR=127.0.0.1:8091
 ```
 
+For mainnet, which is pinned to its genesis block, omit `STATS_BLOCK_ONE` and
+`STATS_INDEX_PROFILE`; see the [statistics service](../../stats/README.md).
+Mainnet statistics need their own database: `init` rebinds a database to the
+chain it is configured for and discards the rows of the chain it held.
+
 Set network identity from the actual registry and verified live deployment, not
 a guessed or outdated historical checkpoint. Use the exact existing cluster
 origin and TLS policy; keep the stats service loopback-only. The TeamCity

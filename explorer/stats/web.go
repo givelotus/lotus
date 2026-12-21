@@ -20,10 +20,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -63,6 +66,18 @@ type networkProfile struct {
 	DaemonSHA256            string `json:"daemon_sha256"`
 }
 
+// pinsGenesis is the one rule for which network is identified by its genesis
+// block alone: Lotus mainnet, as named by the registry. Its first block can
+// take days to mine and can be replaced like any other, so nothing may wait
+// for it or pin it. Every other network keeps a block-1 checkpoint.
+func (r networkProfileRegistry) pinsGenesis(profileID string) bool {
+	profile, ok := r.Profiles[profileID]
+	return ok && r.Schema == "lotus-v2/network-profiles/1" && profileID == r.SigningProfiles["mainnet"] &&
+		profile.RPCNetwork == "main" && profile.NativeAddressHRP == "xpi" &&
+		hashPattern.MatchString(profile.GenesisChronikHex) && profile.GenesisChronikHex != zeroHash &&
+		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex
+}
+
 type webConfig struct {
 	deployed         bool
 	hostedReview     bool
@@ -88,6 +103,15 @@ type webConfig struct {
 	watchHrp         string
 	testnetReference bool
 	liveTraffic      bool
+	// indexProfileFromNode is set for mainnet when no index profile is
+	// configured: it is read from the node before anything is served.
+	indexProfileFromNode bool
+}
+
+func (cfg *webConfig) setIndexProfile(profile string) {
+	cfg.binding.IndexProfile = profile
+	cfg.statsIdentity.Binding.IndexProfile = profile
+	cfg.indexProfileFromNode = false
 }
 
 func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (webConfig, error) {
@@ -335,38 +359,102 @@ func resolveStatsHashOrder(profileID string, getenv func(string) string, staticF
 		return "", errors.New("STATS_RPC_GENESIS_BYTE_ORDER must be native or reverse-native")
 	}
 	if profileID != "" {
-		readRegistryOrder := func(data []byte) (string, bool) {
-			var reg networkProfileRegistry
-			if json.Unmarshal(data, &reg) != nil {
-				return "", false
-			}
+		for _, reg := range statsRegistries(getenv, staticFS) {
 			profile, ok := reg.Profiles[profileID]
-			if !ok || (profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") {
-				return "", false
-			}
-			return profile.RPCGenesisByteOrder, true
-		}
-		if regPath := getenv("LOTUS_PROFILE_REGISTRY"); regPath != "" {
-			if data, err := os.ReadFile(regPath); err == nil {
-				if order, ok := readRegistryOrder(data); ok {
-					return order, nil
-				}
-			}
-		}
-		if staticFS != nil {
-			if data, err := fs.ReadFile(staticFS, "dist/network-profiles.json"); err == nil {
-				if order, ok := readRegistryOrder(data); ok {
-					return order, nil
-				}
-			}
-		}
-		if data, err := os.ReadFile(filepath.Join("..", "..", "docs", "lotus", "network-profiles", "v1.json")); err == nil {
-			if order, ok := readRegistryOrder(data); ok {
-				return order, nil
+			if ok && (profile.RPCGenesisByteOrder == "native" || profile.RPCGenesisByteOrder == "reverse-native") {
+				return profile.RPCGenesisByteOrder, nil
 			}
 		}
 	}
 	return defaultNodeHashOrder, nil
+}
+
+// statsRegistries lists the registries a statistics process can read, in the
+// order it trusts them: the configured file, the one bundled with the
+// release, then the repository's.
+func statsRegistries(getenv func(string) string, staticFS fs.FS) []networkProfileRegistry {
+	var blobs [][]byte
+	if regPath := getenv("LOTUS_PROFILE_REGISTRY"); regPath != "" {
+		if data, err := os.ReadFile(regPath); err == nil {
+			blobs = append(blobs, data)
+		}
+	}
+	if staticFS != nil {
+		if data, err := fs.ReadFile(staticFS, "dist/network-profiles.json"); err == nil {
+			blobs = append(blobs, data)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join("..", "..", "docs", "lotus", "network-profiles", "v1.json")); err == nil {
+		blobs = append(blobs, data)
+	}
+	var registries []networkProfileRegistry
+	for _, data := range blobs {
+		var reg networkProfileRegistry
+		if json.Unmarshal(data, &reg) == nil {
+			registries = append(registries, reg)
+		}
+	}
+	return registries
+}
+
+// statsIdentityFromEnv reads the chain a statistics process is bound to.
+// STATS_BLOCK_ONE is required, in Chronik byte order, for every network but
+// mainnet. Mainnet is pinned to its genesis block: STATS_BLOCK_ONE must be
+// unset, and STATS_INDEX_PROFILE may be unset too, in which case the caller
+// reads the index profile from the node (the identity is not valid until then).
+func statsIdentityFromEnv(getenv func(string) string, staticFS fs.FS) (identity, error) {
+	id := identity{Profile: getenv("STATS_PROFILE"), BlockOne: getenv("STATS_BLOCK_ONE"), Binding: binding{
+		ChainID: getenv("STATS_SIGNING_CHAIN"), Genesis: getenv("STATS_GENESIS"),
+		IndexProfile: getenv("STATS_INDEX_PROFILE"),
+	}}
+	mainnet := false
+	for _, reg := range statsRegistries(getenv, staticFS) {
+		if profile, ok := reg.Profiles[id.Profile]; ok {
+			mainnet = reg.pinsGenesis(id.Profile) && id.Binding.Genesis == profile.GenesisChronikHex &&
+				id.Binding.ChainID == profile.SigningChainIDHex
+			break
+		}
+	}
+	switch {
+	case mainnet && id.BlockOne != "":
+		return identity{}, errors.New("mainnet is pinned to its genesis block: unset STATS_BLOCK_ONE")
+	case mainnet:
+		id.BlockOne = id.Binding.Genesis
+	case id.BlockOne == id.Binding.Genesis:
+		return identity{}, errors.New("STATS_BLOCK_ONE must be the block-1 hash; only mainnet is pinned to its genesis block")
+	}
+	return id, nil
+}
+
+// awaitNodeIndexProfile reads the Chronik index profile from the node's
+// status, once the node reports the expected signing chain and genesis. The
+// index profile is not written in the registry for mainnet; the node is its
+// source. It retries until the node answers or ctx ends, so a node that is
+// down delays the caller instead of failing it.
+func awaitNodeIndexProfile(ctx context.Context, client *http.Client, statusURL *url.URL, want binding) (string, error) {
+	for attempt := 0; ; attempt++ {
+		readCtx, cancel := context.WithTimeout(ctx, readyCheckDeadline)
+		remote, err := readBoundedURL(readCtx, client, statusURL, http.MethodGet, nil, proxyMaxResponseBytes,
+			http.Header{"Accept": {"application/x-protobuf"}})
+		cancel()
+		var status chronikpb.LotusStatusResponse
+		reason := "the node did not answer"
+		if err == nil && remote.status == http.StatusOK && proto.Unmarshal(remote.bytes, &status) == nil {
+			got, ok := pbBinding(status.GetBinding())
+			if ok && got.ChainID == want.ChainID && got.Genesis == want.Genesis && got.IndexProfile != zeroHash {
+				return got.IndexProfile, nil
+			}
+			reason = "the node is on another chain"
+		}
+		if attempt%30 == 0 {
+			log.Printf("waiting to read the index profile from the node: %s", reason)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 // convertNodeHash maps between digest hex and a node hash field in either direction.
@@ -419,6 +507,10 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	profileID := getenv("LOTUS_PROFILE")
 	profile, ok := registry.Profiles[profileID]
 	checkpoint := getenv("LOTUS_BLOCK_ONE_RPC")
+	mainnet := registry.pinsGenesis(profileID)
+	if mainnet && checkpoint != "" {
+		return errors.New("mainnet is pinned to its genesis block: unset LOTUS_BLOCK_ONE_RPC")
+	}
 
 	privateTestnetReview := !cfg.deployed && !cfg.publicTestnet &&
 		registry.Schema == "lotus-v2/release-testnet-review/1" &&
@@ -468,6 +560,15 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		return errors.New("the explorer chain binding differs from the canonical public testnet")
 	}
 	checkpointWire := convertNodeHash(checkpoint, profile.RPCGenesisByteOrder)
+	if mainnet {
+		if signingChain != profile.SigningChainIDHex || genesisChronik != profile.GenesisChronikHex {
+			return errors.New("the explorer chain binding differs from mainnet in the profile registry")
+		}
+		checkpointWire = genesisChronik
+		cfg.indexProfileFromNode = indexProfile == ""
+	} else if checkpointWire != "" && checkpointWire == genesisChronik {
+		return errors.New("LOTUS_BLOCK_ONE_RPC must be the block-1 hash; only mainnet is pinned to its genesis block")
+	}
 
 	if cfg.chronikOrigin == nil || !ok ||
 		(cfg.hostedReview && !privateTestnetReview) ||
@@ -475,9 +576,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		profile.SourceCommit == "" ||
 		!hashPattern.MatchString(signingChain) ||
 		!hashPattern.MatchString(genesisChronik) ||
-		!hashPattern.MatchString(indexProfile) ||
+		(!hashPattern.MatchString(indexProfile) && !cfg.indexProfileFromNode) ||
 		checkpointWire == "" {
-		return errors.New("select a generated Lotus profile and a trusted instance block-1 RPC hash")
+		return errors.New("select a generated Lotus profile and, except on mainnet, a trusted instance block-1 RPC hash")
 	}
 
 	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
@@ -939,23 +1040,53 @@ func runWeb(ctx context.Context, args []string) error {
 		staticFS = os.DirFS(cfg.staticDir)
 	}
 
+	// Listen before anything that waits for the node, so the local health
+	// check answers while the node is down.
+	listener, err := net.Listen("tcp", cfg.listenAddr)
+	if err != nil {
+		return err
+	}
+	var explorer atomic.Pointer[http.Handler]
+	server := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if handler := explorer.Load(); handler != nil {
+				(*handler).ServeHTTP(w, r)
+			} else if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
+				_, _ = w.Write([]byte("ok"))
+			} else {
+				writeUnavailableJSON(w, "Explorer is waiting for its node", "index_unavailable")
+			}
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       620 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- server.Serve(listener) }()
+	defer server.Close()
+	log.Printf("Lotus Explorer: http://%s/", listener.Addr())
+
+	if cfg.indexProfileFromNode {
+		statusURL := *cfg.chronikOrigin
+		statusURL.Path = cfg.chronikAPIPrefix + "/status"
+		profile, err := awaitNodeIndexProfile(ctx, sourceClient(), &statusURL, cfg.binding)
+		if err != nil {
+			return nil // Asked to stop before the node answered.
+		}
+		cfg.setIndexProfile(profile)
+	}
+
 	var inProcessStats http.Handler
 	var pool *pgxpool.Pool
 	if cfg.statsDatabaseURL != "" {
 		dbID := cfg.statsIdentity
 		if !dbID.valid() {
-			dbID = identity{
-				Profile:  os.Getenv("STATS_PROFILE"),
-				BlockOne: os.Getenv("STATS_BLOCK_ONE"),
-				Binding: binding{
-					ChainID:      os.Getenv("STATS_SIGNING_CHAIN"),
-					Genesis:      os.Getenv("STATS_GENESIS"),
-					IndexProfile: os.Getenv("STATS_INDEX_PROFILE"),
-				},
+			if dbID, err = statsIdentityFromEnv(os.Getenv, staticFS); err != nil {
+				return err
 			}
 		}
 		if !dbID.valid() {
-			return errors.New("set pinned Lotus profile or STATS_PROFILE/STATS_SIGNING_CHAIN/STATS_GENESIS/STATS_INDEX_PROFILE/STATS_BLOCK_ONE when using STATS_DATABASE_URL")
+			return errors.New("set pinned Lotus profile or STATS_PROFILE/STATS_SIGNING_CHAIN/STATS_GENESIS/STATS_INDEX_PROFILE/STATS_BLOCK_ONE (mainnet: no STATS_BLOCK_ONE) when using STATS_DATABASE_URL")
 		}
 		pgCfg, err := pgxpool.ParseConfig(cfg.statsDatabaseURL)
 		if err != nil {
@@ -1000,19 +1131,8 @@ func runWeb(ctx context.Context, args []string) error {
 		inProcessStats = db.handler()
 	}
 
-	listener, err := net.Listen("tcp", cfg.listenAddr)
-	if err != nil {
-		return err
-	}
-	server := &http.Server{
-		Handler:           newExplorerHandler(cfg, staticFS, inProcessStats),
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       620 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-	}
-	serverErr := make(chan error, 1)
-	go func() { serverErr <- server.Serve(listener) }()
-	log.Printf("Lotus Explorer: http://%s/", listener.Addr())
+	handler := newExplorerHandler(cfg, staticFS, inProcessStats)
+	explorer.Store(&handler)
 	select {
 	case err := <-serverErr:
 		if errors.Is(err, http.ErrServerClosed) {
