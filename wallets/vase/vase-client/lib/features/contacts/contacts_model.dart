@@ -37,6 +37,7 @@ bool isPaymentCodeContact(String text, {V2Network? network}) {
 
 /// A current Lotus contact address, reusable Payment Code, or an amount-free payment URI.
 String contactAddress(String text, {V2Network? network}) {
+  network ??= constants.activeNetwork;
   final value = text.trim();
   if (value.contains('?')) {
     throw const FormatException(

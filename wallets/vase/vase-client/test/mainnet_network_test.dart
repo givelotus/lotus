@@ -28,6 +28,7 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/main.dart';
 import 'package:vase/services/biometric_lock_service.dart';
 import 'package:vase/services/cloud_backup_service.dart';
+import 'package:vase/utils/payment.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 
@@ -428,5 +429,19 @@ void main() {
 
     expect(verifiedOn(V2Network.mainnet), isTrue);
     expect(verifiedOn(V2Network.testnet), isFalse);
+  });
+
+  test('a recipient or contact on the other network is refused by default', () {
+    final mainnet = fixtureKey(3).address(V2Network.mainnet).encode();
+    final testnet = fixtureKey(3).address(V2Network.testnet).encode();
+    config.activeNetwork = V2Network.mainnet;
+    expect(parseRecipient(mainnet).encode(), mainnet);
+    expect(() => parseRecipient(testnet), throwsA(isA<V2AddressException>()));
+    expect(contactAddress(mainnet), mainnet);
+    expect(() => contactAddress(testnet), throwsFormatException);
+    config.activeNetwork = V2Network.testnet;
+    expect(parseRecipient(testnet).encode(), testnet);
+    expect(() => parseRecipient(mainnet), throwsA(isA<V2AddressException>()));
+    expect(() => contactAddress(mainnet), throwsFormatException);
   });
 }

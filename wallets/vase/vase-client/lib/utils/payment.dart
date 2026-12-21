@@ -48,7 +48,10 @@ ParsedPayment parsePayment(String text, {V2Network? network}) {
 
 /// The recipient for a send, or a [V2AddressException].
 V2Address parseRecipient(String address, {V2Network? network}) =>
-    V2Address.decode(address.trim(), network: network);
+    V2Address.decode(
+      address.trim(),
+      network: network ?? constants.activeNetwork,
+    );
 
 /// OS intent entry point. A handoff must use `lotus:` or a canonical Universal
 /// Link (`https://xpi.cash/s?...`, `https://xpi.cash/send?...`, or
