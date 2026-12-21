@@ -1462,6 +1462,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   margin: 0;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .gift-note-link {
