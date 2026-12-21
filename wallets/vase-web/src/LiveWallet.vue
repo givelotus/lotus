@@ -1833,12 +1833,16 @@ async function send(event) {
           if (!mounted) return;
           try {
             window.history.replaceState(null, '', `/#payments=${submittedTxid}`);
-            location.assign(returnHref);
-            return;
           } catch { /* The local receipt remains available. */ }
         }
-        manualCheckoutReturn.value = returnHref;
-        return;
+        if (!mounted) return;
+        try {
+          location.assign(returnHref);
+          return;
+        } catch {
+          manualCheckoutReturn.value = returnHref;
+          return;
+        }
       }
       await readReceipt(result.txHash);
     } catch (failure) {
@@ -3355,7 +3359,7 @@ onBeforeUnmount(() => {
             <span v-if="!receipt.record?.maturing && (receipt.status === 'pending' || receipt.status === 'confirmed')" :key="receipt.status" class="payment-check" aria-hidden="true">✓</span>
             {{ receiptStatusLabel }}
           </p>
-          <a v-if="manualCheckoutReturn" class="explorer-link receipt-checkout-link" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
+          <a v-if="manualCheckoutReturn" class="receipt-checkout-link" :href="manualCheckoutReturn">Return to merchant</a>
         </header>
 
         <SnowstormStepper
@@ -5351,8 +5355,17 @@ onBeforeUnmount(() => {
   color: #fde68a;
 }
 .receipt-checkout-link {
-  min-height: 36px;
-  font-size: .88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 12px;
+  background: var(--accent, #2563eb);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
 }
 .receipt-card {
   margin: 0 0 .5rem;
