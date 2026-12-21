@@ -436,25 +436,51 @@ onBeforeUnmount(() => {
       <section v-if="showWebGpuGuide && webGpuGuide" class="mining-webgpu-guide" data-testid="webgpu-setup-guide" aria-label="WebGPU setup instructions">
         <p class="mining-webgpu-title">{{ webGpuGuide.title }}</p>
         <p class="small muted mining-webgpu-summary">{{ webGpuGuide.summary }}</p>
-        <ol class="mining-webgpu-steps">
-          <li v-for="(step, idx) in webGpuGuide.steps" :key="idx">
-            <span>{{ step.prefix }}</span>
-            <template v-if="step.code">
-              {{ ' ' }}<button
-                type="button"
-                class="mining-code-copy"
-                :title="copiedGuideCode === step.code ? 'Copied' : `Copy ${step.code}`"
-                @click="copyGuideCode(step.code)"
-              ><code>{{ step.code }}</code><span v-if="copiedGuideCode === step.code" class="mining-code-copied">Copied</span></button>
-            </template>
-            <template v-if="step.suffix">{{ ' ' }}<span>{{ step.suffix }}</span></template>
-          </li>
-        </ol>
-        <p v-if="webGpuGuide.tip" class="small muted mining-webgpu-tip">{{ webGpuGuide.tip }}</p>
-        <p class="small mining-desktop-cta">
-          Prefer native GPU mining?
-          <a :href="DESKTOP_MINER_RELEASES_URL" target="_blank" rel="noopener noreferrer" data-testid="desktop-miner-link">Download the latest Lotus desktop miner</a>.
+        <p v-if="webGpuGuide.preferDesktopMiner" class="small mining-desktop-cta">
+          <a :href="DESKTOP_MINER_RELEASES_URL" target="_blank" rel="noopener noreferrer" data-testid="desktop-miner-link">Download the latest Lotus desktop GPU miner</a>
         </p>
+        <details v-if="webGpuGuide.preferDesktopMiner" class="mining-webgpu-details">
+          <summary>{{ webGpuGuide.stepsHeading || 'Browser WebGPU steps (experimental)' }}</summary>
+          <div class="mining-webgpu-details-body">
+            <p v-if="webGpuGuide.warning" class="small mining-webgpu-warning">{{ webGpuGuide.warning }}</p>
+            <ol class="mining-webgpu-steps">
+              <li v-for="(step, idx) in webGpuGuide.steps" :key="idx">
+                <span>{{ step.prefix }}</span>
+                <template v-if="step.code">
+                  {{ ' ' }}<button
+                    type="button"
+                    class="mining-code-copy"
+                    :title="copiedGuideCode === step.code ? 'Copied' : `Copy ${step.code}`"
+                    @click="copyGuideCode(step.code)"
+                  ><code>{{ step.code }}</code><span v-if="copiedGuideCode === step.code" class="mining-code-copied">Copied</span></button>
+                </template>
+                <template v-if="step.suffix">{{ ' ' }}<span>{{ step.suffix }}</span></template>
+              </li>
+            </ol>
+            <p v-if="webGpuGuide.tip" class="small muted mining-webgpu-tip">{{ webGpuGuide.tip }}</p>
+          </div>
+        </details>
+        <template v-else>
+          <ol class="mining-webgpu-steps">
+            <li v-for="(step, idx) in webGpuGuide.steps" :key="idx">
+              <span>{{ step.prefix }}</span>
+              <template v-if="step.code">
+                {{ ' ' }}<button
+                  type="button"
+                  class="mining-code-copy"
+                  :title="copiedGuideCode === step.code ? 'Copied' : `Copy ${step.code}`"
+                  @click="copyGuideCode(step.code)"
+                ><code>{{ step.code }}</code><span v-if="copiedGuideCode === step.code" class="mining-code-copied">Copied</span></button>
+              </template>
+              <template v-if="step.suffix">{{ ' ' }}<span>{{ step.suffix }}</span></template>
+            </li>
+          </ol>
+          <p v-if="webGpuGuide.tip" class="small muted mining-webgpu-tip">{{ webGpuGuide.tip }}</p>
+          <p class="small mining-desktop-cta">
+            Prefer native GPU mining?
+            <a :href="DESKTOP_MINER_RELEASES_URL" target="_blank" rel="noopener noreferrer" data-testid="desktop-miner-link">Download the latest Lotus desktop miner</a>.
+          </p>
+        </template>
       </section>
 
       <template v-if="gpu">
@@ -926,6 +952,30 @@ onBeforeUnmount(() => {
   color: #f472b6;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.mining-webgpu-details {
+  margin-top: .15rem;
+  border-top: 1px solid rgba(251, 191, 36, 0.22);
+  padding-top: .45rem;
+}
+
+.mining-webgpu-details summary {
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mining-webgpu-details-body {
+  display: grid;
+  gap: .5rem;
+  padding-top: .5rem;
+}
+
+.mining-webgpu-warning {
+  margin: 0;
+  color: #fca5a5;
 }
 
 .mining-stats {
