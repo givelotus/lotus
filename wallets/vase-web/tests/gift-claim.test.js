@@ -1117,3 +1117,142 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
     assert.match(pkgExtSource, /VASE_EXTENSION_BUILD:\s*'1'/);
   });
 });
+
+test('GiftClaim notes support up to 600 chars and parseSafeGiftNote only allows https:// markdown links', async () => {
+  await withViteModules(async ({ giftMod, sdkMod, server }) => {
+    const {
+      GIFT_CLAIM_NOTE_MAX_LENGTH,
+      buildGiftClaimUrl,
+      decryptTwoLayerClaimOuter,
+      encryptTwoLayerClaimBlob,
+      parseGiftClaimFragment,
+      parseSafeGiftNote,
+    } = giftMod;
+
+    assert.equal(GIFT_CLAIM_NOTE_MAX_LENGTH, 600);
+
+    // 1. Notes up to 600 chars are preserved; >600 chars are truncated consistently.
+    const exact600 = 'a'.repeat(600);
+    const over600 = `${'b'.repeat(600)}OVERFLOW_TAIL`;
+    const claimSecretBytes = new Uint8Array(32).fill(0x11);
+    const refundPubkeyBytes = new Uint8Array(32).fill(0x22);
+    const txid = 'ab'.repeat(32);
+
+    const url600 = buildGiftClaimUrl({
+      network: 'testnet',
+      claimSecretBytes,
+      refundPubkeyBytes,
+      refundHeight: 12345n,
+      txid,
+      note: exact600,
+    });
+    assert.equal(parseGiftClaimFragment(url600).note, exact600);
+    assert.equal(parseGiftClaimFragment(url600).note.length, 600);
+
+    const urlOver = buildGiftClaimUrl({
+      network: 'testnet',
+      claimSecretBytes,
+      refundPubkeyBytes,
+      refundHeight: 12345n,
+      txid,
+      note: over600,
+    });
+    assert.equal(parseGiftClaimFragment(urlOver).note.length, 600);
+    assert.equal(parseGiftClaimFragment(urlOver).note, 'b'.repeat(600));
+
+    // Also verify two-layer blind envelope outer messagePreview truncation at 600 chars.
+    const urlSecretBytes = new Uint8Array(16).fill(0x33);
+    const blobExact = await encryptTwoLayerClaimBlob({
+      urlSecretBytes,
+      outerPayload: { theme: 'lotus', senderName: 'Alice', amountAtoms: 100_000n, messagePreview: exact600 },
+      innerPayload: {
+        network: 'testnet',
+        claimSecretBytes,
+        refundPubkeyBytes,
+        refundHeight: 12345n,
+        txid,
+        vout: 0,
+        note: exact600,
+      },
+    });
+    assert.equal(decryptTwoLayerClaimOuter({ blob: blobExact, urlSecretBytes }).messagePreview, exact600);
+
+    const blobOver = await encryptTwoLayerClaimBlob({
+      urlSecretBytes,
+      outerPayload: { theme: 'lotus', senderName: 'Alice', amountAtoms: 100_000n, messagePreview: over600 },
+      innerPayload: {
+        network: 'testnet',
+        claimSecretBytes,
+        refundPubkeyBytes,
+        refundHeight: 12345n,
+        txid,
+        vout: 0,
+        note: over600,
+      },
+    });
+    assert.equal(decryptTwoLayerClaimOuter({ blob: blobOver, urlSecretBytes }).messagePreview, 'b'.repeat(600));
+
+    // 2. Valid [label](https://...) links parse into typed segments alongside surrounding text.
+    assert.deepEqual(parseSafeGiftNote(''), []);
+    assert.deepEqual(parseSafeGiftNote('Plain message'), [{ type: 'text', text: 'Plain message' }]);
+    assert.deepEqual(
+      parseSafeGiftNote('Read [Lotus Docs](https://lotus.net/docs?ref=gift#top) and [XPI](https://xpi.cash) today!'),
+      [
+        { type: 'text', text: 'Read ' },
+        { type: 'link', label: 'Lotus Docs', href: 'https://lotus.net/docs?ref=gift#top' },
+        { type: 'text', text: ' and ' },
+        { type: 'link', label: 'XPI', href: 'https://xpi.cash/' },
+        { type: 'text', text: ' today!' },
+      ],
+    );
+
+    // 3. Malicious, non-https, control-char, and malformed links remain harmless plain text.
+    const unsafeCases = [
+      'Try [xss](javascript:alert(1)) now',
+      'Try [data](data:text/html,<script>alert(1)</script>) now',
+      'Try [http](http://lotus.net/docs) now',
+      'Try [ctrl](https://lotus.net/\nfoo) now',
+      'Try [null](https://lotus.net/\u0000foo) now',
+      'Try [space](https://lotus.net/foo bar) now',
+      'Try [bad](not a url) now',
+      'Try [   ](https://lotus.net/) now',
+    ];
+    for (const raw of unsafeCases) {
+      const segments = parseSafeGiftNote(raw);
+      assert.deepEqual(segments, [{ type: 'text', text: raw }], `expected plain text for: ${raw}`);
+    }
+
+    // 4. GiftClaimView renders safe links via v-for (no v-html) and exposes maxlength="600".
+    const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
+    const source = readFileSync(new URL('../src/GiftClaimView.vue', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\bv-html\b/);
+
+    const createHtml = await renderToString(createSSRApp(GiftClaimView, {
+      chain: sdkMod.LOTUS_TESTNET,
+      open: true,
+      mode: 'create',
+    }));
+    assert.match(createHtml, /id="gift-note-input"[^>]*maxlength="600"/);
+
+    const claimHtml = await renderToString(createSSRApp(GiftClaimView, {
+      chain: sdkMod.LOTUS_TESTNET,
+      open: true,
+      mode: 'claim',
+      parsedClaim: {
+        version: '1',
+        network: 'testnet',
+        refundHeight: 12345n,
+        txid,
+        vout: 0,
+        note: 'See [Lotus](https://lotus.net/start) and [bad](javascript:alert(1)) <img src=x onerror=alert(1)>',
+      },
+    }));
+    assert.match(
+      claimHtml,
+      /<a[^>]*href="https:\/\/lotus\.net\/start"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Lotus<\/a>/,
+    );
+    assert.doesNotMatch(claimHtml, /href="javascript:/i);
+    assert.doesNotMatch(claimHtml, /<img\b/i);
+    assert.match(claimHtml, /\[bad\]\(javascript:alert\(1\)\)/);
+  });
+});

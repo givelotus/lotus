@@ -47,7 +47,7 @@ export const GIFT_CLAIM_EXPIRY_PRESETS = Object.freeze([
   GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   30 * 24 * 30,
 ]);
-export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
+export const GIFT_CLAIM_NOTE_MAX_LENGTH = 600;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
@@ -110,6 +110,70 @@ export function redactGiftSecret(text) {
   return text
     .replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]')
     .replace(/(\/(?:c|claim)\/[A-Za-z0-9_-]{6,32}#)[^\s]+/gi, '$1[REDACTED]');
+}
+
+function hasControlOrWhitespace(text) {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function parseSafeHttpsHref(rawHref) {
+  if (typeof rawHref !== 'string' || !rawHref || hasControlOrWhitespace(rawHref)) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawHref);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  return parsed.href;
+}
+
+/**
+ * Splits a gift note into plain text and validated `https://` markdown link segments:
+ * `{ type: 'text', text } | { type: 'link', label, href }`.
+ * Any non-`https:`, malformed, or control-character URL is kept as plain text.
+ */
+export function parseSafeGiftNote(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const segments = [];
+  const pushText = (chunk) => {
+    if (!chunk) return;
+    const prev = segments[segments.length - 1];
+    if (prev && prev.type === 'text') {
+      prev.text += chunk;
+    } else {
+      segments.push({ type: 'text', text: chunk });
+    }
+  };
+
+  const linkPattern = /\[([^[\]]+)\]\(([^)]+)\)/g;
+  let lastIndex = 0;
+  let match = linkPattern.exec(text);
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      pushText(text.slice(lastIndex, match.index));
+    }
+    const [fullMatch, rawLabel, rawHref] = match;
+    const label = rawLabel.trim();
+    const safeHref = label ? parseSafeHttpsHref(rawHref) : null;
+    if (safeHref) {
+      segments.push({ type: 'link', label: rawLabel, href: safeHref });
+    } else {
+      pushText(fullMatch);
+    }
+    lastIndex = match.index + fullMatch.length;
+    match = linkPattern.exec(text);
+  }
+  if (lastIndex < text.length) {
+    pushText(text.slice(lastIndex));
+  }
+  return segments;
 }
 
 export function normalizeGiftTheme(theme) {
@@ -329,7 +393,9 @@ export function decryptTwoLayerClaimOuter({ blob, urlSecretBytes }) {
     theme: normalizeGiftTheme(outer.theme),
     senderName: typeof outer.senderName === 'string' ? outer.senderName : '',
     amountAtoms: BigInt(outer.amountAtoms),
-    messagePreview: typeof outer.messagePreview === 'string' ? outer.messagePreview : '',
+    messagePreview: typeof outer.messagePreview === 'string'
+      ? outer.messagePreview.trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH)
+      : '',
     pinRequired: Boolean(outer.pinRequired),
   };
 }
