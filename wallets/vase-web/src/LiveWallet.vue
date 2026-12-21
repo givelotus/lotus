@@ -2253,15 +2253,27 @@ async function onEnableNotificationsFromBanner() {
     return;
   }
   notificationPromptBusy.value = true;
+  let timeoutId;
   try {
-    const result = await globalThis.Notification.requestPermission();
+    const result = await Promise.race([
+      Promise.resolve(globalThis.Notification.requestPermission()),
+      new Promise((resolve) => {
+        timeoutId = setTimeout(() => resolve('timeout'), 15_000);
+      }),
+    ]);
+    if (result === 'timeout') {
+      return;
+    }
     showNotificationPrompt.value = false;
     if (result === 'granted') {
-      await syncPushIfGranted();
+      void syncPushIfGranted();
     } else if (result === 'default') {
       dismissWebNotificationPrompt();
     }
+  } catch {
+    // Permission request rejected or blocked by browser; restore button state.
   } finally {
+    clearTimeout(timeoutId);
     notificationPromptBusy.value = false;
   }
 }
