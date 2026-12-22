@@ -191,7 +191,12 @@ export function startOpenerAuthSession({
                 ? await handleCrossChainRpcRequest(
                     request,
                     { verifiedOrigin: pendingOrigin, signal: controller.signal },
-                    { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                    {
+                      walletName: 'Vase',
+                      assertLive: options.assertLive,
+                      ...options.crossChain,
+                      getWallet: options.crossChain.getWallet ?? options.fulfillIntent?.getWallet,
+                    },
                   )
                 : isCouponDropRpcMethod(request?.method)
                   ? await handleCouponDropRpcRequest(
@@ -359,7 +364,12 @@ export function startExtensionApprovalSession({
                   ? await handleCrossChainRpcRequest(
                       item.request,
                       { verifiedOrigin: item.origin, signal: controller.signal },
-                      { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                      {
+                        walletName: 'Vase',
+                        assertLive: options.assertLive,
+                        ...options.crossChain,
+                        getWallet: options.crossChain.getWallet ?? options.fulfillIntent?.getWallet,
+                      },
                     )
                   : await handleAuthRequest(
                       item.request,

@@ -62,14 +62,15 @@ test('swap state is recoverable from the seed after wiping storage', () => {
   assert.equal(deriveForeignSwapKey(seed, 'bitcoincash', 'swap-r').publicKeyHex, key.publicKeyHex);
 });
 
-test('timelock guard requires a 4h margin', () => {
-  assert.equal(assertSafeSwapTimelocks(1_000_000 + 14_400, 1_000_000), true);
-  assert.throws(() => assertSafeSwapTimelocks(1_000_000 + 14_399, 1_000_000), RangeError);
-  assert.throws(() => assertSafeSwapTimelocks(1, 2), RangeError);
+test('timelock guard requires Unix timestamps and a 4h margin via SDK', () => {
+  const base = 1_900_000_000;
+  assert.equal(assertSafeSwapTimelocks(base + 14_400, base), true);
+  assert.throws(() => assertSafeSwapTimelocks(base + 14_399, base), /UNSAFE_TIMELOCK|Unsafe swap timelock/i);
+  assert.throws(() => assertSafeSwapTimelocks(499_999_999 + 14_400, 499_999_999), /Unix timestamp/i);
   assert.throws(() => savePendingSwap(
-    { swapId: 's', foreignChain: 'bitcoin', initiatorRefundUnix: 100, responderRefundUnix: 100 },
+    { swapId: 's', foreignChain: 'bitcoin', initiatorRefundUnix: base, responderRefundUnix: base },
     { storage: memoryStorage() },
-  ), RangeError);
+  ), /Unsafe swap timelock/i);
 });
 
 test('ledger mutations trigger the cloud-sync dirty bus', () => {

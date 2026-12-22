@@ -1,28 +1,71 @@
 // `browser-connect/1` RPC handler for headless cross-chain atomic swaps.
 //
-// Exposes `lotus_getMultiChainAccounts`, `lotus_htlc*`, and `lotus_adaptor*`
-// over Vase's existing `browser-connect/1` channel while keeping Vase's UI
-// 100% Lotus-first. Returns `CROSS_CHAIN_UNSUPPORTED` (-32601) for EVM/Solana
-// legs so dApps cleanly fall back to MetaMask/Phantom while still passing
-// through `0 ETH` recipient addresses for gasless ERC-20 delivery.
+// Exposes the exact `@givelotus/browser-connect` cross-chain RPC methods over
+// Vase's live `browser-connect/1` sessions while keeping Vase's UI 100%
+// Lotus-first:
+//   - `lotus_getMultiChainAccounts`
+//   - `lotus_htlcPrepareSecret`
+//   - `lotus_htlcCreateLock`
+//   - `lotus_htlcClaim`
+//   - `lotus_htlcRefund`
+//   - `lotus_htlcGetStatus`
+//   - `lotus_adaptorPreparePoint` (requires active adaptor signer)
+//   - `lotus_adaptorPreSign` (requires active adaptor signer)
+//   - `lotus_adaptorComplete` (requires active adaptor signer)
+//
+// Security invariants enforced unconditionally (Claims 12, 20, 38, 40):
+// 1. Page-supplied `endpoint`, `adapter`, and `network` are ALWAYS ignored;
+//    only the wallet's own active network profile and endpoints are used.
+// 2. The wallet chooses every fresh `swapId` and refuses any reused `swapId`.
+//    The 32-byte preimage NEVER leaves the wallet.
+// 3. Before locking (responder) or claiming (initiator or responder), the
+//    wallet recomputes the counterparty lock address (via SDK
+//    `buildBitcoinFamilyHtlcScript`) or Lotus HTLC root from the swap terms,
+//    verifies on its OWN connection that an unspent output of that exact value
+//    exists and meets the SDK confirmation depth table (`meetsHtlcConfirmationDepth`),
+//    and checks the timelock margin and step deadline (`computeSwapDeadlines`,
+//    `isSwapStepOpen`) against the chain's own lock clock (Median Time Past).
+// 4. Returns `CROSS_CHAIN_UNSUPPORTED` (-32601) for EVM/Solana legs so callers
+//    know Vase only signs UTXO chains.
 
-import { secp256k1 } from '@noble/curves/secp256k1';
-import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex } from '@noble/hashes/utils';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { ChronikClient } from '@givelotus/chronik-client';
 import {
   BROWSER_CONNECT_PROTOCOL,
+  CROSS_CHAIN_RPC_METHODS as SDK_CROSS_CHAIN_RPC_METHODS,
+  HTLC_HASH_ALGORITHM,
+  LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+  MIN_CLTV_TIMESTAMP_UNIX,
   WalletConnectError,
+  computeSwapDeadlines,
   errorResponse,
+  isSwapStepOpen,
+  meetsHtlcConfirmationDepth,
   normalizeOrigin,
   successResponse,
+  verifyHtlcPreimage,
 } from '@givelotus/browser-connect/wallet';
 import {
+  LOTUS_ADDRESS_PREFIXES,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  decodeLotusAddress,
+  lotusBranchLeaf,
+  lotusKeyhash,
+  lotusKeyhashAddressOfSecret,
+  lotusKeyhashProgram,
+} from '@givelotus/nakamoto/lotus';
+import {
   SWAP_CHAINS,
-  assertSafeSwapTimelocks,
+  SWAP_ID_RE,
+  allocateSwapId,
   deriveForeignSwapKey,
   deriveSwapSecret,
+  getSwapRecord,
   listAllSwaps,
+  listPendingSwaps,
   savePendingSwap,
   updateSwapState,
 } from './cross-chain-swap.js';
@@ -31,27 +74,22 @@ import {
   buildAndSignHtlcClaimTx,
   buildAndSignHtlcLockTx,
   buildAndSignHtlcRefundTx,
+  buildAndSignLotusHtlcSpendTx,
+  compileLotusHtlcContract,
   createForeignChainClient,
   deriveHtlcContract,
+  inspectLotusHtlcLock,
+  readLotusTipInfo,
+  watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
 
 export const CROSS_CHAIN_UNSUPPORTED_CODE = -32601;
 export const CROSS_CHAIN_UNSUPPORTED_ERROR = 'CROSS_CHAIN_UNSUPPORTED';
 
-export const CROSS_CHAIN_RPC_METHODS = Object.freeze([
-  'lotus_getMultiChainAccounts',
-  'lotus_htlcPrepareSecret',
-  'lotus_htlcCreateLock',
-  'lotus_htlcClaim',
-  'lotus_htlcRefund',
-  'lotus_htlcGetStatus',
-  'lotus_adaptorPrepare',
-  'lotus_adaptorCreateLock',
-  'lotus_adaptorSign',
-  'lotus_adaptorComplete',
-  'lotus_adaptorRefund',
-  'lotus_adaptorGetStatus',
-]);
+/** Exact `browser-connect/1` cross-chain RPC method names from the SDK. */
+export const CROSS_CHAIN_RPC_METHODS = Object.freeze(
+  Object.values(SDK_CROSS_CHAIN_RPC_METHODS),
+);
 
 const CROSS_CHAIN_METHOD_SET = new Set(CROSS_CHAIN_RPC_METHODS);
 const UNSUPPORTED_NON_UTXO_CHAINS = new Set([
@@ -69,20 +107,61 @@ const UNSUPPORTED_NON_UTXO_CHAINS = new Set([
 ]);
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const SOLANA_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const CURVE_N = secp256k1.CURVE.n;
-const enc = new TextEncoder();
+const HEX_32_RE = /^[0-9a-fA-F]{64}$/;
+const DECIMAL_INT_RE = /^[0-9]+$/;
+const LOCK_ID_RE = /^([0-9a-fA-F]{64}):(\d+)$/;
+
+const FOREIGN_CAIP2_MAP = Object.freeze({
+  bitcoin: Object.freeze({
+    mainnet: 'bip122:000000000019d6689c085ae165831e93',
+    testnet: 'bip122:000000000933ea01ad0ee984209779ba',
+    regtest: 'bip122:0f9188f13cb7b2c71f2a335e3a4fc328',
+  }),
+  bitcoincash: Object.freeze({
+    mainnet: 'bip122:000000000000000000651ef99cb9fcbe',
+    testnet: 'bip122:000000000933ea01ad0ee984209779ba',
+    regtest: 'bip122:0f9188f13cb7b2c71f2a335e3a4fc328',
+  }),
+  ecash: Object.freeze({
+    mainnet: 'bip122:000000000000000000651ef99cb9fcbe',
+    testnet: 'bip122:000000000933ea01ad0ee984209779ba',
+    regtest: 'bip122:0f9188f13cb7b2c71f2a335e3a4fc328',
+  }),
+  dogecoin: Object.freeze({
+    mainnet: 'bip122:1a91e3dace36e2be3bf030a65679fe82',
+    testnet: 'bip122:bb0a78264637406b6360aad926284d54',
+    regtest: 'bip122:bb0a78264637406b6360aad926284d54',
+  }),
+});
+
+const LOTUS_MAINNET_DESC = Object.freeze({
+  ...LOTUS_TESTNET,
+  network: 'mainnet',
+  address: Object.freeze({
+    ...LOTUS_TESTNET.address,
+    hrp: 'xpi',
+    checksumConstant: LOTUS_ADDRESS_PREFIXES.xpi.checksumConstant,
+  }),
+});
+
+const LOTUS_CHAIN_DESCRIPTORS = Object.freeze({
+  mainnet: LOTUS_MAINNET_DESC,
+  testnet: LOTUS_TESTNET,
+  regtest: LOTUS_REGTEST,
+});
 
 export function isCrossChainRpcMethod(method) {
-  return (
-    typeof method === 'string' &&
-    (CROSS_CHAIN_METHOD_SET.has(method) || method.startsWith('lotus_adaptor'))
-  );
+  return typeof method === 'string' && CROSS_CHAIN_METHOD_SET.has(method);
 }
 
 export function isUnsupportedNonUtxoChain(chain) {
   if (typeof chain !== 'string') return false;
   const normalized = chain.trim().toLowerCase();
-  return UNSUPPORTED_NON_UTXO_CHAINS.has(normalized) || normalized.startsWith('eip155:') || normalized.startsWith('solana:');
+  return (
+    UNSUPPORTED_NON_UTXO_CHAINS.has(normalized) ||
+    normalized.startsWith('eip155:') ||
+    normalized.startsWith('solana:')
+  );
 }
 
 function normalizeChainName(chain) {
@@ -94,6 +173,15 @@ function normalizeChainName(chain) {
   if (c === 'xec') return 'ecash';
   if (c === 'doge') return 'dogecoin';
   return c;
+}
+
+function normalizeWalletNetwork(raw) {
+  if (typeof raw !== 'string') return null;
+  const n = raw.trim().toLowerCase();
+  if (n === 'main' || n === 'mainnet') return 'mainnet';
+  if (n === 'test' || n === 'testnet') return 'testnet';
+  if (n === 'regtest') return 'regtest';
+  return null;
 }
 
 function extractRequestId(request) {
@@ -133,39 +221,434 @@ function unsupportedChainResponse(id, chain, passthrough = {}) {
       code: CROSS_CHAIN_UNSUPPORTED_ERROR,
       rpcCode: CROSS_CHAIN_UNSUPPORTED_CODE,
       chain: normalized,
-      fallbackWallet: isSolana ? 'phantom' : 'metamask',
-      message: `Vase does not sign ${normalized} transactions; use ${isSolana ? 'Phantom' : 'MetaMask'} for ${normalized} legs.`,
+      fallbackStandard: isSolana ? 'solana-wallet-standard' : 'eip-1193',
+      message: `Vase does not sign ${normalized} transactions; use an external wallet for ${normalized} legs.`,
       ...passthrough,
     },
   };
 }
 
-function deriveAdaptorPoint(seed, swapId) {
-  let scalarBytes = null;
-  for (let counter = 0; counter < 256; counter += 1) {
-    const candidate = hmac(
-      sha256,
-      seed,
-      enc.encode(`lotus/vase/cross-chain-adaptor/v1/secret/${swapId}/${counter}`),
+function caip2ForChain(chain, walletNetwork, wallet = null) {
+  if (chain === 'lotus') {
+    if (typeof wallet?.chain?.caip2 === 'string' && wallet.chain.caip2) {
+      return wallet.chain.caip2;
+    }
+    if (walletNetwork === 'regtest') return LOTUS_REGTEST_CAIP2;
+    if (walletNetwork === 'testnet') return LOTUS_TESTNET_CAIP2;
+    return LOTUS_MAINNET_CAIP2;
+  }
+  return FOREIGN_CAIP2_MAP[chain]?.[walletNetwork] ?? '';
+}
+
+function parseLockId(lockId) {
+  if (typeof lockId !== 'string') return { txid: null, vout: null };
+  const m = LOCK_ID_RE.exec(lockId.trim());
+  if (!m) return { txid: null, vout: null };
+  return { txid: m[1].toLowerCase(), vout: Number(m[2]) };
+}
+
+function parsePositiveAtoms(value, label) {
+  if (typeof value === 'bigint') {
+    if (value <= 0n) throw new WalletConnectError('invalid_request', `${label} must be positive.`);
+    return value;
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+    return BigInt(value);
+  }
+  if (typeof value === 'string' && DECIMAL_INT_RE.test(value.trim())) {
+    const parsed = BigInt(value.trim());
+    if (parsed <= 0n) throw new WalletConnectError('invalid_request', `${label} must be positive.`);
+    return parsed;
+  }
+  throw new WalletConnectError('invalid_request', `${label} must be a positive integer amount.`);
+}
+
+function normalizeHashHex(value, label = 'hashLockHex') {
+  if (typeof value !== 'string') {
+    throw new WalletConnectError('invalid_request', `${label} must be a 32-byte hex SHA-256 hash.`);
+  }
+  const clean = value.trim().replace(/^0x/i, '').toLowerCase();
+  if (!HEX_32_RE.test(clean)) {
+    throw new WalletConnectError('invalid_request', `${label} must be a 32-byte hex SHA-256 hash.`);
+  }
+  return clean;
+}
+
+function normalizeRefundTime(value, label = 'refundTimeUnix') {
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < MIN_CLTV_TIMESTAMP_UNIX ||
+    value > 0xffffffff
+  ) {
+    throw new WalletConnectError(
+      'invalid_request',
+      `${label} must be a Unix timestamp in [${MIN_CLTV_TIMESTAMP_UNIX}, 4294967295].`,
     );
-    let scalar = 0n;
-    for (const b of candidate) scalar = (scalar << 8n) | BigInt(b);
-    if (scalar > 0n && scalar < CURVE_N) {
-      scalarBytes = candidate;
-      break;
+  }
+  return value;
+}
+
+function pubkeyMatches(chain, expectedHex, key) {
+  if (typeof expectedHex !== 'string' || !expectedHex.trim()) return false;
+  const clean = expectedHex.trim().toLowerCase();
+  if (clean === key.publicKeyHex) return true;
+  if (chain === 'lotus' && clean === key.xOnlyPubkeyHex) return true;
+  return false;
+}
+
+/**
+ * Resolve which wallet-owned deterministic key matches `expectedPubkeyHex` on
+ * `chain` (checks both the swap-specific key and `'default-account'`). When
+ * `expectedPubkeyHex` is supplied and matches neither, refuses to sign for a
+ * key the wallet does not control.
+ */
+function resolveWalletSigningKey(seed, chain, swapId, walletNetwork, expectedPubkeyHex) {
+  const swapKey = deriveForeignSwapKey(seed, chain, swapId, walletNetwork);
+  const defaultKey = deriveForeignSwapKey(seed, chain, 'default-account', walletNetwork);
+  if (expectedPubkeyHex === undefined || expectedPubkeyHex === null || expectedPubkeyHex === '') {
+    return defaultKey;
+  }
+  if (pubkeyMatches(chain, expectedPubkeyHex, swapKey)) return swapKey;
+  if (pubkeyMatches(chain, expectedPubkeyHex, defaultKey)) return defaultKey;
+  throw new WalletConnectError(
+    'invalid_request',
+    `Public key on ${chain} does not belong to this wallet.`,
+  );
+}
+
+function lotusChainDescriptorFor(walletNetwork, wallet) {
+  if (wallet?.chain?.address?.hrp) return wallet.chain;
+  return LOTUS_CHAIN_DESCRIPTORS[walletNetwork] ?? LOTUS_MAINNET_DESC;
+}
+
+function resolveLotusChronik({ wallet, lotusChronik, fetchImpl }) {
+  if (lotusChronik) return lotusChronik;
+  const api = wallet?.indexer?.paymentCodeApi;
+  if (api?.base) {
+    return new ChronikClient({
+      baseUrl: api.base,
+      ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    });
+  }
+  return null;
+}
+
+function resolveLotusDestinationRoot(wallet, walletNetwork, fallbackKey, requestedAddress) {
+  const chainDesc = lotusChainDescriptorFor(walletNetwork, wallet);
+  const addr =
+    (typeof requestedAddress === 'string' && requestedAddress.trim()) ||
+    wallet?.localReceiveAddress?.()?.raw ||
+    null;
+  if (addr) {
+    const decoded = decodeLotusAddress(chainDesc, addr);
+    if (decoded.ok && decoded.value.root) {
+      return bytesToHex(decoded.value.root);
     }
   }
-  if (!scalarBytes) {
-    throw new Error('Adaptor secret derivation failed.');
+  const xOnly = hexToBytes(fallbackKey.xOnlyPubkeyHex);
+  return bytesToHex(lotusBranchLeaf(chainDesc, lotusKeyhashProgram(lotusKeyhash(xOnly))));
+}
+
+function normalizeCounterpartyTerms(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new WalletConnectError('invalid_request', 'Counterparty lock terms are required.');
   }
-  const point = secp256k1.getPublicKey(scalarBytes, true);
+  const chain = normalizeChainName(raw.chain);
+  if (!Object.hasOwn(SWAP_CHAINS, chain)) {
+    throw new WalletConnectError('invalid_request', `Unsupported counterparty chain: ${String(raw.chain)}`);
+  }
+  const hashLockHex = normalizeHashHex(raw.hashLockHex, 'counterparty.hashLockHex');
+  const amountAtoms = parsePositiveAtoms(
+    raw.amountAtoms ?? raw.amountSats ?? raw.valueAtoms,
+    'counterparty.amountAtoms',
+  );
+  const refundTimeUnix = normalizeRefundTime(
+    raw.refundTimeUnix ?? raw.locktime,
+    'counterparty.refundTimeUnix',
+  );
+  const senderPubkeyHex = typeof raw.senderPubkeyHex === 'string' ? raw.senderPubkeyHex.trim().toLowerCase() : '';
+  const recipientPubkeyHex = typeof raw.recipientPubkeyHex === 'string' ? raw.recipientPubkeyHex.trim().toLowerCase() : '';
+  if (!senderPubkeyHex || !recipientPubkeyHex) {
+    throw new WalletConnectError(
+      'invalid_request',
+      'Counterparty terms must include senderPubkeyHex and recipientPubkeyHex.',
+    );
+  }
+  const parsedLock = parseLockId(raw.lockId);
+  const txid = typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid) ? raw.txid.toLowerCase() : parsedLock.txid;
+  const vout = Number.isInteger(raw.vout) && raw.vout >= 0 ? raw.vout : parsedLock.vout;
   return {
-    adaptorPointHex: bytesToHex(point),
+    chain,
+    hashLockHex,
+    amountAtoms,
+    refundTimeUnix,
+    senderPubkeyHex,
+    recipientPubkeyHex,
+    ...(txid ? { txid } : {}),
+    ...(vout !== null ? { vout } : {}),
   };
 }
 
-function findSwapRecord(swapId, storage) {
-  return listAllSwaps({ storage }).find((s) => s.swapId === swapId) ?? null;
+/**
+ * Recompute the counterparty's HTLC lock destination (Bitcoin-family address
+ * via SDK `buildBitcoinFamilyHtlcScript`, or Lotus MAST root via compiler) and
+ * verify on the wallet's OWN connection that an unspent output of the exact
+ * expected value exists and meets the SDK confirmation depth table.
+ */
+async function verifyCounterpartyLockOnOwnConnection({
+  counterparty,
+  expectedHashLockHex,
+  seed,
+  swapId,
+  walletNetwork,
+  makeForeignClient,
+  lotusChronik,
+  lotusHtlcHandler,
+}) {
+  if (counterparty.hashLockHex !== expectedHashLockHex) {
+    throw new WalletConnectError(
+      'invalid_request',
+      'Counterparty lock hashLockHex does not match swap terms.',
+    );
+  }
+  // Verify the counterparty lock pays a key owned by THIS wallet.
+  resolveWalletSigningKey(
+    seed,
+    counterparty.chain,
+    swapId,
+    walletNetwork,
+    counterparty.recipientPubkeyHex,
+  );
+
+  if (counterparty.chain === 'lotus') {
+    const compiled = compileLotusHtlcContract({
+      recipientPubkeyHex: counterparty.recipientPubkeyHex,
+      senderPubkeyHex: counterparty.senderPubkeyHex,
+      hashLockHex: expectedHashLockHex,
+      refundTimeUnix: counterparty.refundTimeUnix,
+    });
+    const inspected =
+      typeof lotusHtlcHandler?.inspectLock === 'function'
+        ? await lotusHtlcHandler.inspectLock({
+            root: compiled.root,
+            expectedAmountAtoms: counterparty.amountAtoms,
+            txid: counterparty.txid,
+            vout: counterparty.vout,
+          })
+        : lotusChronik
+          ? await inspectLotusHtlcLock({
+              chronik: lotusChronik,
+              root: compiled.root,
+              expectedAmountAtoms: counterparty.amountAtoms,
+              txid: counterparty.txid,
+              vout: counterparty.vout,
+            })
+          : null;
+    if (!inspected) {
+      throw new WalletConnectError(
+        'invalid_request',
+        'No Lotus Chronik connection is available to verify the counterparty lock.',
+      );
+    }
+    if (!inspected.found || !inspected.utxo) {
+      throw new WalletConnectError(
+        'invalid_request',
+        `Counterparty Lotus HTLC lock at root ${compiled.root} with value ${counterparty.amountAtoms.toString()} was not found unspent.`,
+      );
+    }
+    if (
+      !meetsHtlcConfirmationDepth('lotus', inspected.utxo.confirmations, {
+        finalized: Boolean(inspected.utxo.finalized),
+      })
+    ) {
+      throw new WalletConnectError(
+        'invalid_request',
+        `Counterparty Lotus HTLC lock has ${inspected.utxo.confirmations} confirmations (below required depth).`,
+      );
+    }
+    return {
+      chain: 'lotus',
+      compiled,
+      utxo: inspected.utxo,
+      tipHeight: inspected.tipHeight,
+      medianTimePast: inspected.medianTimePast,
+      status: inspected.status,
+    };
+  }
+
+  // Foreign Bitcoin-family chain: recompute script via SDK `buildBitcoinFamilyHtlcScript`.
+  const htlc = deriveHtlcContract({
+    chain: counterparty.chain,
+    network: walletNetwork,
+    hashLockHex: expectedHashLockHex,
+    recipientPubkeyHex: counterparty.recipientPubkeyHex,
+    senderPubkeyHex: counterparty.senderPubkeyHex,
+    refundTimeUnix: counterparty.refundTimeUnix,
+  });
+  const client = makeForeignClient(counterparty.chain);
+  const lockCheck = await client.watchHtlcLock({
+    address: htlc.address,
+    expectedAmountSats: counterparty.amountAtoms,
+    txid: counterparty.txid ?? null,
+    vout: counterparty.vout ?? null,
+    includeTipInfo: true,
+  });
+  if (!lockCheck.funded || !lockCheck.utxo) {
+    throw new WalletConnectError(
+      'invalid_request',
+      `Counterparty ${counterparty.chain} HTLC lock at ${htlc.address} with value ${counterparty.amountAtoms.toString()} sats was not found unspent.`,
+    );
+  }
+  const confirmations = Number(lockCheck.utxo.confirmations ?? 0);
+  if (!meetsHtlcConfirmationDepth(counterparty.chain, confirmations)) {
+    throw new WalletConnectError(
+      'invalid_request',
+      `Counterparty ${counterparty.chain} HTLC lock has ${confirmations} confirmations (below required depth).`,
+    );
+  }
+  return {
+    chain: counterparty.chain,
+    htlc,
+    utxo: lockCheck.utxo,
+    tipHeight: lockCheck.tipHeight,
+    medianTimePast: lockCheck.medianTimePast,
+  };
+}
+
+async function readChainLockClock({
+  chain,
+  makeForeignClient,
+  lotusChronik,
+  lotusHtlcHandler,
+}) {
+  if (chain === 'lotus') {
+    if (typeof lotusHtlcHandler?.getTipInfo === 'function') {
+      return lotusHtlcHandler.getTipInfo();
+    }
+    if (!lotusChronik) {
+      throw new WalletConnectError(
+        'invalid_request',
+        'No Lotus Chronik connection is available to read the chain lock clock.',
+      );
+    }
+    return readLotusTipInfo(lotusChronik);
+  }
+  const client = makeForeignClient(chain);
+  return client.getTipInfo();
+}
+
+function assertStepOpenWithSdk(step, lockClockUnix, label) {
+  if (!Number.isSafeInteger(lockClockUnix) || lockClockUnix <= 0) {
+    throw new WalletConnectError(
+      'invalid_request',
+      `Unable to read valid lock clock (median time past) for ${step.chain}.`,
+    );
+  }
+  if (!isSwapStepOpen(step, lockClockUnix)) {
+    throw new WalletConnectError(
+      'invalid_request',
+      `${label} window is not open on ${step.chain} at lock clock ${lockClockUnix}` +
+        `${step.opensAt !== undefined ? ` (opensAt ${step.opensAt})` : ''}` +
+        `${step.closesAt !== undefined ? ` (closesAt ${step.closesAt})` : ''}.`,
+    );
+  }
+}
+
+/**
+ * Check all pending responder swaps in the wallet's swap ledger and immediately
+ * broadcast refunds for any whose `T_B` timeout has passed on their lock chain
+ * while still unclaimed.
+ */
+export async function refundExpiredResponderSwaps({
+  seed,
+  getWallet,
+  storage,
+  network,
+  getNetwork,
+  endpoints = {},
+  fetchImpl,
+  createClient = createForeignChainClient,
+  lotusChronik,
+  lotusHtlcHandler,
+  broadcast = true,
+} = {}) {
+  if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
+    throw new WalletConnectError('wallet_locked');
+  }
+  const wallet = typeof getWallet === 'function' ? await getWallet() : null;
+  const walletNetwork =
+    normalizeWalletNetwork(network) ??
+    normalizeWalletNetwork(typeof getNetwork === 'function' ? await getNetwork() : null) ??
+    normalizeWalletNetwork(wallet?.network) ??
+    'mainnet';
+  const chronik = resolveLotusChronik({ wallet, lotusChronik });
+  const makeForeignClient = (chain) =>
+    createClient({
+      chain,
+      network: walletNetwork,
+      endpoint: endpoints?.[chain]?.[walletNetwork] ?? endpoints?.[chain],
+      fetchImpl,
+    });
+
+  const refunded = [];
+  for (const swap of listPendingSwaps({ storage })) {
+    if (swap.role !== 'responder' || swap.state !== 'responder_locked') continue;
+    const lockChain = swap.lockChain ?? swap.foreignChain;
+    const refundTimeUnix = swap.responderRefundUnix ?? swap.locktime;
+    if (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix)) continue;
+    const tip = await readChainLockClock({
+      chain: lockChain,
+      makeForeignClient,
+      lotusChronik: chronik,
+      lotusHtlcHandler,
+    });
+    const deadlines =
+      swap.initiatorChain &&
+      swap.responderChain &&
+      Number.isSafeInteger(swap.initiatorRefundUnix) &&
+      Number.isSafeInteger(swap.responderRefundUnix)
+        ? computeSwapDeadlines({
+            initiatorChain: swap.initiatorChain,
+            responderChain: swap.responderChain,
+            initiatorRefundTimeUnix: swap.initiatorRefundUnix,
+            responderRefundTimeUnix: swap.responderRefundUnix,
+          })
+        : null;
+    const refundWindow = deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix };
+    if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) continue;
+
+    const res = await handleCrossChainRpcRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: `auto_refund_${swap.swapId}`,
+        method: SDK_CROSS_CHAIN_RPC_METHODS.HTLC_REFUND,
+        params: {
+          swapId: swap.swapId,
+          chain: lockChain,
+          caip2: caip2ForChain(lockChain, walletNetwork, wallet),
+          lockId: swap.lockTxid ? `${swap.lockTxid}:${swap.lockVout ?? 0}` : swap.lockId ?? '',
+          broadcast,
+        },
+      },
+      { verifiedOrigin: 'https://wallet.local' },
+      {
+        getSeed: () => seed,
+        getWallet: wallet ? async () => wallet : getWallet,
+        storage,
+        network: walletNetwork,
+        endpoints,
+        fetchImpl,
+        createClient,
+        lotusChronik: chronik,
+        lotusHtlcHandler,
+      },
+    );
+    if ('result' in res) {
+      refunded.push(res.result);
+    }
+  }
+  return refunded;
 }
 
 /**
@@ -180,9 +663,12 @@ export async function handleCrossChainRpcRequest(
     getWallet,
     assertLive,
     storage,
+    network: configuredNetwork,
+    getNetwork,
     fetchImpl,
     endpoints = {},
     createClient = createForeignChainClient,
+    lotusChronik: configuredLotusChronik,
     adaptorHandler,
     lotusHtlcHandler,
   } = {},
@@ -207,26 +693,57 @@ export async function handleCrossChainRpcRequest(
       return errorResponse(id, new WalletConnectError('wallet_locked'), walletName);
     }
 
+    let cachedWallet;
+    let walletLoaded = false;
+    const loadWallet = async () => {
+      if (!walletLoaded) {
+        walletLoaded = true;
+        cachedWallet = typeof getWallet === 'function' ? await getWallet() : null;
+      }
+      return cachedWallet;
+    };
+
+    // Determine active network EXCLUSIVELY from the wallet's own network profile.
+    // Page-supplied `params.network`, `params.endpoint`, and `params.adapter` are NEVER read.
+    let walletNetwork =
+      normalizeWalletNetwork(configuredNetwork) ??
+      normalizeWalletNetwork(typeof getNetwork === 'function' ? await getNetwork() : null);
+    if (!walletNetwork && typeof getWallet === 'function') {
+      try {
+        const w = await loadWallet();
+        walletNetwork = normalizeWalletNetwork(w?.network ?? w?.chain?.network);
+      } catch {
+        walletNetwork = null;
+      }
+    }
+    walletNetwork ??= 'mainnet';
+
     const params = extractParams(request);
     const passthrough = sanitizePassthroughRecipients(params);
 
-    const makeClient = (chain, network = 'mainnet') =>
+    // Wallet-owned foreign client: ALWAYS ignores page-supplied endpoint, adapter, and network.
+    const makeForeignClient = (chain) =>
       createClient({
         chain,
-        network,
-        endpoint: params.endpoint ?? endpoints?.[chain]?.[network] ?? endpoints?.[chain],
-        adapter: params.adapter,
+        network: walletNetwork,
+        endpoint: endpoints?.[chain]?.[walletNetwork] ?? endpoints?.[chain],
         fetchImpl,
       });
+
+    const getLotusChronik = async () => {
+      if (configuredLotusChronik) return configuredLotusChronik;
+      const w = await loadWallet();
+      return resolveLotusChronik({ wallet: w, lotusChronik: null });
+    };
 
     // -----------------------------------------------------------------------
     // 1. lotus_getMultiChainAccounts
     // -----------------------------------------------------------------------
-    if (method === 'lotus_getMultiChainAccounts') {
-      const requested = Array.isArray(params.chains) && params.chains.length > 0
-        ? params.chains.map(normalizeChainName).filter(Boolean)
-        : ['lotus', ...FOREIGN_UTXO_CHAINS];
-      const swapId = typeof params.swapId === 'string' && params.swapId ? params.swapId : 'default-account';
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.GET_MULTI_CHAIN_ACCOUNTS) {
+      const requested =
+        Array.isArray(params.chains) && params.chains.length > 0
+          ? params.chains.map(normalizeChainName).filter(Boolean)
+          : ['lotus', ...FOREIGN_UTXO_CHAINS];
 
       const unsupported = requested.filter(isUnsupportedNonUtxoChain);
       const supported = requested.filter((c) => Object.hasOwn(SWAP_CHAINS, c));
@@ -235,29 +752,28 @@ export async function handleCrossChainRpcRequest(
         return unsupportedChainResponse(id, unsupported[0], passthrough);
       }
 
-      let lotusAddress = null;
-      if (supported.includes('lotus') && typeof getWallet === 'function') {
-        try {
-          const wallet = await getWallet();
-          lotusAddress = wallet?.localReceiveAddress?.()?.raw ?? null;
-        } catch {
-          lotusAddress = null;
-        }
-      }
+      const wallet = supported.includes('lotus') ? await loadWallet().catch(() => null) : null;
+      const lotusDesc = lotusChainDescriptorFor(walletNetwork, wallet);
 
-      const accounts = {};
+      const accounts = [];
       for (const chain of supported) {
-        const key = deriveForeignSwapKey(seed, chain, swapId);
-        accounts[chain] = {
+        const key = deriveForeignSwapKey(seed, chain, 'default-account', walletNetwork);
+        let address = key.address;
+        if (chain === 'lotus') {
+          address =
+            wallet?.localReceiveAddress?.()?.raw ??
+            lotusKeyhashAddressOfSecret(lotusDesc, key.secretKey);
+        }
+        accounts.push({
           chain,
+          caip2: caip2ForChain(chain, walletNetwork, wallet),
+          address: address ?? '',
           publicKeyHex: key.publicKeyHex,
-          pubkeyHashHex: key.pubkeyHashHex,
-          address: chain === 'lotus' ? lotusAddress : key.address,
-        };
+          walletName,
+        });
       }
 
       return successResponse(id, {
-        swapId,
         accounts,
         ...(unsupported.length > 0
           ? {
@@ -275,104 +791,412 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     // 2. lotus_htlcPrepareSecret
     // -----------------------------------------------------------------------
-    if (method === 'lotus_htlcPrepareSecret') {
-      const swapId = params.swapId;
-      const foreignChain = normalizeChainName(params.foreignChain ?? params.chain);
-      if (isUnsupportedNonUtxoChain(foreignChain)) {
-        return unsupportedChainResponse(id, foreignChain, passthrough);
-      }
-      if (!Object.hasOwn(SWAP_CHAINS, foreignChain)) {
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET) {
+      // Wallet ALWAYS picks the swapId; refuse any page-supplied swapId.
+      if (params.swapId !== undefined) {
         return errorResponse(
           id,
-          new WalletConnectError('invalid_request', `Unsupported swap chain: ${String(params.foreignChain ?? params.chain)}`),
+          new WalletConnectError(
+            'invalid_request',
+            'swapId is chosen by the wallet and must not be supplied by the page.',
+          ),
           walletName,
         );
       }
-      if (
-        Number.isSafeInteger(params.initiatorRefundUnix) &&
-        Number.isSafeInteger(params.responderRefundUnix)
-      ) {
-        assertSafeSwapTimelocks(params.initiatorRefundUnix, params.responderRefundUnix);
+
+      const rawChain = params.chain ?? params.foreignChain;
+      const normalizedChain = rawChain !== undefined ? normalizeChainName(rawChain) : '';
+      if (normalizedChain && isUnsupportedNonUtxoChain(normalizedChain)) {
+        return unsupportedChainResponse(id, normalizedChain, passthrough);
+      }
+      if (normalizedChain && !Object.hasOwn(SWAP_CHAINS, normalizedChain)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', `Unsupported swap chain: ${String(rawChain)}`),
+          walletName,
+        );
       }
 
-      const network = typeof params.network === 'string' ? params.network : 'mainnet';
-      const secret = deriveSwapSecret(seed, swapId);
-      const localKey = deriveForeignSwapKey(seed, foreignChain, swapId);
+      const swapId = allocateSwapId({ storage });
+      const { hashLockHex } = deriveSwapSecret(seed, swapId);
 
-      let htlc = null;
-      if (
-        foreignChain !== 'lotus' &&
-        typeof params.counterpartyPubkeyHex === 'string' &&
-        Number.isSafeInteger(params.locktime)
-      ) {
-        const isInitiator = params.role !== 'responder';
-        htlc = deriveHtlcContract({
-          chain: foreignChain,
-          network,
-          hashLockHex: secret.hashLockHex,
-          recipientPubkeyHex: isInitiator ? params.counterpartyPubkeyHex : localKey.publicKeyHex,
-          senderPubkeyHex: isInitiator ? localKey.publicKeyHex : params.counterpartyPubkeyHex,
-          locktime: params.locktime,
-        });
-      }
-
-      const saved = savePendingSwap(
+      savePendingSwap(
         {
           swapId,
-          foreignChain,
-          network,
+          role: 'initiator',
+          foreignChain: normalizedChain && normalizedChain !== 'lotus' ? normalizedChain : 'bitcoin',
+          network: walletNetwork,
           protocol: 'htlc',
-          hashLockHex: secret.hashLockHex,
-          localPubkeyHex: localKey.publicKeyHex,
-          localAddress: localKey.address,
-          ...(htlc
-            ? {
-                htlcAddress: htlc.address,
-                redeemScriptHex: htlc.redeemScriptHex,
-                locktime: htlc.locktime,
-              }
-            : {}),
-          ...(Number.isSafeInteger(params.initiatorRefundUnix)
-            ? { initiatorRefundUnix: params.initiatorRefundUnix }
-            : {}),
-          ...(Number.isSafeInteger(params.responderRefundUnix)
-            ? { responderRefundUnix: params.responderRefundUnix }
-            : {}),
-          ...(typeof params.secondHopChain === 'string' ? { secondHopChain: params.secondHopChain } : {}),
+          hashLockHex,
           ...passthrough,
           state: 'created',
         },
         { storage },
       );
 
+      // Return ONLY the wallet-chosen swapId and hashLockHex; preimage NEVER leaves the wallet.
       return successResponse(id, {
         swapId,
-        foreignChain,
-        network,
-        hashLockHex: secret.hashLockHex,
-        localPubkeyHex: localKey.publicKeyHex,
-        localAddress: localKey.address,
-        ...(htlc
-          ? {
-              htlc: {
-                kind: htlc.kind,
-                address: htlc.address,
-                redeemScriptHex: htlc.redeemScriptHex,
-                lockingScriptHex: htlc.lockingScriptHex,
-                locktime: htlc.locktime,
-              },
-            }
-          : {}),
-        ...passthrough,
-        state: saved.state,
+        hashLockHex,
+        algorithm: HTLC_HASH_ALGORITHM,
       });
     }
 
     // -----------------------------------------------------------------------
     // 3. lotus_htlcCreateLock
     // -----------------------------------------------------------------------
-    if (method === 'lotus_htlcCreateLock') {
-      const swapId = params.swapId;
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_CREATE_LOCK) {
+      const terms =
+        params.terms && typeof params.terms === 'object' && !Array.isArray(params.terms)
+          ? params.terms
+          : params;
+      const swapId = typeof terms.swapId === 'string' ? terms.swapId.trim() : '';
+      if (!SWAP_ID_RE.test(swapId)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'terms.swapId must be 1-128 characters of [A-Za-z0-9_-].'),
+          walletName,
+        );
+      }
+
+      const chain = normalizeChainName(terms.chain ?? terms.foreignChain);
+      if (isUnsupportedNonUtxoChain(chain)) {
+        return unsupportedChainResponse(id, chain, passthrough);
+      }
+      if (!Object.hasOwn(SWAP_CHAINS, chain)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', `Unsupported swap chain: ${String(terms.chain ?? terms.foreignChain)}`),
+          walletName,
+        );
+      }
+
+      const hashLockHex = normalizeHashHex(terms.hashLockHex, 'terms.hashLockHex');
+      const amountAtoms = parsePositiveAtoms(
+        terms.amountAtoms ?? terms.amountSats,
+        'terms.amountAtoms',
+      );
+      const refundTimeUnix = normalizeRefundTime(
+        terms.refundTimeUnix ?? terms.locktime,
+        'terms.refundTimeUnix',
+      );
+
+      const existing = getSwapRecord(swapId, { storage });
+      const rawCounterparty =
+        params.counterparty ??
+        params.counterpartyTerms ??
+        params.counterpartyLock ??
+        terms.counterparty ??
+        terms.counterpartyTerms ??
+        terms.counterpartyLock ??
+        null;
+
+      // Determine initiator vs responder and unconditionally refuse any reused swapId.
+      const isInitiator = existing?.role === 'initiator' && !rawCounterparty;
+      if (isInitiator) {
+        if (existing.state !== 'created' || existing.lockTxid) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`),
+            walletName,
+          );
+        }
+        if (existing.hashLockHex !== hashLockHex) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', 'terms.hashLockHex does not match the prepared secret.'),
+            walletName,
+          );
+        }
+        // If responder refund timeout is provided, enforce timelock margin now.
+        const plannedResponderRefund =
+          params.responderRefundTimeUnix ??
+          terms.responderRefundTimeUnix ??
+          existing.responderRefundUnix;
+        const plannedResponderChain = normalizeChainName(
+          params.responderChain ?? terms.responderChain ?? (chain === 'lotus' ? 'bitcoin' : 'lotus'),
+        );
+        if (plannedResponderRefund !== undefined && Object.hasOwn(SWAP_CHAINS, plannedResponderChain)) {
+          computeSwapDeadlines({
+            initiatorChain: chain,
+            responderChain: plannedResponderChain,
+            initiatorRefundTimeUnix: refundTimeUnix,
+            responderRefundTimeUnix: normalizeRefundTime(plannedResponderRefund, 'responderRefundTimeUnix'),
+          });
+        }
+      } else {
+        // Responder lock: swapId MUST NOT have been used before in this wallet.
+        if (existing) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`),
+            walletName,
+          );
+        }
+        if (!rawCounterparty) {
+          return errorResponse(
+            id,
+            new WalletConnectError(
+              'invalid_request',
+              'Responder lock requires counterparty lock terms for on-chain verification.',
+            ),
+            walletName,
+          );
+        }
+      }
+
+      const wallet = chain === 'lotus' || normalizeChainName(rawCounterparty?.chain) === 'lotus'
+        ? await loadWallet().catch(() => null)
+        : null;
+      const lotusChronik = await getLotusChronik();
+
+      let verifiedCounterparty = null;
+      let counterpartyTerms = null;
+      if (!isInitiator) {
+        counterpartyTerms = normalizeCounterpartyTerms(rawCounterparty);
+        if (counterpartyTerms.chain === chain) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', 'Counterparty lock must be on a different chain.'),
+            walletName,
+          );
+        }
+
+        // 1. Check timelock margin and compute step deadlines via SDK unconditionally.
+        const deadlines = computeSwapDeadlines({
+          initiatorChain: counterpartyTerms.chain,
+          responderChain: chain,
+          initiatorRefundTimeUnix: counterpartyTerms.refundTimeUnix,
+          responderRefundTimeUnix: refundTimeUnix,
+        });
+
+        // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
+        verifiedCounterparty = await verifyCounterpartyLockOnOwnConnection({
+          counterparty: counterpartyTerms,
+          expectedHashLockHex: hashLockHex,
+          seed,
+          swapId,
+          walletNetwork,
+          makeForeignClient,
+          lotusChronik,
+          lotusHtlcHandler,
+        });
+
+        // 3. Check responderLock step deadline against the responder chain's lock clock (MTP).
+        const responderTip = await readChainLockClock({
+          chain: deadlines.responderLock.chain,
+          makeForeignClient,
+          lotusChronik,
+          lotusHtlcHandler,
+        });
+        assertStepOpenWithSdk(deadlines.responderLock, responderTip.medianTimePast, 'Responder lock');
+      }
+
+      // Resolve wallet's own signing key for `chain`.
+      const localKey = resolveWalletSigningKey(
+        seed,
+        chain,
+        swapId,
+        walletNetwork,
+        terms.senderPubkeyHex,
+      );
+      const senderPubkeyHex = localKey.publicKeyHex;
+      const recipientPubkeyHex =
+        typeof terms.recipientPubkeyHex === 'string' ? terms.recipientPubkeyHex.trim().toLowerCase() : '';
+      if (!recipientPubkeyHex) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'terms.recipientPubkeyHex is required.'),
+          walletName,
+        );
+      }
+
+      const shouldBroadcast = params.broadcast !== false;
+      const caip2 = caip2ForChain(chain, walletNetwork, wallet);
+
+      let txid;
+      let vout = 0;
+      let lockId;
+      let broadcasted = false;
+      let scriptHex;
+      let lockAddressOrRoot;
+
+      if (chain === 'lotus') {
+        const compiled = compileLotusHtlcContract({
+          recipientPubkeyHex,
+          senderPubkeyHex,
+          hashLockHex,
+          refundTimeUnix,
+        });
+        lockAddressOrRoot = compiled.root;
+        if (typeof lotusHtlcHandler?.createLock === 'function') {
+          const res = await lotusHtlcHandler.createLock(
+            {
+              swapId,
+              terms: { ...terms, hashLockHex, amountAtoms: amountAtoms.toString(), refundTimeUnix },
+              compiled,
+              broadcast: shouldBroadcast,
+            },
+            { seed, storage, wallet, chronik: lotusChronik },
+          );
+          txid = res.txid;
+          vout = res.vout ?? 0;
+          lockId = res.lockId ?? `${txid}:${vout}`;
+          broadcasted = Boolean(res.broadcasted);
+        } else {
+          if (!wallet || typeof wallet.sendOutputs !== 'function') {
+            return errorResponse(
+              id,
+              new WalletConnectError('invalid_request', 'No Lotus wallet is available to fund the HTLC lock.'),
+              walletName,
+            );
+          }
+          const sent = await wallet.sendOutputs({
+            outputs: [{ kind: 'spendable', value: amountAtoms, root: compiled.root }],
+            broadcast: shouldBroadcast,
+            memoLabel: `htlc:${swapId}`,
+          });
+          txid = sent.txid;
+          vout = 0;
+          lockId = `${txid}:0`;
+          broadcasted = Boolean(sent.broadcast);
+        }
+      } else {
+        // Foreign Bitcoin-family chain: script comes strictly from SDK `buildBitcoinFamilyHtlcScript`.
+        const htlc = deriveHtlcContract({
+          chain,
+          network: walletNetwork,
+          hashLockHex,
+          recipientPubkeyHex,
+          senderPubkeyHex,
+          refundTimeUnix,
+        });
+        scriptHex = htlc.redeemScriptHex;
+        lockAddressOrRoot = htlc.address;
+
+        // Always fetch funding UTXOs from the wallet's OWN connection (ignore page-supplied UTXOs).
+        const client = makeForeignClient(chain);
+        const utxos = await client.getUtxos(localKey.address);
+        if (!Array.isArray(utxos) || utxos.length === 0) {
+          return errorResponse(
+            id,
+            new WalletConnectError(
+              'invalid_request',
+              `No spendable ${chain} funding UTXOs available at ${localKey.address}.`,
+            ),
+            walletName,
+          );
+        }
+
+        const signed = buildAndSignHtlcLockTx({
+          chain,
+          network: walletNetwork,
+          utxos,
+          htlcContract: htlc,
+          amountSats: amountAtoms,
+          senderSecretKey: localKey.secretKey,
+          changeAddress: localKey.address,
+          feeSats: params.feeSats,
+        });
+        txid = signed.txid;
+        vout = signed.vout ?? 0;
+        if (shouldBroadcast) {
+          const res = await client.broadcastTx(signed.rawTxHex);
+          txid = res.txid || signed.txid;
+          broadcasted = true;
+        }
+        lockId = `${txid}:${vout}`;
+      }
+
+      const initiatorChain = isInitiator ? chain : counterpartyTerms.chain;
+      const responderChain = isInitiator
+        ? normalizeChainName(params.responderChain ?? terms.responderChain ?? existing?.foreignChain ?? (chain === 'lotus' ? 'bitcoin' : 'lotus'))
+        : chain;
+      const foreignChain =
+        chain !== 'lotus'
+          ? chain
+          : counterpartyTerms?.chain && counterpartyTerms.chain !== 'lotus'
+            ? counterpartyTerms.chain
+            : existing?.foreignChain && existing.foreignChain !== 'lotus'
+              ? existing.foreignChain
+              : 'bitcoin';
+
+      savePendingSwap(
+        {
+          ...(existing ?? {}),
+          swapId,
+          role: isInitiator ? 'initiator' : 'responder',
+          foreignChain,
+          lockChain: chain,
+          initiatorChain,
+          responderChain,
+          network: walletNetwork,
+          protocol: 'htlc',
+          hashLockHex,
+          amountAtoms: amountAtoms.toString(),
+          senderPubkeyHex,
+          recipientPubkeyHex,
+          htlcAddress: chain === 'lotus' ? undefined : lockAddressOrRoot,
+          lotusHtlcRoot: chain === 'lotus' ? lockAddressOrRoot : undefined,
+          redeemScriptHex: scriptHex,
+          locktime: refundTimeUnix,
+          lockTxid: txid,
+          lockVout: vout,
+          lockId,
+          ...(isInitiator
+            ? {
+                initiatorRefundUnix: refundTimeUnix,
+                ...(params.responderRefundTimeUnix !== undefined
+                  ? { responderRefundUnix: normalizeRefundTime(params.responderRefundTimeUnix, 'responderRefundTimeUnix') }
+                  : {}),
+              }
+            : {
+                initiatorRefundUnix: counterpartyTerms.refundTimeUnix,
+                responderRefundUnix: refundTimeUnix,
+                counterparty: {
+                  chain: counterpartyTerms.chain,
+                  hashLockHex: counterpartyTerms.hashLockHex,
+                  amountAtoms: counterpartyTerms.amountAtoms.toString(),
+                  refundTimeUnix: counterpartyTerms.refundTimeUnix,
+                  senderPubkeyHex: counterpartyTerms.senderPubkeyHex,
+                  recipientPubkeyHex: counterpartyTerms.recipientPubkeyHex,
+                  txid: verifiedCounterparty?.utxo?.txid ?? counterpartyTerms.txid,
+                  vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
+                },
+              }),
+          ...passthrough,
+          state: isInitiator ? 'initiator_locked' : 'responder_locked',
+        },
+        { storage },
+      );
+
+      return successResponse(id, {
+        swapId,
+        chain,
+        caip2,
+        txid,
+        lockId,
+        hashLockHex,
+        refundTimeUnix,
+        amountAtoms: amountAtoms.toString(),
+        broadcasted,
+        ...(scriptHex ? { scriptHex } : {}),
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. lotus_htlcClaim
+    // -----------------------------------------------------------------------
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM) {
+      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      if (!SWAP_ID_RE.test(swapId)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_-].'),
+          walletName,
+        );
+      }
+
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
         return unsupportedChainResponse(id, chain, passthrough);
@@ -380,154 +1204,223 @@ export async function handleCrossChainRpcRequest(
       if (!Object.hasOwn(SWAP_CHAINS, chain)) {
         return errorResponse(
           id,
-          new WalletConnectError('invalid_request', `Unsupported swap chain: ${String(params.chain)}`),
-          walletName,
-        );
-      }
-      if (chain === 'lotus') {
-        if (typeof lotusHtlcHandler?.createLock === 'function') {
-          const result = await lotusHtlcHandler.createLock(params, { seed, storage });
-          return successResponse(id, result);
-        }
-        const secret = deriveSwapSecret(seed, swapId);
-        const hashLockHex = typeof params.hashLockHex === 'string' ? params.hashLockHex.toLowerCase() : secret.hashLockHex;
-        const localKey = deriveForeignSwapKey(seed, 'lotus', swapId);
-        return successResponse(id, {
-          swapId,
-          chain: 'lotus',
-          hashLockHex,
-          localPubkeyHex: localKey.publicKeyHex,
-          ...passthrough,
-          broadcasted: false,
-        });
-      }
-
-      const network = typeof params.network === 'string' ? params.network : 'mainnet';
-      const localKey = deriveForeignSwapKey(seed, chain, swapId);
-      const hashLockHex =
-        typeof params.hashLockHex === 'string'
-          ? params.hashLockHex.toLowerCase()
-          : deriveSwapSecret(seed, swapId).hashLockHex;
-      const htlc = deriveHtlcContract({
-        chain,
-        network,
-        hashLockHex,
-        recipientPubkeyHex: params.recipientPubkeyHex,
-        senderPubkeyHex: params.senderPubkeyHex ?? localKey.publicKeyHex,
-        locktime: params.locktime,
-      });
-
-      let utxos = Array.isArray(params.utxos) ? params.utxos : null;
-      const shouldBroadcast = params.broadcast !== false;
-      const client = !utxos || shouldBroadcast ? makeClient(chain, network) : null;
-      if (!utxos && params.amountSats !== undefined && client) {
-        utxos = await client.getUtxos(localKey.address);
-      }
-
-      let signed = null;
-      let broadcasted = false;
-      let txid = null;
-      if (Array.isArray(utxos) && utxos.length > 0 && params.amountSats !== undefined) {
-        signed = buildAndSignHtlcLockTx({
-          chain,
-          network,
-          utxos,
-          htlcContract: htlc,
-          amountSats: params.amountSats,
-          senderSecretKey: localKey.secretKey,
-          changeAddress: params.changeAddress ?? localKey.address,
-          feeSats: params.feeSats,
-        });
-        txid = signed.txid;
-        if (shouldBroadcast && client) {
-          const res = await client.broadcastTx(signed.rawTxHex);
-          txid = res.txid || signed.txid;
-          broadcasted = true;
-        }
-      }
-
-      savePendingSwap(
-        {
-          swapId,
-          foreignChain: chain,
-          network,
-          protocol: 'htlc',
-          hashLockHex,
-          htlcAddress: htlc.address,
-          redeemScriptHex: htlc.redeemScriptHex,
-          locktime: htlc.locktime,
-          ...(txid ? { lockTxid: txid, lockVout: 0 } : {}),
-          ...passthrough,
-          state: txid ? 'initiator_locked' : 'created',
-        },
-        { storage },
-      );
-
-      return successResponse(id, {
-        swapId,
-        chain,
-        network,
-        kind: htlc.kind,
-        htlcAddress: htlc.address,
-        redeemScriptHex: htlc.redeemScriptHex,
-        lockingScriptHex: htlc.lockingScriptHex,
-        hashLockHex,
-        locktime: htlc.locktime,
-        ...(signed ? { txid, vout: 0, rawTxHex: signed.rawTxHex, feeSats: signed.feeSats } : {}),
-        ...passthrough,
-        broadcasted,
-      });
-    }
-
-    // -----------------------------------------------------------------------
-    // 4. lotus_htlcClaim
-    // -----------------------------------------------------------------------
-    if (method === 'lotus_htlcClaim') {
-      const swapId = params.swapId;
-      const chain = normalizeChainName(params.chain ?? params.foreignChain);
-      if (isUnsupportedNonUtxoChain(chain)) {
-        return unsupportedChainResponse(id, chain, passthrough);
-      }
-      if (chain === 'lotus' && typeof lotusHtlcHandler?.claim === 'function') {
-        const result = await lotusHtlcHandler.claim(params, { seed, storage });
-        return successResponse(id, result);
-      }
-      if (!FOREIGN_UTXO_CHAINS.includes(chain)) {
-        return errorResponse(
-          id,
           new WalletConnectError('invalid_request', `Unsupported claim chain: ${String(params.chain)}`),
           walletName,
         );
       }
 
-      const network = typeof params.network === 'string' ? params.network : 'mainnet';
-      const localKey = deriveForeignSwapKey(seed, chain, swapId);
-      const existing = findSwapRecord(swapId, storage);
-      const preimageHex =
-        typeof params.preimageHex === 'string'
-          ? params.preimageHex.toLowerCase()
-          : deriveSwapSecret(seed, swapId).preimageHex;
-      const htlcScript = params.htlcScript ?? params.htlcScriptHex ?? existing?.redeemScriptHex;
-      const destinationAddress = params.destinationAddress ?? localKey.address;
+      const hashLockHex = normalizeHashHex(params.hashLockHex, 'hashLockHex');
+      const existing = getSwapRecord(swapId, { storage });
+      const isInitiatorClaim = params.preimageHex === undefined;
 
-      const signed = buildAndSignHtlcClaimTx({
+      let preimageHex;
+      if (isInitiatorClaim) {
+        if (!existing || existing.role !== 'initiator') {
+          return errorResponse(
+            id,
+            new WalletConnectError(
+              'invalid_request',
+              `Wallet does not hold an initiator secret for swap "${swapId}".`,
+            ),
+            walletName,
+          );
+        }
+        const derived = deriveSwapSecret(seed, swapId);
+        if (derived.hashLockHex !== hashLockHex || existing.hashLockHex !== hashLockHex) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', 'hashLockHex does not match wallet secret.'),
+            walletName,
+          );
+        }
+        preimageHex = derived.preimageHex;
+      } else {
+        const valid = await verifyHtlcPreimage(params.preimageHex, hashLockHex);
+        if (!valid) {
+          return errorResponse(
+            id,
+            new WalletConnectError(
+              'invalid_request',
+              'Preimage must be exactly 32 bytes whose SHA-256 matches hashLockHex.',
+            ),
+            walletName,
+          );
+        }
+        preimageHex = String(params.preimageHex).trim().replace(/^0x/i, '').toLowerCase();
+      }
+
+      // Build counterparty lock terms (the lock we are claiming) from stored record + params.
+      const parsedLock = parseLockId(params.lockId);
+      const rawTargetTerms =
+        params.counterparty ??
+        params.counterpartyTerms ??
+        params.terms ??
+        existing?.counterparty ??
+        null;
+      if (!rawTargetTerms || typeof rawTargetTerms !== 'object') {
+        return errorResponse(
+          id,
+          new WalletConnectError(
+            'invalid_request',
+            'Counterparty lock terms are required to verify the lock before claiming.',
+          ),
+          walletName,
+        );
+      }
+      const targetTerms = normalizeCounterpartyTerms({
+        ...rawTargetTerms,
         chain,
-        network,
-        utxo: params.utxo,
-        htlcScript,
-        preimageHex,
-        recipientSecretKey: localKey.secretKey,
-        destinationAddress,
-        feeSats: params.feeSats,
+        ...(parsedLock.txid && !rawTargetTerms.txid ? { txid: parsedLock.txid } : {}),
+        ...(parsedLock.vout !== null && rawTargetTerms.vout === undefined ? { vout: parsedLock.vout } : {}),
       });
 
-      let txid = signed.txid;
+      // Resolve both legs' chains and timeouts for unconditional SDK margin + deadline checks.
+      const initiatorChain = isInitiatorClaim
+        ? normalizeChainName(params.initiatorChain ?? existing?.initiatorChain ?? existing?.lockChain)
+        : chain;
+      const responderChain = isInitiatorClaim
+        ? chain
+        : normalizeChainName(params.responderChain ?? existing?.responderChain ?? existing?.lockChain);
+      const initiatorRefundTimeUnix = isInitiatorClaim
+        ? normalizeRefundTime(
+            params.initiatorRefundTimeUnix ?? existing?.initiatorRefundUnix ?? existing?.locktime,
+            'initiatorRefundTimeUnix',
+          )
+        : targetTerms.refundTimeUnix;
+      const responderRefundTimeUnix = isInitiatorClaim
+        ? targetTerms.refundTimeUnix
+        : normalizeRefundTime(
+            params.responderRefundTimeUnix ?? existing?.responderRefundUnix ?? existing?.locktime,
+            'responderRefundTimeUnix',
+          );
+
+      if (!Object.hasOwn(SWAP_CHAINS, initiatorChain) || !Object.hasOwn(SWAP_CHAINS, responderChain)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'Both initiatorChain and responderChain are required for deadline verification.'),
+          walletName,
+        );
+      }
+
+      // 1. Check timelock margin & step deadlines via SDK unconditionally.
+      const deadlines = computeSwapDeadlines({
+        initiatorChain,
+        responderChain,
+        initiatorRefundTimeUnix,
+        responderRefundTimeUnix,
+      });
+
+      const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
+      const lotusChronik = await getLotusChronik();
+
+      // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
+      const verified = await verifyCounterpartyLockOnOwnConnection({
+        counterparty: targetTerms,
+        expectedHashLockHex: hashLockHex,
+        seed,
+        swapId,
+        walletNetwork,
+        makeForeignClient,
+        lotusChronik,
+        lotusHtlcHandler,
+      });
+
+      // 3. Check claim step deadline against the claim chain's lock clock (MTP).
+      const claimStep = isInitiatorClaim ? deadlines.initiatorClaim : deadlines.responderClaim;
+      assertStepOpenWithSdk(
+        claimStep,
+        verified.medianTimePast,
+        isInitiatorClaim ? 'Initiator claim' : 'Responder claim',
+      );
+
+      // 4. Sign & broadcast claim using wallet's own key.
+      const localKey = resolveWalletSigningKey(
+        seed,
+        chain,
+        swapId,
+        walletNetwork,
+        targetTerms.recipientPubkeyHex,
+      );
+      const shouldBroadcast = params.broadcast !== false;
+      const caip2 = caip2ForChain(chain, walletNetwork, wallet);
+      const lockId = `${verified.utxo.txid}:${verified.utxo.vout}`;
+
+      let txid;
       let broadcasted = false;
-      if (params.broadcast !== false) {
-        const client = makeClient(chain, network);
-        const res = await client.broadcastTx(signed.rawTxHex);
-        txid = res.txid || signed.txid;
-        broadcasted = true;
+      if (chain === 'lotus') {
+        if (typeof lotusHtlcHandler?.claim === 'function') {
+          const res = await lotusHtlcHandler.claim(
+            {
+              swapId,
+              lockId,
+              utxo: verified.utxo,
+              compiled: verified.compiled,
+              preimageHex,
+              secretKey: localKey.secretKey,
+              broadcast: shouldBroadcast,
+            },
+            { seed, storage, wallet, chronik: lotusChronik },
+          );
+          txid = res.txid;
+          broadcasted = Boolean(res.broadcasted);
+        } else {
+          if (!lotusChronik) {
+            return errorResponse(
+              id,
+              new WalletConnectError('invalid_request', 'No Lotus Chronik connection is available to claim.'),
+              walletName,
+            );
+          }
+          const status = verified.status ?? (await lotusChronik.status());
+          const destinationRoot = resolveLotusDestinationRoot(
+            wallet,
+            walletNetwork,
+            localKey,
+            params.recipientAddress,
+          );
+          const signed = buildAndSignLotusHtlcSpendTx({
+            artifact: verified.compiled.artifact,
+            coin: verified.utxo.coin,
+            prevTxid: verified.utxo.txid,
+            prevIndex: verified.utxo.vout,
+            methodName: 'claim',
+            preimageHex,
+            secretKey: localKey.secretKey,
+            destinationRoot,
+            chainId: status.binding.chainId,
+            feeParameters: {
+              relayAtomsPerKcu: status.feeRate.atomsPerKcu,
+              floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
+              dustLimitAtoms: status.dustLimitAtoms,
+            },
+          });
+          txid = signed.txid;
+          if (shouldBroadcast) {
+            await lotusChronik.broadcastTx(signed.wire);
+            broadcasted = true;
+          }
+        }
+      } else {
+        const destinationAddress =
+          (typeof params.recipientAddress === 'string' && params.recipientAddress.trim()) ||
+          localKey.address;
+        const signed = buildAndSignHtlcClaimTx({
+          chain,
+          network: walletNetwork,
+          utxo: verified.utxo,
+          htlcScript: verified.htlc.redeemScript,
+          preimageHex,
+          recipientSecretKey: localKey.secretKey,
+          destinationAddress,
+          feeSats: params.feeSats,
+        });
+        txid = signed.txid;
+        if (shouldBroadcast) {
+          const client = makeForeignClient(chain);
+          const res = await client.broadcastTx(signed.rawTxHex);
+          txid = res.txid || signed.txid;
+          broadcasted = true;
+        }
       }
 
       if (existing) {
@@ -536,9 +1429,11 @@ export async function handleCrossChainRpcRequest(
         savePendingSwap(
           {
             swapId,
-            foreignChain: chain,
-            network,
+            role: isInitiatorClaim ? 'initiator' : 'responder',
+            foreignChain: chain === 'lotus' ? 'bitcoin' : chain,
+            network: walletNetwork,
             protocol: 'htlc',
+            hashLockHex,
             claimTxid: txid,
             ...passthrough,
             state: 'claimed',
@@ -550,12 +1445,10 @@ export async function handleCrossChainRpcRequest(
       return successResponse(id, {
         swapId,
         chain,
-        network,
+        caip2,
         txid,
-        rawTxHex: signed.rawTxHex,
-        outputValueSats: signed.outputValueSats,
-        feeSats: signed.feeSats,
-        destinationAddress,
+        lockId,
+        hashLockHex,
         broadcasted,
       });
     }
@@ -563,17 +1456,21 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     // 5. lotus_htlcRefund
     // -----------------------------------------------------------------------
-    if (method === 'lotus_htlcRefund') {
-      const swapId = params.swapId;
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_REFUND) {
+      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      if (!SWAP_ID_RE.test(swapId)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_-].'),
+          walletName,
+        );
+      }
+
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
         return unsupportedChainResponse(id, chain, passthrough);
       }
-      if (chain === 'lotus' && typeof lotusHtlcHandler?.refund === 'function') {
-        const result = await lotusHtlcHandler.refund(params, { seed, storage });
-        return successResponse(id, result);
-      }
-      if (!FOREIGN_UTXO_CHAINS.includes(chain)) {
+      if (!Object.hasOwn(SWAP_CHAINS, chain)) {
         return errorResponse(
           id,
           new WalletConnectError('invalid_request', `Unsupported refund chain: ${String(params.chain)}`),
@@ -581,31 +1478,199 @@ export async function handleCrossChainRpcRequest(
         );
       }
 
-      const network = typeof params.network === 'string' ? params.network : 'mainnet';
-      const localKey = deriveForeignSwapKey(seed, chain, swapId);
-      const existing = findSwapRecord(swapId, storage);
-      const htlcScript = params.htlcScript ?? params.htlcScriptHex ?? existing?.redeemScriptHex;
-      const locktime = params.locktime ?? existing?.locktime;
-      const destinationAddress = params.destinationAddress ?? localKey.address;
+      const existing = getSwapRecord(swapId, { storage });
+      const rawTerms = params.terms ?? existing;
+      const hashLockHex = normalizeHashHex(rawTerms?.hashLockHex ?? params.hashLockHex, 'hashLockHex');
+      const refundTimeUnix = normalizeRefundTime(
+        params.refundTimeUnix ?? rawTerms?.refundTimeUnix ?? rawTerms?.locktime,
+        'refundTimeUnix',
+      );
+      const senderPubkeyHex =
+        typeof (params.senderPubkeyHex ?? rawTerms?.senderPubkeyHex) === 'string'
+          ? String(params.senderPubkeyHex ?? rawTerms?.senderPubkeyHex).trim().toLowerCase()
+          : '';
+      const recipientPubkeyHex =
+        typeof (params.recipientPubkeyHex ?? rawTerms?.recipientPubkeyHex) === 'string'
+          ? String(params.recipientPubkeyHex ?? rawTerms?.recipientPubkeyHex).trim().toLowerCase()
+          : '';
+      if (!recipientPubkeyHex) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', 'recipientPubkeyHex is required to recompute the HTLC for refund.'),
+          walletName,
+        );
+      }
 
-      const signed = buildAndSignHtlcRefundTx({
+      const localKey = resolveWalletSigningKey(
+        seed,
         chain,
-        network,
-        utxo: params.utxo,
-        htlcScript,
-        locktime,
-        senderSecretKey: localKey.secretKey,
-        destinationAddress,
-        feeSats: params.feeSats,
-      });
+        swapId,
+        walletNetwork,
+        senderPubkeyHex || undefined,
+      );
+      const effectiveSenderPubkey = senderPubkeyHex || localKey.publicKeyHex;
+      const expectedAmountAtoms =
+        rawTerms?.amountAtoms !== undefined
+          ? parsePositiveAtoms(rawTerms.amountAtoms, 'amountAtoms')
+          : undefined;
+      const parsedLock = parseLockId(params.lockId ?? existing?.lockId);
+      const hintTxid = parsedLock.txid ?? existing?.lockTxid ?? null;
+      const hintVout = parsedLock.vout ?? existing?.lockVout ?? null;
 
-      let txid = signed.txid;
+      const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
+      const lotusChronik = await getLotusChronik();
+      const shouldBroadcast = params.broadcast !== false;
+      const caip2 = caip2ForChain(chain, walletNetwork, wallet);
+
+      // Compute refund step window via SDK when both timeouts are known.
+      let refundWindow = { chain, opensAt: refundTimeUnix };
+      if (
+        existing?.initiatorChain &&
+        existing?.responderChain &&
+        Number.isSafeInteger(existing?.initiatorRefundUnix) &&
+        Number.isSafeInteger(existing?.responderRefundUnix)
+      ) {
+        const deadlines = computeSwapDeadlines({
+          initiatorChain: existing.initiatorChain,
+          responderChain: existing.responderChain,
+          initiatorRefundTimeUnix: existing.initiatorRefundUnix,
+          responderRefundTimeUnix: existing.responderRefundUnix,
+        });
+        refundWindow = existing.role === 'responder' ? deadlines.responderRefund : deadlines.initiatorRefund;
+      }
+
+      let txid;
+      let lockId;
       let broadcasted = false;
-      if (params.broadcast !== false) {
-        const client = makeClient(chain, network);
-        const res = await client.broadcastTx(signed.rawTxHex);
-        txid = res.txid || signed.txid;
-        broadcasted = true;
+      let refundedAtUnix;
+
+      if (chain === 'lotus') {
+        const compiled = compileLotusHtlcContract({
+          recipientPubkeyHex,
+          senderPubkeyHex: effectiveSenderPubkey,
+          hashLockHex,
+          refundTimeUnix,
+        });
+        const inspected =
+          typeof lotusHtlcHandler?.inspectLock === 'function'
+            ? await lotusHtlcHandler.inspectLock({
+                root: compiled.root,
+                expectedAmountAtoms,
+                txid: hintTxid,
+                vout: hintVout,
+              })
+            : lotusChronik
+              ? await inspectLotusHtlcLock({
+                  chronik: lotusChronik,
+                  root: compiled.root,
+                  expectedAmountAtoms,
+                  txid: hintTxid,
+                  vout: hintVout,
+                })
+              : null;
+        if (!inspected || !inspected.found || !inspected.utxo) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', 'Unclaimed Lotus HTLC output not found on chain.'),
+            walletName,
+          );
+        }
+        assertStepOpenWithSdk(refundWindow, inspected.medianTimePast, 'Refund');
+        refundedAtUnix = inspected.medianTimePast;
+        lockId = `${inspected.utxo.txid}:${inspected.utxo.vout}`;
+
+        if (typeof lotusHtlcHandler?.refund === 'function') {
+          const res = await lotusHtlcHandler.refund(
+            {
+              swapId,
+              lockId,
+              utxo: inspected.utxo,
+              compiled,
+              refundTimeUnix,
+              secretKey: localKey.secretKey,
+              broadcast: shouldBroadcast,
+            },
+            { seed, storage, wallet, chronik: lotusChronik },
+          );
+          txid = res.txid;
+          broadcasted = Boolean(res.broadcasted);
+        } else {
+          const status = inspected.status ?? (await lotusChronik.status());
+          const destinationRoot = resolveLotusDestinationRoot(
+            wallet,
+            walletNetwork,
+            localKey,
+            params.refundAddress,
+          );
+          const signed = buildAndSignLotusHtlcSpendTx({
+            artifact: compiled.artifact,
+            coin: inspected.utxo.coin,
+            prevTxid: inspected.utxo.txid,
+            prevIndex: inspected.utxo.vout,
+            methodName: 'refund',
+            refundTimeUnix,
+            secretKey: localKey.secretKey,
+            destinationRoot,
+            chainId: status.binding.chainId,
+            feeParameters: {
+              relayAtomsPerKcu: status.feeRate.atomsPerKcu,
+              floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
+              dustLimitAtoms: status.dustLimitAtoms,
+            },
+          });
+          txid = signed.txid;
+          if (shouldBroadcast) {
+            await lotusChronik.broadcastTx(signed.wire);
+            broadcasted = true;
+          }
+        }
+      } else {
+        const htlc = deriveHtlcContract({
+          chain,
+          network: walletNetwork,
+          hashLockHex,
+          recipientPubkeyHex,
+          senderPubkeyHex: effectiveSenderPubkey,
+          refundTimeUnix,
+        });
+        const client = makeForeignClient(chain);
+        const lockCheck = await client.watchHtlcLock({
+          address: htlc.address,
+          expectedAmountSats: expectedAmountAtoms,
+          txid: hintTxid,
+          vout: hintVout,
+          includeTipInfo: true,
+        });
+        if (!lockCheck.funded || !lockCheck.utxo) {
+          return errorResponse(
+            id,
+            new WalletConnectError('invalid_request', `Unclaimed ${chain} HTLC output not found at ${htlc.address}.`),
+            walletName,
+          );
+        }
+        assertStepOpenWithSdk(refundWindow, lockCheck.medianTimePast, 'Refund');
+        refundedAtUnix = lockCheck.medianTimePast;
+        lockId = `${lockCheck.utxo.txid}:${lockCheck.utxo.vout}`;
+
+        const destinationAddress =
+          (typeof params.refundAddress === 'string' && params.refundAddress.trim()) ||
+          localKey.address;
+        const signed = buildAndSignHtlcRefundTx({
+          chain,
+          network: walletNetwork,
+          utxo: lockCheck.utxo,
+          htlcScript: htlc.redeemScript,
+          refundTimeUnix,
+          senderSecretKey: localKey.secretKey,
+          destinationAddress,
+          feeSats: params.feeSats,
+        });
+        txid = signed.txid;
+        if (shouldBroadcast) {
+          const res = await client.broadcastTx(signed.rawTxHex);
+          txid = res.txid || signed.txid;
+          broadcasted = true;
+        }
       }
 
       if (existing) {
@@ -614,10 +1679,11 @@ export async function handleCrossChainRpcRequest(
         savePendingSwap(
           {
             swapId,
-            foreignChain: chain,
-            network,
+            foreignChain: chain === 'lotus' ? 'bitcoin' : chain,
+            network: walletNetwork,
             protocol: 'htlc',
-            locktime,
+            hashLockHex,
+            locktime: refundTimeUnix,
             refundTxid: txid,
             ...passthrough,
             state: 'refunded',
@@ -629,13 +1695,10 @@ export async function handleCrossChainRpcRequest(
       return successResponse(id, {
         swapId,
         chain,
-        network,
+        caip2,
         txid,
-        rawTxHex: signed.rawTxHex,
-        outputValueSats: signed.outputValueSats,
-        feeSats: signed.feeSats,
-        locktime,
-        destinationAddress,
+        lockId,
+        refundedAtUnix,
         broadcasted,
       });
     }
@@ -643,105 +1706,157 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     // 6. lotus_htlcGetStatus
     // -----------------------------------------------------------------------
-    if (method === 'lotus_htlcGetStatus') {
-      const requestedChain = params.chain ? normalizeChainName(params.chain) : '';
-      if (requestedChain && isUnsupportedNonUtxoChain(requestedChain)) {
-        return unsupportedChainResponse(id, requestedChain, passthrough);
+    if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_GET_STATUS) {
+      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      const swap = swapId ? getSwapRecord(swapId, { storage }) : null;
+      const rawChain = params.chain ?? swap?.lockChain ?? swap?.foreignChain ?? '';
+      const chain = normalizeChainName(rawChain);
+      if (chain && isUnsupportedNonUtxoChain(chain)) {
+        return unsupportedChainResponse(id, chain, passthrough);
+      }
+      if (!Object.hasOwn(SWAP_CHAINS, chain)) {
+        return errorResponse(
+          id,
+          new WalletConnectError('invalid_request', `Unsupported status chain: ${String(rawChain)}`),
+          walletName,
+        );
       }
 
-      const swapId = typeof params.swapId === 'string' ? params.swapId : '';
-      const swap = swapId ? findSwapRecord(swapId, storage) : null;
-      const chain = requestedChain || swap?.foreignChain || '';
-      const network = typeof params.network === 'string' ? params.network : swap?.network || 'mainnet';
-      const address = params.address ?? swap?.htlcAddress ?? null;
-      const lockTxid = params.txid ?? swap?.lockTxid ?? null;
-      const lockVout = params.vout ?? swap?.lockVout ?? 0;
-      const expectedHashLockHex = params.expectedHashLockHex ?? swap?.hashLockHex ?? null;
+      const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
+      const lotusChronik = await getLotusChronik();
+      const caip2 = caip2ForChain(chain, walletNetwork, wallet);
+      const parsedLock = parseLockId(params.lockId ?? swap?.lockId);
+      const lockTxid = parsedLock.txid ?? swap?.lockTxid ?? null;
+      const lockVout = parsedLock.vout ?? swap?.lockVout ?? 0;
+      const lockId = params.lockId ?? (lockTxid ? `${lockTxid}:${lockVout}` : '');
+      const expectedHashLockHex = swap?.hashLockHex ?? params.hashLockHex ?? null;
 
-      let onChain = null;
-      if (params.watchOnChain !== false && FOREIGN_UTXO_CHAINS.includes(chain) && (address || lockTxid)) {
-        const client = makeClient(chain, network);
-        const lockStatus = address
-          ? await client.watchHtlcLock({
-              address,
-              minAmountSats: params.minAmountSats ?? 0n,
-            })
-          : null;
-        const spendStatus = lockTxid
-          ? await client.watchHtlcSpend({
+      let state = 'none';
+      let confirmations = 0;
+      let txid = lockTxid ?? undefined;
+      let claimTxid = swap?.claimTxid;
+      let refundTxid = swap?.refundTxid;
+      let revealedPreimageHex;
+
+      if (chain === 'lotus') {
+        const root = swap?.lotusHtlcRoot ?? params.lotusHtlcRoot ?? null;
+        if (root && lotusChronik) {
+          const inspected = await inspectLotusHtlcLock({
+            chronik: lotusChronik,
+            root,
+            txid: lockTxid,
+            vout: lockTxid ? lockVout : null,
+          });
+          if (inspected.found && inspected.utxo) {
+            txid = inspected.utxo.txid;
+            confirmations = inspected.utxo.confirmations;
+            state =
+              Number.isSafeInteger(swap?.locktime) && inspected.medianTimePast >= swap.locktime
+                ? 'expired'
+                : 'open';
+          } else {
+            const spend = await watchLotusHtlcSpend({
+              chronik: lotusChronik,
+              root,
               txid: lockTxid,
               vout: lockVout,
               expectedHashLockHex,
-            })
-          : null;
-        onChain = { lock: lockStatus, spend: spendStatus };
+            });
+            if (spend.spent) {
+              if (spend.preimageHex) {
+                state = 'claimed';
+                claimTxid = spend.spendTxid ?? claimTxid;
+                revealedPreimageHex = spend.preimageHex;
+              } else {
+                state = 'refunded';
+                refundTxid = spend.spendTxid ?? refundTxid;
+              }
+            }
+          }
+        } else if (swap) {
+          state = swap.state === 'claimed' ? 'claimed' : swap.state === 'refunded' ? 'refunded' : 'open';
+        }
+      } else {
+        const address = swap?.htlcAddress ?? params.address ?? null;
+        const client = makeForeignClient(chain);
+        if (address) {
+          const lockCheck = await client.watchHtlcLock({
+            address,
+            txid: lockTxid,
+            vout: lockTxid ? lockVout : null,
+            includeTipInfo: true,
+          });
+          if (lockCheck.funded && lockCheck.utxo) {
+            txid = lockCheck.utxo.txid;
+            confirmations = Number(lockCheck.utxo.confirmations ?? 0);
+            state =
+              Number.isSafeInteger(swap?.locktime) && lockCheck.medianTimePast >= swap.locktime
+                ? 'expired'
+                : 'open';
+          }
+        }
+        if (state === 'none' && lockTxid) {
+          const spend = await client.watchHtlcSpend({
+            txid: lockTxid,
+            vout: lockVout,
+            expectedHashLockHex,
+          });
+          if (spend.spent) {
+            if (spend.preimageHex) {
+              state = 'claimed';
+              claimTxid = spend.spendTxid ?? claimTxid;
+              revealedPreimageHex = spend.preimageHex;
+            } else {
+              state = 'refunded';
+              refundTxid = spend.spendTxid ?? refundTxid;
+            }
+          }
+        }
       }
 
       return successResponse(id, {
-        swapId: swapId || null,
-        swap,
-        pendingSwaps: swapId ? undefined : listAllSwaps({ storage }),
-        onChain,
-        ...passthrough,
+        swapId,
+        chain,
+        caip2,
+        lockId,
+        state,
+        confirmations,
+        ...(txid ? { txid } : {}),
+        ...(claimTxid ? { claimTxid } : {}),
+        ...(refundTxid ? { refundTxid } : {}),
+        ...(revealedPreimageHex ? { revealedPreimageHex } : {}),
       });
     }
 
     // -----------------------------------------------------------------------
-    // 7. lotus_adaptor* (1-hop UTXO <-> UTXO scriptless adaptor swaps)
+    // 7. lotus_adaptor* (SDK method names: lotus_adaptorPreparePoint, PreSign, Complete)
     // -----------------------------------------------------------------------
-    if (method.startsWith('lotus_adaptor')) {
-      const chain = normalizeChainName(params.chain ?? params.foreignChain ?? 'bitcoin');
+    if (
+      method === SDK_CROSS_CHAIN_RPC_METHODS.ADAPTOR_PREPARE_POINT ||
+      method === SDK_CROSS_CHAIN_RPC_METHODS.ADAPTOR_PRE_SIGN ||
+      method === SDK_CROSS_CHAIN_RPC_METHODS.ADAPTOR_COMPLETE
+    ) {
+      const chain = normalizeChainName(params.chain ?? 'bitcoin');
       if (isUnsupportedNonUtxoChain(chain)) {
         return unsupportedChainResponse(id, chain, passthrough);
       }
       if (!Object.hasOwn(SWAP_CHAINS, chain)) {
         return errorResponse(
           id,
-          new WalletConnectError('invalid_request', `Unsupported adaptor chain: ${String(params.chain ?? params.foreignChain)}`),
+          new WalletConnectError('invalid_request', `Unsupported adaptor chain: ${String(params.chain)}`),
           walletName,
         );
       }
-
       if (typeof adaptorHandler === 'function') {
-        const result = await adaptorHandler(method, params, { seed, storage });
+        const result = await adaptorHandler(method, params, { seed, storage, walletNetwork });
         return successResponse(id, result);
       }
-
-      const swapId = params.swapId;
-      if (method === 'lotus_adaptorPrepare') {
-        const localKey = deriveForeignSwapKey(seed, chain, swapId);
-        const { adaptorPointHex } = deriveAdaptorPoint(seed, swapId);
-        const saved = savePendingSwap(
-          {
-            swapId,
-            foreignChain: chain,
-            network: typeof params.network === 'string' ? params.network : 'mainnet',
-            protocol: 'adaptor',
-            adaptorPointHex,
-            localPubkeyHex: localKey.publicKeyHex,
-            localAddress: localKey.address,
-            state: 'created',
-          },
-          { storage },
-        );
-        return successResponse(id, {
-          swapId,
-          chain,
-          adaptorPointHex,
-          localPubkeyHex: localKey.publicKeyHex,
-          localAddress: localKey.address,
-          state: saved.state,
-        });
-      }
-
-      if (method === 'lotus_adaptorGetStatus') {
-        const swap = swapId ? findSwapRecord(swapId, storage) : null;
-        return successResponse(id, { swapId: swapId || null, swap });
-      }
-
       return errorResponse(
         id,
-        new WalletConnectError('unsupported_method', `Adaptor method "${method}" requires an active adaptor signer.`),
+        new WalletConnectError(
+          'unsupported_method',
+          `Adaptor method "${method}" is unavailable; use the HTLC swap methods.`,
+        ),
         walletName,
       );
     }
@@ -758,3 +1873,5 @@ export async function handleCrossChainRpcRequest(
     return errorResponse(id, new WalletConnectError('invalid_request', msg), walletName);
   }
 }
+
+export { listAllSwaps };
