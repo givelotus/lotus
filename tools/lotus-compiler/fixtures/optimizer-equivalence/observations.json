@@ -1,0 +1,3034 @@
+{
+  "schema": "lotus/optimizer-equivalence-preparation/1",
+  "cases": [
+    {
+      "name": "equalverify",
+      "source": "contract C { function m(x: Int) { require(x == 1); } }",
+      "args": [
+        [
+          "01000000000000000000000000000000"
+        ],
+        [
+          "00000000000000000000000000000000"
+        ],
+        [
+          "02000000000000000000000000000000"
+        ],
+        [
+          "ffffffffffffffffffffffffffffff7f"
+        ],
+        [
+          "00000000000000000000000000000080"
+        ],
+        [
+          "01"
+        ]
+      ],
+      "expected": [
+        "ok",
+        "error",
+        "error",
+        "error",
+        "error",
+        "error"
+      ],
+      "before": "007d4e9165794e",
+      "after": "4e924e"
+    },
+    {
+      "name": "literal-arithmetic",
+      "source": "contract C { function m() { require((1 + 2) * (3 + 4) == 21); } }",
+      "args": [
+        []
+      ],
+      "expected": [
+        "ok"
+      ],
+      "before": "4e4f9e50519ea0101500000000000000000000000000000091654e",
+      "after": "4e"
+    },
+    {
+      "name": "literal-false",
+      "source": "contract C { function m() { require(1 == 2); } }",
+      "args": [
+        []
+      ],
+      "expected": [
+        "error"
+      ],
+      "before": "4e4f91654e",
+      "after": "00654e"
+    },
+    {
+      "name": "bool-canonical",
+      "source": "contract C { function m(x: Bool) { require(x); require(x); } }",
+      "args": [
+        [
+          "01000000000000000000000000000000"
+        ],
+        [
+          "00000000000000000000000000000000"
+        ],
+        [
+          "02000000000000000000000000000000"
+        ],
+        [
+          "01"
+        ],
+        [
+          ""
+        ]
+      ],
+      "expected": [
+        "ok",
+        "error",
+        "error",
+        "error",
+        "error"
+      ],
+      "before": "007d65007d65794e",
+      "after": "7a65794e"
+    },
+    {
+      "name": "max-overflow",
+      "source": "contract C { function m(x: Int) { require(x + 1 > 0); } }",
+      "args": [
+        [
+          "ffffffffffffffffffffffffffffff7f"
+        ],
+        [
+          "00000000000000000000000000000080"
+        ],
+        [
+          "00000000000000000000000000000000"
+        ]
+      ],
+      "expected": [
+        "error",
+        "error",
+        "ok"
+      ],
+      "before": "007d4e9e00aa65794e",
+      "after": "4e9e00aa654e"
+    },
+    {
+      "name": "literal-overflow",
+      "source": "contract C { function m() { require(170141183460469231731687303715884105727 + 1 > 0); } }",
+      "args": [
+        []
+      ],
+      "expected": [
+        "error"
+      ],
+      "before": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e",
+      "after": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e"
+    },
+    {
+      "name": "branch-skips-overflow",
+      "source": "contract C { function m(x: Bool) { if (x) { require(170141183460469231731687303715884105727 + 1 > 0); } else { require(true); } } }",
+      "args": [
+        [
+          "00000000000000000000000000000000"
+        ],
+        [
+          "01000000000000000000000000000000"
+        ],
+        [
+          "02000000000000000000000000000000"
+        ]
+      ],
+      "expected": [
+        "ok",
+        "error",
+        "error"
+      ],
+      "before": "007d6110ffffffffffffffffffffffffffffff7f4e9e00aa65634e6564794e",
+      "after": "7a6110ffffffffffffffffffffffffffffff7f4e9e00aa656364794e"
+    },
+    {
+      "name": "loop-literal",
+      "source": "contract C { function m() { for i in tx.inputs { require(1 + 2 == 3); } } }",
+      "args": [
+        []
+      ],
+      "input_count": 2,
+      "expected": [
+        "ok"
+      ],
+      "before": "c9694e4f9e509165796a4e",
+      "after": "c969796a4e"
+    },
+    {
+      "name": "checksigverify",
+      "source": "contract C<owner: PublicKey> { function m(sig: Signature) { require(checksig(sig, owner)); } }",
+      "bindings": {
+        "C": {
+          "owner": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        }
+      },
+      "signing": true,
+      "args": [
+        [
+          "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+        ],
+        [
+          "0007831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+        ],
+        [
+          ""
+        ]
+      ],
+      "expected": [
+        "ok",
+        "error",
+        "error"
+      ],
+      "before": "007d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bb65794e",
+      "after": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e"
+    }
+  ],
+  "observations": [
+    {
+      "after": {
+        "accounting": 6,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 6,
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [
+        "01000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 14,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 14,
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "automatic": false,
+            "cap": 6,
+            "enforcement": 6,
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "automatic": false,
+            "cap": 13,
+            "enforcement": 6,
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "automatic": false,
+            "cap": 14,
+            "enforcement": 14,
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 6,
+            "automatic": false,
+            "cap": 14,
+            "enforcement": 6,
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "EQUALVERIFY failed",
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "status": "error"
+      },
+      "args": [
+        "00000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 14,
+        "cap": 1000000,
+        "enforcement": 14,
+        "error": "VERIFY failed",
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 13,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 14,
+            "enforcement": 14,
+            "error": "VERIFY failed",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 14,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "EQUALVERIFY failed",
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "status": "error"
+      },
+      "args": [
+        "02000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 14,
+        "cap": 1000000,
+        "enforcement": 14,
+        "error": "VERIFY failed",
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 13,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 14,
+            "enforcement": 14,
+            "error": "VERIFY failed",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 14,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "EQUALVERIFY failed",
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "status": "error"
+      },
+      "args": [
+        "ffffffffffffffffffffffffffffff7f"
+      ],
+      "before": {
+        "accounting": 14,
+        "cap": 1000000,
+        "enforcement": 14,
+        "error": "VERIFY failed",
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 13,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 14,
+            "enforcement": 14,
+            "error": "VERIFY failed",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 14,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "EQUALVERIFY failed",
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "status": "error"
+      },
+      "args": [
+        "00000000000000000000000000000080"
+      ],
+      "before": {
+        "accounting": 14,
+        "cap": 1000000,
+        "enforcement": 14,
+        "error": "VERIFY failed",
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 13,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 14,
+            "enforcement": 14,
+            "error": "VERIFY failed",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 14,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "EQUALVERIFY failed",
+        "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+        "status": "error"
+      },
+      "args": [
+        "01"
+      ],
+      "before": {
+        "accounting": 14,
+        "cap": 1000000,
+        "enforcement": 14,
+        "error": "VERIFY failed",
+        "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 14,
+            "cap": 1,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 5,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 6,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 13,
+            "enforcement": 14,
+            "error": "static cost exceeds bound",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 13,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 14,
+            "cap": 14,
+            "enforcement": 14,
+            "error": "VERIFY failed",
+            "root": "3ca587f7f74c20b6823ae44c25a43972fcb1019e574d11125377b1415b93b60c",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 14,
+            "enforcement": 6,
+            "error": "EQUALVERIFY failed",
+            "root": "4c055603b5cc5ea1f6d047289f5758a36a8095dfa7ef20aa9bf61f2b86809913",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "equalverify"
+    },
+    {
+      "after": {
+        "accounting": 2,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 2,
+        "root": "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [],
+      "before": {
+        "accounting": 38,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 38,
+        "root": "d6190d521603da637a3800d585e2033c7d263c0d7e6b2076e323980b9c77e96f",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 38,
+            "cap": 1,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "d6190d521603da637a3800d585e2033c7d263c0d7e6b2076e323980b9c77e96f",
+            "status": "error"
+          },
+          {
+            "accounting": 2,
+            "cap": 1,
+            "enforcement": 2,
+            "error": "static cost exceeds bound",
+            "root": "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 38,
+            "cap": 2,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "d6190d521603da637a3800d585e2033c7d263c0d7e6b2076e323980b9c77e96f",
+            "status": "error"
+          },
+          {
+            "accounting": 2,
+            "automatic": false,
+            "cap": 2,
+            "enforcement": 2,
+            "root": "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 38,
+            "cap": 37,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "d6190d521603da637a3800d585e2033c7d263c0d7e6b2076e323980b9c77e96f",
+            "status": "error"
+          },
+          {
+            "accounting": 2,
+            "automatic": false,
+            "cap": 37,
+            "enforcement": 2,
+            "root": "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 38,
+            "automatic": false,
+            "cap": 38,
+            "enforcement": 38,
+            "root": "d6190d521603da637a3800d585e2033c7d263c0d7e6b2076e323980b9c77e96f",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 2,
+            "automatic": false,
+            "cap": 38,
+            "enforcement": 2,
+            "root": "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "literal-arithmetic"
+    },
+    {
+      "after": {
+        "accounting": 6,
+        "cap": 1000000,
+        "enforcement": 6,
+        "error": "VERIFY failed",
+        "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+        "status": "error"
+      },
+      "args": [],
+      "before": {
+        "accounting": 10,
+        "cap": 1000000,
+        "enforcement": 10,
+        "error": "VERIFY failed",
+        "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 10,
+            "cap": 1,
+            "enforcement": 10,
+            "error": "static cost exceeds bound",
+            "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 1,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 10,
+            "cap": 5,
+            "enforcement": 10,
+            "error": "static cost exceeds bound",
+            "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 5,
+            "enforcement": 6,
+            "error": "static cost exceeds bound",
+            "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 10,
+            "cap": 6,
+            "enforcement": 10,
+            "error": "static cost exceeds bound",
+            "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 6,
+            "enforcement": 6,
+            "error": "VERIFY failed",
+            "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 10,
+            "cap": 9,
+            "enforcement": 10,
+            "error": "static cost exceeds bound",
+            "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 9,
+            "enforcement": 6,
+            "error": "VERIFY failed",
+            "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 10,
+            "cap": 10,
+            "enforcement": 10,
+            "error": "VERIFY failed",
+            "root": "31bc596084085c37a048020f5e36539a0285451c4e862726cfecda460da56d43",
+            "status": "error"
+          },
+          {
+            "accounting": 6,
+            "cap": 10,
+            "enforcement": 6,
+            "error": "VERIFY failed",
+            "root": "8f4cff3fb6ad0505aeab205e50951d5f8db791d66c48c7b70acb697857a50ad2",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "literal-false"
+    },
+    {
+      "after": {
+        "accounting": 8,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 8,
+        "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [
+        "01000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 16,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 16,
+        "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 16,
+            "cap": 1,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 1,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 7,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 7,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 8,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "automatic": false,
+            "cap": 8,
+            "enforcement": 8,
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 15,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "automatic": false,
+            "cap": 15,
+            "enforcement": 8,
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "automatic": false,
+            "cap": 16,
+            "enforcement": 16,
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 8,
+            "automatic": false,
+            "cap": 16,
+            "enforcement": 8,
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "bool-canonical"
+    },
+    {
+      "after": {
+        "accounting": 8,
+        "cap": 1000000,
+        "enforcement": 8,
+        "error": "VERIFY failed",
+        "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+        "status": "error"
+      },
+      "args": [
+        "00000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 16,
+        "cap": 1000000,
+        "enforcement": 16,
+        "error": "VERIFY failed",
+        "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 16,
+            "cap": 1,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 1,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 7,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 7,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 8,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 8,
+            "enforcement": 8,
+            "error": "VERIFY failed",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 15,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 15,
+            "enforcement": 8,
+            "error": "VERIFY failed",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 16,
+            "enforcement": 16,
+            "error": "VERIFY failed",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 16,
+            "enforcement": 8,
+            "error": "VERIFY failed",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "bool-canonical"
+    },
+    {
+      "after": {
+        "accounting": 8,
+        "cap": 1000000,
+        "enforcement": 8,
+        "error": "noncanonical Boolean",
+        "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+        "status": "error"
+      },
+      "args": [
+        "02000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 16,
+        "cap": 1000000,
+        "enforcement": 16,
+        "error": "noncanonical Boolean",
+        "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 16,
+            "cap": 1,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 1,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 7,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 7,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 8,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 8,
+            "enforcement": 8,
+            "error": "noncanonical Boolean",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 15,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 15,
+            "enforcement": 8,
+            "error": "noncanonical Boolean",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 16,
+            "enforcement": 16,
+            "error": "noncanonical Boolean",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 16,
+            "enforcement": 8,
+            "error": "noncanonical Boolean",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "bool-canonical"
+    },
+    {
+      "after": {
+        "accounting": 8,
+        "cap": 1000000,
+        "enforcement": 8,
+        "error": "numeric operand is not N",
+        "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+        "status": "error"
+      },
+      "args": [
+        "01"
+      ],
+      "before": {
+        "accounting": 16,
+        "cap": 1000000,
+        "enforcement": 16,
+        "error": "numeric operand is not N",
+        "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 16,
+            "cap": 1,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 1,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 7,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 7,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 8,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 8,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 15,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 15,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 16,
+            "enforcement": 16,
+            "error": "numeric operand is not N",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 16,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "bool-canonical"
+    },
+    {
+      "after": {
+        "accounting": 8,
+        "cap": 1000000,
+        "enforcement": 8,
+        "error": "numeric operand is not N",
+        "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+        "status": "error"
+      },
+      "args": [
+        ""
+      ],
+      "before": {
+        "accounting": 16,
+        "cap": 1000000,
+        "enforcement": 16,
+        "error": "numeric operand is not N",
+        "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 16,
+            "cap": 1,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 1,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 7,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 7,
+            "enforcement": 8,
+            "error": "static cost exceeds bound",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 8,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 8,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 15,
+            "enforcement": 16,
+            "error": "static cost exceeds bound",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 15,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 16,
+            "cap": 16,
+            "enforcement": 16,
+            "error": "numeric operand is not N",
+            "root": "c1cff38f405c26ed798fe076b8f0a3cb308ce238ce8406bdef3309fb664cbdc2",
+            "status": "error"
+          },
+          {
+            "accounting": 8,
+            "cap": 16,
+            "enforcement": 8,
+            "error": "numeric operand is not N",
+            "root": "e3205dfcd2d4cd8365453e9033ad8de4a3b850e95f397b1aa3dcef2e9c1b88e8",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "bool-canonical"
+    },
+    {
+      "after": {
+        "accounting": 12,
+        "cap": 1000000,
+        "enforcement": 12,
+        "error": "int128 overflow",
+        "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+        "status": "error"
+      },
+      "args": [
+        "ffffffffffffffffffffffffffffff7f"
+      ],
+      "before": {
+        "accounting": 18,
+        "cap": 1000000,
+        "enforcement": 18,
+        "error": "int128 overflow",
+        "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 18,
+            "cap": 1,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 1,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 11,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 11,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 12,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 12,
+            "enforcement": 12,
+            "error": "int128 overflow",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 17,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 17,
+            "enforcement": 12,
+            "error": "int128 overflow",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 18,
+            "enforcement": 18,
+            "error": "int128 overflow",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 18,
+            "enforcement": 12,
+            "error": "int128 overflow",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "max-overflow"
+    },
+    {
+      "after": {
+        "accounting": 12,
+        "cap": 1000000,
+        "enforcement": 12,
+        "error": "VERIFY failed",
+        "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+        "status": "error"
+      },
+      "args": [
+        "00000000000000000000000000000080"
+      ],
+      "before": {
+        "accounting": 18,
+        "cap": 1000000,
+        "enforcement": 18,
+        "error": "VERIFY failed",
+        "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 18,
+            "cap": 1,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 1,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 11,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 11,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 12,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 12,
+            "enforcement": 12,
+            "error": "VERIFY failed",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 17,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 17,
+            "enforcement": 12,
+            "error": "VERIFY failed",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 18,
+            "enforcement": 18,
+            "error": "VERIFY failed",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 18,
+            "enforcement": 12,
+            "error": "VERIFY failed",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "max-overflow"
+    },
+    {
+      "after": {
+        "accounting": 12,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 12,
+        "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [
+        "00000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 18,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 18,
+        "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 18,
+            "cap": 1,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 1,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 11,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 11,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 12,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 12,
+            "enforcement": 12,
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "cap": 17,
+            "enforcement": 18,
+            "error": "static cost exceeds bound",
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 17,
+            "enforcement": 12,
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 18,
+            "automatic": false,
+            "cap": 18,
+            "enforcement": 18,
+            "root": "296b30b23743fc7f1cec080b80553bb1d2f66ccef828be1f95e3fb7476586365",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 18,
+            "enforcement": 12,
+            "root": "58f93ea197d6f6d47289e8c0fa970eb85a1f8ba239fe7aa51dbc95e78edae5e2",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "max-overflow"
+    },
+    {
+      "after": {
+        "accounting": 30,
+        "cap": 1000000,
+        "enforcement": 30,
+        "error": "int128 overflow",
+        "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+        "status": "error"
+      },
+      "args": [],
+      "before": {
+        "accounting": 30,
+        "cap": 1000000,
+        "enforcement": 30,
+        "error": "int128 overflow",
+        "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 30,
+            "cap": 1,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          },
+          {
+            "accounting": 30,
+            "cap": 1,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "cap": 29,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          },
+          {
+            "accounting": 30,
+            "cap": 29,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "cap": 30,
+            "enforcement": 30,
+            "error": "int128 overflow",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          },
+          {
+            "accounting": 30,
+            "cap": 30,
+            "enforcement": 30,
+            "error": "int128 overflow",
+            "root": "3b978603b6e6d590275ad34372dbde12f80bb6c971adfdcb8343a922eeacd771",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "literal-overflow"
+    },
+    {
+      "after": {
+        "accounting": 40,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 40,
+        "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [
+        "00000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 44,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 44,
+        "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 44,
+            "cap": 1,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 1,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 39,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 39,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 40,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "automatic": false,
+            "cap": 40,
+            "enforcement": 40,
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 43,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "automatic": false,
+            "cap": 43,
+            "enforcement": 40,
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "automatic": false,
+            "cap": 44,
+            "enforcement": 44,
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 40,
+            "automatic": false,
+            "cap": 44,
+            "enforcement": 40,
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "branch-skips-overflow"
+    },
+    {
+      "after": {
+        "accounting": 40,
+        "cap": 1000000,
+        "enforcement": 40,
+        "error": "int128 overflow",
+        "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+        "status": "error"
+      },
+      "args": [
+        "01000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 44,
+        "cap": 1000000,
+        "enforcement": 44,
+        "error": "int128 overflow",
+        "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 44,
+            "cap": 1,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 1,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 39,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 39,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 40,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 40,
+            "enforcement": 40,
+            "error": "int128 overflow",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 43,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 43,
+            "enforcement": 40,
+            "error": "int128 overflow",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 44,
+            "enforcement": 44,
+            "error": "int128 overflow",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 44,
+            "enforcement": 40,
+            "error": "int128 overflow",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "branch-skips-overflow"
+    },
+    {
+      "after": {
+        "accounting": 40,
+        "cap": 1000000,
+        "enforcement": 40,
+        "error": "noncanonical Boolean",
+        "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+        "status": "error"
+      },
+      "args": [
+        "02000000000000000000000000000000"
+      ],
+      "before": {
+        "accounting": 44,
+        "cap": 1000000,
+        "enforcement": 44,
+        "error": "noncanonical Boolean",
+        "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 44,
+            "cap": 1,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 1,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 39,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 39,
+            "enforcement": 40,
+            "error": "static cost exceeds bound",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 40,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 40,
+            "enforcement": 40,
+            "error": "noncanonical Boolean",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 43,
+            "enforcement": 44,
+            "error": "static cost exceeds bound",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 43,
+            "enforcement": 40,
+            "error": "noncanonical Boolean",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 44,
+            "cap": 44,
+            "enforcement": 44,
+            "error": "noncanonical Boolean",
+            "root": "5098cd90e43be9bc42487eddb74f7aaeed1eaf30526c21450c8e723186ea2b67",
+            "status": "error"
+          },
+          {
+            "accounting": 40,
+            "cap": 44,
+            "enforcement": 40,
+            "error": "noncanonical Boolean",
+            "root": "54067690f3517b6df8be8d8c0da8cf414c42c1ff711e8849856d50ae468f9144",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "branch-skips-overflow"
+    },
+    {
+      "after": {
+        "accounting": 12,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 12,
+        "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [],
+      "before": {
+        "accounting": 30,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 30,
+        "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 30,
+            "cap": 1,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 1,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "cap": 11,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "cap": 11,
+            "enforcement": 12,
+            "error": "static cost exceeds bound",
+            "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "cap": 12,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 12,
+            "enforcement": 12,
+            "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "cap": 29,
+            "enforcement": 30,
+            "error": "static cost exceeds bound",
+            "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+            "status": "error"
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 29,
+            "enforcement": 12,
+            "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 30,
+            "automatic": false,
+            "cap": 30,
+            "enforcement": 30,
+            "root": "f7bbc9d2d28dccd37be948b0c0c840283be22ca16ef6553261ba69082a4627fe",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 12,
+            "automatic": false,
+            "cap": 30,
+            "enforcement": 12,
+            "root": "432c9964d07c7cc7401e472e1c64327259bc1dd30616edc1b1244abf1c2cd291",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "loop-literal"
+    },
+    {
+      "after": {
+        "accounting": 38,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 38,
+        "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "args": [
+        "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+      ],
+      "before": {
+        "accounting": 46,
+        "automatic": false,
+        "cap": 1000000,
+        "enforcement": 46,
+        "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+        "stack": [
+          "01000000000000000000000000000000"
+        ],
+        "status": "ok",
+        "success": true
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 46,
+            "cap": 1,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 1,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 37,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 37,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 38,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "automatic": false,
+            "cap": 38,
+            "enforcement": 38,
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 45,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "automatic": false,
+            "cap": 45,
+            "enforcement": 38,
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "automatic": false,
+            "cap": 46,
+            "enforcement": 46,
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          },
+          {
+            "accounting": 38,
+            "automatic": false,
+            "cap": 46,
+            "enforcement": 38,
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "stack": [
+              "01000000000000000000000000000000"
+            ],
+            "status": "ok",
+            "success": true
+          }
+        ]
+      ],
+      "name": "checksigverify"
+    },
+    {
+      "after": {
+        "accounting": 38,
+        "cap": 1000000,
+        "enforcement": 38,
+        "error": "CHECKSIGVERIFY false",
+        "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+        "status": "error"
+      },
+      "args": [
+        "0007831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+      ],
+      "before": {
+        "accounting": 46,
+        "cap": 1000000,
+        "enforcement": 46,
+        "error": "VERIFY failed",
+        "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 46,
+            "cap": 1,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 1,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 37,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 37,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 38,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 38,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 45,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 45,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 46,
+            "enforcement": 46,
+            "error": "VERIFY failed",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 46,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "checksigverify"
+    },
+    {
+      "after": {
+        "accounting": 38,
+        "cap": 1000000,
+        "enforcement": 38,
+        "error": "CHECKSIGVERIFY false",
+        "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+        "status": "error"
+      },
+      "args": [
+        ""
+      ],
+      "before": {
+        "accounting": 46,
+        "cap": 1000000,
+        "enforcement": 46,
+        "error": "VERIFY failed",
+        "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+        "status": "error"
+      },
+      "boundaries": [
+        [
+          {
+            "accounting": 46,
+            "cap": 1,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 1,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 37,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 37,
+            "enforcement": 38,
+            "error": "static cost exceeds bound",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 38,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 38,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 45,
+            "enforcement": 46,
+            "error": "static cost exceeds bound",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 45,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ],
+        [
+          {
+            "accounting": 46,
+            "cap": 46,
+            "enforcement": 46,
+            "error": "VERIFY failed",
+            "root": "972e1236bd8446f176a1cdfb6fa871ea5582b2bdaa15ac0cb5bd1fb8bbb93f6d",
+            "status": "error"
+          },
+          {
+            "accounting": 38,
+            "cap": 46,
+            "enforcement": 38,
+            "error": "CHECKSIGVERIFY false",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "status": "error"
+          }
+        ]
+      ],
+      "name": "checksigverify"
+    }
+  ]
+}

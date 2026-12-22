@@ -1,0 +1,18 @@
+{
+  "name": "@givelotus/vase-desktop",
+  "version": "2.8.2",
+  "private": true,
+  "type": "module",
+  "description": "Lotus Vase desktop wallet (Tauri v2 wrapper around Vase web with native OS keychain custody)",
+  "scripts": {
+    "tauri": "tauri",
+    "build:store": "tauri build --config src-tauri/tauri.store.conf.json && npm run verify:store",
+    "build:direct": "tauri build --config src-tauri/tauri.direct.conf.json",
+    "verify:store": "node scripts/verify-store.mjs",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "."
+  },
+  "include": ["src/**/*.ts", "app/**/*.ts", "app/**/*.vue"],
+  "exclude": ["tests", "dist", "node_modules", ".nuxt", "nuxt.config.ts"]
+}

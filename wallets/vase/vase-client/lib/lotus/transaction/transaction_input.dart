@@ -8,7 +8,6 @@ import 'transaction.dart';
 
 import './signed_unlock_builder.dart';
 import './unlocking_script_builder.dart';
-import './default_builder.dart';
 import '../script/bchscript.dart';
 import '../encoding/utils.dart';
 
@@ -22,22 +21,29 @@ import '../encoding/utils.dart';
 /// from one transaction to the next is also captured.
 ///
 class TransactionInput {
-  UnlockingScriptBuilder? _scriptBuilder;
+  /// The current instance of UnlockingScriptBuilder in use.
+  UnlockingScriptBuilder? scriptBuilder;
 
   /// Maximum size an unsigned int can be. Used as value of [sequenceNumber] when we
   /// want to indicate that the transaction's [Transaction.nLockTime] should be ignored.
+  // ignore: non_constant_identifier_names
   static int UINT_MAX = 0xFFFFFFFF;
   bool _isSignedInput = false;
 
-  int? _sequenceNumber;
+  /// Sequence number for replacement / locktime handling.
+  int? sequenceNumber;
 
-  int? _prevTxnOutputIndex;
+  /// Index of the transaction output (UTXO) that this input is spending from.
+  int? prevTxnOutputIndex;
 
-  String? _prevTxnId;
+  /// Transaction Id of the transaction that this input is spending from.
+  String? prevTxnId;
 
-  BigInt? _spendingAmount;
+  /// Number of satoshis this input is spending.
+  BigInt? satoshis;
 
-  BCHScript? _utxoScript;
+  /// Script from the previous transaction's output (UTXO's scriptPubKey).
+  BCHScript? subScript;
 
   /// Constructs a new transaction input
   ///
@@ -53,17 +59,16 @@ class TransactionInput {
   /// indicate whether nLockTime should be honored or ignored. Set this value to [UINT_MAX] to indicate
   /// that transaction's [Transaction.nLockTime] should be ignored.
   TransactionInput(String? txId, int? outputIndex, BCHScript? utxoScript,
-      BigInt? satoshis, int? seqNumber,
+      this.satoshis, int? seqNumber,
       {UnlockingScriptBuilder? scriptBuilder}) {
-    _prevTxnId = txId;
-    _prevTxnOutputIndex = outputIndex;
-    _utxoScript = utxoScript;
-    _sequenceNumber = seqNumber ??= UINT_MAX - 1;
-    _spendingAmount = satoshis;
+    prevTxnId = txId;
+    prevTxnOutputIndex = outputIndex;
+    subScript = utxoScript;
+    sequenceNumber = seqNumber ??= UINT_MAX - 1;
 
-    _scriptBuilder = scriptBuilder ??= DefaultUnlockBuilder();
+    this.scriptBuilder = scriptBuilder ??= DefaultUnlockBuilder();
 
-    _isSignedInput = _scriptBuilder is SignedUnlockBuilder;
+    _isSignedInput = this.scriptBuilder is SignedUnlockBuilder;
   }
 
   /// Constructs a new Transaction input from a ByteDataReader that
@@ -74,15 +79,15 @@ class TransactionInput {
   /// being used.
   TransactionInput.fromReader(ByteDataReader reader,
       {UnlockingScriptBuilder? scriptBuilder}) {
-    _prevTxnId = HEX.encode(reader.read(32, copy: true).reversed.toList());
-    _prevTxnOutputIndex = reader.readUint32(Endian.little);
+    prevTxnId = HEX.encode(reader.read(32, copy: true).reversed.toList());
+    prevTxnOutputIndex = reader.readUint32(Endian.little);
 
     var len = readVarIntNum(reader);
     var scriptSig = BCHScript.fromBuffer(reader.read(len, copy: true));
-    _scriptBuilder = scriptBuilder ??= DefaultUnlockBuilder();
-    _scriptBuilder!.fromScript(scriptSig);
+    this.scriptBuilder = scriptBuilder ??= DefaultUnlockBuilder();
+    this.scriptBuilder!.fromScript(scriptSig);
 
-    _sequenceNumber = reader.readUint32(Endian.little);
+    sequenceNumber = reader.readUint32(Endian.little);
     // TODO: FIX do this elsewhere (also other constructor)
     _isSignedInput = scriptBuilder is SignedUnlockBuilder;
   }
@@ -91,11 +96,11 @@ class TransactionInput {
   List<int> serialize() {
     var writer = ByteDataWriter();
 
-    writer.write(HEX.decode(_prevTxnId!).reversed.toList(), copy: true);
+    writer.write(HEX.decode(prevTxnId!).reversed.toList(), copy: true);
 
-    writer.writeUint32(_prevTxnOutputIndex!, Endian.little);
+    writer.writeUint32(prevTxnOutputIndex!, Endian.little);
 
-    var scriptHex = HEX.decode(_scriptBuilder!.getScriptSig()!.toHex());
+    var scriptHex = HEX.decode(scriptBuilder!.getScriptSig()!.toHex());
 
     writer.write(varIntWriter(scriptHex.length).toList(), copy: true);
     writer.write(scriptHex, copy: true);
@@ -110,7 +115,7 @@ class TransactionInput {
   /// will likely be deprecated in future.
   bool isFullySigned() {
     // TODO: FIX Perform stronger check than this. We should be able to
-    // validate the _scriptBuilder Signatures. At the moment this is more
+    // validate the scriptBuilder Signatures. At the moment this is more
     // of a check on where a signature is required.
     return _isSignedInput;
   }
@@ -119,10 +124,10 @@ class TransactionInput {
   /// working with JSON serializers easier.
   Map<String, dynamic> toObject() {
     return {
-      'prevTxId': _prevTxnId,
-      'outputIndex': _prevTxnOutputIndex,
+      'prevTxId': prevTxnId,
+      'outputIndex': prevTxnOutputIndex,
       'sequenceNumber': sequenceNumber,
-      'script': _scriptBuilder!.getScriptSig()!.toHex()
+      'script': scriptBuilder!.getScriptSig()!.toHex()
     };
   }
 
@@ -132,71 +137,11 @@ class TransactionInput {
     return sequenceNumber == UINT_MAX;
   }
 
-  /// Returns the number of satoshis this input is spending.
-  BigInt? get satoshis => _spendingAmount;
-
-  /// Sets the number of satoshis this input is spending.
-  ///
-  /// *NOTE:* A transaction input *must* spend all the satoshis from a UTXO;
-  /// change [TransactionOutput]s must be generated as needed, and the difference
-  /// between satoshis "consumed" by and input and those "locked" by the
-  /// spending transaction's outputs goes to the miner as a fee reward.
-  set satoshis(BigInt? value) {
-    _spendingAmount = value;
-  }
-
   /// Returns the scriptSig (Input Script / Unlocking Script)
-  BCHScript? get script => _scriptBuilder!.getScriptSig();
-
-  /// Returns the script from the previous transaction's output
-  BCHScript? get subScript => _utxoScript;
+  BCHScript? get script => scriptBuilder!.getScriptSig();
 
   /// Set the script that represents the parent transaction's output (UTXO)
   set script(BCHScript? script) {
-    _scriptBuilder!.fromScript(script);
-  }
-
-  /// Set the script that represents the UTXO's scriptPubKey
-  set subScript(BCHScript? script) {
-    _utxoScript = script;
-  }
-
-  /// Set the builder that represents the real builder
-  set scriptBuilder(UnlockingScriptBuilder? builder) {
-    _scriptBuilder = builder;
-  }
-
-  /// Returns the current instance of UnlockingScriptBuilder in use
-  UnlockingScriptBuilder? get scriptBuilder => _scriptBuilder;
-
-  /// Returns the index value of the transaction output (UTXO) that this input is spending from.
-  int? get prevTxnOutputIndex => _prevTxnOutputIndex;
-
-  /// Sets the index value of the transaction output (UTXO) that this input is spending from.
-  set prevTxnOutputIndex(int? value) {
-    _prevTxnOutputIndex = value;
-  }
-
-  /// Returns the transaction Id of the transaction that this input is spending from
-  String? get prevTxnId => _prevTxnId;
-
-  /// Sets the transaction Id of the transaction that this input is spending from
-  set prevTxnId(String? value) {
-    _prevTxnId = value;
-  }
-
-  /// Returns the signature associated with this TransactionInput
-  ///
-  /// This property will only hold a value *after* the [sign()] method has been called
-//    BCHSignature get signature => _signature;
-
-  /// [sequenceNumber] - The sequenceNumber is supposed to allow a transaction to be updated before being
-  /// broadcast to the network. At least, that was the original purpose. At present this is only used to
-  /// indicate whether nLockTime should be honored or ignored. Set this value to [UINT_MAX] to indicate
-  /// that transaction's [Transaction.nLockTime] should be ignored.
-  int? get sequenceNumber => _sequenceNumber;
-
-  set sequenceNumber(int? seqNumber) {
-    _sequenceNumber = seqNumber;
+    scriptBuilder!.fromScript(script);
   }
 }

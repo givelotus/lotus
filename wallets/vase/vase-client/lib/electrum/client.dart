@@ -1,13 +1,14 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
 import 'package:vase/electrum/rpc.dart';
 
 class ListUnspentResponseItem {
-  ListUnspentResponseItem(this.height, this.tx_pos, this.tx_hash, this.value);
+  ListUnspentResponseItem(this.height, this.txPos, this.txHash, this.value);
 
   int? height;
-  int? tx_pos;
-  String? tx_hash;
+  int? txPos;
+  String? txHash;
   BigInt value;
 }
 
@@ -15,11 +16,10 @@ class ElectrumClient extends JSONRPCWebsocket {
   // ignore: unused_field
   Timer? _pingTimer;
 
-  ElectrumClient({DisconnectHandler? disconnectHandler})
-      : super(disconnectHandler: disconnectHandler) {
+  ElectrumClient({super.disconnectHandler}){
     _pingTimer = Timer(const Duration(seconds: 30), () {
       if (rpcSocket != null) {
-        print('ping');
+        dev.log('ping', name: 'ElectrumClient');
         serverPing();
       }
     });
@@ -88,7 +88,7 @@ class ElectrumFactory {
     try {
       if (_client == null) {
         _client = ElectrumClient(disconnectHandler: (error) {
-          print('disconnect error $error');
+          dev.log('disconnect error $error', name: 'ElectrumClient');
           _client?.dispose();
           _client = null;
         });
@@ -97,14 +97,15 @@ class ElectrumFactory {
         final url = urls[retry % urls.length];
         await _client?.connect(Uri.parse(url));
 
-        print('rpc called connect on url=$url with retries=$retry');
+        dev.log('rpc called connect on url=$url with retries=$retry',
+            name: 'ElectrumClient');
 
         if (onConnected != null) {
           await onConnected!(_client);
         }
       }
     } catch (err) {
-      print(err);
+      dev.log('$err', name: 'ElectrumClient');
       _client = null;
       if (retry == 0) {
         rethrow;

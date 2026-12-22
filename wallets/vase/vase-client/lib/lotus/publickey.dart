@@ -238,7 +238,7 @@ class BCHPublicKey {
   }
 
   ECPoint _getPointFromX(String xValue, bool oddYValue) {
-    var prefixByte;
+    int prefixByte;
     if (oddYValue) {
       prefixByte = 0x03;
     } else {

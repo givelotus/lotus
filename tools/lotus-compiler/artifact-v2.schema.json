@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lotus.net/schemas/lotus/contract-artifact/2",
+  "title": "Lotus V2 bounded contract artifact candidate",
+  "type": "object",
+  "required": ["schema", "target", "contract", "constructor", "bindings", "methods", "policy", "compiler", "source"],
+  "additionalProperties": false,
+  "properties": {
+    "languageVersion": { "const": 1 },
+    "schema": { "const": "lotus/contract-artifact/2" },
+    "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
+    "commitmentProfile": { "const": "reset" },
+    "contract": { "$ref": "#/$defs/name" },
+    "kind": { "enum": ["contract", "token"] },
+    "constructor": { "type": "array", "items": { "$ref": "#/$defs/typedName" } },
+    "bindings": { "type": "array", "items": { "type": "object", "required": ["name", "type", "value"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "value": { "type": ["string", "boolean"] } } } },
+    "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "args", "scriptHex", "leaf", "proof", "root", "sourceMap", "staticResources"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "invocation": { "enum": ["spend", "mint"] }, "mintAmountParam": { "$ref": "#/$defs/name" }, "args": { "type": "array", "items": { "$ref": "#/$defs/methodArg" } }, "scriptHex": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$", "maxLength": 16384 }, "leaf": { "$ref": "#/$defs/h32" }, "proof": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/h32" } }, "root": { "$ref": "#/$defs/h32" }, "templateSlots": { "type": "array", "items": { "type": "object", "required": ["name", "type", "byteStart", "byteEnd"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "byteStart": { "type": "integer", "minimum": 0 }, "byteEnd": { "type": "integer", "minimum": 1 } } } }, "sourceMap": { "type": "array", "items": { "type": "object", "required": ["source", "byteStart", "byteEnd", "op"], "properties": { "source": { "type": "object", "required": ["start", "end"], "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 0 } } }, "expandedFrom": { "type": "object", "required": ["start", "end"], "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 0 } } }, "optimizedFrom": { "type": "array", "minItems": 2, "maxItems": 4096, "items": { "type": "object", "required": ["op", "source"], "properties": { "op": { "type": "string" }, "source": { "$ref": "#/$defs/span" }, "expandedFrom": { "$ref": "#/$defs/span" } } } }, "byteStart": { "type": "integer", "minimum": 0 }, "byteEnd": { "type": "integer", "minimum": 1 }, "op": { "type": "string" } } } }, "staticResources": { "type": "object", "required": ["scriptBytes", "opcodes", "maxStackItems", "helperExpansions", "dynamicSignatureChecks"], "properties": { "scriptBytes": { "type": "integer", "minimum": 1, "maximum": 8192 }, "opcodes": { "type": "integer", "minimum": 1, "maximum": 4096 }, "maxStackItems": { "type": "integer", "minimum": 0 }, "helperExpansions": { "type": "integer", "minimum": 0, "maximum": 256 }, "dynamicSignatureChecks": { "type": "integer", "minimum": 0 } } } } } },
+    "policy": { "type": "object", "required": ["branches", "paths", "root", "treeRecipe"], "additionalProperties": false, "properties": { "branches": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/$defs/h32" } }, "paths": { "const": [[0]] }, "root": { "$ref": "#/$defs/h32" }, "treeRecipe": { "const": "sorted-leaves-largest-power-split-v1" } } },
+    "build": { "$ref": "#/$defs/buildGraph" },
+    "links": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/linkedContract" } },
+    "implements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/implementsEntry" } },
+    "semantics": { "type": "object" },
+    "views": { "description": "Wallet-only view functions. A view guards nothing: it is not a method, it is in no branch and it never changes the policy root.", "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/viewEntry" } },
+    "types": { "description": "Optional Edition 2026.4 type layout table (structs, enums, SmallMap, MerkleMap); omitted when unused.", "type": "object", "additionalProperties": { "$ref": "#/$defs/typeDescriptor" } },
+    "compiler": { "description": "The compiler that produced the artifact; a runtime rejects an artifact from another compiler or version.", "type": "object", "required": ["name", "version", "edition", "optimizerVersion"], "additionalProperties": false, "properties": { "name": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 }, "edition": { "enum": ["2026.1", "2026.2", "2026.3", "2026.4", "2026.5"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] } } },
+    "source": { "description": "What the artifact was compiled from: one source file, or for package builds the linked program after import resolution; with the constructor values of every tree. A runtime recompiles it and rejects the artifact unless every field matches.", "oneOf": [
+      { "type": "object", "required": ["text", "file", "bindings"], "additionalProperties": false, "properties": { "text": { "type": "string" }, "file": { "type": "string" }, "bindings": { "$ref": "#/$defs/sourceBindings" } } },
+      { "type": "object", "required": ["program", "bindings"], "additionalProperties": false, "properties": { "program": { "type": "object", "required": ["helpers", "contracts"], "additionalProperties": false, "properties": { "languageVersion": { "const": 1 }, "edition": { "enum": ["2026.1", "2026.2", "2026.3", "2026.4", "2026.5"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] }, "enums": { "type": "array", "items": { "type": "object" } }, "structs": { "type": "array", "items": { "type": "object" } }, "states": { "type": "array", "items": { "type": "object" } }, "interfaces": { "type": "array", "items": { "type": "object" } }, "helpers": { "type": "array", "items": { "type": "object" } }, "contracts": { "type": "array", "minItems": 1, "items": { "type": "object" } } } }, "bindings": { "$ref": "#/$defs/sourceBindings" } } }
+    ] }
+  },
+  "allOf": [
+    { "if": { "required": ["languageVersion"] }, "then": { "properties": { "methods": { "items": { "required": ["invocation"] } } } } },
+    { "if": { "properties": { "kind": { "const": "token" } }, "required": ["kind"] },
+      "then": { "properties": { "methods": { "items": { "required": ["invocation", "mintAmountParam"], "properties": { "invocation": { "const": "mint" } } } } } } },
+    { "if": { "properties": { "kind": { "const": "contract" } }, "required": ["kind"] },
+      "then": { "properties": { "methods": { "items": { "properties": { "invocation": { "const": "spend" } }, "not": { "required": ["mintAmountParam"] } } } } } }
+  ],
+  "$defs": {
+    "sourceBindings": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "boolean"] } } },
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
+    "h32": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "valueType": { "type": "string", "pattern": "^(PublicKey|Signature|Bytes8|Bytes32|Bytes\\([1-9][0-9]*\\)|String\\([1-9][0-9]*\\)|Int|Amount|TokenId|TxId|StateRoot|ChainId|SigHash|BranchRoot|Bool|MethodLeafHash|ContractRootHash|SmallMap<.+>|MerkleMap<.+>|[A-Za-z_][A-Za-z_0-9]*)$" },
+    "typeDescriptor": { "oneOf": [
+      { "type": "object", "required": ["kind", "variants"], "additionalProperties": false, "properties": { "kind": { "const": "enum" }, "variants": { "type": "array", "minItems": 1, "maxItems": 256, "items": { "$ref": "#/$defs/name" } } } },
+      { "type": "object", "required": ["kind", "fixedSize", "maxSize", "fields"], "additionalProperties": false, "properties": { "kind": { "const": "struct" }, "fixedSize": { "type": "integer", "minimum": 0 }, "maxSize": { "type": "integer", "minimum": 0, "maximum": 8192 }, "fields": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "oneOf": [
+        { "type": "object", "required": ["name", "type", "section", "offset", "size"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "section": { "const": "fixed" }, "offset": { "type": "integer", "minimum": 0 }, "size": { "type": "integer", "minimum": 1 } } },
+        { "type": "object", "required": ["name", "type", "section", "maxSize"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "section": { "const": "var" }, "maxSize": { "type": "integer", "minimum": 1, "maximum": 8192 } } }
+      ] } } } },
+      { "type": "object", "required": ["kind", "keyType", "valueType", "maxEntries", "maxSize"], "additionalProperties": false, "properties": { "kind": { "const": "small_map" }, "keyType": { "$ref": "#/$defs/valueType" }, "valueType": { "$ref": "#/$defs/valueType" }, "maxEntries": { "type": "integer", "minimum": 1, "maximum": 64 }, "maxSize": { "type": "integer", "minimum": 1, "maximum": 8192 } } },
+      { "type": "object", "required": ["kind", "keyType", "valueType"], "additionalProperties": false, "properties": { "kind": { "const": "merkle_map" }, "keyType": { "$ref": "#/$defs/valueType" }, "valueType": { "$ref": "#/$defs/valueType" } } }
+    ] },
+    "methodArg": { "type": "object", "required": ["name", "type"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "encoding": { "enum": ["bls12-381-g1", "bls12-381-g2", "bls12-381-scalar", "ml-dsa-44-public-key", "ml-dsa-65-public-key", "ml-dsa-87-public-key", "ml-dsa-44-signature", "ml-dsa-65-signature", "ml-dsa-87-signature", "bip340-public-key", "bip340-signature", "p256-public-key", "p256-signature", "ed25519-public-key", "ed25519-signature", "secp256k1-public-key", "secp256k1-ecdsa-signature", "shrincs-public-key", "shrincs-signature", "lotus-number"] }, "signs": { "type": "object", "required": ["sighash"], "additionalProperties": false, "properties": { "sighash": { "type": "integer", "minimum": 0, "maximum": 255 }, "key": { "$ref": "#/$defs/name" }, "keys": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/name" } }, "bitfield": { "$ref": "#/$defs/name" }, "index": { "type": "integer", "minimum": 0, "maximum": 63 } } } } },
+    "typedName": { "type": "object", "required": ["name", "type"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" } } },
+    "span": { "type": "object", "required": ["start", "end"], "additionalProperties": false, "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 0 }, "module": { "$ref": "#/$defs/moduleId" } } },
+    "moduleId": { "type": "string", "pattern": "^(?:[a-z_][a-z0-9_]{0,63}@[0-9]+\\.[0-9]+\\.[0-9]+|[A-Za-z0-9][A-Za-z0-9.-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+@(?:v[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{40}))/[A-Za-z_][A-Za-z0-9_]*(?:/[A-Za-z_][A-Za-z0-9_]*)*$" },
+    "packageId": { "type": "string", "pattern": "^(?:[a-z_][a-z0-9_]{0,63}@[0-9]+\\.[0-9]+\\.[0-9]+|[A-Za-z0-9][A-Za-z0-9.-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+@(?:v[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{40}))$" },
+    "buildGraph": { "type": "object", "required": ["schema", "compiler", "target", "root", "lockDigest", "packages", "modules", "digest"], "additionalProperties": false, "properties": {
+      "interfaceVersion": {"const": "lotus/module-interface/lc1"},
+      "instances": {"type": "array", "items": {"type": "object", "required": ["name", "template", "bindings", "root"], "additionalProperties": false, "properties": {"name": {"$ref": "#/$defs/name"}, "template": {"type": "string"}, "bindings": {"type": "array", "items": {"type": "object", "required": ["name", "type", "value"], "additionalProperties": false, "properties": {"name": {"$ref": "#/$defs/name"}, "type": {"$ref": "#/$defs/valueType"}, "value": {"type": ["string", "boolean"]}}}}, "root": {"$ref": "#/$defs/h32"}}}},
+      "schema": { "const": "lotus/build-graph/1" },
+      "compiler": { "type": "object", "required": ["name", "version", "profile"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "version": { "type": "string" }, "profile": { "enum": ["optimized", "unoptimized"] } } },
+      "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
+      "root": { "type": "object", "required": ["package", "module"], "additionalProperties": false, "properties": { "package": { "$ref": "#/$defs/packageId" }, "module": { "$ref": "#/$defs/moduleId" } } },
+      "lockDigest": { "$ref": "#/$defs/h32" },
+      "packages": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["id", "name", "version", "root", "treeDigest", "dependencies"], "additionalProperties": false, "properties": { "id": { "$ref": "#/$defs/packageId" }, "name": { "type": "string" }, "version": { "type": "string" }, "root": { "type": "string" }, "treeDigest": { "$ref": "#/$defs/h32" }, "dependencies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/packageId" } } } } },
+      "modules": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["id", "package", "path", "file", "sourceDigest", "interfaceDigest", "exports", "imports"], "additionalProperties": false, "properties": { "id": { "$ref": "#/$defs/moduleId" }, "package": { "$ref": "#/$defs/packageId" }, "path": { "type": "string" }, "file": { "type": "string" }, "sourceDigest": { "$ref": "#/$defs/h32" }, "interfaceDigest": { "$ref": "#/$defs/h32" }, "exports": { "type": "array", "items": { "type": "object", "required": ["name", "signature", "digest"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "signature": { "type": "string" }, "digest": { "$ref": "#/$defs/h32" } } } }, "imports": { "type": "array", "items": { "$ref": "#/$defs/moduleId" } } } } },
+      "digest": { "$ref": "#/$defs/h32" } } },
+    "linkedContract": { "type": "object", "required": ["name", "kind", "package", "module", "packageDigest", "root", "methods"], "additionalProperties": false, "properties": {
+      "name": { "$ref": "#/$defs/name" }, "kind": { "enum": ["contract", "token"] }, "package": { "$ref": "#/$defs/packageId" }, "module": { "$ref": "#/$defs/moduleId" },
+      "packageDigest": { "$ref": "#/$defs/h32" }, "root": { "$ref": "#/$defs/h32" },
+      "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "leaf"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "leaf": { "$ref": "#/$defs/h32" } } } } } },
+    "viewEntry": { "type": "object", "required": ["name", "params", "returns", "scriptHex", "sourceMap"], "additionalProperties": false, "properties": {
+      "name": { "$ref": "#/$defs/name" },
+      "params": { "type": "array", "items": { "$ref": "#/$defs/typedName" } },
+      "returns": { "$ref": "#/$defs/valueType" },
+      "scriptHex": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$", "maxLength": 16384 },
+      "sourceMap": { "type": "array", "items": { "type": "object", "required": ["source", "byteStart", "byteEnd", "op"] } },
+      "templateSlots": { "type": "array", "items": { "type": "object", "required": ["name", "type", "byteStart", "byteEnd"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "type": { "$ref": "#/$defs/valueType" }, "byteStart": { "type": "integer", "minimum": 0 }, "byteEnd": { "type": "integer", "minimum": 1 } } } } } },
+    "implementsEntry": { "type": "object", "required": ["id", "name", "digest", "methods"], "additionalProperties": false, "properties": {
+      "id": { "type": "string" },
+      "name": { "$ref": "#/$defs/name" },
+      "digest": { "$ref": "#/$defs/h32" },
+      "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "params"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "params": { "type": "array", "items": { "$ref": "#/$defs/typedName" } } } } },
+      "stateBindings": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "object", "required": ["param", "state", "field", "fieldIndex", "type"], "additionalProperties": false, "properties": { "param": { "$ref": "#/$defs/name" }, "state": { "$ref": "#/$defs/name" }, "field": { "$ref": "#/$defs/name" }, "fieldIndex": { "type": "integer", "minimum": 0 }, "type": { "$ref": "#/$defs/valueType" } } } } } } }
+  }
+}

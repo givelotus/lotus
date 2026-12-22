@@ -1,0 +1,14 @@
+name = "lotus-vase-auth-edge"
+main = "auth-worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+routes = [
+  { pattern = "wallet.lotus.net/api/auth/*", zone_name = "lotus.net" },
+  { pattern = "wallet.lotus.net/api/v1/backups", zone_name = "lotus.net" },
+  { pattern = "wallet.lotus.net/api/v1/backups/*", zone_name = "lotus.net" },
+  { pattern = "wallet.lotus.net/api/v1/backup-profiles", zone_name = "lotus.net" },
+]
+
+[vars]
+CITIZENS_ORIGIN = "https://citizens-origin.lotus.net"

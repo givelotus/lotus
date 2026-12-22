@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus application message signing — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link active" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/message-signing.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-application-message-signing">Lotus application message signing</h1>
+<p>A signed message proves control of a single-key address. It is not a transaction signature, an authorization to move funds, or a proof of control of arbitrary branch policies, and it changes no consensus rule; native transactions use BIP340 Schnorr. This page specifies the signed digest, the signature envelope, the address check and the RPCs.</p>
+<h2 id="scope">Scope</h2>
+<ul>
+<li>Lotus uses the RPC names <code>signmessage</code>, <code>verifymessage</code> and <code>signmessagewithprivkey</code> and the familiar three-field verification workflow, with a chain-bound digest and a type-1 address check.</li>
+<li>The eCash node keeps its own <code>signmessage</code>, <code>verifymessage</code>, message magic (<code>eCash Signed Message:\n</code>) and compact signatures unchanged; the native address format is not enabled there.</li>
+<li>Wallets call these RPCs through their chain adapter; private keys stay in the node. The adapter's identity comes from the node's chain configuration, never from an address prefix or ticker.</li>
+</ul>
+<h2 id="signed-digest">Signed digest</h2>
+<p><code>message</code> is the exact UTF-8 bytes of the RPC message string, including all spaces, newlines, tabs and embedded NULs. No trimming, Unicode normalization, case conversion or line-ending conversion is applied.</p>
+<pre><code>preimage = CompactSize(22) || UTF8(&quot;Lotus Signed Message:\n&quot;)
+           || 0x01 || ChainID[32]
+           || CompactSize(len(message)) || message
+digest = SHA256(SHA256(preimage))</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Bytes</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>prefix length</td>
+<td>1</td>
+<td><code>0x16</code> (22)</td>
+</tr>
+<tr>
+<td>prefix</td>
+<td>22</td>
+<td><code>Lotus Signed Message:\n</code></td>
+</tr>
+<tr>
+<td>application version</td>
+<td>1</td>
+<td><code>0x01</code></td>
+</tr>
+<tr>
+<td>ChainID</td>
+<td>32</td>
+<td>The chain id in raw digest order, not displayed hex</td>
+</tr>
+<tr>
+<td>message length</td>
+<td>1, 3, 5 or 9</td>
+<td>Shortest-form CompactSize</td>
+</tr>
+<tr>
+<td>message</td>
+<td>length</td>
+<td>UTF-8 bytes</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>The prefix keeps message signatures apart from transaction signatures. The chain id keeps them apart between networks.</li>
+<li>Every network's chain id is the tagged hash of its name (<a href="network-parameters.html#networks">network parameters</a>); regtest's is not zero.</li>
+<li>Another interpretation of the bytes needs another version byte.</li>
+</ul>
+<h2 id="signature-envelope">Signature envelope</h2>
+<p>The display value is canonical padded RFC 4648 Base64 of exactly 65 bytes:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Bytes</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>header</code></td>
+<td>1</td>
+<td><code>27 + recovery_id + 4</code> for a compressed key</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>32</td>
+<td>Unsigned big-endian</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>32</td>
+<td>Unsigned big-endian, <code>s &lt;= n/2</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>recovery_id</code> is 0–3. Type-1 proofs accept headers 31–34 only. This is Bitcoin's compact recoverable ECDSA on secp256k1, not DER.</li>
+<li><code>r</code> and <code>s</code> must be valid nonzero scalars. High-S equivalents, invalid headers or scalars, wrong lengths, whitespace in the Base64 and noncanonical Base64 spellings reject.</li>
+<li>Signing uses the low-S compact signer. Its nonce is RFC 6979 with the 16-byte algorithm personalization <code>ECDSA+Recovery  </code> (two trailing spaces). That is nonce derivation, not preimage bytes; independent signature vectors must include it.</li>
+<li>No public-key field is needed: recovery supplies it.</li>
+</ul>
+<h2 id="address-check">Address check</h2>
+<p>For a type-1 address (<a href="addresses.html">addresses</a>):</p>
+<ol>
+<li>Validate the address checksum, type, payload, padding and the current network.</li>
+<li>Recover the secp256k1 public key from the digest and the compact proof.</li>
+<li>Take <strong>only its 32-byte big-endian x coordinate</strong>, as the address template does. The header's compression flag cannot select another key encoding.</li>
+<li>Check <code>BLAKE3(xonly_public_key) == address.payload</code>.</li>
+</ol>
+<ul>
+<li>P and −P have the same x-only keyhash, matching native BIP340 spending authority. Recovery parity affects recovery, not the address preimage.</li>
+<li>The verifier needs no VM and no wallet.</li>
+<li>Type-0 addresses and other templates are not accepted by this single-key API.</li>
+</ul>
+<h2 id="rpcs">RPCs</h2>
+<ul>
+<li><code>signmessage(address, message)</code> uses a key of the selected wallet, requires unlocking when encrypted, and rejects watch-only or missing keys. Legacy and descriptor wallets both resolve the native x-only keyhash.</li>
+<li><code>verifymessage(address, signature, message)</code> is public and needs no loaded wallet.</li>
+<li><code>signmessagewithprivkey</code> uses the same digest and keeps the private key's SEC compression flag; a type-1 proof needs a compressed WIF so the envelope has a native header.</li>
+<li>There is no separate RPC to select the format, and eCash and Lotus digests are never chosen by the address text.</li>
+</ul>
+<h2 id="discovery">Discovery</h2>
+<p><code>getchainconfig</code> reports:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>features.message_signing</code></td>
+<td><code>lotus-chain-bound-compact-ecdsa-v1</code></td>
+</tr>
+<tr>
+<td><code>features.native_keyhash_message_signing</code></td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.format</code></td>
+<td><code>xpiaddr</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.hrp</code></td>
+<td><code>xpi</code>, <code>txpi</code> or <code>rxpi</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.types</code></td>
+<td><code>[1]</code></td>
+</tr>
+<tr>
+<td><code>features.message_address.keyhash</code></td>
+<td><code>blake3-xonly32</code></td>
+</tr>
+</tbody></table></div>
+<p>This describes message support only; the receive and send address capabilities are reported separately. A wallet's chain-config validator must never label a Lotus proof as eCash-compatible.</p>
+<h2 id="message-signing-versus-browser-login">Message signing versus browser login</h2>
+<ul>
+<li>Use <code>lotus-chain-bound-compact-ecdsa-v1</code> (this page) for a chain- and address-bound proof of control of a type-1 address on one <code>ChainID</code>, for example RPC <code>signmessage</code>/<code>verifymessage</code> or <code>wallet_signMessage</code>.</li>
+<li>Use <code>wallet_authenticate</code> (<code>browser-connect-auth/1</code>) in <a href="browser-connect.html">browser-connect.md</a> for chain-agnostic, origin-bound website login that discloses no address or balance. Origin-bound session challenges (<code>wallet_signMessage</code>) and per-origin persona isolation over W3C <code>MessagePort</code> channels are specified there.</li>
+</ul>
+<h2 id="test-vector">Test vector</h2>
+<pre><code>network = regtest; ChainID = 244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a
+message (escaped) = &quot;  Lotus message\nwith whitespace\t&quot;
+digest (raw order) = 1180861576413a4c43b9722323aa65ada5c77c4ec307ba4e3bc94f0cff84f583
+secret scalar = 1 (public test vector only)
+compact signature = H0ucTgHG3yWQQgBcx3/IZbHdVojDWSUaZdRCW0wGJbZaENsGdUPs4fBQ1iQ/17FWEh4LmrVRAAqTDwTp4vPmtcg=</code></pre>
+<ul>
+<li>The digest was generated independently with Python <code>hashlib.sha256</code> over the bytes above. More cases (whitespace, embedded NUL, UTF-8 normalization, the 252/253-byte CompactSize boundary, chain binding) are in <code>sdk/fixtures/message-signing/digests-v1.json</code>.</li>
+<li>The matching keyhash and address vector is in <a href="addresses.html">addresses</a>.</li>
+<li>An implementation's tests must cover independent ECDSA verification of the compact <code>r</code>, <code>s</code> against the digest, both wallet types, encrypted and watch-only wallets, restart, wrong message, key, network or type, malformed Base64, headers and scalars, high-S malleation and whitespace preservation. eCash vectors are a byte-for-byte compatibility control.</li>
+</ul>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Alm 2018]</strong> Karl-Johan Alm, <em>"BIP 322: Generic Signed Message Format"</em>, Bitcoin Improvement Proposals, September 2018.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Séchet 2017]</strong> Amaury Séchet, <em>"CashAddr: A Base32 Address Format for Bitcoin Cash"</em>, Bitcoin ABC Specification, November 2017.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

@@ -1,8 +1,5 @@
 import '../exceptions.dart';
 import 'package:hex/hex.dart';
-import 'package:meta/meta.dart';
-import 'package:pointycastle/digests/ripemd160.dart';
-import 'package:pointycastle/digests/sha256.dart';
 import 'dart:typed_data';
 import 'package:buffer/buffer.dart';
 import 'dart:math';
@@ -57,25 +54,23 @@ BigInt hexToUint64(List<int> hexBuffer) {
 List<int> varintBufNum(int n) {
   var writer = ByteDataWriter();
 
-  if (n != null) {
-    if (n.isNegative) {
-      throw BadParameterException(
-        'varintBufNum:The provided length can not be a negative value:\t$n',
-      );
-    }
+  if (n.isNegative) {
+    throw BadParameterException(
+      'varintBufNum:The provided length can not be a negative value:\t$n',
+    );
+  }
 
-    if (n < 253) {
-      writer.writeUint8(n);
-    } else if (n < 0x10000) {
-      writer.writeUint8(253);
-      writer.writeUint16(n, Endian.little);
-    } else if (n < 0x100000000) {
-      writer.writeUint8(254);
-      writer.writeUint32(n, Endian.little);
-    } else {
-      writer.writeUint8(255);
-      writer.writeInt64(n, Endian.little);
-    }
+  if (n < 253) {
+    writer.writeUint8(n);
+  } else if (n < 0x10000) {
+    writer.writeUint8(253);
+    writer.writeUint16(n, Endian.little);
+  } else if (n < 0x100000000) {
+    writer.writeUint8(254);
+    writer.writeUint32(n, Endian.little);
+  } else {
+    writer.writeUint8(255);
+    writer.writeInt64(n, Endian.little);
   }
 
   return writer.toBytes().toList();
@@ -84,30 +79,28 @@ List<int> varintBufNum(int n) {
 Uint8List varIntWriter(int length) {
   var writer = ByteDataWriter();
 
-  if (length != null) {
-    if (length.isNegative) {
-      throw BadParameterException(
-        'varIntWriter:The provided length can not be a negative value:\t$length',
-      );
-    }
+  if (length.isNegative) {
+    throw BadParameterException(
+      'varIntWriter:The provided length can not be a negative value:\t$length',
+    );
+  }
 
-    /// In Dart 1 the value `0xFFFFFFFFFFFFFFFF` was too large, so it became
-    /// a [BigInt] and the comparison was ok, but in Dart 2 the same hex value
-    /// evaluate to a negative int (`-1`), so it iss necessary to use the
-    /// largest positive [int] value in Dart: `0x7fffffffffffffff`
-    /// (only with 64 bits, in Dart Web this won't work).
-    if (length < 0xFD) {
-      writer.writeUint8(length);
-    } else if (length < 0x10000) {
-      writer.writeUint8(253);
-      writer.writeUint16(length, Endian.little);
-    } else if (length < 0x100000000) {
-      writer.writeUint8(254);
-      writer.writeUint32(length, Endian.little);
-    } else if (length <= 0x7FFFFFFFFFFFFFFF) {
-      writer.writeUint8(255);
-      writer.writeInt64(length, Endian.little);
-    }
+  /// In Dart 1 the value `0xFFFFFFFFFFFFFFFF` was too large, so it became
+  /// a [BigInt] and the comparison was ok, but in Dart 2 the same hex value
+  /// evaluate to a negative int (`-1`), so it iss necessary to use the
+  /// largest positive [int] value in Dart: `0x7fffffffffffffff`
+  /// (only with 64 bits, in Dart Web this won't work).
+  if (length < 0xFD) {
+    writer.writeUint8(length);
+  } else if (length < 0x10000) {
+    writer.writeUint8(253);
+    writer.writeUint16(length, Endian.little);
+  } else if (length < 0x100000000) {
+    writer.writeUint8(254);
+    writer.writeUint32(length, Endian.little);
+  } else if (length <= 0x7FFFFFFFFFFFFFFF) {
+    writer.writeUint8(255);
+    writer.writeInt64(length, Endian.little);
   }
 
   return writer.toBytes();
@@ -119,10 +112,8 @@ int readVarIntNum(ByteDataReader reader) {
   switch (first) {
     case 0xFD:
       return reader.readUint16(Endian.little);
-      break;
     case 0xFE:
       return reader.readUint32(Endian.little);
-      break;
     case 0xFF:
       var bn = BigInt.from(reader.readUint64(Endian.little));
       var n = bn.toInt();
@@ -132,7 +123,6 @@ int readVarIntNum(ByteDataReader reader) {
         throw Exception(
             'number too large to retain precision - use readVarintBN');
       }
-      break;
     default:
       return first;
   }

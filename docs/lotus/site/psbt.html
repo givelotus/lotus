@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus partially signed transactions — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link active" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/psbt.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Let hardware wallets, multisig coordinators, and dApps construct and sign native V2 transactions offline.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Safely co-sign transactions across phones, browsers, and hardware keys without exposing your private keys.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: Native Lotus PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="lotus-partially-signed-transactions">Lotus partially signed transactions</h1>
+<p>The Lotus PSBT profile is the wallet interchange format for building and signing a native transaction among several parties. It is an application format, not a consensus rule or a threshold-signature protocol; FROST and other multiparty signing protocols are outside it. This page specifies the container, the field registry, coin authentication, signing, combination, finalization and extraction. Browser transport of binary <code>0x4c560001</code> PSBT documents over W3C <code>MessagePort</code> channels is in <a href="browser-connect.html">browser-connect.md</a>.</p>
+<h2 id="relationship-to-bitcoin-psbt">Relationship to Bitcoin PSBT</h2>
+<ul>
+<li>The container uses <a href="https://bips.dev/174/">BIP174</a>'s magic <code>70736274ff</code>, CompactSize key/value records, zero-terminated global/input/output maps, proprietary keys, and the creator/updater/signer/combiner/finalizer/extractor roles. Unknown fields are preserved.</li>
+<li><a href="https://bips.dev/370/">BIP370</a> (PSBT version 2) rebuilds Bitcoin transactions from per-output Bitcoin amount and script fields. Lotus outputs carry unsigned amounts, optional token and state commitments, branches and paths, and a 64-bit lock, which Bitcoin outputs cannot represent. This profile therefore has its own version and a native transaction template, not fabricated scriptPubKeys. It reuses the count field encodings where their meaning is identical.</li>
+<li><a href="https://bips.dev/371/">BIP371</a>'s Taproot fields are not reused: Lotus has its own leaf hashes, invocation selectors and sighash.</li>
+</ul>
+<h3 id="versions">Versions</h3>
+<ul>
+<li>PSBT version is <code>0x4c560001</code> (four value bytes <code>0100564c</code>); transaction version is 7. The PSBT version is a local assignment, not a Bitcoin BIP registration.</li>
+<li>A native document MUST NOT contain <code>PSBT_GLOBAL_UNSIGNED_TX</code> (<code>00</code>). A BIP174 parser, which requires that field and does not recognize <code>PSBT_GLOBAL_VERSION</code>, therefore rejects it.</li>
+<li>A dispatcher MUST validate the global map before choosing a parser, and MUST NOT retry a failed native document as a BIP174 PSBT.</li>
+</ul>
+<h2 id="framing">Framing</h2>
+<p><code>CS(n)</code> is shortest-form CompactSize; <code>Bytes(b) = CS(len(b)) || b</code>. Integers marked <code>u16</code>, <code>u32</code> or <code>u64</code> are little-endian. Hashes are 32 raw digest bytes. A key begins with a minimally encoded CompactSize type. A map is repeated <code>Bytes(key) || Bytes(value)</code> followed by one <code>00</code> separator.</p>
+<ul>
+<li>A document is exactly one global map, then the declared input maps and output maps, with no trailing bytes.</li>
+<li>Duplicate complete keys reject, even with equal values.</li>
+<li>Nonminimal lengths, types or proprietary subtypes, truncation, wrong field widths, unexpected keydata, and counts inconsistent with the template reject.</li>
+<li>Maps are written in unsigned lexicographic order of complete keys; readers accept any order.</li>
+<li>Unknown keys and values are preserved byte-for-byte; record order may change.</li>
+</ul>
+<h3 id="limits">Limits</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Limit</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Complete binary PSBT</td>
+<td>16,777,216 bytes (<code>MAX_NATIVE_PSBT_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Key</td>
+<td>1,024 bytes (<code>MAX_NATIVE_PSBT_KEY_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Value</td>
+<td>8,388,608 bytes (<code>MAX_NATIVE_PSBT_VALUE_BYTES</code>)</td>
+</tr>
+<tr>
+<td>Records per map</td>
+<td>4,096 (<code>MAX_NATIVE_PSBT_MAP_ENTRIES</code>)</td>
+</tr>
+<tr>
+<td>Inputs</td>
+<td>1 to 256</td>
+</tr>
+<tr>
+<td>Outputs</td>
+<td>1 to 256 (a transaction with none rejects, <code>bad-txns-vout-empty</code>)</td>
+</tr>
+<tr>
+<td>Witnesses per input</td>
+<td>16; a spend's path also holds at most <code>MAX_OUTPUT_BRANCHES</code> (4) branches</td>
+</tr>
+<tr>
+<td>Script bytes</td>
+<td>10,000</td>
+</tr>
+<tr>
+<td>Branch siblings</td>
+<td>64</td>
+</tr>
+<tr>
+<td>Arguments per witness</td>
+<td>65,535</td>
+</tr>
+<tr>
+<td>Bytes per argument</td>
+<td>8,192</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Remaining bytes and all size arithmetic are checked before allocation. Base64 wrappers enforce the corresponding decoded limit.</li>
+<li>An implementation may set stricter limits; it MUST report rejection rather than silently drop data.</li>
+</ul>
+<h3 id="keys">Keys</h3>
+<ul>
+<li>All global standard keys except <code>04</code>, <code>05</code>, <code>fb</code> and <code>fc</code> reject. All standard input and output keys except <code>fc</code> reject. This keeps Bitcoin UTXO, final scriptSig and Taproot data out of native fields.</li>
+<li>Unassigned standard types are not an extension mechanism.</li>
+<li>Unknown proprietary identifiers are opaque and preserved.</li>
+<li>Within the <code>lotus-v2</code> identifier, unknown subtypes below <code>0x80</code> reject; subtypes <code>0x80</code> and above are noncritical opaque metadata, preserved and never used to authorize signing.</li>
+<li>A new critical field needs a new recognized subtype and an implementation update, or a new PSBT version.</li>
+</ul>
+<h2 id="field-registry">Field registry</h2>
+<p>A proprietary key is <code>fc || 08 || ASCII(&quot;lotus-v2&quot;) || CS(subtype) || keydata</code>. The identifier's eight bytes are <code>6c6f7475732d7632</code>; this is a fixed wire identifier. Type and subtype values are hexadecimal. Subtypes are independent in each map. Unless stated, keydata is empty. <code>w</code> is a zero-based witness position in the input's selected path, not a branch number; <code>a</code> is a zero-based argument position; <code>slot = w:u16 || a:u16</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Map</th>
+<th>Key type or subtype</th>
+<th>Name</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Global</td>
+<td>standard <code>fb</code></td>
+<td>VERSION, required</td>
+<td><code>0100564c</code></td>
+</tr>
+<tr>
+<td>Global</td>
+<td>standard <code>04</code></td>
+<td>INPUT_COUNT, required</td>
+<td><code>CS(input_count)</code>, counting spend inputs only</td>
+</tr>
+<tr>
+<td>Global</td>
+<td>standard <code>05</code></td>
+<td>OUTPUT_COUNT, required</td>
+<td><code>CS(output_count)</code></td>
+</tr>
+<tr>
+<td>Global</td>
+<td>proprietary <code>01</code></td>
+<td>CHAIN_ID, required</td>
+<td>ChainID, exactly 32 bytes</td>
+</tr>
+<tr>
+<td>Global</td>
+<td>proprietary <code>02</code></td>
+<td>TX_TEMPLATE, required</td>
+<td>Canonical full version-7 transaction wire, every witness argument vector empty</td>
+</tr>
+<tr>
+<td>Global</td>
+<td>proprietary <code>03</code></td>
+<td>UTXO_ROOT, optional</td>
+<td>A claimed 32-byte coin-tree root; never self-authenticating</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>01</code></td>
+<td>COIN, optional while incomplete; required to sign or finalize</td>
+<td>Full canonical coin bytes, including outpoint and all metadata</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>02</code>, keydata <code>w:u16</code></td>
+<td>ARGUMENTS</td>
+<td><code>CS(count) || Bytes(arg[0]) || ...</code>; signature slots hold empty bytes</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>03</code>, keydata <code>slot</code></td>
+<td>SIGN_REQUEST</td>
+<td><code>scheme:u8 || mode:u8 || public_key</code></td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>04</code>, keydata <code>slot</code></td>
+<td>PARTIAL_SIG</td>
+<td>Signature bytes for the requested slot</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>05</code>, keydata <code>w:u16</code></td>
+<td>FINAL_ARGUMENTS</td>
+<td>Complete argument vector, encoded as ARGUMENTS</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>06</code></td>
+<td>COIN_PROOF</td>
+<td><code>bitmap:32 || CS(sibling_count) || sibling:32*</code></td>
+</tr>
+<tr>
+<td>Input</td>
+<td>proprietary <code>07</code>, keydata <code>public_key:33</code></td>
+<td>KEY_ORIGIN</td>
+<td><code>fingerprint:4 || child_index:u32*</code>, at most 255 child indices</td>
+</tr>
+<tr>
+<td>Output</td>
+<td>proprietary <code>01</code>, keydata <code>public_key:33</code></td>
+<td>KEY_ORIGIN</td>
+<td>Same origin encoding; a change hint, not a proof of change</td>
+</tr>
+</tbody></table></div>
+<h3 id="key-origins">Key origins</h3>
+<ul>
+<li><code>KEY_ORIGIN</code> public keys are valid compressed SEC encodings. For BIP340 signing, derive the key and compare its x-coordinate with the 32-byte request key, after BIP340 normalization.</li>
+<li>Fingerprints and paths are untrusted hints, not authority to derive or sign arbitrary keys.</li>
+<li>A signer MUST rebuild and compare the whole output policy from its own wallet descriptor or program, and identify recipient and change itself. No address text or key-origin record replaces an output policy. Unknown metadata has no effect on that comparison.</li>
+</ul>
+<h3 id="signing-schemes">Signing schemes</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Scheme</th>
+<th>Meaning</th>
+<th>Key</th>
+<th>Modes</th>
+<th>Coins</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>BIP340</td>
+<td>32 bytes</td>
+<td>0, 1, 2</td>
+<td>Every coin</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Other schemes and modes reject.</li>
+</ul>
+<h3 id="template">Template</h3>
+<ul>
+<li>The template MUST round-trip exactly through the native transaction codec, including its 16-byte prefix (<code>version:u32</code>, <code>lock:u64</code>, counts <code>u16,u16</code>).</li>
+<li>Every input has flags <code>01</code> (spend). Coinbase (<code>02</code>), mint (<code>03</code>) and expired-spend (<code>04</code>) inputs reject. Token transfers without mint inputs are representable.</li>
+<li>Read inputs (<code>05</code>) are carried in the template and have no input map. <code>INPUT_COUNT</code> and the input maps count the spend inputs only; the template's <code>input_count</code> also counts its reads. A signer needs no coin for a read: every mode signs over the reads' outpoints, which fix the coins read. A signer whose policy depends on what a read coin holds looks that coin up itself.</li>
+<li>Scripts, membership proofs, path indices, outpoints, sequences, lock, output order and all output bytes are fixed by the template. Outputs have no per-output record.</li>
+<li>The template is the full serialization with empty arguments; it is not <code>EncodeInputCore</code> bytes.</li>
+</ul>
+<h3 id="arguments-and-requests">Arguments and requests</h3>
+<ul>
+<li><code>ARGUMENTS</code> and <code>FINAL_ARGUMENTS</code> keydata must name existing witness positions. An incomplete creator may omit argument vectors, requests and coins.</li>
+<li>A signing request needs ARGUMENTS for its witness, an in-range argument index, and an empty argument at that slot. PARTIAL_SIG needs the matching request; there is one request and one key per slot.</li>
+<li>Before any signing or finalization, every witness has ARGUMENTS (an explicit zero count where needed), every input has COIN, and every non-signature argument is fixed.</li>
+<li>Importers never guess which arguments are signatures. A raw-transaction converter either gets explicit slot metadata or rejects nonempty witness arguments; a transaction whose argument vectors are all empty converts to an incomplete document.</li>
+</ul>
+<h3 id="multisig-witnesses">Multisig witnesses</h3>
+<p>For a witness whose script is exactly the m-of-n <code>CHECKMULTISIG</code> template (<code>&lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code>):</p>
+<ul>
+<li>The request slot's argument index names a key of the script, not an argument: <code>a</code> is the key's index, and the request key must equal that script key.</li>
+<li>ARGUMENTS for the witness must be <code>1 + m</code> empty arguments: the bitfield and m signatures, all still empty.</li>
+<li>Every request of the witness uses scheme 0 and the same mode, so the spend can be priced before anyone signs.</li>
+<li>Any m of the requested keys may answer. The finalizer builds the bitfield and the m signatures in ascending key order; of more than m signatures it uses those of the m lowest keys.</li>
+<li>A document finalized once keeps the signers it was finalized with, even if more sign later.</li>
+</ul>
+<h2 id="coin-authentication">Coin authentication</h2>
+<p>COIN is exactly the coin encoding of the coin tree (<a href="serialization.html">Serialization formats</a>):</p>
+<pre><code>prev_txid:32 || prev_index:u32 || Bytes(CoinOutput)
+|| creation_height:u64 || creation_parent_mtp:u64 || coinbase:u8
+|| encoding_version:u8 (=2) || fee_per_output:u64 || expiration_height:u64</code></pre>
+<ul>
+<li>Its maximum is 298 bytes (<code>MAX_NATIVE_COIN_BYTES</code>) and the metadata suffix is 34 bytes (<code>COIN_METADATA_BYTES</code>). The last 17 bytes are the version and the fee and expiry provenance.</li>
+<li>CoinOutput uses the output codec.</li>
+<li>Burn coins reject. The bytes must round-trip exactly, and the embedded outpoint must equal the template input's. Absent provenance is never replaced with zero metadata.</li>
+</ul>
+<h3 id="coin-proofs">Coin proofs</h3>
+<ul>
+<li>COIN_PROOF is a presence proof for that COIN: the input outpoint is the query, the coin is the leaf, bitmap bit <code>d</code> is set for each split depth <code>d</code> on the path, and siblings are deepest first.</li>
+<li><code>sibling_count = popcount(bitmap)</code>, at most 256, consumed exactly. The coin-tree membership verifier (presence 1) hashes each split node with its depth and the query key's bits below that depth.</li>
+<li>UTXO_ROOT must be present if any proof is.</li>
+</ul>
+<h3 id="trust">Trust</h3>
+<ul>
+<li>A correct proof to an attacker-chosen root, or a parent transaction alone, authenticates neither the coin metadata nor its unspent status.</li>
+<li>A signer MUST obtain the chain identity and the coin records or coin-tree root from its own validated chainstate, verified header and state commitments, or an explicitly provisioned trusted snapshot, and compare them with the document. No PSBT flag can assert authenticity.</li>
+<li>A transport-only updater may carry unauthenticated data, but must not report it as ready to sign.</li>
+<li>An inclusion proof authenticates a coin at its root, not its unspent status forever. Expiry, maturity, locks and availability are checked against independently obtained context.</li>
+<li>Signatures commit CoinOutput through CoinsRoot or OwnInputHash, not creation height, parent MTP, coinbase flag or fee and expiry metadata. Those metadata are not signature-bound, which is why the full coin and its authentication are separate from the sighash coin encoding.</li>
+</ul>
+<h2 id="signing">Signing</h2>
+<p>Before signing, a signer:</p>
+<ul>
+<li>checks ChainID against its selected chain;</li>
+<li>authenticates ALL input coins;</li>
+<li>validates each selected path and script/proof membership, and resolves each witness position to its branch index;</li>
+<li>applies the non-signature transaction rules;</li>
+<li>totals each asset separately with checked u128 arithmetic; the native fee is native inputs minus native outputs, never a token-unit sum;</li>
+<li>shows recipient amounts, burns, fees, locks, change and the signing scope;</li>
+<li>checks the signing key's role against a policy it understands. A SIGN_REQUEST is not permission to sign arbitrary bytecode or an externally supplied digest; an unknown script policy fails closed in automated signing.</li>
+</ul>
+<p>The digest comes from <code>PrepareSigningContextChecked</code> and <code>SigningMessage</code> with the resolved CoinOutput values, the template's scripts and proofs, the actual input and witness positions, and no mint delta.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Mode</th>
+<th>Commits</th>
+<th>Signature</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>TxID and CoinsRoot</td>
+<td>64 bytes</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Own input and coin, every output, version and lock</td>
+<td>64 BIP340 bytes, then <code>01</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Own input and coin, the output at the same index, version and lock</td>
+<td>64 BIP340 bytes, then <code>02</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Every mode binds ChainID and the invocation selector. Mode 2 requires that output to exist.</li>
+<li>A 65-byte signature ending in <code>00</code> rejects.</li>
+<li>Partial modes need explicit wallet or user authorization and must not be described as approving other inputs or the complete fee.</li>
+</ul>
+<h2 id="combination">Combination</h2>
+<ul>
+<li>A combiner requires equal VERSION, ChainID and byte-identical TX_TEMPLATE; equal TxIDs are not enough.</li>
+<li>Missing metadata may be added. The same complete key with a different value is a conflict, unknown proprietary fields included. Equal repeated keys across documents coalesce.</li>
+<li>The combined result is validated again. COIN, argument vectors, requests, origins and roots are never replaced.</li>
+<li>Joining inputs, reordering outputs or changing core fields after signing is not defined. Mode 1 and 2 signatures could authorize other transactions, so moving them into a changed template is a new signing, not a combination.</li>
+</ul>
+<h2 id="finalization">Finalization</h2>
+<ul>
+<li>A finalizer verifies every partial signature against its requested key, scheme, mode and a freshly computed invocation digest before inserting it.</li>
+<li>It copies ARGUMENTS, replaces only declared signature slots, and requires every requested signature (for a multisig witness, m of them). Nothing is inferred from a signature's length.</li>
+<li>Each FINAL_ARGUMENTS must equal this construction exactly; non-signature bytes cannot change. If already present it must match, else the document rejects.</li>
+<li>ARGUMENTS, requests, signatures, coins, proofs and unknown fields are kept after finalization, so independent extractors can verify the result. Unlike Bitcoin PSBT, nothing is cleaned up.</li>
+</ul>
+<h2 id="extraction">Extraction</h2>
+<ul>
+<li>A final marker is not proof of validity. An extractor rebuilds the full transaction, verifies every signature and runs every required branch through ordinary validation, with authenticated coins and chain context.</li>
+<li>Missing data, unsupported policies or schemes, stale context, script failure, accounting failure, missing signatures and mismatched final vectors are never reported as complete. Parsing and combining may succeed for incomplete documents; extraction may not.</li>
+<li>Native programs without signatures can finalize if their explicit arguments pass full validation.</li>
+<li>Only arguments differ between template and extracted transaction. The TxID must be unchanged. TxHash is recomputed from the final wire and normally changes.</li>
+<li>Recheck node acceptance before broadcast; offline extraction never guarantees mempool or block acceptance.</li>
+</ul>
+<h2 id="node-rpcs">Node RPCs</h2>
+<p>The node dispatches native documents in <code>decodepsbt</code>, <code>combinepsbt</code>, <code>finalizepsbt</code>, <code>converttopsbt</code> and <code>utxoupdatepsbt</code>, and in the wallet's <code>walletprocesspsbt</code>; <code>walletcreatefundednativepsbt</code> creates one. Native documents use their own container path with the shared map framing and the consensus codecs, never <code>ProduceSignature</code> or <code>final_script_sig</code>.</p>
+<h2 id="conformance-tests">Conformance tests</h2>
+<ul>
+<li><code>examples/psbt-profile-vectors.json</code>, checked by <code>tools/psbt_profile_checks.py</code>, covers container and schema rejection and round-trip preservation. It does not test signatures, coin proofs or the VM.</li>
+<li>The node's <code>src/lotus_v2/psbt_test/profile_vectors.json</code> is checked by <code>psbt_test/check_vectors.py</code>.</li>
+<li>Implementation tests must cover a native standard-program coin, coin substitution, wrong ChainID, altered core fields or proofs, all three modes, per-slot signature conflicts, unknown metadata preservation, final-argument tampering, and full extraction and validation. Coinbase and mint rejection is required.</li>
+</ul>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Chow 2017]</strong> Andrew Chow, <em>"BIP 174: Partially Signed Bitcoin Transaction Format"</em>, Bitcoin Improvement Proposals, July 2017.</li>
+<li><strong>[Chow 2021]</strong> Andrew Chow, <em>"BIP 370: PSBT Version 2"</em>, Bitcoin Improvement Proposals, January 2021.</li>
+<li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Wuille, Nick, &amp; Towns 2020a]</strong> Pieter Wuille, Jonas Nick, and Anthony Towns, <em>"BIP 341: Taproot: SegWit version 1 spending rules"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

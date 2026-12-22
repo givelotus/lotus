@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer } from 'vite';
+
+function installMemoryLocalStorage() {
+  const store = new Map();
+  globalThis.localStorage = {
+    get length() { return store.size; },
+    key(index) { return [...store.keys()][index] ?? null; },
+    getItem(key) { return store.has(key) ? store.get(key) : null; },
+    setItem(key, value) { store.set(key, String(value)); },
+    removeItem(key) { store.delete(key); },
+    clear() { store.clear(); },
+  };
+  return store;
+}
+
+async function withVite(fn) {
+  const server = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const syncMod = await server.ssrLoadModule('/src/account-state-sync.js');
+    const envMod = await server.ssrLoadModule('/src/account-wallet-envelope.js');
+    const localMod = await server.ssrLoadModule('/src/account-wallet-local.js');
+    const contactsMod = await server.ssrLoadModule('/src/contacts.js');
+    const notesMod = await server.ssrLoadModule('/src/notes.js');
+    const giftsMod = await server.ssrLoadModule('/src/pending-gifts-store.js');
+    const netMod = await server.ssrLoadModule('/src/account-backup-network.js');
+    await fn({ syncMod, envMod, localMod, contactsMod, notesMod, giftsMod, netMod });
+  } finally {
+    await server.close();
+  }
+}
+
+test('StateCiphertext sync pushes contacts, notes, and pending gift labels and restores them on a fresh device', async () => {
+  await withVite(async ({ syncMod, envMod, localMod, contactsMod, notesMod, giftsMod, netMod }) => {
+    const storeA = installMemoryLocalStorage();
+    const checkpoint = 'aa'.repeat(32);
+    const chainId = '35'.repeat(32);
+    const accountId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+    const sessionId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+    const credential = {
+      kind: 'opaque-export',
+      credentialId: '11111111-1111-4111-a111-111111111111',
+      keyEpoch: 1,
+      secret: new Uint8Array(64).fill(7),
+    };
+    const auth = {
+      accountId,
+      sessionId,
+      credentialId: credential.credentialId,
+      keyEpoch: 1,
+      credentialEpoch: 1,
+    };
+    const chain = {
+      ProfileID: 'lotus-testnet',
+      ChainID: chainId,
+      Genesis: netMod.anyChain,
+      Checkpoint: netMod.anyChain,
+    };
+    const seed = new Uint8Array(32).fill(42);
+    const binding = { AccountID: accountId, ...chain };
+    const scope = { ...binding, WalletID: await envMod.deriveAccountWalletId(binding, seed) };
+    const initialEnvelope = await envMod.createWalletEnvelope(scope, seed, credential);
+
+    let remoteRecord = {
+      scope,
+      revision: 1,
+      credentialEpoch: 1,
+      deleted: false,
+      envelope: initialEnvelope,
+    };
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      const path = String(url);
+      const method = (init.method || 'GET').toUpperCase();
+      if (method === 'PUT' && path.includes('/api/v1/backups/')) {
+        const body = JSON.parse(init.body);
+        if (body.expectedRevision !== remoteRecord.revision) {
+          return new Response(JSON.stringify({ error: 'conflict' }), { status: 409 });
+        }
+        remoteRecord = {
+          scope,
+          revision: remoteRecord.revision + 1,
+          credentialEpoch: 1,
+          deleted: false,
+          envelope: body.envelope,
+        };
+        return Response.json(remoteRecord);
+      }
+      if (method === 'GET' && path.includes('/api/v1/backups/')) {
+        return Response.json(remoteRecord);
+      }
+      throw new Error(`Unexpected fetch ${method} ${path}`);
+    };
+
+    try {
+      const authority = {
+        account: async () => auth,
+        assertion: async () => ({
+          ...auth,
+          token: 'test-assertion-token',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      };
+
+      // Device A: save initial synced account wallet, add contact, note, and pending gift.
+      const unlockedA = await localMod.saveAccountWallet(scope, initialEnvelope, credential, {
+        slot: checkpoint,
+        expected: null,
+        revision: 1,
+        synced: true,
+      });
+
+      const graceAddr = 'txpi1q9x30z7rz52c97jwc2j79w76y7l3ny54nlvd4ew';
+      const giftTxid = '12'.repeat(32);
+      contactsMod.saveContact(checkpoint, graceAddr, 'Grace');
+      notesMod.savePaymentNote(checkpoint, giftTxid, 'Dinner split');
+      giftsMod.savePendingGift(checkpoint, {
+        id: `${giftTxid}:0`,
+        txid: giftTxid,
+        vout: 0,
+        network: 'testnet',
+        giftAtoms: '500000000000',
+        claimPubkeyHex: 'ab'.repeat(32),
+        refundPubkeyHex: 'cd'.repeat(32),
+        refundHeight: '5611',
+        refundIndex: 0,
+        note: 'Enjoy some Lotus!',
+        recipientLabel: 'Grace',
+        status: 'pending',
+      });
+
+      const pushed = await syncMod.syncAccountStateToCloud({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: unlockedA.seed,
+        dek: unlockedA.dek,
+      });
+      assert.equal(pushed.synced, true);
+      assert.equal(pushed.revision, 2);
+      assert.ok(remoteRecord.envelope.StateCiphertext, 'remote envelope should carry encrypted StateCiphertext');
+      unlockedA.seed.fill(0);
+      unlockedA.dek.fill(0);
+
+      // Device B: fresh storage, save revision 1 locally, pull revision 2 from cloud.
+      storeA.clear();
+      const unlockedB = await localMod.saveAccountWallet(scope, initialEnvelope, credential, {
+        slot: checkpoint,
+        expected: null,
+        revision: 1,
+        synced: true,
+      });
+      assert.equal(giftsMod.listPendingGifts(checkpoint).length, 0);
+
+      const pulled = await syncMod.pullAccountStateFromCloud({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: unlockedB.seed,
+        credential,
+      });
+      assert.equal(pulled.pulled, true);
+      assert.equal(pulled.revision, 2);
+
+      // Verify Grace contact, payment note, and pending gift metadata are all restored!
+      assert.equal(contactsMod.getContactLabel(checkpoint, graceAddr), 'Grace');
+      assert.equal(notesMod.getPaymentNote(checkpoint, giftTxid), 'Dinner split');
+      const restoredGifts = giftsMod.listPendingGifts(checkpoint);
+      assert.equal(restoredGifts.length, 1);
+      assert.equal(restoredGifts[0].recipientLabel, 'Grace');
+      assert.equal(restoredGifts[0].note, 'Enjoy some Lotus!');
+      assert.equal(restoredGifts[0].refundHeight, '5611');
+
+      // Conflict check: if server advances to revision 3 behind our back, push skips safely without clobbering.
+      remoteRecord = { ...remoteRecord, revision: 3 };
+      const conflictRes = await syncMod.syncAccountStateToCloud({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: unlockedB.seed,
+        dek: unlockedB.dek,
+      });
+      assert.deepEqual(conflictRes, { skipped: true, reason: 'conflict' });
+      unlockedB.seed.fill(0);
+      unlockedB.dek.fill(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

@@ -1,0 +1,19 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Canonical Lotus wallet interfaces (see docs/lotus/lotus-language.md §6.8).
+
+/// @interface lotus/interface/lrc20-transfer-rules/1
+export interface LRC20TransferRules {
+    function transfer();
+}
+
+/// @interface lotus/interface/inline-stateful-transfer-rules/1
+export interface InlineStatefulTransferRules {
+    function transfer(state inline);
+}
+
+/// @interface lotus/interface/royalty-transfer-rules/1
+export interface RoyaltyTransferRules {
+    function transfer();
+}

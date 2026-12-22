@@ -1,0 +1,288 @@
+{
+  "schema": "lotus/payment-fixture/1",
+  "source": "contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
+  "artifact": {
+    "schema": "lotus/payment-artifact/1",
+    "target": "P01-P02-P03-candidate-2026-10-14",
+    "contract": "Payment",
+    "constructor": [
+      {
+        "name": "owner",
+        "type": "PublicKey",
+        "bytes": 32
+      }
+    ],
+    "methods": [
+      {
+        "name": "spend",
+        "args": [
+          {
+            "name": "signature",
+            "type": "Signature",
+            "bytes": [
+              64,
+              64
+            ]
+          }
+        ],
+        "path": [
+          0
+        ]
+      }
+    ],
+    "scriptHex": "20e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13bb",
+    "policy": {
+      "branches": [
+        "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+      ],
+      "paths": [
+        [
+          0
+        ]
+      ],
+      "leaf": "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+    },
+    "sourceMap": [
+      {
+        "source": {
+          "start": 104,
+          "end": 109
+        },
+        "byteStart": 0,
+        "byteEnd": 33,
+        "op": "PUSH_32"
+      },
+      {
+        "source": {
+          "start": 76,
+          "end": 112
+        },
+        "byteStart": 33,
+        "byteEnd": 34,
+        "op": "CHECKSIG"
+      }
+    ],
+    "staticResources": {
+      "scriptBytes": 34,
+      "opcodes": 2,
+      "maxStackItems": 2,
+      "dynamicSignatureCheck": true
+    }
+  },
+  "context": {
+    "chainId": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "outpoint": {
+      "txid": "2222222222222222222222222222222222222222222222222222222222222222",
+      "index": 0
+    },
+    "sequence": 4294967295,
+    "lock": "1",
+    "profile": "payment-fixture-p01-v1",
+    "signingMode": 0,
+    "coin": {
+      "flags": 0,
+      "valueAtoms": "300000",
+      "branches": [
+        "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+      ],
+      "paths": [
+        [
+          0
+        ]
+      ]
+    },
+    "coinWire": "00e09304000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+    "outputs": [
+      {
+        "flags": 0,
+        "valueAtoms": "60000",
+        "branches": [
+          "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ]
+      },
+      {
+        "flags": 0,
+        "valueAtoms": "239000",
+        "branches": [
+          "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  "valid": {
+    "wire": "07000000010000000000000001000200222222222222222222222222222222222222222222222222222222222222222200000000ffffffff0100012220e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13bb0001402ce258541033b19ab18432182fac0a627075d396f1082fad9f7accad4bbf95bb2efe93e8885dac1374fc394a7e1a5121e183d24f5caf6256012703a2256aebfd0060ea00000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a0101000098a503000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+    "txid": "2542862693a07d1181d6026bf07ed37711224d5b98b2ba0d3143f35f993d0405",
+    "txhash": "0d6de9b88cd0316bbd73164ded2bfed6d2a78dd487577eccc67168231a6821ce",
+    "message": "504990fbfb3e1a29a6b0df2a1a929cc2057968f2909063839d52573211fff540",
+    "signature": "2ce258541033b19ab18432182fac0a627075d396f1082fad9f7accad4bbf95bb2efe93e8885dac1374fc394a7e1a5121e183d24f5caf6256012703a2256aebfd",
+    "feeAtoms": "1000",
+    "expectedStage": "signature",
+    "stages": {
+      "assembly": "passed",
+      "framing": "passed",
+      "signature": "passed",
+      "invocation": "unavailable",
+      "contextual": "unavailable",
+      "block": "unavailable"
+    }
+  },
+  "mutations": [
+    {
+      "name": "changed-output-value",
+      "wire": "07000000010000000000000001000200222222222222222222222222222222222222222222222222222222222222222200000000ffffffff0100012220e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13bb0001402ce258541033b19ab18432182fac0a627075d396f1082fad9f7accad4bbf95bb2efe93e8885dac1374fc394a7e1a5121e183d24f5caf6256012703a2256aebfd005fea00000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a0101000098a503000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+      "context": {
+        "chainId": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "owner": "e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+        "coin": {
+          "flags": 0,
+          "valueAtoms": "300000",
+          "branches": [
+            "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        },
+        "coinWire": "00e09304000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+        "outputs": [
+          {
+            "flags": 0,
+            "valueAtoms": "59999",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "flags": 0,
+            "valueAtoms": "239000",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      "expectedStage": "signature",
+      "expectedReason": "signature verification failed"
+    },
+    {
+      "name": "changed-chain-id",
+      "wire": "07000000010000000000000001000200222222222222222222222222222222222222222222222222222222222222222200000000ffffffff0100012220e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13bb0001402ce258541033b19ab18432182fac0a627075d396f1082fad9f7accad4bbf95bb2efe93e8885dac1374fc394a7e1a5121e183d24f5caf6256012703a2256aebfd0060ea00000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a0101000098a503000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+      "context": {
+        "chainId": "100102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "owner": "e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+        "coin": {
+          "flags": 0,
+          "valueAtoms": "300000",
+          "branches": [
+            "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        },
+        "coinWire": "00e09304000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+        "outputs": [
+          {
+            "flags": 0,
+            "valueAtoms": "60000",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "flags": 0,
+            "valueAtoms": "239000",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      "expectedStage": "signature",
+      "expectedReason": "signature verification failed"
+    },
+    {
+      "name": "changed-owner",
+      "wire": "07000000010000000000000001000200222222222222222222222222222222222222222222222222222222222222222200000000ffffffff0100012220f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bb0001402ce258541033b19ab18432182fac0a627075d396f1082fad9f7accad4bbf95bb2efe93e8885dac1374fc394a7e1a5121e183d24f5caf6256012703a2256aebfd0060ea00000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a0101000098a503000000000001798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a010100",
+      "context": {
+        "chainId": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "owner": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+        "coin": {
+          "flags": 0,
+          "valueAtoms": "300000",
+          "branches": [
+            "5a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460bd25f2dc9e454facd3"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        },
+        "coinWire": "00e093040000000000015a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460bd25f2dc9e454facd3010100",
+        "outputs": [
+          {
+            "flags": 0,
+            "valueAtoms": "60000",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "flags": 0,
+            "valueAtoms": "239000",
+            "branches": [
+              "798b79d43ffab8f84abd80d86c36000c4992c16fa4967a77e7ca2b78c0f9989a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      "expectedStage": "signature",
+      "expectedReason": "signature verification failed"
+    }
+  ]
+}

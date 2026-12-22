@@ -1,0 +1,69 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// Proof-of-sufficiency wallet script (b): stateful SHRINCS (BIP 363 v0.2.0)
+// wallet with NO on-chain counter. The wallet tracks `next_ctr` durably
+// (store-then-sign) and consults an indexer (`max(local, indexer + 1)`).
+//
+// Parameters:
+//   WOTS_PK params = 123048 (SHA-256, n=16, b=4, WOTS+C, tweaked, target_sum=240)
+//   TWEAK_MERKLE params = 0 (SHA-256, n=16, FXMSS prefix-update, hash_leaf=0)
+
+function u8_be(x: Int): Bytes(8192) {
+    let (b0, hi) = split(num2bin(x, 2), 1);
+    require(bin2num(hi) == 0);
+    return b0;
+}
+
+function be32(x: Int): Bytes(8192) {
+    let (b0, r1) = split(num2bin(x, 5), 1);
+    let (b1, r2) = split(r1, 1);
+    let (b2, r3) = split(r2, 1);
+    let (b3, r4) = split(r3, 1);
+    require(bin2num(r4) == 0);
+    return cat(cat(b3, b2), cat(b1, b0));
+}
+
+function verify_shrincs_sf(
+    pk_seed: Bytes(16),
+    sl_root: Bytes(16),
+    sf_root: Bytes(8192),
+    msg: Bytes32,
+    r: Bytes(16),
+    leaf_height: Int,
+    leaf_index: Int,
+    wots_sig: Bytes(514),
+    auth_path: Bytes(4080)
+): Bool {
+    require(size(r) == 16);
+    require(leaf_height >= 0 && leaf_height <= 254);
+    require(leaf_index >= 0 && leaf_index < 4294967296);
+    require(size(auth_path) == 16 * (255 - leaf_height));
+
+    let leaf_id: Bytes(8192) = cat(u8_be(leaf_height), cat(num2bin(0, 4), be32(leaf_index)));
+    let bound_msg: Bytes(8192) = cat(cat(num2bin(0, 2), sl_root), msg);
+    let inner: Bytes32 = sha256(cat(cat(r, pk_seed), cat(cat(sf_root, leaf_id), bound_msg)));
+    let digest: Bytes32 = sha256(cat(cat(r, pk_seed), cat(inner, leaf_id)));
+
+    let wots_adrs: Bytes(8192) = cat(cat(leaf_id, num2bin(16, 1)), num2bin(0, 12));
+    let leaf_pk: Bytes(8192) = wots_pk(wots_sig, digest, pk_seed, wots_adrs, 123048);
+
+    let tree_adrs: Bytes(8192) = cat(cat(leaf_id, num2bin(18, 1)), num2bin(0, 12));
+    let root: Bytes(8192) = tweak_merkle(leaf_pk, auth_path, pk_seed, tree_adrs, 0);
+    return root == sf_root;
+}
+
+contract PqShrincsStateful<pk_seed: Bytes(16), sl_root: Bytes(16), sf_root: Bytes(8192)> {
+    function spend(
+        r: Bytes(16),
+        leaf_height: Int,
+        leaf_index: Int,
+        wots_sig: Bytes(514),
+        auth_path: Bytes(4080)
+    ) {
+        require(verify_shrincs_sf(
+            pk_seed, sl_root, sf_root, bytes32(sighash(0)),
+            r, leaf_height, leaf_index, wots_sig, auth_path
+        ));
+    }
+}

@@ -1,0 +1,669 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lotus_dart/relay_connect.dart';
+import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' as constants;
+import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/connect/relay_session_manager.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
+
+/// User's decision from [showRelayApprovalSheet].
+class RelayApprovalDecision {
+  final bool approved;
+  final RelayAllowanceConfig? allowanceConfig;
+
+  const RelayApprovalDecision({
+    required this.approved,
+    this.allowanceConfig,
+  });
+}
+
+/// Cap presets in atoms (1 XPI = 1,000,000 atoms).
+final List<({String label, BigInt atoms})> _allowanceCapPresets = [
+  (label: '10 XPI', atoms: BigInt.from(10 * 1000000)),
+  (label: '50 XPI', atoms: BigInt.from(50 * 1000000)),
+  (label: '100 XPI', atoms: BigInt.from(100 * 1000000)),
+];
+
+/// TTL presets for scoped contract-call session allowances.
+const List<({String label, Duration duration})> _allowanceTtlPresets = [
+  (label: '15 min', duration: Duration(minutes: 15)),
+  (label: '30 min', duration: Duration(minutes: 30)),
+  (label: '1 hour', duration: Duration(hours: 1)),
+];
+
+/// Bottom sheet content presenting a [PendingSessionProposal] for review:
+/// - [OriginAttestation] badge (`.well-known` verified vs amber unverified warning)
+/// - 6-digit Short Authentication String (SAS) for out-of-band confirmation
+/// - Optional scoped `contractCall`-only session allowance (bounded cap & TTL)
+class RelayApprovalSheet extends StatefulWidget {
+  const RelayApprovalSheet({
+    super.key,
+    required this.proposal,
+    required this.relayHost,
+    required this.onDecision,
+  });
+
+  final PendingSessionProposal proposal;
+  final String relayHost;
+  final ValueChanged<RelayApprovalDecision> onDecision;
+
+  @override
+  State<RelayApprovalSheet> createState() => _RelayApprovalSheetState();
+}
+
+class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
+  bool _enableAllowance = false;
+  int _selectedCapIndex = 0;
+  int _selectedTtlIndex = 1;
+
+  bool get _isUnverified =>
+      widget.proposal.originAttestation is UnverifiedRelayedOrigin;
+
+  @override
+  Widget build(BuildContext context) {
+    final attestation = widget.proposal.originAttestation;
+    final metaName = widget.proposal.proposal.metadata?.name?.trim();
+    final appLabel = (metaName != null && metaName.isNotEmpty)
+        ? metaName
+        : widget.proposal.proposal.claimedOrigin;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          LotusTokens.space5,
+          LotusTokens.space3,
+          LotusTokens.space5,
+          LotusTokens.space5,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: LotusTokens.space4),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkBorderStrong,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarningBg
+                        : LotusTokens.darkSemanticSuccessBg,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    border: Border.all(
+                      color: _isUnverified
+                          ? LotusTokens.darkSemanticWarningBorder
+                          : LotusTokens.darkSemanticSuccessBorder,
+                    ),
+                  ),
+                  child: Icon(
+                    _isUnverified
+                        ? Icons.warning_amber_rounded
+                        : Icons.verified_user_rounded,
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarning
+                        : LotusTokens.darkSemanticSuccess,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Connect Remote App',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkPrimary,
+                          fontSize: LotusTokens.fontSizeLg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Relay: ${widget.relayHost}',
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space4),
+            _buildAttestationCard(attestation, appLabel),
+            if (!widget.proposal.isDefaultRelay) ...[
+              const SizedBox(height: LotusTokens.space3),
+              Container(
+                key: const ValueKey('relay-custom-relay-warning'),
+                padding: const EdgeInsets.all(LotusTokens.space3),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSemanticWarningBg,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                  border: Border.all(
+                    color: LotusTokens.darkSemanticWarningBorder,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.dns_outlined,
+                      size: 18,
+                      color: LotusTokens.darkSemanticWarning,
+                    ),
+                    const SizedBox(width: LotusTokens.space2),
+                    Expanded(
+                      child: Text(
+                        'Custom relay host (${widget.relayHost}). Only approve if you trust this relay.',
+                        style: const TextStyle(
+                          color: LotusTokens.darkSemanticWarningText,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: LotusTokens.space3),
+            _buildSasCard(),
+            const SizedBox(height: LotusTokens.space3),
+            _buildAllowanceSection(),
+            const SizedBox(height: LotusTokens.space5),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('relay-approval-deny'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: LotusTokens.darkInkSecondary,
+                      side: const BorderSide(
+                        color: LotusTokens.darkBorderStrong,
+                      ),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      widget.onDecision(
+                        const RelayApprovalDecision(approved: false),
+                      );
+                    },
+                    child: const Text('Deny'),
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: ElevatedButton(
+                    key: const ValueKey('relay-approval-approve'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: LotusTokens.darkAccentPrimary,
+                      foregroundColor: LotusTokens.darkInkOnAccent,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      RelayAllowanceConfig? allowanceConfig;
+                      if (_enableAllowance) {
+                        final cap = _allowanceCapPresets[_selectedCapIndex];
+                        final ttl = _allowanceTtlPresets[_selectedTtlIndex];
+                        allowanceConfig = RelayAllowanceConfig(
+                          maxTotalAtoms: cap.atoms,
+                          ttl: ttl.duration,
+                          allowedIntentKinds: const <String>{'contractCall'},
+                        );
+                      }
+                      widget.onDecision(
+                        RelayApprovalDecision(
+                          approved: true,
+                          allowanceConfig: allowanceConfig,
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Approve',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttestationCard(OriginAttestation attestation, String appLabel) {
+    return switch (attestation) {
+      DomainAttestedOrigin(:final origin, :final keyId) => Container(
+        key: const ValueKey('relay-verified-badge'),
+        padding: const EdgeInsets.all(LotusTokens.space4),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.verified_rounded,
+                  size: 18,
+                  color: LotusTokens.darkSemanticSuccess,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Verified domain',
+                  style: TextStyle(
+                    color: LotusTokens.darkSemanticSuccessText,
+                    fontSize: LotusTokens.fontSizeSm,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space2),
+            Text(
+              appLabel,
+              style: const TextStyle(
+                color: LotusTokens.darkInkPrimary,
+                fontSize: LotusTokens.fontSizeBase,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$origin · key $keyId',
+              style: const TextStyle(
+                color: LotusTokens.darkSemanticSuccessText,
+                fontSize: LotusTokens.fontSizeXs,
+              ),
+            ),
+          ],
+        ),
+      ),
+      BrowserAttestedOrigin(:final origin) => Container(
+        key: const ValueKey('relay-verified-badge'),
+        padding: const EdgeInsets.all(LotusTokens.space4),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.verified_rounded,
+                  size: 18,
+                  color: LotusTokens.darkSemanticSuccess,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Verified origin',
+                  style: TextStyle(
+                    color: LotusTokens.darkSemanticSuccessText,
+                    fontSize: LotusTokens.fontSizeSm,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space2),
+            Text(
+              origin,
+              style: const TextStyle(
+                color: LotusTokens.darkInkPrimary,
+                fontSize: LotusTokens.fontSizeBase,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      UnverifiedRelayedOrigin(:final claimedOrigin) => Container(
+        key: const ValueKey('relay-unverified-warning'),
+        padding: const EdgeInsets.all(LotusTokens.space4),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticWarningBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+          border: Border.all(color: LotusTokens.darkSemanticWarningBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: LotusTokens.darkSemanticWarning,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Unverified remote site',
+                  style: TextStyle(
+                    color: LotusTokens.darkSemanticWarningText,
+                    fontSize: LotusTokens.fontSizeSm,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space2),
+            Text(
+              claimedOrigin != null && claimedOrigin.isNotEmpty
+                  ? 'Claims to be: $claimedOrigin'
+                  : 'Unknown remote origin',
+              style: const TextStyle(
+                color: LotusTokens.darkInkPrimary,
+                fontSize: LotusTokens.fontSizeBase,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space1),
+            const Text(
+              'This remote site could not be verified via .well-known attestation. Confirm the 6-digit code below matches the screen you scanned.',
+              style: TextStyle(
+                color: LotusTokens.darkSemanticWarningText,
+                fontSize: LotusTokens.fontSizeXs,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
+  Widget _buildSasCard() {
+    return Container(
+      padding: const EdgeInsets.all(LotusTokens.space4),
+      decoration: BoxDecoration(
+        color: LotusTokens.darkSurfacePaper,
+        borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+        border: Border.all(color: LotusTokens.darkBorderDefault),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            'Security Verification Code',
+            style: TextStyle(
+              color: LotusTokens.darkInkMuted,
+              fontSize: LotusTokens.fontSizeXs,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LotusTokens.space2),
+          Text(
+            widget.proposal.sasDisplay,
+            key: const ValueKey('relay-sas-code'),
+            style: const TextStyle(
+              color: LotusTokens.darkInkPrimary,
+              fontSize: LotusTokens.fontSizeX2xl,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'monospace',
+              letterSpacing: 4,
+            ),
+          ),
+          const SizedBox(height: LotusTokens.space1),
+          const Text(
+            'Match this 6-digit code with the remote app before approving.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: LotusTokens.darkInkMuted,
+              fontSize: LotusTokens.fontSizeXs,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAllowanceSection() {
+    return Container(
+      padding: const EdgeInsets.all(LotusTokens.space4),
+      decoration: BoxDecoration(
+        color: LotusTokens.darkSurfacePaper,
+        borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+        border: Border.all(color: LotusTokens.darkBorderDefault),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Scoped Session Allowance',
+                      style: TextStyle(
+                        color: LotusTokens.darkInkPrimary,
+                        fontSize: LotusTokens.fontSizeSm,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Contract calls only — payments and burns are never auto-approved.',
+                      style: TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                key: const ValueKey('relay-allowance-toggle'),
+                value: _enableAllowance,
+                activeThumbColor: LotusTokens.darkAccentPrimary,
+                onChanged: (value) {
+                  setState(() => _enableAllowance = value);
+                },
+              ),
+            ],
+          ),
+          if (_enableAllowance) ...[
+            const SizedBox(height: LotusTokens.space3),
+            const Text(
+              'Max spend cap',
+              style: TextStyle(
+                color: LotusTokens.darkInkSecondary,
+                fontSize: LotusTokens.fontSizeXs,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space2),
+            Wrap(
+              spacing: LotusTokens.space2,
+              children: [
+                for (var i = 0; i < _allowanceCapPresets.length; i++)
+                  ChoiceChip(
+                    label: Text(_allowanceCapPresets[i].label),
+                    selected: _selectedCapIndex == i,
+                    onSelected: (_) => setState(() => _selectedCapIndex = i),
+                  ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space3),
+            const Text(
+              'Duration',
+              style: TextStyle(
+                color: LotusTokens.darkInkSecondary,
+                fontSize: LotusTokens.fontSizeXs,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space2),
+            Wrap(
+              spacing: LotusTokens.space2,
+              children: [
+                for (var i = 0; i < _allowanceTtlPresets.length; i++)
+                  ChoiceChip(
+                    label: Text(_allowanceTtlPresets[i].label),
+                    selected: _selectedTtlIndex == i,
+                    onSelected: (_) => setState(() => _selectedTtlIndex = i),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Presents [RelayApprovalSheet] in a modal bottom sheet.
+Future<RelayApprovalDecision?> showRelayApprovalSheet(
+  BuildContext context,
+  PendingSessionProposal proposal, {
+  required String relayHost,
+}) {
+  return showModalBottomSheet<RelayApprovalDecision>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: LotusTokens.darkSurfaceElevated,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(LotusTokens.radiusXl),
+      ),
+    ),
+    builder: (sheetContext) => RelayApprovalSheet(
+      proposal: proposal,
+      relayHost: relayHost,
+      onDecision: (decision) => Navigator.of(sheetContext).pop(decision),
+    ),
+  );
+}
+
+/// End-to-end handler for a scanned or deep-linked `https://xpi.cash/w#...`
+/// relayed pairing URI.
+Future<bool> handleRelayPairingUri(
+  BuildContext context,
+  String rawUri, {
+  RelaySessionManager? manager,
+}) async {
+  final resolvedManager =
+      manager ?? Provider.of<RelaySessionManager?>(context, listen: false);
+  if (resolvedManager == null) return false;
+
+  final RelayPairingUri parsed;
+  try {
+    parsed = parseRelayPairingUri(
+      rawUri,
+      allowLocalhost: resolvedManager.allowLocalhost,
+    );
+  } on RelayUriException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+    return false;
+  }
+
+  // Per docs/lotus/wallet-relay-connect.md §2.3, confirm non-default relays.
+  if (!parsed.relay.isDefaultRelay && context.mounted) {
+    final allowCustom = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: LotusTokens.darkSurfacePaper,
+        title: const Text('Connect to custom relay?'),
+        content: Text(
+          'This pairing link uses a non-default relay (${parsed.relay.host}). '
+          'Only continue if you trust this relay host.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (allowCustom != true) {
+      parsed.zeroize();
+      return false;
+    }
+  }
+  parsed.zeroize();
+
+  PendingRelaySession pending;
+  try {
+    pending = await resolvedManager.joinPairing(rawUri);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to join relayed session: $e')),
+      );
+    }
+    return false;
+  }
+
+  if (!context.mounted) {
+    await resolvedManager.rejectProposal(pending);
+    return false;
+  }
+
+  final decision = await showRelayApprovalSheet(
+    context,
+    pending.proposal,
+    relayHost: pending.pairingUri.relay.host,
+  );
+  if (decision == null || !decision.approved) {
+    await resolvedManager.rejectProposal(pending);
+    return false;
+  }
+
+  final walletModel = context.mounted
+      ? Provider.of<WalletModel?>(context, listen: false)
+      : null;
+  final address = walletModel?.wallet?.keys.receiveKey.address.encode();
+  final defaultChain = constants.walletProfileId(
+    walletModel?.network ?? constants.activeNetwork,
+  );
+  final approvedChains = pending.proposal.proposal.requestedChains.isNotEmpty
+      ? pending.proposal.proposal.requestedChains
+      : <String>[defaultChain];
+  final approvedMethods = pending.proposal.proposal.requestedMethods.isNotEmpty
+      ? pending.proposal.proposal.requestedMethods
+      : const <String>['wallet_authenticate', 'wallet_fulfillIntent'];
+  final accounts = address != null
+      ? <String>['${approvedChains.first}:$address']
+      : null;
+
+  await resolvedManager.approveProposal(
+    pending,
+    approvedChains: approvedChains,
+    approvedMethods: approvedMethods,
+    accounts: accounts,
+    allowanceConfig: decision.allowanceConfig,
+  );
+  return true;
+}

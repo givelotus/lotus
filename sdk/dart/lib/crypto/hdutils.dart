@@ -1,7 +1,6 @@
 import 'package:pointycastle/digests/sha512.dart';
 import 'package:pointycastle/macs/hmac.dart';
 import 'dart:typed_data';
-import 'package:pointycastle/ecc/api.dart';
 import 'childnumber.dart';
 import '../exceptions.dart';
 
@@ -12,7 +11,7 @@ import 'package:pointycastle/pointycastle.dart';
 /// Ported from BitcoinJ-SV
 ///
 class HDUtils {
-//    static final Joiner PATH_JOINER = Joiner.on("/");
+  //    static final Joiner PATH_JOINER = Joiner.on("/");
   static final _domainParams = ECDomainParameters('secp256k1');
 
   static HMac createHmacSha512Digest(Uint8List key) {
@@ -40,20 +39,24 @@ class HDUtils {
 
   /// Append a derivation level to an existing path */
   static List<ChildNumber> append(
-      List<ChildNumber> path, ChildNumber childNumber) {
+    List<ChildNumber> path,
+    ChildNumber childNumber,
+  ) {
     path.add(childNumber);
     return path;
   }
 
   /// Concatenate two derivation paths */
   static List<ChildNumber> concat(
-      List<ChildNumber> path, List<ChildNumber> path2) {
+    List<ChildNumber> path,
+    List<ChildNumber> path2,
+  ) {
     return path + path2;
   }
 
   /// Convert to a string path, starting with "M/" */
   static String formatPath(List<ChildNumber> path) {
-    return path.fold('M', (prev, elem) => prev + '/' + elem.toString());
+    return path.fold('M', (prev, elem) => '$prev/$elem');
   }
 
   //

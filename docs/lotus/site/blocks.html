@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Blocks, headers and proof of work — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/blocks.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="blocks-headers-and-proof-of-work">Blocks, headers and proof of work</h1>
+<p>A Lotus block is a 134-byte header followed by its transactions, the coinbase first and the rest in transaction ID order. This page gives the rules a block and its header must meet: layout and size, header hashing, proof of work and difficulty, timestamps, the transaction commitment, the order in which a block is validated, and how Avalanche finality relates to proof of work. The bytes of every structure are in <a href="serialization.html#block">Serialization formats</a>.</p>
+<h2 id="block-layout">Block layout</h2>
+<p>A block is its header, a <code>u32</code> transaction count, and each transaction framed by its shortest CompactSize byte length (<a href="serialization.html#block-body">block body</a>).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Reject reason</th>
+</tr></thead><tbody>
+<tr>
+<td>Transactions per block (<code>MAX_BLOCK_TRANSACTIONS</code>)</td>
+<td>33,554,432 (2^25)</td>
+<td>the block cannot be decoded</td>
+</tr>
+<tr>
+<td>Frame length of one transaction (<code>MAX_TX_SIZE</code>)</td>
+<td>33,554,432 bytes</td>
+<td>the block cannot be decoded</td>
+</tr>
+<tr>
+<td>Signature checks per block</td>
+<td>one per 141 bytes of the <a href="#block-size-limit">block size limit</a>, whatever the block's own size</td>
+<td><code>too-many-sigchecks</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Every framed transaction consumes its frame exactly.</li>
+<li>The header's <code>size</code> is the exact encoded block length, including header, count and framing.</li>
+<li><code>height</code> equals the parent's height plus one (<code>bad-blk-height</code>).</li>
+<li><code>prev_id</code> matches the selected parent; <code>tx_root</code> and <code>state_root</code> match full validation.</li>
+<li>Declared sizes are validated against limits before allocation.</li>
+<li>Header proof of work is necessary but not sufficient for block validity.</li>
+</ul>
+<p>Node: <code>src/primitives/block.h</code> <code>BlockTransactionsFormatter</code>, <code>MAX_BLOCK_TRANSACTIONS</code>; <code>src/consensus/consensus.h:27</code> <code>MAX_TX_SIZE</code>.</p>
+<h3 id="transaction-order">Transaction order</h3>
+<ul>
+<li>The first transaction is the coinbase, and it is the only one.</li>
+<li>Ordinary transactions in a serialized block body MUST appear in strict ascending <code>TxID</code> order, comparing <code>TxID</code>s as unsigned little-endian 256-bit integers (Canonical Transaction Ordering, CTOR).</li>
+<li>All <code>TxID</code>s in a block are pairwise distinct (<a href="transactions.html#duplicates-and-replay">duplicates and replay</a>).</li>
+<li>Parent and height separate coinbase identities along one chain. Identical coinbases on competing siblings are allowed if valid against their respective states; no global duplicate-coinbase ban applies.</li>
+</ul>
+<h2 id="block-size-limit">Block size limit</h2>
+<p>A block may declare at most</p>
+<div class="math-block">$$\text{limit} = \max(32{,}000{,}000,\ 4 \times \text{median})$$</div>
+<p>bytes, where <code>median</code> is the median of 5,040 values: the sizes declared by the headers of the previous 5,040 blocks on the block's own chain.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Mainnet and testnet</th>
+</tr></thead><tbody>
+<tr>
+<td>Floor</td>
+<td>32,000,000 bytes</td>
+</tr>
+<tr>
+<td>Multiplier</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Window</td>
+<td>5,040 blocks</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-window">The window</h3>
+<ul>
+<li>The window of the block at height <span class="math-inline">$h$</span> always has 5,040 slots, for heights <span class="math-inline">$h - 5040$</span> to <span class="math-inline">$h - 1$</span> on its own chain.</li>
+<li>A slot for a height below 0, before the genesis block, counts as size 0. So the limit of the genesis block is 32,000,000.</li>
+<li>While <span class="math-inline">$h \le 2520$</span> more than half of the slots are before the genesis block, the median is 0 and the limit is 32,000,000 however large the blocks are.</li>
+<li>The limit can first rise at height 2,521, where the median is the smallest of the 2,521 blocks there are. Without this, the first miner of a chain could multiply the limit by 4 with the first block, and again at heights 3, 7, 15 and so on.</li>
+</ul>
+<h3 id="the-median">The median</h3>
+<ul>
+<li>The median of the 5,040 values sorted ascending is the one at index <span class="math-inline">$\lfloor (5040 - 1) / 2 \rfloor = 2519$</span>, counting from zero: the lower of the two middle ones.</li>
+<li>For a window of <span class="math-inline">$n$</span> slots it is the value at index <span class="math-inline">$\lfloor (n - 1) / 2 \rfloor$</span>: the middle one when <span class="math-inline">$n$</span> is odd, the lower of the two middle ones when <span class="math-inline">$n$</span> is even.</li>
+<li>No average is taken, so the arithmetic is exact.</li>
+<li>The product saturates at <span class="math-inline">$2^{64} - 1$</span>, the largest size a header can declare. There is no other ceiling.</li>
+</ul>
+<h3 id="where-the-limit-applies">Where the limit applies</h3>
+<ul>
+<li>The floor, the multiplier and the window are parameters of the chain. On mainnet and testnet they are not node settings: no option of a node changes what it accepts.</li>
+<li>Regtest alone lets a test set the floor and the window when the node starts (<a href="network-parameters.html">network parameters</a>).</li>
+<li>The rule reads headers only, and only those before the block. A block's limit is therefore the same on every node, whatever that node's tip is, and the same after a reorganisation or a restart.</li>
+<li>A block must have exactly the size its header declares.</li>
+<li>One function gives the limit to everything that uses it: the header check, the signature-check limit, the script budget (<a href="costs-and-fees.html">costs and fees</a>), block templates and what the node reports.</li>
+</ul>
+<h3 id="how-the-limit-moves">How the limit moves</h3>
+<ul>
+<li>The limit moves only when more than half of the window does.</li>
+<li>To multiply it by 4, at least 2,521 of the last 5,040 blocks must be larger than a quarter of the new limit: 2,521 blocks (3.5 days) if every block is full, about 4,950 blocks (6.9 days) if 51% are.</li>
+<li>From 32 MB, blocks of 3.4 GB (12,000,000 payments) need four such steps: 14 days with every block full, 27.5 days at 51%.</li>
+<li>Blocks that are full less than half the time never move it.</li>
+<li>It falls the same way: once more than half of the window is small again, the limit is 4 times the new median.</li>
+<li>Every transaction in a block, a miner's own included, must meet the <a href="costs-and-fees.html#consensus-fee-floor">fee floor</a>, and half of each fee is burned. A miner that fills its blocks pays for it, and it takes a majority of blocks to move the limit.</li>
+</ul>
+<h2 id="headers">Headers</h2>
+<p>The header is 134 bytes: <code>prev_id</code>, <code>bits</code>, <code>time</code>, <code>nonce</code>, <code>version</code>, <code>size</code>, <code>height</code>, <code>tx_root</code> and <code>state_root</code> (<a href="serialization.html#header">header</a>).</p>
+<ul>
+<li>A <code>time</code> above 2^48 − 1 cannot be encoded; an encoder rejects it rather than truncating it.</li>
+<li>The timestamp's width does not determine truthful timestamps.</li>
+<li>The coinbase carries the height as u32 (<a href="transactions.html">transactions</a>), so height cannot exceed 2^32 − 1, about 16,000 years at 120-second blocks.</li>
+<li>Header version and ChainID are fixed by the chain's parameters. The header version is <code>2</code>.</li>
+<li><code>state_root</code> is the state after this block (<a href="state.html#state-root">state and commitments</a>).</li>
+</ul>
+<p>Node: <code>src/lotus_v2/header.h</code> (<code>HEADER_SIZE = 134</code>, <code>MAX_TIME</code>, <code>kHeaderVersion = 2</code>), <code>src/lotus_v2/header.cpp</code> <code>SerializeHeader</code>.</p>
+<h3 id="header-hashing">Header hashing</h3>
+<p>The header is hashed in three recursive groups: <code>BodyHash</code> over the ChainID and the body fields, <code>WorkHash</code> over the work fields and <code>BodyHash</code>, and <code>BlockID</code> over <code>prev_id</code> and <code>WorkHash</code> (<a href="serialization.html#header-hashes">header hashes</a>).</p>
+<ul>
+<li>Each layer is the tagged application hash <code>BLAKE3(ASCII(tag) || 0x00 || payload)</code> (<a href="serialization.html#tagged-hash-labels">tagged-hash labels</a>). Raw, double, keyed or derive-key BLAKE3 is not used.</li>
+<li>BLAKE3 is the single hash primitive across the protocol, the header history tree included.</li>
+<li><code>BlockID</code> is both the chain identity of a block and its proof-of-work digest.</li>
+<li>Mining one nonce costs four BLAKE3 compressions: the 68-byte Work preimage and the 78-byte BlockID preimage take two each. The nonce sits in Work's first 64-byte block, so neither can be cached across nonces.</li>
+<li>A nonce change does not recompute the body, transaction or state commitments.</li>
+</ul>
+<p>Node: <code>src/lotus_v2/header.cpp</code> <code>BodyHash</code>, <code>WorkHash</code>, <code>BlockId</code>; tags in <code>src/lotus_v2/tagged_hash.cpp</code>.</p>
+<h3 id="partial-disclosures">Partial disclosures</h3>
+<p>Given a trusted or independently validated <code>BlockID</code>:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Claim disclosed</th>
+<th>Bytes, excluding framing</th>
+<th>Reconstruction</th>
+</tr></thead><tbody>
+<tr>
+<td>Previous ID only</td>
+<td>64</td>
+<td><code>prev_id</code> + <code>WorkHash</code></td>
+</tr>
+<tr>
+<td>Previous ID, target, time and nonce</td>
+<td>82</td>
+<td><code>prev_id</code> + 18 work bytes + <code>BodyHash</code></td>
+</tr>
+<tr>
+<td>Body fields including transaction and state roots</td>
+<td>134</td>
+<td>The complete header</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>An isolated state-root proof is not smaller than the header.</li>
+<li>A coin proof also connects its map root to the full state envelope and the header's <code>state_root</code>.</li>
+<li>Proving a hash relationship does not prove the referenced chain's validity or work.</li>
+</ul>
+<h3 id="declared-size">Declared size</h3>
+<ul>
+<li>A header's declared <code>size</code> is checked against the <a href="#block-size-limit">block size limit</a> when the header is received, against the headers before it on its own chain (<code>bad-blk-size</code>). A block over the limit is refused before any of it is fetched.</li>
+<li>The transport receive caps are in <a href="networking.html">networking</a>.</li>
+<li>That the block has the declared size, and its roots, are verified when the body and state transition are checked.</li>
+<li>No unvalidated header field is trusted because its proof of work passes.</li>
+</ul>
+<p>Node: <code>src/validation.cpp</code> <code>ContextualCheckBlockHeader</code> (<code>bad-blk-size</code>).</p>
+<h3 id="genesis-header">Genesis header</h3>
+<ul>
+<li>Genesis has a zero previous ID, its network's target and time, and the initial monetary state (<a href="state.html#genesis-state-and-monetary-indexing">genesis state</a>).</li>
+<li>The genesis target is not passed through the difficulty rule.</li>
+<li>Nothing checks a genesis block's proof of work.</li>
+<li>Each network's genesis target, time, nonce and block ID are in <a href="network-parameters.html">network parameters</a>.</li>
+</ul>
+<p>Node: <code>src/kernel/chainparams.cpp:268-277</code> (mainnet genesis, <code>m_unset_launch_constants</code>), <code>:390-392</code> (testnet).</p>
+<h2 id="proof-of-work-and-chain-work">Proof of work and chain work</h2>
+<h3 id="target-encoding">Target encoding</h3>
+<ul>
+<li><code>BlockID</code> is read as an unsigned little-endian 256-bit integer. Valid proof of work requires <code>value &lt;= T</code>.</li>
+<li>The compact target has an unsigned exponent <code>e</code> (high byte) and a 23-bit mantissa <code>m</code> (low bits). The sign bit (<code>0x00800000</code>) must be zero.</li>
+<li>Decode: <code>T = m &gt;&gt; (8*(3−e))</code> when <code>e ≤ 3</code>, else <code>T = m &lt;&lt; (8*(e−3))</code>.</li>
+<li>Reject zero, overflow beyond 256 bits and <code>T &gt; POW_LIMIT</code>.</li>
+<li>Encoding must be canonical: set <code>e = ceil(bit_length(T)/8)</code>; set <code>m = T &lt;&lt; 8*(3−e)</code> if <code>e ≤ 3</code>, else <code>m = T &gt;&gt; 8*(e−3)</code>; if <code>m</code> has bit 23 set, shift <code>m</code> right by eight and increment <code>e</code>; return <code>(e &lt;&lt; 24) | m</code>. Decoding and re-encoding must reproduce <code>bits</code>.</li>
+</ul>
+<p>Node: <code>src/lotus_v2/header.cpp</code> <code>DecodeTarget</code>, <code>MeetsTarget</code>; <code>src/lotus_v2/asert_candidate.cpp</code> <code>DecodeCompactTarget</code>, <code>EncodeCompactTarget</code>.</p>
+<h3 id="chain-work-and-chain-selection">Chain work and chain selection</h3>
+<ul>
+<li>Per-block chain work is <code>floor(2^256 / (T + 1))</code>, computed without wrapping, and accumulated without wrapping.</li>
+<li>A node follows the valid chain with the greatest accumulated work and keeps its current tip at equal work, subject to <a href="#parked-blocks">Avalanche parking</a>.</li>
+</ul>
+<h2 id="difficulty">Difficulty</h2>
+<p>Every block after genesis on mainnet and testnet takes the target the ASERT rule gives. The rule is anchored at each network's genesis block. Block 1 is not a special case, and there is no minimum-difficulty exception. Regtest never retargets.</p>
+<h3 id="asert-rule">ASERT rule</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Target spacing τ</td>
+<td>120 seconds</td>
+</tr>
+<tr>
+<td>Half-life H</td>
+<td>172,800 seconds (two days)</td>
+</tr>
+<tr>
+<td>Anchor</td>
+<td>Decoded genesis target T0 and genesis time t0</td>
+</tr>
+</tbody></table></div>
+<p>For every non-genesis block with validated parent <code>p</code>:</p>
+<pre><code class="language-text">drift = p.time - t0 - τ*p.height
+E = trunc_toward_zero(65536*drift/H)
+q = floor(E/65536)
+f = E - 65536*q                         # 0..65535
+factor = 65536 + floor((195766423245049*f
+         + 971821376*f*f + 5127*f*f*f + 2^47)/2^48)
+V = T0*factor
+raw_target = floor(V * 2^(q-16))
+clamped = min(POW_LIMIT, max(1, raw_target))
+required_bits = CompactEncode(clamped)</code></pre>
+<ul>
+<li>A block's <code>bits</code> must equal <code>required_bits</code> (<code>bad-diffbits</code>).</li>
+<li>Proof of work and chain work use the target decoded from those bits, since compact encoding can round the integer down.</li>
+<li>An on-schedule parent has zero drift, so block 1 and later on-schedule blocks keep T0.</li>
+<li>The polynomial coefficients are those of the inherited <code>src/pow/aserti32d.cpp</code>; the anchor is the genesis block, not the first block after it.</li>
+</ul>
+<h3 id="integer-arithmetic">Integer arithmetic</h3>
+<ul>
+<li>Signed time and height drift uses at least signed 128-bit arithmetic. u64 fields are not subtracted unsigned.</li>
+<li><code>V</code> needs at most 273 bits when <code>T0 &lt; 2^256</code>.</li>
+<li>A nonnegative shift is compared to <code>POW_LIMIT</code> before shifting: a shift of 256 or more already saturates.</li>
+<li>A negative shift with magnitude at least <code>bit_length(V)</code> gives <code>raw_target = 0</code>.</li>
+<li>The exponent is rounded toward zero, then decomposed with floor division. These differ for negative drift.</li>
+</ul>
+<p>Node: <code>src/pow/pow.cpp</code> <code>GetNextWorkRequired</code>; <code>src/lotus_v2/asert_candidate.cpp</code> <code>RequiredAsertCandidateBits</code>; <code>src/kernel/chainparams.cpp:209,213</code> (mainnet), <code>:333,337</code> (testnet), <code>:445,454</code> (regtest <code>fPowNoRetargeting</code>).</p>
+<h3 id="half-life">Half-life</h3>
+<p>The two-day half-life is carried from the legacy Lotus chain. A simple simulation (<code>tools/asert_sim.py</code>) favours it over shorter values. After a hashrate shock, the gap between actual and target block time halves once per half-life: after 90% of hashrate leaves, two days takes about 6.3 days to come within twice the target. Half-lives of six hours or less oscillate violently against profit-switching miners who react with a lag of hours, and one day does so under stronger switching. The model omits reward-difficulty coupling and timestamp manipulation.</p>
+<h2 id="timestamps">Timestamps</h2>
+<p>The median time past of a block is the median of its own time and the times of up to ten blocks before it.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Rule</th>
+<th>Value</th>
+<th>Reject reason</th>
+</tr></thead><tbody>
+<tr>
+<td>A block's time is later than the median time past of its parent (the median of up to the last 11 ancestor timestamps, including the parent)</td>
+<td></td>
+<td><code>time-too-old</code></td>
+</tr>
+<tr>
+<td>A header more than <code>MAX_FUTURE_BLOCK_TIME</code> ahead of the node's clock is not accepted yet</td>
+<td>7,200 seconds</td>
+<td><code>time-too-new</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A timestamp may be earlier than its parent's. A miner who dates a block ahead of real time does not force later miners to copy that time; they can report the true time at once.</li>
+<li>The difficulty rule uses signed drift and accepts decreasing timestamps. A miner's own timestamp does not select its required target.</li>
+<li>The future-time check is not a consensus rule: it depends on the node's clock. A header refused for it is not marked permanently invalid, and is reconsidered as time advances.</li>
+<li>Absolute and relative lock clocks and boundaries are in <a href="transactions.html">transactions</a>.</li>
+</ul>
+<p>Node: <code>src/validation.cpp</code> <code>ContextualCheckBlockHeader</code> (<code>time-too-old</code>, <code>time-too-new</code>); <code>src/chain.h:28</code> <code>MAX_FUTURE_BLOCK_TIME = 2 * 60 * 60</code>.</p>
+<h2 id="block-transaction-commitment">Block transaction commitment</h2>
+<p>A block's transactions are committed by a key-prefix tree rather than by position, following <a href="https://www.bitcoinabc.org/2018-09-06-sharding-bitcoin-cash/"><em>Sharding Bitcoin Cash</em></a> (September 6, 2018). Block construction, mempool acceptance and the transaction commitment can then be partitioned across CPU cores and processes by key range. The leaf, node, empty and root preimages are in <a href="serialization.html#transaction-root">transaction root</a>.</p>
+<p>Let transaction <span class="math-inline">$i$</span> (<span class="math-inline">$0 \le i &lt; n$</span>) have identity pair <code>(TxID_i, TxHash_i)</code> (<a href="state.html#transaction-identities">transaction identities</a>), with <code>vtx[0]</code> the block's coinbase and <code>vtx[1 .. n - 1]</code> its other transactions. Key bit <code>d</code> of <code>TxID</code> is <code>bit(TxID, d) = (TxID[d//8] &gt;&gt; (d%8)) &amp; 1</code>, the same 256-bit little-endian bit order as the <a href="state.html#coin-tree">coin tree</a>.</p>
+<pre><code class="language-text">                 [ header.tx_root ]
+                    /          \
+      [ CoinbaseLeaf ]        [ Subtree A ]   &lt;-- 256-bit Merklix tree of vtx[1..n-1] keyed by TxID
+                                /       \
+                      [ Subtree B ]   [ Subtree C ]
+                       (prefix 0...)   (prefix 1...)</code></pre>
+<h3 id="subtree-a">Subtree A</h3>
+<p>For a set of distinct non-coinbase <code>(TxID, TxHash)</code> entries at depth <code>d</code> (<code>0 &lt;= d &lt;= 256</code>), the single-leaf-collapsed subtree root <code>tx_smt(entries, d)</code> is:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Entries</th>
+<th>Root</th>
+</tr></thead><tbody>
+<tr>
+<td>None</td>
+<td><code>EmptyTxRoot</code></td>
+</tr>
+<tr>
+<td>One</td>
+<td><code>TxLeaf(TxID, TxHash)</code>, at any depth <code>d</code> (all single-child levels from <code>d</code> to <code>256</code> are collapsed)</td>
+</tr>
+<tr>
+<td>Two or more (<code>0 &lt;= d &lt; 256</code>)</td>
+<td>Partition by <code>bit(TxID, d)</code> into <code>left</code> (bit <code>0</code>) and <code>right</code> (bit <code>1</code>); <code>TxNode(d, tx_smt(left, d + 1), tx_smt(right, d + 1))</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A node carries no subtree counts.</li>
+<li>Each leaf commits to both identities of its transaction, <code>TxID</code> first, then <code>TxHash</code>. <code>TxHash</code> fixes the complete witness bytes as the leaf value at key <code>TxID</code>; <code>TxID</code> alone defines the path.</li>
+<li><code>Subtree A</code> partitions strictly by the bits of <code>TxID</code>. Any <span class="math-inline">$2^k$</span> mempool or validation shards, where shard <span class="math-inline">$s \in [0, 2^k - 1]$</span> owns the <span class="math-inline">$k$</span>-bit <code>TxID</code> prefix <span class="math-inline">$s$</span>, can maintain their subtrees and precompute <code>(TxSubtreeRoot[s], fee_sum[s], cost_sum[s])</code> independently, with no cross-shard count synchronization.</li>
+<li><code>Subtree A</code> is ordered by ascending <code>TxID</code>, matching the <a href="#transaction-order">transaction order</a> of <code>vtx[1 .. n - 1]</code> in the block body.</li>
+<li>To build a template, the coordinator aggregates the <span class="math-inline">$2^k$</span> shard roots into <code>Subtree A</code>, constructs <code>vtx[0]</code>, and combines <code>CoinbaseLeaf</code> with <code>Subtree A</code> in one top-level hash, without re-entering any shard.</li>
+</ul>
+<p><code>Subtree A</code> is not prefix-compressed: it keeps a <code>TxNode</code> at every depth from the root down to each leaf's deepest split, with <code>EmptyTxRoot</code> siblings where only one side is populated.</p>
+<ul>
+<li>Honest transaction IDs are uniformly random, so those runs are short: about <span class="math-inline">$\log_2 n$</span> levels for <span class="math-inline">$n$</span> transactions.</li>
+<li>A party can grind transaction IDs to share <code>k</code> leading bits with another, at about <span class="math-inline">$2^k$</span> hash attempts per transaction. This lengthens only the paths of the transactions involved, and never beyond 256 levels.</li>
+</ul>
+<h3 id="top-level-root">Top-level root</h3>
+<p>The header's <code>tx_root</code> is the block's <code>TxRoot</code>, also called <code>TransactionsRoot</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Block</th>
+<th><code>TxRoot(xs)</code></th>
+</tr></thead><tbody>
+<tr>
+<td>Empty vector (<span class="math-inline">$n == 0$</span>, tool primitive only; a block with no coinbase is invalid)</td>
+<td><code>EmptyTxRoot</code></td>
+</tr>
+<tr>
+<td><span class="math-inline">$n \ge 1$</span></td>
+<td><code>H_txroot(03 || CoinbaseLeaf || SubtreeA)</code>, with <code>CoinbaseLeaf = TxLeaf(TxID_0, TxHash_0)</code> and <code>SubtreeA = tx_smt(xs[1 .. n - 1], 0)</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="transaction-membership-and-absence-proof">Transaction membership and absence proof</h3>
+<p>A transaction proof against <code>TxRoot</code> begins with a 1-byte selector <code>is_coinbase:u8</code>.</p>
+<p><strong>Coinbase proof (<code>is_coinbase = 1</code>):</strong> <code>01 || TxID_0:h32 || TxHash_0:h32 || SubtreeA:h32</code> (97 bytes). The verifier computes <code>CoinbaseLeaf = TxLeaf(TxID_0, TxHash_0)</code> and checks <code>H_txroot(03 || CoinbaseLeaf || SubtreeA) == TxRoot</code>.</p>
+<p><strong>Non-coinbase proof (<code>is_coinbase = 0</code>) for <code>query_txid:h32</code>:</strong></p>
+<pre><code class="language-text">00 || CoinbaseLeaf:h32 || presence:u8 || [TxID:h32 || TxHash:h32 if presence in (1, 2)] || bitmap:32bytes || siblings</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th><code>presence</code></th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>0</code></td>
+<td>Empty-branch absence</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>Membership, with <code>TxID == query_txid</code></td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Prefix-collision absence: a single leaf with <code>TxID != query_txid</code> that agrees on bits <code>0 .. k - 1</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>siblings</code> holds <code>popcount(bitmap)</code> 32-byte hashes, ordered from depth <code>k - 1</code> down to <code>0</code>, none equal to <code>EmptyTxRoot</code>.</li>
+<li>The terminal depth is <code>k = max_set_bit(bitmap) + 1</code>, or <code>k = 0</code> for an all-zero bitmap. Trailing or truncated bytes reject.</li>
+<li><code>k</code> is recoverable from the bitmap: the deepest <code>TxNode</code> on the walk, at depth <code>k - 1</code>, has at least two entries below it while the walk's side holds at most one, so its sibling at depth <code>k - 1</code> is never <code>EmptyTxRoot</code> and bit <code>k - 1</code> is always set.</li>
+<li>Reconstruction starts from <code>acc = EmptyTxRoot</code> (<code>presence = 0</code>) or the proved leaf (<code>presence in (1, 2)</code>). For each depth <code>d = k - 1</code> down to <code>0</code>: <code>sib = EmptyTxRoot</code> if bit <code>d</code> of <code>bitmap</code> is <code>0</code>, otherwise the next hash from <code>siblings</code>; then <code>acc = TxNode(d, acc, sib)</code> when <code>bit(query_txid, d) == 0</code>, or <code>TxNode(d, sib, acc)</code> when it is <code>1</code>.</li>
+<li>The verifier then checks <code>H_txroot(03 || CoinbaseLeaf || SubtreeA) == TxRoot</code>.</li>
+<li>A <code>TxID</code> with its transaction-tree path and output-tree path shows only that an output was created in some block, not that it remains unspent at the current tip.</li>
+</ul>
+<h2 id="block-validation">Block validation</h2>
+<h3 id="validation-order">Validation order</h3>
+<ol>
+<li>parsing;</li>
+<li>parent and context, including the exact coinbase parent BlockID, the derived u32 height and overflow;</li>
+<li>target and proof of work;</li>
+<li>the declared size against the <a href="#block-size-limit">block size limit</a>, at the header;</li>
+<li>complete transaction and root checks (<code>CoinbaseLeaf</code> and the <code>TxID</code>-keyed <code>SubtreeA</code> in ascending CTOR order);</li>
+<li>first-and-only coinbase;</li>
+<li>two-phase outputs-then-inputs ordinary transitions and deferred checks;</li>
+<li>total block cost <span class="math-inline">$C_{\text{block}}$</span> and the mandatory burn of half the fees (<a href="costs-and-fees.html">costs and fees</a>);</li>
+<li>the native output minimum;</li>
+<li>the post-state <code>MonetaryState</code> and <code>StateRoot</code> (<a href="state.html#state-root">state root</a>).</li>
+</ol>
+<ul>
+<li>A block is committed only after all checks pass.</li>
+<li>The parent/height-derived coinbase identity and the dependency order avoid embedding the containing block hash in its own coin records.</li>
+</ul>
+<h3 id="atomicity">Atomicity</h3>
+<ul>
+<li>All required branches, mints, conservation and contextual rules are validated before a transaction or block is committed.</li>
+<li>Block roots and total budgets are validated before a block is committed. Failure leaves no consensus state changes.</li>
+<li>Disconnect MUST restore coins and all monetary metadata exactly.</li>
+<li>State import MUST reproduce the same rules and root. A matching root is not evidence that unverified history was executed.</li>
+</ul>
+<h3 id="coinbase-and-root-dependency-order">Coinbase and root dependency order</h3>
+<p>A block's coinbase enters the coin set in the next block (<a href="state.html#coinbase-coins-enter-the-next-block">coinbase insertion</a>). For a block at height <span class="math-inline">$h \ge 1$</span>, the steps are:</p>
+<ol>
+<li>Insert the parent block <span class="math-inline">$h - 1$</span>'s spendable coinbase outputs into the coin tree.</li>
+<li>Apply block <span class="math-inline">$h$</span>'s non-coinbase transactions <code>vtx[1 .. n - 1]</code> in two-phase outputs-then-inputs CTOR order.</li>
+<li>Compute resource charges and the coinbase entitlement. The block cost the fee floor reads is the sum of the costs of <code>vtx[1 .. n - 1]</code>; the coinbase's bytes are not part of it.</li>
+<li>Construct coinbase <code>vtx[0]</code> from the parent ID, height and the parent's <code>MonetaryState</code> (<span class="math-inline">$S_n = B_n + T_n$</span>).</li>
+<li>Derive its <code>TxID</code> and <code>TxHash</code>.</li>
+<li>Evaluate the transitions: the mandatory burn of half the fees and the post-block 92-byte <code>MonetaryState</code> record (<span class="math-inline">$R_{n+1}, T_{n+1}, W_n, \text{acc}_n$</span>), committed with <span class="math-inline">$\text{HistoryRoot}_h$</span> (the 124-byte stored form).</li>
+<li>Compute the transaction and state roots, construct the header, and compute BlockID and proof of work.</li>
+</ol>
+<p>Consequences:</p>
+<ul>
+<li><code>UtxoRoot</code> at height <span class="math-inline">$h \ge 1$</span> does not depend on block <span class="math-inline">$h$</span>'s coinbase. This enables Snowstorm's <span class="math-inline">$O(1)$</span> SnapBlock™ fast path, in which a receiver rebuilds a block from its <code>sealedheader</code> announcement.</li>
+<li>A header hash is never embedded in its own coin records.</li>
+<li>Genesis (<code>height = 0</code>) has no prior block to pipeline from. It uses the zero parent (<code>parent_id = 00^32</code>), an explicitly initialized 92-byte <code>MonetaryState</code> record (<span class="math-inline">$R_0, T_0, W_{-1}, \text{acc}_{-1}$</span>) committed with <code>history_root == 00^32</code>, and an empty coin set.</li>
+</ul>
+<h2 id="avalanche-and-proof-of-work">Avalanche and proof of work</h2>
+<p>Avalanche decides nothing about whether a block is valid. It is node policy over valid blocks: which of them a node follows, parks and treats as final. Polling knowledge is never an input to block validation, <code>UtxoRoot</code> or <code>MonetaryState</code>.</p>
+<h3 id="quorum">Quorum</h3>
+<p>A stake is a native key-hash coin of the stake key (<a href="networking.html">networking</a>). A node has a quorum when all of these hold:</p>
+<ul>
+<li>its staked coins count only if each holds at least the least staked value and has at least the required confirmations;</li>
+<li>the total stake of known proofs is at least the least total stake;</li>
+<li>the staked share of the issued supply is at least the least share;</li>
+<li>it knows at least the least number of Avalanche nodes;</li>
+<li>it is not in initial block download;</li>
+<li>enough of the total stake is connected.</li>
+</ul>
+<p>Once established, the quorum stays established unless the node count falls below its minimum. The values for each network are in <a href="network-parameters.html">network parameters</a>.</p>
+<p>Node: <code>src/kernel/chainparams.cpp:222-227</code> (mainnet), <code>:346-352</code> (testnet); <code>src/avalanche/processor.cpp:1005</code> <code>isQuorumEstablished</code>.</p>
+<h3 id="parked-blocks">Parked blocks</h3>
+<p>The rule depends on one thing: whether the node has a quorum at the moment it looks for its best chain.</p>
+<ul>
+<li><strong>With a quorum.</strong> A parked chain is released only by an Avalanche vote or by the operator (<code>unparkblock</code>). No amount of work releases it. A block that would rewind more than one block of the active chain is parked on arrival, for the quorum to vote on.</li>
+<li><strong>Without a quorum.</strong> Nobody can vote, so nothing is parked for a vote. A deep reorganisation is an ordinary candidate. A parked chain that competes with the active chain is released once it has more than twice the work the active chain has added since the two split (half of that or less for a split one to three blocks deep). The node then follows the valid chain with the most work.</li>
+<li><strong>Batch-mismatch parks.</strong> A block parked because it does not match a finalized <a href="snowstorm.html">Snowstorm</a> batch is released by the same work rule with or without a quorum, even when it builds on the active tip, provided every park on its path is of this kind; it needs at least one block more work than the parked block itself.</li>
+<li>A node whose quorum goes away returns to the work rule. One that gains a quorum leaves its parked chains to the votes. There is no setting for this: the node's actual state decides.</li>
+</ul>
+<p>Node: <code>src/validation.cpp</code> <code>FindMostWorkChain</code> (from line 8909), <code>AcceptBlock</code> deep-reorg parking (line 11536).</p>
+<h3 id="finality">Finality</h3>
+<ul>
+<li>A block the quorum finalizes is never reorganised away. A chain that leaves out a finalized block is not released by any amount of work, with or without a quorum.</li>
+<li>The finalized block is stored on disk and restored at startup.</li>
+</ul>
+<p>Node: <code>src/validation.cpp</code> <code>FindMostWorkChain</code> (<code>conflictsFinalizedAncestry</code>), <code>RestoreAvalancheFinalizedBlock</code> (line 10524); <code>src/txdb.cpp:34</code> <code>DB_FINALIZED_BLOCK</code>.</p>
+<h2 id="design-notes">Design notes</h2>
+<h3 id="proof-of-work-hash">Proof-of-work hash</h3>
+<p>Pure tagged BLAKE3 is the proof-of-work hash. Memory-hard and dynamic-program algorithms (<code>ProgPoW</code>, <code>KawPoW</code>, <code>Ethash</code>, <code>RandomX</code>) were considered and rejected:</p>
+<ol>
+<li><strong>Verification symmetry and header-sync DoS resistance.</strong> Multi-megabyte or multi-gigabyte DAGs or scratchpads, random DRAM gathers, or runtime program compilation for every header check slow initial header synchronization by <span class="math-inline">$10^3\times$</span>–<span class="math-inline">$10^5\times$</span>. They open cheap header-spam DoS vectors against full nodes and stop light, browser and mobile clients from verifying header chains directly.</li>
+<li><strong>No real ASIC resistance.</strong> Complex or memory-hard algorithms shift advantage from commodity hardware to covert FPGAs and privately financed ASICs, and push chains onto repeated emergency hard forks while every node pays the verification cost.</li>
+<li><strong>GPU-native, fast to verify.</strong> BLAKE3 is built from 32-bit addition, rotation and XOR (<code>ARX</code>), with no lookup tables or S-boxes. GPUs run it natively across thousands of SIMD lanes. A CPU verifies a 134-byte header in about 50–100 ns: two single-chunk tagged BLAKE3 evaluations for <code>WorkHash</code> and <code>BlockID</code> once <code>BodyHash</code> is known.</li>
+</ol>
+<h3 id="nonce-width">Nonce width</h3>
+<p>The 64-bit nonce gives 2^64 attempts per template per timestamp second. A pool can give each worker its own template by varying the optional <code>CoinbaseData</code> element of the coinbase input (<a href="transactions.html">transactions</a>), which acts as an extranonce. That changes the coinbase TxID, TxHash and the block's transaction root; byte and hash costs still apply. A pool sharing one template among all workers would need more than about 18 EH/s to exhaust its nonce space in one second.</p>
+<h3 id="recursive-groups-instead-of-a-flat-or-merkleized-header">Recursive groups instead of a flat or Merkleized header</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Design</th>
+<th>Header bytes</th>
+<th>Per-field disclosure</th>
+<th>Tradeoff</th>
+</tr></thead><tbody>
+<tr>
+<td>Flat <code>H_blockid(ChainID || Header)</code></td>
+<td>134</td>
+<td>Supply the header and parse fixed offsets</td>
+<td>Least hash structure; fixed prefixes can be precomputed when the nonce is last</td>
+</tr>
+<tr>
+<td>Recursive groups (Lotus)</td>
+<td>134</td>
+<td>64-byte linkage or 82-byte work disclosure</td>
+<td>Short ancestry and work disclosures; more hash layers</td>
+</tr>
+<tr>
+<td>Field-Merkleized template plus nonce</td>
+<td>134</td>
+<td>Three siblings for the eight template fields</td>
+<td>A field proof often exceeds the header</td>
+</tr>
+</tbody></table></div>
+<p>A 32-byte field plus three 32-byte siblings plus the 8-byte nonce is already 136 bytes, more than the whole header, before selector and framing. Flat hashing also permits prefix caching, so recursion has no mining-speed advantage.</p>
+<h3 id="relation-to-the-legacy-lotus-header">Relation to the legacy Lotus header</h3>
+<p>The legacy Lotus header (historical patch <code>daemon/patches/v1/094-new-lotus-block-header.patch</code>, commit <code>fb997e62174368720901d4af7a8b312f5970f68f</code>) was 160 bytes and hashed three groups with SHA256: body fields, then work fields plus the body hash, then the previous-block hash plus the work hash. Lotus keeps that recursion, the 48-bit timestamp (about 8.9 million years of seconds) and the 64-bit nonce.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Legacy field</th>
+<th>Bytes</th>
+<th>In Lotus</th>
+</tr></thead><tbody>
+<tr>
+<td>Previous block</td>
+<td>32</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td>Compact target</td>
+<td>4</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td>Timestamp, unsigned 48-bit little-endian seconds</td>
+<td>6</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td>Reserved</td>
+<td>2</td>
+<td>Removed</td>
+</tr>
+<tr>
+<td>Nonce</td>
+<td>8</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td>Header version</td>
+<td>1</td>
+<td>Widened to u32</td>
+</tr>
+<tr>
+<td>Advertised block size</td>
+<td>7</td>
+<td>Widened to u64</td>
+</tr>
+<tr>
+<td>Height</td>
+<td>4</td>
+<td>Widened to u64</td>
+</tr>
+<tr>
+<td>Epoch/lucky-block pointer</td>
+<td>32</td>
+<td>Removed</td>
+</tr>
+<tr>
+<td>Transaction root</td>
+<td>32</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td>Extended metadata root</td>
+<td>32</td>
+<td>Replaced by the state root</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>160</strong></td>
+<td><strong>134</strong></td>
+</tr>
+</tbody></table></div>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Lundeberg 2020]</strong> Mark B. Lundeberg, <em>"ASERT (<code>aserti3-2d</code>): Absolutely Scheduled Exponentially Rising Targets"</em>, Bitcoin Cash Specification, July 2020.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; van der Wansem 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Tomas van der Wansem, <em>"Canonical Transaction Ordering for Bitcoin"</em>, June 12, 2018.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; Cox 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Jason Cox, <em>"Merklix Tree for Bitcoin"</em>, July 2018.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

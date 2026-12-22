@@ -1,0 +1,9 @@
+FROM node:26-bookworm@sha256:893ea48106e988a5f91e69629d6472600daa9d0494adf7db87eb0b886ce82255 AS node-runtime
+FROM postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=worker-bundle / /app/
+RUN node --version && psql --version
+WORKDIR /app
+USER 65532:65532
+ENTRYPOINT ["node", "/app/worker.mjs"]
+CMD ["probe"]

@@ -8,18 +8,18 @@ import 'dart:math';
 import 'package:hex/hex.dart';
 import 'package:sprintf/sprintf.dart';
 
-mixin DataLockMixin on _DataLockBuilder implements LockingScriptBuilder {
+mixin DataLockMixin on DataLockBuilderBase implements LockingScriptBuilder {
   @override
   BCHScript getScriptPubkey() {
-    if (dataStack == null || dataStack.isEmpty) {
+    if (dataStack.isEmpty) {
       return BCHScript.fromString('OP_FALSE OP_RETURN');
     }
 
     var scriptPubkey = 'OP_FALSE OP_RETURN';
 
-    dataStack.forEach((entry) {
-      if (entry != null && HEX.encode(entry).isNotEmpty) {
-        var opcodenum;
+    for (var entry in dataStack) {
+      if (HEX.encode(entry).isNotEmpty) {
+        int opcodenum;
         var len = entry.length;
 
         if (len >= 0 && len < OpCodes.OP_PUSHDATA1) {
@@ -43,7 +43,7 @@ mixin DataLockMixin on _DataLockBuilder implements LockingScriptBuilder {
               sprintf(' %s %s 0x%s', [opcodenum, len, encodedData]);
         }
       }
-    });
+    }
 
     return BCHScript.fromString(scriptPubkey);
   }
@@ -56,10 +56,10 @@ mixin DataLockMixin on _DataLockBuilder implements LockingScriptBuilder {
 ///
 ///    `OP_FALSE OP_RETURN <pushdata block>`
 ///
-abstract class _DataLockBuilder implements LockingScriptBuilder {
+abstract class DataLockBuilderBase implements LockingScriptBuilder {
   List<List<int>> dataStack = [];
 
-  _DataLockBuilder(List<int> dataBuffer) {
+  DataLockBuilderBase(List<int> dataBuffer) {
     dataStack.add(dataBuffer);
   }
 
@@ -70,7 +70,7 @@ abstract class _DataLockBuilder implements LockingScriptBuilder {
   ///
   @override
   void fromScript(BCHScript script) {
-    if (script != null && script.buffer != null && script.chunks.length == 3) {
+    if (script.chunks.length == 3) {
       var chunks = script.chunks;
 
       // strip OP_FALSE OP_RETURN and add all data blocks to the stack
@@ -99,6 +99,6 @@ abstract class _DataLockBuilder implements LockingScriptBuilder {
   }
 }
 
-class DataLockBuilder extends _DataLockBuilder with DataLockMixin {
-  DataLockBuilder(List<int> data) : super(data);
+class DataLockBuilder extends DataLockBuilderBase with DataLockMixin {
+  DataLockBuilder(super.data);
 }

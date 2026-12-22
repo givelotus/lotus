@@ -1,28 +1,43 @@
 # Lotus
 
-Lotus is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
+Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
 
-This monorepo contains the Lotus V1 node daemon, patch series, historical specifications, mining software, and SDKs.
+- **Official website:** [https://lotus.net/](https://lotus.net/)
+- **Official web wallet:** [https://wallet.lotus.net/](https://wallet.lotus.net/)
+- **Official GitHub organization:** [https://github.com/givelotus](https://github.com/givelotus)
+- **Official X / Twitter:** [@givelotus](https://x.com/givelotus)
+- **Official Telegram chat:** [@TheLotusNetwork](https://t.me/TheLotusNetwork)
+- **Official domains & verification notice:** [https://lotus.net/domain-notice/](https://lotus.net/domain-notice/)
 
-Release validation covers the V1 daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [daemon validation report](daemon/docs/v1-8c67fe1e85-validation.md) and [target support audit](daemon/docs/support-matrix.md) for exact evidence.
+> **Domain & security notice:** `lotus.net`, `github.com/givelotus`, `@givelotus` (X/Twitter), and `@TheLotusNetwork` (Telegram) are the only official homes of Lotus (`XPI`), a standalone Proof-of-Work UTXO blockchain (unrelated to ERC-20 `LOTUS` tokens). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork — **never** download binaries, install wallets, or enter Recovery Codes or keys on either domain. Separately, `lotusia.org` / `LotusiaStewardship` are community-maintained projects continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), distinct from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.
+
+This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), historical patch exports, mining software, and SDKs.
+
+Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [historical Lotus Legacy validation report](docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) and [historical target support audit](daemon/docs/support-matrix.md) for the recorded evidence.
 
 ## Structure
 
 ```
-daemon/         — Lotus node daemon (`lotusd` & `lotus-cli` built on Bitcoin ABC + Lotus patch series, with in-process Chronik & NNG)
-  patches/v1/   — Lotus V1 mainnet patch series (`000`–`247`, rebased onto modern Bitcoin ABC 8c67fe1e85)
+daemon/         — Node daemons (`lotusd` & `lotus-cli` with in-process Chronik & NNG, plus Lotus Legacy v1)
+  sources.json  — Exact daemon submodule pins
+  patches/v1/   — Historical Lotus Legacy patch export
+tools/
+  lotus-compiler/ — Lotus smart-contract compiler, standard library, and test suite
 sdk/
+  go/           — Go SDK, including the standalone browserconnect module
+  typescript/   — Nakamoto, browser-connect, Chronik, and wallet packages
   dart/         — Dart SDK for mobile wallet development
   rust/         — Rust libraries (bitcoinsuite / chronik-client)
 wallets/
   vase/         — Mobile reference wallet (Dart/Flutter + Go vase-server)
+  vase-web/     — Vase Web wallet
 miner/          — GPU mining software (OpenCL)
-docs/           — Documentation and historical protocol specifications
+docs/           — Current Lotus protocol specifications and Lotus Legacy archive
 ```
 
 ---
 
-## Running `lotusd` with In-Process Chronik
+## Running Lotus Legacy (`lotusd`) with In-Process Chronik
 
 Prebuilt binaries for Linux (`x86_64`) and macOS (`arm64`) with the **in-process Chronik indexer** compiled in are published on the [GitHub Releases](https://github.com/givelotus/lotus/releases) page.
 
@@ -53,42 +68,17 @@ curl -s http://127.0.0.1:8331/blockchain-info | xxd
 
 ---
 
-## Building `lotusd` from Source (Lotus V1 Mainnet)
+## Building from the pinned daemon submodules
 
-Rather than maintaining a diverging fork of the entire C++/Rust tree, `daemon/` pins an upstream [`Bitcoin-ABC/bitcoin-abc`](https://github.com/Bitcoin-ABC/bitcoin-abc) commit ([`daemon/bitcoin-abc-v1-version`](daemon/bitcoin-abc-v1-version), currently `8c67fe1e85a602204a2ce65aa3b643469c2c3a1d`) and automatically applies the ordered patch series in [`daemon/patches/v1/series`](daemon/patches/v1/series).
-
-### 1. Install Dependencies
-
-Follow the [daemon dependency instructions](daemon/README.md#step-2-install-build-dependencies), including Python selection for Chronik. The release workflow builds on Ubuntu 24.04 and macOS arm64. Other components and platforms have separate validation requirements.
-
-### 2. Clone `bitcoin-abc` and Apply the Lotus V1 Patch Series
-
-From the repository root:
-
-```bash
-make -C daemon setup SERIES=v1
+```sh
+make -C daemon setup SERIES=all
+make -C daemon source-verify
+make -C daemon build SERIES=v1
 ```
 
-What this does automatically (`daemon/scripts/setup.sh`):
-1. Clones `https://github.com/Bitcoin-ABC/bitcoin-abc.git` into `daemon/workspace-v1/`.
-2. Checks out the pinned base commit from [`daemon/bitcoin-abc-v1-version`](daemon/bitcoin-abc-v1-version) (`8c67fe1e85a602204a2ce65aa3b643469c2c3a1d`) on branch `lotus-v1-work`.
-3. Iterates through every patch in [`daemon/patches/v1/series`](daemon/patches/v1/series) (`000` through `247`) in order, applying and committing each patch onto `daemon/workspace-v1/`.
-
-*(To wipe `daemon/workspace-v1/` and re-apply all patches from scratch at any time, run `make -C daemon setup SERIES=v1 RESET=1`.)*
-
-### 3. Compile `lotusd` and `lotus-cli` (with In-Process Chronik)
-
-```bash
-# Use the Python interpreter selected in the dependency instructions:
-PYO3_PYTHON="$LOTUS_BUILD_PYTHON" SERIES=v1 daemon/scripts/build.sh \
-  -DPython_EXECUTABLE="$LOTUS_BUILD_PYTHON"
-```
-
-This runs CMake + Ninja inside `daemon/workspace-v1/build/` with `-DBUILD_CHRONIK=ON` enabled by default, producing:
-- `daemon/workspace-v1/build/src/lotusd`
-- `daemon/workspace-v1/build/src/lotus-cli`
-
----
+Select `v2`, `ecash`, `doged`, `bitcoin`, or `bchn` for other daemon sources.
+Private submodules require authenticated Git access. See the
+[daemon guide](daemon/README.md) for paths, configuration and source maintenance.
 
 ## Research
 
@@ -96,7 +86,7 @@ The theoretical foundation for Lotus is published at [givelotus.github.io](https
 
 ## Support
 
-Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/givelotus](https://www.patreon.com/c/givelotus).
+Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/lotusnet](https://www.patreon.com/c/lotusnet).
 
 ## Licenses
 

@@ -20,6 +20,7 @@ import 'address.dart';
 /// Reference (section 4.1.6) : http:// www.secg.org/sec1-v2.pdf
 class Message {
   List<int>? _message;
+  // ignore: non_constant_identifier_names
   final MAGIC_BYTES = 'Bitcoin Signed Message:\n';
 
   /// A double-sha256 digest unique to Bitcoin Signed Messages
@@ -36,8 +37,9 @@ class Message {
   List<int> magicHash() {
     var prefix1 = MAGIC_BYTES.length;
     var prefix2 = _message!.length;
-    var buf =
-        HEX.encode([prefix1] + utf8.encode(MAGIC_BYTES) + [prefix2] + _message!);
+    var buf = HEX.encode(
+      [prefix1] + utf8.encode(MAGIC_BYTES) + [prefix2] + _message!,
+    );
     var hash = sha256Twice(HEX.decode(buf));
     return hash;
   }
@@ -71,13 +73,16 @@ class Message {
   ///
   /// Returns *true* if the signature was successfully verified using the address, *false* otherwise.
   bool verifyFromAddress(Address address, String sigBuffer) {
-    var signature =
-        BCHSignature.fromCompact(base64Decode(sigBuffer), magicHash());
+    var signature = BCHSignature.fromCompact(
+      base64Decode(sigBuffer),
+      magicHash(),
+    );
 
     var recoveredPubKey = signature.publicKey!;
 
-    var recoveredAddress =
-        recoveredPubKey.toAddress(networkType: address.networkType);
+    var recoveredAddress = recoveredPubKey.toAddress(
+      networkType: address.networkType,
+    );
 
     // sanity check on address
     if (address.toBase58() != recoveredAddress.toBase58()) {
@@ -95,8 +100,10 @@ class Message {
   ///
   /// Returns *true* if the signature is successfully verified using the public Key, *false* otherwise.
   bool verifyFromPublicKey(BCHPublicKey publicKey, String sigBuffer) {
-    var signature =
-        BCHSignature.fromCompact(base64Decode(sigBuffer), magicHash());
+    var signature = BCHSignature.fromCompact(
+      base64Decode(sigBuffer),
+      magicHash(),
+    );
 
     var recoveredKey = signature.publicKey!;
 

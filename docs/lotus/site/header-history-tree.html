@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Header History Merkle Tree (`HEADER_HISTORY`) — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link active" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/header-history-tree.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="header-history-merkle-tree-header-history">Header History Merkle Tree (<code>HEADER_HISTORY</code>)</h1>
+<p>Status: <strong>consensus.</strong> Every block commits the root of this tree over its ancestors. The format in section 3 is implemented on the node branch <code>feat/summed-history-tree</code> (<code>src/lotus_v2/header_history.{h,cpp}</code>) and by the reference model (<code>tools/lotus-v2-reference/lotus_v2_reference/header_history.py</code>); both reproduce one shared vector file. The proofs of section 4 are for light clients and are not consensus. No RPC or P2P message serves a proof yet (section 6).</p>
+<hr/>
+<h2 id="1-why-history-work-and-time-from-one-header">1. Why: history, work and time from one header</h2>
+<div class="lens-grid">
+<div class="lens-card lens-consumer">
+<h3 id="in-practice">In Practice</h3>
+<p>A block header names only the block before it. To show that a block from six months ago is part of today's chain, a wallet would otherwise download every header in between.</p>
+<p>Every Lotus block instead commits one 32-byte root over <strong>every block from genesis to its parent</strong>. A device that holds one recent header can check that any older block is an ancestor from a proof of about a kilobyte and a half. The same proof shows how much work the chain held before that block, because every node of the tree carries the sum of the work under it.</p>
+</div>
+<div class="lens-card lens-engineer">
+<h3 id="under-the-hood">Under the Hood</h3>
+<ul>
+<li><strong>A node is a triple</strong> <code>(hash, w, mtp)</code>: a hash, the sum of the work of the blocks under it, and the median time past of the last of them. 72 bytes.</li>
+<li><strong>Consensus state:</strong> a frontier of at most 64 nodes, one for each set bit of the block count: <span class="math-inline">$8 + 72 \cdot \text{popcount}(h)$</span> bytes.</li>
+<li><strong>Per block:</strong> one leaf, and one internal node for each trailing set bit of the count, less than one on average; then the fold of the peaks into the root, at most <span class="math-inline">$\lfloor \log_2 h \rfloor$</span> nodes more.</li>
+<li><strong>Proof:</strong> <span class="math-inline">$\lceil \log_2 h \rceil$</span> siblings of 72 bytes after an 89-byte head: 1,529 bytes at a million blocks.</li>
+<li><strong>Opening:</strong> a header's <code>state_root</code> opens to its history root with one 32-byte value (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>).</li>
+</ul>
+</div>
+</div>
+<hr/>
+<h2 id="2-how-a-tree-padded-on-the-right-built-from-a-frontier">2. How: a tree padded on the right, built from a frontier</h2>
+<p>The block at height <span class="math-inline">$h$</span> commits the tree whose leaves are blocks <span class="math-inline">$0, 1, \dots, h-1$</span>. The tree over <code>count</code> leaves has depth <span class="math-inline">$\lceil \log_2 \text{count} \rceil$</span>: leaves at height 0, the top at that depth, and every level padded on the right with empty nodes. Which positions are empty follows from <code>count</code> alone.</p>
+<p>A node depends only on its two children, so appending a leaf changes only the nodes on its path. Written in binary, each set bit <span class="math-inline">$k$</span> of <code>count</code> stands for one complete subtree of <span class="math-inline">$2^k$</span> leaves, a <strong>peak</strong>. A validating node keeps the peaks and nothing else:</p>
+<div class="mermaid">flowchart TD
+    subgraph Peaks[&quot;Frontier at count = 6 (binary 110: peaks[2] and peaks[1])&quot;]
+        P2[&quot;peaks[2]: blocks 0..3&quot;]
+        P1[&quot;peaks[1]: blocks 4..5&quot;]
+    end
+    subgraph Fold[&quot;Root at count = 6&quot;]
+        R1[&quot;a = Internal(level 1, peaks[1], empty)&quot;]
+        R2[&quot;top = Internal(level 2, peaks[2], a)&quot;]
+        R3[&quot;history_root = Root(count 6, top)&quot;]
+    end
+    P1 --&gt; R1
+    P2 --&gt; R2
+    R1 --&gt; R2
+    R2 --&gt; R3</div>
+<hr/>
+<h2 id="3-what-the-format-consensus">3. What: the format (consensus)</h2>
+<p>Integers are little-endian. <code>H_hh(x)</code> is the tagged hash of the <code>header/history</code> domain in <a href="decisions/commitments-and-state.html#hash-registry">P02's hash registry</a>, the one table that names every hash tag.</p>
+<h3 id="3-1-nodes">3.1 Nodes</h3>
+<pre><code class="language-text">Node = (hash: 32 bytes, w: u256, mtp: u64)
+Bytes(Node) = hash || w as 32 bytes || mtp as 8 bytes                 (72 bytes)
+Empty = 72 zero bytes
+
+Leaf j:
+    hash = H_hh(ChainID || 00 || j:u64 || BlockID_j)
+    w    = floor(2^256 / (target_j + 1))        the work of block j, from its header&#x27;s bits
+    mtp  = the median time past of block j
+
+Internal node whose children L and R have height k (0 for two leaves):
+    hash = H_hh(ChainID || 01 || k:u8 || Bytes(L) || Bytes(R))
+    w    = L.w + R.w
+    mtp  = R.mtp
+    valid only if L.mtp &lt;= R.mtp and L.w + R.w &lt; 2^256
+
+Internal node whose right child is empty:
+    hash = H_hh(ChainID || 01 || k:u8 || Bytes(L) || Empty)
+    w    = L.w
+    mtp  = L.mtp
+
+Root of a tree of count &gt;= 1 leaves, with top node `top` (leaf 0 when count is 1):
+    history_root = H_hh(ChainID || 02 || count:u64 || Bytes(top))
+
+Root of the empty tree (count 0):
+    history_root = 32 zero bytes</code></pre>
+<ul>
+<li><strong>Lengths.</strong> A leaf preimage is 73 bytes, an internal preimage 178 and a root preimage 113.</li>
+<li><strong>Leaf work</strong> is the work chain selection sums: <span class="math-inline">$\lfloor 2^{256} / (\text{target} + 1) \rfloor$</span> of the target decoded from the header's <code>bits</code>. The genesis leaf carries the work of the genesis block's own bits.</li>
+<li><strong>Median time past</strong> of a block is the median of its own time and the times of up to ten blocks before it (<a href="decisions/encoding-and-signatures.html#absolute-and-relative-locks">P01</a>).</li>
+<li><strong>Separation.</strong> The bytes <code>00</code>, <code>01</code> and <code>02</code> keep a leaf, an internal node and a root apart. <code>j</code> binds a leaf to its height, <code>k</code> an internal node to its level, and <code>count</code> the root to the number of leaves.</li>
+<li><strong>The empty tree</strong> is committed by the genesis block only. A zero history root at any other height is invalid.</li>
+</ul>
+<h3 id="3-2-frontier-append-and-root">3.2 Frontier, append and root</h3>
+<pre><code class="language-text">Frontier = (count: u64, peaks[k] for each set bit k of count)
+Bytes(Frontier) = count:u64 || Bytes(peaks[k]) for each set bit k, lowest first
+
+Append(frontier, BlockID, w, mtp):                 the block at height frontier.count
+    cur = Leaf(frontier.count, BlockID, w, mtp)
+    for k = 0, 1, ...:
+        if bit k of count is set:  cur = Internal(k, peaks[k], cur); clear peaks[k]
+        else:                      peaks[k] = cur; stop
+    count = count + 1
+
+Top(frontier), count &gt;= 1:
+    k0 = lowest set bit of count, K = highest set bit of count
+    if k0 == K: return peaks[K]
+    acc = Internal(k0, peaks[k0], empty)
+    for k = k0 + 1 .. K:
+        acc = Internal(k, peaks[k], acc)   if bit k of count is set
+        acc = Internal(k, acc, empty)      otherwise
+    return acc</code></pre>
+<p>An append is invalid when any <code>Internal</code> it forms, in the append or in <code>Top</code> of the result, is invalid. A block whose history cannot be built is an invalid block.</p>
+<h3 id="3-3-what-the-rules-add-to-the-header-rules">3.3 What the rules add to the header rules</h3>
+<p>Nothing. A header's time must exceed its parent's median time past, which keeps median time past from decreasing along a chain, so <code>L.mtp &lt;= R.mtp</code> holds at every node of a chain of valid headers. No chain holds <span class="math-inline">$2^{256}$</span> work, so no sum overflows. The two conditions are stated in the tree so that a proof is checkable on its own: a verifier that sees only a path can reject one that breaks them.</p>
+<h3 id="3-4-what-the-tree-gives">3.4 What the tree gives</h3>
+<ul>
+<li><strong>Chain work.</strong> The work of the chain through block <span class="math-inline">$h$</span> is <code>top.w</code> of the tree block <span class="math-inline">$h$</span> commits plus the work of block <span class="math-inline">$h$</span>'s own bits. No field of the state holds it (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>).</li>
+<li><strong>Ancestry.</strong> A leaf proves that a block ID is the block at a height.</li>
+<li><strong>Order of time.</strong> Every node proves that the blocks under its left child are not later, by median time past, than those under its right.</li>
+</ul>
+<h3 id="3-5-vectors">3.5 Vectors</h3>
+<p><code>src/test/data/header_history_vectors.json</code> in the node and <code>tools/lotus-v2-reference/vectors/header_history_vectors.json</code> in the reference model are one file and must stay identical. It holds, for trees of 0, 1, 2, 3, 4, 5 and 8 leaves, every node, every internal preimage, the root preimage and the root, and a state root in both steps for a block at height 5 and for a genesis block. The node builds its trees by appending to a frontier; the generator (<code>src/test/data/generate_header_history_vectors.py</code>) and the reference model build them level by level. All three agree byte for byte.</p>
+<hr/>
+<h2 id="4-proofs-not-consensus">4. Proofs (not consensus)</h2>
+<p>Nothing in this section makes a block valid or invalid. It is what a client that holds one recent header uses to check claims about that header's ancestors.</p>
+<h3 id="4-1-opening-the-history-root">4.1 Opening the history root</h3>
+<p>A header's <code>state_root</code> is <code>H_state(00 || ChainID || height:u64 || core || history_root)</code> (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>). Given the header, the 32-byte <code>core</code> is the whole opening: a client recomputes the hash and compares (<code>VerifyHistoryOpening</code>). It needs neither the coin tree's root nor the monetary record.</p>
+<h3 id="4-2-inclusion-proof">4.2 Inclusion proof</h3>
+<pre><code class="language-text">HeaderInclusionProof =
+    leaf_height:u64 || total_count:u64 || block_hash:32 || w:32 || mtp:u64
+ || n:u8 || n siblings of 72 bytes</code></pre>
+<p>One sibling for each level from the leaf's own level up: <code>n</code> is the depth of the tree of <code>total_count</code> leaves, <span class="math-inline">$\lceil \log_2 \text{total\_count} \rceil$</span>, and the proof is <span class="math-inline">$89 + 72n$</span> bytes. To verify against a root:</p>
+<ol>
+<li>Require <code>leaf_height &lt; total_count</code> and <code>n</code> equal to the depth.</li>
+<li>Start from <code>Leaf(leaf_height, block_hash, w, mtp)</code> at index <code>leaf_height</code>. At level <span class="math-inline">$k$</span> the level holds <span class="math-inline">$\lceil \text{total\_count} / 2^k \rceil$</span> nodes.</li>
+<li>Index odd: the sibling is the left child and must not be <code>Empty</code>. Form <code>Internal(k, sibling, cur)</code>.</li>
+<li>Index even and a node exists to its right: the sibling must not be <code>Empty</code>. Form <code>Internal(k, cur, sibling)</code>.</li>
+<li>Index even and nothing to its right: the sibling must be exactly <code>Empty</code>. Form <code>Internal(k, cur, empty)</code>.</li>
+<li>Halve the index.</li>
+<li>Every <code>Internal</code> must be valid (time order, no overflow).</li>
+<li>Require <code>H_hh(ChainID || 02 || total_count:u64 || Bytes(cur))</code> to equal the root.</li>
+</ol>
+<p>On success the sum of the <code>w</code> of the left siblings is the <strong>prefix work</strong>, the work of blocks 0 to <code>leaf_height − 1</code>, and <code>cur.w</code> is the work of every block in the tree.</p>
+<h3 id="4-3-node-proof-prefix-check-and-window-work">4.3 Node proof, prefix check and window work</h3>
+<ul>
+<li><strong>Node proof.</strong> The complete node at (<code>level</code>, <code>index</code>), which covers leaves <code>[index &lt;&lt; level, (index + 1) &lt;&lt; level)</code>, with one sibling for each level from <code>level</code> to the top, folded as above. The node itself must not be <code>Empty</code>.</li>
+<li><strong>Prefix check.</strong> An inclusion proof places leaf <span class="math-inline">$h$</span> in a later tree. Its left siblings, at the levels where <span class="math-inline">$h$</span> has a set bit, are exactly the peaks of the tree over leaves 0 to <span class="math-inline">$h-1$</span>. Fold them with <code>Top</code> and <code>count = h</code> and compare with the history root block <span class="math-inline">$h$</span> itself commits. This shows that the tree block <span class="math-inline">$h$</span> committed is the left part of the later tree.</li>
+<li><strong>Window work.</strong> For a level <span class="math-inline">$i$</span> with <span class="math-inline">$(h \gg i) \ge 1$</span>, the window is leaves <span class="math-inline">$[b, h)$</span> with <span class="math-inline">$b = ((h \gg i) - 1) \ll i$</span>. Its exact work is the <code>w</code> of the node at (level <span class="math-inline">$i$</span>, index <span class="math-inline">$(h \gg i) - 1$</span>), given by a node proof, plus the <code>w</code> of the left siblings of <span class="math-inline">$h$</span>'s path below level <span class="math-inline">$i$</span>.</li>
+</ul>
+<h3 id="4-4-what-a-sampling-verifier-must-check">4.4 What a sampling verifier must check</h3>
+<p>A verifier samples blocks of a claimed chain and checks each. For a sampled block <span class="math-inline">$h$</span> it is given: a tip header it already trusts to be the claimed chain's tip; the tip's history root, opened as in 4.1; the header of <span class="math-inline">$h$</span>, its inclusion proof and the 32-byte opening of its own state root; and the header and inclusion proof of its parent. It checks:</p>
+<ol>
+<li><strong>Header and leaf.</strong> The header hashes to the proof's <code>block_hash</code>, and its height field is the proof's <code>leaf_height</code>.</li>
+<li><strong>Inclusion.</strong> The proof verifies against the tip's history root (4.2). This also gives the work of the chain before <span class="math-inline">$h$</span> and enforces time order against every left sibling.</li>
+<li><strong>Leaf work.</strong> The leaf's <code>w</code> is the work of the header's bits, decoded canonically: sign bit clear, not zero, not above the network's limit, no other encoding of the same target.</li>
+<li><strong>Proof of work.</strong> The header's hash meets the target of its bits.</li>
+<li><strong>Time.</strong> The header's time is at most the verifier's clock plus 7,200 seconds.</li>
+<li><strong>Parent.</strong> The parent header is leaf <span class="math-inline">$h-1$</span> (checks 1 to 3), the header names it as its previous block, and the header's bits are what the difficulty rule gives from the parent.</li>
+<li><strong>Prefix.</strong> The tree block <span class="math-inline">$h$</span> itself committed (its root opened from <span class="math-inline">$h$</span>'s own state root, count <span class="math-inline">$h$</span>) is the left part of the tip's tree (4.3). Without this a fabricated block could commit a different past than the one it sits in.</li>
+<li><strong>Ramp.</strong> For each level <span class="math-inline">$i \ge 4$</span> with <span class="math-inline">$(h \gg i) \ge 1$</span>, the exact work of blocks <span class="math-inline">$[b_i, h)$</span> from 4.3 is at least 99% of <span class="math-inline">$LB(D, K)$</span>, where <span class="math-inline">$K = h - b_i$</span>, <span class="math-inline">$D$</span> is the work of <span class="math-inline">$h$</span>'s bits, and</li>
+</ol>
+<div class="math-block">   $$LB(D, K) = 6 \cdot D \cdot \sum_{q=1}^{\lfloor K/11 \rfloor} \rho^{-11q - 10}, \qquad \rho = 2^{1/1440},$$</div>
+<p>the least work <span class="math-inline">$K$</span> blocks can hold if the difficulty rule was obeyed up to a block of difficulty <span class="math-inline">$D$</span>.</p>
+<ol>
+<li><strong>Order of time.</strong> The leaf's <code>mtp</code> is not below the <code>mtp</code> of any left sibling on its path (enforced by 2), and the header's time is above the parent leaf's <code>mtp</code>.</li>
+<li><strong>Sample count.</strong> The number of samples is computed from the work the proof itself shows, the sums at the sampled positions, not from a figure the prover states.</li>
+</ol>
+<p>How many blocks a verifier samples, how it chooses them, the 99% margin and the levels it tests are the verifier's parameters. They can change without a fork. The node has the checks above as library functions (<code>VerifyHeaderInclusionProof</code>, <code>VerifyHistoryPrefix</code>, <code>VerifyHistoryWindow</code>, <code>VerifyHeaderNodeProof</code>); the sampling verifier itself is not written.</p>
+<hr/>
+<h2 id="5-what-a-node-keeps">5. What a node keeps</h2>
+<ul>
+<li><strong>To validate:</strong> the frontier of each block it may build on, at most 64 nodes of 72 bytes. A block's state file holds the frontier and the block's own bits; its child supplies the median time past. A node that starts from a snapshot or by fast sync rebuilds the frontier from its block index and compares the root with the header.</li>
+<li><strong>To serve proofs:</strong> for every block of the chain, its block hash, its bits and its median time past. All three are in the block index, which a pruning node and a node that keeps block bodies in object storage both retain: block bodies are not needed. From them a node can rebuild every tree node. It may instead keep the nodes: every level stored whole is 72 bytes a node, about 144 bytes for each block of the chain, plus the block hashes. The node's in-memory tree (<code>HeaderHistoryTree</code>) does this and is not written to disk.</li>
+<li><strong>Missing frontier.</strong> To check block <span class="math-inline">$h$</span> a node needs the frontier of the tree that block commits, blocks 0 to <span class="math-inline">$h-1$</span>. If the node does not have it, that is a local error, not an invalid block; it never computes a root from a substitute.</li>
+</ul>
+<hr/>
+<h2 id="6-not-implemented">6. Not implemented</h2>
+<ul>
+<li><strong>No RPC and no P2P message serves or checks a proof.</strong> The proof encoding of 4.2 is defined and implemented as a library; nothing carries it yet.</li>
+<li><strong>The sampling verifier</strong> of 4.4 is specified as a list of checks, not written.</li>
+<li><strong>The anchor</strong> is settled: block <span class="math-inline">$h$</span>'s header commits the tree of <code>count = h</code>, opened as in 4.1. The tip proves its ancestors and not itself.</li>
+</ul>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Merkle 1987]</strong> Ralph C. Merkle, <em>"A Digital Signature Based on a Conventional Encryption Function"</em>, in <em>Advances in Cryptology — CRYPTO '87</em>, Lecture Notes in Computer Science, vol. 293, pp. 369–378, Springer, 1988.</li>
+<li><strong>[Crosby &amp; Wallach 2009]</strong> Scott A. Crosby and Dan S. Wallach, <em>"Efficient Data Structures for Tamper-Evident Logging"</em>, in <em>Proceedings of the 18th USENIX Security Symposium</em>, pp. 317–334, August 2009.</li>
+<li><strong>[Todd 2012/2016]</strong> Peter Todd, <em>"Merkle Mountain Ranges"</em>, OpenTimestamps / Bitcoin Core developer notes, 2012–2016.</li>
+<li><strong>[Bünz, Kiffer, Luu, &amp; Zamani 2020]</strong> Benedikt Bünz, Lucianna Kiffer, Loi Luu, and Mahdi Zamani, <em>"FlyClient: Super-Light Clients for Cryptocurrencies"</em>, in <em>2020 IEEE Symposium on Security and Privacy (SP)</em>, pp. 928–946, May 2020.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

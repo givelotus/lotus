@@ -1,0 +1,188 @@
+{
+  "products": {
+    "node": {
+      "tag": "lotus-v20.0.0",
+      "name": "Lotus lotus-v20.0.0",
+      "repository": "givelotus/lotusd",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0",
+      "published": "2026-12-21",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-v20.0.0-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-aarch64-linux-gnu-debug.tar.gz",
+          "size": 369953432,
+          "sha256": "993207f5b7c12577b45541b284be0f7f0a73d39aedae8be79b6a3f77007858f7",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-aarch64-linux-gnu.tar.gz",
+          "size": 42557489,
+          "sha256": "e41a4bf7708d1336a0c80da0339f30eb5020b3d92c92628a83d0b2a040bb2b76",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-arm64-apple-darwin.tar.gz",
+          "size": 33216136,
+          "sha256": "1cdabb97787b226f8a78120e8c9a01a90d70f2183397aa0b0b8f37c59d2da89c",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-source.tar.gz",
+          "size": 38931315,
+          "sha256": "61626597dcd7cdd2b1865c959aaa63313230bdc41b64ac91cc7ba88d6d3bc8db",
+          "platform": "Source"
+        },
+        {
+          "name": "lotus-v20.0.0-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-x86_64-linux-gnu-debug.tar.gz",
+          "size": 391019442,
+          "sha256": "1d8a46babc9436f301e953997e7597f3e002ff48f79a4da05beecd1a3c5d2495",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "lotus-v20.0.0-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0/lotus-v20.0.0-x86_64-linux-gnu.tar.gz",
+          "size": 45589262,
+          "sha256": "7994298566581c69e03e8416a6fb9b491a9735489b92ad892c154fe118c0d8bf",
+          "platform": "Linux x86-64"
+        }
+      ]
+    },
+    "miner": {
+      "tag": "miner-v0.3.2",
+      "name": "Lotus GPU Miner miner-v0.3.2",
+      "repository": "givelotus/lotus",
+      "url": "https://github.com/givelotus/lotus/releases/tag/miner-v0.3.2",
+      "published": "2026-12-15",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-miner-0.3.2-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-0.3.2-aarch64-apple-darwin.tar.gz",
+          "size": 19987894,
+          "sha256": "fcc9cd0beb2f3cecc539fa37e3f1f206eba2b0ee6220a66a74ff2e779237be45",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-miner-0.3.2-x86_64-unknown-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-0.3.2-x86_64-unknown-linux-gnu.tar.gz",
+          "size": 17907127,
+          "sha256": "843f098264c4c5aec4c9734c3fbe3498f541fd645413ff9f4f81b7bb263e7ca8",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "lotus-miner-cli-0.3.2-x86_64-pc-windows-gnu.zip",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-cli-0.3.2-x86_64-pc-windows-gnu.zip",
+          "size": 12933919,
+          "sha256": "c3e6b6bfa48f478e9b06809215871a999b429681ec6133a6040ed109a2bc4baf",
+          "platform": "Windows x86-64"
+        }
+      ]
+    },
+    "legacy": {
+      "tag": "v12.8.2",
+      "name": "Lotus v12.8.2",
+      "repository": "givelotus/lotusd",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/v12.8.2",
+      "published": "2026-12-06",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-v12.8.2-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-arm64-apple-darwin.tar.gz",
+          "size": 15704593,
+          "sha256": "94b97d16ec69e7e1d4e3cf27fb021ecc1bd32d85b1b4596dd7cb112a467f3091",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-v12.8.2-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-source.tar.gz",
+          "size": 38676060,
+          "sha256": "2ad27de761d759690abc7c39e9064a78eba9b9b93e63a669a46b12bf2a582527",
+          "platform": "Source"
+        },
+        {
+          "name": "lotus-v12.8.2-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-x86_64-linux-gnu.tar.gz",
+          "size": 10015837,
+          "sha256": "3a524ca617cba59fd691eb3e3788ae76321e237543ff4611ba0bfc8f9ab24349",
+          "platform": "Linux x86-64"
+        }
+      ]
+    },
+    "ecashd": {
+      "tag": "ecashd-v0.34.6",
+      "name": "eCashd ecashd-v0.34.6",
+      "repository": "givelotus/ecashd",
+      "url": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6",
+      "published": "2026-12-21",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/SHA256SUMS",
+      "files": [
+        {
+          "name": "ecashd-v0.34.6-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-aarch64-linux-gnu-debug.tar.gz",
+          "size": 261014008,
+          "sha256": "c0176041a7dac9daba457320b44715883a45f26eda20b823bef597e1486f4468",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-aarch64-linux-gnu.tar.gz",
+          "size": 31268382,
+          "sha256": "61d57e06db87d3544ba8588be6013c972b13a33654ddd7027d86a1f99a623e1c",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-arm64-apple-darwin.tar.gz",
+          "size": 24877135,
+          "sha256": "2d42225f9f5299a132040014311a114e2f0ba13f188b398f278bc2d3f360bf62",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-source.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-source.tar.gz",
+          "size": 35717368,
+          "sha256": "38410da7c4a8a47a0ef40164f4919ecb1732f7437d88f7969653fe2814b20a6d",
+          "platform": "Source"
+        },
+        {
+          "name": "ecashd-v0.34.6-win64-setup-unsigned.exe",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-win64-setup-unsigned.exe",
+          "size": 12207890,
+          "sha256": "82111d827aec0862ba3684ffa18894d5a670423c9d719fa5402695b2be852c34",
+          "platform": "Windows x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-win64.zip",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-win64.zip",
+          "size": 28315984,
+          "sha256": "08de25d41e61b29b3afec9f89bc01bf31a8aa308722409afb215815bfd54d19f",
+          "platform": "Windows x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-x86_64-linux-gnu-debug.tar.gz",
+          "size": 274397355,
+          "sha256": "c6e979da703359bebcf35a0c34a7dc8031d922cd4daf1acc24f001e67a81a90c",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6/ecashd-v0.34.6-x86_64-linux-gnu.tar.gz",
+          "size": 33027037,
+          "sha256": "460a14fcfd2784fb5a0a6c15fcdfff5ca191fa710a67b43ab36b1a7002d64d52",
+          "platform": "Linux x86-64"
+        }
+      ]
+    }
+  }
+}

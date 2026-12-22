@@ -1,0 +1,56 @@
+// Linear vesting with wallet-side views.
+//
+// The coin holds what has not been paid out. At height h, `unvested(h)` atoms
+// must stay locked; anyone may pay the rest to the beneficiary's policy. The
+// claim sets the transaction lock to h, so it cannot confirm before block h.
+//
+// The views and the claim method call the same helpers, so the amounts a
+// wallet computes are the amounts the script checks, rounding included.
+
+function unvested(total: Amount, start: Int, end: Int, height: Int): Amount {
+    let at: Int = min(max(height, start), end);
+    return total - total * (at - start) / (end - start);
+}
+
+contract LinearVesting<beneficiary: BranchRoot, total: Amount, start: Int, end: Int> {
+    function claim(height: Int) {
+        require(check_lock(1, height));
+        locked = unvested(total, start, end, height);
+        require(this.coin.value > locked);
+        // One vesting coin per transaction, so a second coin cannot be merged
+        // into this payout and lose its value to the fee.
+        coins = 0;
+        for input in tx.inputs {
+            if input.is_spend {
+                if input.coin.requires_branch(this.root) { coins += 1; }
+            }
+        }
+        require(coins == 1);
+        require(tx.outputs[0].exclusive_branch(beneficiary));
+        require(tx.outputs[0].token_id == this.coin.token_id);
+        require(tx.outputs[0].value == this.coin.value - locked);
+        if locked > 0 {
+            require(tx.outputs[1].continues_branch(this.root));
+            require(tx.outputs[1].token_id == this.coin.token_id);
+            require(tx.outputs[1].value == locked);
+        }
+    }
+
+    // What a claim at `height` pays from a coin holding `value`.
+    view claimable(value: Amount, height: Int): Amount {
+        return max(value - unvested(total, start, end, height), 0);
+    }
+
+    // The value the successor coin must hold (0: no successor).
+    view successor_value(height: Int): Amount {
+        return unvested(total, start, end, height);
+    }
+
+    // Whether a claim at `height` pays anything, and when nothing stays locked.
+    view claim_open(value: Amount, height: Int): Bool {
+        return value > unvested(total, start, end, height);
+    }
+    view fully_vested_at(): Int {
+        return end;
+    }
+}

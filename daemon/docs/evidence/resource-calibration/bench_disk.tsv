@@ -1,0 +1,7 @@
+# bench_disk run 2026-11-13T03:52:47Z
+# host: Apple M5 Max; source lotusd 080ad66f2c src/lotus_v2/disk_state.cpp (MDBX backend), -O2 -DNDEBUG; one thread
+# load before: load averages: 30.59 25.16 15.46
+disk/build_per_coin_1000000	17670.4	17670.4	1000000	insert-only, 200000 per commit
+disk/update_per_key_1000000	24965.9	24463.3	200000	100000 erases + 100000 inserts per commit; commit share median 14556.0 ns/key; database_reads 1414218 for the last block (7.07 per key)
+# store size: 4.1G	/Users/shammah/repos/lotus-snowstorm-wt/scratch/resource-cal/bench/disk-data
+# 4,000,000-coin run killed by the 12 GiB memory guard (MDBX map pages counted in RSS); no row. Load was high (other lanes running) during this run.

@@ -1,207 +1,231 @@
 # Vase Server
 
-The server registers a wallet's push token, XPI address, and coordinates through
-`POST /userinfo`. HTTP routing uses Go's standard `net/http` package. The small
-[`storage`](storage/) data access layer uses pgx v5 and explicit SQL transactions;
-there is no ORM.
+Vase Server provides a hardened, self-authenticating `@handle` directory
+directory API for Vase wallets. HTTP routing uses Go's standard `net/http`
+package, and persistence uses an abstract `storage.HandleStore` interface with
+both PostgreSQL (`pgx/v5`) and in-memory backends.
 
-The intended backend roles are notifications, nearby-user discovery/chat using
-PostGIS, and occasional block-reward-funded distributions to mobile wallet users.
-Registration and an opt-in Chronik/FCM notification worker are implemented. Nearby
-queries, chat, and distribution rules/signing/scheduling remain unimplemented.
-The registration fields and PostGIS capability are retained for that work.
+Unauthenticated location (`Longitude`/`Latitude`) and legacy `/userinfo` PII
+collection have been purged. No location coordinates, phone numbers, or E.164
+hashes are stored.
 
-## Development setup
+## API
 
-Use Go 1.26 or newer; the dependency update was checked with Go 1.27.2. Download
-the [official Go release](https://go.dev/dl/), then run from this directory:
+### `GET /healthz`
+Returns `200 OK` with `{"status":"ok"}`. Exempt from rate limiting.
 
-```sh
-GOTOOLCHAIN=local go mod download
-cp .env.example .env
+### `PUT /v1/handles/{handle}`
+Registers or updates a Vase-key-signed `@handle` record.
+
+Request body (strict JSON, max `4096` bytes):
+```json
+{
+  "handle": "alice",
+  "payment_code": "PM8T...",
+  "pubkey_hex": "02...",
+  "seq": 1,
+  "timestamp": 1733300000,
+  "signature_hex": "..."
+}
 ```
 
-Configure `DB_STRING` in your local `.env`, or supply it directly in the process
-environment. An existing environment value takes precedence over `.env`.
-`PORT` defaults to `8080`; the HTTP bind behavior remains all interfaces.
+Validation & security rules:
+- **Handle format:** `^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$` (3–24 lowercase chars) and not in the reserved blocklist (`admin`, `support`, `security`, `vase`, `lotus`, `givelotus`, `official`, `system`, `root`, `help`, `citizens`, `explorer`, `rapture`, `frank`, `wallet`).
+- **Signature verification:** `signature_hex` (64-byte compact `r||s` or DER-encoded secp256k1 ECDSA) must verify under the 33-byte compressed secp256k1 `pubkey_hex` over `SHA256` of the canonical domain-separated message:
+  ```
+  vase-handle/1\n<handle>\n<payment_code>\n<seq>\n<timestamp>
+  ```
+- **Ownership & anti-replay:** If `handle` already exists, `pubkey_hex` must match the existing owner (`403 Forbidden` otherwise) and `seq` must be strictly greater than the stored `seq` (`409 Conflict` otherwise).
+- **Clock skew:** `timestamp` (Unix seconds) must be within `±5m` of server time.
+- **Rate limiting:** Per-IP token-bucket rate limiter (`429 Too Many Requests` with `Retry-After`).
+- **Version 1:** Existing records sign a reusable `payment_code` (for example, a BIP47-style `PM8T…` code). Vase Web does not implement BIP47 address derivation, so it cannot pay these records directly.
 
-For a **new development database**, the Compose file selects
-`postgis/postgis:18-3.6` with an immutable Linux amd64 image digest. The upstream
-image currently supports amd64; other Docker hosts need emulation. It retains
-PostGIS for future spatial queries. Start it and explicitly initialize the tables:
+### Version 2 Lotus address record
 
-```sh
-docker compose up -d
-GOTOOLCHAIN=local go run ./migrate
-GOTOOLCHAIN=local go run .
-```
-
-The migration creates missing registration tables/indexes and the PostGIS
-extension in one transaction. It preserves existing columns, rows, timestamps,
-serial sequence values, and installed PostGIS versions. Server startup never runs
-migrations. An existing schema with different columns needs a separately reviewed
-migration; this bootstrap does not change it automatically.
-
-Do not use the new Compose image as an automatic major upgrade of an existing
-PostgreSQL data directory. PostgreSQL major upgrades require a planned backup and
-restore or `pg_upgrade`; PostgreSQL 18 images also changed their volume layout.
-Preserve the existing database/volume and select its upgrade procedure separately.
-See the [PostgreSQL upgrade policy](https://www.postgresql.org/support/versioning/)
-and [PostGIS image documentation](https://github.com/postgis/docker-postgis).
-
-Optional live reloading uses the current
-[Air module](https://github.com/air-verse/air#installation):
-
-```sh
-GOTOOLCHAIN=local go install github.com/air-verse/air@v1.67.4
-air
-```
-
-Air is a development tool, not a server module dependency. Its installation and
-live reload were not exercised during the dependency audit.
-
-## Registration API
+Version 2 keeps the reusable `payment_code` intact and adds a separate Lotus
+`payment_address`. The owner signs both values, so a directory cannot substitute
+the address independently:
 
 ```json
-{"PushToken":"token","Address":"lotus_...","Longitude":100,"Latitude":40}
+{
+  "version": 2,
+  "handle": "alice",
+  "payment_code": "PM8T...",
+  "payment_address": "rxpi1p...",
+  "pubkey_hex": "02...",
+  "seq": 2,
+  "timestamp": 1733300000,
+  "signature_hex": "..."
+}
 ```
 
-Valid registration returns HTTP 200 with `{"info": ...}`. Invalid JSON, empty
-identity fields, absent/null coordinates, or out-of-range coordinates return 400.
-A persistence failure returns 500 without database details. Unknown fields,
-missing/non-JSON Content-Type, and trailing data after the first JSON object retain
-the previous handler's binding behavior. No CORS headers or authentication flow
-were added.
+The signature message is
+`vase-handle/2\n<handle>\n<payment_code>\n<payment_address>\n<seq>\n<timestamp>`.
+Clients verify it locally and validate `payment_address` against their active
+Lotus network before paying. Version 1 records and signatures remain supported.
 
-One transaction upserts the user and address and appends one location record per
-request. Soft-deleted user/address keys remain rejected. A repeated registration
-preserves `created_at` and advances `updated_at`; this fixes the old GORM handler's
-accidental overwrite of `created_at` with a zero timestamp. Historical timestamps
-already stored in the database are not rewritten.
+### `GET /v1/handles/{handle}`
+Returns the stored signed `HandleRecord` JSON so clients can verify the
+secp256k1 signature locally without trusting the server. This public, read-only
+endpoint allows credential-free cross-origin GET requests (`Access-Control-Allow-Origin: *`)
+so hosted Vase clients can use a separately hosted handle directory.
 
-## Verification
+## Development & Verification
 
 ```sh
-GOTOOLCHAIN=local go test -race -count=1 ./...
+GOTOOLCHAIN=local go mod tidy
+GOTOOLCHAIN=local go test -v -race -count=1 ./...
 GOTOOLCHAIN=local go vet ./...
 GOTOOLCHAIN=local go build -o /tmp/vase-server .
 GOTOOLCHAIN=local go build -o /tmp/vase-migrate ./migrate
 ```
 
-Integration tests find PostgreSQL `initdb`/`pg_ctl` through `PATH` or
-`VASE_TEST_POSTGRES_BIN`. They create and stop their own temporary cluster using a
-private Unix socket, without accepting a database DSN or connecting to an existing
-database. PostGIS must be available to that PostgreSQL installation. These tests
-skip when PostgreSQL binaries are absent or the process runs as root; they fail
-if an available installation cannot create PostGIS.
+Set `STORAGE_BACKEND=memory` for local ephemeral testing without PostgreSQL, or
+configure `DB_STRING` and run `go run ./migrate` for PostgreSQL persistence.
 
-The audit exercised PostgreSQL 18.6 and PostGIS 3.6.3 locally. The pinned Docker
-image was inspected and Compose syntax checked; the Docker image itself was not
-started. See [dependency audit](dependency-audit-20261014.md) for exact versions,
-remaining upstream graph-only pins, compatibility evidence, and limitations.
+## Account-scoped encrypted wallet backup service
 
-## Chronik notifications (opt-in)
+The original handle routes and migration remain unchanged. Encrypted backups
+are an explicitly configured, separate deployment mode; they are disabled in
+the default handle process. The backup server stores ciphertext only. It does
+not validate the cryptographic integrity or decryptability of that ciphertext;
+the interoperable client must verify the AEAD binding and recovery locally.
 
-Run the additive migration before enabling notifications. Startup never migrates
-an existing database. Configure the environment explicitly:
+### Serving and migration
 
-```sh
-VASE_NOTIFICATIONS=fcm
-CHRONIK_URL=http://127.0.0.1:8331
-FCM_PROJECT_ID=your-firebase-project
-FCM_CREDENTIALS_FILE=/absolute/private/path/service-account.json
-```
+Set the following only for the separate backup deployment:
 
-An unset `VASE_NOTIFICATIONS` starts only the registration server. Unknown
-providers, absent credentials, unavailable notification schema, and another
-notification worker owning the same database fail startup. Credentials are read
-only when enabled, never returned or logged. The service account must have FCM
-send permission; enable the FCM HTTP v1 API in the project. See Firebase's
-[HTTP v1 authentication documentation](https://firebase.google.com/docs/cloud-messaging/send/v1-api).
-Provider success means a valid FCM acceptance response, never proof that a device
-received or displayed a notification. There is no mock-success provider in the
-server executable.
+| Environment variable | Meaning |
+| --- | --- |
+| `VASE_ENABLE_BACKUPS=true` | Explicitly enable backup routes; invalid/missing dependencies fail startup. |
+| `VASE_BACKUP_ONLY=true` | Serve backup endpoints, not the handle directory. |
+| `VASE_BACKUP_DB_STRING` | Backup database runtime-role DSN. Never log this value. |
+| `VASE_BACKUP_PROFILES_JSON` | Trusted operator-pinned array of objects `{ProfileID,ChainID,Genesis,Checkpoint}`; all three digests canonical lowercase 64 hex. Take qualified values from the reviewed chain registry, not client data. A previously stored profile must retain its immutable binding. |
+| `VASE_ACCOUNT_AUTH_INTROSPECT_URL` | Dedicated private HTTPS authority endpoint ending exactly `/api/internal/vase-assertion/introspect`. |
+| `VASE_ACCOUNT_AUTH_SERVICE_TOKEN` | Separate private service credential used to authenticate introspection requests. |
+| `VASE_ACCOUNT_AUTH_CA_FILE` | Optional trust-root PEM file for the private authority certificate; if set, trust only its roots. |
+| `VASE_ROTATION_SERVICE_TOKEN` | Separate private service credential the authority uses to check/cancel a credential-rotation fence. |
+| `VASE_BACKUP_TLS_CERT_FILE`, `VASE_BACKUP_TLS_KEY_FILE` | Required TLS certificate and private key paths for the backup HTTP server. |
+| `PORT` | Listen port (default 8080). Use HTTPS probes. |
+| `VASE_BACKUP_BIND_HOST` | Optional explicit IP bind address; local fixtures use `127.0.0.1`, deployment uses its private service network. |
 
-Register a genuine **FCM registration token**, a mainnet Lotus XAddress, and
-coordinates with the existing `POST /userinfo`. With notifications enabled,
-invalid XAddresses return 400. Registration remains additive: registering another
-address retains earlier addresses. Remove an exact token/address pair through
-`POST /notifications/unregister` with `{"PushToken":"...","Address":"..."}`;
-success is an idempotent 204. This deletes that address registration while
-preserving location history. Future polling also observes user/address soft
-removal made by existing administration. The existing API has no account or
-address-ownership authentication: token possession is its capability. Deploy it
-behind suitable access control before exposing it to untrusted callers. An
-already in-flight provider request cannot be recalled by unregistering.
+Run the migration binary explicitly with `VASE_MIGRATE_BACKUPS_ONLY=true`,
+`VASE_BACKUP_DB_STRING` set to the **migration owner** DSN, and
+`VASE_BACKUP_RUNTIME_ROLE` set to `vase_backup_stage_api` or
+`vase_backup_prod_api` as appropriate. This installs only the backup tables
+and grants the selected runtime role schema USAGE, SELECT/INSERT/UPDATE on
+`public.wallet_backups` and `public.wallet_backup_epochs`, and
+SELECT/INSERT/DELETE on `public.wallet_backup_rotations` and
+`public.wallet_backup_rotation_cancellations`. The runtime role
+must not own the schema/tables or have CREATE privileges. The owner and
+runtime credentials are distinct by environment. Startup never migrates.
+The `/readyz` path checks the migrated schema through the runtime connection;
+`/healthz` is liveness. Neither returns account or database details.
 
-One WebSocket connection shares each script subscription (Taproot by commitment), routes
-transaction activity to all matching registrations, and unsubscribes when the
-last registration disappears. Startup loads current active registrations;
-committed HTTP changes wake reconciliation immediately, with five-second polling
-for external changes. Binary protobuf subscriptions/messages follow the canonical
-SDK schema. Mainnet modern and historical XAddress checksums are supported.
-Mempool-add and confirmation messages trigger a bounded HTTP transaction lookup;
-input/output locking scripts determine recipients, so a shared WebSocket message
-is never broadcast to every device. The notification says **wallet activity**:
-it can represent incoming payments, spends, or change and does not promise an
-amount or confirmation state. Removed/finalized/invalidated events are ignored.
+The separate backup server is intended for private ClusterIP routing with
+TLS verification at the PWA proxy. Expose only the listed user-facing API
+routes through that proxy, never the private rotation endpoints. Use
+least-privilege network policy and independently scoped secrets.
 
-Disconnects, protocol errors, lookup failures, and queue errors trigger jittered
-exponential reconnect (one second to one minute) and full resubscription. A
-30-second heartbeat detects half-open connections. Cancellation closes the socket,
-joins its reader and both workers, and then releases the database ownership
-session. Loss of the ownership connection stops the server to prevent two active
-workers. Only one enabled worker per database is supported; ordinary registration
-replicas can leave notifications disabled and their changes are polled.
+### User API
 
-The outbox deduplicates `(token,address,TxId)` for seven days, so mempool and
-confirmation events yield one activity notification per address/device. Jobs
-survive process restart. Delivery is serial, retries with exponential delay, and
-stops after 12 attempts, explicit FCM `UNREGISTERED`, or seven-day expiry. Retry
-attempts and terminal status are recorded without provider response bodies/tokens
-in logs. Rows contain timestamps, attempts and provider-acceptance state; expired
-rows are pruned in batches. A crash after provider acceptance but before recording
-it can cause duplicate sends: clients should deduplicate `data.event_id`. Multiple
-addresses on one device may intentionally yield separate jobs for one transaction.
-Disabled/deleted registrations are excluded at delivery time.
+All routes require `Authorization: Bearer <short-lived Lotus account assertion>`.
+The account authority verifies current session and credential epoch online via
+private HTTPS introspection on every request. The server additionally verifies
+issuer `lotus-accounts`, audience `vase-backup`, scope, expiry, immutable account
+UUID and mutation freshness (5 minutes). The client never supplies the
+authoritative account identity, credential epoch, chain ID, or genesis.
+Membership and sponsorship are not authorization criteria.
 
-Resources are bounded to 10,000 active registrations, 100,000 retained outbox
-rows, 64 KiB WebSocket frames, 8 MiB transaction responses, 16 KiB HTTP request
-bodies, one reader and one delivery worker. Capacity exhaustion stops observation
-and retries without silently claiming delivery. Database registration itself is
-not globally capped; exceeding worker capacity requires administrative cleanup or
-a separately reviewed scaling design.
+The public backup routes use a process-wide preauthentication token bucket
+(100 requests/second, burst 200) to bound authority introspection traffic,
+then a bounded per-account bucket keyed exclusively by verified account UUID
+(5 requests/second, burst 20). Neither trusts forwarding headers or allows
+the shared PWA proxy's peer IP to consume another account's individual
+budget. These are per-process limits, not a distributed quota. The existing
+signed handle directory retains its separate IP-based limiter.
 
-Chronik WebSocket events have **no replay cursor**. Activity while disconnected,
-between subscription changes, or before a failed lookup/enqueue may be missed.
-The outbox makes successfully observed/enqueued delivery durable; it does not
-provide historical catch-up or exactly-once push. Wallet startup must refresh
-on-chain state independently. Notifications are hints, never the wallet ledger.
-No real credentials, devices, production database, or mainnet node were used in
-validation.
+Authorization is checked at request admission by online introspection, not
+an atomic transaction across the authority and backup databases. Requests
+already admitted before an unrelated session/credential change may complete
+within the bounded 12-second request deadline if no newer credential epoch
+has been observed. Writes serialize on the account epoch row; once a newer
+epoch is observed in a successful transaction, older admitted writes are
+rejected across all wallets. CAS prevents a new-epoch write from silently
+overwriting an intervening admitted mutation. Planned OPAQUE password
+rotation uses the stronger explicit preactivation fence below.
 
-The current Flutter app has no active push permission/token acquisition or
-backend registration flow. This server implementation does not claim working
-native end-to-end delivery. Android needs Firebase configuration and a client FCM
-integration; Apple additionally needs APNs credentials configured in Firebase and
-native capabilities/permissions. Raw APNs device tokens are not FCM tokens.
-Web requires Firebase web setup, user permission, VAPID configuration and a service
-worker; generic Web Push subscriptions and direct APNs are unsupported. No paid
-account or provider project is created by this implementation.
+- `GET /api/v1/backup-profiles`, scope `wallet-backup:read`: returns
+  `{profiles:[{ProfileID,ChainID,Genesis,Checkpoint}]}`.
+- `GET /api/v1/backups`, same read scope: returns
+  `{backups:[{scope,revision,credentialEpoch,deleted}]}`; ciphertext is not
+  included in the list. The scope is `{AccountID,WalletID,ProfileID,ChainID,Genesis,Checkpoint}`.
+- `GET /api/v1/backups/{profile}/{walletUUID}`, same read scope: returns
+  `{scope,revision,credentialEpoch,envelope}`. No record is 404; a deleted
+  record is 410 with the summary (not the ciphertext). An unavailable or
+  malformed stored envelope fails closed, never as an empty wallet.
+- `PUT /api/v1/backups/{profile}/{walletUUID}`, scope `wallet-backup:write` and
+  fresh auth: requires `{expectedRevision,envelope,consent:true}`, returning
+  the committed full record. Wrapper IDs/epochs/kinds must match active or
+  explicitly pending authority credential claims; at least one OPAQUE wrap
+  must match an active credential. The server cannot verify whether a
+  client-derived wrap can actually decrypt.
+- `DELETE /api/v1/backups/{profile}/{walletUUID}`, scope
+  `wallet-backup:delete` and fresh auth: requires
+  `{expectedRevision,confirm:true}`, returns a deleted summary, and clears
+  current ciphertext. It may explicitly remove a corrupt record with valid
+  scope/revision metadata; ordinary updates cannot silently replace those
+  bytes. Deletion cannot erase local seeds, previously copied envelopes,
+  blockchain state, or database point-in-time backups before their retention
+  interval expires.
 
-Go wire bindings are generated from `sdk/dart/proto/chronik.proto` (the canonical
-shared schema), not a second handwritten protocol. Regenerate from this directory:
+Strict bounded JSON rejects unknown or duplicate fields; nonce/ciphertext/
+salt sizes are fixed for v1 and the envelope uses the existing PascalCase Go
+field names with standard padded Base64 bytes. The envelope is versioned
+separately from the monotonic CAS revision. Revision zero means never
+created; every distinct successful write advances it exactly once, including
+deletion. An immediate identical retry returns the committed result without
+advancing it again. Conflict/stale epoch/pending rotation is 409, requiring
+explicit client reconciliation. Deleted records retain minimal scope/revision
+tombstones so stale requests cannot recreate a wallet; a new opt-in write can
+re-enable the exact current tombstone with its revision. Total records are
+bounded to 128 per account including tombstones. Current ciphertext only is
+retained in the application table, not an automatic history of old seed
+envelopes; operator-managed database retention remains separate.
 
-```sh
-go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
-protoc -I ../../../sdk/dart/proto --go_out=. \
-  --go_opt=Mchronik.proto=vase.givelotus.org/server/notifications/chronikpb \
-  --go_opt=module=vase.givelotus.org/server \
-  ../../../sdk/dart/proto/chronik.proto
-```
+### Private credential-rotation protocol
 
-Simulated Chronik/FCM tests cover shared subscriptions, reconnect/resubscribe,
-unsubscribe, cancellation, script routing, address checksums, provider rejection,
-and honest acceptance semantics. The isolated PostgreSQL test verifies outbox
-uniqueness, persistent retries, delayed attempts, success dedupe and registration
-removal. Tests never accept a production DSN or real push token.
+The account authority holds its account row lock and uses the private
+service credential for POST `/api/internal/credential-rotation/check`, body
+`{accountId,credentialId,keyEpoch,currentCredentialEpoch}`. All current
+non-deleted backups must contain the proposed OPAQUE wrap. The backup
+transaction locks the same account epoch row as every user mutation. If
+ready, it atomically installs a fence and returns `{ready:true}`. Retries of
+that exact check are idempotent. The fence rejects all old-epoch writes and
+deletes, including requests authorized before the check; a successfully
+committed newer live credential epoch supersedes it. `{ready:false}` is a
+failed readiness check and must not activate a credential.
+
+If credential activation is abandoned or definitively uncommitted, the
+authority can call POST `/api/internal/credential-rotation/cancel` with the
+same exact body **while holding its account lock and verifying the old epoch
+is still current**. It clears the exact matching fence or an already absent
+one and records a durable terminal cancellation marker, returning
+`{cancelled:true}`. A delayed or duplicate readiness check for that exact
+cancelled account/credential/key/account-epoch tuple always returns
+`{ready:false}`; it cannot recreate the fence. Retried cancellation is a
+no-op even if a different new pending fence has since been installed. A new
+legitimate pending rotation must use a fresh credential UUID. Cancellation
+markers are discarded only after observing a strictly newer account epoch,
+which permanently rejects delayed old-epoch requests. A newer observed epoch
+or an unrelated, nonterminal mismatched fence is rejected. Never cancel on an
+ambiguous activation result: first reconcile authoritative account state. Old credentials and reads remain
+available during a fence; expired/abandoned rotations require authority-side
+cancellation/retry. This is a distributed fenced transition, not an atomic
+transaction spanning both services.
+
+Testing uses disposable local PostgreSQL clusters and synthetic ciphertext.
+No test uses a live database or actual wallet seed. A production release
+requires independent review of the exact integrated account and wallet
+protocol, real cross-device recovery and credential rotation, and the
+reviewed staging-to-production deployment chain.

@@ -1,0 +1,226 @@
+/* Specification pages (app/pages/developers/specs/). They sit inside the site's header and
+   footer and use the site's tokens from style.css: --ink, --purple, --line, --paper, --sans. */
+.spec-page {
+  --spec-tint: #faf6fb;
+  --spec-rule: #e4d7e7;
+  --spec-muted: #655a65;
+  --spec-header: 4.5rem;
+  overflow-wrap: anywhere;
+}
+.spec-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(94%, 90rem);
+  margin-inline: auto;
+}
+.spec-main {
+  min-width: 0;
+  padding: .5rem 0 5rem;
+}
+@media (min-width: 64rem) {
+  .spec-main { padding-inline: clamp(1.5rem, 3vw, 3rem) 0; }
+}
+.spec-article { max-width: 54rem; }
+
+/* Headings and text follow the site's article pages. */
+.spec-article h1 {
+  font-size: clamp(2.4rem, 4.6vw, 3.8rem);
+  letter-spacing: -0.05em;
+  margin: 1.5rem 0 1.25rem;
+  overflow-wrap: anywhere;
+}
+.spec-article h2 {
+  font-size: clamp(1.7rem, 2.8vw, 2.5rem);
+  letter-spacing: -0.045em;
+  border-top: 1px solid var(--line);
+  padding-top: 1.3rem;
+  margin: 2.5rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+.spec-article h3 {
+  font-size: clamp(1.3rem, 2vw, 1.6rem);
+  letter-spacing: -0.03em;
+  margin: 1.9rem 0 .75rem;
+  overflow-wrap: anywhere;
+}
+.spec-article h4 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  margin: 1.5rem 0 .5rem;
+}
+.spec-article p,
+.spec-article li { max-width: 72ch; }
+.spec-article li { margin: .4rem 0; }
+.spec-article .secno {
+  color: var(--spec-muted);
+  font-weight: 700;
+  margin-inline-end: .45rem;
+  font-variant-numeric: tabular-nums;
+}
+.spec-article img,
+.spec-article svg { max-width: 100%; height: auto; }
+
+/* Code, as on the site's article pages. */
+.spec-article code { overflow-wrap: anywhere; font-family: var(--lotus-font-mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace); font-size: .9em; }
+.spec-article pre {
+  max-width: 100%;
+  background: #eee7e9;
+  padding: .95rem 1.1rem;
+  border-radius: .5rem;
+  border-left: 3px solid var(--purple);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.spec-article pre code { overflow-wrap: normal; white-space: pre; font-size: inherit; }
+
+/* Tables fit the column and wrap their cells, code included. A table that still cannot fit
+   scrolls inside its frame, with a shadow at the edge that has more to show. */
+.spec-article .table-scroll {
+  max-width: 100%;
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background:
+    linear-gradient(to right, var(--paper) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--paper) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(34, 28, 37, .2), transparent) left / .9rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(34, 28, 37, .2), transparent) right / .9rem 100% no-repeat scroll;
+}
+.spec-article table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .95rem;
+}
+.spec-article th,
+.spec-article td {
+  text-align: start;
+  vertical-align: top;
+  padding: .55rem .7rem;
+  border-bottom: 1px solid var(--spec-rule);
+  overflow-wrap: break-word;
+  min-width: 6ch;
+}
+.spec-article th { font-weight: 700; background: var(--spec-tint); }
+.spec-article td code,
+.spec-article th code { overflow-wrap: anywhere; }
+/* The first column names the row (a flag, a field, an opcode): keep each name whole. */
+.spec-article td:first-child code { overflow-wrap: normal; white-space: nowrap; }
+.spec-article tr[id],
+.spec-article h2[id],
+.spec-article h3[id] { scroll-margin-top: calc(var(--spec-header) + 1rem); }
+.spec-article tr:target { outline: 2px solid var(--purple); outline-offset: -2px; }
+
+/* Math. */
+.spec-article .katex { max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: text-bottom; }
+.spec-article .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: .25rem; text-align: left; }
+
+/* SDK code tabs. */
+.spec-article .sdk-tabs { margin: 1.5rem 0; border: 1px solid var(--spec-rule); border-radius: .5rem; overflow: hidden; }
+.spec-article .sdk-tablist { display: none; gap: .25rem; padding: .5rem .75rem 0; border-bottom: 1px solid var(--spec-rule); background: var(--spec-tint); }
+.spec-article .sdk-tabs[data-enhanced="true"] .sdk-tablist { display: flex; flex-wrap: wrap; }
+.spec-article .sdk-tabs[data-enhanced="true"] .sdk-tabpanel-heading,
+.spec-article .sdk-tabs[data-enhanced="true"] .sdk-tabpanel[hidden] { display: none; }
+.spec-article .sdk-tab { appearance: none; border: 1px solid transparent; border-bottom: 0; background: transparent; color: var(--spec-muted); font: inherit; font-size: .92rem; font-weight: 650; padding: .5rem .9rem; min-height: 44px; border-radius: .375rem .375rem 0 0; cursor: pointer; }
+.spec-article .sdk-tab:hover { color: var(--ink); }
+.spec-article .sdk-tab[aria-selected="true"] { color: var(--purple); background: var(--paper); border-color: var(--spec-rule); margin-bottom: -1px; padding-bottom: calc(.5rem + 1px); }
+.spec-article .sdk-tabpanel { padding: .75rem 1rem 1rem; }
+.spec-article .sdk-tabpanel > pre { margin: 0; }
+
+/* Contents: the sidebar on wide screens, a disclosure above the page on narrow ones. */
+.spec-sidebar { display: none; }
+.spec-nav-label {
+  margin: 1.2rem 0 .35rem;
+  font-size: .78rem;
+  font-weight: 750;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--spec-muted);
+}
+.spec-nav ul { list-style: none; margin: 0; padding: 0; }
+.spec-nav li { margin: 0; }
+.spec-nav a {
+  display: block;
+  padding: .3rem .5rem;
+  border-radius: .4rem;
+  line-height: 1.35;
+  text-decoration: none;
+  color: var(--ink);
+}
+.spec-nav a:hover { background: #f3e8f5; color: var(--purple); }
+.spec-nav a[aria-current="page"] { background: #f0e0f3; color: var(--purple); font-weight: 700; }
+.spec-nav a[aria-current="location"] { color: var(--purple); box-shadow: inset 2px 0 0 var(--purple); border-radius: 0 .4rem .4rem 0; }
+.spec-nav .secno { color: var(--spec-muted); font-variant-numeric: tabular-nums; margin-inline-end: .25rem; }
+.spec-tree ul { padding-inline-start: .9rem; font-size: .93em; }
+.spec-tree summary { display: flex; align-items: baseline; cursor: pointer; list-style: none; border-radius: .4rem; }
+.spec-tree summary::-webkit-details-marker { display: none; }
+.spec-tree summary::before {
+  content: "";
+  flex: none;
+  width: .42rem;
+  height: .42rem;
+  margin: 0 .35rem 0 .15rem;
+  border-right: 2px solid var(--spec-muted);
+  border-bottom: 2px solid var(--spec-muted);
+  transform: rotate(-45deg);
+  transition: transform .15s;
+  position: relative;
+  top: -.08rem;
+}
+.spec-tree details[open] > summary::before { transform: rotate(45deg); }
+.spec-tree summary > a { flex: 1; min-width: 0; }
+.spec-tree .spec-leaf > a { padding-inline-start: 1.45rem; }
+.spec-tree details > ul { margin-bottom: .35rem; }
+.spec-page a:focus-visible,
+.spec-page summary:focus-visible { outline: 3px solid #1768a1; outline-offset: 2px; }
+.spec-menu {
+  border-bottom: 1px solid var(--line);
+  background: var(--spec-tint);
+  padding: .4rem 3%;
+}
+.spec-menu > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.spec-menu .spec-nav { padding-bottom: .75rem; }
+
+.spec-meta { margin-top: 3rem; color: var(--spec-muted); }
+.spec-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  max-width: 54rem;
+}
+.spec-pager a {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: .7rem 1.1rem;
+  border: 1.5px solid var(--purple);
+  border-radius: 1rem;
+  text-decoration: none;
+  font-weight: 650;
+}
+.spec-pager a:hover { background: #f6edf8; }
+.spec-pager a[rel="next"] { margin-inline-start: auto; text-align: end; }
+.spec-pager small { color: var(--spec-muted); font-weight: 400; }
+
+@media (min-width: 64rem) {
+  .spec-menu { display: none; }
+  .spec-shell { grid-template-columns: 18.5rem minmax(0, 1fr); }
+  .spec-sidebar {
+    display: block;
+    position: sticky;
+    top: var(--spec-header);
+    align-self: start;
+    max-height: calc(100dvh - var(--spec-header));
+    overflow: auto;
+    padding: .5rem 1rem 2rem 0;
+    border-inline-end: 1px solid var(--line);
+    font-size: .95rem;
+  }
+}
+@media print {
+  .spec-menu, .spec-sidebar, .spec-pager { display: none; }
+}

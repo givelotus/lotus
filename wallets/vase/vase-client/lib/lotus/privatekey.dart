@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:pointycastle/key_generators/ec_key_generator.dart';
 import 'package:pointycastle/ecc/curves/secp256k1.dart';
-import 'package:pointycastle/api.dart';
 import 'package:pointycastle/pointycastle.dart';
 import 'package:pointycastle/random/fortuna_random.dart';
 
@@ -37,14 +36,14 @@ class BCHPrivateKey {
 
   BigInt? _d;
   late ECPrivateKey _ecPrivateKey;
-  BCHPublicKey? _BCHPublicKey;
+  BCHPublicKey? _bchPublicKey;
 
   /// Constructs a  random private key.
   ///
   /// [networkType] - Optional network type. Defaults to mainnet. The network type is only
   /// used when serialising the Private Key in *WIF* format. See [toWIF()].
   ///
-  BCHPrivateKey({networkType = NetworkType.MAIN}) {
+  BCHPrivateKey({NetworkType networkType = NetworkType.MAIN}) {
     var keyParams = ECKeyGeneratorParameters(ECCurve_secp256k1());
     _secureRandom.seed(KeyParameter(_seed()));
 
@@ -56,9 +55,9 @@ class BCHPrivateKey {
     _hasCompressedPubKey = true;
     _networkType = networkType;
 
-    _ecPrivateKey = keypair.privateKey as ECPrivateKey;
+    _ecPrivateKey = keypair.privateKey;
     _d = _ecPrivateKey.d;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Constructs a  Private Key from a Big Integer.
@@ -71,7 +70,7 @@ class BCHPrivateKey {
     _d = privateKey;
     _hasCompressedPubKey = true;
     _networkType = networkType;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Construct a  Private Key from the hexadecimal value representing the
@@ -87,7 +86,7 @@ class BCHPrivateKey {
     _networkType = networkType;
     _ecPrivateKey = _privateKeyFromBigInt(d);
     _d = d;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Construct a  Private Key from the WIF encoded format.
@@ -186,7 +185,7 @@ class BCHPrivateKey {
     _ecPrivateKey = _privateKeyFromBigInt(d);
     _d = d;
 
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Returns this Private Key in WIF format. See [toWIF()].
@@ -221,7 +220,7 @@ class BCHPrivateKey {
   /// Convenience method that jumps through the hoops of generating and [Address] from this
   /// Private Key's corresponding [BCHPublicKey].
   Address toAddress({NetworkType? networkType = NetworkType.MAIN}) {
-    return _BCHPublicKey!.toAddress(networkType: networkType ?? _networkType);
+    return _bchPublicKey!.toAddress(networkType: networkType ?? _networkType);
   }
 
   Uint8List _seed() {
@@ -254,7 +253,7 @@ class BCHPrivateKey {
   ///
   /// NOTE: `Q = d * G` where *Q* is the public key, *d* is the private key and `G` is the curve's Generator.
   BCHPublicKey? get publicKey {
-    return _BCHPublicKey;
+    return _bchPublicKey;
   }
 
   /// Returns true if the corresponding public key for this private key

@@ -1,10 +1,81 @@
+# Maintaining daemon source submodules
+
+Use `daemon/sources.json` and the parent gitlinks as the exact source lock.
+`make -C daemon setup SERIES=all` initializes the selected commits and refuses
+changed checkouts. `make -C daemon source-verify` checks URLs, pins and trees.
+Builds use `daemon/.build/<series>`.
+
+See [`daemon/AGENTS.md`](../AGENTS.md) for the branches, tier rule, commands and bridge
+behaviour. Make ordinary authored commits in the appropriate submodule.
+
+The mailbox workflow below applies only to series that still use exported patches, such
+as V1 release metadata. `ecashd` and V2 don't use it; `daemon/patches/ecash` and `v2` are
+frozen exports.
+
+Archived mailboxes and candidate histories retain provenance. They are not read
+by normal setup/build and must not silently replace the selected source tree.
+Private repository checkout requires Git credentials. Never reset a dirty source
+checkout or move the source/build directory of a running daemon.
+
+## Historical workspace workflow (retained for provenance)
+
+The workflow below describes the pre-submodule manager. Its mutation commands
+are disabled by the scaffold guard; it is not the current setup procedure.
+
 # Adding and updating daemon patches
 
 Run commands below from the monorepo root. A patch is one ordinary Git commit,
 exported with `git format-patch` and replayed with `git am`. Its commit body should
 explain the problem, the chosen fix, dependencies and validation limits.
 
-## Add a patch
+## Mechanistic Branch-First Workflow (`daemon/scripts/lotus-git.py`)
+
+Subdaemon stacks (`daemon/ecash`, `daemon/v2`, `daemon/v1`, `daemon/doged`,
+`daemon/bchn`, `daemon/bitcoin`) are maintained directly as Git branches with
+their tip SHAs pinned in `daemon/*-version`—no `.patch` file generation is
+needed during normal development:
+
+```sh
+# 1. Inspect branch, base, and pin status across all subdaemons:
+make -C daemon status
+
+# 2. Initialize workspace Git refs (rebase.updateRefs=true, rebase.autoSquash=true,
+#    rerere.enabled=true, base/abc, daemon/ecash, and daemon/v2):
+make -C daemon init SERIES=v2
+
+# 3. Iterate using ordinary Git commits (and --fixup commits) in the workspace:
+cd daemon/workspace-v2
+git add path/to/changed/file
+# Either create a new feature commit:
+git commit -m "subsystem: describe the change"
+# Or create a fixup targeting an earlier commit (by SHA or :/subject-substring):
+git commit --fixup <earlier-sha>
+cd ../..
+
+# 3b. Non-interactively autosquash all fixup! commits and update daemon/ecash + daemon/v2:
+make -C daemon autosquash SERIES=v2
+
+# 4a. If a new commit is chain-agnostic and belongs in the eCash base tier (daemon/ecash),
+#     sink it down onto daemon/ecash and replay daemon/v2 on top automatically:
+make -C daemon sink-to-ecash COMMIT=HEAD
+
+# 4b. Pin the updated branch SHAs in daemon/*-version and push daemon/* branches:
+make -C daemon sync SERIES=v2 PUSH=1
+
+# 5. Extract selected commit(s) onto a clean branch off base/abc for an upstream PR:
+make -C daemon extract-pr SERIES=ecash BRANCH=pr/my-feature COMMITS="<sha1> <sha2>"
+
+# 6. Rebase the entire two-tier stack (daemon/ecash -> daemon/v2) onto a new upstream commit:
+make -C daemon rebase-upstream SERIES=v2 COMMIT=<sha-or-latest>
+```
+
+- **When to use `git commit --fixup <sha>`:** Any time a bugfix, compiler warning fix, test fix, or review refinement belongs to an earlier commit in `base/abc..daemon/ecash` or `daemon/ecash..daemon/v2`. Follow with `make -C daemon autosquash SERIES=v2` (which runs `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash --update-refs` without opening an interactive editor).
+- `make -C daemon sync` verifies linear history and refuses if any unsquashed `fixup!` or `squash!` commits remain.
+- If legacy `.patch` files are ever needed for external archival, pass `PATCHES=1` (`make -C daemon sync SERIES=v2 PATCHES=1`).
+
+---
+
+## Legacy Single-Patch Export (`mkpatch`)
 
 Work in a separate monorepo checkout so setup cannot change a running node's
 source workspace:
@@ -66,6 +137,35 @@ Matching trees proves the exported stack reproduces the implementation. It does
 not prove compilation or behavior: run the affected native tests, build the
 selected features, and record what passed against the exact base and tree.
 Review and commit the patch, manifest and evidence together in the monorepo.
+
+## Refresh a daemon base
+
+In an isolated Lotus checkout, `make refresh` can resolve the selected
+workspace's remote default branch and replay its maintained patch series onto
+that immutable tip. It advances the selector file only after the full series
+applies successfully:
+
+```sh
+make -C daemon refresh SERIES=v1 COMMIT=latest
+make -C daemon refresh SERIES=bchn COMMIT=latest
+make -C daemon refresh SERIES=bitcoin COMMIT=latest
+```
+
+Use `SERIES=ecash` or `SERIES=doged-reference` for those reference stacks.
+`COMMIT=<sha-or-tag>` continues to select a specific reviewed upstream revision.
+The command does not resolve conflicts, edit patch contents, build, or claim
+behavioral compatibility; it leaves the replayed candidate workspace for an
+LLM or maintainer to repair and validate. If replay fails, the current selector
+stays unchanged and the exact resolved upstream SHA is printed for follow-up.
+It does not update component release manifests or the separate shared-Chronik
+provider pin. The maintained Dogecoin
+on-ABC series is intentionally rejected by this generic refresh because its
+per-patch provenance manifest must be regenerated with its new base.
+
+For a shared Chronik refresh, update its independent ABC provider pin and
+regenerate the export/lockfile manifests as a separate review candidate, then
+rebase and test each host adapter. Do not treat refreshing a node's ABC base as
+an automatic Chronik-provider upgrade.
 
 ## Change an existing patch
 

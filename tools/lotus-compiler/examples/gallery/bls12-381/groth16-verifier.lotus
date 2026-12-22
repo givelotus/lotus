@@ -1,0 +1,26 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// A Groth16 verifier over BLS12-381 for a circuit with one public input.
+// The verifying key is bound into the script; the spender supplies the
+// proof (A, B, C) and the public input. The check is the Groth16 equation
+//
+//   e(-A, B) e(alpha, beta) e(L, gamma) e(C, delta) == 1,
+//   L = IC0 + input * IC1,
+//
+// with L from one BLS_G1_MSM and the product from one BLS_PAIRING_CHECK.
+// -A is A with the sign flag flipped: XOR with the single byte 0x20.
+//
+// groth16-fixture.json holds a real key and proof (groth16-generator/, for
+// x^3 + x + 5 = 35). As written the coin goes to whoever shows a valid
+// proof, and a proof seen in the mempool can be replayed; a real lock binds
+// the proof to the spend, for example with the sighash as a public input or
+// a signature check beside it.
+
+contract Groth16Verifier<alpha: Bytes(48), beta: Bytes(96), gamma: Bytes(96), delta: Bytes(96), ic0: Bytes(48), ic1: Bytes(48)> {
+    function spend(a: Bytes(48), b: Bytes(96), c: Bytes(48), input: Bytes32) {
+        require(bls_pairing_check(bit_xor(a, num2bin(32, 1)), b, alpha, beta,
+                                  bls_g1_msm(ic0, num2bin(1, 32), ic1, input), gamma,
+                                  c, delta));
+    }
+}

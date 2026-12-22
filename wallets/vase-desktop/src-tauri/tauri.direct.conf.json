@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "node ../vase-web/scripts/build-desktop.mjs --profile direct",
+    "frontendDist": "../../vase-web/dist-desktop-direct"
+  },
+  "bundle": {
+    "targets": ["dmg", "appimage", "deb", "nsis"],
+    "macOS": {
+      "entitlements": "entitlements.direct.plist",
+      "hardenedRuntime": true
+    },
+    "windows": {
+      "signCommand": "node scripts/sign-windows-hook.mjs %1"
+    }
+  }
+}

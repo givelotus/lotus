@@ -1,0 +1,74 @@
+{
+  "schema": "lotus/package-lock/2",
+  "root": {
+    "name": "pay",
+    "version": "0.1.0",
+    "dependencies": {
+      "policy": "policy@1.0.0"
+    },
+    "replace": {
+      "github.com/acme/lotus-std": {
+        "kind": "path",
+        "path": "packages/std"
+      }
+    }
+  },
+  "packages": [
+    {
+      "name": "github.com/acme/lotus-std",
+      "version": "v1.0.0",
+      "locator": {
+        "kind": "path",
+        "path": "packages/std"
+      },
+      "override": true,
+      "requesters": [
+        {
+          "package": "pay@0.1.0",
+          "required": "v1.0.0"
+        }
+      ],
+      "root": "packages/std",
+      "dependencies": {},
+      "files": [
+        {
+          "path": "lotus.toml",
+          "digest": "531fb9ee9363caa2bbe54b331694dced9b44e452fd440d11c7a9f2c1bc06d546"
+        },
+        {
+          "path": "src/mark.lotus",
+          "digest": "ce5be248f78da9cb448a37e0ba3ff546e3a3ff3be9205ecd6fe59e4b076b6031"
+        }
+      ],
+      "treeDigest": "2a16d4c5ff85ec01e64f7d40cf9b77ae84e2cba69d5a6d3bd9699e5da9b8d5f8"
+    },
+    {
+      "name": "policy",
+      "version": "1.0.0",
+      "locator": {
+        "kind": "path",
+        "path": "packages/policy"
+      },
+      "override": false,
+      "requesters": [
+        {
+          "package": "pay@0.1.0",
+          "required": "1.0.0"
+        }
+      ],
+      "root": "packages/policy",
+      "dependencies": {},
+      "files": [
+        {
+          "path": "lotus.toml",
+          "digest": "03b99938f7e8a394a7a03e98ba0bf69773153a9b720522efb22bd0d83c3614c3"
+        },
+        {
+          "path": "src/escrow.lotus",
+          "digest": "fda6cbe29a55ef9c058fe797695d1363751106ef73acf848f25c8c0862176c38"
+        }
+      ],
+      "treeDigest": "aae628a87fb9db598239a9aaeb4b87cbac556b7277c745862412f7e650ea23c9"
+    }
+  ]
+}

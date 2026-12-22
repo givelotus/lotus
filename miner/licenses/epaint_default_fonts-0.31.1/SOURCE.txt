@@ -1,0 +1,9 @@
+The published epaint_default_fonts 0.31.1 crate declares
+"(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0".
+Its font license texts (OFL.txt, UFL.txt, Hack-Regular.txt,
+emoji-icon-font-mit-license.txt) are copied unmodified from its
+published fonts/ directory; LICENSE-APACHE and LICENSE-MIT are the
+standard SPDX Apache-2.0 and MIT texts matching the egui workspace
+commit recorded in .cargo_vcs_info.json:
+1669e52a7ccfc3489c1b0999b9ed48894a0b3887
+https://github.com/emilk/egui/tree/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/crates/epaint_default_fonts

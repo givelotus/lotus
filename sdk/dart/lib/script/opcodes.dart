@@ -1,3 +1,5 @@
+// ignore_for_file: constant_identifier_names
+
 /// OpCodes are used as the instruction set of the Bitcoin Script programming language.
 ///
 /// This is a utility class that allows easy lookup of stringified OpCodes
@@ -149,10 +151,10 @@ class OpCodes {
     // template matching params
     'OP_PUBKEYHASH': 253,
     'OP_PUBKEY': 254,
-    'OP_INVALIDOPCODE': 255
+    'OP_INVALIDOPCODE': 255,
   };
 
-// push value
+  // push value
   static const int OP_FALSE = 0;
   static const int OP_0 = 0;
   static const int OP_PUSHDATA1 = 76;
@@ -178,7 +180,7 @@ class OpCodes {
   static const int OP_15 = 95;
   static const int OP_16 = 96;
 
-// control
+  // control
   static const int OP_NOP = 97;
   static const int OP_VER = 98;
   static const int OP_IF = 99;
@@ -190,7 +192,7 @@ class OpCodes {
   static const int OP_VERIFY = 105;
   static const int OP_RETURN = 106;
 
-// stack ops
+  // stack ops
   static const int OP_TOALTSTACK = 107;
   static const int OP_FROMALTSTACK = 108;
   static const int OP_2DROP = 109;
@@ -211,14 +213,14 @@ class OpCodes {
   static const int OP_SWAP = 124;
   static const int OP_TUCK = 125;
 
-// splice ops
+  // splice ops
   static const int OP_CAT = 126;
   static const int OP_SPLIT = 127;
   static const int OP_NUM2BIN = 128;
   static const int OP_BIN2NUM = 129;
   static const int OP_SIZE = 130;
 
-// bit logic
+  // bit logic
   static const int OP_INVERT = 131;
   static const int OP_AND = 132;
   static const int OP_OR = 133;
@@ -228,7 +230,7 @@ class OpCodes {
   static const int OP_RESERVED1 = 137;
   static const int OP_RESERVED2 = 138;
 
-// numeric
+  // numeric
   static const int OP_1ADD = 139;
   static const int OP_1SUB = 140;
   static const int OP_2MUL = 141;
@@ -260,7 +262,7 @@ class OpCodes {
 
   static const int OP_WITHIN = 165;
 
-// crypto
+  // crypto
   static const int OP_RIPEMD160 = 166;
   static const int OP_SHA1 = 167;
   static const int OP_SHA256 = 168;
@@ -275,7 +277,7 @@ class OpCodes {
   static const int OP_CHECKLOCKTIMEVERIFY = 177;
   static const int OP_CHECKSEQUENCEVERIFY = 178;
 
-// expansion
+  // expansion
   static const int OP_NOP1 = 176;
   static const int OP_NOP2 = 177;
   static const int OP_NOP3 = 178;
@@ -287,14 +289,15 @@ class OpCodes {
   static const int OP_NOP9 = 184;
   static const int OP_NOP10 = 185;
 
-// template matching params
+  // template matching params
   static const int OP_PUBKEYHASH = 253;
   static const int OP_PUBKEY = 254;
   static const int OP_INVALIDOPCODE = 255;
 
   static String fromNum(int? opcodenum) {
-    var codeList =
-        opcodeMap.entries.where((element) => element.value == opcodenum);
+    var codeList = opcodeMap.entries.where(
+      (element) => element.value == opcodenum,
+    );
     return codeList.last.key;
   }
 }

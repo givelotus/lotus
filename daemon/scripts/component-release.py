@@ -249,7 +249,7 @@ def prepare(root, upstream, component, version, revision, profile=None, features
         docker = '''FROM ubuntu:24.04
 ARG RELEASE_ARCHIVE
 COPY ${RELEASE_ARCHIVE} /tmp/release.tar.gz
-RUN apt-get update && apt-get install -y --no-install-recommends libevent-2.1-7t64 libevent-pthreads-2.1-7t64 libdb5.3++t64 libsqlite3-0 libstdc++6 libnng1 libboost-filesystem1.83.0 libboost-thread1.83.0 && rm -rf /var/lib/apt/lists/* && tar xzf /tmp/release.tar.gz -C /usr/local --strip-components=1 && rm /tmp/release.tar.gz
+RUN apt-get update && apt-get install -y --no-install-recommends libevent-2.1-7t64 libevent-pthreads-2.1-7t64 libdb5.3++t64 libsqlite3-0 libstdc++6 libatomic1 libgmpxx4ldbl libnng1 libboost-filesystem1.83.0 libboost-thread1.83.0 && rm -rf /var/lib/apt/lists/* && tar xzf /tmp/release.tar.gz -C /usr/local --strip-components=1 && rm /tmp/release.tar.gz
 RUN useradd -rm node && mkdir /data && chown node:node /data
 USER node
 VOLUME /data
@@ -296,7 +296,7 @@ def materialize(root, upstream, component, destination):
         source = temporary / 'source'
         run(['git', 'clone', '--quiet', '--shared', '--no-tags', '--no-checkout', str(upstream), str(source)])
         run(['git', '-C', str(source), 'checkout', '--quiet', '--detach', manifest['upstream_commit']])
-        config = ['-c','user.name=Lotus Builder','-c','user.email=build@givelotus.org','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null']
+        config = ['-c','user.name=Lotus Builder','-c','user.email=build@lotus.net','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null']
         for row in manifest['patches']:
             run(['git','-C',str(source),*config,'am','--keep-non-patch','--keep-cr','--whitespace=nowarn','--committer-date-is-author-date',str(root/row['path'])])
         run(['git','-C',str(source),*config,'am','--keep-non-patch','--whitespace=nowarn','--committer-date-is-author-date',str(path_for(root,component)/'source-metadata.patch')])
@@ -306,8 +306,8 @@ def materialize(root, upstream, component, destination):
         run(['git','-C',str(source),'update-ref','refs/heads/replayed-patches','HEAD'])
         # Reconstruct the same fixed-epoch archive commits after proving native
         # git-am replay. Build labels and export-subst now share one source ID.
-        env = {**os.environ, 'GIT_AUTHOR_NAME':'Lotus Release Tool', 'GIT_AUTHOR_EMAIL':'build@givelotus.org',
-               'GIT_COMMITTER_NAME':'Lotus Release Tool', 'GIT_COMMITTER_EMAIL':'build@givelotus.org',
+        env = {**os.environ, 'GIT_AUTHOR_NAME':'Lotus Release Tool', 'GIT_AUTHOR_EMAIL':'build@lotus.net',
+               'GIT_COMMITTER_NAME':'Lotus Release Tool', 'GIT_COMMITTER_EMAIL':'build@lotus.net',
                'GIT_AUTHOR_DATE':'2001-09-17T00:00:00Z', 'GIT_COMMITTER_DATE':'2001-09-17T00:00:00Z'}
         before = run(['git','-C',str(source),'rev-parse','HEAD~1^{tree}']).decode().strip()
         parent = run(['git','-C',str(source),'commit-tree',before,'-p',manifest['upstream_commit']],

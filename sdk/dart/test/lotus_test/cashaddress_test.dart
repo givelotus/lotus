@@ -8,11 +8,13 @@ void main() {
     const legacy = '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi';
     var address = Decode(cashaddr, 'bitcoincash');
     expect(
-        Address.fromAddressBytes(address.addressBytes!,
-                networkType: address.networkType,
-                addressType: address.addressType)
-            .toBase58(),
-        legacy);
+      Address.fromAddressBytes(
+        address.addressBytes!,
+        networkType: address.networkType,
+        addressType: address.addressType,
+      ).toBase58(),
+      legacy,
+    );
   });
 
   test('can decode and encode cashaddresses', () async {

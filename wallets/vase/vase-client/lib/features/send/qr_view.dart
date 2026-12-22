@@ -5,17 +5,28 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 final qrKey = GlobalKey(debugLabel: 'QR');
 
 class QRView extends HookWidget {
-  const QRView({Key? key, required this.onScanResult}) : super(key: key);
+  const QRView({super.key, required this.onScanResult});
 
   final Function(String?) onScanResult;
 
   @override
   Widget build(BuildContext context) {
+    final controller = useMemoized(
+      () => MobileScannerController(
+        formats: const [BarcodeFormat.qrCode],
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        autoStart: true,
+      ),
+      const [],
+    );
+    useEffect(() => controller.dispose, [controller]);
+
     final throttledOnScanResult = useMemoized(
       () => throttle(onScanResult, 1000),
       [onScanResult],
     );
     return MobileScanner(
+      controller: controller,
       fit: BoxFit.cover,
       onDetect: (capture) {
         final barcodes = capture.barcodes;

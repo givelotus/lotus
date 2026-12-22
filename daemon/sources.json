@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "phase": "promoted",
+  "stack_review": "daemon/stack-review.json",
+  "stack_review_sha256": "26eda1987a3cfec39df022c73a821b49bca62c4e4744244e7ef1354f106d0d1a",
+  "sources": {
+    "ecash": {
+      "path": "daemon/ecashd",
+      "url": "git@github.com:givelotus/ecashd.git",
+      "pin": "2b3e1776038527a441eb1a79868465fbcc2e6899",
+      "base_pin_file": "daemon/bitcoin-abc-version",
+      "tree": "f48626ab57418889fd8e4244a67e447ba65d20fc",
+      "state": "stacked",
+      "parent_series": null,
+      "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "main",
+      "shared_base": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e"
+    },
+    "v2": {
+      "path": "daemon/lotusd",
+      "url": "git@github.com:givelotus/lotusd.git",
+      "pin": "4871581a858150ae8ccb7e52eb31976f42b559cb",
+      "base_pin_file": "daemon/bitcoin-abc-version",
+      "tree": "a424fe894debe8073946fa501e250c7b30182ad6",
+      "state": "stacked",
+      "parent_series": "ecash",
+      "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "main"
+    },
+    "v1": {
+      "path": "daemon/lotusv1",
+      "url": "git@github.com:givelotus/lotusd.git",
+      "pin": "d8407c7fd1765ce11cee0628bbf6d03fe2e3a7da",
+      "base_pin_file": "daemon/bitcoin-abc-version",
+      "tree": "6ece4e09067407f8461d623fa2d811e5e7559e3d",
+      "state": "stacked",
+      "parent_series": "ecash",
+      "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "lotusv1"
+    },
+    "doged": {
+      "path": "daemon/doged",
+      "url": "git@github.com:givelotus/doged.git",
+      "pin": "9690833b8b6709b7a7837bc397f0d04bf3b885d1",
+      "tree": "f6123f38406f4118f41da1ed45b462450a8039d4",
+      "state": "upstream",
+      "parent_series": null,
+      "upstream_url": "https://github.com/doged-io/doged.git",
+      "export_url": "https://github.com/doged-io/doged.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "master"
+    },
+    "bchn": {
+      "path": "daemon/bitcoincashd",
+      "url": "git@github.com:givelotus/bitcoincashd.git",
+      "pin": "abd433abe04f74780744b9eac06731f3690ce68a",
+      "base_pin_file": "daemon/bchn-version",
+      "tree": "44c3224e214adce34764b1b206864c31f4ef84d8",
+      "state": "upstream",
+      "parent_series": null,
+      "upstream_url": "https://gitlab.com/bitcoin-cash-node/bitcoin-cash-node.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "master"
+    },
+    "bitcoin": {
+      "path": "daemon/bitcoind",
+      "url": "git@github.com:givelotus/bitcoind.git",
+      "pin": "f13ae519de94394314cd63a27924b0998ac65d45",
+      "base_pin_file": "daemon/bitcoin-core-version",
+      "tree": "b4fef59786ca6e6f9e1380fe10f17b4c1cafb983",
+      "state": "upstream",
+      "parent_series": null,
+      "upstream_url": "https://github.com/bitcoin/bitcoin.git",
+      "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
+      "branch": "master"
+    }
+  }
+}

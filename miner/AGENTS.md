@@ -6,9 +6,16 @@
   found no newer master commit.
 - `rust-toolchain.toml` pins Rust 1.99.0 for this component. Do not change the
   global default toolchain or the daemon's separately validated Rust version.
-- Preserve Lotus's 160-byte header, layered SHA-256 hashing, metadata/body
-  serialization, and `getrawunsolvedblock`/`submitblock` interface. CPU tests
-  include the mainnet genesis header obtained by read-only RPC.
+- Lotus mining (the default, `--protocol v2`) is a client of the pool built into
+  `lotusd`: 134-byte headers, tagged BLAKE3, `GET /pool/jobs` and
+  `POST /pool/submit`. There is no separate pool service and the miner never
+  calls `getrawunsolvedblock` for the current chain. `--network` defaults to
+  testnet; `mainnet` selects `https://mainnet.lotus.net`. `README.md` describes
+  this for users; keep it in step with `cli.yaml` and `settings.rs`.
+- The Lotus Legacy path (`--protocol v1`) keeps the old chain's 160-byte header,
+  layered SHA-256 hashing, metadata/body serialization and the
+  `getrawunsolvedblock`/`submitblock` interface. Preserve it; its CPU tests
+  include the Legacy mainnet genesis header obtained by read-only RPC.
 - Embed the OpenCL kernel in the Rust library. Installed CLI/GUI executables
   must work without the source checkout or a particular working directory.
 - `python3 scripts/package.py` builds native CLI and GUI archives; macOS includes
@@ -24,8 +31,9 @@
   denied passed. The separate compile-only OpenCL test passed on Apple M5 Max.
   Full archive extraction, CLI/GUI `--help`, checksum, and `.app` signature
   checks passed. No live mining, block submission or GUI interaction was tested.
-  Linux and macOS Intel builds are provided by `build-miner.yml`; do not claim
-  they passed before CI does. Docker is installed locally but its daemon is off.
+  The Linux x86_64 build is provided by the TeamCity job `1. Lotus CI checks`;
+  do not claim it passed before CI does. No CI builds macOS, so a macOS Intel
+  build is unverified until someone runs it on that hardware. Docker is installed locally but its daemon is off.
 - Keep the existing GUI API for this reversible toolchain/package repair.
   Upgrading its old eframe major version is separate work. The old `block`
   dependency emits a future-compatibility notice on Rust 1.99, but compiles.
@@ -52,3 +60,11 @@
   version 4, matching the node's current direct-mining RPC contract. The same
   RPC names on Lotus do not imply compatible jobs. Keep benchmark kernel batch
   rates distinct from application rates including polling and scheduling.
+
+- The offline genesis grind (`--genesis-header`/`--genesis-body-hash`, module
+  `genesis.rs`, guide `docs/lotus/guides/genesis-grind.md`) keeps the lowest id
+  over a nonce range. Ids are compared as little-endian numbers; the node
+  prints a hash as its bytes in order, so the lowest id is not the lowest
+  string. Its tests reproduce the node's mainnet vectors and grind the testnet
+  genesis nonce back out of the testnet header. On 2026-12-14 it ran at about
+  1.1 GH/s on a loaded Apple M5 Max; the kernel has never run on NVIDIA or AMD.

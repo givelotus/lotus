@@ -1,0 +1,13 @@
+// 2-of-3 post-quantum multisig: one CHECKDATAMULTISIGVERIFY checks two
+// ML-DSA-44 signatures (scheme 4, FIPS 204, pure, empty context) over the
+// input's FULL signing message, sighash(0), against the keys the bitfield
+// names (0x03, 0x05 or 0x06), the signatures in key order. For ML-DSA-65
+// use Bytes(1952) keys, Bytes(3309) signatures and scheme 5.
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+contract MlDsaMultisig<k1: Bytes(1312), k2: Bytes(1312), k3: Bytes(1312)> {
+    function spend(signers: Bytes(1), sig1: Bytes(2420), sig2: Bytes(2420)) {
+        require(checkmultisig_with(signers, sig1, sig2, k1, k2, k3, 2, 4));
+    }
+}

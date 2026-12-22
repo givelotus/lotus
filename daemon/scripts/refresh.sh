@@ -3,21 +3,21 @@
 #
 #
 # SERIES=v1 (default) — reapply Lotus patches onto a new bitcoin-abc commit
-#   Usage: SERIES=v1 ./scripts/refresh.sh <bitcoin-abc-commit> [description]
+#   Usage: SERIES=v1 ./scripts/refresh.sh <commit-or-tag|latest> [description]
 # SERIES=ecash / SERIES=bchn — refresh the corresponding reference patch series
 #
-# SERIES=doged — update workspace-doged to a newer doged commit/tag
-#   Usage: SERIES=doged ./scripts/refresh.sh <doged-commit-or-tag> [description]
-#   Example: SERIES=doged ./scripts/refresh.sh v0.5.0 "doged v0.5.0"
+# SERIES=doged — rebase the maintained ABC patchset only after refreshing its provenance manifest
+# SERIES=doged-reference — update the pinned historical doged source reference
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DAEMON_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SERIES="${SERIES:-v1}"
+source "$SCRIPT_DIR/upstream-ref.sh"
 
 if [[ $# -lt 1 ]]; then
-    echo "Usage: SERIES=<series> $0 <new-ref> [description]"
+    echo "Usage: SERIES=<series> $0 <commit-or-tag|latest> [description]"
     exit 1
 fi
 
@@ -41,11 +41,10 @@ rebase_patchset() {
         echo "Workspace has uncommitted changes; refusing refresh" >&2
         exit 1
     fi
-    git -C "$workspace" fetch origin
     local resolved
-    resolved=$(git -C "$workspace" rev-parse --verify "$NEW_REF^{commit}")
+    resolved=$(resolve_upstream_ref "$workspace" "$NEW_REF")
     local extra=(--base "$resolved")
-    [[ "$series" == v1 ]] || extra+=(--allow-empty)
+    [[ "$series" == v1 || "$series" == v2 ]] || extra+=(--allow-empty)
     python3 "$SCRIPT_DIR/patch-series.py" "$workspace" "$series_file" "${extra[@]}"
     # Publish the pin only after the entire series succeeds.
     local pin_temp
@@ -67,40 +66,65 @@ if [[ "$SERIES" == "v1" ]]; then
     exit 0
 fi
 
-# ─── doged: update workspace-doged to a newer commit/tag ─────────────────────
+# ─── Lotus V2: reapply layered ecash + v2 patches on a new bitcoin-abc base ──
+if [[ "$SERIES" == "v2" ]]; then
+    rebase_patchset v2 "$DAEMON_DIR/workspace-v2" "$DAEMON_DIR/bitcoin-abc-version"
+    exit 0
+fi
+
+# ─── maintained Dogecoin series: require an explicitly refreshed provenance manifest ──
 if [[ "$SERIES" == "doged" ]]; then
-    WORKSPACE="$DAEMON_DIR/workspace-doged"
-    VERSION_FILE="$DAEMON_DIR/doged-version"
+    echo "Dogecoin's maintained series is pinned with per-patch provenance. Do not advance only the base pin." >&2
+    echo "Use make refresh-abc to replay all non-V1 ABC stacks and prepare the shared pin plus Dogecoin provenance together." >&2
+    exit 1
+fi
 
+# ─── historical Doged source reference ───────────────────────────────────────
+if [[ "$SERIES" == "doged-reference" ]]; then
+    WORKSPACE="$DAEMON_DIR/workspace-doged-reference"
+    VERSION_FILE="$DAEMON_DIR/doged-reference-version"
     OLD_REF=$(grep -v '^#' "$VERSION_FILE" | grep -v '^$' | head -1)
-    echo "Advancing doged: $OLD_REF → $NEW_REF ($DESCRIPTION)"
-
+    echo "Advancing historical Doged reference: $OLD_REF → $NEW_REF ($DESCRIPTION)"
     if [[ ! -d "$WORKSPACE" ]]; then
-        echo "workspace-doged not found — run: make setup SERIES=doged first"
+        echo "workspace-doged-reference not found — run: make setup SERIES=doged-reference first" >&2
         exit 1
     fi
-
     cd "$WORKSPACE"
     if [[ -n "$(git status --porcelain)" ]]; then
         echo "Workspace has uncommitted changes; refusing refresh" >&2
         exit 1
     fi
-    git fetch origin --tags
-    RESOLVED=$(git rev-parse --verify "$NEW_REF^{commit}")
-    python3 "$SCRIPT_DIR/patch-series.py" "$WORKSPACE" "$DAEMON_DIR/patches/doged/series" \
+    RESOLVED=$(resolve_upstream_ref "$WORKSPACE" "$NEW_REF")
+    python3 "$SCRIPT_DIR/patch-series.py" "$WORKSPACE" "$DAEMON_DIR/patches/doged-reference/series" \
         --base "$RESOLVED" --allow-empty
-
     PIN_TEMP=$(mktemp "$VERSION_FILE.XXXXXX")
-    {
-        echo "$RESOLVED"
-        echo "# $DESCRIPTION"
-        echo "# Previous: $OLD_REF"
-    } > "$PIN_TEMP"
+    { echo "$RESOLVED"; echo "# $DESCRIPTION"; echo "# Previous: $OLD_REF"; } > "$PIN_TEMP"
     mv "$PIN_TEMP" "$VERSION_FILE"
+    echo "Build with: make build SERIES=doged-reference"
+    exit 0
+fi
 
-    echo ""
-    echo "doged workspace now at: $NEW_REF"
-    echo "Rebuild with: make build SERIES=doged"
+if [[ "$SERIES" == "bitcoin" ]]; then
+    WORKSPACE="$DAEMON_DIR/workspace-bitcoin"
+    VERSION_FILE="$DAEMON_DIR/bitcoin-core-version"
+    SERIES_FILE="$DAEMON_DIR/patches/bitcoin/series"
+    OLD_REF=$(grep -v '^#' "$VERSION_FILE" | grep -v '^$' | head -1)
+    if [[ ! -d "$WORKSPACE" ]]; then
+        echo "workspace-bitcoin not found — run: make setup SERIES=bitcoin first" >&2
+        exit 1
+    fi
+    if [[ -n "$(git -C "$WORKSPACE" status --porcelain)" ]]; then
+        echo "workspace-bitcoin has uncommitted changes; refusing refresh" >&2
+        exit 1
+    fi
+    echo "Updating Bitcoin Core base: $OLD_REF → $NEW_REF ($DESCRIPTION)"
+    RESOLVED=$(resolve_upstream_ref "$WORKSPACE" "$NEW_REF")
+    python3 "$SCRIPT_DIR/patch-series.py" "$WORKSPACE" "$DAEMON_DIR/patches/bitcoin/series" \
+        --base "$RESOLVED" --allow-empty
+    PIN_TEMP=$(mktemp "$VERSION_FILE.XXXXXX")
+    { echo "$RESOLVED"; echo "# $DESCRIPTION"; echo "# Previous: $OLD_REF"; } > "$PIN_TEMP"
+    mv "$PIN_TEMP" "$VERSION_FILE"
+    echo "Refresh complete. Build with: make build SERIES=bitcoin"
     exit 0
 fi
 
@@ -113,5 +137,5 @@ if [[ "$SERIES" == "bchn" ]]; then
     exit 0
 fi
 
-echo "Unsupported series: $SERIES (choose v1, ecash, doged, or bchn)" >&2
+echo "Unsupported series: $SERIES (choose v1, v2, ecash, doged, doged-reference, bchn, or bitcoin)" >&2
 exit 1

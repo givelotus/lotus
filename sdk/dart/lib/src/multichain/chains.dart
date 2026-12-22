@@ -1850,8 +1850,18 @@ const chains = <ChainDescriptor>[
   ),
 ];
 // END GENERATED NAKAMOTO DESCRIPTORS
-ChainDescriptor getChain(String protocolId) => chains.firstWhere(
-  (chain) => chain.protocolId == protocolId,
-  orElse: () =>
-      throw ArgumentError.value(protocolId, 'protocolId', 'Unknown chain'),
-);
+
+/// Looks up protocols from the generic registry. Its `xpi` entries describe
+/// Lotus Legacy. Native Lotus signing profiles use the dedicated network API.
+ChainDescriptor getChain(String protocolId) {
+  if (protocolId == 'lotus-mainnet') {
+    throw UnsupportedError(
+      'Lotus mainnet is not in the generic registry; use V2Network.mainnet',
+    );
+  }
+  return chains.firstWhere(
+    (chain) => chain.protocolId == protocolId,
+    orElse: () =>
+        throw ArgumentError.value(protocolId, 'protocolId', 'Unknown chain'),
+  );
+}

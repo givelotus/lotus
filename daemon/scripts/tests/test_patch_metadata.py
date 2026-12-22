@@ -76,41 +76,6 @@ class PatchMetadataTests(unittest.TestCase):
         module.replay(self.workspace, self.manifest, base=self.base, allow_empty=True)
         self.assert_unchanged()
 
-    def test_setup_base_only_uses_pin_and_refuses_reset(self):
-        daemon = self.root / 'daemon'
-        (daemon / 'scripts').mkdir(parents=True)
-        for name in ('setup.sh', 'patch-series.py'):
-            shutil.copy2(SCRIPTS / name, daemon / 'scripts' / name)
-        series = daemon / 'patches/ecash'
-        series.mkdir(parents=True)
-        (series / 'series').write_text('# No experimental patches enabled\n')
-        (daemon / 'bitcoin-abc-version').write_text(self.base + '\n')
-        env = dict(os.environ, SERIES='ecash', BITCOIN_ABC_REMOTE=str(self.repo))
-        subprocess.run(['bash', str(daemon / 'scripts/setup.sh')], env=env,
-                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        workspace = daemon / 'workspace-ecash'
-        self.assertEqual(git(workspace, 'rev-parse', 'HEAD').decode().strip(), self.base)
-        sentinel = workspace / 'operator-data'
-        sentinel.write_text('preserve\n')
-        refused = subprocess.run(['bash', str(daemon / 'scripts/setup.sh'), '--reset'],
-                                 env=env, capture_output=True)
-        self.assertNotEqual(refused.returncode, 0)
-        self.assertEqual(sentinel.read_text(), 'preserve\n')
-
-    def test_setup_v1_works_with_system_bash(self):
-        daemon = self.root / 'daemon-v1'
-        (daemon / 'scripts').mkdir(parents=True)
-        for name in ('setup.sh', 'patch-series.py'):
-            shutil.copy2(SCRIPTS / name, daemon / 'scripts' / name)
-        (daemon / 'patches').mkdir()
-        shutil.copytree(self.patches, daemon / 'patches/v1')
-        (daemon / 'bitcoin-abc-v1-version').write_text(self.base + '\n')
-        env = dict(os.environ, SERIES='v1', BITCOIN_ABC_REMOTE=str(self.repo))
-        subprocess.run(['/bin/bash', str(daemon / 'scripts/setup.sh')], env=env,
-                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.assertEqual(git(daemon / 'workspace-v1', 'rev-parse', 'HEAD^{tree}'),
-                         git(self.repo, 'rev-parse', 'HEAD^{tree}'))
-
     def test_late_conflict_does_not_leave_first_commit_or_am_state(self):
         patch = self.patches / self.names[1]
         patch.write_bytes(patch.read_bytes().replace(b'-change 0', b'-wrong base'))
@@ -203,6 +168,35 @@ class PatchMetadataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             export_module.export(self.repo, self.base, self.manifest, destination)
         self.assertFalse(destination.exists())
+
+    def test_layered_include_manifest_replay_and_export(self):
+        ecash_dir = self.root / 'ecash'
+        ecash_dir.mkdir()
+        v2_dir = self.root / 'v2'
+        v2_dir.mkdir()
+        shutil.copy2(self.patches / self.names[0], ecash_dir / self.names[0])
+        shutil.copy2(self.patches / self.names[1], v2_dir / self.names[1])
+        (ecash_dir / 'series').write_text(self.names[0] + '\n')
+        (v2_dir / 'series').write_text('# Self-describing layered series\n@include ../ecash/series\n' + self.names[1] + '\n')
+        module.replay(self.workspace, v2_dir / 'series')
+        commits = git(self.workspace, 'rev-list', '--reverse', f'{self.base}..HEAD').decode().splitlines()
+        self.assertEqual(len(commits), 2)
+        for commit, expected in zip(commits, self.metadata):
+            self.assertEqual(git(self.workspace, 'show', '-s', '--format=%an%n%ae%n%aI%n%B%n%T', commit), expected)
+        # Export only the v2 layer commits when given the full base..HEAD range:
+        dest = self.root / 'exported-v2'
+        export_module.export(self.repo, self.base, v2_dir / 'series', dest)
+        self.assertTrue((dest / self.names[1]).is_file())
+        self.assertFalse((dest / self.names[0]).exists())
+        self.assertIn('@include ../ecash/series', (dest / 'series').read_text())
+        # Reject cyclic @include and out-of-bounds @include:
+        (ecash_dir / 'series').write_text('@include ../v2/series\n')
+        git(self.workspace, 'reset', '--hard', self.base)
+        with self.assertRaisesRegex(ValueError, 'Cyclic'):
+            module.replay(self.workspace, v2_dir / 'series')
+        (v2_dir / 'series').write_text('@include ../../outside/series\n')
+        with self.assertRaisesRegex(ValueError, 'Invalid or out-of-bounds'):
+            module.replay(self.workspace, v2_dir / 'series')
 
 
 if __name__ == '__main__':

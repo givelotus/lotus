@@ -1,0 +1,423 @@
+# Vase Web Wallet and Browser Extensions
+
+Vase is the Lotus (`XPI`) web wallet and browser extension suite.
+
+- **Hosted Lotus testnet wallet** at `https://wallet.lotus.net/` uses the profile that `active_profiles.testnet` names in `docs/lotus/network-profiles/v1.json` (`lotus-testnet`). Its `GET /node-profile` advertises `"walletPayments": true`, that profile's CAIP-2 identifier, and `txpi1…` addresses (`extension_signing_enabled: true`).
+- **Browser extensions (`/downloads/vase-{chromium,firefox,safari}.zip`):** The Chrome, Firefox, and Safari Manifest V3 extensions implement the [`browser-connect/1`](../../docs/lotus/browser-connect.md) `MessageChannel` bridge — including SLIP-0013 sign-in (`wallet_authenticate` / `browser-connect-auth/1`) and payment intents (`wallet_fulfillIntent` with `kind: "payment"` and `broadcast: true` or `broadcast: false`). See the interactive demo at [`merchant.html`](merchant.html).
+- **Local fixture preview and regtest lab:** Running `npm run preview` serves an offline-capable practice fixture (25 XPI disposable balance, 1 XPI simulated send with 0.287 XPI fee and 1.287 XPI total, fresh session on reload) for local UI review, while `npm run preview:live` connects to an isolated local regtest node.
+
+## Run it locally
+
+From this directory, with Node 22.12 or newer, and the `zip` command:
+
+```sh
+npm ci
+npm run build
+npm run preview
+```
+
+The build consumes `@givelotus/nakamoto` and the shared Lotus TypeScript SDK packages directly from [`sdk/typescript/`](../../sdk/typescript/) via local `file:` dependencies in `package.json`, requiring zero external sibling repositories or build-source archive variables. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies, and SDK license notices ship with the built artifacts.
+
+Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
+
+Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), choose **Connect Vase**, collect **5 practice XPI**, then choose **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt and debits the test merchant’s page-local balance. Reloading the merchant resets that balance. The extension toolbar button also opens the shared wallet interface.
+
+## Fixture and protocol
+
+The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regtest/1.json). The wallet calls `encodeLotusAddress` from `@givelotus/nakamoto/lotus` to generate receive addresses from the shared vectors. Scanned or pasted recipients go through `decodeLotusAddress` with the SDK regtest descriptor before the wallet checks whether the address belongs to the fixture. The adapter verifies the descriptor and generated addresses against the profile. The build verifies the vector file against the profile's SHA-256. The amount, fee and total come from the pinned daemon observation. A receipt ID is a local fixture identifier. It does not refer to a transaction ID, confirmation, signed transaction or Chronik response.
+
+| Transport surface | Private preview behavior |
+| --- | --- |
+| Discovery | An explicit merchant click starts a dedicated `MessageChannel`. No provider global or passive announcement. |
+| Origin and frame | The isolated script checks the browser’s event origin, top frame and transient activation. The extension background checks Chromium's sender origin, URL and frame ID. Only `http://127.0.0.1:4180/merchant.html` can obtain a grant. |
+| Handshake | Accepts one requested CAIP-2 chain. Returns `handshake-ack` with the single chain, chain ID, fixture profile and supported method. |
+| Method | `wallet_fulfillIntent` with an explicit string ID, CAIP-2 chain, `broadcast: false`, and the fixture intent below. |
+| Consent | One pending request per tab, one decision on the extension approval surface and a 90-second lifetime. Decline, closing the window, navigating away or expiry ends the request. |
+| Scope | The only response capability is a simulated receipt. Session requests, message signing, transaction intents, PSBTs and other chains are unsupported. |
+
+The subset follows the candidate [Browser Connect transport](../../docs/lotus/browser-connect.md), with a fixture-specific intent. The merchant sends:
+
+```js
+{
+  protocol: 'browser-connect/1',
+  id: 'merchant-request-1',
+  method: 'wallet_fulfillIntent',
+  caip2: 'bip122:1974af31d01f0a6fdc73ce1d3cd26074',
+  broadcast: false,
+  intent: {
+    kind: 'vase-regtest-fixture-payment',
+    profile: 'vase-v2-regtest/1',
+    chainId: '0000000000000000000000000000000000000000000000000000000000000000',
+    recipient: 'rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v',
+    amount: '1',
+  },
+}
+```
+
+Both the fixture transport and the live check use the canonical regtest identity below. The fixture transport accepts only the simulated intent shown above.
+
+### Live extension identity check (regtest) and public testnet `browser-connect/1`
+
+On the public Lotus testnet (`lotus-testnet`, `extension_signing_enabled: true`, CAIP-2 as recorded for that profile in the network registry), the Chrome, Firefox, and Safari MV3 extensions (`/downloads/vase-chromium.zip`, `/downloads/vase-firefox.zip`, `/downloads/vase-safari.zip`) implement the [`browser-connect/1`](../../docs/lotus/browser-connect.md) protocol over a dedicated `MessageChannel`:
+
+- `wallet_authenticate` (`browser-connect-auth/1`) for origin-bound SLIP-0013 sign-in
+- `wallet_fulfillIntent` (`kind: "payment"`) with `broadcast: true` (sign and broadcast) or `broadcast: false` (off-chain checkout returning signed transaction bytes)
+
+Exercise both flows against the hosted demo page at [`merchant.html`](merchant.html) (`https://wallet.lotus.net/merchant.html`).
+
+For the isolated local regtest lab, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The page uses the regtest capture supplied at build time when one is configured. The default build uses the active regtest entry in the [network profile registry](../../docs/lotus/network-profiles/v1.json).
+
+After the page discovers the extension, it reads the profile from the loopback gateway. RPC configuration and genesis must match the selected regtest profile, and peer networking must be disabled. The capture provides the expected block-1 checkpoint in captured builds. For the default build, the operator supplies the checkpoint to the gateway. The native and Explorer status endpoints must both be ready on the same RPC tip and report the configured signing domain and index profile. The page displays a diagnostic if the gateway fails these checks.
+
+When the local regtest identity matches, the page displays `NATIVE_INTENT_UNAVAILABLE`. Run `node tests/connect-browser.mjs` with the local gateway and unpacked extension to verify the connection. The `--fixture-gateway` mode provides synthetic node responses to the same page and extension.
+
+To check the downloadable Chromium extension against a local fixture, run
+`npm run build:live` without the hosted flags, then run
+`node tests/extension-local-browser.mjs`. The test uses the package in
+`dist-live/downloads`, checks that the wallet opens on the verified block-one
+checkpoint, and approves a challenge from a local test page using a disposable
+wallet. The fixture supplies the gateway data and keeps the wallet in a fresh
+browser profile.
+
+### Hosted Lotus testnet wallet and extension packaging
+
+The hosted wallet uses the commissioned testnet profile (`lotus-testnet`). Its `GET /node-profile` endpoint advertises `"walletPayments": true`, the chain the gateway verified against its node, and `txpi1…` addresses for that profile.
+
+With `VITE_VASE_HOSTED_TESTNET=1` and `VITE_VASE_HOSTED_PAYMENTS=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE` to the active, owner-approved and release-eligible testnet entry in `docs/lotus/network-profiles/v1.json` (`active_profiles.testnet`, currently `lotus-testnet`). Both the build and the gateway reject the provisional review registry in hosted mode. The hosted build includes full wallet setup, encrypted vault backup/recovery, signing, and broadcast, and serves the downloadable Chrome, Firefox, and Safari MV3 `browser-connect/1` extensions at `/downloads/vase-{chromium,firefox,safari}.zip`.
+
+No chain identity is compiled into the bundle or the image. The registry row supplies the network facts (network name, `txpi` prefix, transaction version, signing chain id). The chain instance is named at runtime by the gateway's environment: `VASE_TESTNET_CHECKPOINT` (block 1), `VASE_GENESIS_CHRONIK`, `VASE_GENESIS_RPC` and `VASE_INDEX_PROFILE`, all in Chronik wire byte order for this profile; unset genesis and index values fall back to the registry row. The gateway proves those values against its node before `/node-profile` answers, and publishes them there as `expectedCheckpoint` and `expectedIdentity`. The browser adopts the chain its own gateway reports and still refuses when the gateway fails or its observations disagree with what it reports. After a testnet reset, change the gateway's environment and restart it; no rebuild is needed. Stored wallets are keyed by block-1 checkpoint, so a wallet from the earlier chain stays in the browser untouched and the new chain gets a separate record.
+
+The peer-testnet gateway uses the native Chronik explorer API. It reads block zero and block one in a single indexed snapshot and compares both with the pinned daemon identity and current RPC tip. The private regtest wallet reads its balance and history through the native API. Pending transaction lookup and broadcast still use the qualified compatibility routes.
+
+The staged reset testnet node uses `testnet.lotus.net` as its first peer and learns other peers from it. Operators can specify a known reset peer with `-addnode=<peer>`, including on earlier builds that lack the default. The gateway's peer-enabled check requires at least one active connection in addition to the verified chain and checkpoint.
+
+Run `npm run test:mining` with Chrome and WebGPU, `VASE_RPC_PORT` and `VASE_REGTEST_COOKIE` against a disposable regtest node with `-networkactive=0`, `-miningpool=1`, a valid `-pooladdress` and at least two blocks. The test uses RPC for the wallet tip and simulates a temporary job refusal and a rate limit. It then submits real shares over HTTP as JSON and as query fields, which can advance the regtest chain.
+
+For hosted browser mining, set `VASE_MINING_POOL_URL` (or build-time `VITE_VASE_MINING_POOL_URL`) to the node's public HTTPS pool origin. Vase connects directly from the browser to the node's native `/pool/stats`, `/pool/jobs`, and `/pool/submit` endpoints (with node-enforced CORS and per-peer rate limiting); there is no mining proxy in Vase. The gateway advertises `miningPoolUrl` on `/node-profile` and adds that origin to `connect-src` in its Content Security Policy.
+
+For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
+
+### Networks: testnet and mainnet
+
+A hosted wallet offers the networks its gateway turns on with `VASE_NETWORKS`
+(comma-separated names; unset means `testnet`). The gateway publishes the
+setting in the page it serves. The extension and the desktop app carry their
+own page and offer both. The list of networks, and what each one fixes, is
+[`src/networks.js`](src/networks.js).
+
+| Network | Wallet paths | Gateway node setting | Chain identity |
+| --- | --- | --- | --- |
+| testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
+| mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json), with the genesis block as the wallet's checkpoint; the index profile read from the node |
+
+Mainnet needs no setting when it starts. It is open as soon as the gateway's
+mainnet node answers and its genesis is the one in the registry
+(`mainnetNode` in [`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)).
+That is true before any block is mined, so the wallet does not wait for
+block 1. The genesis block is the checkpoint mainnet wallets are pinned to
+and file their state under; on testnet it is still block 1. The genesis
+already names the chain, so a replaced block 1 is an ordinary reorganisation
+and does not close mainnet. If the chain ever forks, its chain id changes
+instead.
+
+While no node is set, the node cannot be reached or it is on another genesis,
+every path under `/mainnet` answers 503, the update socket included, and the
+wallet lists the network as "not open yet" and works on testnet. Update
+sockets that were already open are closed within five seconds. A broadcast is
+checked against the node every time and answers 503 when mainnet is not open.
+
+A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
+query, another scheme; one trailing slash is accepted) is logged once at start
+and treated as unset. Testnet starts either way.
+
+Each gateway process reuses its answer to "is mainnet open" for five seconds,
+open or not, and shares nothing between replicas. Replicas can therefore
+disagree for a few seconds around the moment of opening; a wallet that is
+told "not yet" asks again.
+
+An open wallet asks again after 30 seconds and then at growing intervals up to
+five minutes, and when it returns to the foreground. The first time a browser
+sees mainnet open, mainnet becomes its stored choice, so the next page load
+opens on mainnet. That happens once per browser (`vase.network.opened` in
+local storage); after it the person's own choice (`vase.network`) is kept,
+including a choice to go back to testnet.
+
+A page serves the network it loaded on until it is loaded again. Nothing
+switches network in place and nothing reloads by itself. A page that is open
+when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
+Reload and "Stay on Lotus testnet". The notice reports its height as
+`--vase-notice-block`, and everything sized to the viewport subtracts it, so
+the notice never makes the page taller than the window. A page that began from a one-time link (a
+payment request, a pairing, sign-in or claim link, an account email link)
+shows no notice and finishes on the network it started on. Choosing a network
+from either menu, or "Stay", stores the choice; the page loads again only if
+it is on another network. The notice and both menus are disabled while
+anything is in progress: a send, an account action, a site request, a Rain or
+a gift.
+
+One page, one chain. [`src/live-wallet.js`](src/live-wallet.js) exports the
+chain of the network the page loaded on, and the wallet, the recipient field,
+Rain, gifts, handles and coupons are all given that object. A mainnet chain is
+made in one place,
+[`src/lotus-wallet/mainnet-chain.js`](src/lotus-wallet/mainnet-chain.js),
+which is what gives it `xpi` addresses.
+
+A request is answered only by a page loaded on the request's network:
+
+- A site request (sign-in addresses, message signing, a payment) reaches the
+  page after it has loaded, so the request's chains are also written in the
+  address of the page that answers it: `#chains=` followed by CAIP-2 chains
+  or signing chains, comma separated, in the site's order. The connect client
+  ([`auth-client.ts`](../../sdk/typescript/browser-connect/src/auth-client.ts))
+  writes a sign-in's `requestedChains` into the `/connect` popup address. The
+  extension ([`extension/background.js`](extension/background.js)) has the
+  whole request before it opens its approval or silent page, and writes the
+  chains a sign-in asks for or the one chain any other request names (by
+  CAIP-2, signing chain, network name or address).
+  [`src/link-network.js`](src/link-network.js) reads them, and the page loads
+  on the first of those networks this browser can use, testnet always and
+  mainnet once it is open here. The stored choice is not read and not changed.
+- A request for a network the page is not on is refused as an unsupported
+  network: mainnet before it is open in this browser, or a popup opened by a
+  site with the earlier connect code (no chains in the address, so the page
+  loads on the stored choice). A sign-in that asks for an address on another
+  Lotus network is refused with that answer before the person is asked;
+  earlier it was approved and returned no address.
+- A one-time link that names a network (a `/send` link by its address or
+  chain, an `/auth` link by its chains, a long gift link by name) loads the
+  page on that network when it is open in this browser, without changing the
+  stored choice. [`src/link-network.js`](src/link-network.js) reads this
+  before the link is stripped from the address.
+- When the link's network is not open yet, the page says "This link is for
+  Lotus mainnet", leaves the link in the address, and offers "Continue on
+  Lotus mainnet" once its own check finds mainnet open. A short gift link
+  (`/c/<id>`) and a `#pay=` request keep their network where the page cannot
+  read it before loading; they are refused on the wrong network as before.
+
+If the stored choice is mainnet and the gateway cannot serve it, a page with
+no earlier mainnet record asks four times over about five seconds (another
+replica may answer) and then shows "Lotus mainnet can't be reached right
+now." with Retry and "Use testnet". It does not reload by itself.
+
+On mainnet the wallet turns off the links to free test XPI. The
+payment request inbox is addressed by keys that are the same on every
+network, so one inbox holds items for all of them: a page takes only the
+items whose address is on its own network and leaves the rest on the server.
+
+What a wallet trusts when it accepts mainnet: the genesis and the signing
+chain are compiled in from the registry and must match, and the checkpoint the
+gateway reports must be that genesis at height 0. The Chronik index profile is
+taken from the wallet's own gateway, which read it from its node after
+checking that node against the same genesis and signing chain. The browser
+does not check proof of work.
+
+Wallet state is filed under each chain's checkpoint (the genesis block on
+mainnet, block 1 on testnet), and every node request goes
+to the path of the network in use, so the two networks never share balances,
+history or a signing chain.
+[`tests/mainnet-opening.test.js`](tests/mainnet-opening.test.js) runs the
+whole sequence against a stand-in node.
+
+### Firefox private testnet status launcher
+
+With the pinned private testnet gateway running, set
+`VITE_VASE_TESTNET_REVIEW_PROFILE` to its provisional registry ID,
+`VITE_VASE_TESTNET_REVIEW_CHECKPOINT` to its pinned block-1 hash, and
+`VITE_VASE_LIVE_PORT` to its loopback port. From this directory run
+`node scripts/package-live-launcher.mjs --firefox` to produce
+`artifacts/vase-firefox-testnet-status.zip`. Use **Load Temporary Add-on**
+in `about:debugging#/runtime/this-firefox` to open the ZIP. The popup
+opens a status-only address bound to that registry profile and checkpoint.
+The gateway rejects a different profile or checkpoint. Vase checks the
+network and links to the indexed block. [Firefox temporary installation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Your_first_WebExtension#installing)
+
+To qualify the ZIP on desktop Firefox, run geckodriver on loopback with
+`--allow-system-access`. The test creates its own headless Firefox session,
+pins the temporary add-on in that session's toolbar, and clicks its real
+toolbar button. It follows the link from the remote extension popup into
+the pinned testnet and explorer. The popup check uses Firefox's version-specific
+Marionette actor because the toolbar popup is outside the page tab. The
+review used Firefox 159.0 and geckodriver 0.37.1.
+Set `VASE_GECKODRIVER_ORIGIN` if its port differs from 4444. Set
+`VITE_VASE_TESTNET_REVIEW_CHECKPOINT` to the gateway's pinned block-1 hash,
+then run `node tests/testnet-firefox-launcher.mjs`. The test defaults to
+the Vase and explorer preview origins at 5091 and 5092. Override them with
+`VASE_TESTNET_STATUS_ORIGIN` and `VASE_TESTNET_EXPLORER_ORIGIN` for a
+different isolated fixture. [Geckodriver browser UI testing](https://firefox-source-docs.mozilla.org/testing/geckodriver/Flags.html#allow-system-access)
+
+### Safari private testnet status launcher
+
+Set the same provisional profile, pinned block-1 hash and loopback port as
+above. Run `node scripts/package-live-launcher.mjs --safari` to generate
+`artifacts/vase-safari-testnet-status.zip` and its unpacked resources.
+The three-file ZIP requests no permissions and opens the dedicated status
+page. Safari on macOS can load the ZIP as a temporary extension from
+Developer settings. [Apple's temporary extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
+
+Use the full Xcode toolchain to create a native wrapper for local testing.
+Run the following from this directory with a new, private project location.
+
+```sh
+xcrun safari-web-extension-packager \
+  --project-location /path/to/private-review \
+  --app-name 'Vase Testnet Status' --bundle-identifier net.lotus.vase.testnetstatus \
+  --swift --copy-resources --no-open --no-prompt artifacts/safari-testnet-status
+```
+
+The generated project includes macOS and iOS targets. After the macOS
+build, point `VASE_SAFARI_EXTENSION_RESOURCES` at the extension bundle's
+`Contents/Resources` and run `node tests/testnet-safari-launcher.mjs` to
+follow the embedded popup into the real testnet status and explorer in
+WebKit.
+[Apple's Xcode packaging instructions](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+
+For the pinned iOS simulator check, add [SafariLauncherTests.swift](tests/safari-native/SafariLauncherTests.swift)
+to an iOS UI Testing Bundle targeting the generated **Vase Testnet Status
+(iOS)** app. Install and launch that wrapper on a clean iPhone simulator.
+Open `http://127.0.0.1:4178/get-started/` in Safari with the marketing preview
+running. Run the test on that exact simulator with parallel testing off so it
+uses the Safari state you prepared. The test enables Vase through Safari's
+Manage Extensions screen, opens its native popup, follows its link, checks
+the pinned testnet profile and checkpoint, and opens the indexed block.
+Its expected values are for the private fixture on ports 6891 and 5092.
+[Exact fixture and clean-install evidence](../../web/lotus-net/review/vase-testnet-status-20261128.md#ios-safari-native-extension)
+
+## Live regtest lab
+
+The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusWallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live wallet reads the fee rate its node publishes on `GET /status` and prices each payment at the fee the node asks for that transaction; without a published rate it does not send. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
+
+Use a disposable Lotus node with peer networking disabled, RPC bound to loopback port 42457 and Chronik to loopback port 42458. Mine one block locally if the node is at genesis, and obtain the hash of block 1 with `lotus-cli` against that isolated datadir. Run the following from this directory with the node's own RPC cookie file and that expected block hash.
+
+```sh
+npm ci
+npm run build:live
+export VASE_REGTEST_COOKIE=/path/to/disposable/regtest/.cookie
+export VASE_REGTEST_CHECKPOINT="paste-the-expected-block-1-hash"
+npm run preview:live
+```
+
+Open the live lab, create or unlock the wallet, choose Receive, copy the disposable funding address, and run this command in a second terminal with the same environment variables.
+
+```sh
+npm run fund:live -- "paste-the-rxpi-funding-address"
+```
+
+The command verifies both loopback services and mines 101 disposable blocks to the address so the first coinbase can be spent. It is a terminal command with no corresponding HTTP route. Refresh the balance, scan or paste a regtest recipient, enter an amount and review the full debit before approving. The lab displays the exact fee and wire-order transaction ID. Mine one more block on the same node and refresh the receipt to see it marked **Mined**. The live lab makes no claim of finality.
+
+The local server verifies the expected regtest genesis, the block-1 checkpoint, the all-zero signing chain ID and that peer networking is disabled. It forwards only the Chronik paths needed by the wallet, to a fixed loopback target. The RPC cookie stays on the host. The browser encrypts the disposable seed with a wallet password using browser-passworder (PBKDF2 and AES-GCM). Earlier lab wallets prompt for a password and retain their original address. The wallet locks on reload, manual lock and idle timeout. Only one tab can unlock it at a time. Use it only with isolated regtest funds. The live lab has its own installable manifest. Its service worker caches the app shell and static assets. Node identity, wallet balances and Chronik responses require a connection to the isolated node.
+
+Choose **Download encrypted backup** while unlocked. On a new browser profile connected to the same regtest chain, select **Use a backup**, choose the file and enter its password. The file recovers the key and confirmed funds from Chronik. Keep the original device and its local transaction journal until pending payments have settled. The backup does not contain the journal, recent activity labels or the password. Losing the password and the unlocked wallet makes the encrypted backup unusable. Usage is limited to disposable regtest funds.
+
+Run `node tests/vault-browser.mjs` with the same node credentials to check migration, locking, rejected passwords, backup and restoration in an independent profile. This test funds and recovers a wallet and checks its spendable balance and next receive address.
+
+The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-atom fee and was mined at height 103. Its wire-order transaction ID is `1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc`. The RPC display order is `fc51e1d1d9dfa98b8832e4748989f689826169c91f72a025ebb416369d9fbb1d`. This is a reference receipt from the disposable review chain.
+
+Run `npm run test:live` while the lab and node are running, with the same environment variables. It funds a disposable Chromium profile, verifies Cancel, sends a real Nakamoto-signed transaction, compares the wire to RPC and checks pending and mined Chronik states and receipt recovery on reload. The test mines into the disposable node.
+
+### Run Vase Web against a captured regtest chain
+
+Use the `candidate.json` from `sdk/tools/capture_regtest_checkpoint.mjs` in the same build and preview environment. Start the isolated node with the captured genesis and block 1, peer networking disabled, and RPC and Chronik listening on loopback. Use the capture's data directory or recreate its first block exactly. The preview checks the running node against the capture, and the browser verifies those same pins before opening wallet storage.
+
+```sh
+export VASE_REGTEST_PROFILE="$(cat /path/to/candidate.json)"
+export VASE_REGTEST_COOKIE=/path/to/disposable/regtest/.cookie
+npm run build:live
+npm run preview:live
+```
+
+The wallet is available at `http://127.0.0.1:4181/`. Set `VASE_RPC_PORT` and `VASE_CHRONIK_PORT` at preview time if the isolated node uses different ports. For a different capture, rebuild and restart with that file.
+
+To use the same capture in the Chromium extension, run `node scripts/package-extensions.mjs` with the capture and gateway port in that environment. Unzip `dist-live/downloads/vase-chromium.zip` into a fresh directory and use **Load unpacked** in Chromium's extension settings. Copy the installed ID from that page and set `VASE_REGTEST_EXTENSION_ORIGIN=chrome-extension://<installed-id>` before starting or restarting the preview. The package can send to a local regtest address from its wallet screen. It accepts site sign-in requests only from the configured loopback site.
+
+### Checkout payment links
+
+Link to `/send?to=<Lotus-address>&amount=<decimal-XPI>&return=<encoded-receipt-url>` on the live wallet origin. A payment always requires an explicit confirmation after the wallet opens. Omitting `return` keeps the wallet receipt open after sending. If the shop receipt cannot load after the payment was sent, use Browser Back and unlock Vase to find the payment. In the Send form, paste `lotus:<address>?amount=<decimal-XPI>` into the recipient field to fill the address and exact amount. Pasting `lotus:<address>` fills only the address. The live QR scanner accepts both forms.
+
+Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list of exact origins, such as `https://shop.example`. A return must use a listed HTTPS origin and `/r/<token>`, where the token is 32 bytes in canonical unpadded base64url encoding. Literal `http://localhost` origins can be listed for loopback development. Use a status-only receipt URL for the wallet return. Keep any capability that reveals purchased codes in checkout. Configure the reverse proxy to omit query strings from access logs for `/send`. The wallet serves this route without cache or referrer data and discards the query from its address bar.
+
+For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
+
+## Verification and limits
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+The Node signing tests use the shared Dart transaction vectors to compare Nakamoto signing digests, full signed bytes, transaction IDs, transaction hashes, size and fee for two deterministic cases. Production packaging runs these tests first. The signing vectors are loaded by the Node test and excluded from the browser bundles. The fixture browser preview returns simulated receipts.
+
+Keep the built preview running during the browser test. Set `VASE_CHROMIUM_PATH` to the executable path if using an existing Chromium for Testing installation. The test checks the real browser's installability metadata and offline reload in a mobile viewport. It also loads the unpacked extension, opens and resolves real approval windows and verifies denied requests.
+
+Separately, the Frank TypeScript wallet passed 13 integration cases against the pinned regtest daemon. The fixture preview runs independently of the live adapter and daemon.
+
+Home follows the Flutter scanner layout. Camera access starts on request and recognizes the example recipient QR. Leaving the scanner stops the camera. Manual entry also works. The fixture preview has no key entry, signing, network wallet, Chronik integration, telemetry or broadcast path. Physical iOS and Android installation, Firefox and Safari extension behavior, and production wallet recovery still need qualification. Use the canonical SDK and Chronik interfaces for those payment and recovery milestones. See [the product plan](../../web/lotus-net/review/v2-product-plan.md).
+
+
+## Parallel private staging
+
+Set `VITE_VASE_LIVE_PORT` and `VITE_VASE_EXPLORER_PORT` before building and
+serving the review artifacts. The default ports are 4181 and 4182. The wallet
+and extension trust the exact loopback origin compiled into their build. Set
+`VASE_RPC_PORT`, `VASE_CHRONIK_PORT`, `VASE_REGTEST_COOKIE`, and
+`VASE_REGTEST_CHECKPOINT` for the private node before starting the gateway
+or running payment tests. The default node ports are 42457 and 42458.
+
+To test an installed PWA upgrade, preserve the previous `dist-live`, build
+the candidate, and run `VASE_PREVIOUS_SHELL=/path/to/previous/dist-live node tests/pwa-update.mjs`.
+The test installs both releases in sequence on a temporary loopback origin,
+launches standalone, verifies shell cache rotation and offline startup, then
+uninstalls the app.
+
+## Wallet interaction design
+
+The practice edition starts at the balance and keeps its own compact layout. Open
+the live wallet for the desktop overview. It puts the balance and Send, Receive,
+and Settings controls beside recent payments. Use **Payments** to open the
+full activity view and search by transaction ID. If a refresh fails, Vase
+labels the last loaded records or says the history is unavailable. A confirmed
+receipt can copy its transaction ID or its Explorer link.
+
+Vase opens Receive using the address already known by the wallet. It puts the
+QR beside the address and copy action on desktop and below them on mobile.
+Mobile offers an optional scanner and an exact decimal calculator. The Chromium
+popup uses the practice actions in a compact layout.
+
+Activity reads copied records through `readActivity(records)` in `src/activity.js`. Its input is native wallet transfer records or local practice receipts mapped to the same display fields. Pending activity leads, then records are ordered by block height and available recording time. Amounts are in atoms. This is an internal API for the wallet UI. Practice history is session-only. Live regtest activity uses Nakamoto and Chronik, including incoming payments discovered by the wallet.
+
+Settings includes resetting the practice wallet. In the live wallet, it groups
+encrypted backup, a deliberately revealed recovery code, and manual lock.
+Restore a file or code in a separate browser profile or device with an empty
+wallet. The existing wallet cannot be overwritten. Vase exports a single
+BIP-93 `ms10vases...` code containing the 32-byte seed and 32-byte network
+checkpoint. Treat it as a private key. The code restores funds without the
+old password, and import asks for a new local encryption password. The encrypted
+file requires its original password. The read-only wallet ID helps credential
+managers recognize a vault on that browser profile and stays local to it.
+Run `npm run test:recovery` to verify checksum and checkpoint rejection, exact
+seed recovery and encrypted vault import. Rapture's `frk1` and `fr1` shares
+contain Rapture account recovery material. They have different framing and
+derivation requirements from the separate BIP-93 codec supported by Rapture.
+Vase interoperability requires agreement on payload and derivation plus
+verification that export and import recover the same wallet on each client.
+
+The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)
+
+## Funds that expire
+
+Every coin on Lotus has an expiry date. After it, anyone can claim the coin. The wallet keeps its
+keys only while it is open and unlocked, so that is when it acts: after each sync it asks
+`planCoinRenewal` (`@givelotus/lotus-wallet/expiry`, the one place the rule lives) which coins are
+ageing and sends them back to a new address of its own, as one coin. Nothing is asked of the
+person. They are told what happened: a quiet line after a routine refresh, a warning when funds
+were close to or past their date, and a plain statement when funds are gone, are too small to be
+worth refreshing, or are tokens, which the wallet does not refresh. The locked screen says when
+funds need refreshing and asks for an unlock; it stores two dates and nothing else.
+
+All of that wording is in `src/coin-expiry.js`. This wallet has no translation catalogue, so the
+sentences are English only, like the rest of its interface.
+
+`npm test` covers the wallet's part with a stub node (`tests/coin-renewal.test.js`).
+`npm run test:coin-renewal` runs the wallet engine against a disposable regtest node, where coins
+live 1,000 blocks: set `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` and `VASE_REGTEST_COOKIE` as for the
+live lab.

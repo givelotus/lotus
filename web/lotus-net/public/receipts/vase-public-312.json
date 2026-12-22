@@ -1,0 +1,11 @@
+{
+  "network": "Lotus public testnet",
+  "profile": "lotus-v2-public-testnet-2",
+  "atomsPerXpi": 1000000,
+  "txid": "dd0ef6eab97ab20b04b623edec0d544c4031293a4d193e2c588b961829e3112a",
+  "blockHeight": 312,
+  "blockId": "7c2ad0687d40b53a3588f292a3a3f5b96e5042c6ec5cbcab5d50b30b52560000",
+  "amountAtoms": 35317,
+  "feeAtoms": 287,
+  "recipientOutput": 0
+}
