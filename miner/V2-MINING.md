@@ -5,6 +5,31 @@ Use `--network` (mainnet by default, or `testnet`) or `--pool-url` with a pool a
 `--mine-to-address` to your payout address. See the
 [mining guide](../docs/lotus/guides/mining.md).
 
+## Payout address check
+
+The pool pays a worker in the coinbase, so the node accepts only an address it
+can turn into an output: type 0 (`...1q`) or type 1 (`...1p`) for its own
+network ([addresses](../docs/lotus/addresses.md)). The CLI and the GUI check
+this before they open a device or send a request, and refuse to start with a
+sentence that says what was pasted:
+
+- a wallet's payment code (`...1z`, type 2), which names a wallet and is never
+  an output;
+- another network's address, when the pool is `mainnet.lotus.net` or
+  `testnet.lotus.net`. A pool at any other URL may be on any network, so only
+  the address format is checked there;
+- anything else the address decoder rejects, with the decoder's reason.
+
+The check is `lotus-miner-lib/src/payout.rs`. It calls the SDK's decoder
+(`sdk/rust/crates/lotus-core`, tested against the shared address vectors); the
+miner has no address parser of its own, and none should be added. The public
+pools' proxy forwards only type-1 workers, so a type-0 address passes this
+check and is then refused by that proxy.
+
+If a pool still answers a job request with HTTP 400 or 404, the miner logs
+that the pool refused the worker name and asks again once a minute, not at
+the polling interval.
+
 Target strings from the daemon are big-endian integers (`getchainconfig`
 `targetbyteorder: "big"`). The miner reverses them into raw little-endian bytes
 and requires the network target to equal the header's decoded compact bits.

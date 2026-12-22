@@ -71,3 +71,10 @@
   string. Its tests reproduce the node's mainnet vectors and grind the testnet
   genesis nonce back out of the testnet header. On 2026-12-14 it ran at about
   1.1 GH/s on a loaded Apple M5 Max; the kernel has never run on NVIDIA or AMD.
+
+- The payout address is checked before any device or request (`payout.rs`,
+  described in `V2-MINING.md`). The address rules are the SDK's: the miner
+  depends on `sdk/rust/crates/lotus-core` by path and must not grow its own
+  decoder. A miner build therefore needs `sdk/rust` checked out beside
+  `miner/`. That crate brings `k256` and its dependencies into the miner's
+  lock file although the miner only decodes addresses.

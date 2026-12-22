@@ -31,7 +31,10 @@ use tokio::sync::{mpsc, watch, Notify};
 
 use crate::{
     v2_header::meets_target,
-    v2_rpc::{LongPollUnsupportedError, NetworkJob, PoolClient, RateLimitedError, Submission},
+    v2_rpc::{
+        LongPollUnsupportedError, NetworkJob, PoolClient, RateLimitedError, Submission,
+        WorkerRefusedError,
+    },
     v2_search::{NonceSearcher, SearchJob},
     Log, LogSeverity,
 };
@@ -39,6 +42,8 @@ use crate::{
 const MAX_SUBMIT_429_RETRIES: usize = 3;
 const LONGPOLL_TIMEOUT_MS: u64 = 25_000;
 const LONGPOLL_FALLBACK_RETRY_INTERVAL: Duration = Duration::from_secs(60);
+/// A pool that refuses the worker name will refuse it again; ask rarely.
+const WORKER_REFUSED_RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct V2MinerConfig {
@@ -461,7 +466,8 @@ async fn job_watcher(
                         LogSeverity::Error,
                         format!("cannot get a mining job: {err:#}"),
                     ));
-                    match sleep_or_interrupt(poll_interval, &control, &refresh_notify).await {
+                    let wait = job_error_retry_wait(&err, poll_interval);
+                    match sleep_or_interrupt(wait, &control, &refresh_notify).await {
                         SleepOutcome::Stopped => break,
                         SleepOutcome::RefreshRequested => force_immediate_poll = true,
                         SleepOutcome::Elapsed => {}
@@ -469,6 +475,15 @@ async fn job_watcher(
                 }
             }
         }
+    }
+}
+
+/// How long to wait after a failed job request before asking again.
+fn job_error_retry_wait(err: &eyre::Report, poll_interval: Duration) -> Duration {
+    if err.downcast_ref::<WorkerRefusedError>().is_some() {
+        poll_interval.max(WORKER_REFUSED_RETRY_INTERVAL)
+    } else {
+        poll_interval
     }
 }
 
@@ -1813,6 +1828,29 @@ mod tests {
             job40_submits, 1,
             "stale job 40 share should not be retried after tip advanced; got {:?}",
             recorded
+        );
+    }
+
+    #[test]
+    fn a_refused_worker_is_retried_slowly() {
+        let poll = Duration::from_secs(3);
+        let refused: eyre::Report = WorkerRefusedError {
+            status: reqwest::StatusCode::NOT_FOUND,
+            worker: "xpi1zcode.miner".to_string(),
+            detail: None,
+        }
+        .into();
+        assert_eq!(
+            job_error_retry_wait(&refused, poll),
+            WORKER_REFUSED_RETRY_INTERVAL
+        );
+        assert_eq!(
+            job_error_retry_wait(&refused, Duration::from_secs(300)),
+            Duration::from_secs(300)
+        );
+        assert_eq!(
+            job_error_retry_wait(&eyre::eyre!("connection reset"), poll),
+            poll
         );
     }
 }

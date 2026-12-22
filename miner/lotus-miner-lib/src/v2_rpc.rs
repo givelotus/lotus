@@ -25,6 +25,9 @@ use reqwest::{
 };
 use serde_json::{json, Value};
 
+use lotus_core::address::Network;
+
+use crate::payout;
 use crate::v2_header::{
     decode_compact, header_bits, id_to_display_hex, meets_target, target_from_rpc_hex, HEADER_LEN,
     NONCE_OFFSET,
@@ -49,6 +52,17 @@ const HEIGHT_OFFSET: usize = 62;
 #[error("pool rate limited (HTTP 429); retry after {}s", retry_after.as_secs())]
 pub struct RateLimitedError {
     pub retry_after: Duration,
+}
+
+/// Returned when the pool answers a job request with HTTP 400 or 404: it will
+/// not issue work under this worker name, and asking again will not change it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the pool refused the worker name {worker:?} (HTTP {status}). Check the payout address and worker label{}", detail.as_deref().map(|d| format!("; the pool said: {d}")).unwrap_or_default())]
+pub struct WorkerRefusedError {
+    pub status: StatusCode,
+    pub worker: String,
+    /// The pool's own short plain-text reason, when it gave one.
+    pub detail: Option<String>,
 }
 
 /// Returned when `GET /pool/jobs?longpoll=1` fails with a status indicating
@@ -159,9 +173,14 @@ pub fn is_valid_worker_label(label: &str) -> bool {
 ///   existing `<address>.<label>` pair is validated and normalized.
 /// - If `label` is `None` or empty and `address` has no `.`, `.miner` is
 ///   appended.
-/// - The address portion is lowercased (canonical bech32m); the label's case is
-///   preserved and must match `[A-Za-z0-9_-]{1,32}`.
-pub fn format_worker_id(address: &str, label: Option<&str>) -> Result<String> {
+/// - The address portion must be one a pool on `network` can pay (any network
+///   when `None`; see [`payout::check_payout_address`]) and is lowercased; the
+///   label's case is preserved and must match `[A-Za-z0-9_-]{1,32}`.
+pub fn format_worker_id(
+    address: &str,
+    label: Option<&str>,
+    network: Option<Network>,
+) -> Result<String> {
     let address = address.trim();
     let label = label.map(str::trim).filter(|s| !s.is_empty());
     if address.is_empty() {
@@ -181,12 +200,8 @@ pub fn format_worker_id(address: &str, label: Option<&str>) -> Result<String> {
         },
     };
 
-    if addr_part.is_empty()
-        || !addr_part
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
-    {
-        bail!("invalid payout address {addr_part:?}");
+    if let Err(message) = payout::check_payout_address(addr_part, network) {
+        bail!(message);
     }
     if !is_valid_worker_label(label_part) {
         bail!("worker label {label_part:?} must be 1-32 characters matching [A-Za-z0-9_-]");
@@ -202,15 +217,19 @@ pub fn format_worker_id(address: &str, label: Option<&str>) -> Result<String> {
 /// - If `worker_id` contains `.` (or `mine_to_address` is empty), treats
 ///   `worker_id` as a full `<address>.<label>` (or bare address).
 /// - Otherwise treats `worker_id` as `<label>` for `mine_to_address`.
-pub fn resolve_worker_id(mine_to_address: &str, worker_id: &str) -> Result<String> {
+///
+/// The address must be payable by the pool at `pool_url`: a public pool pays
+/// only its own network's addresses. This runs before any request is made.
+pub fn resolve_worker_id(mine_to_address: &str, worker_id: &str, pool_url: &str) -> Result<String> {
     let addr = mine_to_address.trim();
     let worker = worker_id.trim();
+    let network = payout::pool_network(pool_url);
     if worker.is_empty() {
-        format_worker_id(addr, None)
+        format_worker_id(addr, None, network)
     } else if worker.contains('.') || addr.is_empty() {
-        format_worker_id(worker, None)
+        format_worker_id(worker, None, network)
     } else {
-        format_worker_id(addr, Some(worker))
+        format_worker_id(addr, Some(worker), network)
     }
 }
 
@@ -464,7 +483,8 @@ impl PoolClient {
         expected_chain_id: Option<&[u8; 32]>,
     ) -> Result<NetworkJob> {
         let url = format!("{}/pool/jobs?worker={worker_id}", self.base_url);
-        self.fetch_job(&url, expected_chain_id, false).await
+        self.fetch_job(&url, worker_id, expected_chain_id, false)
+            .await
     }
 
     /// Long-poll `GET /pool/jobs` waiting up to `timeout_ms` for a new chain tip
@@ -486,12 +506,14 @@ impl PoolClient {
                 self.base_url
             ),
         };
-        self.fetch_job(&url, expected_chain_id, true).await
+        self.fetch_job(&url, worker_id, expected_chain_id, true)
+            .await
     }
 
     async fn fetch_job(
         &self,
         url: &str,
+        worker_id: &str,
         expected_chain_id: Option<&[u8; 32]>,
         is_longpoll: bool,
     ) -> Result<NetworkJob> {
@@ -520,6 +542,18 @@ impl PoolClient {
             return Err(LongPollUnsupportedError {
                 status,
                 body: text.trim().to_string(),
+            }
+            .into());
+        }
+        if matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND) {
+            // A proxy answers with an HTML page; only a short plain reason is worth showing.
+            let body = text.trim();
+            let detail = (!body.is_empty() && body.len() <= 200 && !body.contains('<'))
+                .then(|| body.to_string());
+            return Err(WorkerRefusedError {
+                status,
+                worker: worker_id.to_string(),
+                detail,
             }
             .into());
         }
@@ -782,41 +816,87 @@ mod tests {
 
     #[test]
     fn formats_worker_ids() {
+        use lotus_core::address::Address;
+        let addr = Address::from_keyhash(Network::Testnet, [7; 32]).encode();
+        let other = Address::from_branch_root(Network::Testnet, [9; 32]).encode();
+        let testnet = crate::settings::TESTNET_POOL_URL;
         assert_eq!(
-            format_worker_id("txpi1pqqqq", None).unwrap(),
-            "txpi1pqqqq.miner"
+            format_worker_id(&addr, None, None).unwrap(),
+            format!("{addr}.miner")
         );
         assert_eq!(
-            format_worker_id("TXPI1PQQQQ", Some("Rig_01-a")).unwrap(),
-            "txpi1pqqqq.Rig_01-a"
+            format_worker_id(&addr.to_ascii_uppercase(), Some("Rig_01-a"), None).unwrap(),
+            format!("{addr}.Rig_01-a")
         );
         assert_eq!(
-            format_worker_id("txpi1pqqqq.rig2", None).unwrap(),
-            "txpi1pqqqq.rig2"
+            format_worker_id(&format!("{addr}.rig2"), None, None).unwrap(),
+            format!("{addr}.rig2")
         );
         assert_eq!(
-            resolve_worker_id("txpi1pqqqq", "").unwrap(),
-            "txpi1pqqqq.miner"
+            resolve_worker_id(&addr, "", testnet).unwrap(),
+            format!("{addr}.miner")
         );
         assert_eq!(
-            resolve_worker_id("txpi1pqqqq", "rig1").unwrap(),
-            "txpi1pqqqq.rig1"
+            resolve_worker_id(&addr, "rig1", testnet).unwrap(),
+            format!("{addr}.rig1")
         );
-        assert_eq!(
-            resolve_worker_id("txpi1pqqqq", "txpi1pother.rig2").unwrap(),
-            "txpi1pother.rig2"
-        );
-        assert_eq!(
-            resolve_worker_id("", "txpi1pother.rig2").unwrap(),
-            "txpi1pother.rig2"
-        );
+        for mine_to in [addr.as_str(), ""] {
+            assert_eq!(
+                resolve_worker_id(mine_to, &format!("{other}.rig2"), testnet).unwrap(),
+                format!("{other}.rig2")
+            );
+        }
 
-        assert!(format_worker_id("", None).is_err());
-        assert!(format_worker_id("txpi1pqqqq.", None).is_err());
-        assert!(format_worker_id("txpi1pqqqq", Some("bad label")).is_err());
-        assert!(format_worker_id("txpi1pqqqq", Some(&"a".repeat(33))).is_err());
-        assert!(format_worker_id("txpi1pqqqq?foo=1", None).is_err());
-        assert!(format_worker_id("txpi1pqqqq.rig1", Some("rig2")).is_err());
+        assert!(format_worker_id("", None, None).is_err());
+        assert!(format_worker_id(&format!("{addr}."), None, None).is_err());
+        assert!(format_worker_id(&addr, Some("bad label"), None).is_err());
+        assert!(format_worker_id(&addr, Some(&"a".repeat(33)), None).is_err());
+        assert!(format_worker_id(&format!("{addr}?foo=1"), None, None).is_err());
+        assert!(format_worker_id(&format!("{addr}.rig1"), Some("rig2"), None).is_err());
+    }
+
+    #[test]
+    fn refuses_unpayable_addresses_before_any_request() {
+        use lotus_core::address::Address;
+        let mainnet = crate::settings::MAINNET_POOL_URL;
+        let testnet = crate::settings::TESTNET_POOL_URL;
+        let private = "http://127.0.0.1:11604";
+        let main_addr = Address::from_keyhash(Network::Mainnet, [7; 32]).encode();
+        let test_addr = Address::from_keyhash(Network::Testnet, [7; 32]).encode();
+        let code = "xpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2ucndwj2vw3";
+
+        let refusal = |address: &str, label: &str, pool: &str| {
+            resolve_worker_id(address, label, pool)
+                .unwrap_err()
+                .to_string()
+        };
+        // The payment code is refused whichever field carries it and whichever pool is set.
+        for pool in [mainnet, testnet, private] {
+            for (address, label) in [(code, ""), (code, "rig1"), ("", &*format!("{code}.rig1"))] {
+                assert!(
+                    refusal(address, label, pool)
+                        .starts_with("This is a payment code, not a payout address."),
+                    "{} {}",
+                    pool,
+                    label
+                );
+            }
+        }
+        assert_eq!(
+            refusal(&test_addr, "", mainnet),
+            "This is a testnet address; mainnet payout addresses start with xpi1p."
+        );
+        assert_eq!(
+            refusal(&main_addr, "rig1", testnet),
+            "This is a mainnet address; testnet payout addresses start with txpi1p."
+        );
+        assert!(refusal("xpi1pqqqq", "", mainnet)
+            .starts_with("This is not a Lotus payout address (bad length)."));
+        // A private pool's network is not known, so either network's address passes.
+        for address in [&main_addr, &test_addr] {
+            assert!(resolve_worker_id(address, "", private).is_ok());
+        }
+        assert!(resolve_worker_id(&main_addr, "", mainnet).is_ok());
     }
 
     #[test]
@@ -1177,5 +1257,40 @@ mod tests {
 
         let without_target = client.submit(&job, (1u64 << 40) + 2).await.unwrap();
         assert_eq!(without_target.share_target, None);
+    }
+
+    #[tokio::test]
+    async fn job_refusal_is_reported_without_the_html_page() {
+        let worker = "xpi1zcode.miner";
+        let html = "<html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center></body></html>";
+        let (base, _reqs) = spawn_mock_pool(vec![
+            (404, vec![], html.to_string()),
+            (
+                400,
+                vec![],
+                "Worker payout requires a valid native address for this network".to_string(),
+            ),
+            (500, vec![], "boom".to_string()),
+        ])
+        .await;
+        let client = PoolClient::new(&base).unwrap();
+
+        let err = client.pool_job(worker, None).await.unwrap_err();
+        let refused = err.downcast_ref::<WorkerRefusedError>().unwrap();
+        assert_eq!(refused.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            err.to_string(),
+            "the pool refused the worker name \"xpi1zcode.miner\" (HTTP 404 Not Found). Check the payout address and worker label"
+        );
+
+        let err = client.pool_job(worker, None).await.unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "the pool refused the worker name \"xpi1zcode.miner\" (HTTP 400 Bad Request). Check the payout address and worker label; the pool said: Worker payout requires a valid native address for this network"
+        );
+
+        // Other failures are not a refusal of the worker.
+        let err = client.pool_job(worker, None).await.unwrap_err();
+        assert!(err.downcast_ref::<WorkerRefusedError>().is_none());
     }
 }

@@ -2,6 +2,7 @@ pub mod backend;
 mod block;
 pub mod genesis;
 mod miner;
+pub mod payout;
 mod scrypt;
 pub mod settings;
 mod sha256;
