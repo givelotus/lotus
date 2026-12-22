@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useExplorer } from '~/composables/useExplorer';
 import { useLiveFeed, type LiveBlockItem, type LiveTxInspection, type LiveTxItem } from '~/composables/useLiveFeed';
+import { nativeTicker, nativeTickerForHrp } from '~~/src/network-base';
 import { formatBytes } from '~/utils/format';
 import type LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
@@ -9,6 +10,7 @@ useHead({ title: 'Live · Lotus Explorer' });
 
 const explorer = useExplorer();
 const enabled = computed(() => explorer.state.config.liveTraffic);
+const ticker = computed(() => explorer.state.config.watchHrp ? nativeTickerForHrp(explorer.state.config.watchHrp) : nativeTicker());
 
 const canvasRef = ref<InstanceType<typeof LiveSnowstormCanvas> | null>(null);
 const paused = ref(false);
@@ -63,7 +65,7 @@ function formatXpi(atomsStr: string | null): string {
     const atoms = BigInt(atomsStr);
     const whole = atoms / 1_000_000n;
     const frac = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-    return frac ? `${whole.toLocaleString('en-US')}.${frac} XPI` : `${whole.toLocaleString('en-US')} XPI`;
+    return frac ? `${whole.toLocaleString('en-US')}.${frac} ${ticker.value}` : `${whole.toLocaleString('en-US')} ${ticker.value}`;
   } catch {
     return 'Unavailable';
   }
@@ -178,7 +180,7 @@ onBeforeUnmount(() => {
           <li><strong>Mempool drift (top):</strong> Neutral snowflakes entering the mempool (unconfirmed).</li>
           <li><strong>Snowstorm band (middle):</strong> Glowing cyan crystals locked in Snowstorm pre-consensus agreement (not finality).</li>
           <li><strong>Lotus bloom (bottom):</strong> Warm gold pulse when a ~2-minute PoW block arrives, harvesting visible transactions into a block pill.</li>
-          <li><strong>Best-effort visual hints:</strong> When idle enrichment succeeds, larger flakes indicate larger XPI outputs, gold bursts highlight large transfers, violet auras mark native tokens, and emerald auras mark MAST covenants.</li>
+          <li><strong>Best-effort visual hints:</strong> When idle enrichment succeeds, larger flakes indicate larger {{ ticker }} outputs, gold bursts highlight large transfers, violet auras mark native tokens, and emerald auras mark MAST covenants.</li>
         </ul>
       </UiCard>
 
@@ -278,7 +280,7 @@ onBeforeUnmount(() => {
             <dd>{{ inspectedTx.sizeBytes ? formatBytes(inspectedTx.sizeBytes) : 'Unavailable' }}</dd>
             <dt>Features</dt>
             <dd>
-              {{ [inspectedTx.hasToken && 'Native token', inspectedTx.hasCovenant && 'MAST covenant'].filter(Boolean).join(', ') || 'Standard XPI' }}
+              {{ [inspectedTx.hasToken && 'Native token', inspectedTx.hasCovenant && 'MAST covenant'].filter(Boolean).join(', ') || `Standard ${ticker}` }}
             </dd>
           </dl>
           <div class="live-inspector__actions">
