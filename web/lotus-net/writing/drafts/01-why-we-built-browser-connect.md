@@ -1,0 +1,35 @@
+# Why We Built Standard #15: `browser-connect/1` and Why Deterministic Keys Beat Passkeys
+
+Every software engineer has seen xkcd #927, where fourteen competing standards exist, someone declares we need one universal standard, and suddenly there are fifteen. I really do hate standard proliferation. When we started connecting Vase to websites for login and one-click checkout, our first instinct was to adopt whatever the crypto industry had already built and move on to harder problems.
+
+Unfortunately, when we audited the existing wallet-connection standards against what normal people need on the web, every option broke on the basics. Injected globals like `window.ethereum` and `window.solana` let any website probe which wallets you have installed in under a millisecond before you click anything. EIP-6963 fixed provider collisions, yet extensions still answer unprompted page broadcasts on load, which hands ad trackers a clean fingerprint bitmask of your financial software. Cloud relays like WalletConnect route sessions through third-party servers, adding latency, a central chokepoint, and metadata leakage by design.
+
+Worse, none of the mainstream wallet standards were built for real-world commerce. A shop cannot ask for your saved delivery address inside the payment prompt, so buying a physical t-shirt with digital cash still forces you through a twelve-field checkout form like it is 1999. On a phone without a desktop browser extension installed, tapping "Buy" on most crypto sites either throws an error or renders a QR code right on the phone screen you are already holding. The industry built wallet standards for token speculators and forgot that ordinary people buy physical goods on phones.
+
+Because we did not want to create another Lotus-only silo, we built `browser-connect/1` on CAIP-2 and CAIP-19 (the cross-chain identifiers for networks and assets) from day one. The reference SDK is published on npm as [`@givelotus/browser-connect`](https://www.npmjs.com/package/@givelotus/browser-connect), and Ethereum, Solana, Bitcoin, and Lotus can all speak the exact same envelope.
+
+## Stealth Handshakes: Stop Announcing Your Wallet to Every Tracker
+
+In `browser-connect/1`, a wallet extension injects nothing into the page and ignores unprompted broadcasts. Websites cannot tell whether you own a wallet until you deliberately click **Sign in with Vase** or **Buy with Vase**. Only after that click does the page open a direct browser `MessageChannel` to the extension, so ad scripts and analytics tags sitting on the page never see the handshake.
+
+When no browser extension answers within a few hundred milliseconds, the SDK falls back automatically to a plain HTTPS Universal Link. In Vase's default configuration, that points to `xpi.cash/a` for login and `xpi.cash/s` for payment. Native mobile wallets intercept that link through OS App Links, while everyone else is routed to the web wallet. That fallback domain is not a session relay. It never sits in the middle of desktop traffic, and any wallet developer can point the fallback to their own host. People hit zero dead ends, and nobody stares at a QR code on their own phone.
+
+## Why Passkeys Are a Trap for Your Root Identity
+
+> Passkeys belong in the local biometric-unlock layer where they shine. Your actual online identity should stay under keys *you* control.
+
+For the past three years, the web industry has been pushing **Passkeys** as the replacement for passwords. Passkeys do one narrow job well: unlocking a local encrypted vault on your device with your thumb or face. However, using passkeys as the *root* of your online identity walks straight into platform lock-in.
+
+Whenever you create a passkey on a new site, your phone generates a random credential and stores it inside Apple iCloud Keychain or Google Password Manager. Third-party password managers like 1Password and Bitwarden sync passkeys across platforms, and FIDO is drafting credential-export specifications, yet you are still relying on a synced cloud vault or a vendor-controlled export tool to keep your logins alive. There is no offline root you can write on paper and restore on a fresh Linux laptop ten years from now. Lose access to your Apple or Google account, and your logins are stranded.
+
+The login half of our protocol (`browser-connect-auth/1`) takes a different route using deterministic per-site key derivation (**SLIP-0013**) and **BIP-340 Schnorr signatures**. From one **Lotus Recovery Code (LRC-1)**, Vase derives a unique keypair for every website origin. `lotus.net` sees one keypair, while a local coffee roaster sees a completely different one, so websites cannot correlate your activity across the internet. Those login keys are also cryptographically isolated from your funds, meaning a site you sign into can never view your balance or spend a coin. If you drop your phone in a lake, restoring one recovery code on any device (iOS, Android, macOS, Windows, Linux, or a browser tab) immediately restores your login to every site you have ever used without asking a platform vendor for permission.
+
+There is an obvious trade-off here, and it is worth stating plainly. Concentrating recovery in one deterministic root means a stolen root exposes the whole tree, not just one website. That is why LRC-1 builds M-of-N **Recovery Shares** directly into the backup format, so one stolen piece of paper reveals zero bits of your key. Passkeys belong in the local biometric-unlock layer where they shine. Your actual online identity should stay under keys *you* control.
+
+## One-Click Checkout for Physical Goods
+
+When an online shop sells something that arrives in a box, `browser-connect/1` lets the site request your name, email, phone number, and delivery address inside the payment intent itself. Vase shows one calm confirmation screen with the exact item, the exact recipient, the maximum network fee, and the saved delivery address you are choosing to share with that merchant.
+
+One tap signs, broadcasts, and returns both the verifiable on-chain receipt and your delivery details to the merchant. You skip throwaway store accounts, sixteen-digit card numbers, and the three-percent card-network tax. Merchants still handle order fulfillment and refunds directly, just like physical cash. A payment protocol does not replace customer service.
+
+We did not write standard #15 because we enjoy writing specifications. We wrote it because the first fourteen still cannot let someone buy a t-shirt on an iPhone without tracking their browser or locking their identity into someone else's cloud. You can try the live one-click checkout and Sign in with Vase flow right now on our [Blue-Footed Booby sample store](https://lotus-samples.lotus-net.workers.dev/blue-footed-booby/). If you are building web apps or wallets and want to help push this forward across chains, the full spec is open at [lotus.net/developers/specs/browser-connect/](https://lotus.net/developers/specs/browser-connect/) and the SDK is live on npm as [`@givelotus/browser-connect`](https://www.npmjs.com/package/@givelotus/browser-connect).

@@ -29,10 +29,7 @@ void main() {
     for (var i = 0; i < secrets.length; i++) {
       final pk = BCHPrivateKey.fromBigInt(secrets[i]);
 
-      expect(
-        pk.toHex(),
-        equals(privateHex[i]),
-      );
+      expect(pk.toHex(), equals(privateHex[i]));
       expect(
         pk.toAddress(networkType: NetworkType.MAIN).toBase58(),
         equals(base58MainAddress[i]),
@@ -49,36 +46,31 @@ void main() {
     final arguments = [
       [
         BigInt.two.pow(256) - BigInt.two.pow(199),
-        'L5oLkpV3aqBJ4BgssVAsax1iRa77G5CVYnv9adQ6Z87te7TyUdSC'
+        'L5oLkpV3aqBJ4BgssVAsax1iRa77G5CVYnv9adQ6Z87te7TyUdSC',
       ],
       [
         BigInt.two.pow(256) - BigInt.two.pow(201),
-        'L5oLkpV3aq9y7UdETcvtFSSNP8fyyLreCCb9miWkCJp7bLU2TxEC'
+        'L5oLkpV3aq9y7UdETcvtFSSNP8fyyLreCCb9miWkCJp7bLU2TxEC',
       ],
       [
         BigInt.parse(
           '0dba685b4511dbd3d368e5c4358a1277de9486447af7b3604a69b8d9d8b7889d',
           radix: 16,
         ),
-        'KwgPxV49aFG6K72E95uu5kKvJch9226e9yzAyrw59mcpyszqaNkk'
+        'KwgPxV49aFG6K72E95uu5kKvJch9226e9yzAyrw59mcpyszqaNkk',
       ],
       [
         BigInt.parse(
           '1cca23de92fd1862fb5b76e5f4f50eb082165e5191e116c18ed1a6b24be6a53f',
           radix: 16,
         ),
-        'KxBg3zhNPXg5qs3LfCHB6YPndGf4PiB1QHYTyEgXsGNQKSmuxZgE'
+        'KxBg3zhNPXg5qs3LfCHB6YPndGf4PiB1QHYTyEgXsGNQKSmuxZgE',
       ],
     ];
 
     for (final arg in arguments) {
-      final pk = BCHPrivateKey.fromBigInt(
-        arg[0] as BigInt,
-      );
-      expect(
-        pk.toWIF(),
-        equals(arg[1]),
-      );
+      final pk = BCHPrivateKey.fromBigInt(arg[0] as BigInt);
+      expect(pk.toWIF(), equals(arg[1]));
     }
   });
 }

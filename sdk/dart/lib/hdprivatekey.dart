@@ -73,8 +73,10 @@ class HDPrivateKey extends CKDSerializer {
   ///
   HDPrivateKey.fromSeed(String seed, NetworkType networkType) {
     // I = HMAC-SHA512(Key = "Bitcoin seed", Data = S)
-    var I = HDUtils.hmacSha512WithKey(utf8.encode('Bitcoin seed') as Uint8List,
-        HEX.decode(seed) as Uint8List);
+    var I = HDUtils.hmacSha512WithKey(
+      utf8.encode('Bitcoin seed'),
+      HEX.decode(seed) as Uint8List,
+    );
 
     // Ensure the bytes are interpreted as positive by adding a padding.
     var masterKey = I.sublist(0, 32);
@@ -109,10 +111,7 @@ class HDPrivateKey extends CKDSerializer {
   /// Derives a child private key specified by the index
   HDPrivateKey deriveChildNumber(int index, {bool hardened = false}) {
     var elem = ChildNumber(index, hardened);
-    return _deriveChildPrivateKey(
-      nodeDepth! + 1,
-      elem,
-    );
+    return _deriveChildPrivateKey(nodeDepth! + 1, elem);
   }
 
   /// Derives a child private key along the specified path
@@ -129,10 +128,7 @@ class HDPrivateKey extends CKDSerializer {
     HDPrivateKey lastChild = this;
     var nd = 1;
     for (var elem in children) {
-      lastChild = lastChild._deriveChildPrivateKey(
-        nd,
-        elem,
-      );
+      lastChild = lastChild._deriveChildPrivateKey(nd, elem);
       nd++;
     }
 
@@ -164,7 +160,9 @@ class HDPrivateKey extends CKDSerializer {
         ? paddedKey + seriList
         : publicKey!.point!.getEncoded(true) + seriList;
     var I = HDUtils.hmacSha512WithKey(
-        Uint8List.fromList(chainCode), Uint8List.fromList(dataConcat));
+      Uint8List.fromList(chainCode),
+      Uint8List.fromList(dataConcat),
+    );
 
     var lhs = I.sublist(0, 32);
     var childChainCode = I.sublist(32, 64);
@@ -187,8 +185,15 @@ class HDPrivateKey extends CKDSerializer {
   }
 
   HDPublicKey get hdPublicKey {
-    return HDPublicKey(publicKey!, networkType, nodeDepth, parentFingerprint,
-        childNumber, chainCode, versionBytes);
+    return HDPublicKey(
+      publicKey!,
+      networkType,
+      nodeDepth,
+      parentFingerprint,
+      childNumber,
+      chainCode,
+      versionBytes,
+    );
   }
 
   /// Returns the serialized `xpub`-encoded public key associated with this private key as a string
@@ -214,8 +219,10 @@ class HDPrivateKey extends CKDSerializer {
   /// The generic APIs require [BCHPrivateKey]s, with [HDPrivateKey]
   /// only being used as a means to expose BIP32 wallet functionality
   BCHPrivateKey get privateKey {
-    return BCHPrivateKey.fromBigInt(decodeUInt256(keyBuffer),
-        networkType: networkType);
+    return BCHPrivateKey.fromBigInt(
+      decodeUInt256(keyBuffer),
+      networkType: networkType,
+    );
   }
 
   /// Returns the public key associated with this private key as a [BCHPublicKey]

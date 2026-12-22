@@ -1,0 +1,22 @@
+[package]
+name = "lotus-chronik"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Async binary Protobuf HTTP client for the unified bare-root Lotus Chronik API."
+
+[dependencies]
+lotus-core = { version = "0.1.0", path = "../lotus-core" }
+prost.workspace = true
+reqwest.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+lotus-rpc = { path = "../lotus-rpc" }
+serde_json.workspace = true
+tokio.workspace = true

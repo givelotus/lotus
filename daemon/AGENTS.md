@@ -9,9 +9,9 @@ writes both, so don't hand-edit them.
 
 | Tier | Checkout | Repository | Branch | Builds on |
 |---|---|---|---|---|
-| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/bitcoin-abc` | `ecashd` | Bitcoin ABC (`upstream` remote) |
-| Lotus V2 | `daemon/lotusd` | `givelotus/lotusd` | `main` | The `ecashd` tip |
-| Lotus V1 | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | Its own ABC pin, independent of V2 |
+| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote); `shared_base` sits below the eCash-only binary rename and `~/.ecashd` datadir commits |
+| Lotus (`lotusd`) | `daemon/lotusd` | `givelotus/lotusd` | `main` | `ecashd` `shared_base` |
+| Lotus Legacy (`lotusv1`) | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | `ecashd` `shared_base` |
 | Doged, Core, BCHN | `daemon/doged`, `bitcoind`, `bitcoincashd` | `givelotus/<name>` | `master` | Upstream pins |
 
 Snowstorm is a separate project on `snowstorm/*` branches of `lotusd`. It doesn't go
@@ -42,6 +42,12 @@ Run from the repository root.
 | Move a V2 commit down | `make -C daemon sink-to-ecash COMMIT=<sha>` |
 | Rebase onto newer ABC | `make -C daemon rebase-upstream SERIES=v2 COMMIT=<sha or latest>` |
 | Extract for upstream review | `make -C daemon extract-pr SERIES=ecash BRANCH=upstream/<topic> ONTO=upstream/master COMMITS="<sha>..."` |
+
+Pushing `lotusd` `main` or a tag is gated by a pre-push hook
+(`scripts/pre-push-unit-tests.sh`, installed with `make -C daemon install-hooks`). It
+refuses unless `test_bitcoin` and `test_chronik_native` have passed on exactly the tree
+being pushed, building and running them itself when no pass is recorded. Never push
+with `--no-verify`, and never tag a release CI has not yet built green.
 
 After publishing, commit `daemon/sources.json`, `daemon/stack-review.json` and the changed
 gitlinks in this repository. Publish source commits before the parent gitlinks.

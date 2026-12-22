@@ -1,7 +1,7 @@
 /// Support for doing something awesome.
 ///
 /// More dartdocs go here.
-library dartsv;
+library;
 
 export 'address.dart';
 export 'hdpublickey.dart';

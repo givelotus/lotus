@@ -1,0 +1,7 @@
+node_modules/
+dist/
+artifacts/
+dist-live/
+dist-desktop*/
+dist-practice/
+dist-starter-funds/

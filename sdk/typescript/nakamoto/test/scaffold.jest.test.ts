@@ -14,10 +14,10 @@ const oldCrypto = (
   }
 ).crypto
 
-describe('@frank/nakamoto scaffold', () => {
+describe('@givelotus/nakamoto scaffold', () => {
   test('public entry does not name or import the old library', () => {
     const entry = readFileSync(join(__dirname, '../src/index.ts'), 'utf8')
-    expect(PACKAGE_NAME).toBe('@frank/nakamoto')
+    expect(PACKAGE_NAME).toBe('@givelotus/nakamoto')
     expect(entry.toLowerCase()).not.toContain('bitcore')
     expect(entry).not.toContain('node:')
     expect(entry).not.toContain("from 'crypto'")

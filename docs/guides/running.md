@@ -14,7 +14,7 @@ position: 5.0
 
 Fastest way to start experimenting or building applications with Lotus:
 
-1. Go to https://givelotus.org/#faq
+1. Go to https://lotus.net/faq/
 2. Download unix, macos or windows wallet.
 3. Run ./lotusd daemon.
 4. Check out commands in ./lotus-cli

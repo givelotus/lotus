@@ -13,8 +13,11 @@ void main() {
     const legacyAddress = '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi';
     var address = Address(legacyAddress);
 
-    var decodedAddress = Address.fromAddressBytes(HEX.decode(address.toHex()!),
-        addressType: address.addressType, networkType: address.networkType);
+    var decodedAddress = Address.fromAddressBytes(
+      HEX.decode(address.toHex()!),
+      addressType: address.addressType,
+      networkType: address.networkType,
+    );
 
     expect(address.toBase58(), decodedAddress.toBase58());
 

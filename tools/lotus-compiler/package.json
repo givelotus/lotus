@@ -1,0 +1,113 @@
+{
+  "name": "@givelotus/compiler",
+  "version": "0.5.0",
+  "description": "Lotus (XPI) smart-contract compiler featuring a Pratt parser, Forth IR, nominal hash types, static compute-unit (cu) bounds, and the Edition 2026.2 std/ library.",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "tools/lotus-compiler"
+  },
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "keywords": [
+    "lotus",
+    "xpi",
+    "compiler",
+    "covenants",
+    "smart-contracts",
+    "utxo"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "files": [
+    "dist/",
+    "std/",
+    "std-pkg/",
+    "*.schema.json",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./dist/compiler.js",
+    "./runtime": "./dist/runtime.js",
+    "./fixtures": "./dist/fixtures.js",
+    "./generic": "./dist/generic.js",
+    "./policy": "./dist/policy.js",
+    "./call-runtime": "./dist/call-runtime.js",
+    "./views": "./dist/views.js",
+    "./vm": {
+      "types": "./dist/vm.d.ts",
+      "default": "./dist/vm.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./template": "./dist/template.js",
+    "./transaction-runtime": "./dist/transaction-runtime.js",
+    "./fees": {
+      "types": "./dist/fees.d.ts",
+      "default": "./dist/fees.js"
+    },
+    "./packages": "./dist/packages.js",
+    "./targets": "./dist/targets.js",
+    "./semantic-ir": "./dist/semantic-ir.js",
+    "./ecash": "./dist/ecash.js",
+    "./target-compiler": "./dist/target-compiler.js",
+    "./std": "./dist/std.js",
+    "./token-metadata": "./dist/token-metadata.js",
+    "./diff": "./dist/diff.js",
+    "./attestation": "./dist/attestation.js",
+    "./eth-key-vault": {
+      "types": "./dist/eth-key-vault.d.ts",
+      "import": "./dist/eth-key-vault.js",
+      "default": "./dist/eth-key-vault.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js",
+      "default": "./dist/client.js"
+    }
+  },
+  "bin": {
+    "lotus-compile": "dist/cli.js",
+    "lotus-compiler": "dist/generic-cli.js",
+    "lotus-payment-fixture": "dist/fixture-cli.js",
+    "lotus-contract-compile": "dist/generic-cli.js",
+    "lotus-package-lock": "dist/package-lock-cli.js",
+    "lotus-package-fetch": "dist/package-fetch-cli.js",
+    "lotus-package-update": "dist/package-update-cli.js",
+    "lotus-token": "dist/token-cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm test",
+    "demo:pipeline": "npm run build && node examples/compiler-pipeline/run.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "22.15.30",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

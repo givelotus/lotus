@@ -1,0 +1,2073 @@
+{
+  "schema": "lotus/contract-artifact/2",
+  "target": "P01-P02-P03-candidate-2026-10-14",
+  "commitmentProfile": "reset",
+  "contract": "Treasury",
+  "kind": "contract",
+  "constructor": [
+    {
+      "name": "owner",
+      "type": "PublicKey"
+    },
+    {
+      "name": "digest",
+      "type": "Bytes32"
+    },
+    {
+      "name": "budget",
+      "type": "Amount"
+    }
+  ],
+  "bindings": [
+    {
+      "name": "owner",
+      "type": "PublicKey",
+      "value": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    {
+      "name": "digest",
+      "type": "Bytes32",
+      "value": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
+    },
+    {
+      "name": "budget",
+      "type": "Amount",
+      "value": "1000"
+    }
+  ],
+  "methods": [
+    {
+      "name": "spend",
+      "invocation": "spend",
+      "args": [
+        {
+          "name": "sig",
+          "type": "Signature"
+        },
+        {
+          "name": "spent",
+          "type": "Amount"
+        },
+        {
+          "name": "extra",
+          "type": "Amount"
+        }
+      ],
+      "scriptHex": "10e803000000000000000000000000000000ac6110e80300000000000000000000000000004f7d4f7d9eac630064654f7d2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc7979794e",
+      "leaf": "6df96f59d06d67a6fbd6ba12a795c3b001249385ad2d6ad1eb8510825f51986f",
+      "proof": [
+        "b84dff70ef93c19b3811b1d9cf73decc574a5f651cfe9bd51add0478643cadb7"
+      ],
+      "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
+      "sourceMap": [
+        {
+          "source": {
+            "start": 383,
+            "end": 389,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 0,
+          "byteEnd": 17,
+          "op": "PUSH_16"
+        },
+        {
+          "source": {
+            "start": 139,
+            "end": 140,
+            "module": "core@1.0.0/internal"
+          },
+          "expandedFrom": {
+            "start": 255,
+            "end": 269,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 17,
+          "byteEnd": 18,
+          "op": "ZERO"
+        },
+        {
+          "source": {
+            "start": 134,
+            "end": 140,
+            "module": "core@1.0.0/internal"
+          },
+          "expandedFrom": {
+            "start": 255,
+            "end": 269,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 18,
+          "byteEnd": 19,
+          "op": "GREATERTHANOREQUAL"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 19,
+          "byteEnd": 20,
+          "op": "IF"
+        },
+        {
+          "source": {
+            "start": 383,
+            "end": 389,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 20,
+          "byteEnd": 37,
+          "op": "PUSH_16"
+        },
+        {
+          "source": {
+            "start": 369,
+            "end": 374,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 37,
+          "byteEnd": 38,
+          "op": "N(2)"
+        },
+        {
+          "source": {
+            "start": 369,
+            "end": 374,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 38,
+          "byteEnd": 39,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 376,
+            "end": 381,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 39,
+          "byteEnd": 40,
+          "op": "N(2)"
+        },
+        {
+          "source": {
+            "start": 376,
+            "end": 381,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 360,
+            "end": 390,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 40,
+          "byteEnd": 41,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 176,
+            "end": 181,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 156,
+            "end": 180,
+            "module": "lib_a@1.0.0/limits"
+          },
+          "byteStart": 41,
+          "byteEnd": 42,
+          "op": "ADD"
+        },
+        {
+          "source": {
+            "start": 273,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 140,
+            "end": 181,
+            "module": "lib_a@1.0.0/limits"
+          },
+          "byteStart": 42,
+          "byteEnd": 43,
+          "op": "GREATERTHANOREQUAL"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 43,
+          "byteEnd": 44,
+          "op": "ELSE"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 140,
+            "end": 181,
+            "module": "lib_a@1.0.0/limits"
+          },
+          "byteStart": 44,
+          "byteEnd": 45,
+          "op": "ZERO"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 45,
+          "byteEnd": 46,
+          "op": "ENDIF"
+        },
+        {
+          "source": {
+            "start": 352,
+            "end": 392,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 46,
+          "byteEnd": 47,
+          "op": "VERIFY"
+        },
+        {
+          "source": {
+            "start": 420,
+            "end": 423,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 409,
+            "end": 431,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 47,
+          "byteEnd": 48,
+          "op": "N(2)"
+        },
+        {
+          "source": {
+            "start": 420,
+            "end": 423,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 409,
+            "end": 431,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 48,
+          "byteEnd": 49,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 425,
+            "end": 430,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 409,
+            "end": 431,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 49,
+          "byteEnd": 82,
+          "op": "PUSH_32"
+        },
+        {
+          "source": {
+            "start": 401,
+            "end": 433,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 82,
+          "byteEnd": 83,
+          "op": "CHECKSIGVERIFY",
+          "optimizedFrom": [
+            {
+              "op": "CHECKSIG",
+              "source": {
+                "start": 160,
+                "end": 180,
+                "module": "app@0.1.0/policy"
+              },
+              "expandedFrom": {
+                "start": 409,
+                "end": 431,
+                "module": "app@0.1.0/main"
+              }
+            },
+            {
+              "op": "VERIFY",
+              "source": {
+                "start": 401,
+                "end": 433,
+                "module": "app@0.1.0/main"
+              }
+            }
+          ]
+        },
+        {
+          "source": {
+            "start": 290,
+            "end": 439,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 83,
+          "byteEnd": 84,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 290,
+            "end": 439,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 84,
+          "byteEnd": 85,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 290,
+            "end": 439,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 85,
+          "byteEnd": 86,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 290,
+            "end": 439,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 86,
+          "byteEnd": 87,
+          "op": "N(1)"
+        }
+      ],
+      "staticResources": {
+        "scriptBytes": 87,
+        "opcodes": 23,
+        "maxStackItems": 6,
+        "helperExpansions": 5,
+        "dynamicSignatureChecks": 1
+      }
+    },
+    {
+      "name": "reveal",
+      "invocation": "spend",
+      "args": [
+        {
+          "name": "preimage",
+          "type": "Bytes32"
+        },
+        {
+          "name": "value",
+          "type": "Amount"
+        },
+        {
+          "name": "fee",
+          "type": "Amount"
+        }
+      ],
+      "scriptHex": "4f7db82066687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925924e7d4e7d9e00ac614e7d4e7d9e10e8030000000000000000000000000000ac630064657979794e",
+      "leaf": "b84dff70ef93c19b3811b1d9cf73decc574a5f651cfe9bd51add0478643cadb7",
+      "proof": [
+        "6df96f59d06d67a6fbd6ba12a795c3b001249385ad2d6ad1eb8510825f51986f"
+      ],
+      "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
+      "sourceMap": [
+        {
+          "source": {
+            "start": 540,
+            "end": 548,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 525,
+            "end": 557,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 0,
+          "byteEnd": 1,
+          "op": "N(2)"
+        },
+        {
+          "source": {
+            "start": 540,
+            "end": 548,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 525,
+            "end": 557,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 1,
+          "byteEnd": 2,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 266,
+            "end": 282,
+            "module": "lib_b@1.0.0/digests"
+          },
+          "expandedFrom": {
+            "start": 525,
+            "end": 557,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 2,
+          "byteEnd": 3,
+          "op": "SHA256"
+        },
+        {
+          "source": {
+            "start": 550,
+            "end": 556,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 525,
+            "end": 557,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 3,
+          "byteEnd": 36,
+          "op": "PUSH_32"
+        },
+        {
+          "source": {
+            "start": 517,
+            "end": 559,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 36,
+          "byteEnd": 37,
+          "op": "EQUALVERIFY",
+          "optimizedFrom": [
+            {
+              "op": "EQUAL",
+              "source": {
+                "start": 266,
+                "end": 292,
+                "module": "lib_b@1.0.0/digests"
+              },
+              "expandedFrom": {
+                "start": 525,
+                "end": 557,
+                "module": "app@0.1.0/main"
+              }
+            },
+            {
+              "op": "VERIFY",
+              "source": {
+                "start": 517,
+                "end": 559,
+                "module": "app@0.1.0/main"
+              }
+            }
+          ]
+        },
+        {
+          "source": {
+            "start": 590,
+            "end": 595,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 37,
+          "byteEnd": 38,
+          "op": "N(1)"
+        },
+        {
+          "source": {
+            "start": 590,
+            "end": 595,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 38,
+          "byteEnd": 39,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 597,
+            "end": 600,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 39,
+          "byteEnd": 40,
+          "op": "N(1)"
+        },
+        {
+          "source": {
+            "start": 597,
+            "end": 600,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 40,
+          "byteEnd": 41,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 176,
+            "end": 181,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 143,
+            "end": 174,
+            "module": "lib_b@1.0.0/digests"
+          },
+          "byteStart": 41,
+          "byteEnd": 42,
+          "op": "ADD"
+        },
+        {
+          "source": {
+            "start": 139,
+            "end": 140,
+            "module": "core@1.0.0/internal"
+          },
+          "expandedFrom": {
+            "start": 255,
+            "end": 269,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 42,
+          "byteEnd": 43,
+          "op": "ZERO"
+        },
+        {
+          "source": {
+            "start": 134,
+            "end": 140,
+            "module": "core@1.0.0/internal"
+          },
+          "expandedFrom": {
+            "start": 255,
+            "end": 269,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 43,
+          "byteEnd": 44,
+          "op": "GREATERTHANOREQUAL"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 44,
+          "byteEnd": 45,
+          "op": "IF"
+        },
+        {
+          "source": {
+            "start": 590,
+            "end": 595,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 45,
+          "byteEnd": 46,
+          "op": "N(1)"
+        },
+        {
+          "source": {
+            "start": 590,
+            "end": 595,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 46,
+          "byteEnd": 47,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 597,
+            "end": 600,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 47,
+          "byteEnd": 48,
+          "op": "N(1)"
+        },
+        {
+          "source": {
+            "start": 597,
+            "end": 600,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 48,
+          "byteEnd": 49,
+          "op": "PICK"
+        },
+        {
+          "source": {
+            "start": 176,
+            "end": 181,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 143,
+            "end": 174,
+            "module": "lib_b@1.0.0/digests"
+          },
+          "byteStart": 49,
+          "byteEnd": 50,
+          "op": "ADD"
+        },
+        {
+          "source": {
+            "start": 602,
+            "end": 608,
+            "module": "app@0.1.0/main"
+          },
+          "expandedFrom": {
+            "start": 576,
+            "end": 609,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 50,
+          "byteEnd": 67,
+          "op": "PUSH_16"
+        },
+        {
+          "source": {
+            "start": 273,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 126,
+            "end": 184,
+            "module": "lib_b@1.0.0/digests"
+          },
+          "byteStart": 67,
+          "byteEnd": 68,
+          "op": "GREATERTHANOREQUAL"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 68,
+          "byteEnd": 69,
+          "op": "ELSE"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "expandedFrom": {
+            "start": 126,
+            "end": 184,
+            "module": "lib_b@1.0.0/digests"
+          },
+          "byteStart": 69,
+          "byteEnd": 70,
+          "op": "ZERO"
+        },
+        {
+          "source": {
+            "start": 255,
+            "end": 283,
+            "module": "core@1.0.0/amounts"
+          },
+          "byteStart": 70,
+          "byteEnd": 71,
+          "op": "ENDIF"
+        },
+        {
+          "source": {
+            "start": 568,
+            "end": 611,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 71,
+          "byteEnd": 72,
+          "op": "VERIFY"
+        },
+        {
+          "source": {
+            "start": 453,
+            "end": 617,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 72,
+          "byteEnd": 73,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 453,
+            "end": 617,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 73,
+          "byteEnd": 74,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 453,
+            "end": 617,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 74,
+          "byteEnd": 75,
+          "op": "DROP"
+        },
+        {
+          "source": {
+            "start": 453,
+            "end": 617,
+            "module": "app@0.1.0/main"
+          },
+          "byteStart": 75,
+          "byteEnd": 76,
+          "op": "N(1)"
+        }
+      ],
+      "staticResources": {
+        "scriptBytes": 76,
+        "opcodes": 28,
+        "maxStackItems": 5,
+        "helperExpansions": 6,
+        "dynamicSignatureChecks": 0
+      }
+    }
+  ],
+  "policy": {
+    "branches": [
+      "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb"
+    ],
+    "paths": [
+      [
+        0
+      ]
+    ],
+    "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
+    "treeRecipe": "sorted-leaves-largest-power-split-v1"
+  },
+  "compiler": {
+    "name": "@givelotus/compiler",
+    "version": "0.5.0",
+    "edition": "2026.2",
+    "optimizerVersion": "v1"
+  },
+  "build": {
+    "schema": "lotus/build-graph/1",
+    "compiler": {
+      "name": "@givelotus/compiler",
+      "version": "0.5.0",
+      "profile": "optimized"
+    },
+    "target": "P01-P02-P03-candidate-2026-10-14",
+    "root": {
+      "package": "app@0.1.0",
+      "module": "app@0.1.0/main"
+    },
+    "lockDigest": "0f94446826035769e074af50b1a935ddde9fc7187c8553bb962bf350b54a2d5d",
+    "packages": [
+      {
+        "id": "app@0.1.0",
+        "name": "app",
+        "version": "0.1.0",
+        "root": ".",
+        "treeDigest": "6011a5d9d9e1bde55328dcfcd364e2326d76074110bca1e4c8301586b01c983d",
+        "dependencies": {
+          "lib_a": "lib_a@1.0.0",
+          "lib_b": "lib_b@1.0.0"
+        }
+      },
+      {
+        "id": "core@1.0.0",
+        "name": "core",
+        "version": "1.0.0",
+        "root": "packages/core",
+        "treeDigest": "7433a7eb42b49d596c755c68931da02fb55f801bab614fbcdad6ad7688bdee43",
+        "dependencies": {}
+      },
+      {
+        "id": "lib_a@1.0.0",
+        "name": "lib_a",
+        "version": "1.0.0",
+        "root": "packages/lib_a",
+        "treeDigest": "64807bdd2220600d70f0b93f595b5d3ac056d2dfbeee1823f01e3449952b4a87",
+        "dependencies": {
+          "core": "core@1.0.0"
+        }
+      },
+      {
+        "id": "lib_b@1.0.0",
+        "name": "lib_b",
+        "version": "1.0.0",
+        "root": "packages/lib_b",
+        "treeDigest": "d4e41dede14ce1c023d2e615e918d2a42a5c67c27bc52d3f12052f7741dc1930",
+        "dependencies": {
+          "amounts_pkg": "core@1.0.0"
+        }
+      }
+    ],
+    "modules": [
+      {
+        "id": "app@0.1.0/main",
+        "package": "app@0.1.0",
+        "path": "main",
+        "file": "src/main.lotus",
+        "sourceDigest": "1531ad9df91fc4a220a0716ebc45fb4fce30c12148cdd3cb8ae4be6a6e60e9d7",
+        "interfaceDigest": "011391b28043f46c4b36cf02dda6ce838d2464f408675005d0c1b7a14018c94f",
+        "exports": [],
+        "imports": [
+          "app@0.1.0/policy",
+          "lib_a@1.0.0/limits",
+          "lib_b@1.0.0/digests"
+        ]
+      },
+      {
+        "id": "app@0.1.0/policy",
+        "package": "app@0.1.0",
+        "path": "policy",
+        "file": "src/policy.lotus",
+        "sourceDigest": "39d1225eb7a0d5abbc88f79a45528f76363636ef82b63901072ce4b1a90de243",
+        "interfaceDigest": "9bf0d7cf1ab586fc4faf6052555a5a053d09b95cd50ed8b4dc34d5432f4c4af9",
+        "exports": [],
+        "imports": []
+      },
+      {
+        "id": "core@1.0.0/amounts",
+        "package": "core@1.0.0",
+        "path": "amounts",
+        "file": "packages/core/src/amounts.lotus",
+        "sourceDigest": "28d65f319276ced6b9f84fdd005a59d47a1028d24fd1d0ad30cbddbca17e9fd1",
+        "interfaceDigest": "8adeecb7f6b368e3f404cd55f6a750db72dc49be45ba0cc10358e32649d74436",
+        "exports": [
+          {
+            "name": "atLeast",
+            "signature": "atLeast(x: Amount, floor: Amount): Bool",
+            "digest": "e8e918ccef678ee8943f0c5888d67a681bbee2a10d416ba63a1566761cab872c"
+          },
+          {
+            "name": "checkedAdd",
+            "signature": "checkedAdd(a: Amount, b: Amount): Amount",
+            "digest": "0025da08534995568f1e7513d234509f054adcac77e4898320240beee57bfdc4"
+          }
+        ],
+        "imports": [
+          "core@1.0.0/internal"
+        ]
+      },
+      {
+        "id": "core@1.0.0/internal",
+        "package": "core@1.0.0",
+        "path": "internal",
+        "file": "packages/core/src/internal.lotus",
+        "sourceDigest": "c1822c97a978afdca2bff45e68b13747fb98b52fce2aa35b4a5c3fe2b9eb03f6",
+        "interfaceDigest": "a6ee79b63f6f2c2c9ef093d922eba351b40d92bbc605138915acfdcb7ce3c1c1",
+        "exports": [],
+        "imports": []
+      },
+      {
+        "id": "lib_a@1.0.0/limits",
+        "package": "lib_a@1.0.0",
+        "path": "limits",
+        "file": "packages/lib_a/src/limits.lotus",
+        "sourceDigest": "32526a22f4a2f924acddfa108d6e9cca6f82f2de612a587081ff308bf7cff1e1",
+        "interfaceDigest": "eb1157abeee82b1c47c50b741ef69aa34da6591c5b758685b49ddfbd89cba319",
+        "exports": [
+          {
+            "name": "withinBudget",
+            "signature": "withinBudget(spent: Amount, extra: Amount, budget: Amount): Bool",
+            "digest": "6f33cca0304971cafb6ed9985a3853fe7db977db1aba29040185f945fa1e058d"
+          }
+        ],
+        "imports": [
+          "core@1.0.0/amounts"
+        ]
+      },
+      {
+        "id": "lib_b@1.0.0/digests",
+        "package": "lib_b@1.0.0",
+        "path": "digests",
+        "file": "packages/lib_b/src/digests.lotus",
+        "sourceDigest": "9710b8601da4b05fb299f80ff7ac9e7a427bb389db069469ca902cc3cba3e515",
+        "interfaceDigest": "ca0104f1bc79cdb9789b8be422bd93322231ee939ed4d4b3431e24f5b3186096",
+        "exports": [
+          {
+            "name": "opens",
+            "signature": "opens(preimage: Bytes32, digest: Bytes32): Bool",
+            "digest": "ec790710a9d36e31a7e6dbe48e879039f5b478e5104158e7b1f2386038631cfa"
+          },
+          {
+            "name": "paid",
+            "signature": "paid(value: Amount, fee: Amount, minimum: Amount): Bool",
+            "digest": "f867f9c66cd04fe0a09103550f6cbf8d4b03bcf4cfbb43cf36210101cf5557bf"
+          }
+        ],
+        "imports": [
+          "core@1.0.0/amounts"
+        ]
+      }
+    ],
+    "digest": "7fe549711a66dc4709ae4035a44e28b421a3bf19e37cfa754569b98dd1244ffa"
+  },
+  "source": {
+    "program": {
+      "helpers": [
+        {
+          "name": "core@1.0.0/internal::nonNegative",
+          "params": [
+            {
+              "name": "x",
+              "type": "Amount",
+              "span": {
+                "start": 104,
+                "end": 105,
+                "module": "core@1.0.0/internal",
+                "file": "packages/core/src/internal.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "binary",
+                "value": ">=",
+                "left": {
+                  "kind": "name",
+                  "value": "x",
+                  "span": {
+                    "start": 134,
+                    "end": 135,
+                    "module": "core@1.0.0/internal",
+                    "file": "packages/core/src/internal.lotus"
+                  }
+                },
+                "right": {
+                  "kind": "number",
+                  "value": "0",
+                  "span": {
+                    "start": 139,
+                    "end": 140,
+                    "module": "core@1.0.0/internal",
+                    "file": "packages/core/src/internal.lotus"
+                  }
+                },
+                "span": {
+                  "start": 134,
+                  "end": 140,
+                  "module": "core@1.0.0/internal",
+                  "file": "packages/core/src/internal.lotus"
+                }
+              },
+              "span": {
+                "start": 127,
+                "end": 141,
+                "module": "core@1.0.0/internal",
+                "file": "packages/core/src/internal.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 75,
+            "end": 143,
+            "module": "core@1.0.0/internal",
+            "file": "packages/core/src/internal.lotus"
+          },
+          "visibility": "package"
+        },
+        {
+          "name": "app@0.1.0/policy::authorized",
+          "params": [
+            {
+              "name": "sig",
+              "type": "Signature",
+              "span": {
+                "start": 107,
+                "end": 110,
+                "module": "app@0.1.0/policy",
+                "file": "src/policy.lotus"
+              }
+            },
+            {
+              "name": "owner",
+              "type": "PublicKey",
+              "span": {
+                "start": 123,
+                "end": 128,
+                "module": "app@0.1.0/policy",
+                "file": "src/policy.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "call",
+                "value": "checksig",
+                "args": [
+                  {
+                    "kind": "name",
+                    "value": "sig",
+                    "span": {
+                      "start": 169,
+                      "end": 172,
+                      "module": "app@0.1.0/policy",
+                      "file": "src/policy.lotus"
+                    }
+                  },
+                  {
+                    "kind": "name",
+                    "value": "owner",
+                    "span": {
+                      "start": 174,
+                      "end": 179,
+                      "module": "app@0.1.0/policy",
+                      "file": "src/policy.lotus"
+                    }
+                  }
+                ],
+                "span": {
+                  "start": 160,
+                  "end": 180,
+                  "module": "app@0.1.0/policy",
+                  "file": "src/policy.lotus"
+                }
+              },
+              "span": {
+                "start": 153,
+                "end": 181,
+                "module": "app@0.1.0/policy",
+                "file": "src/policy.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 79,
+            "end": 183,
+            "module": "app@0.1.0/policy",
+            "file": "src/policy.lotus"
+          },
+          "visibility": "package"
+        },
+        {
+          "name": "core@1.0.0/amounts::checkedAdd",
+          "params": [
+            {
+              "name": "a",
+              "type": "Amount",
+              "span": {
+                "start": 133,
+                "end": 134,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            },
+            {
+              "name": "b",
+              "type": "Amount",
+              "span": {
+                "start": 144,
+                "end": 145,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "result": "Amount",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "binary",
+                "value": "+",
+                "left": {
+                  "kind": "name",
+                  "value": "a",
+                  "span": {
+                    "start": 176,
+                    "end": 177,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "right": {
+                  "kind": "name",
+                  "value": "b",
+                  "span": {
+                    "start": 180,
+                    "end": 181,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "span": {
+                  "start": 176,
+                  "end": 181,
+                  "module": "core@1.0.0/amounts",
+                  "file": "packages/core/src/amounts.lotus"
+                }
+              },
+              "span": {
+                "start": 169,
+                "end": 182,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 106,
+            "end": 184,
+            "module": "core@1.0.0/amounts",
+            "file": "packages/core/src/amounts.lotus"
+          },
+          "visibility": "export"
+        },
+        {
+          "name": "core@1.0.0/amounts::atLeast",
+          "params": [
+            {
+              "name": "x",
+              "type": "Amount",
+              "span": {
+                "start": 210,
+                "end": 211,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            },
+            {
+              "name": "floor",
+              "type": "Amount",
+              "span": {
+                "start": 221,
+                "end": 226,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "binary",
+                "value": "&&",
+                "left": {
+                  "kind": "call",
+                  "value": "core@1.0.0/internal::nonNegative",
+                  "args": [
+                    {
+                      "kind": "name",
+                      "value": "x",
+                      "span": {
+                        "start": 267,
+                        "end": 268,
+                        "module": "core@1.0.0/amounts",
+                        "file": "packages/core/src/amounts.lotus"
+                      }
+                    }
+                  ],
+                  "span": {
+                    "start": 255,
+                    "end": 269,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "right": {
+                  "kind": "binary",
+                  "value": ">=",
+                  "left": {
+                    "kind": "name",
+                    "value": "x",
+                    "span": {
+                      "start": 273,
+                      "end": 274,
+                      "module": "core@1.0.0/amounts",
+                      "file": "packages/core/src/amounts.lotus"
+                    }
+                  },
+                  "right": {
+                    "kind": "name",
+                    "value": "floor",
+                    "span": {
+                      "start": 278,
+                      "end": 283,
+                      "module": "core@1.0.0/amounts",
+                      "file": "packages/core/src/amounts.lotus"
+                    }
+                  },
+                  "span": {
+                    "start": 273,
+                    "end": 283,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "span": {
+                  "start": 255,
+                  "end": 283,
+                  "module": "core@1.0.0/amounts",
+                  "file": "packages/core/src/amounts.lotus"
+                }
+              },
+              "span": {
+                "start": 248,
+                "end": 284,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 186,
+            "end": 286,
+            "module": "core@1.0.0/amounts",
+            "file": "packages/core/src/amounts.lotus"
+          },
+          "visibility": "export"
+        },
+        {
+          "name": "core@1.0.0/amounts::bounded",
+          "params": [
+            {
+              "name": "x",
+              "type": "Amount",
+              "span": {
+                "start": 371,
+                "end": 372,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "call",
+                "value": "core@1.0.0/amounts::positive",
+                "args": [
+                  {
+                    "kind": "name",
+                    "value": "x",
+                    "span": {
+                      "start": 410,
+                      "end": 411,
+                      "module": "core@1.0.0/amounts",
+                      "file": "packages/core/src/amounts.lotus"
+                    }
+                  }
+                ],
+                "span": {
+                  "start": 401,
+                  "end": 412,
+                  "module": "core@1.0.0/amounts",
+                  "file": "packages/core/src/amounts.lotus"
+                }
+              },
+              "span": {
+                "start": 394,
+                "end": 413,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 346,
+            "end": 415,
+            "module": "core@1.0.0/amounts",
+            "file": "packages/core/src/amounts.lotus"
+          },
+          "visibility": "package"
+        },
+        {
+          "name": "core@1.0.0/amounts::positive",
+          "params": [
+            {
+              "name": "x",
+              "type": "Amount",
+              "span": {
+                "start": 462,
+                "end": 463,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "binary",
+                "value": ">",
+                "left": {
+                  "kind": "name",
+                  "value": "x",
+                  "span": {
+                    "start": 492,
+                    "end": 493,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "right": {
+                  "kind": "number",
+                  "value": "0",
+                  "span": {
+                    "start": 496,
+                    "end": 497,
+                    "module": "core@1.0.0/amounts",
+                    "file": "packages/core/src/amounts.lotus"
+                  }
+                },
+                "span": {
+                  "start": 492,
+                  "end": 497,
+                  "module": "core@1.0.0/amounts",
+                  "file": "packages/core/src/amounts.lotus"
+                }
+              },
+              "span": {
+                "start": 485,
+                "end": 498,
+                "module": "core@1.0.0/amounts",
+                "file": "packages/core/src/amounts.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 444,
+            "end": 500,
+            "module": "core@1.0.0/amounts",
+            "file": "packages/core/src/amounts.lotus"
+          },
+          "visibility": "private"
+        },
+        {
+          "name": "lib_a@1.0.0/limits::withinBudget",
+          "params": [
+            {
+              "name": "spent",
+              "type": "Amount",
+              "span": {
+                "start": 75,
+                "end": 80,
+                "module": "lib_a@1.0.0/limits",
+                "file": "packages/lib_a/src/limits.lotus"
+              }
+            },
+            {
+              "name": "extra",
+              "type": "Amount",
+              "span": {
+                "start": 90,
+                "end": 95,
+                "module": "lib_a@1.0.0/limits",
+                "file": "packages/lib_a/src/limits.lotus"
+              }
+            },
+            {
+              "name": "budget",
+              "type": "Amount",
+              "span": {
+                "start": 105,
+                "end": 111,
+                "module": "lib_a@1.0.0/limits",
+                "file": "packages/lib_a/src/limits.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "call",
+                "value": "core@1.0.0/amounts::atLeast",
+                "args": [
+                  {
+                    "kind": "name",
+                    "value": "budget",
+                    "span": {
+                      "start": 148,
+                      "end": 154,
+                      "module": "lib_a@1.0.0/limits",
+                      "file": "packages/lib_a/src/limits.lotus"
+                    }
+                  },
+                  {
+                    "kind": "call",
+                    "value": "core@1.0.0/amounts::checkedAdd",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "spent",
+                        "span": {
+                          "start": 167,
+                          "end": 172,
+                          "module": "lib_a@1.0.0/limits",
+                          "file": "packages/lib_a/src/limits.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "extra",
+                        "span": {
+                          "start": 174,
+                          "end": 179,
+                          "module": "lib_a@1.0.0/limits",
+                          "file": "packages/lib_a/src/limits.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 156,
+                      "end": 180,
+                      "module": "lib_a@1.0.0/limits",
+                      "file": "packages/lib_a/src/limits.lotus"
+                    }
+                  }
+                ],
+                "span": {
+                  "start": 140,
+                  "end": 181,
+                  "module": "lib_a@1.0.0/limits",
+                  "file": "packages/lib_a/src/limits.lotus"
+                }
+              },
+              "span": {
+                "start": 133,
+                "end": 182,
+                "module": "lib_a@1.0.0/limits",
+                "file": "packages/lib_a/src/limits.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 46,
+            "end": 184,
+            "module": "lib_a@1.0.0/limits",
+            "file": "packages/lib_a/src/limits.lotus"
+          },
+          "visibility": "export"
+        },
+        {
+          "name": "lib_b@1.0.0/digests::paid",
+          "params": [
+            {
+              "name": "value",
+              "type": "Amount",
+              "span": {
+                "start": 62,
+                "end": 67,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            },
+            {
+              "name": "fee",
+              "type": "Amount",
+              "span": {
+                "start": 77,
+                "end": 80,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            },
+            {
+              "name": "minimum",
+              "type": "Amount",
+              "span": {
+                "start": 90,
+                "end": 97,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "call",
+                "value": "core@1.0.0/amounts::atLeast",
+                "args": [
+                  {
+                    "kind": "call",
+                    "value": "core@1.0.0/amounts::checkedAdd",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "value",
+                        "span": {
+                          "start": 163,
+                          "end": 168,
+                          "module": "lib_b@1.0.0/digests",
+                          "file": "packages/lib_b/src/digests.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "fee",
+                        "span": {
+                          "start": 170,
+                          "end": 173,
+                          "module": "lib_b@1.0.0/digests",
+                          "file": "packages/lib_b/src/digests.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 143,
+                      "end": 174,
+                      "module": "lib_b@1.0.0/digests",
+                      "file": "packages/lib_b/src/digests.lotus"
+                    }
+                  },
+                  {
+                    "kind": "name",
+                    "value": "minimum",
+                    "span": {
+                      "start": 176,
+                      "end": 183,
+                      "module": "lib_b@1.0.0/digests",
+                      "file": "packages/lib_b/src/digests.lotus"
+                    }
+                  }
+                ],
+                "span": {
+                  "start": 126,
+                  "end": 184,
+                  "module": "lib_b@1.0.0/digests",
+                  "file": "packages/lib_b/src/digests.lotus"
+                }
+              },
+              "span": {
+                "start": 119,
+                "end": 185,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 41,
+            "end": 187,
+            "module": "lib_b@1.0.0/digests",
+            "file": "packages/lib_b/src/digests.lotus"
+          },
+          "visibility": "export"
+        },
+        {
+          "name": "lib_b@1.0.0/digests::opens",
+          "params": [
+            {
+              "name": "preimage",
+              "type": "Bytes32",
+              "span": {
+                "start": 211,
+                "end": 219,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            },
+            {
+              "name": "digest",
+              "type": "Bytes32",
+              "span": {
+                "start": 230,
+                "end": 236,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            }
+          ],
+          "result": "Bool",
+          "body": [
+            {
+              "kind": "return",
+              "expr": {
+                "kind": "binary",
+                "value": "==",
+                "left": {
+                  "kind": "call",
+                  "value": "sha256",
+                  "args": [
+                    {
+                      "kind": "name",
+                      "value": "preimage",
+                      "span": {
+                        "start": 273,
+                        "end": 281,
+                        "module": "lib_b@1.0.0/digests",
+                        "file": "packages/lib_b/src/digests.lotus"
+                      }
+                    }
+                  ],
+                  "span": {
+                    "start": 266,
+                    "end": 282,
+                    "module": "lib_b@1.0.0/digests",
+                    "file": "packages/lib_b/src/digests.lotus"
+                  }
+                },
+                "right": {
+                  "kind": "name",
+                  "value": "digest",
+                  "span": {
+                    "start": 286,
+                    "end": 292,
+                    "module": "lib_b@1.0.0/digests",
+                    "file": "packages/lib_b/src/digests.lotus"
+                  }
+                },
+                "span": {
+                  "start": 266,
+                  "end": 292,
+                  "module": "lib_b@1.0.0/digests",
+                  "file": "packages/lib_b/src/digests.lotus"
+                }
+              },
+              "span": {
+                "start": 259,
+                "end": 293,
+                "module": "lib_b@1.0.0/digests",
+                "file": "packages/lib_b/src/digests.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 189,
+            "end": 295,
+            "module": "lib_b@1.0.0/digests",
+            "file": "packages/lib_b/src/digests.lotus"
+          },
+          "visibility": "export"
+        }
+      ],
+      "contracts": [
+        {
+          "name": "Treasury",
+          "kind": "contract",
+          "params": [
+            {
+              "name": "owner",
+              "type": "PublicKey",
+              "span": {
+                "start": 224,
+                "end": 229,
+                "module": "app@0.1.0/main",
+                "file": "src/main.lotus"
+              }
+            },
+            {
+              "name": "digest",
+              "type": "Bytes32",
+              "span": {
+                "start": 242,
+                "end": 248,
+                "module": "app@0.1.0/main",
+                "file": "src/main.lotus"
+              }
+            },
+            {
+              "name": "budget",
+              "type": "Amount",
+              "span": {
+                "start": 259,
+                "end": 265,
+                "module": "app@0.1.0/main",
+                "file": "src/main.lotus"
+              }
+            }
+          ],
+          "methods": [
+            {
+              "name": "spend",
+              "params": [
+                {
+                  "name": "sig",
+                  "type": "Signature",
+                  "span": {
+                    "start": 296,
+                    "end": 299,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "name": "spent",
+                  "type": "Amount",
+                  "span": {
+                    "start": 312,
+                    "end": 317,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "name": "extra",
+                  "type": "Amount",
+                  "span": {
+                    "start": 327,
+                    "end": 332,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                }
+              ],
+              "body": [
+                {
+                  "kind": "require",
+                  "expr": {
+                    "kind": "call",
+                    "value": "lib_a@1.0.0/limits::withinBudget",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "spent",
+                        "span": {
+                          "start": 369,
+                          "end": 374,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "extra",
+                        "span": {
+                          "start": 376,
+                          "end": 381,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "budget",
+                        "span": {
+                          "start": 383,
+                          "end": 389,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 360,
+                      "end": 390,
+                      "module": "app@0.1.0/main",
+                      "file": "src/main.lotus"
+                    }
+                  },
+                  "span": {
+                    "start": 352,
+                    "end": 392,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "kind": "require",
+                  "expr": {
+                    "kind": "call",
+                    "value": "app@0.1.0/policy::authorized",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "sig",
+                        "span": {
+                          "start": 420,
+                          "end": 423,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "owner",
+                        "span": {
+                          "start": 425,
+                          "end": 430,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 409,
+                      "end": 431,
+                      "module": "app@0.1.0/main",
+                      "file": "src/main.lotus"
+                    }
+                  },
+                  "span": {
+                    "start": 401,
+                    "end": 433,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                }
+              ],
+              "span": {
+                "start": 290,
+                "end": 439,
+                "module": "app@0.1.0/main",
+                "file": "src/main.lotus"
+              }
+            },
+            {
+              "name": "reveal",
+              "params": [
+                {
+                  "name": "preimage",
+                  "type": "Bytes32",
+                  "span": {
+                    "start": 460,
+                    "end": 468,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "name": "value",
+                  "type": "Amount",
+                  "span": {
+                    "start": 479,
+                    "end": 484,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "name": "fee",
+                  "type": "Amount",
+                  "span": {
+                    "start": 494,
+                    "end": 497,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                }
+              ],
+              "body": [
+                {
+                  "kind": "require",
+                  "expr": {
+                    "kind": "call",
+                    "value": "lib_b@1.0.0/digests::opens",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "preimage",
+                        "span": {
+                          "start": 540,
+                          "end": 548,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "digest",
+                        "span": {
+                          "start": 550,
+                          "end": 556,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 525,
+                      "end": 557,
+                      "module": "app@0.1.0/main",
+                      "file": "src/main.lotus"
+                    }
+                  },
+                  "span": {
+                    "start": 517,
+                    "end": 559,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                },
+                {
+                  "kind": "require",
+                  "expr": {
+                    "kind": "call",
+                    "value": "lib_b@1.0.0/digests::paid",
+                    "args": [
+                      {
+                        "kind": "name",
+                        "value": "value",
+                        "span": {
+                          "start": 590,
+                          "end": 595,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "fee",
+                        "span": {
+                          "start": 597,
+                          "end": 600,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "value": "budget",
+                        "span": {
+                          "start": 602,
+                          "end": 608,
+                          "module": "app@0.1.0/main",
+                          "file": "src/main.lotus"
+                        }
+                      }
+                    ],
+                    "span": {
+                      "start": 576,
+                      "end": 609,
+                      "module": "app@0.1.0/main",
+                      "file": "src/main.lotus"
+                    }
+                  },
+                  "span": {
+                    "start": 568,
+                    "end": 611,
+                    "module": "app@0.1.0/main",
+                    "file": "src/main.lotus"
+                  }
+                }
+              ],
+              "span": {
+                "start": 453,
+                "end": 617,
+                "module": "app@0.1.0/main",
+                "file": "src/main.lotus"
+              }
+            }
+          ],
+          "span": {
+            "start": 206,
+            "end": 619,
+            "module": "app@0.1.0/main",
+            "file": "src/main.lotus"
+          },
+          "visibility": "private"
+        }
+      ]
+    },
+    "bindings": {
+      "Treasury": {
+        "owner": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "digest": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
+        "budget": "1000"
+      }
+    }
+  }
+}

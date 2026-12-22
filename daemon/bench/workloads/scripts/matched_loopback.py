@@ -31,7 +31,10 @@ if a.fixture_hash_site:
         raise ValueError('Fixture hash acceleration is restricted to native steady preparation')
     hash_acceleration = install_fixture_hash(a.fixture_hash_site)
 code=script.read_text();adaptations=[]
-code=code.replace(chr(34)+'-highbandwidthtx=1'+chr(34),chr(34)+'-highbandwidthtx=1'+chr(34)+', '+chr(34)+'-txreconfull=1'+chr(34)+', '+chr(34)+'-avalanche=0'+chr(34))
+if a.series == 'v2':
+    has_txreconfull = any('txreconfull' in f.read_text(errors='replace') for f in (a.source/'src').glob('*.cpp'))
+    extra = (chr(34)+'-txreconfull=1'+chr(34)+', ') if has_txreconfull else ''
+    code=code.replace(chr(34)+'-highbandwidthtx=1'+chr(34),chr(34)+'-highbandwidthtx=1'+chr(34)+', '+extra+chr(34)+'-avalanche=0'+chr(34))
 adaptations.append('Explicit current527 full-membership reconciliation enabled; Avalanche disabled; timed core unchanged')
 if not 1024 <= a.port_base <= 65530:
     raise ValueError('Invalid benchmark port range')

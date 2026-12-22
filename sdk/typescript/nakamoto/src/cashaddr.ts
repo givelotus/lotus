@@ -41,8 +41,8 @@ export interface CashaddrDecoded {
 }
 
 /**
- * The 40-bit BCH-code polymod shared by CashAddr and Lotus v2 addresses,
- * without CashAddr's final xor with 1 (Lotus v2 addresses.md "Checksum").
+ * The 40-bit BCH-code polymod shared by CashAddr and Lotus addresses,
+ * without CashAddr's final xor with 1 (Lotus addresses.md "Checksum").
  */
 export function polymod40(values: readonly number[]): bigint {
   const generator = [

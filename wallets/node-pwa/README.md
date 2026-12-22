@@ -5,7 +5,7 @@ view over the node's ordinary wallet and node RPCs (`getbalances`,
 `sendmany`, `listtransactions`, `getpeerinfo`, …), so the keys stay in the
 node's wallet. It is not the Frank app and has no server of its own.
 
-Design: [PWA and Qt-removal research](../../docs/lotus-v2/research/addendum-designs/P1-pwa-wallet-and-Q1-qt-removal.md)
+Design: [PWA and Qt-removal research](../../docs/lotus/research/addendum-designs/P1-pwa-wallet-and-Q1-qt-removal.md)
 (§2 is the app, §2.9 the parity checklist).
 This directory implements phase 1: overview, send, receive, transactions,
 wallets, peers, message signing/verification, mining, console and node information.
@@ -19,10 +19,9 @@ generator 1.8.0); `VENDOR.json` records their origin, licence and sha256.
 
 Use **Sign / verify message** in the sidebar. Signing calls the selected
 wallet's `signmessage` RPC; verification calls the node's `verifymessage`
-RPC and needs no loaded wallet. Both implement the daemon's legacy compact
-signature format for P2PKH addresses. Native V2 and script addresses are not
-supported by these RPCs; the UI displays the daemon's errors rather than
-creating a different signature scheme.
+RPC and needs no loaded wallet. The connected node advertises the format.
+Lotus uses a network-bound compact signature for single-key Lotus addresses.
+eCash uses its legacy compact signature for P2PKH addresses.
 
 Messages retain their spaces and line breaks. Keys remain in the daemon. If
 the selected wallet is locked, the UI requests a passphrase for a 60-second
@@ -67,6 +66,8 @@ display removes redundant zeroes only; nonzero atomic units are never hidden.
 Supported algorithms are compiled into this bundle:
 
 - `sha256d`: 80-byte header, 32-bit little-endian nonce at byte 76.
+- `lotus-blockid`: 134-byte header, 64-bit little-endian nonce at byte 42,
+  using the reset chain's BLAKE3 hash tags.
 - `lotus-v2-blockid`: 134-byte header, 64-bit little-endian nonce at byte 42;
   domain-separated BLAKE3 body, work and block-ID hashes with the raw chain
   identity. This is not a single BLAKE3 hash of the serialized header.
@@ -97,6 +98,9 @@ npx playwright test --config test/smoke/playwright.config.mjs ui-controls.spec.m
 `test/smoke/mining-node-proof.mjs` is an explicit opt-in accepted-block proof
 using a supplied binary, a fresh isolated regtest datadir, and owned ports.
 It writes a receipt with binary hash, descriptor provenance and accepted tip.
+The normal proof uses launch rules and standard transactions, with loopback
+Chronik and peer networking disabled. Set `NODE_PWA_MINING_RPC_HASH_ORDER=digest`
+to replay a preview.7 node that spells RPC hashes in digest order.
 Its audited historical-reference path requires
 `NODE_PWA_MINING_ALLOW_REFERENCE=1` explicitly and does not enable mining
 on older nodes in the public UI.
@@ -240,21 +244,26 @@ cmake -B build -DWALLET_PWA_BUNDLE=$PWD/dist/node-pwa-0.1.0.tar.gz \
       -DWALLET_PWA_BUNDLE_SHA256=$(cut -d' ' -f1 dist/node-pwa-0.1.0.tar.gz.sha256)
 ```
 
-Configure fails if the hash does not match. Release builds take the bundle
-from a GitHub release asset instead: `.github/workflows/node-pwa.yml` runs the
-tests and lint, packs twice and compares, uploads the bundle as an artifact,
-and on a `node-pwa-vX.Y.Z` tag publishes the tarball and its `.sha256`. The
-daemon's pin (the depends recipe and `daemon/wallet-pwa-version`) is then
-bumped by hand.
+Configure fails if the hash does not match. CI and release packaging run on
+TeamCity. `1. Lotus CI checks` (`Lotus_SourceLayout`) runs the tests and lint,
+packs twice and compares, and keeps the bundle as a build artifact whenever
+`wallets/node-pwa/` changes on `main`. For a `node-pwa-vX.Y.Z` release,
+`2. Lotus Node PWA release candidate` (`Lotus_NodePwaReleaseCandidate`) verifies
+the package built from the pinned release commit, and the daemon release
+qualification job packages the same pinned commit into the node. The daemon's
+pin (the depends recipe and `daemon/wallet-pwa-version`) is bumped by hand.
 
-## Built-in Lotus V2 pool mining
+## Built-in Lotus pool mining
 
-The Mining page supports solo mining and the built-in Lotus V2 pool over the
+The Mining page supports solo mining and the built-in Lotus pool over the
 existing authenticated node RPC connection. It never starts or resumes mining
-automatically. Review the pool address, operator commission and PPLNS share
-window, choose a native payout destination and worker name, then press Start.
-Pool statistics and the PPLNS window live in node memory and clear on restart.
-A share count or PPLNS weight is not an earned balance or a promised payout.
+automatically. Review the pool address and operator commission, choose a native
+payout destination and worker name, then press Start.
+
+The node saves unpaid shares in its network data directory periodically as it
+accepts shares and again on clean shutdown. The pool reloads the saved shares
+on restart. Live worker sessions and their counters start fresh. Share counts
+and weights measure contributions toward possible future payouts.
 
 Native pool payouts require the node's explicit `address.nativehrp` and
 `xpiaddr` in `address.acceptedformats`; the legacy default address format and
@@ -263,9 +272,10 @@ prefix remain independent. Selected-wallet payouts additionally require:
 "xpiaddr", template: "keyhash"}`. The app calls
 `getnewaddress("Pool mining", "native")` and verifies selected-wallet ownership
 with native `getaddressinfo` before mining. Older nodes leave that provider
-disabled. External native wallets are a separate explicit provider; the user
-supplies an address they control. Native receiving ownership does not imply
-that the ordinary wallet Send flow can spend native funds.
+disabled. To use an external native wallet, supply an address you control. When
+the node advertises `wallet.native_sending` with `available: true` and
+`method: "walletcreatefundednativepsbt"`, Send can build and submit native
+payments using confirmed funds.
 
 The browser uses the existing bounded WebGPU worker and native three-stage
 PoW with CPU verification, searches only its assigned 24-bit nonce prefix,

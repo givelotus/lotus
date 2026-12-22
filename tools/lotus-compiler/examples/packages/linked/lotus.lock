@@ -1,0 +1,33 @@
+{
+  "schema": "lotus/package-lock/1",
+  "root": {
+    "name": "pay",
+    "version": "0.1.0",
+    "dependencies": {
+      "policy": "policy@1.0.0"
+    }
+  },
+  "packages": [
+    {
+      "name": "policy",
+      "version": "1.0.0",
+      "locator": {
+        "kind": "path",
+        "path": "packages/policy"
+      },
+      "root": "packages/policy",
+      "dependencies": {},
+      "files": [
+        {
+          "path": "lotus.toml",
+          "digest": "03b99938f7e8a394a7a03e98ba0bf69773153a9b720522efb22bd0d83c3614c3"
+        },
+        {
+          "path": "src/escrow.lotus",
+          "digest": "5de128b511e6f4b23ac89f3b1e483bc9ed2b08ea906870570c5f2e5af1bf59d0"
+        }
+      ],
+      "treeDigest": "c556dcc3d7b979cee08dab7e9324f070db8e67055041b3686ff46b7944689721"
+    }
+  ]
+}

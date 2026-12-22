@@ -24,7 +24,7 @@ import {
 } from '../src/script.js'
 import {
   SIGHASH_ALL,
-  SIGHASH_LOTUS,
+  SIGHASH_LOTUS_LEGACY,
   parseTransaction,
   sighash,
   type SpentOutput,
@@ -231,7 +231,7 @@ function mustSighash(
     chain.family === 'btc'
       ? 'legacy'
       : chain.family === 'xpi'
-      ? 'lotus'
+      ? 'lotus-legacy'
       : 'forkid'
   const hashed = sighash(tx, 0, chain, hashType, {
     algorithm,
@@ -670,14 +670,14 @@ describe('per-chain script eras', () => {
     // "1->2 Lotus sighash ALL" is the same preimage (script OP_3, codesep
     // 4294967295). A matching script must not drop the extension.
     const pub = fromHex(PUB)
-    const hashType = SIGHASH_LOTUS | SIGHASH_ALL
+    const hashType = SIGHASH_LOTUS_LEGACY | SIGHASH_ALL
     const locking = concat(push(pub), Uint8Array.of(0xac))
     const tx = oneInput(0, 0xffffffff)
     const amount = 50_000n
     const spent: SpentOutput[] = [{ value: amount, scriptPubKey: locking }]
     const executed = sha256(sha256(locking))
     const consensus = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: locking,
       amount,
       spent,
@@ -686,7 +686,7 @@ describe('per-chain script eras', () => {
       codeSeparatorPosition: 0xffffffff,
     })
     const bare = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: locking,
       amount,
       spent,
@@ -724,7 +724,7 @@ describe('per-chain script eras', () => {
       { value: amount, scriptPubKey: separated },
     ]
     const separatedDigest = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: separated,
       amount,
       spent: separatedSpent,
@@ -745,7 +745,7 @@ describe('per-chain script eras', () => {
       ),
     ).toEqual({ ok: true, value: true })
     const byteOffset = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: separated,
       amount,
       spent: separatedSpent,
@@ -779,7 +779,7 @@ describe('per-chain script eras', () => {
       { value: amount, scriptPubKey: skipped },
     ]
     const skippedDigest = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: skipped,
       amount,
       spent: skippedSpent,
@@ -804,7 +804,7 @@ describe('per-chain script eras', () => {
     const p2shLock = p2sh(redeem)
     const p2shSpent: SpentOutput[] = [{ value: amount, scriptPubKey: p2shLock }]
     const redeemDigest = sighash(tx, 0, XPI_MAINNET, hashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       scriptCode: redeem,
       amount,
       spent: p2shSpent,

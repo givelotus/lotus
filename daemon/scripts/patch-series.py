@@ -103,7 +103,7 @@ def replay(workspace, manifest, base=None, check=False, provenance=None, expect_
         subprocess.run(['git', 'clone', '--quiet', '--shared', '--no-checkout', str(workspace), str(repo)], check=True)
         git(repo, 'checkout', '--quiet', '--detach', target)
         for index, (path, mail) in enumerate(entries):
-            config = ('-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Lotus Builder', '-c', 'user.email=build@givelotus.org', '-c', 'commit.gpgsign=false')
+            config = ('-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Lotus Builder', '-c', 'user.email=build@lotus.net', '-c', 'commit.gpgsign=false')
             if mail:
                 git(repo, *config, 'am', '--keep-non-patch', '--keep-cr', '--whitespace=nowarn', '--committer-date-is-author-date', str(path.resolve()))
             else:

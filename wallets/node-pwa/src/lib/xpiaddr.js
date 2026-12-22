@@ -88,6 +88,8 @@ export function encode(hrp, root) { return encodeTyped(hrp, root, VERSION_ROOT);
  * @returns {{hrp: string, type: number, payload: Uint8Array}}
  */
 export function decodeTyped(addr, expectedHrp) {
+  // Unicode case conversion can fold characters outside the wire alphabet into it.
+  if (/[^\x00-\x7f]/.test(addr)) throw new XpiAddrError('bad character');
   if (addr !== addr.toLowerCase() && addr !== addr.toUpperCase()) throw new XpiAddrError('mixed case');
   const a = addr.toLowerCase();
   const sep = a.lastIndexOf('1');

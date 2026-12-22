@@ -59,7 +59,7 @@ export type AddressEncoding =
   | 'cashaddr'
   | 'bech32'
   | 'bech32m'
-  | 'lotus'
+  | 'lotus-legacy'
 
 export interface AddressForm {
   readonly encoding: AddressEncoding
@@ -326,7 +326,7 @@ const LOTUS_TOKEN = 'lotus'
 const LOTUS_TOKEN_BYTES = Uint8Array.of(0x6c, 0x6f, 0x74, 0x75, 0x73)
 
 function chainByLotus(net: string): ChainDescriptor | undefined {
-  const matches = CHAINS.filter(item => item.lotusNetChar === net)
+  const matches = CHAINS.filter(item => item.lotusLegacyNetChar === net)
   if (matches.length !== 1) return undefined
   return matches[0]
 }
@@ -344,7 +344,7 @@ function encodeLotus(
   chain: ChainDescriptor,
   script: Uint8Array,
 ): AddressResult<string> {
-  const net = chain.lotusNetChar
+  const net = chain.lotusLegacyNetChar
   if (net === null) return fail({ code: 'address-format-not-pinned' })
   const payload = concatBytes([Uint8Array.of(0), script])
   const body = concatBytes([payload, lotusChecksum(net, payload)])
@@ -428,7 +428,7 @@ function decodeLotus(
     value: Object.freeze({
       destination: destination.value,
       chain: detected,
-      encoding: 'lotus' as const,
+      encoding: 'lotus-legacy' as const,
       text: `${LOTUS_TOKEN}${net}${encodeBase58(decoded.value)}`,
     }),
   }
@@ -438,8 +438,8 @@ function encodingsFor(
   chain: ChainDescriptor,
   kind: Destination['kind'],
 ): AddressEncoding[] {
-  if (chain.lotusNetChar !== null) {
-    if (kind === 'p2pkh' || kind === 'p2sh') return ['lotus']
+  if (chain.lotusLegacyNetChar !== null) {
+    if (kind === 'p2pkh' || kind === 'p2sh') return ['lotus-legacy']
     return []
   }
   if (kind === 'p2pkh' || kind === 'p2sh') {
@@ -471,7 +471,7 @@ function encodeCash(
   type: 0 | 1,
   hash: Uint8Array,
 ): AddressResult<string> {
-  if (chain.lotusNetChar !== null) {
+  if (chain.lotusLegacyNetChar !== null) {
     return fail({ code: 'address-format-not-pinned' })
   }
   const prefix = chain.cashaddrPrefix
@@ -497,7 +497,7 @@ function encodeLegacy(
   version: number,
   hash: Uint8Array,
 ): AddressResult<string> {
-  if (chain.lotusNetChar !== null) {
+  if (chain.lotusLegacyNetChar !== null) {
     return fail({ code: 'address-format-not-pinned' })
   }
   const payload = new Uint8Array(hash.length + 1)
@@ -544,7 +544,7 @@ export function encodeAddress(
   }
   const sized = scriptOf(destination)
   if (!sized.ok) return sized
-  if (encoding === 'lotus') return encodeLotus(chain, sized.value)
+  if (encoding === 'lotus-legacy') return encodeLotus(chain, sized.value)
   switch (destination.kind) {
     case 'p2pkh':
       if (encoding === 'cashaddr') return encodeCash(chain, 0, destination.hash)
@@ -981,7 +981,7 @@ function decodeLegacy(
   chain: ChainDescriptor | undefined,
 ): AddressResult<DecodedAddress> {
   if (chain === undefined) return fail({ code: 'chain-required' })
-  if (chain.lotusNetChar !== null) {
+  if (chain.lotusLegacyNetChar !== null) {
     return fail({ code: 'wrong-prefix', prefix: '' })
   }
   const decoded = decodeBase58Check(text)
@@ -1025,7 +1025,7 @@ function decodePrefixless(
 ): AddressResult<DecodedAddress> {
   if (
     chain === undefined ||
-    chain.lotusNetChar !== null ||
+    chain.lotusLegacyNetChar !== null ||
     chain.cashaddrPrefix === null
   ) {
     return decodeLegacy(text, chain)

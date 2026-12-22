@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: lotus-v2-explorer
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: lotus-v2-explorer
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class DynamicScrollView extends StatelessWidget {
-  const DynamicScrollView({Key? key, required this.child}) : super(key: key);
+  const DynamicScrollView({super.key, required this.child});
 
   final Widget child;
 

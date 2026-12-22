@@ -1,0 +1,36 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// A collateralised loan that anyone may liquidate when the oracle's current
+// price puts the collateral below 150% of the debt.
+//
+// The price is not a signed message the liquidator brings: a signed price
+// stays valid forever, so an old one could be replayed long after the market
+// moved. The loan instead reads the oracle's price coin (see oracle-price.lotus)
+// without spending it. The oracle replaces its price coin whenever it
+// publishes, and a replaced coin is spent and can no longer be read, so the
+// only price a liquidation can use is the current one.
+//
+// The token id authenticates the price coin: anyone can copy its other fields,
+// but only the oracle can mint the feed token.
+
+function price_commitment(price: Int): Bytes32 {
+    return bytes32(state_hash(num2bin(price, 16)));
+}
+
+contract Loan<feed: TokenId, debt: Int, lender: BranchRoot, borrower_key: PublicKey> {
+    function liquidate(price: Int) {
+        require(tx.reads[0].token_id == feed);
+        require(tx.reads[0].branch(1) == price_commitment(price));
+        // The collateral's worth (atoms * price / 1e6) is below 1.5 * debt.
+        require(this.coin.value * price * 2 < debt * 3 * 1000000);
+        require(tx.outputs[0].exclusive_branch(lender));
+        require(tx.outputs[0].value >= this.coin.value - 10000);
+    }
+
+    function repay(signature: Signature) {
+        require(checksig(signature, borrower_key));
+        require(tx.outputs[0].exclusive_branch(lender));
+        require(tx.outputs[0].value >= debt);
+    }
+}

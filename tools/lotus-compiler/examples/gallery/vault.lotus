@@ -1,0 +1,28 @@
+contract Vault<owner: PublicKey, guardian: PublicKey, recovery_height: Int> {
+    function preserve(signature: Signature) {
+        require(checksig(signature, owner));
+        // Every vault coin in the transaction runs this method against its own value.
+        // Allow only one, so a second vault coin cannot be merged into this successor
+        // and lose its value to the fee.
+        vaults = 0;
+        for input in tx.inputs {
+            if input.is_spend {
+                if input.coin.requires_branch(this.root) { vaults += 1; }
+            }
+        }
+        require(vaults == 1);
+        count = 0;
+        for output in tx.outputs {
+            count += 1;
+            require(output.token_id == this.coin.token_id);
+            require(output.value == this.coin.value);
+            require(output.continues_branch(this.root));
+        }
+        require(count == 1);
+    }
+
+    function recover(signature: Signature) {
+        require(check_lock(1, recovery_height));
+        require(checksig(signature, guardian));
+    }
+}

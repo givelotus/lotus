@@ -1,0 +1,150 @@
+[
+  {
+    "source": "contract C { function spend(flag: Bool) { require(flag); } }",
+    "artifact": {
+      "schema": "lotus/contract-artifact/2",
+      "target": "P01-P02-P03-candidate-2026-10-14",
+      "commitmentProfile": "reset",
+      "contract": "C",
+      "kind": "contract",
+      "constructor": [],
+      "bindings": [],
+      "methods": [
+        {
+          "name": "spend",
+          "invocation": "spend",
+          "args": [
+            {
+              "name": "flag",
+              "type": "Bool"
+            }
+          ],
+          "scriptHex": "654e",
+          "leaf": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
+          "proof": [],
+          "root": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
+          "sourceMap": [
+            {
+              "source": {
+                "start": 42,
+                "end": 56
+              },
+              "byteStart": 0,
+              "byteEnd": 1,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 22,
+                "end": 58
+              },
+              "byteStart": 1,
+              "byteEnd": 2,
+              "op": "N(1)"
+            }
+          ],
+          "staticResources": {
+            "scriptBytes": 2,
+            "opcodes": 2,
+            "maxStackItems": 1,
+            "helperExpansions": 0,
+            "dynamicSignatureChecks": 0
+          }
+        }
+      ],
+      "policy": {
+        "branches": [
+          "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ],
+        "root": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
+        "treeRecipe": "sorted-leaves-largest-power-split-v1"
+      }
+    }
+  },
+  {
+    "source": "token C { function issue(delta: Amount) { require(delta > 0); } }",
+    "artifact": {
+      "schema": "lotus/contract-artifact/2",
+      "target": "P01-P02-P03-candidate-2026-10-14",
+      "commitmentProfile": "reset",
+      "contract": "C",
+      "kind": "token",
+      "constructor": [],
+      "bindings": [],
+      "methods": [
+        {
+          "name": "issue",
+          "invocation": "mint",
+          "mintAmountParam": "delta",
+          "args": [],
+          "scriptHex": "00aa654e",
+          "leaf": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
+          "proof": [],
+          "root": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
+          "sourceMap": [
+            {
+              "source": {
+                "start": 58,
+                "end": 59
+              },
+              "byteStart": 0,
+              "byteEnd": 1,
+              "op": "ZERO"
+            },
+            {
+              "source": {
+                "start": 50,
+                "end": 59
+              },
+              "byteStart": 1,
+              "byteEnd": 2,
+              "op": "GREATERTHAN"
+            },
+            {
+              "source": {
+                "start": 42,
+                "end": 61
+              },
+              "byteStart": 2,
+              "byteEnd": 3,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 19,
+                "end": 63
+              },
+              "byteStart": 3,
+              "byteEnd": 4,
+              "op": "N(1)"
+            }
+          ],
+          "staticResources": {
+            "scriptBytes": 4,
+            "opcodes": 4,
+            "maxStackItems": 2,
+            "helperExpansions": 0,
+            "dynamicSignatureChecks": 0
+          }
+        }
+      ],
+      "policy": {
+        "branches": [
+          "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ],
+        "root": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
+        "treeRecipe": "sorted-leaves-largest-power-split-v1"
+      }
+    }
+  }
+]

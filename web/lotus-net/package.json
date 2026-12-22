@@ -1,0 +1,57 @@
+{
+  "name": "lotus-net",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1",
+    "generate": "nuxt generate",
+    "build": "nuxt build",
+    "lint": "npx nuxt prepare && eslint .",
+    "pregenerate": "npm run prepare:site",
+    "postgenerate": "node scripts/check-escaping.mjs && node scripts/sitemap.mjs && node scripts/install-citizens-edge.mjs",
+    "stage:citizens-edge": "node scripts/install-citizens-edge.mjs --force",
+    "test:citizens-edge": "node --test edge/member-edge.test.mjs scripts/install-citizens-edge.test.mjs",
+    "predev": "npm run prepare:site",
+    "prebuild": "npm run prepare:site",
+    "prepare:site": "node scripts/ensure-compiler.mjs && node scripts/check-i18n.mjs && node scripts/brand-kit.mjs && node scripts/precalc-sim-presets.mjs && node scripts/specs.mjs && node scripts/writing.mjs && node scripts/guides.mjs && node scripts/releases.mjs && node scripts/updates.mjs --feed",
+    "precalc:sim": "node scripts/precalc-sim-presets.mjs",
+    "email:draft": "node scripts/updates.mjs --email",
+    "email:brevo-draft": "node scripts/updates.mjs --brevo-draft",
+    "test:i18n": "node scripts/check-i18n.mjs",
+    "test:sim": "node --test app/sim/*.test.ts",
+    "test:updates": "node --test scripts/updates.test.mjs",
+    "test:specs": "node --test scripts/specs.test.mjs",
+    "seo:indexnow": "node scripts/indexnow.mjs",
+    "test:personas": "node scripts/persona-browser.mjs",
+    "test:account-client": "node --test ../../sdk/typescript/lotus-account/index.test.mjs",
+    "test:citizens-mining": "node scripts/citizens-mining-browser.mjs",
+    "test:citizens-sessions": "node scripts/citizens-sessions-browser.mjs",
+    "test:citizens-entry": "node scripts/citizens-entry-browser.mjs",
+    "test:citizens-account": "node scripts/citizens-account-browser.mjs",
+    "qa:web-trio": "node scripts/qa-web-trio.mjs"
+  },
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "@serenity-kit/opaque": "1.1.0",
+    "nuxt": "4.7.0",
+    "reka-ui": "^2.12.0",
+    "vue": "^3.5.0",
+    "vue-i18n": "11.4.24",
+    "vue-router": "^5.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "github-slugger": "2.0.0",
+    "globals": "^17.15.0",
+    "markdown-it": "15.0.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vue-eslint-parser": "^10.5.1"
+  }
+}

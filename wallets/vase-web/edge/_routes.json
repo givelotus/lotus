@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "include": [
+    "/live.html",
+    "/node-profile",
+    "/readyz",
+    "/chronik",
+    "/chronik/*",
+    "/api",
+    "/api/*",
+    "/send",
+    "/auth",
+    "/connect",
+    "/connect/",
+    "/pair",
+    "/claim",
+    "/claim/*"
+  ],
+  "exclude": [
+    "/assets/*",
+    "/downloads/*",
+    "/.well-known/*",
+    "/sw.js",
+    "/wallet.webmanifest"
+  ]
+}

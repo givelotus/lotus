@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>cashew</string>
+	<string>Vase</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -24,16 +24,46 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>net.lotus.wallet.payment</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lotus</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>net.lotus.wallet.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lotus-auth</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSContactsUsageDescription</key>
-	<string>Show and keep your phone contacts up to date in Vase, and optionally save a Lotus address to a contact you choose.</string>
+	<string>Optionally read phone contacts in Vase so you can import or link contacts locally. Vase never modifies your phone contacts.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vase needs to use the Camera to scan QR codes</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Your location is needed to find nearby events</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location is needed to find nearby events</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Vase uses Face ID to lock your wallet and confirm sensitive actions such as sending XPI, viewing your Recovery Code, and pairing devices.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:math';
 
@@ -104,7 +105,7 @@ class JSONRPCWebsocket {
 
   void _handleResponse(RPCResponse response) {
     final handler = outstandingRequests[response.id!] ??
-        (RPCResponse _response) {
+        (RPCResponse response) {
           // TODO: Log error here - electrum misbehaving.
         };
     handler(response);
@@ -147,10 +148,10 @@ class JSONRPCWebsocket {
       serverSide: false,
     );
 
-    print('RPC CONNECT');
+    dev.log('RPC CONNECT', name: 'JSONRPCWebsocket');
 
     _rpcSocket?.listen((dynamic data) {
-      print('RPC LISTEN');
+      dev.log('RPC LISTEN', name: 'JSONRPCWebsocket');
       Map<String, dynamic> jsonResult = jsonDecode(data);
       // Attempt to deserialize response
       final response = RPCResponse.fromJson(jsonResult);
@@ -160,7 +161,7 @@ class JSONRPCWebsocket {
       }
       return _handleResponse(response);
     }, onError: (dynamic error) {
-      print('RPC ERROR $error');
+      dev.log('RPC ERROR $error', name: 'JSONRPCWebsocket');
       if (disconnectHandler != null) {
         disconnectHandler!(error);
       }
@@ -170,7 +171,7 @@ class JSONRPCWebsocket {
                 0, 'Disconnected from electrum while awaiting response')));
       }
     }, onDone: () {
-      print('RPC DONE??');
+      dev.log('RPC DONE??', name: 'JSONRPCWebsocket');
       if (disconnectHandler != null) {
         disconnectHandler!(null);
       }
@@ -231,7 +232,7 @@ class JSONRPCWebsocket {
   }
 
   void dispose() {
-    print('called dispose');
+    dev.log('called dispose', name: 'JSONRPCWebsocket');
     _rpcSocket?.close();
   }
 }

@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Network parameters — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/network-parameters.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="network-parameters">Network parameters</h1>
+<p>Lotus runs three networks with one set of rules: mainnet, the public testnet and regtest, the local test network. This page lists the values that differ between them. Every rule these values feed is specified on its topic page.</p>
+<h2 id="networks">Networks</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Mainnet</th>
+<th>Testnet</th>
+<th>Regtest</th>
+</tr></thead><tbody>
+<tr>
+<td>Chain name</td>
+<td><code>Lotus mainnet</code></td>
+<td><code>Lotus testnet</code></td>
+<td><code>Lotus regtest</code></td>
+</tr>
+<tr>
+<td>Chain id, <code>H_chain(name)</code> (raw byte order)</td>
+<td><code>36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab</code></td>
+<td><code>351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806</code></td>
+<td><code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code></td>
+</tr>
+<tr>
+<td>Address prefix</td>
+<td><code>xpi</code></td>
+<td><code>txpi</code></td>
+<td><code>rxpi</code></td>
+</tr>
+<tr>
+<td>P2P port</td>
+<td>10605</td>
+<td>11605</td>
+<td>12605</td>
+</tr>
+<tr>
+<td>RPC port</td>
+<td>10604</td>
+<td>11604</td>
+<td>12604</td>
+</tr>
+<tr>
+<td>P2P magic (<code>netMagic</code>)</td>
+<td><code>ce ae de 98</code></td>
+<td><code>c2 b6 f0 cf</code></td>
+<td><code>9e bd fd c5</code></td>
+</tr>
+<tr>
+<td>Block-file magic (<code>diskMagic</code>)</td>
+<td><code>da c6 dd e4</code></td>
+<td><code>f3 9f f4 96</code></td>
+<td><code>8d 99 bf cc</code></td>
+</tr>
+<tr>
+<td>First peer (<code>vSeeds</code>)</td>
+<td><code>mainnet.lotus.net</code></td>
+<td><code>testnet.lotus.net</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td>Snowstorm sample size K (default)</td>
+<td>37</td>
+<td>15</td>
+<td>37</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A chain id is the tagged hash of the network's name, <code>ChainID = H_chain(ASCII(name))</code>, that is <code>B3(&quot;Lotus/chain&quot; || 00 || ASCII(name))</code>. Every network uses this rule, regtest included. The tag is listed in <a href="serialization.html#tagged-hash-labels">Serialization formats</a>.</li>
+<li>The first peer is a public node, not a DNS seeder. Finding no seeder records under the name, the node keeps the name as a peer address on the default port, syncs from it as an outbound peer, and learns the rest by address gossip.</li>
+<li>The node has no fixed seeds.</li>
+<li>RPC binds to loopback with the inherited authenticated RPC controls. Tests use separate data directories and dynamically allocated loopback ports, never the live defaults.</li>
+<li>The P2P magic is used only where the 28-byte message header is (<a href="serialization.html#p2p-message-header">Serialization formats</a>); <code>p2p-lotus</code> messages carry no magic (<a href="networking.html#transports">Networking and sync</a>).</li>
+<li>CAIP-2 chain identifiers for applications are listed in <a href="browser-connect.html#caip-2-chain-identification">Browser Connect</a>.</li>
+</ul>
+<h2 id="genesis">Genesis</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Mainnet</th>
+<th>Testnet</th>
+<th>Regtest</th>
+</tr></thead><tbody>
+<tr>
+<td>Genesis time</td>
+<td>2026-12-21T20:50:00Z (Unix 1797886200)</td>
+<td>2026-12-11T00:00:00Z (Unix 1796947200)</td>
+<td>Unix 1296688602</td>
+</tr>
+<tr>
+<td>Genesis target (<code>nBits</code>)</td>
+<td><code>0x1a280830</code></td>
+<td><code>0x1d050000</code></td>
+<td><code>0x207fffff</code></td>
+</tr>
+<tr>
+<td>Genesis work <span class="math-inline">$W_g$</span></td>
+<td>1,800,000,641,450,944</td>
+<td>858,993,459</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Genesis nonce</td>
+<td>17503505717181416971</td>
+<td>901469460</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Genesis block id</td>
+<td><code>00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>24d301365eec2e338969ceb8716fc145634d95a050e149455179000000000000</code>)</td>
+<td><code>00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000</code>)</td>
+<td><code>40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5</code> (byte-reversed text, as <code>getblockhash 0</code> prints it; raw digest <code>a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440</code>)</td>
+</tr>
+<tr>
+<td>Genesis allocations</td>
+<td>None; the genesis coin set is empty</td>
+<td>None</td>
+<td>None</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Genesis has a zero previous id, its network's target and time, and the initial monetary state (<a href="state.html">State and commitments</a>).</li>
+<li>The genesis target is not passed through the difficulty rule. It sets block 1's difficulty and is the network's work anchor <span class="math-inline">$W_g$</span>.</li>
+<li>The node refuses to build a network whose genesis bits have any other work than its <span class="math-inline">$W_g$</span>.</li>
+<li>The mainnet <span class="math-inline">$W_g$</span> is the expected work of an assumed launch fleet of 1,000 high-end GPUs (about 15 TH/s) in one 120-second block.</li>
+<li>No genesis package depends on unspecified behavior inherited from Bitcoin ABC.</li>
+<li>Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket strings, logs, and <code>decodepsbt</code>) are byte-reversed (<code>rpc_genesis_byte_order: &quot;reverse-native&quot;</code> in <code>docs/lotus/network-profiles/v1.json</code>) across mainnet, testnet (<code>preview.10</code>+), and regtest; binary forms (Chronik binary Protobuf, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, and addresses) stay raw.</li>
+</ul>
+<h3 id="mainnet-launch-values">Mainnet launch values</h3>
+<p>The mainnet genesis block contains a version 7 coinbase with “In the beginning was the Logos” and the Lotus Legacy genesis ID. A symbolic version 1 “Returned to sender” transaction references output zero of the Bitcoin genesis coinbase. Both 50 XPI outputs name the Bitcoin genesis key. Neither enters the coin set or supply. This exception applies only to the configured genesis block.</p>
+<p>The mainnet genesis nonce and genesis block id were set when the genesis block was ground.</p>
+<ul>
+<li>The nonce is the one found by the launch deadline that gave the lowest block id.</li>
+<li>The id need not meet the genesis target, because nothing checks a genesis block's proof of work.</li>
+<li>The node refuses to start on mainnet unless the block built with the nonce has the id.</li>
+<li>The mainnet CAIP-2 identifier, derived from the genesis block id, is <code>bip122:00000000000079514549e150a0954d63</code>.</li>
+<li>Mainnet has no block 1 before the genesis time. The network registry (<code>docs/lotus/network-profiles/v1.json</code>) therefore records the mainnet genesis with status <code>genesis-published-mainnet</code> and no block-1 checkpoint or index profile; both are added once the network has produced blocks. The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.</li>
+</ul>
+<h2 id="avalanche-stakes-and-quorum">Avalanche stakes and quorum</h2>
+<p>The rules that use these values are in <a href="blocks.html">Blocks, headers and proof of work</a> and <a href="networking.html#stake-ownership">Networking and sync</a>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Mainnet</th>
+<th>Testnet</th>
+<th>Regtest</th>
+</tr></thead><tbody>
+<tr>
+<td>Least value of a staked coin</td>
+<td>100,000 XPI</td>
+<td>100,000 XPI</td>
+<td>100 XPI</td>
+</tr>
+<tr>
+<td>Confirmations of a staked coin</td>
+<td>5,040 (a week of blocks)</td>
+<td>5,040</td>
+<td>2,016</td>
+</tr>
+<tr>
+<td>Least total stake of known proofs</td>
+<td>62,500,000,000 XPI (about 5,040 blocks of issuance at launch)</td>
+<td>62,500,000,000 XPI</td>
+<td>10,000 XPI</td>
+</tr>
+<tr>
+<td>Least share of the issued supply staked</td>
+<td>1%</td>
+<td>1%</td>
+<td>0.1%</td>
+</tr>
+<tr>
+<td>Least number of Avalanche nodes</td>
+<td>8</td>
+<td>15</td>
+<td>8</td>
+</tr>
+</tbody></table></div>
+<h2 id="default-treasury-slate">Default treasury slate</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Network</th>
+<th>Default treasury slate</th>
+</tr></thead><tbody>
+<tr>
+<td>Mainnet</td>
+<td><code>xpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vqacwkmxke</code></td>
+</tr>
+<tr>
+<td>Testnet</td>
+<td><code>txpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vq7nrs8jmj</code></td>
+</tr>
+<tr>
+<td>Regtest</td>
+<td>A published test key</td>
+</tr>
+</tbody></table></div>
+<p>Both public networks pay one key held by the fund, key hash <code>df19a6d0f98cf579c49c1c12b6861b79abddfcb3ed844a326b1b01c3a927a958</code> (<code>FUND_KEY_HASH</code> in <code>src/kernel/chainparams.cpp</code>). How the treasury share is chosen and paid is in <a href="monetary.html#coinbase-payouts">coinbase payouts</a>.</p>
+<h2 id="what-regtest-keeps-different">What regtest keeps different</h2>
+<p>Regtest runs the same rules as mainnet and testnet: the same issuance, the same 92-byte <code>MonetaryState</code> record, the same fee floor, the same indexed dust limit and coin rent, the same cost schedule and the same coinbase rules. Its own values are these.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Item</th>
+<th>Regtest</th>
+</tr></thead><tbody>
+<tr>
+<td>Target</td>
+<td>Genesis target <code>0x207fffff</code>, never retargets, so every block's work is <span class="math-inline">$W_g = 2$</span>. The reference work stays at <span class="math-inline">$W_g$</span> and the tail stays at <span class="math-inline">$T_g$</span>.</td>
+</tr>
+<tr>
+<td>Genesis block and chain id</td>
+<td>Its own, from the name <code>Lotus regtest</code> (table above)</td>
+</tr>
+<tr>
+<td>Block size floor and window</td>
+<td>Settable at startup with <code>-regtestblocksizefloor</code> and <code>-regtestblocksizewindow</code>, so tests reach the size rules with small blocks</td>
+</tr>
+<tr>
+<td>Transaction versions</td>
+<td>Also accepts the inherited transaction versions 1 and 2, for the node's inherited tests</td>
+</tr>
+<tr>
+<td>Coin lifetime minimum</td>
+<td>1,000 blocks (<a href="monetary.html">Monetary rules</a>)</td>
+</tr>
+<tr>
+<td>Snowstorm minimum polled</td>
+<td>May be lowered below K with <code>-snowstormminpolled</code> (<a href="snowstorm.html">Snowstorm</a>)</td>
+</tr>
+<tr>
+<td>Coinbase split</td>
+<td>Staking rewards and the treasury are off by default (<code>enableStakingRewards</code> and <code>enableTreasury</code> false), so the inherited tests keep one-output coinbases; tests of the split turn both on. Mainnet and testnet have both on.</td>
+</tr>
+<tr>
+<td>Other test-chain parameters</td>
+<td>As inherited. Coinbase maturity is 100 blocks, as on every network.</td>
+</tr>
+</tbody></table></div>
+<p>Testnet has no difficulty exception: it follows the same difficulty rule as mainnet, so its subsidy index also reads 1 at its first block.</p>
+<p>Node: <code>src/kernel/chainparams.cpp</code> (networks, genesis at <code>:36-56</code>, <code>:253-288</code>, <code>:373-404</code>, <code>:490-519</code>; stakes and quorum at <code>:222-227</code>, <code>:346-352</code>), <code>src/chainparamsbase.cpp:46-57</code> (RPC ports), <code>src/lotus_v2/monetary.cpp:124-147</code> (per-network monetary profiles).</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

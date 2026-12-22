@@ -1,0 +1,23 @@
+# Example Prometheus scrape configuration for lotusd and ecashd.
+# Start each daemon with -metrics and allow the Prometheus host via -rpcallowip.
+# Optional operator labels: -metricslabel=region=us-central1 -metricslabel=role=validator
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: lotus-fullnode
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 127.0.0.1:10604 # lotusd mainnet RPC port (testnet: 11604)
+        labels:
+          role: fullnode
+
+  - job_name: ecash-fullnode
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 127.0.0.1:8332 # ecashd mainnet RPC port (testnet: 18332)
+        labels:
+          role: fullnode

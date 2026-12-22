@@ -1,17 +1,23 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is the SHA-256 fb790b230e76befc90a1f183ea727cb3232d1f03e9b5838b10d025d96b9832da
-snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14). No production limits
-or cost coefficients are selected here.
+The opcode allocation is docs/lotus/tools/opcodes.json: 246 assigned bytes.
+EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
+no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
+ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
+VMResult.records for the caller's C12a deferred checks (deferred.py). No
+production limits or cost coefficients are selected here.
 """
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256, sha512
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from .encoding import DecodeError, Reader, encode_compact_size, encode_output
+from .keccak import keccak256, sha3_256
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
+from .fips204 import ML_DSA
 from .vm_context import InvocationContext, requires_branch
 
 
@@ -27,8 +33,10 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x6b), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdd), (0xe0, 0xea), (0xf0, 0xf4))))
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x83, 0x86), (0x88, 0x97),
+    (0x98, 0xb6), (0xb7, 0xc7), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xfa), (0xfd, 0xff))))
+EMITLOG = 0x6c
+EXT2 = 0xff
 
 
 @dataclass(frozen=True)
@@ -43,6 +51,11 @@ class VMProfile:
     max_invocation_cost: int
     structural_byte_cost: int
     opcode_costs: Mapping[int, int | Callable[[tuple[int, ...], tuple[int, ...]], int]]
+    # ENFORCEOUTPUT only: a flat charge per transaction output, whatever the
+    # template matches. It pays for the scan and the claim's feasibility edges.
+    per_tx_output_cost: int = 0
+    # Opt in to the approved CHECKDATASIG and Merkle selector prices.
+    approved_dynamic_pricing: bool = False
 
     def __post_init__(self) -> None:
         for name in ("max_script_bytes", "max_arguments", "max_element_bytes",
@@ -51,6 +64,10 @@ class VMProfile:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+        if type(self.per_tx_output_cost) is not int or self.per_tx_output_cost < 0:
+            raise ValueError("per_tx_output_cost must be a nonnegative integer")
+        if type(self.approved_dynamic_pricing) is not bool:
+            raise ValueError("approved_dynamic_pricing must be Boolean")
         if self.max_invocation_cost > U128_MAX:
             raise ValueError("cost cap exceeds u128")
         if any(type(k) is not int or k not in ASSIGNED or not (
@@ -89,6 +106,9 @@ class VMResult:
     automatic: bool
     charged_cost: int
     stack: tuple[bytes, ...] | None
+    # C12a records (OutputClaim, StateAuthorization) in staging order, for the
+    # caller's transaction-wide deferred checks. Empty on automatic success.
+    records: tuple = ()
 
 
 def branch_leaf_hash(script: bytes) -> bytes:
@@ -99,8 +119,48 @@ def branch_leaf_hash(script: bytes) -> bytes:
         from blake3 import blake3
     except ImportError as exc:
         raise UnsupportedFeature("blake3 dependency is required for branch leaves") from exc
-    preimage = b"Lotus/v2/branch\x00\x00" + encode_compact_size(len(script)) + script
+    preimage = b"Lotus/branch\x00\x00" + encode_compact_size(len(script)) + script
     return blake3(preimage).digest()
+
+
+SMT_NODE_TAG = "Lotus/smt-node"
+SMT_KEY_TAG = "Lotus/smt-key"
+SMT_LEAF_TAG = "Lotus/smt-leaf"
+
+
+def smt_node_hash(level: int, left: bytes, right: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-node', 0x01 || u8(level) || left || right)."""
+    if type(level) is not int or not 0 <= level <= 255:
+        raise ValueError("SMT level must be 0..255")
+    if not isinstance(left, bytes) or not isinstance(right, bytes) or len(left) != 32 or len(right) != 32:
+        raise ValueError("SMT node children must be 32 bytes")
+    from .signing import _tagged
+    return _tagged(SMT_NODE_TAG, bytes((1, level)) + left + right)
+
+
+def smt_key_hash(payload: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-key', payload)."""
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    from .signing import _tagged
+    return _tagged(SMT_KEY_TAG, payload)
+
+
+def smt_leaf_hash(payload: bytes) -> bytes:
+    """TaggedHash('Lotus/smt-leaf', payload)."""
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    from .signing import _tagged
+    return _tagged(SMT_LEAF_TAG, payload)
+
+
+@lru_cache(maxsize=1)
+def empty_smt_nodes() -> tuple[bytes, ...]:
+    """Precomputed 256-entry EMPTY_SMT_NODE[0..255] table."""
+    nodes = [b"\x00" * 32]
+    for level in range(255):
+        nodes.append(smt_node_hash(level, nodes[-1], nodes[-1]))
+    return tuple(nodes)
 
 
 @dataclass(frozen=True)
@@ -123,9 +183,9 @@ class SigningContext:
             raise ValueError("selected leaf hash must be h32")
         if self.invocation_kind not in ("spend", "mint"):
             raise ValueError("invocation kind must be spend or mint")
-        if type(self.input_index) is not int or not 0 <= self.input_index <= 65535:
+        if type(self.input_index) is not int or not 0 <= self.input_index < MAX_INPUTS:
             raise ValueError("input index out of range")
-        if type(self.output_count) is not int or not 0 <= self.output_count <= 65535:
+        if type(self.output_count) is not int or not 0 <= self.output_count <= MAX_OUTPUTS:
             raise ValueError("output count out of range")
         if any(type(mode) is not int or mode not in (0, 1, 2) or
                not isinstance(message, bytes) or len(message) != 32
@@ -136,24 +196,17 @@ class SigningContext:
 
 def _verify_checksig(signature: bytes, public_key: bytes,
                      context: SigningContext | None) -> bool:
-    if len(signature) == 64:
-        mode = 0
-    elif len(signature) == 65 and signature[-1] in (1, 2):
-        mode = signature[-1]
-    else:
-        raise VMError("invalid CHECKSIG signature length or mode encoding")
-    if len(public_key) != 32:
-        raise VMError("CHECKSIG key must be 32-byte x-only encoding")
+    """CHECKSIG's check of one pair (owner decision 2026-12-15).
+
+    A key that is not a 32-byte x-only point is a script error. A signature
+    that does not verify is false, whatever its size: one that is not 64
+    bytes, or 65 with mode 01 or 02, a mode the invocation cannot use, and a
+    64-byte signature that fails all give false.
+    """
     if context is None:
         raise UnsupportedFeature("CHECKSIG requires an authenticated signing context")
-    if mode and context.invocation_kind != "spend":
-        raise VMError("partial CHECKSIG mode is spend-only")
-    if mode == 2 and context.input_index >= context.output_count:
-        raise VMError("mode 02 has no paired output")
-    try:
-        message = context.messages[mode]
-    except KeyError as exc:
-        raise UnsupportedFeature(f"signing message for mode {mode:02x} is unavailable") from exc
+    if len(public_key) != 32:
+        raise VMError("CHECKSIG key encoding")
     try:
         from coincurve import PublicKeyXOnly
     except ImportError as exc:
@@ -161,7 +214,21 @@ def _verify_checksig(signature: bytes, public_key: bytes,
     try:
         key = PublicKeyXOnly(public_key)
     except ValueError as exc:
-        raise VMError("malformed CHECKSIG x-only key") from exc
+        raise VMError("CHECKSIG key encoding") from exc
+    if len(signature) == 64:
+        mode = 0
+    elif len(signature) == 65 and signature[-1] in (1, 2):
+        mode = signature[-1]
+    else:
+        return False
+    if mode and context.invocation_kind != "spend":
+        return False
+    if mode == 2 and context.input_index >= context.output_count:
+        return False
+    try:
+        message = context.messages[mode]
+    except KeyError as exc:
+        raise UnsupportedFeature(f"signing message for mode {mode:02x} is unavailable") from exc
     try:
         return key.verify(signature[:64], message)
     except ValueError:
@@ -172,9 +239,117 @@ def _verify_checksig(signature: bytes, public_key: bytes,
 
 MIN_NUMERIC_BYTES = 16
 MAX_NUMERIC_BYTES = 1024
+MAX_STATEHASH_ITEMS = 64
+# CHECKMULTISIG (c4): the most public keys one instruction names.
+MAX_CHECKMULTISIG_KEYS = 64
 MAX_MUL_BYTES = 2048
 BIGINT_MIN = -(1 << (8 * MAX_NUMERIC_BYTES - 1))
 BIGINT_MAX = (1 << (8 * MAX_NUMERIC_BYTES - 1)) - 1
+
+WOTS_PK_FALLBACK_STEPS = 34 * 255 + 18  # 8688 (n=32, b=8, mode=0/2)
+
+
+@dataclass(frozen=True)
+class WotsParams:
+    hash_alg: int
+    n: int
+    b: int
+    w: int
+    mode: int
+    adrs_mode: int
+    target_sum: int
+    len1: int
+    len2: int
+    chains: int
+    c_t: int
+    s_max: int
+    grind: int
+
+    @property
+    def total_steps(self) -> int:
+        return self.s_max + self.c_t + self.grind
+
+
+@dataclass(frozen=True)
+class TweakMerkleParams:
+    hash_alg: int
+    n: int
+    adrs_mode: int
+    hash_leaf: int
+
+
+def parse_wots_params(val: int) -> WotsParams | None:
+    if type(val) is not int or val < 0 or val >= (1 << 25):
+        return None
+    hash_alg = val & 0x3
+    n_code = (val >> 2) & 0x1
+    w_code = (val >> 3) & 0x3
+    mode = (val >> 5) & 0x3
+    adrs_mode = (val >> 7) & 0x3
+    target_sum = (val >> 9) & 0xFFFF
+    if hash_alg not in (0, 1) or w_code not in (0, 1, 2) or mode not in (0, 1, 2) or adrs_mode not in (0, 1):
+        return None
+    if (adrs_mode == 0) != (mode == 2):
+        return None
+    if mode == 2 and n_code != 1:
+        return None
+    n = 16 if n_code == 0 else 32
+    b = (2, 4, 8)[w_code]
+    w = 1 << b
+    len1 = (8 * n) // b
+    if mode == 1:
+        len2 = 0
+        chains = len1
+        if not 1 <= target_sum <= chains * (w - 1) - 1:
+            return None
+        s_max = chains * (w - 1) - target_sum
+        grind = 1
+    else:
+        if target_sum != 0:
+            return None
+        max_cs = len1 * (w - 1)
+        len2 = (max_cs.bit_length() + b - 1) // b
+        chains = len1 + len2
+        s_max = chains * (w - 1)
+        grind = 0
+    c_t = (22 + chains * n + 9 + 63) // 64
+    return WotsParams(hash_alg, n, b, w, mode, adrs_mode, target_sum,
+                      len1, len2, chains, c_t, s_max, grind)
+
+
+def parse_tweak_merkle_params(val: int) -> TweakMerkleParams | None:
+    if type(val) is not int or val < 0 or val > 31:
+        return None
+    hash_alg = val & 0x3
+    if hash_alg not in (0, 1):
+        return None
+    n = 16 if ((val >> 2) & 0x1) == 0 else 32
+    adrs_mode = (val >> 3) & 0x1
+    hash_leaf = (val >> 4) & 0x1
+    return TweakMerkleParams(hash_alg, n, adrs_mode, hash_leaf)
+
+
+def _base_2b(data: bytes, b: int, out_len: int) -> list[int]:
+    if b == 8:
+        res = list(data)
+    elif b == 4:
+        res = [nibble for byte in data for nibble in (byte >> 4, byte & 0xF)]
+    elif b == 2:
+        res = [(byte >> shift) & 0x3 for byte in data for shift in (6, 4, 2, 0)]
+    else:
+        raise VMError("invalid base_2b width")
+    assert len(res) == out_len
+    return res
+
+
+def _hash_n(hash_alg: int, n: int, data: bytes) -> bytes:
+    if hash_alg == 0:
+        return sha256(data).digest()[:n]
+    try:
+        from blake3 import blake3
+    except ImportError as exc:
+        raise UnsupportedFeature("blake3 dependency is required for BLAKE3") from exc
+    return blake3(data).digest()[:n]
 
 
 def _minimal_signed_width(value: int) -> int:
@@ -306,16 +481,11 @@ def _ed_prime_nonidentity(point: tuple[int, int]) -> bool:
 
 
 def _verify_ed25519(signature: bytes, public_key: bytes, message: bytes) -> bool:
-    if len(public_key) != 32:
-        raise VMError("CHECKDATASIG Ed25519 key encoding")
-    if len(signature) != 64:
-        raise VMError("CHECKDATASIG signature width")
+    """A well-formed key and a 64-byte signature: does it verify?"""
     decoded_key = _ed_decode(public_key)
-    if decoded_key is None:
-        raise VMError("CHECKDATASIG Ed25519 key encoding")
     commitment = _ed_decode(signature[:32])
     scalar = int.from_bytes(signature[32:], "little")
-    if (commitment is None or scalar >= _ED_L or
+    if (decoded_key is None or commitment is None or scalar >= _ED_L or
             not _ed_prime_nonidentity(decoded_key) or
             not _ed_prime_nonidentity(commitment)):
         return False
@@ -359,20 +529,25 @@ class _Curve:
             k >>= 1
         return result
 
-    def verify_digest(self, key: bytes, signature: bytes, message: bytes) -> bool:
-        """SEC1 compressed key, low-S r||s, message is the raw digest."""
+    def lift_key(self, key: bytes):
+        """The point of a SEC1 compressed key, or None if it is malformed."""
         if len(key) != 33 or key[0] not in (2, 3):
-            raise VMError("CHECKDATASIG key encoding")
-        if len(signature) != 64:
-            raise VMError("CHECKDATASIG signature width")
+            return None
         x = int.from_bytes(key[1:], "big")
         if x >= self.p:
-            raise VMError("CHECKDATASIG key encoding")
+            return None
         y = self._lift(x)
         if y is None:
-            raise VMError("CHECKDATASIG key encoding")
+            return None
         if (y & 1) != (key[0] & 1):
             y = self.p - y
+        return (x, y)
+
+    def verify_digest(self, key: bytes, signature: bytes, message: bytes) -> bool:
+        """Well-formed key, 64-byte low-S r||s, message is the raw digest."""
+        point_q = self.lift_key(key)
+        if point_q is None:
+            return False
         r = int.from_bytes(signature[:32], "big")
         s = int.from_bytes(signature[32:], "big")
         if not (1 <= r < self.n and 1 <= s <= self.n // 2):
@@ -380,7 +555,7 @@ class _Curve:
         e = int.from_bytes(message, "big")
         w = pow(s, -1, self.n)
         point = self._add(self._mul(e * w % self.n, self.g),
-                          self._mul(r * w % self.n, (x, y)))
+                          self._mul(r * w % self.n, point_q))
         return point is not None and point[0] % self.n == r
 
 
@@ -398,38 +573,85 @@ _SECP256K1 = _Curve(
     0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141)
 
 
-def _verify_bip340_message(signature: bytes, public_key: bytes, message: bytes) -> bool:
+def _bip340_key(public_key: bytes):
     if len(public_key) != 32:
         raise VMError("CHECKDATASIG x-only key encoding")
-    if len(signature) != 64:
-        raise VMError("CHECKDATASIG signature width")
     try:
         from coincurve import PublicKeyXOnly
     except ImportError as exc:
         raise UnsupportedFeature("coincurve 21 dependency is required for CHECKDATASIG") from exc
     try:
-        key = PublicKeyXOnly(public_key)
+        return PublicKeyXOnly(public_key)
     except ValueError as exc:
         raise VMError("CHECKDATASIG x-only key encoding") from exc
+
+
+def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
     try:
         return bool(key.verify(signature, message))
     except ValueError:
         return False
 
 
+# CHECKDATASIG profiles 4, 5 and 6: parameter set, key and signature bytes.
+MLDSA_PROFILES = {
+    4: ("ML-DSA-44", 1312, 2420),
+    5: ("ML-DSA-65", 1952, 3309),
+    6: ("ML-DSA-87", 2592, 4627),
+}
+
+
 def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
                     algorithm: int) -> bool:
-    if algorithm not in (0, 1, 2, 3):
+    """CHECKDATASIG's check (owner decision 2026-12-15).
+
+    The algorithm, the message width and the key are checked first: any
+    of them malformed is a script error whatever the signature. The result
+    is then whether the signature verifies: one that is not the profile's
+    size (64 bytes; 2,420 for ML-DSA-44, 3,309 for ML-DSA-65, 4,627 for
+    ML-DSA-87), the empty one included, is false with no cryptographic check, and so is a
+    signature of that size that fails. CHECKDATASIG pushes the result;
+    CHECKDATASIGVERIFY fails the script when it is false.
+    """
+    if algorithm not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
         raise VMError("CHECKDATASIG algorithm")
+    if algorithm in (7, 8, 9):
+        from .shrincs import PUBKEY_SIZE, verify as verify_shrincs
+        if len(public_key) != PUBKEY_SIZE:
+            raise VMError("CHECKDATASIG SHRINCS key width")
+        return verify_shrincs(message, signature, b"", public_key, algorithm - 7)
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
+    if algorithm in MLDSA_PROFILES:
+        # Profiles 4, 5 and 6: ML-DSA-44, ML-DSA-65 and ML-DSA-87 (FIPS 204),
+        # pure, with the empty context. Every key of the set's size decodes, so the key
+        # check is its size.
+        name, key_bytes, signature_bytes = MLDSA_PROFILES[algorithm]
+        if len(public_key) != key_bytes:
+            raise VMError("CHECKDATASIG ML-DSA key encoding")
+        if len(signature) != signature_bytes:
+            return False
+        return bool(ML_DSA(name).verify(public_key, message, signature, b""))
     if algorithm == 0:
-        return _verify_bip340_message(signature, public_key, message)
-    if algorithm == 1:
-        return _P256.verify_digest(public_key, signature, message)
+        key = _bip340_key(public_key)
+    elif algorithm == 2:
+        if len(public_key) != 32 or _ed_decode(public_key) is None:
+            raise VMError("CHECKDATASIG Ed25519 key encoding")
+    elif (_P256 if algorithm == 1 else _SECP256K1).lift_key(public_key) is None:
+        raise VMError("CHECKDATASIG key encoding")
+    if len(signature) != 64:
+        return False
+    if algorithm == 0:
+        return _verify_bip340_message(signature, key, message)
     if algorithm == 2:
         return _verify_ed25519(signature, public_key, message)
-    return _SECP256K1.verify_digest(public_key, signature, message)
+    return (_P256 if algorithm == 1 else _SECP256K1).verify_digest(
+        public_key, signature, message)
+
+
+# A profile's public key size, which is all CHECKDATAMULTISIG checks of a key
+# its bitfield does not select.
+DATA_KEY_BYTES = {0: 32, 1: 33, 2: 32, 3: 33, 4: 1312, 5: 1952, 6: 2592, 7: 48, 8: 48, 9: 48}
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
@@ -462,7 +684,17 @@ def success_scan(script: bytes, profile: VMProfile) -> bool:
         raise VMError("script exceeds explicit bound")
     pos = 0
     while pos < len(script):
-        if script[pos] not in ASSIGNED:
+        op = script[pos]
+        if op == EMITLOG:
+            # Simulation-only; on-chain it rejects wherever the scan reaches it,
+            # including skipped arms. A success byte earlier in the scan wins.
+            raise VMError("EMITLOG is invalid on-chain")
+        if op == EXT2:
+            if pos + 1 == len(script):
+                raise VMError("truncated EXT2 selector")
+            # No two-byte opcode is assigned: every ff <ext_op> is OP_SUCCESS_EXT_N.
+            return True
+        if op not in ASSIGNED:
             return True
         _, pos = _instruction(script, pos, profile)
     return False
@@ -501,7 +733,7 @@ def decode(script: bytes, profile: VMProfile) -> tuple[Node, ...]:
                 if end != 0x64:
                     raise VMError("unclosed IF")
                 nodes.append(Conditional(op, then_arm, else_arm, has_else))
-            elif op in (0x67, 0x68, 0x69):
+            elif op == 0x69:
                 if loop_depth >= 2:
                     raise VMError("loop nesting exceeds two")
                 body, end = sequence(depth + 1, loop_depth + 1, frozenset((0x6a,)))
@@ -547,7 +779,7 @@ def validate_invocation_inputs(script: bytes, args: tuple[bytes, ...],
         raise TypeError("invocation must be InvocationContext")
     if signing is not None and not isinstance(signing, SigningContext):
         raise TypeError("signing must be SigningContext")
-    if type(input_count) is not int or type(output_count) is not int or not (0 <= input_count <= 65535 and 0 <= output_count <= 65535):
+    if type(input_count) is not int or type(output_count) is not int or not (0 <= input_count <= MAX_INPUTS and 0 <= output_count <= MAX_OUTPUTS):
         raise VMError("invalid transaction counts")
     if not isinstance(args, tuple) or len(args) > profile.max_arguments or any(
         not isinstance(arg, bytes) or len(arg) > profile.max_element_bytes for arg in args
@@ -608,6 +840,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         field_sizes=field_sizes), profile.max_invocation_cost)
     stack = list(initial)
     alt: list[bytes] = []
+    records: list = []
 
     def pop() -> bytes:
         if not stack:
@@ -630,6 +863,60 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
             raise UnsupportedFeature("introspection requires resolved invocation context")
         return invocation
 
+    def enforce_output() -> None:
+        # ENFORCEOUTPUT: [index] [state] [roots high..low] [value] template claim -> empty
+        from .deferred import OutputClaim, StateAuthorization
+        from . import output_template as ot
+        claim = _numeric(pop())
+        template_bytes = pop()
+        ctx = context()
+        if not 0 <= claim < 1 << 64:
+            raise VMError("ENFORCEOUTPUT claim range")
+        try:
+            template = ot.parse_output_template(template_bytes)
+        except ot.TemplateError as exc:
+            raise VMError(str(exc)) from exc
+        mint = ctx.invocation_kind == "mint"
+        if mint and template.paths_mode == ot.PATHS_INHERIT:
+            raise VMError("template inherit in mint")
+        expected_value = template.value
+        if template.value_mode == ot.VALUE_FROM_STACK:
+            expected_value = _numeric(pop())
+            if not 0 <= expected_value < 1 << 64:
+                raise VMError("ENFORCEOUTPUT value range")
+        pins = ot.static_pins(template)
+        # Stack roots pop from the highest slot down, so scripts push them ascending.
+        for slot in range(15, -1, -1):
+            if template.branch_stack_mask >> slot & 1:
+                root = pop()
+                if len(root) != 32:
+                    raise VMError("ENFORCEOUTPUT root width")
+                pins.append((slot, root))
+        expected_state = template.state_root
+        if template.state_mode == ot.STATE_STACK:
+            expected_state = pop()
+            if len(expected_state) != 32:
+                raise VMError("ENFORCEOUTPUT state width")
+            if expected_state == bytes(32):
+                raise VMError("ENFORCEOUTPUT zero state")
+        candidates = range(ctx.output_count)
+        if template.output_mode != ot.OUTPUT_ANY:
+            index = (template.output_index if template.output_mode == ot.OUTPUT_TEMPLATE
+                     else _numeric(pop()))
+            if not 0 <= index < ctx.output_count:
+                raise VMError("introspection index out of range")
+            candidates = range(index, index + 1)
+        coin = None if mint else ctx.coin(ctx.input_index)
+        # BRANCHROOT: the active branch root, or the minted token's ID.
+        matched = tuple(j for j in candidates if ot.output_matches(
+            template, ctx.outputs[j], expected_value=expected_value,
+            expected_state=expected_state, pins=pins, self_root=ctx.branch_root, coin=coin))
+        if not matched:
+            raise VMError("ENFORCEOUTPUT no matching output")
+        if template.state_mode != ot.STATE_NONE:
+            records.append(StateAuthorization(matched))
+        records.append(OutputClaim(claim, matched))
+
     def input_view(index: int):
         try:
             return context().input(index)
@@ -641,6 +928,40 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
             return context().coin(index)
         except IndexError as exc:
             raise VMError(str(exc)) from exc
+
+    def read_coin_field(index: int, field: int) -> bytes:
+        """READCOIN: field `field` of read coin `index`."""
+        ctx = context()
+        try:
+            read = ctx.read(index)
+        except IndexError as exc:
+            raise VMError(str(exc)) from exc
+        coin = read.coin
+        if coin is None:
+            raise UnsupportedFeature("read coin unavailable")
+        if field == 0:
+            return number(coin.flags)
+        if field == 1:
+            return number(coin.value)
+        if field == 2:
+            return coin.token_id if coin.flags & 1 else bytes(32)
+        if field == 3:
+            return coin.state_root if coin.flags & 4 else bytes(32)
+        if field == 4:
+            return number(len(coin.branches))
+        if 5 <= field <= 8:
+            if field - 5 >= len(coin.branches):
+                raise VMError("read coin branch out of range")
+            return coin.branches[field - 5]
+        if field == 9:
+            return number(len(coin.paths))
+        if field == 10:
+            return encode_output(coin, ctx.output_profile)
+        if field == 11:
+            return read.prev_txid
+        if field == 12:
+            return number(read.prev_index)
+        raise VMError("read coin field")
 
     def output_view(index: int):
         try:
@@ -659,14 +980,9 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                     return signal
                 continue
             if isinstance(node, Loop):
-                if node.opcode == 0x67:
-                    bound = input_count
-                elif node.opcode == 0x68:
-                    bound = output_count
-                else:
-                    bound = _numeric(pop())
-                    if not 0 <= bound <= 256:
-                        raise VMError("generic loop bound outside 0..256")
+                bound = _numeric(pop())
+                if not 0 <= bound <= 256:
+                    raise VMError("loop bound outside 0..256")
                 for index in range(bound):
                     push(number(index))
                     signal = execute(node.body, active_loops + 1)
@@ -694,6 +1010,13 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if not 1 <= depth <= active_loops:
                     raise VMError("BREAK depth outside active loops")
                 return depth
+            elif op == 0x6d:
+                # COND_BREAK: the depth is checked before the condition is read.
+                depth = _numeric(pop())
+                if not 1 <= depth <= active_loops:
+                    raise VMError("COND_BREAK depth outside active loops")
+                if _boolean(pop()):
+                    return depth
             elif op == 0x70:
                 value = pop()
                 push(value, alternate=True)
@@ -806,6 +1129,54 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     value >>= -shift
                 push(value.to_bytes(len(data), "little"))
+            elif op in (0x83, 0xf9, 0xfa):  # MULMOD, MODEXP, MODINV
+                # Signed N operands; the result is the residue in [0, m),
+                # at the modulus's width.
+                if op == 0xfa:    # a m
+                    raw_m, raw_a = pop(), pop()
+                elif op == 0x83:  # a b m
+                    raw_m, raw_top, raw_a = pop(), pop(), pop()
+                else:             # base m e
+                    raw_top, raw_m, raw_a = pop(), pop(), pop()
+                m = _numeric(raw_m)
+                if m <= 0:
+                    raise VMError("modulus must be positive")
+                a = _numeric(raw_a)
+                if op == 0x83:
+                    result = a * _numeric(raw_top) % m
+                elif op == 0xf9:
+                    e = _numeric(raw_top)
+                    if e < 0:
+                        raise VMError("negative exponent")
+                    result = pow(a, e, m)
+                else:
+                    try:
+                        result = pow(a, -1, m)
+                    except ValueError as exc:
+                        raise VMError("no modular inverse") from exc
+                push(result.to_bytes(len(raw_m), "little", signed=True))
+            elif op == 0x97:  # POPCOUNT
+                data = pop()
+                push(number(sum(bin(byte).count("1") for byte in data)))
+            elif op == 0x95:
+                require(3)
+                length = _numeric(pop())
+                offset = _numeric(pop())
+                data = pop()
+                if offset < 0 or length < 0 or offset + length > len(data):
+                    raise VMError("SLICE out of range")
+                push(data[offset:offset + length])
+            elif op == 0x96:
+                require(4)
+                length = _numeric(pop())
+                offset = _numeric(pop())
+                repl = pop()
+                data = pop()
+                if offset < 0 or length < 0 or offset + length > len(data):
+                    raise VMError("SPLICE out of range")
+                if len(data) - length + len(repl) > profile.max_element_bytes:
+                    raise VMError("SPLICE result exceeds element limit")
+                push(data[:offset] + repl + data[offset + length:])
             elif op == 0x8c:
                 require(1)
                 push(number(len(stack[-1])))
@@ -919,10 +1290,123 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if value < 0:
                     raise VMError("SQRT requires x>=0")
                 push(number(math.isqrt(value), len(raw_a)))
-            elif op == 0xbd:
+            elif op == 0xb5:
+                raw_params = pop()
+                adrs_base = pop()
+                pk_seed = pop()
+                msg = pop()
+                sig = pop()
+                params = parse_wots_params(_numeric(raw_params))
+                if params is None:
+                    raise VMError("WOTS_PK invalid params")
+                if params.mode == 2:
+                    if pk_seed or adrs_base or len(msg) != 32 or len(sig) != params.chains * 32:
+                        raise VMError("WOTS_PK invalid untweaked operands")
+                elif params.mode == 0:
+                    if (len(pk_seed) != params.n or len(adrs_base) != 22
+                            or adrs_base[14:22] != bytes(8) or adrs_base[9] > 254
+                            or len(msg) != params.n or len(sig) != params.chains * params.n):
+                        raise VMError("WOTS_PK invalid WOTS-TW operands")
+                else:
+                    if (len(pk_seed) != params.n or len(adrs_base) != 22
+                            or adrs_base[14:22] != bytes(8) or adrs_base[9] > 249
+                            or len(msg) != 32 or len(sig) != 2 + params.chains * params.n):
+                        raise VMError("WOTS_PK invalid WOTS+C operands")
+                seed_pad = pk_seed + bytes(64 - params.n) if params.mode != 2 else b""
+                if params.mode in (0, 2):
+                    msg_idx = _base_2b(msg, params.b, params.len1)
+                    cs = params.len1 * (params.w - 1) - sum(msg_idx)
+                    cs_idx = [(cs >> (params.b * (params.len2 - 1 - i))) & (params.w - 1)
+                              for i in range(params.len2)]
+                    indexes = msg_idx + cs_idx
+                    sig_offset = 0
+                else:
+                    ctr_bytes = sig[:2]
+                    grind_adrs_prefix = adrs_base[:9] + bytes([adrs_base[9] + 6])
+                    hashed = _hash_n(params.hash_alg, params.n,
+                                     seed_pad + grind_adrs_prefix + msg + bytes(8) + ctr_bytes)
+                    indexes = _base_2b(hashed, params.b, params.chains)
+                    if sum(indexes) != params.target_sum:
+                        raise VMError("WOTS_PK constant sum mismatch")
+                    sig_offset = 2
+                tips = bytearray()
+                for i in range(params.chains):
+                    node = sig[sig_offset + i * params.n : sig_offset + (i + 1) * params.n]
+                    if params.mode == 2:
+                        for _ in range(indexes[i], params.w - 1):
+                            node = _hash_n(params.hash_alg, params.n, node)
+                    else:
+                        adrs = bytearray(adrs_base)
+                        adrs[14:18] = i.to_bytes(4, "big")
+                        for j in range(indexes[i], params.w - 1):
+                            adrs[18:22] = j.to_bytes(4, "big")
+                            node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + node)
+                    tips.extend(node)
+                if params.mode == 2:
+                    pk_out = _hash_n(params.hash_alg, params.n, bytes(tips))
+                else:
+                    pk_adrs = bytearray(adrs_base)
+                    pk_adrs[9] = adrs_base[9] + 1
+                    pk_adrs[14:22] = bytes(8)
+                    pk_out = _hash_n(params.hash_alg, params.n, seed_pad + bytes(pk_adrs) + bytes(tips))
+                push(pk_out)
+            elif op == 0xb6:
+                raw_params = pop()
+                adrs_base = pop()
+                pk_seed = pop()
+                auth_path = pop()
+                leaf = pop()
+                params = parse_tweak_merkle_params(_numeric(raw_params))
+                if params is None:
+                    raise VMError("TWEAK_MERKLE invalid params")
+                if (len(leaf) != params.n or len(pk_seed) != params.n
+                        or len(adrs_base) != 22 or len(auth_path) % params.n != 0):
+                    raise VMError("TWEAK_MERKLE invalid operand lengths")
+                k = len(auth_path) // params.n
+                if k > 255:
+                    raise VMError("TWEAK_MERKLE auth_path exceeds 255 steps")
+                if params.adrs_mode == 0:
+                    start_height = adrs_base[0]
+                    start_index = int.from_bytes(adrs_base[1:9], "big")
+                    if start_height + k > 255:
+                        raise VMError("TWEAK_MERKLE height overflow")
+                else:
+                    start_height = int.from_bytes(adrs_base[14:18], "big")
+                    start_index = int.from_bytes(adrs_base[18:22], "big")
+                    if start_height + k > 0xFFFFFFFF:
+                        raise VMError("TWEAK_MERKLE height overflow")
+                seed_pad = pk_seed + bytes(64 - params.n)
+                node = leaf
+                adrs = bytearray(adrs_base)
+                if params.hash_leaf == 1:
+                    node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + node)
+                for j in range(k):
+                    sibling = auth_path[j * params.n : (j + 1) * params.n]
+                    right = ((start_index >> j) & 1) == 1
+                    if params.adrs_mode == 0:
+                        adrs[0] = start_height + j + 1
+                        adrs[1:9] = (start_index >> (j + 1)).to_bytes(8, "big")
+                    else:
+                        adrs[14:18] = (start_height + j + 1).to_bytes(4, "big")
+                        adrs[18:22] = (start_index >> (j + 1)).to_bytes(4, "big")
+                    pair = (sibling + node) if right else (node + sibling)
+                    node = _hash_n(params.hash_alg, params.n, seed_pad + bytes(adrs) + pair)
+                push(node)
+            elif op in (0xbd, 0xc6):
+                # CHECKDATASIG pushes the result; CHECKDATASIGVERIFY pushes
+                # nothing and fails when it is false.
                 algorithm = _numeric(pop())
                 public_key, message, signature = pop(), pop(), pop()
-                push(number(int(_verify_datasig(signature, message, public_key, algorithm))))
+                verified = _verify_datasig(signature, message, public_key, algorithm)
+                if op == 0xc6:
+                    if not verified:
+                        raise VMError("CHECKDATASIGVERIFY false")
+                else:
+                    push(number(int(verified)))
+            elif op == 0x84:  # SHA3_256
+                push(sha3_256(pop()))
+            elif op == 0xb7:  # KECCAK256
+                push(keccak256(pop()))
             elif op in (0xb8, 0xb9):
                 data = pop()
                 digest = sha256(data).digest()
@@ -939,9 +1423,105 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 verified = _verify_checksig(signature, public_key, signing)
                 if op == 0xbc:
                     if not verified:
-                        raise VMError("CHECKSIGVERIFY failed")
+                        raise VMError("CHECKSIGVERIFY false")
                 else:
                     push(number(int(verified)))
+            elif op in (0xc4, 0xc5):
+                # CHECKMULTISIG(VERIFY): bitfield sig_1..sig_m key_1..key_n
+                # N(m) N(n).
+                n = _numeric(pop())
+                m = _numeric(pop())
+                if not 1 <= n <= MAX_CHECKMULTISIG_KEYS or not 1 <= m <= n:
+                    raise VMError("CHECKMULTISIG counts")
+                require(n + m + 1)
+                keys = [pop() for _ in range(n)][::-1]
+                signatures = [pop() for _ in range(m)][::-1]
+                bitfield = pop()
+                if any(len(key) != 32 for key in keys):
+                    raise VMError("CHECKMULTISIG key width")
+                if len(bitfield) != (n + 7) // 8:
+                    raise VMError("CHECKMULTISIG bitfield width")
+                selected = [i for i in range(8 * len(bitfield))
+                            if bitfield[i // 8] >> (i % 8) & 1]
+                if any(i >= n for i in selected):
+                    raise VMError("CHECKMULTISIG bitfield range")
+                if len(selected) != m:
+                    raise VMError("CHECKMULTISIG bitfield count")
+                # Each signature answers the next selected key, lowest first,
+                # through CHECKSIG's own check. Every pair is checked, so a
+                # malformed selected key is a script error even after a
+                # signature that does not verify. The result is true when
+                # all verify: CHECKMULTISIG pushes it, CHECKMULTISIGVERIFY
+                # fails when it is false.
+                outcome = True
+                for index, signature in zip(selected, signatures):
+                    if not _verify_checksig(signature, keys[index], signing):
+                        outcome = False
+                if op == 0xc5:
+                    if not outcome:
+                        raise VMError("CHECKMULTISIGVERIFY false")
+                else:
+                    push(number(int(outcome)))
+            elif op in (0xfd, 0xfe):
+                # CHECKDATAMULTISIG(VERIFY): bitfield sig_1..sig_m message
+                # key_1..key_n N(m) N(n) N(algorithm). CHECKMULTISIG's key
+                # selection over one CHECKDATASIG profile.
+                algorithm = _numeric(pop())
+                n = _numeric(pop())
+                m = _numeric(pop())
+                if algorithm not in DATA_KEY_BYTES:
+                    raise VMError("CHECKDATAMULTISIG algorithm")
+                if not 1 <= n <= MAX_CHECKMULTISIG_KEYS or not 1 <= m <= n:
+                    raise VMError("CHECKDATAMULTISIG counts")
+                require(n + m + 2)
+                keys = [pop() for _ in range(n)][::-1]
+                message = pop()
+                signatures = [pop() for _ in range(m)][::-1]
+                bitfield = pop()
+                if algorithm <= 6 and len(message) != 32:
+                    raise VMError("CHECKDATAMULTISIG message width")
+                if any(len(key) != DATA_KEY_BYTES[algorithm] for key in keys):
+                    raise VMError("CHECKDATAMULTISIG key width")
+                if len(bitfield) != (n + 7) // 8:
+                    raise VMError("CHECKDATAMULTISIG bitfield width")
+                selected = [i for i in range(8 * len(bitfield))
+                            if bitfield[i // 8] >> (i % 8) & 1]
+                if any(i >= n for i in selected):
+                    raise VMError("CHECKDATAMULTISIG bitfield range")
+                if len(selected) != m:
+                    raise VMError("CHECKDATAMULTISIG bitfield count")
+                # Each signature answers the next selected key, lowest first,
+                # through CHECKDATASIG's own check; every pair is checked, so
+                # a malformed selected key is a script error even after a
+                # signature that does not verify.
+                outcome = True
+                for index, signature in zip(selected, signatures):
+                    if not _verify_datasig(signature, message, keys[index], algorithm):
+                        outcome = False
+                if op == 0xfe:
+                    if not outcome:
+                        raise VMError("CHECKDATAMULTISIGVERIFY false")
+                else:
+                    push(number(int(outcome)))
+            elif op in (0xf7, 0xf8):
+                # BLS_G1_MSM: p_1 s_1 .. p_k s_k N(k) -> G1 point.
+                # BLS_PAIRING_CHECK: g1_1 g2_1 .. g1_k g2_k N(k) -> Boolean.
+                from . import bls12_381
+                name = "BLS_G1_MSM" if op == 0xf7 else "BLS_PAIRING_CHECK"
+                cap = bls12_381.MSM_MAX_TERMS if op == 0xf7 else bls12_381.PAIRING_MAX_PAIRS
+                k = _numeric(pop())
+                if not 1 <= k <= cap:
+                    raise VMError(f"{name} count")
+                require(2 * k)
+                items = [pop() for _ in range(2 * k)][::-1]
+                terms = [(items[2 * j], items[2 * j + 1]) for j in range(k)]
+                try:
+                    if op == 0xf7:
+                        push(bls12_381.g1_msm(terms))
+                    else:
+                        push(number(int(bls12_381.pairing_check(terms))))
+                except bls12_381.BlsError as exc:
+                    raise VMError(str(exc)) from None
             elif op == 0xbe:
                 push(branch_leaf_hash(pop()))
             elif op == 0xbf:
@@ -972,7 +1552,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                                        else (accumulator, sibling))
                     pair = left + right
                     if algorithm == 0:
-                        accumulator = _tagged("Lotus/v2/branch" if op == 0xc0 else "Lotus/v2/merkleidx",
+                        accumulator = _tagged("Lotus/branch" if op == 0xc0 else "Lotus/merkleidx",
                             b"\x01" + (b"" if op == 0xc0 else step.to_bytes(2, "little")) + pair)
                     elif algorithm == 1:
                         accumulator = blake3(pair).digest()
@@ -990,6 +1570,45 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if mode not in signing.messages:
                     raise UnsupportedFeature("signing mode message unavailable")
                 push(signing.messages[mode])
+            elif op == 0xc3:
+                # STATEHASH: item_1..item_k N(k), item_k on top.
+                k = _numeric(pop())
+                if not 0 <= k <= MAX_STATEHASH_ITEMS:
+                    raise VMError("STATEHASH item count")
+                if k > len(stack):
+                    raise VMError("stack underflow")
+                items = [pop() for _ in range(k)][::-1]
+                preimage = encode_compact_size(k) + b"".join(
+                    encode_compact_size(len(item)) + item for item in items)
+                from .signing import _tagged
+                push(_tagged("Lotus/contractstate", preimage))
+            elif op == 0xc7:
+                require(4)
+                siblings = pop()
+                mask = pop()
+                key = pop()
+                acc = pop()
+                if len(acc) != 32 or len(key) != 32 or len(mask) != 32:
+                    raise VMError("SMT_ROOT operand width")
+                popcount = sum(byte.bit_count() for byte in mask)
+                if len(siblings) != 32 * popcount:
+                    raise VMError("SMT_ROOT siblings length")
+                empty_nodes = empty_smt_nodes()
+                cursor = 0
+                for level in range(256):
+                    if (mask[level >> 3] >> (level & 7)) & 1:
+                        sib = siblings[cursor:cursor + 32]
+                        cursor += 32
+                        if sib == empty_nodes[level]:
+                            raise VMError("SMT_ROOT non-canonical empty sibling")
+                    else:
+                        sib = empty_nodes[level]
+                    if (key[level >> 3] >> (level & 7)) & 1:
+                        left, right = sib, acc
+                    else:
+                        left, right = acc, sib
+                    acc = smt_node_hash(level, left, right)
+                push(acc)
             elif op == 0xc8:
                 context()
                 push(number(7))
@@ -1004,13 +1623,22 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     push(ctx.txid if op == 0xce else ctx.chain_id)
             elif op == 0xc9:
-                push(number(context().input_count))
+                # The counts evaluate() validated against any invocation
+                # context; static_cost() bounds TXINPUTCOUNT ENUMERATE by them.
+                push(number(input_count))
             elif op == 0xca:
-                push(number(context().output_count))
+                push(number(output_count))
             elif op == 0xcb:
                 push(number(context().mint_count))
             elif op == 0xd0:
                 push(number(context().input_index))
+            elif op == 0x85:
+                # TXREADCOUNT: the read inputs; TXINPUTCOUNT never counts them.
+                push(number(context().read_count))
+            elif op == 0x86:
+                # READCOIN: j field -> item.
+                field, index = _numeric(pop()), _numeric(pop())
+                push(read_coin_field(index, field))
             elif op == 0xd1:
                 push(number(input_view(_numeric(pop())).flags))
             elif op in (0xd2, 0xd3, 0xd4, 0xd5):
@@ -1048,6 +1676,22 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 root = pop()
                 coin = coin_view(_numeric(pop()))
                 push(number(int(requires_branch(coin, root))))
+            elif op == 0xde:
+                push(number(coin_view(_numeric(pop())).flags))
+            elif op == 0xdf:
+                arg, wit, index = _numeric(pop()), _numeric(pop()), _numeric(pop())
+                input_view(index)
+                ctx = context()
+                if ctx.transaction is None:
+                    raise UnsupportedFeature("exact transaction context required")
+                # A spend has one witness per path slot, a mint exactly one.
+                witnesses = ctx.transaction.inputs[index].witnesses
+                if not 0 <= wit < len(witnesses):
+                    raise VMError("witness index out of range")
+                arguments = witnesses[wit].arguments
+                if not 0 <= arg < len(arguments):
+                    raise VMError("witness argument index out of range")
+                push(arguments[arg])
             elif op == 0xe0:
                 push(number(output_view(_numeric(pop())).flags))
             elif op == 0xe1:
@@ -1076,6 +1720,34 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 branches[context().selected_branch_index] = root
                 push(number(int(not item.flags & 2 and len(set(branches)) == len(branches)
                     and item.paths == coin.paths and item.branches == tuple(branches))))
+            elif op == 0xeb:
+                enforce_output()
+            elif op == 0xec:
+                asset = pop()
+                if len(asset) != 32:
+                    raise VMError("TXTOKENBALANCE asset must be 32 bytes")
+                ctx = context()
+                token = None if asset == bytes(32) else asset
+                # Spent coins only: a mint input resolves no coin. Every output
+                # counts, burn/commitment outputs included.
+                push(number(sum(item.coin.value for item in ctx.inputs
+                                if item.coin is not None and item.coin.token_id == token)))
+                push(number(sum(item.value for item in ctx.outputs if item.token_id == token)))
+            elif op == 0xed:
+                root = pop()
+                ctx = context()
+                if ctx.invocation_kind != "spend":
+                    raise VMError("STATEVERIFY requires a spend invocation")
+                if len(root) != 32:
+                    raise VMError("STATEVERIFY root must be 32 bytes")
+                coin = ctx.coin(ctx.input_index)
+                if not coin.flags & 4:
+                    raise VMError("STATEVERIFY coin lacks HAS_STATE")
+                if root != coin.state_root:
+                    raise VMError("STATEVERIFY mismatch")
+            elif op in (0xee, 0xef):
+                item = coin_view(_numeric(pop())) if op == 0xee else output_view(_numeric(pop()))
+                push(item.state_root if item.flags & 4 else bytes(32))
             elif op == 0xf0:
                 context()
                 push(script)
@@ -1096,6 +1768,18 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 push(number(1 if context().invocation_kind == "spend" else 3))
             elif op == 0xf2:
                 push(context().branch_root)
+            elif op == 0xf5:
+                ctx = context()
+                push(number(-1 if ctx.invocation_kind == "mint" else ctx.selected_branch_index))
+            elif op == 0xf6:
+                ctx = context()
+                if ctx.invocation_kind == "mint":
+                    # A mint's authorization is its single branch witness.
+                    push(number(0))
+                else:
+                    path = ctx.coin(ctx.input_index).paths[ctx.selected_path_index]
+                    # Path indices strictly increase, so the branch occurs once.
+                    push(number(path.index(ctx.selected_branch_index)))
             else:
                 raise UnsupportedFeature(f"assigned opcode {op:02x} is outside this VM slice")
         return 0
@@ -1104,4 +1788,4 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         raise VMError("BREAK escaped top level")
     if stack != [number(1)] or alt:
         raise VMError("unclean final stacks")
-    return VMResult(True, False, charge, tuple(stack))
+    return VMResult(True, False, charge, tuple(stack), tuple(records))

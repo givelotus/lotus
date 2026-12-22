@@ -10,7 +10,7 @@ TOOLS = ROOT/'daemon/bench/workloads'
 FLAGS = ['-DCMAKE_BUILD_TYPE=Release','-DBUILD_WALLET=OFF','-DBUILD_QT=OFF',
          '-DBUILD_ZMQ=OFF','-DBUILD_CLI=ON','-DBUILD_TX=OFF','-DBUILD_CHRONIK=OFF',
          '-DBUILD_SEEDER=OFF','-DENABLE_UPNP=OFF','-DENABLE_NATPMP=OFF',
-         '-DUSE_JEMALLOC=OFF','-DENABLE_HTTP2=OFF','-DENABLE_WEBTRANSPORT=OFF']
+         '-DENABLE_HTTP2=OFF','-DENABLE_WEBTRANSPORT=OFF']
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def sha(path):
     with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -18,13 +18,24 @@ def write(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(value,indent=2)+'\n');tmp.replace(path)
 def git(*args):return subprocess.check_output(['git','-C',str(SOURCE),*args],text=True).strip()
-def set_source(path):
+def tc_escape(text):
+    return (str(text).replace('|', '||').replace("'", "|'").replace('\n', '|n')
+            .replace('\r', '|r').replace('[', '|[').replace(']', '|]'))
+def tc_progress(message):
+    if os.environ.get('TEAMCITY_VERSION'):
+        print(f"##teamcity[progressMessage '{tc_escape(message)}']", flush=True)
+def tc_stat(key, value):
+    if os.environ.get('TEAMCITY_VERSION'):
+        print(f"##teamcity[buildStatisticValue key='{tc_escape(key)}' value='{value}']", flush=True)
+def default_archive_root():
+    return Path.home() / 'repos/archive/builds/lotus-bench'
+def set_source(path, cache_root=None):
     global SOURCE
     source = Path(path).resolve()
     if source == ROOT or ROOT in source.parents or not (source / '.git').is_dir():
         raise RuntimeError('Use an independent Git clone outside Lotus, not the canonical checkout, a submodule or linked worktree')
     SOURCE = source
-    (Path.home() / 'repos/archive/builds/lotus-bench').mkdir(parents=True, exist_ok=True)
+    (cache_root or default_archive_root()).mkdir(parents=True, exist_ok=True)
 def checkout(commit):
     if git('status','--porcelain'):raise RuntimeError('Benchmark checkout has source changes; preserve them before proceeding')
     subprocess.run(['git','-C',str(SOURCE),'checkout','--no-overwrite-ignore','--detach',commit],check=True,capture_output=True)
@@ -43,6 +54,16 @@ def host():
         out['pressure']=int(subprocess.check_output(['sysctl','-n','kern.memorystatus_vm_pressure_level'],text=True))
         swap=subprocess.check_output(['sysctl','-n','vm.swapusage'],text=True)
         out['swap_bytes']=float(re.search(r'used = ([\d.]+)M',swap)[1])*1048576
+    elif sys.platform.startswith('linux'):
+        mem={}
+        for line in Path('/proc/meminfo').read_text().splitlines():
+            m=re.match(r'^(\w+):\s+(\d+)\s+kB',line)
+            if m:mem[m[1]]=int(m[2])*1024
+        if 'MemTotal' in mem:out['physical_memory_bytes']=mem['MemTotal']
+        if 'MemAvailable' in mem:out['available_indicator_bytes']=mem['MemAvailable']
+        if 'SwapTotal' in mem and 'SwapFree' in mem:
+            out['swap_bytes']=max(0,mem['SwapTotal']-mem['SwapFree'])
+        out['pressure']=0
     return out
 def guarded(argv,log,env,*,owned_rss_limit_gib=12):
     before=host();samples=[];start=time.monotonic()
@@ -84,19 +105,22 @@ def main():
     ap.add_argument('--source', type=Path, required=True, help='Independent temporary source clone; registered submodules are refused')
     ap.add_argument('--build', type=Path, required=True)
     ap.add_argument('--data', type=Path, required=True, help='Results directory outside the source checkout')
-    ap.add_argument('--jobs',type=int,default=10);ap.add_argument('--build-only',action='store_true');ap.add_argument('--skip-build',action='store_true')
+    ap.add_argument('--cache-dir', type=Path, help='Frozen binary cache directory (default: ~/repos/archive/builds/lotus-bench/commit-regressions)')
+    ap.add_argument('--jobs',type=int,default=min(os.cpu_count() or 8, 16));ap.add_argument('--build-only',action='store_true');ap.add_argument('--skip-build',action='store_true');ap.add_argument('--skip-units',action='store_true')
     ap.add_argument('--fixture-smoke',action='store_true')
     ap.add_argument('--plan',type=Path,default=ROOT/'daemon/stack-review.json')
     ap.add_argument('--variant',default='reference')
     ap.add_argument('--override-ref',action='append',default=[],metavar='POINT=REF')
     ap.add_argument('--diagnostic-net',action='store_true',help='Enable network logs; results are diagnostics, not progression timing samples')
     ap.add_argument('--fixed-transactions',type=int,help='Fixed-count latency diagnostic, not a sustained TPS claim');args=ap.parse_args()
-    set_source(args.source)
+    cache_root = args.cache_dir.resolve() if args.cache_dir else default_archive_root()
+    set_source(args.source, cache_root)
     BUILD = args.build.resolve()
     if args.data.resolve() == ROOT or ROOT in args.data.resolve().parents:
         raise RuntimeError('Benchmark results belong outside the Lotus working tree')
     BUILD.mkdir(parents=True, exist_ok=True)
-    assert 1<=args.jobs<=10 and args.rounds>=1
+    max_jobs = max(os.cpu_count() or 16, 16)
+    assert 1<=args.jobs<=max_jobs and args.rounds>=1
     if not re.fullmatch(r'[a-zA-Z0-9_-]+',args.variant):raise RuntimeError('Invalid variant label')
     if args.plan.resolve()!=(ROOT/'daemon/stack-review.json').resolve() and args.variant=='reference':raise RuntimeError('Candidate history requires a separate --variant cache')
     points=[int(x) for x in args.points.split(',')];cases=args.cases.split(',')
@@ -112,11 +136,14 @@ def main():
     if any(n<0 or n>=len(ordered) for n in points):raise RuntimeError('Invalid ordered Git prefix')
     data=args.data.resolve();data.mkdir(parents=True,exist_ok=True)
     if not args.build_only and any(data.glob('round-*')):raise RuntimeError('Existing attempts are preserved; select a fresh --data directory')
-    archive=Path.home()/'repos/archive/builds/lotus-bench/commit-regressions'
+    archive=(args.cache_dir.resolve() if args.cache_dir else default_archive_root()/'commit-regressions')
     if args.variant!='reference':archive=archive/args.variant
     archive.mkdir(parents=True,exist_ok=True)
     lock=(SOURCE/'.git/progression.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    shared_lock=(Path.home()/'repos/archive/builds/lotus-bench/benchmark-host.lock').open('a');fcntl.flock(shared_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    shared_lock=(cache_root/'benchmark-host.lock').open('a');fcntl.flock(shared_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    cmake_flags = list(FLAGS)
+    if shutil.which('ccache'):
+        cmake_flags += ['-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache']
     fingerprint={'parent_commit':subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip(),'flags':FLAGS,'compiler':subprocess.check_output(['c++','--version'],text=True),'platform':platform.platform(),'runner_sha256':sha(__file__),'startup_adapter_sha256':sha(Path(__file__).with_name('steady_loopback.py')),
                  'history_plan':str(args.plan.resolve()),'history_plan_sha256':sha(args.plan),'variant':args.variant,
                  'fixed_transactions':args.fixed_transactions,'diagnostic_net':args.diagnostic_net,
@@ -131,16 +158,20 @@ def main():
         if receipt.exists() and not args.skip_build:raise RuntimeError(f'Frozen binary cache already exists: {dest}; use --skip-build or a fresh --variant')
         if not args.skip_build:
             print('BUILD',n,commit,flush=True)
-            configure=run(['cmake','-GNinja','-S',SOURCE,'-B',BUILD,*FLAGS],data/f'point-{n:03}-configure.log')
+            tc_progress(f'Building point {n} ({commit[:10]})')
+            configure=run(['cmake','-GNinja','-S',SOURCE,'-B',BUILD,*cmake_flags],data/f'point-{n:03}-configure.log')
             target='lotusd' if n>len(plan['ecash']['commits']) else 'bitcoind'
-            elapsed=run(['ninja','-C',BUILD,'-j',args.jobs,'-k','0',target,'test_bitcoin'],data/f'point-{n:03}-build.log')
-            test=BUILD/'src/test/test_bitcoin';listing=subprocess.run([str(test),'--list_content'],capture_output=True,text=True,check=True);suites=['mempool_tests','rpc_tests','miner_tests']
-            for optional in ['mempool_admission_tests','txrelay_tests','mempool_overlay_tests','snapshot_rcu_tests','v2_protocol_handler_tests','validationinterface_tests']:
-                if re.search(r'^'+optional+r'\*?$',listing.stdout+listing.stderr,re.M):suites.append(optional)
-            unit_dir=archive/f'point-{n:03}-unit-work';unit_dir.mkdir(exist_ok=True)
-            run([test,'--run_test='+','.join(suites),'--log_level=test_suite'],data/f'point-{n:03}-units.log',cwd=unit_dir)
+            ninja_targets=[target] if args.skip_units else [target,'test_bitcoin']
+            elapsed=run(['ninja','-C',BUILD,'-j',args.jobs,'-k','0',*ninja_targets],data/f'point-{n:03}-build.log')
+            suites=[]
+            if not args.skip_units:
+                test=BUILD/'src/test/test_bitcoin';listing=subprocess.run([str(test),'--list_content'],capture_output=True,text=True,check=True);suites=['mempool_tests','rpc_tests','miner_tests']
+                for optional in ['mempool_admission_tests','txrelay_tests','mempool_overlay_tests','snapshot_rcu_tests','v2_protocol_handler_tests','validationinterface_tests']:
+                    if re.search(r'^'+optional+r'\*?$',listing.stdout+listing.stderr,re.M):suites.append(optional)
+                unit_dir=archive/f'point-{n:03}-unit-work';unit_dir.mkdir(exist_ok=True)
+                run([test,'--run_test='+','.join(suites),'--log_level=test_suite'],data/f'point-{n:03}-units.log',cwd=unit_dir)
             binary=dest/target;shutil.copy2(BUILD/'src'/target,binary);shutil.copy2(BUILD/'CMakeCache.txt',dest/'CMakeCache.txt')
-            write(receipt,{'point':n,'commit':commit,'tree':tree,'binary':str(binary),'binary_sha256':sha(binary),'cache_sha256':sha(dest/'CMakeCache.txt'),'flags':FLAGS,'suites':suites,'build_seconds':elapsed,'configure_seconds':configure})
+            write(receipt,{'point':n,'commit':commit,'tree':tree,'binary':str(binary),'binary_sha256':sha(binary),'cache_sha256':sha(dest/'CMakeCache.txt'),'flags':FLAGS,'suites':suites,'units_skipped':args.skip_units,'build_seconds':elapsed,'configure_seconds':configure})
         r=json.loads(receipt.read_text());assert r['commit']==commit and r['tree']==tree and r['flags']==FLAGS and sha(r['binary'])==r['binary_sha256'];binaries[n]=r
     if args.build_only:return
     temp=archive/'runtime';temp.mkdir(exist_ok=True);env=dict(os.environ,TMPDIR=str(temp));results=[]
@@ -165,7 +196,10 @@ def main():
                 if not args.fixture_smoke:assert value['seconds']>=5 and value['tx_count']>0
                 results.append({'point':n,'round':round_number+1,'case':case,'source_commit':binaries[n]['commit'],'diagnostic_net':args.diagnostic_net,'result':value,'unloaded_reads':metrics.get('read_unloaded_steady'),'evidence':str(output)})
                 write(data/'RESULTS.json',{'status':'partial','runs':results})
-                if not args.fixture_smoke:print('RESULT',n,case,value['tx_count'],value['seconds'],flush=True)
+                if not args.fixture_smoke:
+                    tps = value['tx_count']/value['seconds']
+                    print('RESULT',n,case,value['tx_count'],value['seconds'],flush=True)
+                    tc_stat(f'point_{n}_{case}_tps', f'{tps:.1f}')
     write(data/'RESULTS.json',{'status':'fixture-smoke-pass' if args.fixture_smoke else 'complete','runs':results})
 if __name__=='__main__':
     try:main()

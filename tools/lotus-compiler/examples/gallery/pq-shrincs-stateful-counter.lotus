@@ -1,0 +1,123 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// Proof-of-sufficiency wallet script (a): self-initialized single-lineage
+// stateful SHRINCS (BIP 363 v0.2.0) vault with an on-chain monotone ordinal
+// floor (`STATEVERIFY` + `ENFORCEOUTPUT`).
+//
+// UXMSS ordinal rule (for tree depth `uxmss_depth`):
+//   depth = 255 - leaf_height  in [1, uxmss_depth]
+//   leaf_index                 in {0, 1}
+//   ord = 2 * depth - leaf_index  (1, 3, ..., 2*d - 1 for leaf_index=1; 2*d for leaf_index=0)
+//
+// Enforces `ord >= on_chain_ord` (monotone floor) and advances successor state
+// to `ord + 1` on continuation, or retires the key on terminal `drain`.
+
+state inline ShrincsCounter {
+    on_chain_ord: Int,
+}
+
+function u8_be(x: Int): Bytes(8192) {
+    let (b0, hi) = split(num2bin(x, 2), 1);
+    require(bin2num(hi) == 0);
+    return b0;
+}
+
+function be32(x: Int): Bytes(8192) {
+    let (b0, r1) = split(num2bin(x, 5), 1);
+    let (b1, r2) = split(r1, 1);
+    let (b2, r3) = split(r2, 1);
+    let (b3, r4) = split(r3, 1);
+    require(bin2num(r4) == 0);
+    return cat(cat(b3, b2), cat(b1, b0));
+}
+
+function state_tpl(out_val: Int, next_state: StateRoot, self_root: BranchRoot): Bytes(8192) {
+    return cat(
+        cat(
+            cat(cat(num2bin(21, 1), num2bin(out_val, 8)), num2bin(1, 1)),
+            cat(cat(num2bin(1, 2), num2bin(0, 2)), cat(num2bin(1, 1), num2bin(1, 1)))
+        ),
+        cat(
+            bytes32(next_state),
+            cat(cat(num2bin(0, 2), bytes32(self_root)), cat(num2bin(1, 1), cat(num2bin(1, 1), num2bin(0, 1))))
+        )
+    );
+}
+
+function verify_shrincs_uxmss(
+    pk_seed: Bytes(16),
+    sl_root: Bytes(16),
+    sf_root: Bytes(8192),
+    uxmss_depth: Int,
+    on_chain_ord: Int,
+    msg: Bytes32,
+    r: Bytes(16),
+    leaf_height: Int,
+    leaf_index: Int,
+    wots_sig: Bytes(514),
+    auth_path: Bytes(4080)
+): Int {
+    require(size(r) == 16);
+    let depth: Int = 255 - leaf_height;
+    require(depth >= 1 && depth <= uxmss_depth);
+    require(leaf_index >= 0 && leaf_index <= 1);
+    require(size(auth_path) == 16 * depth);
+
+    let ord: Int = depth * 2 - leaf_index;
+    require(ord >= on_chain_ord);
+
+    let leaf_id: Bytes(8192) = cat(u8_be(leaf_height), cat(num2bin(0, 4), be32(leaf_index)));
+    let bound_msg: Bytes(8192) = cat(cat(num2bin(0, 2), sl_root), msg);
+    let inner: Bytes32 = sha256(cat(cat(r, pk_seed), cat(cat(sf_root, leaf_id), bound_msg)));
+    let digest: Bytes32 = sha256(cat(cat(r, pk_seed), cat(inner, leaf_id)));
+
+    let wots_adrs: Bytes(8192) = cat(cat(leaf_id, num2bin(16, 1)), num2bin(0, 12));
+    let leaf_pk: Bytes(8192) = wots_pk(wots_sig, digest, pk_seed, wots_adrs, 123048);
+
+    let tree_adrs: Bytes(8192) = cat(cat(leaf_id, num2bin(18, 1)), num2bin(0, 12));
+    let root: Bytes(8192) = tweak_merkle(leaf_pk, auth_path, pk_seed, tree_adrs, 0);
+    require(root == sf_root);
+    return ord;
+}
+
+contract PqShrincsStatefulCounter<
+    pk_seed: Bytes(16),
+    sl_root: Bytes(16),
+    sf_root: Bytes(8192),
+    uxmss_depth: Int
+> {
+    function spend_continue(
+        on_chain_ord: Int,
+        r: Bytes(16),
+        leaf_height: Int,
+        leaf_index: Int,
+        wots_sig: Bytes(514),
+        auth_path: Bytes(4080),
+        next_value: Int
+    ) {
+        require(ShrincsCounter.verify(on_chain_ord));
+        ord = verify_shrincs_uxmss(
+            pk_seed, sl_root, sf_root, uxmss_depth, on_chain_ord, bytes32(sighash(0)),
+            r, leaf_height, leaf_index, wots_sig, auth_path
+        );
+        require(next_value > 0);
+        require(enforce_output(state_tpl(next_value, ShrincsCounter.hash(ord + 1), this.root), next_value));
+    }
+
+    function drain(
+        on_chain_ord: Int,
+        r: Bytes(16),
+        leaf_height: Int,
+        leaf_index: Int,
+        wots_sig: Bytes(514),
+        auth_path: Bytes(4080)
+    ) {
+        require(ShrincsCounter.verify(on_chain_ord));
+        ord = verify_shrincs_uxmss(
+            pk_seed, sl_root, sf_root, uxmss_depth, on_chain_ord, bytes32(sighash(0)),
+            r, leaf_height, leaf_index, wots_sig, auth_path
+        );
+        require(ord >= 1);
+    }
+}

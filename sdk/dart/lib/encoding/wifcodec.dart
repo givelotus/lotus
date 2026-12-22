@@ -1,14 +1,12 @@
 class WIFCodec {
   bool? compressed;
 
-  WIFCodec.fromBase58(params, base58) {
+  WIFCodec.fromBase58(dynamic params, dynamic base58) {
     throw Exception('unimplemented');
   }
 
-// Used by ECKey.getPrivateKeyEncoded()
-  WIFCodec(params, List<int> keyBytes, bool compressed) {
-    this.compressed = compressed;
-  }
+  // Used by ECKey.getPrivateKeyEncoded()
+  WIFCodec(dynamic params, List<int> keyBytes, bool this.compressed);
 
   static List<int> encode(List<int> keyBytes, bool compressed) {
     if (!compressed) {

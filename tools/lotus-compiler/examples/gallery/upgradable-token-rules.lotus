@@ -1,0 +1,86 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// In-place token contract upgrade (same token_id, new governing rules contract).
+//
+// Unlike `token-upgrade.lotus` (which burns an old token_id to mint a new asset),
+// `UpgradableRules` lets a token keep its exact `token_id` while migrating UTXOs
+// to a new governing covenant (`new_rules`).
+//
+// Governance signs ONE reusable off-chain attestation over:
+//   blake3(token_id || new_rules || upgrade_version)
+// Any holder can then asynchronously migrate their own UTXOs via `upgrade_contract`
+// (alongside their own wallet signature), preserving token supply and wallet control.
+
+contract UpgradableTokenWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract UpgradableRules<governance: PublicKey> {
+    // Ordinary transfer keeps the current rules contract on every token output.
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+
+    // In-place contract upgrade: replaces `this.root` with `new_rules` on all
+    // outputs of `this.coin.token_id` when authorized by a governance attestation.
+    function upgrade_contract(
+        new_rules: ContractRootHash,
+        upgrade_version: Int,
+        gov_sig: Signature
+    ) {
+        require(upgrade_version > 0);
+        require(new_rules != this.root);
+
+        require(
+            checkdatasig(
+                gov_sig,
+                blake3(
+                    cat(
+                        bytes32(this.coin.token_id),
+                        cat(bytes32(new_rules), num2bin(upgrade_version, 8))
+                    )
+                ),
+                governance,
+                0
+            )
+        );
+
+        in_total = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                in_total += input.coin.value;
+            }
+        }
+
+        out_total = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(new_rules));
+                require(!output.exclusive_branch(new_rules));
+                out_total += output.value;
+            }
+        }
+        require(out_total == in_total);
+    }
+}
+
+token UpgradableToken<issuer: PublicKey, initial_rules: ContractRootHash> {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(initial_rules));
+                require(!output.exclusive_branch(initial_rules));
+            }
+        }
+    }
+}

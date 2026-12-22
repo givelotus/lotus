@@ -215,9 +215,10 @@
       margin-top: 6px;
       background: #090d16;
     }
-    .split-50 { width: 50%; background: var(--accent-green); }
-    .split-25a { width: 25%; background: var(--accent); }
-    .split-25b { width: 25%; background: var(--accent-purple); }
+    .split-bar > div { width: 0; }
+    #split-miner { background: var(--accent-green); }
+    #split-treasury { background: var(--accent); }
+    #split-staking { background: var(--accent-purple); }
   </style>
 </head>
 <body>
@@ -272,12 +273,12 @@
           <div class="stat-value" id="stat-subtreea">-</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">50 / 25 / 25 Coinbase Split</div>
+          <div class="stat-label">Coinbase split (atoms)</div>
           <div class="stat-value" id="stat-coinbase">-</div>
-          <div class="split-bar">
-            <div class="split-50" title="50% Miner Subsidy"></div>
-            <div class="split-25a" title="25% Minerfund"></div>
-            <div class="split-25b" title="25% Staking Rewards"></div>
+          <div class="split-bar" aria-hidden="true">
+            <div id="split-miner" title="Miner"></div>
+            <div id="split-treasury" title="Treasury"></div>
+            <div id="split-staking" title="Staking"></div>
           </div>
         </div>
       </div>
@@ -360,7 +361,7 @@
     <!-- Lotus V2 Contract Compiler Studio -->
     <section class="card col-6">
       <h2>
-        <span>Lotus V2 Contract Compiler Studio (<code>tools/lotus-v2-compiler</code>)</span>
+        <span>Lotus Contract Compiler Studio (<code>tools/lotus-compiler</code>)</span>
         <span class="badge purple">CABI-04 / Tapscript V2</span>
       </h2>
       <div style="display:flex;gap:8px;margin-bottom:8px;">
@@ -436,9 +437,14 @@
         document.getElementById('stat-subtreea').textContent =
           `id=${data.template?.templateid ?? '-'} / ${shortHex(data.template?.subtreearoot, 10)}`;
 
-        const cb = data.template?.coinbasetxn || {};
-        document.getElementById('stat-coinbase').textContent =
-          `total=${cb.coinbasevalue ?? '-'} | fund=${cb.minerfund ?? '-'} | stake=${cb.stakingrewards ?? '-'}`;
+        const reward = data.template?.coinbaseSplit;
+        document.getElementById('stat-coinbase').textContent = reward
+          ? `Total ${reward.totalCoinbaseSats} · Miner ${reward.minerNetSats} · Treasury ${reward.treasurySats} · Staking ${reward.stakingRewardSats}`
+          : 'Waiting for a block template';
+        const total = Number(reward?.totalCoinbaseSats ?? 0);
+        for (const [share, amount] of [['miner', reward?.minerNetSats], ['treasury', reward?.treasurySats], ['staking', reward?.stakingRewardSats]]) {
+          document.getElementById(`split-${share}`).style.width = total ? `${100 * Number(amount) / total}%` : '0%';
+        }
 
         if (data.chronik?.ok) {
           document.getElementById('chronik-badge').textContent = `Chronik Live (#${data.chronik.tipHeight})`;
@@ -485,42 +491,68 @@
       }
     }
 
+    const watchModule = import('/workbench-watch.mjs').catch(() => null);
+    let inspection = 0;
+    let stopWatching;
+
+    function startInspection() {
+      stopWatching?.();
+      stopWatching = undefined;
+      return ++inspection;
+    }
+
     async function inspectBlock(idOrHeight) {
+      const current = startInspection();
       document.getElementById('inspect-input').value = idOrHeight;
       const out = document.getElementById('inspector-output');
       out.textContent = `Fetching block ${idOrHeight}...`;
       const res = await fetch(`/api/block/${encodeURIComponent(idOrHeight)}`);
       const data = await res.json();
-      out.textContent = JSON.stringify(data, null, 2);
+      if (current === inspection) out.textContent = JSON.stringify(data, null, 2);
     }
 
-    async function inspectTx(txid) {
-      document.getElementById('inspect-input').value = txid;
+    function showTransactionDetails(output, data) {
+      const status = { unconfirmed: 'Unconfirmed', frozen: 'Frozen', confirmed: 'Confirmed' }[data.txStatus];
+      const unavailable = data.unspent === false ? 'Unavailable to spend' : '';
+      output.textContent = [status, unavailable, JSON.stringify(data, null, 2)].filter(Boolean).join('\n\n');
+    }
+
+    async function inspectPayment(txid, path, tryBlock = false) {
+      const current = startInspection();
       const out = document.getElementById('inspector-output');
       out.textContent = `Fetching transaction ${txid}...`;
-      const res = await fetch(`/api/tx/${encodeURIComponent(txid)}`);
+      const res = await fetch(path);
       const data = await res.json();
-      out.textContent = JSON.stringify(data, null, 2);
+      if (current !== inspection) return;
+      if (!data.ok && tryBlock) {
+        await inspectBlock(txid);
+        return;
+      }
+      showTransactionDetails(out, data);
+      if (!data.ok || !/^[a-f0-9]{64}$/i.test(txid)) return;
+      const watcher = await watchModule;
+      if (watcher && typeof EventSource === 'function' && current === inspection) {
+        stopWatching = watcher.watchTransaction(txid.toLowerCase(), path, data, details => {
+          if (current === inspection) showTransactionDetails(out, details);
+        });
+      }
+    }
+
+    async function inspectTx(txid, tryBlock = false) {
+      document.getElementById('inspect-input').value = txid;
+      await inspectPayment(txid, `/api/tx/${encodeURIComponent(txid)}`, tryBlock);
     }
 
     async function inspectTarget() {
       const val = document.getElementById('inspect-input').value.trim();
       if (!val) return;
-      const out = document.getElementById('inspector-output');
       if (val.includes(':')) {
         const [txid, vout] = val.split(':');
-        const res = await fetch(`/api/utxo/${encodeURIComponent(txid)}/${encodeURIComponent(vout)}`);
-        out.textContent = JSON.stringify(await res.json(), null, 2);
+        await inspectPayment(txid, `/api/utxo/${encodeURIComponent(txid)}/${encodeURIComponent(vout)}`);
       } else if (/^\d+$/.test(val)) {
         await inspectBlock(val);
       } else if (val.length === 64) {
-        const txRes = await fetch(`/api/tx/${encodeURIComponent(val)}`);
-        const txData = await txRes.json();
-        if (txData.ok) {
-          out.textContent = JSON.stringify(txData, null, 2);
-        } else {
-          await inspectBlock(val);
-        }
+        await inspectTx(val, true);
       }
     }
 

@@ -1,0 +1,56 @@
+// A coin of tokens offered at a fixed price of price_num / price_den atoms
+// per token. A buyer takes any amount; the payment goes to the seller's
+// policy and the unsold tokens stay under this contract.
+//
+// The views and the buy method share `cost`, so a quote has the script's
+// rounding (up, in the seller's favour).
+
+function cost(tokens: Amount, num: Int, den: Int): Amount {
+    return (tokens * num + den - 1) / den;
+}
+
+// The most tokens `atoms` pays for: cost(affordable(a)) <= a.
+function affordable(atoms: Amount, num: Int, den: Int): Amount {
+    return atoms * den / num;
+}
+
+contract FixedPriceSale<owner: PublicKey, seller: BranchRoot, price_num: Int, price_den: Int> {
+    function buy(tokens: Amount) {
+        require(tokens > 0);
+        require(tokens <= this.coin.value);
+        sales = 0;
+        for input in tx.inputs {
+            if input.is_spend {
+                if input.coin.requires_branch(this.root) { sales += 1; }
+            }
+        }
+        require(sales == 1);
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].flags == 0);
+        require(tx.outputs[0].value >= cost(tokens, price_num, price_den));
+        if tokens < this.coin.value {
+            require(tx.outputs[1].continues_branch(this.root));
+            require(tx.outputs[1].token_id == this.coin.token_id);
+            require(tx.outputs[1].value == this.coin.value - tokens);
+        }
+    }
+
+    function withdraw(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+
+    // Atoms to pay for `tokens`.
+    view quote(tokens: Amount): Amount {
+        return cost(tokens, price_num, price_den);
+    }
+
+    // Tokens bought with `atoms` from a coin holding `available`.
+    view tokens_for(atoms: Amount, available: Amount): Amount {
+        return min(affordable(atoms, price_num, price_den), available);
+    }
+
+    // Tokens the successor coin must hold after buying `tokens` (0: none).
+    view remaining(available: Amount, tokens: Amount): Amount {
+        return available - tokens;
+    }
+}

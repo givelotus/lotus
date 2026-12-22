@@ -1,25 +1,42 @@
 # V2 miner integration path
 
-The maintained CLI/GUI retain the Lotus V1 and Dogecoin modes. The V2 CPU
-header/job primitives and bounded OpenCL batches are available as library modules;
-they are not wired into the network miner. Existing V1 and Dogecoin regression
-coverage is retained.
+`lotus-miner-cli` gets Lotus work over HTTP from the built-in pool.
+Use `--network testnet` or `--pool-url` with a pool address and set
+`--mine-to-address` to your payout address. See the
+[mining guide](../docs/lotus/guides/mining.md).
 
-The earlier specification branch's proposed `--protocol=v1|v2` CLI/GUI changes
-are preserved outside this repository at
-`~/repos/archive/evidence/earlier-integration/miner/candidates/specifications-v2-integration.diff`.
-They overlapped
-newer multi-chain miner fixes and remain an explicit integration candidate.
-Historical test results below describe their original source revisions.
+Target strings from the daemon are big-endian integers (`getchainconfig`
+`targetbyteorder: "big"`). The miner reverses them into raw little-endian bytes
+and requires the network target to equal the header's decoded compact bits.
+The local `V2Job` fixture format below still holds raw little-endian target bytes.
+
+## Against the testnet reset node
+
+Checked on 2026-12-12 against a regtest node built from the reset line
+(`staging/testnet-reset`, client change list
+`docs/lotus/client-changes-testnet-reset.md`):
+
+- Header hashes use the labels without a version: `Lotus/header/body`,
+  `Lotus/header/work`, `Lotus/blockid`. The shorter tags put the nonce at bytes
+  28..35 of the 68-byte work preimage and WorkHash at bytes 46..77 of the
+  78-byte BlockID preimage; both OpenCL kernels follow. A unit test checks the
+  reset regtest genesis id `40c4d549...33a5` (chain id of `Lotus regtest`).
+- `getchainconfig` names the algorithm `lotus-blockid`; a pool job carries
+  `"protocol": 1`, a number. Earlier values are refused.
+- In pool mode the node's pool applies the real-time target and may hold a
+  block; `block_found` is then false. The miner refetches on such a share and
+  does not count it as a block.
+- The coinbase, its 25/75 or 25/25/50 split and the 92-byte monetary record are
+  built by the node; the miner changes only the nonce.
 
 ## Protocol contract
 
 P04's candidate header is 134 bytes in wire order: parent ID (32), compact bits
 (4), unsigned timestamp (6, little endian), nonce (8, little endian), version
 (4), exact block size (8), height (8), transaction root (32), state root (32).
-`BodyHash = BLAKE3("Lotus/v2/header/body" || 00 || ChainID || body[84])`,
-`WorkHash = BLAKE3("Lotus/v2/header/work" || 00 || bits || time || nonce || BodyHash)`,
-and `BlockID = BLAKE3("Lotus/v2/blockid" || 00 || parentID || WorkHash)`.
+`BodyHash = BLAKE3("Lotus/header/body" || 00 || ChainID || body[84])`,
+`WorkHash = BLAKE3("Lotus/header/work" || 00 || bits || time || nonce || BodyHash)`,
+and `BlockID = BLAKE3("Lotus/blockid" || 00 || parentID || WorkHash)`.
 The target compares BlockID as an unsigned little-endian 256-bit value,
 inclusive. ChainID must come from a selected chain manifest; no mainnet value is
 implied here. The P04 profile remains a candidate pending consensus freeze.
@@ -30,7 +47,7 @@ submits serialized V1 blocks through `submitblock`. Neither this job shape nor
 the kernel is suitable for V2. A name-only kernel switch would leave V1 nonce,
 hash, target, and block-framing behavior active.
 
-## Next integration slices
+## Integration slices (written before the network path existed)
 
 1. Pin a versioned P04 candidate profile and explicit development ChainID for
    integration tests. Final consensus and production ChainID freeze is a launch

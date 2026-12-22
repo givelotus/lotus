@@ -5,7 +5,7 @@ claim that lotusd accepted the header.
 
 ``header.state_root`` is the connect result's ``state_root``. That value is
 ``state_root()`` in ``block.py`` (the ``StateRoot`` commitment: chain id, child
-height, UTXO root, and the 56-byte monetary record). The UTXO root is not the
+height, UTXO root, and the 92-byte monetary record). The UTXO root is not the
 header state commitment. The connect result has no transaction root; the caller
 passes that commitment and it is copied unchanged.
 """
@@ -19,9 +19,9 @@ from .monetary import MonetaryState
 
 HEADER_SIZE = 134
 MAX_TIME = (1 << 48) - 1
-HEADER_BODY = "Lotus/v2/header/body"
-HEADER_WORK = "Lotus/v2/header/work"
-BLOCK_ID = "Lotus/v2/blockid"
+HEADER_BODY = "Lotus/header/body"
+HEADER_WORK = "Lotus/header/work"
+BLOCK_ID = "Lotus/blockid"
 
 
 @dataclass(frozen=True)
@@ -204,7 +204,11 @@ def seal_child_header(parent, connected, tx_root: bytes, version: int, time: int
     supplied = connected.monetary_bytes
     if not isinstance(supplied, bytes) or supplied != monetary_bytes:
         raise ValueError("connect result monetary bytes")
-    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"), monetary)
+    # The history root the connect result committed: zero when the result
+    # has none (a parent given without a chain behind it).
+    history_root = _hash(getattr(connected, "history_root", bytes(32)), "history_root")
+    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"),
+                           monetary, history_root)
     if _hash(connected.state_root, "state_root") != committed:
         raise ValueError("connect result height")
     sealed = Header(

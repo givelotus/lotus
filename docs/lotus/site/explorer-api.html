@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Explorer API, network stats, and energy-spend price oracle — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link active" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/explorer-api.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Define one canonical, reorg-safe Explorer API for chain inspection, network supply/burn/pool statistics, and a PoW energy-spend XPI price oracle.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Explorer and downstream apps can query exact native-XPI circulation, protocol burns, mining pool telemetry, and an energy-derived XPI reference price (with optional history) without relying on exchange spot feeds.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: Snapshot-pinned /v1/explorer/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="explorer-api-network-stats-and-energy-spend-price-oracle">Explorer API, network stats, and energy-spend price oracle</h1>
+<p>The Explorer serves read-only chain data over HTTP: blocks, transactions, outputs, tokens and branches, network statistics with circulation and burn accounting, and an energy-spend reference for XPI. This page specifies its routes, the common response envelope, and the oracle methodology. The implementation is <code>explorer/</code> (Node server <code>server.mjs</code>, <code>oracle-api.mjs</code>; Go server <code>explorer/stats/</code>), reading the node's Chronik routes.</p>
+<h2 id="representation-and-common-envelope">Representation and common envelope</h2>
+<ul>
+<li>All Explorer data routes are under <code>/api/v1/explorer</code>; <code>v1</code> is the Explorer API major version.</li>
+<li>The Explorer serves no Lotus Legacy routes; <code>/legacy/explorer</code> is reserved for them.</li>
+<li>The node's Chronik routes are at the bare Chronik root (<code>/{status,branches/*,outputs/*}</code> and <code>/explorer/*</code>). They serve binary Protobuf (<code>application/x-protobuf</code>) by default and canonical Proto3 JSON on <code>Accept: application/json</code>.</li>
+</ul>
+<ul>
+<li><strong>Hashes:</strong> Standalone hashes in text forms (Explorer and Chronik URL paths, Proto3 JSON, WebSocket string subscriptions, RPC, REST, logs, and <code>decodepsbt</code>) follow the network profile's <code>rpc_genesis_byte_order</code>: byte-reversed 64 lowercase hex (<code>reverse-native</code>) across mainnet, testnet (<code>preview.10</code>+), and regtest. Binary forms (Chronik binary Protobuf <code>bytes</code> payloads, wire, disk, raw transaction/block/script/PSBT hex, keys, signatures, addresses, and domain/network constants <code>chain_id</code>, <code>profile_id</code>, <code>service_epoch</code>) always stay raw.</li>
+<li><strong>Integers and amounts:</strong> All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (<code>avu_per_xpi</code>, <code>usd_per_xpi</code>, <code>usd_per_kwh</code>, <code>inflation_pct</code>) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are <code>null</code> (never <code>0</code>).</li>
+<li><strong>Common success envelope:</strong></li>
+</ul>
+<pre><code class="language-json">{
+  &quot;api_version&quot;: &quot;1&quot;,
+  &quot;snapshot_token&quot;: &quot;&lt;opaque-string&gt;&quot;,
+  &quot;snapshot&quot;: {
+    &quot;chain_id&quot;: &quot;&lt;hex32&gt;&quot;,
+    &quot;genesis&quot;: &quot;&lt;hex32&gt;&quot;,
+    &quot;profile_id&quot;: &quot;&lt;hex32&gt;&quot;,
+    &quot;tip&quot;: &quot;&lt;hex32&gt;&quot;,
+    &quot;height&quot;: &quot;1401052&quot;,
+    &quot;service_epoch&quot;: &quot;&lt;opaque-string&gt;&quot;,
+    &quot;generation&quot;: &quot;42&quot;
+  },
+  &quot;coverage&quot;: {
+    &quot;from_height&quot;: &quot;0&quot;,
+    &quot;through_height&quot;: &quot;1401052&quot;,
+    &quot;complete&quot;: true,
+    &quot;scope&quot;: &quot;canonical_confirmed&quot;
+  },
+  &quot;data&quot;: {}
+}</code></pre>
+<p>Every data route accepts optional <code>snapshot_token</code> to pin multi-request views to one canonical tip and Avalanche-finalized boundary. A reorg or finalized-boundary change invalidates stale pins with <code>409</code> (or <code>503</code> while in flight).</p>
+<h3 id="capabilities-status">Capabilities (<code>/status</code>)</h3>
+<p><code>/api/v1/explorer/status</code> reports <code>capabilities</code> booleans so a client can turn off what is not served.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Capability</th>
+<th>Source</th>
+</tr></thead><tbody>
+<tr>
+<td><code>blocks</code>, <code>transactions</code>, <code>transaction_wire</code>, <code>outputs</code>, <code>assets</code>, <code>asset_events</code>, <code>branches</code>, <code>finality</code></td>
+<td>the node (<code>LotusCapabilities</code>, fields 1–7 and 10, <code>lotus_index.proto</code>)</td>
+</tr>
+<tr>
+<td><code>accepted_pool</code>, <code>detached_history</code></td>
+<td>the node; always <code>false</code></td>
+</tr>
+<tr>
+<td><code>stats</code></td>
+<td>the Explorer: true when <code>blocks</code>, <code>transactions</code> and <code>outputs</code> are all true</td>
+</tr>
+<tr>
+<td><code>price_oracle</code></td>
+<td>the Explorer: true when <code>stats</code> is true and the testnet reference is configured</td>
+</tr>
+</tbody></table></div>
+<p>No <code>pool_telemetry</code> capability is reported.</p>
+<h3 id="block-size-limit-status">Block size limit (<code>/status</code>)</h3>
+<p><code>block_size_limit</code> (field 13 of the status message) gives the consensus size limit of the block that follows the tip:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>limit</code></td>
+<td>Largest size in bytes the next block may declare: 4 times <code>median</code>, at least 32,000,000.</td>
+</tr>
+<tr>
+<td><code>median</code></td>
+<td>Median, in bytes, of the 5,040 sizes the limit is computed from: the declared sizes of the last 5,040 blocks, with 0 for each one a chain younger than 5,040 blocks lacks.</td>
+</tr>
+<tr>
+<td><code>window</code></td>
+<td>How many of those 5,040 sizes are sizes of blocks: 5,040, or the chain's length while it is shorter.</td>
+</tr>
+<tr>
+<td><code>height</code></td>
+<td>Height of the tip the limit was computed on.</td>
+</tr>
+</tbody></table></div>
+<p>It is absent when the node has no chain tip. The node's RPCs report the same numbers: <code>getblockchaininfo</code> and <code>getmininginfo</code> as <code>block_size_limit</code>, <code>block_size_median</code> and <code>block_size_window</code>, and <code>getblocktemplate</code> as <code>sizelimit</code> (with <code>sigchecklimit</code>, one check per 141 bytes of it). A wallet does not need the limit to build a payment: a node relays a transaction of at most 100,000 bytes, far below the floor of the limit, so any transaction a node relays fits a block.</p>
+<h3 id="fee-rate-dust-limit-rent-and-coin-lifespan-status">Fee rate, dust limit, rent and coin lifespan (<code>/status</code>)</h3>
+<p>Four fields of the status message give a wallet what it needs to price a transaction and to know how long its coins live. All are for the block that follows the tip named by <code>fee_rate.height</code>, and all are absent when the node cannot price.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Number</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu, block_id }</code></td>
+<td>11</td>
+<td>The relay fee rate and floor rate in atoms per 1,000 cost units, with the tip <code>height</code> and 32-byte <code>block_id</code> (raw digest bytes in binary Protobuf; byte-reversed in Proto3 JSON on <code>reverse-native</code> nodes) read together from one tip.</td>
+</tr>
+<tr>
+<td><code>coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }</code></td>
+<td>12</td>
+<td>The network's coin lifespan parameters: 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15.</td>
+</tr>
+<tr>
+<td><code>dust_limit_atoms</code></td>
+<td>14</td>
+<td>The consensus dust limit of the next block.</td>
+</tr>
+<tr>
+<td><code>rent_atoms_per_block_q32</code></td>
+<td>15</td>
+<td>The rent of the next block: atoms per block per coin times <span class="math-inline">$2^{32}$</span>, a decimal string of a value up to 128 bits. A coin lives <code>min_blocks + floor(fee_share · 2^32 / rent)</code> blocks, at most <code>max_blocks</code>.</td>
+</tr>
+</tbody></table></div>
+<p>Output and UTXO records carry <code>expiry_height</code>, the height from which anyone may spend the coin, for coins the node holds unspent. The <a href="client-changes-testnet-reset.html">client changes</a> give the field numbers and how to test them.</p>
+<h2 id="core-chain-routes">Core chain routes</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Route</th>
+<th>Query / Body</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>GET /status</code></td>
+<td>none</td>
+<td>Readiness, anchors, binding, coverage, capabilities, limits, the relay fee rate (<code>fee_rate</code>), the coin lifespan (<code>coin_lifespan</code>), the size limit of the next block (<code>block_size_limit</code>), the dust limit (<code>dust_limit_atoms</code>) and the coin rent (<code>rent_atoms_per_block_q32</code>).</td>
+</tr>
+<tr>
+<td><code>GET /blocks</code></td>
+<td><code>before_height</code>, <code>page_size</code>, <code>cursor</code></td>
+<td>Descending canonical block summaries.</td>
+</tr>
+<tr>
+<td><code>GET /blocks/by-height/:height</code></td>
+<td>none</td>
+<td>Canonical block detail at height.</td>
+</tr>
+<tr>
+<td><code>GET /blocks/:block_id</code></td>
+<td>none</td>
+<td>Canonical block detail by block ID.</td>
+</tr>
+<tr>
+<td><code>GET /blocks/:block_id/transactions</code></td>
+<td><code>page_size</code>, <code>cursor</code></td>
+<td>Block transaction summaries in native index order.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid</code></td>
+<td>none</td>
+<td>Transaction detail by TxID (returns both TxID and TxHash).</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-hash/:txhash</code></td>
+<td>none</td>
+<td>Transaction detail by wire TxHash.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/inputs</code></td>
+<td><code>page_size</code>, <code>cursor</code></td>
+<td>Input descriptors in native order.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/outputs</code></td>
+<td><code>page_size</code>, <code>cursor</code></td>
+<td>Output records in native order.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/witnesses</code></td>
+<td><code>input_index</code>, <code>page_size</code>, <code>cursor</code></td>
+<td>Witness descriptors for an input.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/wire</code></td>
+<td><code>offset</code>, <code>length</code></td>
+<td>Bounded raw transaction byte chunk.</td>
+</tr>
+<tr>
+<td><code>GET /outputs/:txid/:out_idx</code></td>
+<td>none</td>
+<td>Historical output record (unspent, spent, or burned).</td>
+</tr>
+<tr>
+<td><code>GET /assets</code></td>
+<td><code>page_size</code>, <code>cursor</code></td>
+<td>Known native token IDs in lexicographic native-byte order.</td>
+</tr>
+<tr>
+<td><code>GET /assets/:token_id</code></td>
+<td>none</td>
+<td>Token detail and metadata availability.</td>
+</tr>
+<tr>
+<td><code>GET /assets/:token_id/events</code></td>
+<td><code>page_size</code>, <code>cursor</code></td>
+<td>Aggregate token events ordered by <code>(height, tx_index)</code>.</td>
+</tr>
+<tr>
+<td><code>GET /assets/:token_id/outputs</code></td>
+<td><code>view=history|unspent</code>, <code>page_size</code>, <code>cursor</code></td>
+<td>Token output records.</td>
+</tr>
+<tr>
+<td><code>POST /branches/outputs</code></td>
+<td>JSON filter body</td>
+<td>Branch output history with snapshot-bound cursor.</td>
+</tr>
+<tr>
+<td><code>POST /branches/utxos</code></td>
+<td>JSON filter body</td>
+<td>Branch UTXO set with snapshot-bound cursor.</td>
+</tr>
+</tbody></table></div>
+<h2 id="network-stats-circulation-burns-and-pool-telemetry">Network stats, circulation, burns, and pool telemetry</h2>
+<p>These routes serve the network dashboard without exposing private node RPCs. Every chain-derived aggregate is bound to <code>(profile_id, genesis, tip, height)</code> and replaces affected ranges atomically on a reorg.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Route</th>
+<th>Query</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>GET /stats</code></td>
+<td><code>window_blocks</code> (optional, default <code>&quot;144&quot;</code>, max <code>&quot;720&quot;</code>)</td>
+<td>Current canonical network statistics, qualified native-XPI accounting or explicit unknown values, mempool summary, and read-only pool telemetry.</td>
+</tr>
+<tr>
+<td><code>GET /stats/history</code></td>
+<td><code>from</code>, <code>to</code> (aligned UTC timestamps or dates, inclusive/exclusive), <code>interval</code> (<code>&quot;1h&quot;</code> | <code>&quot;1d&quot;</code>), <code>page_size</code>, <code>cursor</code></td>
+<td>Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting.</td>
+</tr>
+</tbody></table></div>
+<h3 id="get-stats-data-schema"><code>GET /stats</code> data schema</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Type</th>
+<th>Accounting rule</th>
+</tr></thead><tbody>
+<tr>
+<td><code>observed_at</code></td>
+<td>RFC 3339 string</td>
+<td>UTC timestamp when the snapshot was computed.</td>
+</tr>
+<tr>
+<td><code>window_blocks</code></td>
+<td>u64 string</td>
+<td>Block window used for hashrate and interval averages.</td>
+</tr>
+<tr>
+<td><code>difficulty</code></td>
+<td>decimal string</td>
+<td>Current tip difficulty relative to the target decoded from compact 0x1d00ffff, derived from native <code>nBits</code>; durable averages use an explicit 10^18 integer scale.</td>
+</tr>
+<tr>
+<td><code>hashrate_hs</code></td>
+<td>decimal string | <code>null</code></td>
+<td>Estimated network hashrate in hashes/sec over <code>window_blocks</code>.</td>
+</tr>
+<tr>
+<td><code>avg_block_interval_secs</code></td>
+<td>decimal string | <code>null</code></td>
+<td>Observed mean inter-block interval over <code>window_blocks</code>. Null when fewer than two blocks or no positive timestamp span.</td>
+</tr>
+<tr>
+<td><code>supply.circulating_atoms</code></td>
+<td>u64 string | <code>null</code></td>
+<td>Reconciled spendable native-XPI UTXO sum if available; not economic circulation or a measure of lost coins.</td>
+</tr>
+<tr>
+<td><code>supply.cumulative_burned_atoms</code></td>
+<td>u64 string | <code>null</code></td>
+<td>Cumulative protocol-burned native XPI only where the deployed chain rules and complete monetary accounting qualify it. Explicit burn outputs alone do not establish all fee/expiry burns.</td>
+</tr>
+<tr>
+<td><code>supply.gross_issuance_atoms</code></td>
+<td>u64 string | <code>null</code></td>
+<td>Cumulative minted subsidy through <code>snapshot.height</code>.</td>
+</tr>
+<tr>
+<td><code>supply.annualized_inflation_pct</code></td>
+<td>decimal string | <code>null</code></td>
+<td>Net annualized issuance rate over <code>window_blocks</code> relative to <code>circulating_atoms</code>.</td>
+</tr>
+<tr>
+<td><code>rewards</code></td>
+<td>object</td>
+<td>Latest block's <code>total_subsidy_atoms</code>, <code>miner_atoms</code>, <code>staker_atoms</code>, <code>treasury_atoms</code>, and <code>burned_fees_atoms</code> (each decimal atoms string or <code>null</code> when unqualified). An optional <code>coinbase_payout_atoms</code> is the exact gross qualified native payout.</td>
+</tr>
+<tr>
+<td><code>activity.non_coinbase_tx_count</code></td>
+<td>u64 string</td>
+<td>Non-coinbase transactions in <code>window_blocks</code>.</td>
+</tr>
+<tr>
+<td><code>mempool</code></td>
+<td>object | <code>null</code></td>
+<td><code>{ tx_count, bytes, min_fee_per_kb_atoms }</code> when a public mempool source is configured; <code>null</code> otherwise.</td>
+</tr>
+<tr>
+<td><code>mining_pool</code></td>
+<td>object | <code>null</code></td>
+<td>Aggregate pool telemetry (<code>fee_bps</code>, <code>active_workers</code>, <code>share_window_secs</code>, <code>blocks_found</code>, <code>payout_count</code>, <code>observed_at</code>). No telemetry source is connected, so the field is always <code>null</code>. It is never inferred from coinbase text and never exposes worker identities.</td>
+</tr>
+</tbody></table></div>
+<h2 id="energy-spend-xpi-reference">Energy-spend XPI reference</h2>
+<p>The reference estimates the expected electricity spent per XPI under disclosed assumptions. It is not an exchange rate, redemption claim, guarantee of value, floor, actual miner contract price, or measurement of all miner electricity use.</p>
+<p>The qualified public network is the current Lotus testnet, not Lotus Legacy or mainnet. It is not eligible for real-money use.</p>
+<h3 id="methodology-pow-avu-v2">Methodology <code>pow-avu-v2</code></h3>
+<ul>
+<li>For each included canonical block, decode the compact target T. The expected nonce trials are the integer H = floor(2^256 / (T + 1)).</li>
+<li>A Lotus trial evaluates the complete tagged proof-of-work path including the final BlockID hash, not generic BLAKE3 bulk throughput.</li>
+<li>Genesis is not a rewarded mining observation. It is excluded from both numerator and denominator.</li>
+</ul>
+<p>For hardware assumption e (joules per billion complete trials) and electricity rate p (USD/kWh), selected at the block's native UTC timestamp:</p>
+<ul>
+<li>energy in kWh = H × e / 3,600,000,000,000,000;</li>
+<li>AVU/XPI = sum(energy) × 1,000,000 / sum(matching reward atoms);</li>
+<li>USD/XPI = sum(energy × p) × 1,000,000 / sum(matching reward atoms).</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>1 AVU</td>
+<td>1 kWh</td>
+</tr>
+<tr>
+<td>1 XPI</td>
+<td>1,000,000 atoms</td>
+</tr>
+<tr>
+<td>Output precision</td>
+<td>24 significant decimal digits, rounded once, no exponent notation</td>
+</tr>
+</tbody></table></div>
+<h4 id="arithmetic">Arithmetic</h4>
+<ul>
+<li>Arithmetic is exact integer or rational arithmetic, rounded once at output.</li>
+<li>Returned values are decimal strings, not IEEE 754 currency amounts.</li>
+<li>A historical bucket uses all its included work, not a truncated trailing window.</li>
+<li>A historical bucket uses the dated source inputs that applied, not the current value.</li>
+</ul>
+<h4 id="reward-basis">Reward basis</h4>
+<ul>
+<li>The public testnet uses <code>assumptions.reward_basis = &quot;native_coinbase_payout&quot;</code>: the qualified gross plain-native coinbase outputs, summed across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply.</li>
+<li>Other profiles use <code>verified_miner_reward</code>. If it is not proven, the reference is null.</li>
+<li>A missing denominator, energy assumption or retail rate yields null, never zero.</li>
+</ul>
+<h4 id="coverage-and-inputs">Coverage and inputs</h4>
+<ul>
+<li>Calculation coverage distinguishes post-genesis included blocks (<code>priced_blocks</code>), known work, known payout and dated hardware and electricity inputs.</li>
+<li>Source freshness is independent of a missing reward denominator.</li>
+<li><code>calculation_inputs</code> groups exact work and matching payout atoms by the applied efficiency and electricity observation IDs. Reproduce a quote from their exact rational and decimal values, not by multiplying rounded average fields.</li>
+<li>Durable bucket rows include exact expected work and matching reward atoms.</li>
+<li>The EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3.</li>
+<li>The hardware model scenario is not a measured benchmark.</li>
+<li><code>/oracle/methodology</code> and the observation resources give provenance.</li>
+</ul>
+<h3 id="public-routes-relative-to-api-v1-explorer">Public routes (relative to /api/v1/explorer)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>GET path</th>
+<th>Query semantics</th>
+</tr></thead><tbody>
+<tr>
+<td><code>/price</code></td>
+<td><code>window_blocks</code> 1–720 (default 144), optional <code>as_known_at</code>, <code>strict=true</code>, <code>snapshot_token</code></td>
+</tr>
+<tr>
+<td><code>/stats</code></td>
+<td><code>window_blocks</code> 1–720 (default 144), <code>snapshot_token</code></td>
+</tr>
+<tr>
+<td><code>/price/history</code>, <code>/stats/history</code></td>
+<td><code>from</code>, exclusive <code>to</code>, <code>interval=1h|1d</code>, <code>page_size=1..100</code>, <code>cursor</code>, <code>snapshot_token</code>, optional <code>as_known_at</code></td>
+</tr>
+<tr>
+<td><code>/electricity/history</code>, <code>/mining/efficiency/history</code></td>
+<td>optional paired UTC dates <code>from</code>, exclusive <code>to</code> (up to 20 years, 1900–2200), <code>as_known_at</code>, <code>revisions=all</code> (explicit range up to two years, no cutoff), <code>page_size=1..100</code>, <code>cursor</code>, <code>snapshot_token</code></td>
+</tr>
+<tr>
+<td><code>/oracle/methodology</code></td>
+<td>optional <code>snapshot_token</code></td>
+</tr>
+</tbody></table></div>
+<h4 id="history-ranges">History ranges</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Limit</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Date range</td>
+<td>1970 to 2200</td>
+</tr>
+<tr>
+<td>Date forms</td>
+<td><code>YYYY-MM-DD</code>, or an aligned RFC 3339 UTC hour boundary <code>YYYY-MM-DDTHH:00:00Z</code>; a daily boundary requires <code>00:00:00</code></td>
+</tr>
+<tr>
+<td>Buckets per bounded range</td>
+<td>at most 168 hourly or 366 daily</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Without a date range, the route returns the latest bounded interval ending after the current UTC bucket.</li>
+<li>A self-hosted Explorer without durable stats serves the recent-window history route with no date parameters. It reports <code>history_coverage.complete=false</code> with a reason and claims no long-range history.</li>
+<li>An explicit range without a durable source returns 503, not a substituted recent series. For earlier ranges, a client requests a separate bounded interval.</li>
+<li>Timestamps are header time, which can regress or be forward dated. An empty UTC bucket is not a zero-price observation.</li>
+<li>The recent-window fallback reports the timestamp extent it actually observed, without implying complete date coverage.</li>
+<li>A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.</li>
+</ul>
+<h4 id="envelope-paging-and-errors">Envelope, paging and errors</h4>
+<ul>
+<li>Every successful response keeps the v1 envelope: <code>api_version</code>, <code>snapshot_token</code>, <code>snapshot</code>, <code>coverage</code>, <code>data</code>.</li>
+<li><code>coverage</code> is canonical height coverage, not date coverage or monetary-state accounting.</li>
+<li>History adds <code>history_coverage</code>, <code>dataset_revision</code>, <code>history_revision</code>, <code>mode</code> and <code>as_known_at</code>.</li>
+<li>A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with <code>next_cursor</code>.</li>
+<li>A client restarts a stale pagination sequence; it never blends pages.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Condition</th>
+<th>Response</th>
+</tr></thead><tbody>
+<tr>
+<td>chain or source revision changed</td>
+<td><code>409 stale_snapshot</code></td>
+</tr>
+<tr>
+<td>malformed query or cursor</td>
+<td><code>400 invalid_request</code></td>
+</tr>
+<tr>
+<td>unqualified, or index unavailable</td>
+<td><code>503 index_unavailable</code></td>
+</tr>
+</tbody></table></div>
+<h4 id="caching-and-bounds">Caching and bounds</h4>
+<ul>
+<li>Responses carry <code>Cache-Control: no-store</code>. A client may keep showing a previous sample marked stale, but never treats it as live.</li>
+<li>A public response is at most 256 KiB; the page size may be reduced to fit.</li>
+<li>Server ingestion and read concurrency are limited. Clients do not issue unbounded parallel history calls.</li>
+</ul>
+<h3 id="source-vintages">Source vintages</h3>
+<p>Observation resources return <code>items</code>. Each item has: series and <code>series_id</code>, ID, kind, effective UTC period, publication date when evidence exists, first and last verified retrieval timestamps, original and normalized exact values and units, region, provenance and source URL, publication release, digest, and status.</p>
+<h4 id="revisions">Revisions</h4>
+<ul>
+<li>Source revisions preserve prior observations. The persistent source resources expose every vintage in a bounded explicit range with <code>revisions=all</code>.</li>
+<li>A bundled baseline is not a complete revision audit.</li>
+<li>Revised history selects the newest validated vintage of an effective observation.</li>
+<li><code>as_known_at</code> also excludes data not yet verified at that instant. A later publication is not evidence of what was known earlier.</li>
+<li>The latest prior valid observation may be carried forward only under disclosed dates and freshness. No future observation is substituted.</li>
+<li>A bundled verified baseline is identified as such. A failure of a configured persistent source does not silently switch to the baseline, and a baseline is never shown as live ingestion.</li>
+</ul>
+<h4 id="freshness">Freshness</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Input</th>
+<th>Fresh when</th>
+</tr></thead><tbody>
+<tr>
+<td>Monthly electricity rate</td>
+<td>effective period ended at most 100 days ago, last verified at most 14 days ago, and (for a persistent source) the latest poll did not fail</td>
+</tr>
+<tr>
+<td>Measured hardware efficiency</td>
+<td>a curated observation effective at most 365 days ago</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A stale numeric estimate can remain visible, but reference eligibility is false.</li>
+<li>Hardware scenarios are separate from measured hardware observations. Absence of measured Lotus-trial power evidence is not zero.</li>
+<li>No SHA-256 or Bitcoin mining data enters Lotus calculations.</li>
+</ul>
+<h3 id="typed-consumer-fields">Typed consumer fields</h3>
+<pre><code class="language-ts">type Decimal = string;
+type PriceReference = {
+  asset: &#x27;XPI&#x27;;
+  kind: &#x27;energy_spend_reference&#x27;;
+  methodology_version: string;
+  observed_at: string;
+  window_blocks: string;
+  avu_per_xpi: Decimal | null;
+  usd_per_xpi: Decimal | null;
+  kwh_per_block: Decimal | null;
+  expected_hashes_per_block: string;
+  hashrate_hs: Decimal | null;
+  avg_miner_reward_atoms: string | null;
+  avg_coinbase_payout_atoms?: string | null;
+  dataset_revision: string;
+  qualification: {
+    network: &#x27;testnet&#x27; | &#x27;other&#x27;;
+    chain: &#x27;qualified&#x27;;
+    assumptions: &#x27;model&#x27; | &#x27;measured&#x27; | &#x27;unavailable&#x27;;
+    electricity: &#x27;current&#x27; | &#x27;stale&#x27; | &#x27;unavailable&#x27;;
+    hardware_freshness: &#x27;current&#x27; | &#x27;stale&#x27; | &#x27;model&#x27; | &#x27;unavailable&#x27;;
+    commercial_eligible: boolean;
+    strict_eligible: boolean;
+    reference_eligible: boolean;
+    profile: string | null;
+    block_one: string | null;
+  };
+  assumptions: {
+    reward_basis: &#x27;native_coinbase_payout&#x27; | &#x27;verified_miner_reward&#x27;;
+    algorithm: &#x27;BLAKE3&#x27;;
+    hardware_profile: string;
+    efficiency_j_per_gh: Decimal | null;
+    usd_per_kwh: Decimal | null;
+    rate_source: string | null;
+    rate_effective_date: string | null;
+    // arrays identify each applied dated input, including exact ratios when relevant
+    electricity_observations: object[];
+    efficiency_observations: object[];
+  };
+};</code></pre>
+<ul>
+<li>Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.</li>
+<li>Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved.</li>
+<li>Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.</li>
+<li><code>/stats</code> may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.</li>
+</ul>
+<h3 id="consumer-examples-synthetic-units-only-not-a-testnet-pilot">Consumer examples (synthetic units only; not a testnet pilot)</h3>
+<p>For an independently qualified, non-testnet reference R in USD/XPI and rate E in USD/kWh, use exact decimal arithmetic:</p>
+<ul>
+<li>USD supplier cost C gives AVU = C/E and XPI = C/R.</li>
+<li>With a merchant's own acceptance fraction f and margin m, required XPI = C × (1+m)/(R × f), rounded up once to atoms.</li>
+</ul>
+<p>Synthetic illustration (fictional numbers, not recommended pricing): C=1.08, E=0.09, R=0.18 give 12 AVU and 6 XPI at the neutral reference. With f=0.90 and m=0.10 the merchant's quote is 7.333334 XPI (7,333,334 atoms).</p>
+<ul>
+<li>A merchant may lock that quote and the reference snapshot for five minutes in its own system. The neutral oracle has no quote lock, discount, margin, treasury limits or settlement behavior.</li>
+<li>Customer-visible values are XPI or AVU; USD is for internal accounting and cost.</li>
+</ul>
+<h4 id="strict-consumers">Strict consumers</h4>
+<ul>
+<li>A strict commercial consumer pins chain, profile, genesis and checkpoint, and checks freshness and qualification before accepting a positive rate. It uses <code>strict=true</code> and validates the response independently.</li>
+<li>Public testnet and model-only scenarios are rejected even when the price is positive. No public testnet response is commercially eligible.</li>
+<li>The Top-Up <code>ExplorerOracle</code> parser checks only API v1 and a positive decimal with at most 8 fractional places. It rejects tiny prices but checks neither network nor freshness, so it is not a production-safe consumer. Tiny testnet values are never rounded up to make it accept them.</li>
+<li>The oracle introduces no fiat payout or exchange.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

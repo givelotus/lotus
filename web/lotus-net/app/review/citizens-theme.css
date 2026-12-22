@@ -1,0 +1,136 @@
+/*
+ * Citizens shell theme: Vase PWA's obsidian + Lotus pink (`lotus-dark` from
+ * @givelotus/ui tokens). Every rule is scoped to [data-ui-theme="lotus-dark"],
+ * which only the Citizens pages set, so lotus.net marketing pages are untouched.
+ * Surfaces: the signed-out auth screen and the reset-password page. The signed-in
+ * dashboard still carries the attribute (tokens available) but keeps its light layout.
+ */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) {
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+  border-radius: 1.25rem;
+  margin-block: 1rem;
+  padding-block-end: max(2rem, calc(env(safe-area-inset-bottom) + 1.5rem));
+  --ink-muted: var(--ui-ink-muted);
+  --border-strong: var(--ui-border-strong);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :where(h1, h2, h3, strong):not(.ctg *) { color: var(--ui-ink); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :where(p, li, label, span, small):not(.ctg *) { color: var(--ui-ink-secondary); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) a:not(.ctg *) { color: var(--ui-accent-text); }
+/* The tier gallery keeps its own light styling as a self-contained island. */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg { color: #221c25; }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card, .reset-card) {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  box-shadow: none;
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-title, .auth-field label) { color: var(--ui-ink); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-subtitle, .auth-card-note, .reset-lead) { color: var(--ui-ink-muted); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(input:not([type="checkbox"]), select, textarea) {
+  background: var(--ui-surface-subtle);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-border-strong);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(input, select, textarea):focus-visible,
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(button, a):focus-visible {
+  outline: 2px solid var(--ui-accent-primary);
+  outline-offset: 2px;
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-primary-btn, .reset-submit-btn) {
+  background: var(--ui-accent-primary);
+  border-color: var(--ui-accent-primary);
+  color: var(--ui-ink-on-accent);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-primary-btn, .reset-submit-btn):hover:not(:disabled) {
+  background: var(--ui-accent-hover);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-secondary-btn, .secondary-action) {
+  background: var(--ui-surface-muted);
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-secondary-btn, .secondary-action):hover:not(:disabled) {
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-divider {
+  color: var(--ui-ink-muted);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-divider::before, .auth-divider::after) {
+  background: var(--ui-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure {
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary {
+  color: var(--ui-ink-secondary);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary:hover {
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure-body {
+  border-block-start-color: var(--ui-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.quiet-action, .auth-inline-link, .reset-back-link) { color: var(--ui-accent-text); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tabs {
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tab { color: var(--ui-ink-muted); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tab[data-state="active"] {
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent-text);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .recovery-check {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-border);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .pw-match-badge.is-match { color: var(--ui-success-text); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .pw-match-badge.is-mismatch { color: var(--ui-danger-text); }
+/* The reset "Go to sign in" action is a link-styled button: keep the accent fill and on-accent label. */
+main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn {
+  background: var(--ui-accent-primary);
+  border-color: var(--ui-accent-primary);
+  color: var(--ui-ink-on-accent);
+}
+main[data-ui-theme="lotus-dark"].reset-page a.lotus-btn.reset-full-btn:hover {
+  background: var(--ui-accent-hover);
+}
+/* Alerts: translucent dark surfaces with high-contrast text (account.vue ships light defaults). */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner {
+  background: var(--ui-info-bg);
+  border: 1px solid var(--ui-info-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner-status {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner-error {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-banner :where(p, span, strong, li) { color: inherit; }
+/*
+ * Chrome paints autofilled/pasted-from-manager fields with its own light
+ * background; without these rules the light ink on it is unreadable. Keep the
+ * dark surface (long transition + inset shadow) and force light text.
+ */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) input:is(:-webkit-autofill, :autofill) {
+  -webkit-text-fill-color: var(--ui-ink);
+  caret-color: var(--ui-ink);
+  box-shadow: 0 0 0 1000px var(--ui-surface-subtle) inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--ui-surface-subtle) inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) input:not([type="checkbox"]) {
+  -webkit-text-fill-color: var(--ui-ink);
+  color-scheme: dark;
+}

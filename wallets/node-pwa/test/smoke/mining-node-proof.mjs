@@ -1,38 +1,54 @@
 // Opt-in, isolated accepted-block proof, never a production/user node.
 // NODE_PWA_MINING_BINARY=/path/to/lotusd NODE_PWA_MINING_OUT=/persistent/dir
 // NODE_PWA_MINING_RPC_PORT=59004 NODE_PWA_MINING_P2P_PORT=59005 node test/smoke/mining-node-proof.mjs
+// A preview.7 digest-order node can be replayed with NODE_PWA_MINING_RPC_HASH_ORDER=digest.
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startNode } from './regtest.mjs';
+import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
-import { ChainConfig } from '../../src/lib/chainconfig.js';
+import { ChainConfig, receivingAddressParams } from '../../src/lib/chainconfig.js';
+import { lotusRpcHashOrder } from '../../src/lib/lotus-rpc-hash.js';
 import { v2BlockHash, sha256d, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
 const binary = process.env.NODE_PWA_MINING_BINARY;
 const out = process.env.NODE_PWA_MINING_OUT;
+const rpcHashOrder = lotusRpcHashOrder(process.env.NODE_PWA_MINING_RPC_HASH_ORDER);
+const allowReference = process.env.NODE_PWA_MINING_ALLOW_REFERENCE === '1';
 if (!binary || !out) throw new Error('Explicit binary and persistent evidence directory required.');
 mkdirSync(out, { recursive: true });
 const digest = createHash('sha256').update(readFileSync(binary)).digest('hex');
 let node, browser, server;
 const receipt = { binary, binary_sha256: digest, started: new Date().toISOString(), status: 'running' };
 try {
-  node = await startNode(binary, { datadirBase: out, rpcPort: Number(process.env.NODE_PWA_MINING_RPC_PORT ?? 59004), p2pPort: Number(process.env.NODE_PWA_MINING_P2P_PORT ?? 59005) });
+  const extraArgs = ['-networkactive=0', '-acceptnonstdtxn=0', '-gbtwithoutpeers=1'];
+  if (!allowReference) {
+    extraArgs.push('-chronik=1', '-chronikpubliconrpcport=0', `-chronikbind=127.0.0.1:${await freePort()}`);
+  }
+  node = await startNode(binary, {
+    datadirBase: out,
+    rpcPort: Number(process.env.NODE_PWA_MINING_RPC_PORT ?? 59004),
+    p2pPort: Number(process.env.NODE_PWA_MINING_P2P_PORT ?? 59005),
+    launchRules: !allowReference,
+    extraArgs,
+  });
+  const network = await node.rpc('getnetworkinfo');
+  if (network.networkactive !== false || network.connections !== 0) throw new Error('The proof node has peer networking enabled.');
   receipt.datadir = node.datadir; receipt.rpc_port = node.rpcPort;
+  receipt.launch_rules = !allowReference; receipt.standard_transactions = true;
   await node.rpc('createwallet', ['gpu-proof']);
-  const address = await node.rpc('getnewaddress', ['GPU proof'], 'gpu-proof');
   const chain = await node.rpc('getblockchaininfo');
   if (chain.chain !== 'regtest' || chain.blocks !== 0) throw new Error('Fresh isolated regtest required.');
-  let descriptor;
+  let config, descriptor;
   try {
     const discovery = await node.rpc('getchainconfig');
-    const config = new ChainConfig(discovery);
+    config = new ChainConfig(discovery);
     descriptor = config.mining.descriptor;
     receipt.discovery = discovery;
     receipt.descriptor_provenance = 'One getchainconfig RPC and validated immutable ChainConfig';
   } catch (error) {
-    if (process.env.NODE_PWA_MINING_ALLOW_REFERENCE !== '1') throw error;
+    if (!allowReference) throw error;
     receipt.discovery_error = error.message;
   }
   if (!descriptor) {
@@ -48,6 +64,8 @@ try {
     receipt.descriptor_provenance = 'Reference artifact only: audited SHA256D/V2-zero-chain-id regtest descriptor independently verified against actual genesis. Public UI requires getchainconfig; no new descriptor RPC, combined stack, or clean new-build validation.';
   }
   receipt.descriptor = descriptor;
+  const receive = config ? receivingAddressParams(config, 'GPU proof') : ['GPU proof'];
+  const address = await node.rpc('getnewaddress', receive, 'gpu-proof');
   ({ server } = createDevServer({ root: fileURLToPath(new URL('../../src/', import.meta.url)), rpcUrl: node.rpcUrl, cookieFile: node.cookieFile, auth: 'proxy' }));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -56,7 +74,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
   receipt.browser = await browser.version();
   const uiOnly = process.env.NODE_PWA_MINING_UI_ONLY === '1';
-  if (!uiOnly) receipt.mining = await page.evaluate(async ({ descriptor, address }) => {
+  if (!uiOnly) receipt.mining = await page.evaluate(async ({ descriptor, address, rpcHashOrder }) => {
     const { BrowserMiner } = await import('/wallet/lib/browser-miner.js');
     return new Promise((resolve, reject) => {
       let hashes = 0;
@@ -65,11 +83,11 @@ try {
         const response = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: opts?.signal, body: JSON.stringify({ jsonrpc: '1.0', id: 1, method, params }) });
         const value = await response.json(); if (value.error) throw new Error(value.error.message); return value.result;
       } };
-      const miner = new BrowserMiner({ rpc, onState(state) { hashes = state.hashes ?? hashes; if (!state.running && state.status !== 'Stopped') { clearTimeout(timer); reject(new Error(state.status)); } },
+      const miner = new BrowserMiner({ rpc, rpcHashOrder, onState(state) { hashes = state.hashes ?? hashes; if (!state.running && state.status !== 'Stopped') { clearTimeout(timer); reject(new Error(state.status)); } },
         onBlock() { clearTimeout(timer); miner.stop(); resolve({ accepted: true, computed_gpu_hashes: hashes }); } });
       miner.start(address, descriptor);
     });
-  }, { descriptor, address });
+  }, { descriptor, address, rpcHashOrder });
   const after = await node.rpc('getblockchaininfo');
   if (after.blocks !== (uiOnly ? 0 : 1)) throw new Error(`Unexpected proof height ${after.blocks}`);
   if (!uiOnly) {

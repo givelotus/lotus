@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:pointycastle/key_generators/ec_key_generator.dart';
 import 'package:pointycastle/ecc/curves/secp256k1.dart';
-import 'package:pointycastle/api.dart';
 import 'package:pointycastle/pointycastle.dart';
 import 'package:pointycastle/random/fortuna_random.dart';
 
@@ -37,14 +36,14 @@ class BCHPrivateKey {
 
   BigInt? _d;
   late ECPrivateKey _ecPrivateKey;
-  BCHPublicKey? _BCHPublicKey;
+  BCHPublicKey? _bchPublicKey;
 
   /// Constructs a  random private key.
   ///
   /// [networkType] - Optional network type. Defaults to mainnet. The network type is only
   /// used when serialising the Private Key in *WIF* format. See [toWIF()].
   ///
-  BCHPrivateKey({networkType = NetworkType.MAIN}) {
+  BCHPrivateKey({NetworkType networkType = NetworkType.MAIN}) {
     var keyParams = ECKeyGeneratorParameters(ECCurve_secp256k1());
     _secureRandom.seed(KeyParameter(_seed()));
 
@@ -56,22 +55,24 @@ class BCHPrivateKey {
     _hasCompressedPubKey = true;
     _networkType = networkType;
 
-    _ecPrivateKey = keypair.privateKey as ECPrivateKey;
+    _ecPrivateKey = keypair.privateKey;
     _d = _ecPrivateKey.d;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Constructs a  Private Key from a Big Integer.
   ///
   /// [privateKey] - The private key as a Big Integer value. Remember that in
   /// ECDSA we compute the public key (Q) as `Q = d * G`
-  BCHPrivateKey.fromBigInt(BigInt privateKey,
-      {NetworkType? networkType = NetworkType.MAIN}) {
+  BCHPrivateKey.fromBigInt(
+    BigInt privateKey, {
+    NetworkType? networkType = NetworkType.MAIN,
+  }) {
     _ecPrivateKey = _privateKeyFromBigInt(privateKey);
     _d = privateKey;
     _hasCompressedPubKey = true;
     _networkType = networkType;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Construct a  Private Key from the hexadecimal value representing the
@@ -87,7 +88,7 @@ class BCHPrivateKey {
     _networkType = networkType;
     _ecPrivateKey = _privateKeyFromBigInt(d);
     _d = d;
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Construct a  Private Key from the WIF encoded format.
@@ -101,7 +102,8 @@ class BCHPrivateKey {
   BCHPrivateKey.fromWIF(String wifKey) {
     if (wifKey.length != 51 && wifKey.length != 52) {
       throw InvalidKeyException(
-          'Valid keys are either 51 or 52 bytes in length');
+        'Valid keys are either 51 or 52 bytes in length',
+      );
     }
 
     // decode from base58
@@ -112,7 +114,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 51) {
             throw InvalidKeyException(
-                'Uncompressed private keys have a length of 51 bytes');
+              'Uncompressed private keys have a length of 51 bytes',
+            );
           }
 
           _hasCompressedPubKey = false;
@@ -123,7 +126,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 51) {
             throw InvalidKeyException(
-                'Uncompressed private keys have a length of 51 bytes');
+              'Uncompressed private keys have a length of 51 bytes',
+            );
           }
 
           _hasCompressedPubKey = false;
@@ -135,7 +139,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 52) {
             throw InvalidKeyException(
-                'Compressed private keys have a length of 52 bytes');
+              'Compressed private keys have a length of 52 bytes',
+            );
           }
 
           _networkType = NetworkType.MAIN;
@@ -146,7 +151,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 52) {
             throw InvalidKeyException(
-                'Compressed private keys have a length of 52 bytes');
+              'Compressed private keys have a length of 52 bytes',
+            );
           }
 
           _networkType = NetworkType.TEST;
@@ -156,20 +162,24 @@ class BCHPrivateKey {
       default:
         {
           throw InvalidNetworkException(
-              'Address WIF format must start with either [5] or [9]');
+            'Address WIF format must start with either [5] or [9]',
+          );
         }
     }
 
     // strip first byte
-    var versionStripped =
-        versionAndDataBytes.sublist(1, versionAndDataBytes.length);
+    var versionStripped = versionAndDataBytes.sublist(
+      1,
+      versionAndDataBytes.length,
+    );
 
     if (versionStripped.length == 33) {
       // drop last byte
       // throw error if last byte is not 0x01 to indicate compression
       if (versionStripped[32] != 0x01) {
         throw InvalidKeyException(
-            'Compressed keys must have last byte set as 0x01. Yours is [${versionStripped[32]}]');
+          'Compressed keys must have last byte set as 0x01. Yours is [${versionStripped[32]}]',
+        );
       }
 
       versionStripped = versionStripped.sublist(0, 32);
@@ -178,15 +188,16 @@ class BCHPrivateKey {
       _hasCompressedPubKey = false;
     }
 
-    var strippedHex =
-        HEX.encode(versionStripped.map((elem) => elem.toUnsigned(8)).toList());
+    var strippedHex = HEX.encode(
+      versionStripped.map((elem) => elem.toUnsigned(8)).toList(),
+    );
 
     var d = BigInt.parse(strippedHex, radix: 16);
 
     _ecPrivateKey = _privateKeyFromBigInt(d);
     _d = d;
 
-    _BCHPublicKey = BCHPublicKey.fromPrivateKey(this);
+    _bchPublicKey = BCHPublicKey.fromPrivateKey(this);
   }
 
   /// Returns this Private Key in WIF format. See [toWIF()].
@@ -221,7 +232,7 @@ class BCHPrivateKey {
   /// Convenience method that jumps through the hoops of generating and [Address] from this
   /// Private Key's corresponding [BCHPublicKey].
   Address toAddress({NetworkType? networkType = NetworkType.MAIN}) {
-    return _BCHPublicKey!.toAddress(networkType: networkType ?? _networkType);
+    return _bchPublicKey!.toAddress(networkType: networkType ?? _networkType);
   }
 
   Uint8List _seed() {
@@ -233,7 +244,8 @@ class BCHPrivateKey {
   ECPrivateKey _privateKeyFromBigInt(BigInt d) {
     if (d == BigInt.zero) {
       throw BadParameterException(
-          'Zero is a bad value for a private key. Pick something else.');
+        'Zero is a bad value for a private key. Pick something else.',
+      );
     }
 
     return ECPrivateKey(d, _domainParams);
@@ -254,7 +266,7 @@ class BCHPrivateKey {
   ///
   /// NOTE: `Q = d * G` where *Q* is the public key, *d* is the private key and `G` is the curve's Generator.
   BCHPublicKey? get publicKey {
-    return _BCHPublicKey;
+    return _bchPublicKey;
   }
 
   /// Returns true if the corresponding public key for this private key

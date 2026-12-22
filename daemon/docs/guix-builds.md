@@ -71,38 +71,31 @@ also passed daemon/CLI/C++ builds, Rust tests/Clippy and all 156 C++ checks with
 these dependency repairs. The actual Guix jobs build Chronik and execute C++
 checks; they do not claim a separate Guix `check-crates` run.
 
-## GitHub Actions and release integration
+## CI and release integration
 
-The reproducibility workflow runs on two ordinary ephemeral `ubuntu-24.04` GitHub
-Actions runners. Each runner installs the pinned Guix client/daemon and uses Guix's
-own isolated build users and build environments. It does not need Docker, a Docker
-socket, privileged containers, or access to a developer machine. The workflow
-uploads validation artifacts and compares the release archives; it does not publish
-a GitHub release.
+The results above were produced by a GitHub Actions workflow that has since been
+removed; the linked runs are kept as evidence. This repository no longer has
+GitHub Actions workflows. Guix builds run on TeamCity (`https://ci.chancellor.dev`),
+on dedicated Linux workers with the pinned Guix bootstrap installed; the jobs
+are defined in `chancellordev/chancellor.dev` under `infra/ci/.teamcity/`:
 
-The component release workflow now calls this workflow for Lotus. Both replicas
-materialize the exact reviewed component manifest/tag source, build the tagged
-version, and compare binary/debug/source hashes. Only the verified replica is
-uploaded as `lotusd-x86_64-linux-gnu`; the release job cannot publish unless that
-workflow succeeds. It also includes the exact Guix-adapted source archive and
-records both source identities in build info. BCHN, Doged and Bitcoin Core retain
-their native Linux build jobs because no Guix build path has been validated for
-those projects. The manual component dispatch remains artifact-only.
+| TeamCity job | What it does |
+|---|---|
+| `LotusGuixNative_ReplicaA`, `LotusGuixNative_ReplicaB` | Two independent Guix builds of the reviewed candidate. |
+| `LotusGuixNative_Compare` | Verifies both replicas' checksums and compares the archives byte for byte. |
+| `Lotus_GuixPackages` | Builds the amd64 `.deb` and x86-64 `.rpm` from the compared archive and runs `guix-system-package-smoke.sh`. |
+| `LotusGuixNative_DaemonRelease` | Builds the pinned Lotus and eCashd release tags for Linux x86-64 and ARM64, Windows and Intel macOS with each source's own `contrib/guix` build, and stages checksummed release assets. |
 
-After the two Guix release archives match, the reusable workflow generates an
-amd64 `.deb` and x86-64 `.rpm` from the verified archive and adds package hashes
-to build info. Clean-container install, version, removal and data-preservation
-smokes run on Ubuntu 24.04, Debian 12 and Fedora 44. The packages install only
-the daemon, CLI and documentation; they do not create a service or touch chain
-data. Package metadata/container tests are release checks, but the package file
-bytes themselves are not covered by the independent Guix binary reproducibility
-comparison.
+None of these jobs needs Docker for the Guix build itself. The packages install
+only the daemon, CLI and documentation; they do not create a service or touch
+chain data. Package metadata and container tests are release checks, but the
+package file bytes themselves are not covered by the independent Guix binary
+reproducibility comparison. BCHN, Doged and Bitcoin Core have no validated Guix
+build path.
 
 The earlier reproducibility run validated the maintained V1 `v11.6.0` source.
-It is evidence for the Guix machinery, not for the `v11.6.1` component package;
-the new tag-bound workflow is the check for that exact candidate. Neither flow
-needs a Docker socket for Guix. Container smoke runs separately on the hosted
-runner after Guix produces the release archive.
+It is evidence for the Guix machinery, not for any later release; each release
+candidate needs its own TeamCity Guix build.
 
 ## Run on a dedicated Linux builder
 
@@ -124,17 +117,6 @@ diff -u /new/build-a/output/SHA256SUMS /new/build-b/output/SHA256SUMS
 remain independent and never select mining or policy patches. Both ON is the
 Guix configuration validated above; other combinations need their own Guix
 binary checks. ZeroMQ remains OFF.
-
-The manual `guix-daemon.yml` workflow uses two independent ephemeral Linux
-runners, performs the fast dependency/configuration preflight, retains logs and
-compares archives. It has read-only repository permissions and artifact uploads,
-with no release publication step or tag trigger. The isolated test branch used
-a temporary push trigger to test before default-branch workflow registration;
-that trigger is absent from the integration candidate. After registration:
-
-```sh
-gh workflow run guix-daemon.yml --ref REVIEWED_BRANCH
-```
 
 Preserve the exact source commit, overlay, pins and feature values in each
 candidate. Source archives are deterministic Git archives and include depends
@@ -178,13 +160,14 @@ The Guix overlay remains an explicit build-only patch, separate from the
 component's maintained patch series. Release metadata records the component
 source tree; build info and the additional adapted-source archive record the
 overlay result. Do not fold the overlay into the consensus patch series or apply
-it twice. The workflow does not retag existing versions or modify working
+it twice. The build does not retag existing versions or modify working
 nodes/data.
 
-Only `x86_64-linux-gnu` is enabled. Upstream explicitly marks ARM macOS cross
-compilation TODO; Intel macOS additionally requires a separately supplied,
-appropriately licensed Xcode SDK. No Apple SDK is committed or uploaded. Native
-macOS release builds remain in place. The Doged candidate at ABC `33ae885a`
+`guix-build.sh` enables only `x86_64-linux-gnu`. Upstream explicitly marks ARM
+macOS cross compilation TODO; Intel macOS additionally requires a separately
+supplied, appropriately licensed Xcode SDK. No Apple SDK is committed or
+uploaded. TeamCity has no macOS agents, so no CI job produces an arm64 macOS
+archive; one has to be built natively on Apple hardware. The Doged candidate at ABC `33ae885a`
 inherits ABC's `contrib/guix` machinery and passes native macOS build, unit, and
 selected functional checks, but that exact Doged candidate has not been built
 or compared in Guix. Doged's current release manifest still selects historical
@@ -192,6 +175,6 @@ source `9690833b`. Bitcoin Core `f13ae519` also contains upstream Guix build
 machinery, but its recipe has not been adapted and validated with the component
 manifest, Chronik settings, and release packager. No BCHN Guix release path has
 been validated at its current pin; do not infer that BCHN lacks a recipe from
-this audit. Keep those components on their native Linux jobs until each exact
+this audit. Keep those components on native Linux builds until each exact
 release candidate passes its own Guix build, packaging, and behavior checks.
 Lotus validation does not transfer across daemons.

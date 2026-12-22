@@ -1,0 +1,19 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// Proof-of-sufficiency wallet script (d): bare one-time-key WOTS addresses.
+// Each key signs at most once; spending drains the UTXO completely.
+
+// BIP 363 tweaked WOTS+C (n=16, b=4, L=32, target_sum=240; params = 123048).
+contract PqWotsCOneTime<pk_seed: Bytes(16), adrs_base: Bytes(22), expected_pk: Bytes(8192)> {
+    function spend(sig: Bytes(514)) {
+        require(wots_pk(sig, bytes32(sighash(0)), pk_seed, adrs_base, 123048) == expected_pk);
+    }
+}
+
+// Untweaked 256-bit plain WOTS (n=32, b=4, L=67; params = 76).
+contract PqWotsPlainOneTime<expected_pk: Bytes(8192)> {
+    function spend(sig: Bytes(2144)) {
+        require(wots_pk(sig, bytes32(sighash(0)), num2bin(0, 0), num2bin(0, 0), 76) == expected_pk);
+    }
+}

@@ -6,7 +6,7 @@ Initialize: make -C daemon setup SERIES=all
 Verify: make -C daemon source-verify
 Build: make -C daemon build SERIES=v1 (or v2/ecash/doged/bchn/bitcoin)
 Build output: daemon/.build/<series>
-Specifications: docs/lotus-v2/README.md
+Specifications: docs/lotus/README.md
 Source ancestry: daemon/stack-review.json
 Recovery and historical evidence: ~/repos/archive/
 

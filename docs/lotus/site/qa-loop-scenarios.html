@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Exploratory QA loop scenario catalog — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/qa-loop-scenarios.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="exploratory-qa-loop-scenario-catalog">Exploratory QA loop scenario catalog</h1>
+<p>This page codifies the mandatory real-world QA scenarios that every <code>exploratory-qa-loop</code> run executes across <strong>Vase</strong>, <strong>Citizens</strong>, and <strong>Explorer</strong> on an isolated local stack. Each scenario preserves regression coverage for production edge cases across responsive viewports, browser storage boundaries, OPAQUE account authentication, and live chain indexing.</p>
+<h2 id="execution-environment-and-viewports">Execution environment and viewports</h2>
+<h3 id="isolation-and-safety-rules">Isolation and safety rules</h3>
+<ul>
+<li>Execute all interactive tests against a <strong>disposable local stack</strong> (isolated node/Chronik data directory, temporary account database, and local mail sink). Never target, mutate, or send mail from production or staging endpoints.</li>
+<li>Keep raw credentials, Recovery Codes, Recovery Shares, and signed transaction hex out of bug tickets and console logs.</li>
+<li>Verify <code>Cache-Control: no-store</code> and <code>Referrer-Policy: no-referrer</code> on authenticated and claim routes.</li>
+</ul>
+<h3 id="mandatory-viewport-matrix">Mandatory viewport matrix</h3>
+<p>Every scenario group below MUST pass in a real browser across all three canonical viewports:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Viewport</th>
+<th>Dimensions</th>
+<th>Simulation requirements</th>
+</tr></thead><tbody>
+<tr>
+<td>Desktop</td>
+<td><code>1440x900</code></td>
+<td>Pointer hover, keyboard Tab/Escape focus order, wide split panels and flush-right drawers</td>
+</tr>
+<tr>
+<td>Tablet</td>
+<td><code>834x1194</code></td>
+<td>Touch targets (<code>&gt;= 44x44</code> CSS px), medium grid breakpoints, drawer backdrop dismissal</td>
+</tr>
+<tr>
+<td>Mobile</td>
+<td><code>390x844</code></td>
+<td>iOS Safari safe-area simulation (<code>env(safe-area-inset-top)</code>, <code>env(safe-area-inset-bottom)</code>), virtual-keyboard viewport shrink, <code>overscroll-behavior: contain</code>, zero horizontal scroll (<code>document.documentElement.scrollWidth &lt;= window.innerWidth</code>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="claim-links">Claim links</h2>
+<h3 id="logged-out-mobile-claim-overlay-visibility-qa-claim-01">Logged-out mobile claim overlay visibility (<code>QA-CLAIM-01</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Browser has no unlocked session (logged out or fresh storage). Open <code>/claim/&lt;code&gt;</code> (or <code>#claim=...</code>) at <code>390x844</code> with iOS Safari safe-area insets enabled.</li>
+<li><strong>Steps:</strong> Inspect the rendered DOM and bounding box of the incoming Claim Link envelope dialog.</li>
+<li><strong>Assertions:</strong></li>
+<li>The claim overlay renders via <code>&lt;Teleport to=&quot;body&quot; :disabled=&quot;!isBrowser&quot;&gt;</code> directly under <code>document.body</code>, escaping any parent stacking context, <code>overflow: hidden</code>, or transform clipping.</li>
+<li>The envelope card, amount, optional PIN input, and primary action button are 100% visible within the <code>390x844</code> viewport without overlapping the bottom safe-area bar, and scrolling inside the backdrop uses <code>overscroll-behavior: contain</code>.</li>
+<li>SSR and non-browser unit-test renders disable <code>&lt;Teleport&gt;</code> cleanly with zero hydration or unmount errors.</li>
+</ul>
+<h3 id="create-wallet-amp-claim-flow-qa-claim-02">Create Wallet &amp; Claim flow (<code>QA-CLAIM-02</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Fresh browser storage (<code>vaultStatus === &#x27;create&#x27;</code>) visiting <code>/claim/&lt;code&gt;</code>.</li>
+<li><strong>Steps:</strong> Tap <strong>Create Wallet &amp; Claim</strong> on the logged-out claim overlay, then complete wallet creation or account sign-in; repeat with an existing locked local vault (<code>vaultStatus !== &#x27;create&#x27;</code>).</li>
+<li><strong>Assertions:</strong></li>
+<li>When no vault exists, tapping <strong>Create Wallet &amp; Claim</strong> closes the overlay without throwing an uncaught vault error, scrolls smoothly to the onboarding card, and shows the contextual notice explaining that the Lotus Payment Link will open automatically right after wallet creation or sign-in.</li>
+<li>When a locked vault already exists on the active network profile, the notice prompts the user to unlock their existing wallet rather than attempting to overwrite it.</li>
+<li>Immediately after the wallet opens, the pending Claim Link modal re-opens automatically with the exact claim code preserved.</li>
+</ul>
+<h3 id="instant-contact-refresh-on-claim-qa-claim-03">Instant contact refresh on claim (<code>QA-CLAIM-03</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Unlocked wallet claiming an incoming link (or sender receiving a verified <code>gift_claimed</code> return update carrying <code>recipientPaymentCode</code>).</li>
+<li><strong>Steps:</strong> Complete the claim (or refresh Inbox after the recipient claims) and immediately open the <strong>Contacts</strong> list and the <strong>Send -&gt; To</strong> picker without reloading the page.</li>
+<li><strong>Assertions:</strong></li>
+<li><code>savedContacts</code> refreshes reactively in memory (<code>refreshContacts()</code>), so the newly saved counterparty contact label appears immediately in both the Contacts drawer and the Send recipient autocomplete badge.</li>
+</ul>
+<h3 id="claim-lt-code-gt-url-cleanup-on-completion-or-close-qa-claim-04"><code>/claim/&lt;code&gt;</code> URL cleanup on completion or close (<code>QA-CLAIM-04</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open the wallet directly via <code>/claim/&lt;code&gt;</code> or <code>#claim=&lt;code&gt;</code>.</li>
+<li><strong>Steps:</strong> Either complete the claim transaction or dismiss/close the claim overlay, then inspect <code>window.location.pathname</code> and <code>window.location.hash</code> and refresh the browser.</li>
+<li><strong>Assertions:</strong></li>
+<li>Completing or closing the claim flow invokes <code>window.history.replaceState(null, &#x27;&#x27;, &#x27;/&#x27;)</code> and clears the in-memory pending claim entry.</li>
+<li>Reloading the page or locking/unlocking the wallet does not re-trigger the already-claimed or dismissed <code>/claim/&lt;code&gt;</code> modal.</li>
+</ul>
+<h3 id="inbox-gift-claimed-amount-and-recipient-label-qa-claim-05">Inbox <code>gift_claimed</code> amount and recipient label (<code>QA-CLAIM-05</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Wallet A generates a Payment Link for a known XPI amount (for example <code>1,250 XPI</code>) with an optional recipient label; Wallet B claims the link and sends the signed <code>gift_claimed</code> notification.</li>
+<li><strong>Steps:</strong> Open Wallet A's <strong>Inbox</strong> after <code>refreshInbox()</code> processes the <code>gift_claimed</code> message.</li>
+<li><strong>Assertions:</strong></li>
+<li>The Inbox card displays the exact claimed XPI amount resolved from the matching pending gift record (<code>giftAtoms</code>) or funding transaction output (<code>amountAtoms</code>), never <code>0 XPI</code> or blank.</li>
+<li>The card title uses the recipient's name or saved recipient label (<code>&quot;&lt;Label&gt; claimed your link&quot;</code>), shows the <code>Verified</code> badge when <code>senderVerified</code> is true, marks the outgoing pending gift status as <code>claimed</code>, and saves the recipient's payment code to contacts.</li>
+</ul>
+<h3 id="deterministic-on-chain-gift-discovery-and-encrypted-stateciphertext-cloud-sync-qa-claim-06">Deterministic on-chain gift discovery and encrypted <code>StateCiphertext</code> cloud sync (<code>QA-CLAIM-06</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Account-connected Wallet A creates pending Payment Links, saves contacts, and attaches transaction notes.</li>
+<li><strong>Steps:</strong></li>
+<li>Restore the same Recovery Code in a clean browser profile (no local storage) and run outgoing gift discovery against Chronik/Explorer.</li>
+<li>Sign in to the same Lotus account on Device B and pull the account state bundle.</li>
+<li><strong>Assertions:</strong></li>
+<li>Outgoing gift keys derive deterministically from the wallet seed, <code>listTransactionOutputs</code> acquires a valid <code>snapshotToken</code> (via block height <code>1</code>), and unclaimed on-chain gifts are rediscovered and reclaimable even without prior local metadata.</li>
+<li>Contacts, transaction notes, and pending gift metadata sync end-to-end across devices inside encrypted <code>StateCiphertext</code> (<code>WalletStateBundle</code>), never exposing plaintext labels, notes, or claim secrets to the server.</li>
+</ul>
+<h2 id="authentication-and-password-hygiene">Authentication and password hygiene</h2>
+<h3 id="already-registered-email-starting-enrollment-qa-auth-01">Already-registered email starting enrollment (<code>QA-AUTH-01</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> <code>alice@example.com</code> already owns a verified Lotus account.</li>
+<li><strong>Steps:</strong> Submit <code>alice@example.com</code> to the new-account signup / <code>POST /api/auth/start-enrollment</code> form on Citizens or Vase, and compare the HTTP response timing/payload against an unregistered email address while inspecting the local mail outbox.</li>
+<li><strong>Assertions:</strong></li>
+<li>The HTTP response status and user-facing confirmation copy are indistinguishable from a fresh enrollment request (zero account enumeration over HTTP).</li>
+<li>Instead of silently dropping the request or creating a duplicate enrollment row, the mail queue dispatches an <code>existing-account</code> sign-in reminder email (<code>&quot;You already have a Lotus account&quot;</code>) containing a <code>#signin=&lt;token&gt;</code> link and a reminder that resetting a forgotten password cannot unlock an existing cloud wallet backup without the user's Recovery Code.</li>
+</ul>
+<h3 id="expired-or-already-used-15-minute-reset-link-qa-auth-02">Expired or already-used 15-minute reset link (<code>QA-AUTH-02</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Generate a password-reset link (<code>/review/reset-password/#token=...</code>) that is older than 15 minutes, malformed, or already consumed once.</li>
+<li><strong>Steps:</strong> Open the link on Desktop and Mobile (<code>390x844</code>) and submit a valid new password (if the form is shown) or inspect the initial validation state.</li>
+<li><strong>Assertions:</strong></li>
+<li>When <code>INVALID_TOKEN</code> (or an expired/used reset-link error) is returned, the UI clears sensitive form fields and displays a clear <code>role=&quot;alert&quot;</code> error banner stating that the reset link has expired or was already used, paired with a full-width <strong>Go to sign in</strong> action to request a fresh link (never a generic <code>&quot;password could not be saved&quot;</code> message).</li>
+<li>HTTP <code>429</code> responses display a specific rate-limit retry message, and safe-area bottom padding keeps the action button clear of the mobile home indicator.</li>
+</ul>
+<h3 id="confirm-password-and-entropy-bar-on-citizens-and-vase-qa-auth-03">Confirm Password and entropy bar on Citizens and Vase (<code>QA-AUTH-03</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open account enrollment and password-reset forms in Citizens (<code>/citizens/</code>, <code>/review/reset-password/</code>) and wallet/account password forms in Vase.</li>
+<li><strong>Steps:</strong> Type passwords of increasing complexity (<code>&lt; 12</code> chars, repeated chars, mixed-case + digits + symbols), then enter mismatched and matching values in <strong>Confirm new password</strong>.</li>
+<li><strong>Assertions:</strong></li>
+<li>Both Citizens and Vase render the shared <code>@givelotus/ui</code> <code>UiPasswordStrength</code> 4-segment strength bar with live <code>~N bits</code> entropy readout (<code>Weak</code>, <code>Fair</code>, <code>Good</code>, <code>Strong</code>) styled strictly via <code>--ui-*</code> theme tokens (and without pulling multi-megabyte dictionary chunks into the main bundle).</li>
+<li><strong>Confirm new password</strong> is required on all enrollment (including public Citizens enrollment), reset, and password-change flows, displaying a live match/mismatch badge (<code>✓ Passwords match</code> vs <code>Passwords don’t match</code>) and keeping submit buttons disabled while <code>password.length &lt; 12</code> or <code>password !== confirmation</code>.</li>
+</ul>
+<h3 id="inline-forgot-password-with-wallet-loss-warning-qa-auth-04">Inline Forgot Password with wallet-loss warning (<code>QA-AUTH-04</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open the Lotus account sign-in panel in Vase (<code>AccountWalletPanel</code>) or Citizens.</li>
+<li><strong>Steps:</strong> Click the inline <strong>Forgot password?</strong> control next to the password label; also inspect <code>/review/reset-password/</code> when <code>sharedAccountAuth</code> is enabled.</li>
+<li><strong>Assertions:</strong></li>
+<li>Vase switches inline to the password-reset request form without opening a broken external window, displaying a prominent <code>data-testid=&quot;lotus-account-reset-warning&quot;</code> notice that resetting a forgotten password (unlike changing it while signed in) cannot decrypt an existing cloud wallet backup and that the wallet will be lost without the user's <strong>Recovery Code</strong> or <strong>Recovery Shares</strong>.</li>
+<li>On <code>/review/reset-password/</code>, the submit button stays disabled until the user checks the explicit acknowledgment checkbox confirming that a reset will not unlock an existing wallet backup without their Recovery Code.</li>
+</ul>
+<h3 id="safe-account-password-change-vs-local-only-vault-password-change-qa-auth-05">Safe account password change vs local-only vault password change (<code>QA-AUTH-05</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Test two distinct wallets in Vase: (a) a local-only browser vault not linked to a Lotus account, and (b) an unlocked Lotus account wallet with a server backup.</li>
+<li><strong>Steps:</strong></li>
+<li>In the local-only wallet, open <strong>Settings -&gt; Security</strong> and change the local vault password using the current password, new password, and confirmation.</li>
+<li>In the account-connected wallet, run <strong>Change Lotus account password safely</strong>.</li>
+<li><strong>Assertions:</strong></li>
+<li><strong>Local-only Change Password</strong> re-encrypts the local vault (<code>vase-vault:wallet:1</code>) completely offline with zero network calls, rejects an wrong current password without corrupting the existing vault, and immediately unlocks cleanly with the new password.</li>
+<li><strong>Account Change Password</strong> re-wraps and verifies the encrypted server wallet backup under the new credential before rotating the OPAQUE password so cloud backup continuity is preserved.</li>
+</ul>
+<h2 id="send-and-calculator">Send and calculator</h2>
+<h3 id="over-balance-red-amount-and-disabled-actions-including-huge-overflows-qa-send-01">Over-balance red amount and disabled actions, including huge overflows (<code>QA-SEND-01</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Funded wallet with a known spendable balance (for example <code>500 XPI</code>), tested both with an empty <strong>To</strong> field (<strong>Generate Payment Link</strong> mode) and with a valid <code>xpi1...</code> / <code>txpi1...</code> recipient (<strong>Send</strong> mode).</li>
+<li><strong>Steps:</strong></li>
+<li>Enter an amount <code>1</code> atom above spendable balance (for example <code>500.000001</code>).</li>
+<li>Enter an astronomical overflow input exceeding <code>MAX_MONEY</code> / <code>u64</code> (for example <code>999999999999999999999999</code>).</li>
+<li>Reduce the amount back below the spendable balance.</li>
+<li><strong>Assertions:</strong></li>
+<li>Whenever the entered amount exceeds spendable balance — including huge numeric strings that throw or overflow fixed-width integer parsers — the hero amount input, <code>XPI</code> unit label, and <code>AmountCalculator</code> result turn semantic danger red (<code>#f87171</code>), and the calculator expression bar announces <code>Exceeds spendable balance</code> with <code>role=&quot;alert&quot;</code>.</li>
+<li>Both <strong>Send</strong> and <strong>Generate Payment Link</strong> primary buttons (<code>data-testid=&quot;send-primary-btn&quot;</code>) are strictly <code>:disabled</code> while over balance and re-enable immediately once the amount returns within spendable bounds.</li>
+</ul>
+<h3 id="localized-grouping-commas-qa-send-02">Localized grouping commas (<code>QA-SEND-02</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open the <strong>Send</strong> composer and <code>AmountCalculator</code> on Desktop and Mobile.</li>
+<li><strong>Steps:</strong> Type multi-digit integer and decimal amounts (<code>1000</code>, <code>1234567.89</code>, <code>1000000000.000001</code>) via both hardware keyboard and on-screen calculator buttons, and edit digits in the middle or paste grouped text (<code>1,250.50</code>).</li>
+<li><strong>Assertions:</strong></li>
+<li>Integer digits render with <code>Intl.NumberFormat</code> locale grouping separators (<code>1,234,567.89</code>) in both the Send composer input and the calculator hero readout while preserving trailing decimal points and exact fractional digits up to 6 decimal places during active typing.</li>
+<li>Pasting or editing grouped numbers strips grouping whitespace/commas cleanly into the underlying raw decimal model without NaN glitches or rejected form submission.</li>
+</ul>
+<h3 id="fresh-amount-sync-when-opening-generate-payment-link-qa-send-03">Fresh amount sync when opening Generate Payment Link (<code>QA-SEND-03</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Unlocked wallet on the <strong>Send</strong> tab with no recipient entered.</li>
+<li><strong>Steps:</strong></li>
+<li>Enter <code>25</code> XPI on the Send screen, click <strong>Generate Payment Link</strong>, then close the drawer without creating the link (or after creating one).</li>
+<li>Change the Send screen amount to <code>80</code> XPI and click <strong>Generate Payment Link</strong> again.</li>
+<li><strong>Assertions:</strong></li>
+<li>Opening the <strong>Generate Payment Link</strong> drawer always syncs <code>amountInput</code> (and resets <code>amountUnit</code> to <code>XPI</code>) from the current Send composer <code>initialAmount</code> rather than retaining a stale cached <code>25</code> XPI from the previous drawer session.</li>
+</ul>
+<h3 id="zero-keypad-vertical-bounce-qa-send-04">Zero keypad vertical bounce (<code>QA-SEND-04</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open the <strong>Send</strong> tab at <code>390x844</code> (Mobile), <code>834x1194</code> (Tablet), and <code>1440x900</code> (Desktop).</li>
+<li><strong>Steps:</strong> Rapidly tap digits, <code>+</code>, <code>-</code>, <code>MAX</code>, <code>⌫</code>, and <code>C</code> on <code>AmountCalculator</code>, transitioning across empty expression, active arithmetic expression, secondary USD/XPI conversion line, and <code>Exceeds spendable balance</code> error state, and across medium (<code>11-15</code> chars) and compact (<code>&gt; 15</code> chars) font-size thresholds.</li>
+<li><strong>Assertions:</strong></li>
+<li>The calculator keypad grid buttons maintain fixed <code>getBoundingClientRect().top</code> and <code>.height</code> coordinates (<code>0px</code> vertical jitter/bounce) across all expression, conversion, error, and font-scaling state changes, with <strong>To</strong> and <strong>Note</strong> fields stably anchored below the keypad.</li>
+</ul>
+<h2 id="explorer-and-cross-app-visual-parity">Explorer and cross-app visual parity</h2>
+<h3 id="deep-links-across-block-transaction-address-and-token-routes-qa-exp-01">Deep links across Block, Transaction, Address, and Token routes (<code>QA-EXP-01</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Local <code>explorer/stats</code> server serving the static Nuxt 4 Explorer SPA (<code>/webui</code>) connected to the local Chronik/node stack with at least one mined block, native XPI transfer, and token transaction.</li>
+<li><strong>Steps:</strong> Perform both in-app client navigation and cold browser reloads (<code>Cmd+R</code> / direct <code>curl -i</code> HTML entry) on <code>/block/&lt;hash-or-height&gt;</code>, <code>/tx/&lt;txid&gt;</code>, <code>/address/&lt;xpi-or-txpi-addr&gt;</code>, <code>/token/&lt;tokenId&gt;</code>, <code>/mining</code>, and <code>/economics</code>, plus an unknown <code>/api/v1/explorer/nonexistent</code> endpoint and <code>/healthz</code>.</li>
+<li><strong>Assertions:</strong></li>
+<li>Cold reloads on every SPA deep link return <code>200 OK</code> with <code>/webui/index.html</code> and hydrate directly into the requested entity view with zero multi-pass layout bounce.</li>
+<li>Unknown <code>/api/*</code> paths still return real <code>404</code> JSON responses (never HTML SPA fallback), and <code>/healthz</code> responds locally without probing upstream node health.</li>
+<li>Arbitrary coinbase/miner messages and script payloads render strictly as escaped text interpolation (zero <code>v-html</code> XSS vectors).</li>
+</ul>
+<h3 id="live-sse-watch-updates-qa-exp-02">Live SSE watch updates (<code>QA-EXP-02</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open Explorer home, an active <code>/address/&lt;addr&gt;</code> page (with watch enabled), and a pending <code>/tx/&lt;txid&gt;</code> page connected to <code>/api/watch</code> SSE.</li>
+<li><strong>Steps:</strong> Broadcast a new transaction touching the watched address, observe mempool/Snowstorm status updates, mine a block confirming it, then simulate a brief SSE disconnect and reconnect.</li>
+<li><strong>Assertions:</strong></li>
+<li>Live SSE events update the tip height pill, recent blocks/mempool table, and transaction status (<code>Unconfirmed</code> -&gt; <code>Frozen</code> -&gt; <code>Confirmed</code>) in place without full-page flicker or duplicate rows.</li>
+<li>After SSE reconnect, Explorer re-establishes the stream and reconciles missed state via pinned HTTP snapshot reads.</li>
+</ul>
+<h3 id="lotus-dark-and-lotus-light-contrast-and-legibility-qa-exp-03"><code>lotus-dark</code> and <code>lotus-light</code> contrast and legibility (<code>QA-EXP-03</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Render <strong>Vase Web</strong>, <strong>Citizens</strong> (<code>/citizens/*</code>, <code>/review/account*</code>, <code>/review/reset-password*</code>), and <strong>Explorer</strong> under <code>[data-ui-theme=&quot;lotus-dark&quot;]</code> (default obsidian <code>#0b0e14</code> canvas, <code>#131822</code> surface, <code>#181f2c</code> elevated, <code>#e85d99</code> Lotus pink accent) and toggle <code>[data-ui-theme=&quot;lotus-light&quot;]</code>; also inspect <code>lotus.net</code> public marketing pages.</li>
+<li><strong>Steps:</strong> Audit computed contrast ratios and visual screenshots across cards, inputs, badges, disabled buttons, tabular amounts, QR codes, and focus rings.</li>
+<li><strong>Assertions:</strong></li>
+<li>Body copy, muted metadata, semantic <code>ok</code> (<code>#34d399</code> dark) / <code>danger</code> (<code>#f87171</code> dark) states, pill badges, and Reka UI overlays (<code>UiDrawer</code>, <code>UiDialog</code>, <code>UiSelect</code>, <code>UiTabs</code>, <code>UiTooltip</code>, <code>UiPasswordStrength</code>) meet WCAG AA legibility in both <code>lotus-dark</code> and <code>lotus-light</code> with zero white-on-white or dark-on-dark text regressions.</li>
+<li><code>lotus.net</code> public editorial/marketing pages outside Citizens app routes retain their light editorial styling undisturbed.</li>
+</ul>
+<h3 id="mobile-table-responsiveness-qa-exp-04">Mobile table responsiveness (<code>QA-EXP-04</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Open Explorer home, Block transactions, Address history/UTXOs, Token holders/transfers, and Mining/Economics views at <code>390x844</code> and <code>834x1194</code>.</li>
+<li><strong>Steps:</strong> Scroll vertically and horizontally across data tables containing full 64-hex digests, long <code>xpi1...</code> / <code>txpi1...</code> addresses, and large <code>u64</code> atom amounts.</li>
+<li><strong>Assertions:</strong></li>
+<li>The page viewport never develops horizontal overflow (<code>scrollWidth &lt;= innerWidth</code>); wide <code>LotusTable</code> containers scroll cleanly inside bounded <code>overflow-x: auto</code> wrappers or collapse cleanly into stacked mobile rows while keeping truncated hashes/addresses copyable and full-row hit targets clickable.</li>
+</ul>
+<h3 id="zero-rapture-theme-regression-qa-exp-05">Zero Rapture theme regression (<code>QA-EXP-05</code>)</h3>
+<ul>
+<li><strong>Precondition:</strong> Run <code>@givelotus/ui</code> (<code>web/lotus-ui</code>) Vitest + theme snapshot suite and build/typecheck Rapture (<code>givelotus/rapture</code>) against the shared <code>@givelotus/ui</code> package.</li>
+<li><strong>Steps:</strong> Inspect <code>UI_BRAND_PALETTES.rapture</code>, the 7 Signet Stone themes, and shared <code>Ui*</code> component CSS variables and prop/slot signatures.</li>
+<li><strong>Assertions:</strong></li>
+<li><code>UI_BRAND_PALETTES.rapture</code> and Signet Stone theme tokens are byte-for-byte unchanged.</li>
+<li>Shared <code>Ui*</code> primitives (<code>UiDrawer</code>, <code>UiPasswordStrength</code>, <code>UiDialog</code>, <code>UiTabs</code>, <code>UiButton</code>, <code>UiInput</code>) reference only <code>--ui-*</code> semantic tokens (zero hardcoded Lotus hex values inside theme-agnostic primitives), and Rapture's build and UI tests pass with zero visual or TypeScript regressions.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

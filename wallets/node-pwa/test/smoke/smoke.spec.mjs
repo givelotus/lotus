@@ -179,6 +179,13 @@ test('dev proxy: encrypted wallet asks for the passphrase and locks again', asyn
   await expect(page.locator('.topbar')).toContainText('Locked');
   const w2addr = await newAddress(page, 'from w1');
 
+  // Native wallet funding deliberately selects confirmed coins only. The
+  // previous test's self-payment and change must confirm before spending again.
+  const chain = await node.rpc('getchainconfig');
+  if (chain.wallet?.native_sending?.available) {
+    const miningAddress = await node.rpc('getnewaddress', ['confirm previous payment', 'native'], 'w1');
+    await node.rpc('generatetoaddress', [1, miningAddress]);
+  }
   // Fund w2 from w1 and confirm it.
   await page.getByTestId('wallet-picker').selectOption({ label: 'w1' });
   await expect(page).toHaveURL(/\?w=w1$/);

@@ -15,9 +15,8 @@ from lotus_v2_reference.asert import (
     required_bits,
     schedule_drift,
 )
-from lotus_v2_reference.dev_genesis import HEADER_BITS
 
-# Development genesis compact target. Not a pow_limit selected by this test.
+# A sample genesis compact target. Not a pow_limit selected by this test.
 GENESIS_BITS = 0x1D00FFFF
 WIDE_LIMIT = (1 << 256) - 1
 GENESIS_TIME = 1_700_000_000
@@ -46,8 +45,7 @@ def child_bits(parent, genesis_target, pow_limit, t0=GENESIS_TIME):
 
 
 class AsertTests(unittest.TestCase):
-    def test_development_genesis_bits_round_trip(self):
-        self.assertEqual(HEADER_BITS, GENESIS_BITS)
+    def test_genesis_bits_round_trip(self):
         genesis_target = 0xFFFF << 208
         self.assertEqual(compact_decode(GENESIS_BITS, WIDE_LIMIT), genesis_target)
         self.assertEqual(compact_decode(GENESIS_BITS, genesis_target), genesis_target)

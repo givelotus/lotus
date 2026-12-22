@@ -17,25 +17,26 @@ SIGNATURE = bytes.fromhex(
     "E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA8215"
     "25F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0")
 COMPILED_WALLET = bytes.fromhex("843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a")
-COMPILED_RULES = bytes.fromhex("fa95ca2bb2eba5626ab881662e9805f1451e9096302af48dee360eb47b69977e")
-COMPILED_MINT = bytes.fromhex("1ab567acf7dac39958831a9a0312820c24dfdefa710a6b018edccef64b66cf88")
-COMPILED_RULES_SCRIPT = bytes.fromhex("68007de2d0d79161007df2e8656364796a4e")
+# The 2026-10-14 compiler output, with its loop header rewritten from the retired
+# 0x68 to TXOUTPUTCOUNT ENUMERATE. Roots are Leaf(script) under P02.
+COMPILED_RULES = bytes.fromhex("029634311dde06c6b19122d8c254e91bc0de6ce388f6fad9f2bed2c75265675a")
+COMPILED_MINT = bytes.fromhex("edc1a9c2909332890b70654661e49158cc45481f8ce76b568e427eaf519e76cf")
+COMPILED_RULES_SCRIPT = bytes.fromhex("ca69007de2d0d79161007df2e8656364796a4e")
 COMPILED_ISSUE_SCRIPT = bytes.fromhex(
     "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc"
-    "68007de2f29161007d20fa95ca2bb2eba5626ab881662e9805f1451e9096302af48dee36"
-    "0eb47b69977ee8656364796a79794e")
-OUTPUT_PROFILE = OutputProfile(16, 16, 812, 8192)
+    "ca69007de2f29161007d20" + COMPILED_RULES.hex() + "e8656364796a79794e")
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 VM_PROFILE = VMProfile(512, 8, 128, 32, 8, 512, 8, 100_000, 1,
                        {op: 1 for op in ASSIGNED})
 
 # Symbolic P03 transfer example, byte-for-byte hand assembly.
-TRANSFER = bytes.fromhex("687ae2d0d79161f2e8656379646a4e")
+TRANSFER = bytes.fromhex("ca697ae2d0d79161f2e8656379646a4e")
 # issue: DROP, issuer CHECKSIGVERIFY, minted_under_rules loop, ONE.
-ISSUE = (bytes.fromhex("7920") + ISSUER + bytes.fromhex("bc687ae2f2916120") +
+ISSUE = (bytes.fromhex("7920") + ISSUER + bytes.fromhex("bcca697ae2f2916120") +
          RULES + bytes.fromhex("e8656379646a4e"))
-UPGRADE = (bytes.fromhex("00677ad14ea6617ad720") + OLD +
-           bytes.fromhex("9161d69e6379646379646a687ae220") + OLD +
-           bytes.fromhex("9161e19f6379646a80ac65687ae2f2916120") + RULES +
+UPGRADE = (bytes.fromhex("00c9697ad14ea6617ad720") + OLD +
+           bytes.fromhex("9161d69e6379646379646aca697ae220") + OLD +
+           bytes.fromhex("9161e19f6379646a80ac65ca697ae2f2916120") + RULES +
            bytes.fromhex("e8656379646a4e"))
 
 
@@ -76,8 +77,8 @@ def invocation_json(ctx):
             "outputs": [output_json(out) for out in ctx.outputs],
             "invocation_kind": ctx.invocation_kind, "input_index": ctx.input_index,
             "branch_root": ctx.branch_root.hex(),
-            "output_profile": dict(max_output_branches=16, max_output_paths=16,
-                                   max_output_bytes=812, max_bytes_field=8192),
+            "output_profile": dict(max_output_branches=4, max_output_paths=6,
+                                   max_output_bytes=227, max_bytes_field=8192),
             "selected_path_index": ctx.selected_path_index,
             "selected_branch_index": ctx.selected_branch_index,
             "mint_delta": ctx.mint_delta}
@@ -114,7 +115,7 @@ class ContextTests(unittest.TestCase):
                       kind="mint", index=0, root=mint_root, delta=1000)
         with self.assertRaisesRegex(VMError, "VERIFY failed"):
             evaluate(ISSUE, (SIGNATURE,), VM_PROFILE, invocation=bad, signing=signing)
-        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY failed"):
+        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY false"):
             evaluate(ISSUE, (SIGNATURE,), VM_PROFILE, invocation=mint,
                      signing=SigningContext(branch_leaf_hash(ISSUE),
                                             {0: b"\x01" * 32}, "mint", 0, 1))

@@ -1,0 +1,1211 @@
+{
+  "schema": "lotus/fungible-token-fixture/1",
+  "source": "contract TokenWallet<owner: PublicKey> {\n    function spend(signature: Signature) {\n        require(checksig(signature, owner));\n    }\n}\n\ncontract FungibleRules {\n    function transfer() {\n        for output in tx.outputs {\n            if output.token_id == this.coin.token_id {\n                require(output.requires_branch(this.root));\n                require(output.requires_branch(contract_root(TokenWallet)));\n            }\n        }\n    }\n}\n\ntoken FungibleToken<issuer: PublicKey> {\n    function issue(amount: Amount, signature: Signature) {\n        require(checksig(signature, issuer));\n        for output in tx.outputs {\n            if output.token_id == this.root {\n                require(output.requires_branch(contract_root(FungibleRules)));\n                require(output.requires_branch(contract_root(TokenWallet)));\n            }\n        }\n    }\n}\n",
+  "publicTestKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+  "artifacts": {
+    "TokenWallet": {
+      "schema": "lotus/contract-artifact/2",
+      "target": "P01-P02-P03-candidate-2026-10-14",
+      "commitmentProfile": "reset",
+      "contract": "TokenWallet",
+      "kind": "contract",
+      "constructor": [
+        {
+          "name": "owner",
+          "type": "PublicKey"
+        }
+      ],
+      "bindings": [
+        {
+          "name": "owner",
+          "type": "PublicKey",
+          "value": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        }
+      ],
+      "methods": [
+        {
+          "name": "spend",
+          "invocation": "spend",
+          "args": [
+            {
+              "name": "signature",
+              "type": "Signature"
+            }
+          ],
+          "scriptHex": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "proof": [],
+          "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "sourceMap": [
+            {
+              "source": {
+                "start": 120,
+                "end": 125
+              },
+              "byteStart": 0,
+              "byteEnd": 33,
+              "op": "PUSH_32"
+            },
+            {
+              "source": {
+                "start": 92,
+                "end": 128
+              },
+              "byteStart": 33,
+              "byteEnd": 34,
+              "op": "CHECKSIGVERIFY",
+              "optimizedFrom": [
+                {
+                  "op": "CHECKSIG",
+                  "source": {
+                    "start": 100,
+                    "end": 126
+                  }
+                },
+                {
+                  "op": "VERIFY",
+                  "source": {
+                    "start": 92,
+                    "end": 128
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 54,
+                "end": 134
+              },
+              "byteStart": 34,
+              "byteEnd": 35,
+              "op": "N(1)"
+            }
+          ],
+          "staticResources": {
+            "scriptBytes": 35,
+            "opcodes": 3,
+            "maxStackItems": 2,
+            "helperExpansions": 0,
+            "dynamicSignatureChecks": 1
+          }
+        }
+      ],
+      "policy": {
+        "branches": [
+          "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ],
+        "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+        "treeRecipe": "sorted-leaves-largest-power-split-v1"
+      }
+    },
+    "FungibleRules": {
+      "schema": "lotus/contract-artifact/2",
+      "target": "P01-P02-P03-candidate-2026-10-14",
+      "commitmentProfile": "reset",
+      "contract": "FungibleRules",
+      "kind": "contract",
+      "constructor": [],
+      "bindings": [],
+      "methods": [
+        {
+          "name": "transfer",
+          "invocation": "spend",
+          "args": [],
+          "scriptHex": "ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e",
+          "leaf": "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b",
+          "proof": [],
+          "root": "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b",
+          "sourceMap": [
+            {
+              "source": {
+                "start": 197,
+                "end": 439
+              },
+              "byteStart": 0,
+              "byteEnd": 1,
+              "op": "TXOUTPUTCOUNT"
+            },
+            {
+              "source": {
+                "start": 197,
+                "end": 439
+              },
+              "byteStart": 1,
+              "byteEnd": 2,
+              "op": "ENUMERATE"
+            },
+            {
+              "source": {
+                "start": 239,
+                "end": 254
+              },
+              "byteStart": 2,
+              "byteEnd": 3,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 239,
+                    "end": 254
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 239,
+                    "end": 254
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 239,
+                "end": 254
+              },
+              "byteStart": 3,
+              "byteEnd": 4,
+              "op": "OUTPUTTOKENID"
+            },
+            {
+              "source": {
+                "start": 258,
+                "end": 276
+              },
+              "byteStart": 4,
+              "byteEnd": 5,
+              "op": "INPUTINDEX"
+            },
+            {
+              "source": {
+                "start": 258,
+                "end": 276
+              },
+              "byteStart": 5,
+              "byteEnd": 6,
+              "op": "UTXOTOKENID"
+            },
+            {
+              "source": {
+                "start": 239,
+                "end": 276
+              },
+              "byteStart": 6,
+              "byteEnd": 7,
+              "op": "EQUAL"
+            },
+            {
+              "source": {
+                "start": 236,
+                "end": 429
+              },
+              "byteStart": 7,
+              "byteEnd": 8,
+              "op": "IF"
+            },
+            {
+              "source": {
+                "start": 303,
+                "end": 336
+              },
+              "byteStart": 8,
+              "byteEnd": 9,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 303,
+                    "end": 336
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 303,
+                    "end": 336
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 326,
+                "end": 335
+              },
+              "byteStart": 9,
+              "byteEnd": 10,
+              "op": "BRANCHROOT"
+            },
+            {
+              "source": {
+                "start": 303,
+                "end": 336
+              },
+              "byteStart": 10,
+              "byteEnd": 11,
+              "op": "OUTPUTREQUIRESBRANCH"
+            },
+            {
+              "source": {
+                "start": 295,
+                "end": 338
+              },
+              "byteStart": 11,
+              "byteEnd": 12,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 363,
+                "end": 413
+              },
+              "byteStart": 12,
+              "byteEnd": 13,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 363,
+                    "end": 413
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 363,
+                    "end": 413
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 386,
+                "end": 412
+              },
+              "byteStart": 13,
+              "byteEnd": 46,
+              "op": "PUSH_32"
+            },
+            {
+              "source": {
+                "start": 363,
+                "end": 413
+              },
+              "byteStart": 46,
+              "byteEnd": 47,
+              "op": "OUTPUTREQUIRESBRANCH"
+            },
+            {
+              "source": {
+                "start": 355,
+                "end": 415
+              },
+              "byteStart": 47,
+              "byteEnd": 48,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 236,
+                "end": 429
+              },
+              "byteStart": 48,
+              "byteEnd": 49,
+              "op": "ELSE"
+            },
+            {
+              "source": {
+                "start": 236,
+                "end": 429
+              },
+              "byteStart": 49,
+              "byteEnd": 50,
+              "op": "ENDIF"
+            },
+            {
+              "source": {
+                "start": 197,
+                "end": 439
+              },
+              "byteStart": 50,
+              "byteEnd": 51,
+              "op": "DROP"
+            },
+            {
+              "source": {
+                "start": 197,
+                "end": 439
+              },
+              "byteStart": 51,
+              "byteEnd": 52,
+              "op": "ENDENUMERATE"
+            },
+            {
+              "source": {
+                "start": 176,
+                "end": 445
+              },
+              "byteStart": 52,
+              "byteEnd": 53,
+              "op": "N(1)"
+            }
+          ],
+          "staticResources": {
+            "scriptBytes": 53,
+            "opcodes": 21,
+            "maxStackItems": 3,
+            "helperExpansions": 0,
+            "dynamicSignatureChecks": 0
+          }
+        }
+      ],
+      "policy": {
+        "branches": [
+          "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ],
+        "root": "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b",
+        "treeRecipe": "sorted-leaves-largest-power-split-v1"
+      }
+    },
+    "FungibleToken": {
+      "schema": "lotus/contract-artifact/2",
+      "target": "P01-P02-P03-candidate-2026-10-14",
+      "commitmentProfile": "reset",
+      "contract": "FungibleToken",
+      "kind": "token",
+      "constructor": [
+        {
+          "name": "issuer",
+          "type": "PublicKey"
+        }
+      ],
+      "bindings": [
+        {
+          "name": "issuer",
+          "type": "PublicKey",
+          "value": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        }
+      ],
+      "methods": [
+        {
+          "name": "issue",
+          "invocation": "mint",
+          "mintAmountParam": "amount",
+          "args": [
+            {
+              "name": "signature",
+              "type": "Signature"
+            }
+          ],
+          "scriptHex": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a203408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739be8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a79794e",
+          "leaf": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "proof": [],
+          "root": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "sourceMap": [
+            {
+              "source": {
+                "start": 574,
+                "end": 583
+              },
+              "byteStart": 0,
+              "byteEnd": 1,
+              "op": "N(1)"
+            },
+            {
+              "source": {
+                "start": 574,
+                "end": 583
+              },
+              "byteStart": 1,
+              "byteEnd": 2,
+              "op": "PICK"
+            },
+            {
+              "source": {
+                "start": 585,
+                "end": 591
+              },
+              "byteStart": 2,
+              "byteEnd": 35,
+              "op": "PUSH_32"
+            },
+            {
+              "source": {
+                "start": 557,
+                "end": 594
+              },
+              "byteStart": 35,
+              "byteEnd": 36,
+              "op": "CHECKSIGVERIFY",
+              "optimizedFrom": [
+                {
+                  "op": "CHECKSIG",
+                  "source": {
+                    "start": 565,
+                    "end": 592
+                  }
+                },
+                {
+                  "op": "VERIFY",
+                  "source": {
+                    "start": 557,
+                    "end": 594
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 603,
+                "end": 855
+              },
+              "byteStart": 36,
+              "byteEnd": 37,
+              "op": "TXOUTPUTCOUNT"
+            },
+            {
+              "source": {
+                "start": 603,
+                "end": 855
+              },
+              "byteStart": 37,
+              "byteEnd": 38,
+              "op": "ENUMERATE"
+            },
+            {
+              "source": {
+                "start": 645,
+                "end": 660
+              },
+              "byteStart": 38,
+              "byteEnd": 39,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 645,
+                    "end": 660
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 645,
+                    "end": 660
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 645,
+                "end": 660
+              },
+              "byteStart": 39,
+              "byteEnd": 40,
+              "op": "OUTPUTTOKENID"
+            },
+            {
+              "source": {
+                "start": 664,
+                "end": 673
+              },
+              "byteStart": 40,
+              "byteEnd": 41,
+              "op": "BRANCHROOT"
+            },
+            {
+              "source": {
+                "start": 645,
+                "end": 673
+              },
+              "byteStart": 41,
+              "byteEnd": 42,
+              "op": "EQUAL"
+            },
+            {
+              "source": {
+                "start": 642,
+                "end": 845
+              },
+              "byteStart": 42,
+              "byteEnd": 43,
+              "op": "IF"
+            },
+            {
+              "source": {
+                "start": 700,
+                "end": 752
+              },
+              "byteStart": 43,
+              "byteEnd": 44,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 700,
+                    "end": 752
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 700,
+                    "end": 752
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 723,
+                "end": 751
+              },
+              "byteStart": 44,
+              "byteEnd": 77,
+              "op": "PUSH_32"
+            },
+            {
+              "source": {
+                "start": 700,
+                "end": 752
+              },
+              "byteStart": 77,
+              "byteEnd": 78,
+              "op": "OUTPUTREQUIRESBRANCH"
+            },
+            {
+              "source": {
+                "start": 692,
+                "end": 754
+              },
+              "byteStart": 78,
+              "byteEnd": 79,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 779,
+                "end": 829
+              },
+              "byteStart": 79,
+              "byteEnd": 80,
+              "op": "DUP",
+              "optimizedFrom": [
+                {
+                  "op": "ZERO",
+                  "source": {
+                    "start": 779,
+                    "end": 829
+                  }
+                },
+                {
+                  "op": "PICK",
+                  "source": {
+                    "start": 779,
+                    "end": 829
+                  }
+                }
+              ]
+            },
+            {
+              "source": {
+                "start": 802,
+                "end": 828
+              },
+              "byteStart": 80,
+              "byteEnd": 113,
+              "op": "PUSH_32"
+            },
+            {
+              "source": {
+                "start": 779,
+                "end": 829
+              },
+              "byteStart": 113,
+              "byteEnd": 114,
+              "op": "OUTPUTREQUIRESBRANCH"
+            },
+            {
+              "source": {
+                "start": 771,
+                "end": 831
+              },
+              "byteStart": 114,
+              "byteEnd": 115,
+              "op": "VERIFY"
+            },
+            {
+              "source": {
+                "start": 642,
+                "end": 845
+              },
+              "byteStart": 115,
+              "byteEnd": 116,
+              "op": "ELSE"
+            },
+            {
+              "source": {
+                "start": 642,
+                "end": 845
+              },
+              "byteStart": 116,
+              "byteEnd": 117,
+              "op": "ENDIF"
+            },
+            {
+              "source": {
+                "start": 603,
+                "end": 855
+              },
+              "byteStart": 117,
+              "byteEnd": 118,
+              "op": "DROP"
+            },
+            {
+              "source": {
+                "start": 603,
+                "end": 855
+              },
+              "byteStart": 118,
+              "byteEnd": 119,
+              "op": "ENDENUMERATE"
+            },
+            {
+              "source": {
+                "start": 503,
+                "end": 861
+              },
+              "byteStart": 119,
+              "byteEnd": 120,
+              "op": "DROP"
+            },
+            {
+              "source": {
+                "start": 503,
+                "end": 861
+              },
+              "byteStart": 120,
+              "byteEnd": 121,
+              "op": "DROP"
+            },
+            {
+              "source": {
+                "start": 503,
+                "end": 861
+              },
+              "byteStart": 121,
+              "byteEnd": 122,
+              "op": "N(1)"
+            }
+          ],
+          "staticResources": {
+            "scriptBytes": 122,
+            "opcodes": 26,
+            "maxStackItems": 5,
+            "helperExpansions": 0,
+            "dynamicSignatureChecks": 1
+          }
+        }
+      ],
+      "policy": {
+        "branches": [
+          "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c"
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ],
+        "root": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+        "treeRecipe": "sorted-leaves-largest-power-split-v1"
+      }
+    }
+  },
+  "holderPolicy": {
+    "branches": [
+      "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+      "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+    ],
+    "paths": [
+      [
+        0,
+        1
+      ]
+    ]
+  },
+  "transactions": {
+    "mint": {
+      "profile": "P01-P02-P03-candidate-2026-10-14",
+      "chainId": "4444444444444444444444444444444444444444444444444444444444444444",
+      "dustLimitAtoms": "500",
+      "inputs": [
+        {
+          "kind": "spend",
+          "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111",
+          "prevIndex": 0,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 0,
+            "valueAtoms": "10000",
+            "tokenId": null,
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            }
+          ]
+        },
+        {
+          "kind": "mint",
+          "artifact": "FungibleToken",
+          "methodName": "issue",
+          "args": {
+            "signature": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "valueAtoms": "1000",
+          "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+          ],
+          "paths": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "flags": 0,
+          "valueAtoms": "7000",
+          "tokenId": null,
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        }
+      ],
+      "coinWires": [
+        "00102700000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+        null
+      ],
+      "unsignedWire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c00000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a203408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739be8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a79794e00010001e8030000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100581b00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "wire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140ad83c7848a926b66037ff9cdc924bcc42e0f91e4c66a4c31bb5fd746c5f09d37634b9ff9cc3cc6eef3d8a56d4cf8042cef69abfafb05ed061fe6eac807fb7d831f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c00000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a203408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739be8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a79794e000140cdcc8936eabe0a06c9b82a625c42dbe43c5feb58fb40a5a546232fbb6f8fba90bfc2eea844597b8ec6f4fce2b7af6f76769f167f5c65ffec0e810dcd422806f201e8030000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100581b00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "txid": "f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e87511",
+      "txhash": "487cc2751fcf5252fff548aa9ff48f7b3444d8bae8fe7ababb832b3eff66fb90",
+      "feeAtoms": "3000",
+      "minimumFeeAtoms": "1790",
+      "projectedFullBytes": 548,
+      "tokenDeltas": {
+        "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c": "1000"
+      },
+      "tokenBurns": {},
+      "requests": [
+        {
+          "key": "0:0:signature",
+          "inputIndex": 0,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "b486aac4f6d40a2b720a0b3591dfade6cf7ab03729abd2c6d993c7c7d745ba61",
+          "signature": "ad83c7848a926b66037ff9cdc924bcc42e0f91e4c66a4c31bb5fd746c5f09d37634b9ff9cc3cc6eef3d8a56d4cf8042cef69abfafb05ed061fe6eac807fb7d83",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        },
+        {
+          "key": "1:0:signature",
+          "inputIndex": 1,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "cab41a9908988bf206df561e71aadb392287a6fa1cb118c92e1a9f24b32563ed",
+          "signature": "cdcc8936eabe0a06c9b82a625c42dbe43c5feb58fb40a5a546232fbb6f8fba90bfc2eea844597b8ec6f4fce2b7af6f76769f167f5c65ffec0e810dcd422806f2",
+          "leaf": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "positiveDelta": "e8030000000000000000000000000000"
+        }
+      ]
+    },
+    "transfer": {
+      "profile": "P01-P02-P03-candidate-2026-10-14",
+      "chainId": "4444444444444444444444444444444444444444444444444444444444444444",
+      "dustLimitAtoms": "500",
+      "inputs": [
+        {
+          "kind": "spend",
+          "prevTxid": "f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e87511",
+          "prevIndex": 0,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 1,
+            "valueAtoms": "1000",
+            "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+              "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+            ],
+            "paths": [
+              [
+                0,
+                1
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            },
+            {
+              "artifact": "FungibleRules",
+              "methodName": "transfer",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "kind": "spend",
+          "prevTxid": "f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e87511",
+          "prevIndex": 1,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 0,
+            "valueAtoms": "7000",
+            "tokenId": null,
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "valueAtoms": "700",
+          "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+          ],
+          "paths": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "flags": 1,
+          "valueAtoms": "250",
+          "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+          ],
+          "paths": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "flags": 0,
+          "valueAtoms": "4000",
+          "tokenId": null,
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        }
+      ],
+      "coinWires": [
+        "01e8030000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b01020001",
+        "00581b00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100"
+      ],
+      "unsignedWire": "07000000000000000000000002000300f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e8751100000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e0000f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e8751101000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001bc020000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000101fa000000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100a00f00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "wire": "07000000000000000000000002000300f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e8751100000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001408c5a0725ccacfb4a3cabf9b5a7fa72497196209a7e0bfe4e0b49d8c57104ace0568b64765f1461eac859fff87c8bc64046763560ea1d94eea7b913956be7af5b35ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e0000f0060b181dc3250712a32a20a62cb7e746e65a51e2a2e7f2ff0aa21e24e8751101000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001400b9c02cec9e31b1276ad648dd952bc84338907bbbbb549bd4756ee6287ce0ee362b5cafbf54f8624e0f173d44e9201e1bb0e235a67b14a32875060ab6140957501bc020000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000101fa000000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100a00f00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "txid": "7dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee8",
+      "txhash": "6fa5c57a8690c36867310d673d32b3c1298e2d366685a9e84775dc8b5054b1dd",
+      "feeAtoms": "3000",
+      "minimumFeeAtoms": "2854",
+      "projectedFullBytes": 629,
+      "tokenDeltas": {},
+      "tokenBurns": {
+        "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c": "50"
+      },
+      "requests": [
+        {
+          "key": "0:0:signature",
+          "inputIndex": 0,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "f1b95f811ee452b692247e2cef177cec1d7b6dcdb34b66e1f1d7fa91f0169177",
+          "signature": "8c5a0725ccacfb4a3cabf9b5a7fa72497196209a7e0bfe4e0b49d8c57104ace0568b64765f1461eac859fff87c8bc64046763560ea1d94eea7b913956be7af5b",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        },
+        {
+          "key": "1:0:signature",
+          "inputIndex": 1,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "db046da52ca06c4ae331b8c319356188024f3ae31750ba6b52d067970972df9d",
+          "signature": "0b9c02cec9e31b1276ad648dd952bc84338907bbbbb549bd4756ee6287ce0ee362b5cafbf54f8624e0f173d44e9201e1bb0e235a67b14a32875060ab61409575",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        }
+      ]
+    },
+    "merge": {
+      "profile": "P01-P02-P03-candidate-2026-10-14",
+      "chainId": "4444444444444444444444444444444444444444444444444444444444444444",
+      "dustLimitAtoms": "500",
+      "inputs": [
+        {
+          "kind": "spend",
+          "prevTxid": "7dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee8",
+          "prevIndex": 0,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 1,
+            "valueAtoms": "700",
+            "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+              "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+            ],
+            "paths": [
+              [
+                0,
+                1
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            },
+            {
+              "artifact": "FungibleRules",
+              "methodName": "transfer",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "kind": "spend",
+          "prevTxid": "7dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee8",
+          "prevIndex": 1,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 1,
+            "valueAtoms": "250",
+            "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+              "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+            ],
+            "paths": [
+              [
+                0,
+                1
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            },
+            {
+              "artifact": "FungibleRules",
+              "methodName": "transfer",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "kind": "spend",
+          "prevTxid": "7dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee8",
+          "prevIndex": 2,
+          "sequence": 4294967295,
+          "coin": {
+            "flags": 0,
+            "valueAtoms": "4000",
+            "tokenId": null,
+            "branches": [
+              "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          "pathIndex": 0,
+          "witnesses": [
+            {
+              "artifact": "TokenWallet",
+              "methodName": "spend",
+              "args": {
+                "signature": null
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "valueAtoms": "950",
+          "tokenId": "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c",
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+            "3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b"
+          ],
+          "paths": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "flags": 0,
+          "valueAtoms": "2000",
+          "tokenId": null,
+          "branches": [
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
+          ],
+          "paths": [
+            [
+              0
+            ]
+          ]
+        }
+      ],
+      "coinWires": [
+        "01bc020000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b01020001",
+        "01fa000000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b01020001",
+        "00a00f00000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100"
+      ],
+      "unsignedWire": "070000000000000000000000030002007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee800000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e00007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee801000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e00007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee802000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001b6030000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100d00700000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "wire": "070000000000000000000000030002007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee800000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014001b12a6d3c92493d05e395a82090e38463aecdc8d76a407f77b37495e7e18d40aefc6973dd4776751421f13f17bd56c4c32b446225d8c27724f65c9b60f0925835ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e00007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee801000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001406b4ba016aedbd1edc92072959eaf19a181453cc2aa6d936177c50bdeb1b72219e711f173db5a2312cea99c8bc7c91601337360b53cb1279eec309ef0456e36f335ca697ae2d0d791617af2e8657a20df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651de8656364796a4e00007dde560212f36da00852826637ac902fca0525ad6b95543dc72c792b2b6f1ee802000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014008a1f9caabcbb9ffb7e1d2ec4ad10158eba5726b9951c002fc0fb068c98c84fdc6a697cd19006136b3b2a09a5a992ab6d014d0b023aa2d58123c35ea7952144a01b6030000000000001f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c02df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d3408bfeac28829785c8272e810f6f2cf0204c4152d1ec14132b781acbb90739b0102000100d00700000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "txid": "966ec79e2ae8a604c1f2550f3eecfd748803b0f93663e17ef89ba3c221d540e9",
+      "txhash": "0decc3a3fd52e4ba10098f089bd990b46a8a0787585538ae5aabca3962bc3c1c",
+      "feeAtoms": "2000",
+      "minimumFeeAtoms": "1608",
+      "projectedFullBytes": 721,
+      "tokenDeltas": {},
+      "tokenBurns": {},
+      "requests": [
+        {
+          "key": "0:0:signature",
+          "inputIndex": 0,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "0e1c2e16cd6576c343607035f6a8ecc52e84be77e8dfdcbc10152763c46cd3b8",
+          "signature": "01b12a6d3c92493d05e395a82090e38463aecdc8d76a407f77b37495e7e18d40aefc6973dd4776751421f13f17bd56c4c32b446225d8c27724f65c9b60f09258",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        },
+        {
+          "key": "1:0:signature",
+          "inputIndex": 1,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "faacbb502ed27f302ed5a50a6caa8e8fc3df5b469ab01898911a7aafce40a9c0",
+          "signature": "6b4ba016aedbd1edc92072959eaf19a181453cc2aa6d936177c50bdeb1b72219e711f173db5a2312cea99c8bc7c91601337360b53cb1279eec309ef0456e36f3",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        },
+        {
+          "key": "2:0:signature",
+          "inputIndex": 2,
+          "witnessIndex": 0,
+          "argumentIndex": 0,
+          "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+          "digest": "c57307aba32d107489322647bf9e7230de33d3a81eeb2744720180fcc86d321d",
+          "signature": "08a1f9caabcbb9ffb7e1d2ec4ad10158eba5726b9951c002fc0fb068c98c84fdc6a697cd19006136b3b2a09a5a992ab6d014d0b023aa2d58123c35ea7952144a",
+          "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
+          "branchIndex": 0
+        }
+      ]
+    }
+  }
+}

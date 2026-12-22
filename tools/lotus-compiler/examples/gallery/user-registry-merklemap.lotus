@@ -1,0 +1,93 @@
+pragma edition "2026.4";
+pragma optimizer "v2";
+
+enum Role {
+  Member,
+  Moderator,
+  Admin,
+}
+
+struct User {
+  name: String(64),
+  age: Int,
+  active: Bool,
+  role: Role,
+}
+
+state inline MerkleRegistryState {
+  users: MerkleMap<PublicKey, User>,
+}
+
+function state_tpl(val: Int, next_state: StateRoot, self_root: BranchRoot): Bytes(8192) {
+  return cat(
+    cat(
+      cat(cat(num2bin(21, 1), num2bin(val, 8)), num2bin(1, 1)),
+      cat(cat(num2bin(1, 2), num2bin(0, 2)), cat(num2bin(1, 1), num2bin(1, 1)))
+    ),
+    cat(
+      bytes32(next_state),
+      cat(cat(num2bin(0, 2), bytes32(self_root)), cat(num2bin(1, 1), cat(num2bin(1, 1), num2bin(0, 1))))
+    )
+  );
+}
+
+contract MerkleMapUserRegistry<admin_pk: PublicKey, deposit: Int> {
+  function register(
+    admin_sig: Signature,
+    users: MerkleMap<PublicKey, User>,
+    user_pk: PublicKey,
+    user: User,
+    mask: Bytes32,
+    siblings: Bytes(8192)
+  ) {
+    require(MerkleRegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    let next_users: MerkleMap<PublicKey, User> = users.insert(user_pk, user, mask, siblings);
+    require(enforce_output(state_tpl(deposit, MerkleRegistryState.hash(next_users), this.root), deposit));
+  }
+
+  function increment_age(
+    admin_sig: Signature,
+    users: MerkleMap<PublicKey, User>,
+    user_pk: PublicKey,
+    old_user: User,
+    mask: Bytes32,
+    siblings: Bytes(8192)
+  ) {
+    require(MerkleRegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    let updated: User = User { ..old_user, age: old_user.age + 1 };
+    let next_users: MerkleMap<PublicKey, User> = users.update(user_pk, old_user, updated, mask, siblings);
+    require(enforce_output(state_tpl(deposit, MerkleRegistryState.hash(next_users), this.root), deposit));
+  }
+
+  function verify_admin(
+    admin_sig: Signature,
+    users: MerkleMap<PublicKey, User>,
+    user_pk: PublicKey,
+    user: User,
+    mask: Bytes32,
+    siblings: Bytes(8192)
+  ) {
+    require(MerkleRegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    require(users.verify(user_pk, user, mask, siblings));
+    require(user.active);
+    require(user.role == Role.Admin);
+    require(enforce_output(state_tpl(deposit, MerkleRegistryState.hash(users), this.root), deposit));
+  }
+
+  function remove(
+    admin_sig: Signature,
+    users: MerkleMap<PublicKey, User>,
+    user_pk: PublicKey,
+    old_user: User,
+    mask: Bytes32,
+    siblings: Bytes(8192)
+  ) {
+    require(MerkleRegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    let next_users: MerkleMap<PublicKey, User> = users.delete(user_pk, old_user, mask, siblings);
+    require(enforce_output(state_tpl(deposit, MerkleRegistryState.hash(next_users), this.root), deposit));
+  }
+}

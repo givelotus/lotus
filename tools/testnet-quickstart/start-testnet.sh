@@ -2,6 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${1:-}" == --single-node ]]; then
+  shift
+  exec node "${SCRIPT_DIR}/start-single-node.mjs" "$@"
+fi
+
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BIN_DIR="${LOTUS_BIN_DIR:-}"
 if [[ -z "${BIN_DIR}" ]]; then
@@ -26,6 +31,25 @@ if [[ ! -x "${LOTUSD}" || ! -x "${LOTUS_CLI}" ]]; then
   exit 1
 fi
 
+NODE_HELP="$("${LOTUSD}" -help-debug)"
+if [[ "${NODE_HELP}" != *$'\n  -chronik\n'* ]]; then
+  echo "ERROR: The quickstart requires a node with Chronik." >&2
+  exit 1
+fi
+for dependency in \
+  tools/lotus-compiler/dist/transaction-runtime.js \
+  sdk/typescript/nakamoto/dist/lotus.js \
+  sdk/typescript/chronik-client/dist/client.js; do
+  if [[ ! -f "${REPO_ROOT}/${dependency}" ]]; then
+    echo "ERROR: Build the quickstart dependency containing ${dependency} first." >&2
+    exit 1
+  fi
+done
+launch_args=()
+if [[ "${NODE_HELP}" == *$'\n  -regtestlaunchissuance\n'* ]]; then
+  launch_args+=("-regtestlaunchissuance=1")
+fi
+
 # Clean any previous quickstart session first
 "${SCRIPT_DIR}/stop-and-clean.sh" >/dev/null 2>&1 || true
 
@@ -38,18 +62,13 @@ RPC_PASS="lotusv2pass"
 WORKBENCH_PORT="${WORKBENCH_PORT:-32180}"
 EXPLORER_PORT="${EXPLORER_PORT:-32181}"
 
-HAS_CHRONIK=0
-if "${LOTUSD}" -help 2>&1 | grep -q "chronik="; then
-  HAS_CHRONIK=1
-fi
-
 echo "=================================================================="
 echo " Lotus V2 Local 3-Node Testnet + Chronik + Explorer + Workbench"
 echo "=================================================================="
 echo " Datadir   : ${RUN_DIR}"
-echo " Binaries  : ${BIN_DIR} (embedded -chronik=${HAS_CHRONIK})"
+echo " Binaries  : ${BIN_DIR} (Chronik enabled)"
 
-# Launch 3 lotusd nodes with txindex (and embedded Chronik when compiled in)
+# Launch three nodes with the launch rules and standard transactions required.
 for i in 0 1 2; do
   rpc_port=$((32110 + i * 10))
   p2p_port=$((32111 + i * 10))
@@ -58,10 +77,6 @@ for i in 0 1 2; do
   if [[ "${i}" -gt 0 ]]; then
     extra_args+=("-connect=127.0.0.1:32111")
   fi
-  if [[ "${HAS_CHRONIK}" -eq 1 ]]; then
-    extra_args+=("-chronik=1" "-chronikbind=127.0.0.1:${chronik_port}")
-  fi
-
   "${LOTUSD}" -regtest \
     -datadir="${RUN_DIR}/node${i}" \
     -pid="${RUN_DIR}/node${i}/lotusd.pid" \
@@ -71,9 +86,12 @@ for i in 0 1 2; do
     -port="${p2p_port}" \
     -bind="127.0.0.1:${p2p_port}" \
     -txindex=1 \
-    -acceptnonstdtxn=1 \
+    -acceptnonstdtxn=0 \
+    -chronik=1 \
+    "-chronikbind=127.0.0.1:${chronik_port}" \
     -keypool=25 \
     -daemon \
+    ${launch_args[@]+"${launch_args[@]}"} \
     ${extra_args[@]+"${extra_args[@]}"} >/dev/null
 done
 
@@ -96,7 +114,7 @@ for i in 0 1 2; do
 done
 
 echo "[2/5] Mining 115 initial regtest blocks on Node 0 to mature coinbase UTXOs..."
-MINER_ADDR="$(cli_node 0 getnewaddress)"
+MINER_ADDR="$(cli_node 0 getnewaddress "" "native")"
 cli_node 0 generatetoaddress 115 "${MINER_ADDR}" >/dev/null
 
 # Wait for Node 1 and Node 2 to sync to height 115
@@ -128,14 +146,14 @@ for _ in {1..40}; do
   sleep 0.2
 done
 
-echo "[4/5] Starting Explorer V2 Server (explorer/v2) on http://127.0.0.1:${EXPLORER_PORT} ..."
-node "${REPO_ROOT}/explorer/v2/server.mjs" \
-  --port "${EXPLORER_PORT}" \
+echo "[4/5] Starting Explorer V2 Server (explorer) on http://127.0.0.1:${EXPLORER_PORT} ..."
+node "${REPO_ROOT}/explorer/server.mjs" \
+  --workbench --port "${EXPLORER_PORT}" \
   --api "http://127.0.0.1:${WORKBENCH_PORT}" >"${RUN_DIR}/explorer.log" 2>&1 &
 echo $! > "${RUN_DIR}/explorer.pid"
 
 for _ in {1..40}; do
-  if curl -sf "http://127.0.0.1:${EXPLORER_PORT}/v2/explorer/v1/status" >/dev/null 2>&1; then
+  if curl -sf "http://127.0.0.1:${EXPLORER_PORT}/api/v1/explorer/status" >/dev/null 2>&1; then
     break
   fi
   sleep 0.2
@@ -149,7 +167,7 @@ for mode in wallet_payment v2_bigint v2_contract_hashlock v2_token_mint_and_tran
 done
 curl -sf -X POST "http://127.0.0.1:${WORKBENCH_PORT}/api/mine" \
   -H "Content-Type: application/json" \
-  -d '{"count":1}' >/dev/null
+  -d '{"count":2}' >/dev/null
 
 # Also send a couple of unconfirmed transactions so the mempool has live entries
 curl -sf -X POST "http://127.0.0.1:${WORKBENCH_PORT}/api/send-tx" \
@@ -175,7 +193,7 @@ cat <<EOF
  Interactive Workbench UI (Blocks, Txs, Token & Contract Studio):
    -> http://127.0.0.1:${WORKBENCH_PORT}
 
- Explorer V2 App (explorer/v2 SSR + /api/explorer/v1/*):
+ Explorer V2 App (explorer SSR + /api/explorer/v1/*):
    -> http://127.0.0.1:${EXPLORER_PORT}
 
  Companion Demo Scripts:

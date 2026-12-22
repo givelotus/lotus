@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Decision history — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link active" href="../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/decisions/history.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="decision-history">Decision history</h1>
+<p>Dated record of decisions affecting the Lotus specification. Specifications and decision packets state rules, rationale and status only; when and why a state changed is recorded here. Each entry gives the date, the decision ID, what changed and a link to the governing text.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Date</th>
+<th>Decision</th>
+<th>Change</th>
+<th>Link</th>
+</tr></thead><tbody>
+<tr>
+<td>2026-10-09</td>
+<td>P01–P06</td>
+<td>Decision packets P01–P06 issued as recommended candidates.</td>
+<td><a href="../serialization.html">P01</a>, <a href="../state.html">P02</a>, <a href="../scripts.html">P03</a>, <a href="../blocks.html">P04</a>, <a href="../costs-and-fees.html">P05</a>, <a href="../monetary.html">P06</a></td>
+</tr>
+<tr>
+<td>2026-10-09</td>
+<td>D05</td>
+<td>Token identity selected: a token ID is the root of its mint scripts (program-derived). Outpoint-derived identity superseded.</td>
+<td><a href="../monetary.html">P06</a>, <a href="../rationale.html">rationale</a></td>
+</tr>
+<tr>
+<td>2026-10-09</td>
+<td>D06</td>
+<td>Read-only reference inputs removed; every inspected coin is consumed (C13).</td>
+<td><a href="../decisions.html">decision register</a>, <a href="../rationale.html">rationale</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D06</td>
+<td>Reversed before genesis: read inputs (flags <code>05</code>, opcodes <code>0x85</code> <code>TXREADCOUNT</code> and <code>0x86</code> <code>READCOIN</code>) added, on the condition that they do not harm throughput. Reads are checked against the parent block's coin set.</td>
+<td><a href="../transactions.html#read-inputs">transactions</a>, <a href="../rationale.html#read-inputs">rationale</a></td>
+</tr>
+<tr>
+<td>2026-10-09</td>
+<td>Addresses</td>
+<td>Address encoding direction: cashaddr-style, checksum covers the prefix, no <code>:</code> separator, prefix-omitted addresses recovered by checksum.</td>
+<td><a href="../script-abi.html">script ABI</a></td>
+</tr>
+<tr>
+<td>2026-10-11</td>
+<td>D15</td>
+<td>Every unassigned opcode byte is a generic <code>OP_SUCCESS_N</code>, replacing the eight EXTENSION no-ops and reserved CHECKDATASIG selectors.</td>
+<td><a href="../scripts.html">P03</a></td>
+</tr>
+<tr>
+<td>2026-10-13</td>
+<td>D12</td>
+<td>P04 updated: no deployed ASIC interface preserved, lucky-block pointer dropped, recursive header kept for partial disclosure, pure tagged BLAKE3 for header hashing and PoW.</td>
+<td><a href="../blocks.html">P04</a></td>
+</tr>
+<tr>
+<td>2026-10-14</td>
+<td>D08, D13</td>
+<td>P05/P06 updated: 1,000 atoms per decimal kB, coinbase/envelope charges deducted from reward, genesis with zero native issuance, coinbase with zero or one opaque payload.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../monetary.html">P06</a>, <a href="../serialization.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-10-14</td>
+<td>Script ABI</td>
+<td>TypeScript compiler (small Finch-spec-inspired typed stack pipeline) selected; Python and TypeScript are the first client targets.</td>
+<td><a href="../script-abi.html">script ABI</a></td>
+</tr>
+<tr>
+<td>2026-10-14 – 2026-10-16</td>
+<td>D11</td>
+<td>Avalanche-controlled coinbase payouts selected, using Bitcoin ABC soft block-parking with a ~50/25/25 miner/staker/treasury split; treasury contracts and protocol faucet state excluded.</td>
+<td><a href="../monetary.html">P06</a>, <a href="../rationale.html">rationale</a></td>
+</tr>
+<tr>
+<td>2026-10-15</td>
+<td>D10</td>
+<td>Absolute genesis-anchored tail <code>F(work)=clip(isqrt(T_g²*work//W_g))</code> adopted after the arithmetic review, superseding the recurrent tail. Constants remain open.</td>
+<td><a href="../monetary.html">P06</a>, <a href="../monetary.html">consensus C16</a></td>
+</tr>
+<tr>
+<td>2026-10-15</td>
+<td>D12</td>
+<td>Avalanche/PoW chain selection follows Bitcoin ABC's rules and defaults at pinned base <code>1fb7db17c176cdea8a2c60d887891589382ee4e3</code>; no separate Lotus work-override threshold.</td>
+<td><a href="../blocks.html">P04</a></td>
+</tr>
+<tr>
+<td>2026-10-15</td>
+<td>D14</td>
+<td>Peering: ABC TCP first, QUIC second, new development network magic, P2P port 10605, RPC port 10604.</td>
+<td><a href="../networking.html">peering</a></td>
+</tr>
+<tr>
+<td>2026-10-15</td>
+<td>D14</td>
+<td>Separate development-only profile proposed (<code>lotus-v2-devnet-20261015-absolute1</code>).</td>
+<td>The profile's page was removed when the profile was deleted (entry of 2026-12-11 below)</td>
+</tr>
+<tr>
+<td>2026-10-16</td>
+<td>D02, D13</td>
+<td>Horizontal sharding: prefix-keyed Merklix <code>Subtree A</code> transaction root, prefix-preserving <code>OutpointKey</code>, pipelined coinbase UTXO insertion (<code>h -&gt; h+1</code>).</td>
+<td><a href="../state.html">P02</a></td>
+</tr>
+<tr>
+<td>2026-10-19</td>
+<td>Addresses</td>
+<td>Typed addresses: type 0 carries an explicit MAST root; provisional through testnet.</td>
+<td><a href="../addresses.html">addresses</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>Addresses</td>
+<td>Type 1 x-only keyhash template added as candidate.</td>
+<td><a href="../addresses.html">addresses</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>Message signing</td>
+<td>Compact recoverable ECDSA over a chain-bound Lotus digest selected as candidate; provisional through testnet.</td>
+<td><a href="../message-signing.html">message signing</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>PSBT</td>
+<td>Lotus PSBT profile <code>0x4c560001</code> adopted as candidate; provisional through testnet.</td>
+<td><a href="../psbt.html">PSBT</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>Browser connect</td>
+<td><code>browser-connect/1</code> adopted as candidate; provisional through testnet.</td>
+<td><a href="../browser-connect.html">browser connect</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>N06a</td>
+<td>Forward catch-up requirement adopted (“possibly never reaching genesis is reasonable, but never being able to catch up is not”); optional bounded history; filesystem-first archive.</td>
+<td><a href="../networking.html#snapshot-sync-and-reverse-peeling">peering N06a</a>, <a href="../decisions.html">decision register</a></td>
+</tr>
+<tr>
+<td>2026-10-20</td>
+<td>N06a</td>
+<td>Historical verification policy: authenticated root-transition checks by default, full historical replay opt-in. Provisional.</td>
+<td><a href="../networking.html#snapshot-sync-and-reverse-peeling">peering N06a</a></td>
+</tr>
+<tr>
+<td>2026-10-21</td>
+<td>D11</td>
+<td>Epoch reconciliation core lifecycle approved after two independent review rounds; recovered members join the revisable epoch, superseding the older pre-voting admission cutoff.</td>
+<td><a href="../snowstorm.html">mempool reconciliation</a></td>
+</tr>
+<tr>
+<td>2026-10-24</td>
+<td>D11</td>
+<td><strong>Snowstorm</strong> multi-peer rateless <span class="math-inline">$\text{GF}(2^{64})$</span> BCH fountain pseudo-consensus adopted and verified at <code>102,482.82 tx/s</code>: 913-byte <code>RatelessMiniblock</code> streams (<code>(count, s1, s3, s5)</code> with multi-scale decimation <span class="math-inline">$1/2^L$</span>), coupled multi-peer peeling, Type 1/2/3 algebraic fraud proofs, self-clocking <code>parent_base_root</code> layer promotion, two-phase anti-drip union (<code>kMaxUnionRounds = 2</code>) with symmetric Phase 2 minority-support demotion, symmetric transitive conflict quarantine with topological <code>BatchId(E)</code> tiebreaking into Epoch <span class="math-inline">$E+1$</span>, Avalanche batch finalization (<code>MSG_AVA_MEMPOOL_BATCH</code>), and 0-RTT <code>SnapBlock</code> (<code>SEALEDHEADER</code>) propagation (<code>88.6 µs</code>). Supersedes earlier D11 pairwise/root-gossip/clock research proposals.</td>
+<td><a href="../snowstorm.html">Snowstorm</a>, <a href="../networking.html">peering</a>, <a href="../snowstorm.html">mempool reconciliation</a></td>
+</tr>
+<tr>
+<td>2026-11-16</td>
+<td>D02</td>
+<td><code>UtxoRoot</code> prefix-compressed: a node forms only where keys split and hashes its depth and shared prefix (<code>UtxoNode(d, P, l, r)</code>, domain <code>03</code>); absence proofs gain presence 3. The 2026-10-16 prefix-preserving <code>OutpointKey</code> gives a transaction's outputs a 224-bit common prefix, so collapsing lone leaves still hashed about <span class="math-inline">$224 - \log_2 n$</span> single-child levels (roughly 200) per multi-output insert, where <span class="math-inline">$n$</span> is the number of transactions with unspent outputs. <code>Subtree A</code> unchanged. Proposed, under review.</td>
+<td><a href="../state.html">P02</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D10</td>
+<td>Tail floor and cap removed (owner decision): <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$</span> with no clip. C16a's issuance bound is restated as a function of work; a tail or entitlement above <code>u64</code> is an open item in P06.</td>
+<td><a href="../monetary.html">P06</a>, <a href="../monetary.html">C16</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Resource prices approved (owner decision): 1 <code>cu</code> = one two-compression tagged BLAKE3 hash, weights <span class="math-inline">$\lceil 1.5 \times$</span> worst measured ratio<span class="math-inline">$\rceil$</span>; 2 <code>cu</code> per wire byte; BIP340/ECDSA-k1 210, P-256 620, Ed25519 49,400, storage read 64, invocation setup 6; <span class="math-inline">$C_{\text{envelope}} = 286 + 2F + 7N$</span>; <span class="math-inline">$S_{\text{tx\_knee}} = 18$</span>, <span class="math-inline">$w = 10$</span>, <span class="math-inline">$E_0 = E_{\min} = 2^{34}$</span>, <span class="math-inline">$S_{\text{linear}} = S_{\text{quad}} = 32$</span>. The 151 <code>cu</code> state-key price is a placeholder pending measurement. G3 (liveness) restated relative to the tail.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html#transaction-cost">C24</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Fee rule decided (option (c) of the <a href="../research/plans/lotus-v2-work-indexed-fee-floor-review.html">fee-floor review</a>, on the owner's delegation): the transactions' linear burn becomes <span class="math-inline">$\lfloor X\sqrt{I_{\text{sub}}}\rfloor$</span> with <span class="math-inline">$I_{\text{sub}} = S W_g / (T_g W_{n-1})$</span>; the C14b byte fee becomes the ceiling square root of <span class="math-inline">$\lfloor v^2 I_{\text{sub}} \rfloor$</span>, read <code>COINBASE_MATURITY</code> blocks back; <span class="math-inline">$Q = \max(C^2 \gg 32, \lfloor S (C - E_{\min})_+^2 / E_{\min}^2 \rfloor)$</span>. <code>K</code>, coinbase dust, <span class="math-inline">$L_{\text{own}}$</span> and <span class="math-inline">$Q$</span>'s fixed branch stay unindexed; no fee EMA, clamp or new state field. Indexing ordinary dust, the token burn and rent is open.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html">C14b, C25</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Byte-fee lag rule (coordinator decision under the owner's delegation): an ordinary transaction in block <code>h</code> reads the subsidy index of block <code>max(1, h - COINBASE_MATURITY)</code>, so the first <code>COINBASE_MATURITY + 1</code> blocks read block 1's. <code>COINBASE_MATURITY</code> itself has no V2 value yet (open).</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html">C14b</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D10</td>
+<td>Starting values approved (owner decision, launch plan), which may change: <span class="math-inline">$k_{\text{boot}} = 20$</span>, <span class="math-inline">$B_0 = 150{,}000$</span> XPI, <span class="math-inline">$R_0 = 2^{20} B_0$</span>, <span class="math-inline">$T_g = 378$</span> XPI. <span class="math-inline">$W_g$</span> and C16a remain recommended.</td>
+<td><a href="../monetary.html">P06</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D07, D08</td>
+<td>Corrections: 30 generic success bytes, not 31 (226 assigned of 256); maximum <code>Coin</code> 885 bytes, 917 with <code>HAS_STATE</code>, since every Coin carries the 17-byte lifespan suffix.</td>
+<td><a href="../scripts.html">P03</a>, <a href="../costs-and-fees.html">P05</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>D01, C04</td>
+<td>Hash display (coordinator decision under the owner's delegation): every V2 interface (JSON-RPC, REST, Chronik, wallets, explorers) displays <code>h32</code> values, including TxIDs, block IDs and token IDs, in digest order with no byte reversal. lotusd's JSON-RPC currently reverses them, as inherited <code>uint256</code> display does, and is being changed to match. No compatibility mode or alias is kept, because unreleased tiers carry no compatibility for their own old behaviour.</td>
+<td><a href="../serialization.html#integers-and-hashes">C04</a>, <a href="../serialization.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>D01, D03</td>
+<td>Gaps closed from lotusd <code>38cfb7d273</code> after an independent implementer's review. <code>HAS_STATE</code> with <code>IS_BURN</code> rejects; a present state root is nonzero; coinbase outputs carry no token and no state. The v7 legacy-bridge spend of an imported legacy P2PKH/P2SH coin (<code>LegacyCoinOutput</code>, <code>LegacyBridgeLeaf</code>, witness shape, signature rules) is now specified, with a worked vector cross-checked against lotusd's bridge vectors.</td>
+<td><a href="../serialization.html">P01</a>, <a href="../state.html">P02</a>, <a href="../transactions.html#spending-a-legacy-coin">C05</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>C04, C16a</td>
+<td>Owner decision: every amount, native XPI or token, is limited to <code>MAX_MONEY = 2^62</code>, replacing the full <code>u64</code> range for tokens. 2^62 is enough for any token, and one limit keeps every amount inside a signed 64-bit integer. A token's total supply across mints stays uncapped. Native <code>IS_BURN</code> output values are also within <code>MoneyRange</code>.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D10</td>
+<td>Tail against a moving reference for work (formula version 2): <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> with <span class="math-inline">$A_n$</span> a carried two-year average (<span class="math-inline">$k_{\text{ref}} = 19$</span>), so a hardware efficiency gain no longer raises issuance permanently and the tail is bounded at <span class="math-inline">$724\,T_g$</span>. <span class="math-inline">$R_0$</span> = 42 trillion XPI (128-bit reserve field), <span class="math-inline">$T_g$</span> = 2,400,000 XPI; <code>MonetaryState</code> grows from 56 to 100 bytes. Owner decision.</td>
+<td><a href="../monetary.html">P06</a>, <a href="../state.html">P02</a>, <a href="../research/plans/lotus-monetary-simulation.html">simulation 4c</a></td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D08</td>
+<td>The miner is not billed for header or block-envelope work (owner decision): <code>C_envelope</code> is removed, so <span class="math-inline">$C_{\text{block}} = \sum C_{\text{tx}}$</span>; the coinbase byte fee <code>K</code> and the linear share <span class="math-inline">$L_{\text{own}}$</span> are removed, so <span class="math-inline">$R_n = L_{\text{tx}} + Q$</span> and a coinbase-only block burns nothing. The coinbase's <span class="math-inline">$C_{\text{tx}}$</span> still counts in <span class="math-inline">$C_{\text{block}}$</span> for <span class="math-inline">$E_n$</span> and <span class="math-inline">$Q$</span>. The development profile is frozen with the earlier rule.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D02</td>
+<td><code>MonetaryState</code> is 132 bytes at every height on formula version 2 profiles (owner decision): <code>history_root</code> is always encoded, 32 zero bytes at Genesis, so the <code>StateRoot</code> preimage is always 206 bytes. Testnet genesis and the mainnet placeholder were re-mined.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D10</td>
+<td>C16a taken as signed off: <code>MAX_MONEY = 2^62</code> atoms per amount, no supply cap; totals are wider than 64 bits.</td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>D08</td>
+<td>Fees are a mempool matter; consensus only burns half the fees (owner decision: "the fees shouldn't be enforced at mine time like that. Only in the mempool. There shouldn't be any increasing fees for blocks above baseline"). On every profile that uses the subsidy index (mainnet, testnet, the launch rules on regtest) the block burn floor <span class="math-inline">$R_n = L_{\text{tx}} + Q$</span> is removed entirely, with its concentration term <span class="math-inline">$Q$</span>, the required underclaim and the "insufficient entitlement" failure, and the indexed byte fee is no longer a rule a block must meet, so block validation no longer reads the state <code>COINBASE_MATURITY</code> blocks back. Reason: block-level fee enforcement created template-construction failures and liveness problems. A set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, leaving no valid coinbase, so mining stopped. Consensus keeps the burn of half of each block's fees less the cleaning bounty (C16), the token burn (C14a), issuance, the structural limits and the maximum block size, which is now what bounds a block. The indexed byte fee and the cost-schedule price stay as relay policy: a node asks <span class="math-inline">$\max(\text{byte fee}, T_{\text{tok}} + 2 \cdot \text{linear})$</span>, with no share of <span class="math-inline">$Q$</span>. The <code>MonetaryState</code> layout, the <code>ema_block_cost</code> update and the testnet genesis are unchanged. The development profile is frozen with the earlier rule. Limitation recorded: a node that joined from a UTXO snapshot prices no relay fee, and accepts no transactions into its mempool, until it holds the monetary state <code>COINBASE_MATURITY</code> blocks below its tip; it validates and builds blocks regardless.</td>
+<td><a href="../costs-and-fees.html">C14b, C16, C25</a>, <a href="../costs-and-fees.html">P05</a>, <a href="../rationale.html">rationale</a></td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>C14, C16a</td>
+<td>Per-transaction, per-asset totals are capped at <code>MAX_MONEY = 2^62</code> (owner decision): a transaction's input values, and separately its output values, total at most <span class="math-inline">$2^{62}$</span> for native XPI and for each token ID, minted and burned amounts included. Reason: conservation is checked per asset by summing, and the cap keeps every sum inside a signed 64-bit integer, so the check cannot overflow or wrap. Block-level and chain-level totals (a block's fees, supply) are not limited and stay in wider integers.</td>
+<td><a href="../transactions.html#value-accounting">C14</a>, <a href="../monetary.html#per-amount-limit">P06</a></td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>C06, C17</td>
+<td>The specification follows the node in two places where they disagreed and nothing depended on the specification's version. A transaction has at least one output (zero outputs were permitted; the node rejects them, and a burn output of value zero serves the same purpose). The genesis UTXO set is empty and the genesis coinbase is unspendable (the text inserted spendable genesis outputs into the initial <code>UtxoRoot</code>; no network does).</td>
+<td><a href="../transactions.html">C06, C17</a>, <a href="../serialization.html">P01</a>, <a href="../state.html">P02</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The relay fee is one published rate per chain tip. <code>fee = token burn + ceil(C_tx · rate / 1000)</code>, with <code>rate</code> in atoms per 1,000 <code>cu</code> computed from the tip's own <code>MonetaryState</code> and published by the node (RPC <code>getfeerateinfo</code>, Chronik <code>GET /status</code>). It replaces a per-transaction square root that a wallet could not compute without the monetary state, and gives the same fee to within the rounding of the rate. The separate indexed byte fee, read <code>COINBASE_MATURITY</code> blocks back, is removed: it never bound, and it was the only reason a node joined from a snapshot could not price. The subsidy index for relay reads 1 at launch (owner decision): <span class="math-inline">$I = S A / (S_{\text{ref}} W)$</span>, with <span class="math-inline">$S_{\text{ref}}$</span> the subsidy of block 1 (12,413,580.322265 XPI, derived from the bootstrap and the genesis tail) in place of <code>index_tail</code>, which no longer prices relay, so a standard payment costs 12,296 atoms in mainnet block 1 instead of about 0.52 XPI. <span class="math-inline">$A$</span> is a relay index anchor per network: <span class="math-inline">$W_g$</span> on mainnet and the work of the proof-of-work limit (bits <code>0x1e7fffff</code>) on testnet, whose blocks carry about <span class="math-inline">$1.4 \times 10^{10}$</span> times less work than <span class="math-inline">$W_g$</span> and whose payments had cost tens of thousands of XPI; a testnet payment now costs about 0.011 XPI. Both constants are outside the monetary profile and every digest. A broadcast that names no maximum is capped at 100 times the required fee (owner decision); the fixed per-kilobyte caps were below the indexed fee. The refusal is <code>indexed-fee-too-low</code> with the required fee, the fee paid and the rate. All of it is relay policy; no block rule changes.</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>A transaction's cost is its bytes plus its scripts (owner decision): <code>L(tx) = 2 · bytes(tx) + the static charge of every script the transaction reveals</code>, both read from the transaction alone. The outer schedule approved on 2026-11-18 is removed. It summed about twenty terms: 2 <code>cu</code> per wire byte; a storage read of 64 <code>cu</code> and 1 <code>cu</code> per byte for every spent coin; a state-key update of 151 <code>cu</code> for every coin spent or created; hash charges for the transaction, its inputs, outputs, witnesses and sibling paths; an invocation setup of 6 <code>cu</code>; path-match, asset-record and mint-lookup charges; a flat 210 <code>cu</code> for a legacy coin; and the static script charge. Only the first and the last remain. Reason: the other terms made the price depend on the coins a transaction spends, so it could not be computed from the transaction, and they added complexity the fee was never meant to have. The script charge is made independent of the coins in three ways: <code>UTXOPATH</code> and <code>UTXOOUTPUT</code>, which push a field of the spent coin, are charged at the maximum element size (8,192 bytes) by the static pass and in execution; a spend witness with an empty script, the form that spends a legacy pay-to-key-hash coin, is charged one signature check, 210 <code>cu</code>; and a script the VM cannot charge is charged 1 <code>cu</code> per byte. A transaction in the inherited format is charged 210 <code>cu</code> per input. Whether a revealed script is the one its coin commits to is checked afterwards, when the script is executed. The opcode charges, <span class="math-inline">$C_{\text{tx}} = L + \lfloor L^2 / 2^{18} \rfloor$</span>, the block cost, <code>ema_block_cost</code> and <span class="math-inline">$E_{\min} = 2^{34}$</span> are unchanged. The standard payment's cost falls from 1,537 to 832 <code>cu</code>, so the constant of the relay rate rises from 2000 to 3700 (<code>K = 3700 · max(E, E_min)</code>): at launch the rate is 14,800 atoms per 1,000 <code>cu</code> (it was 8,000) and the standard payment costs 12,314 atoms (it was 12,296). <strong>Chain reset:</strong> every block commits to the average of block cost, and this change alters it, so the launch networks restart from genesis. Still open: the owner intends a discount for transactions that spend coins and has not chosen between two forms, a relay fee reduced by the dust limit (546 atoms) for every coin spent, or no change to the fee, the discount being that a coin's locked value returns to whoever spends it.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html">C14b, C23, C24</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The static script charge is made a true bound, and a block's scripts get a budget. An audit ran scripts whose metered work exceeded their charge. <code>MUL</code> of two operands of 16 bytes or less was bounded at 16 bytes although the product can be 32, so repeated squaring grew a number to 1,024 bytes that the size pass still took for 16: a 74-byte script charged 853,874 <code>cu</code> did 678,168,600 <code>cu</code> of work and ran for 168 seconds. The bound of a product is now always the sum of its operands' bounds, capped at 2,048 bytes. The depth operand of <code>BREAK</code> and <code>COND_BREAK</code> is charged at the bound of its stack slot, not a fixed 16 bytes. <code>INPUTWITNESSARG</code> is charged at the element limit wherever the charge is computed, so the charge a transaction pays and the charge its scripts are held to are the same number. The meter charges <code>CHECKDATASIG</code> at the price of the algorithm it ran. A test now generates scripts over every assigned opcode and fails if metered work ever exceeds the static charge. Separately, the scripts of one block may be charged at most 2 <code>cu</code> per byte of the maximum block size (64,000,000 <code>cu</code> at 32 MB), a consensus rule checked before any script runs; before it, the only bound on a block's script work was the block's size. Both changes alter validity and come before genesis.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../index.html">C25</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D10</td>
+<td>The index is measured against the moving work reference (owner decision): <span class="math-inline">$I = (S / S_{\text{ref}}) \cdot (\bar W / W)$</span> with <span class="math-inline">$\bar W$</span> the carried two-year average of work that the tail is paid against, in place of a constant fixed at genesis. A lasting rise in work lowers indexed amounts at first and the average brings them back over about two years; under the fixed anchor they stayed low for good. One function scales an atom amount by <span class="math-inline">$\sqrt{I}$</span>; the relay fee rate (14,800 per 1,000 <code>cu</code> at launch), the dust limit (546 atoms at launch, rounded up) and coin rent (1 atom per block per output at launch, carried at <span class="math-inline">$2^{32}$</span> resolution, lifetime rounded down) are read through it. The per-network relay anchors are deleted. Open: the testnet profile's <span class="math-inline">$W_g$</span> is about 32,768 times the work its blocks are mined at, so its indexed amounts start about 160 times too high until its <code>genesis_work</code> is corrected. The separate fee schedule for RPC submissions is deleted from the node: every submission path is held to the one indexed relay fee.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html">C14b</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The size surcharge is dropped (owner decision: "Drop it"): <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span>, exactly 2 <code>cu</code> per byte plus the static script charge. The term <span class="math-inline">$(L \cdot L) \gg 18$</span> is removed from the relay fee and from the block cost that feeds <code>ema_block_cost</code>, so the committed <code>MonetaryState</code> of a block holding transactions differs from what the earlier rule produced; no chain is live on these rules. The standard payment costs 830 <code>cu</code> instead of 832 and 12,284 atoms instead of 12,314 at the unchanged rate of 14,800; a 100-input keyhash consolidation costs 61,922 <code>cu</code> instead of 76,548. The <code>tx_knee_shift</code> profile field stays, unused, so no profile digest or genesis changes. Fee vectors are schema <code>lotus/fee-vectors/6</code>.</td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../costs-and-fees.html#transaction-cost">C24</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D13</td>
+<td>Coins expire and anyone may spend an expired coin (owner decision). A coin lives at least one year (262,980 blocks) and longer for rent paid at creation, at most about 80 years, fixed when it is created. After its expiry height it can be spent by anyone through input kind <code>04</code>, 41 bytes with no script or witness, and the spender receives its full value; its owner can still spend it normally at any height. The implicit per-block removal of expired coins, its 1,024-coin cap, the scan of the coin set and the 2,000-atom payment per removed coin are deleted, and with them the bounty term of the coinbase entitlement, which is now exactly <span class="math-inline">$S + \lfloor G/2 \rfloor$</span> (C16, C16b).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The dust limit is a consensus rule on the index (owner decision): a native output holds at least the indexed dust limit of its block, read from the parent's committed state, checked at block connection and at mempool admission, and the mempool evicts when it rises (C14c). Launch value 10,000 atoms (decided; the node's profile still holds 546). Decided and pending in the node: the token burn at twice the indexed dust limit; the relay discount of the dust limit for each coin removed, <code>max(0, coins spent − coins created)</code>, never below a quarter of the undiscounted fee; a consensus per-transaction fee floor that rises with block fullness; a maximum coinbase size (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>One relay fee for every submission path. The three-rate schedule applied to RPC submissions is deleted. A node publishes the highest rate of the last 10 tips and accepts the lowest (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D04, D11</td>
+<td>Launch parameters (owner decisions). Coinbase split 50% miner, 25% stakers, 25% treasury by Avalanche policy, with the staker share going to the miner until a quorum exists; default treasury and pool-fee address the fund's key on mainnet and testnet; pool fee 5%. Stakes are native key-hash coins of at least 100,000 XPI with 5,040 confirmations; a quorum needs 62,500,000,000 XPI and 1% of supply. With a quorum a parked block is released only by a vote or the operator, without one by twice the work. Testnet follows the difficulty rule with no minimum-difficulty exception. Blocks frame each transaction with its length after a u32 count. Mainnet genesis time 2026-12-21T20:50:00Z (P04, P06).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02</td>
+<td>Decided, and confirmed with changes by an independent review: every node of the header history tree carries a 256-bit work sum and a median time past, <code>chain_work</code> leaves the monetary record, and the state root is computed in two steps (P02). Pending in the node on <code>feat/summed-history-tree</code>; the node at <code>staging/testnet-reset</code> commits <code>chain_work</code> in the record meanwhile.</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02</td>
+<td>The summed header history tree and the two-step state root are final text: <a href="../state.html#header-history-tree">header history tree</a> section 3 and P02. Implemented on the node branch <code>feat/summed-history-tree</code> and in the reference model, which reproduce one shared vector file; the hash tags lose their version segment in one commit before the freeze (entry of 2026-12-12 below).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02, D08</td>
+<td>The launch <code>MonetaryState</code> record holds only what a launch rule reads: <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>, <code>prev_work:u256</code>, <code>ref_work_acc:u288</code>, 92 bytes. Its last field <code>ema_block_cost:u64</code> is removed with the update <span class="math-inline">$E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$</span> and the profile constants <span class="math-inline">$w$</span>, <span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$S_{\text{linear}}$</span>, <span class="math-inline">$S_{\text{quad}}$</span>; since the block burn floor went (2026-12-06) and relay stopped reading the average (fee floor, 2026-12-11) no rule read them, and a field of the record is hashed into every state root. The record was 100 bytes; the stored and sent form with the history root is 124 bytes, was 132; <code>len</code> in the <code>core</code> preimage is <code>0x5c</code>. The development profile keeps its 56-byte record with <code>ema_block_cost</code> and its burn floor. Genesis blocks of the launch profiles change. Fee vectors are schema 9.</td>
+<td><a href="../state.html">P02</a>, <a href="../costs-and-fees.html">P05</a> section 2</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D10</td>
+<td>The development profile is deleted and regtest runs the launch rules (owner decision). There is now one set of rules. Gone with the profile: its toy anchors, the tail against a fixed reference (formula version 1), the 56-byte <code>MonetaryState</code> record with <code>ema_block_cost</code>, the block burn floor and its constants, the stand-in transaction cost, the opcode charges of 1, the constant 3-atom dust limit, the flat rent, the per-kilobyte byte fee as a block rule and the coinbase paid by a height schedule. Regtest keeps only a trivial target (<code>0x207fffff</code>, no retargeting, so <span class="math-inline">$W_g = 2$</span>), its own genesis block (<code>43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5</code>) with the all-zero chain id, start-up options for the block size floor and window, and its inherited test-chain parameters. The node option <code>-regtestlaunchissuance</code> no longer exists. The reference model (<code>tools/lotus-v2-reference</code>) holds one rule set and reproduces the regtest genesis block.</td>
+<td><a href="../network-parameters.html#what-regtest-keeps-different">consensus</a>, <a href="../costs-and-fees.html">P05</a>, <a href="../monetary.html">P06</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D07, D08</td>
+<td><code>CHECKMULTISIG</code> is added at byte <code>c4</code>, which was <code>OP_SUCCESS_196</code> (owner decision: "Add it now with the bitfield design"). <code>bitfield sig_1 … sig_m key_1 … key_n N(m) N(n) CHECKMULTISIG → Boolean</code>, <code>1 ≤ m ≤ n ≤ 64</code>: the bitfield is <code>ceil(n/8)</code> bytes and names exactly m keys, the signatures answer them in key order, each checked as <code>CHECKSIG</code> checks one. The result is true when all m verify and false only when all m are the abstain value; anything else fails the script. Charged 210 <code>cu</code> for each of the m signatures when the counts are constants just before the opcode, and for 64 signatures otherwise. 227 bytes are assigned and 29 remain success opcodes. The leaf-per-signer-set convention stays valid.</td>
+<td><a href="../scripts.html#checkmultisig">P03</a>, <a href="../costs-and-fees.html">P05</a></td>
+</tr>
+<tr>
+<td>2026-12-12</td>
+<td>D02, D12</td>
+<td>Nothing a client or another node sees names a version (owner decision: there is one Lotus). Every hash tag loses its version segment and is <code>Lotus/&lt;name&gt;</code>; the two dotted Avalanche labels follow. A chain id is <code>H_chain(ASCII(name))</code> with tag <code>Lotus/chain</code> and the names <code>Lotus mainnet</code>, <code>Lotus testnet</code>, <code>Lotus regtest</code>, so regtest's chain id is no longer 32 zero bytes. Every hash that commits to a tag changes: transaction ids, branch roots and the addresses of branch roots, token ids, state roots, block ids and the genesis blocks. Key-hash addresses do not change. The names in RPC, Chronik, the P2P handshake and on disk follow the same rule (<a href="../client-changes-testnet-reset.html">client change list</a>, section 0.5). Node commit <code>d3bd0e7921</code>; the reference model and P02's table changed with it.</td>
+</tr>
+<tr>
+<td>2026-12-13</td>
+<td>D01, D03</td>
+<td>The output bounds are 4 branches, 6 paths and 227 bytes (owner decision), superseding 16 branches, 16 paths and 812 bytes (844 with a state root). The node was tightened to these bounds on 2026-12-10, and the owner confirmed them as the launch rule.</td>
+<td><a href="../index.html">consensus</a> C09, <a href="../serialization.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D07</td>
+<td>CHECKDATASIG's result rule is the node's (owner decision), superseding P03's earlier text, under which a correctly sized failing signature pushed false and an empty one was a script error. Under every profile a malformed key is a script error, an empty signature pushes false with no cryptographic check, a non-empty signature of another size than 64 bytes is a script error, and a 64-byte signature that fails is a script error (NULLFAIL). Reason: the node defers signature checks to a batch verified together and in parallel, which is exact only if a failing signature aborts the script. The reference model, its tests and the node's differential vectors follow the rule. Superseded the same day by the next row.</td>
+<td><a href="../scripts.html#checkdatasig-profiles">P03</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D07, D08</td>
+<td>One result rule for every signature opcode and all four profiles (owner decision), superseding the previous row and CHECKMULTISIG's abstain value. The plain forms <code>CHECKSIG</code> <code>bb</code>, <code>CHECKDATASIG</code> <code>bd</code> and <code>CHECKMULTISIG</code> <code>c4</code> push true or false and are checked inline; any signature that does not verify (empty, wrong size, failing) pushes false. The VERIFY forms <code>CHECKSIGVERIFY</code> <code>bc</code> and the new <code>CHECKMULTISIGVERIFY</code> <code>c5</code> and <code>CHECKDATASIGVERIFY</code> <code>c6</code> (were <code>OP_SUCCESS_197</code> and <code>OP_SUCCESS_198</code>) push nothing and fail the script on a signature that does not verify; their checks are deferred, BIP340 and Ed25519 in a batch that gives exactly the single-check verdict and falls back to single checks when it fails, ECDSA in parallel. Malformed non-signature operands (algorithm, message width, key, counts, bitfield) are script errors in both forms. A plain <code>CHECKSIG</code> or <code>CHECKMULTISIG</code> that ends a script may be deferred only as an optimisation that cannot be observed; no opcode's behaviour or price depends on the next instruction. Prices per signature: plain BIP340 210, P-256 620, Ed25519 49,400, secp256k1 ECDSA 210; VERIFY 150, 620, 32,000 and 210, measured on the calibration machine in block-scale batches. 229 bytes are assigned and 27 remain success opcodes. Reason: a rule under which a failing signature aborts the script made the observable "did not sign" outcome depend on the signature's size; splitting by form keeps batching exact where the result is never observed and gives contracts a plain false everywhere else. The testnet's history spends only the key-hash form, whose price is unchanged, so no reset is needed.</td>
+<td><a href="../scripts.html#signature-results">P03</a>, <a href="../costs-and-fees.html">P05</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D08</td>
+<td>Signature prices recalibrated before preview.6 (owner decision): a price must cover the costliest batch its charge can be checked in, a batch of one, since a block or a mempool acceptance may hold a single deferred signature. Measured in that case, a deferred BIP340 or ECDSA check costs what an inline one does, so <code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIGVERIFY</code> and BIP340 <code>CHECKDATASIGVERIFY</code> return to the plain price (were 150); Ed25519 <code>CHECKDATASIGVERIFY</code> rises from 32,000 to 41,000; P-256 rises from 620 to 720 in both forms, which it measured above. Plain BIP340, plain Ed25519 and secp256k1 ECDSA are unchanged, so the testnet's history keeps its prices and is not reset. The node checks batches of fewer than eight BIP340 signatures one by one, which is faster than the batch equation.</td>
+<td><a href="../costs-and-fees.html#cost-schedule">P05</a>, <a href="../research/plans/lotus-v2-resource-calibration.html#signatures">calibration</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>All</td>
+<td>The specification is reorganised by topic: each rule is stated once, on its topic page, and checked against the node at <code>staging/testnet-reset</code>. The consensus rules, the VM description, the deferred checks, the header history tree, mempool reconciliation, peering and the six decision packets are folded into those pages, and features the node does not have are listed on one page. The decision register becomes a record of what was decided, when, and where it is specified.</td>
+<td><a href="../index.html">Overview</a>, <a href="../decisions.html">decision record</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>All</td>
+<td>The page that listed features from earlier design documents as absent from the node is removed (owner decision). The specification states what Lotus is: intentional rules are stated on their topic pages, and ideas that were never part of Lotus are not listed.</td>
+<td><a href="../index.html">Overview</a></td>
+</tr>
+<tr>
+<td>2026-12-16</td>
+<td>D08</td>
+<td>Opcode prices calibrated on a clean isolated <code>c2d-highcpu-32</code> host (AMD EPYC Milan, SMT off, cost unit 201.1 ns; TeamCity build 9439 on <code>lotusd</code> <code>08f0490df10f</code>, 415/415 rows passing with 0 <code>BELOW</code> and 0 <code>BELOW-WORST</code>): BIP340 210 → 320, secp256k1 ECDSA 210 → 330, P-256 720 → 870, ML-DSA-44 650 → 730 (both plain and VERIFY forms); <code>BLS_PAIRING_CHECK</code> <code>3,500 + 2,500 · k</code> → <code>3,600 + 2,600 · k</code>; <code>MODEXP</code> quadratic limb factor <code>6 · lm²</code> → <code>8 · lm²</code>; <code>POPCOUNT</code> <code>{1, 1, 1}</code> → <code>{1, 6, 0}</code>; <code>ROLL</code> adds linear depth surcharge <code>floor(depth / 32)</code> (<code>MAX_STACK_ITEMS / 32 = 31</code> in <code>Unknown</code>). Standard 1-in/2-out keyhash payment moves from 830 to 940 <code>cu</code> (13,912 atoms at launch).</td>
+<td><a href="../costs-and-fees.html#cost-schedule">P05</a>, <a href="../scripts.html#static-size-pass">P03</a></td>
+</tr>
+<tr>
+<td>2026-12-16</td>
+<td>D14</td>
+<td>P2P protocol version and minimum accepted peer version bumped to <code>70018</code> (<code>PROTOCOL_VERSION = MIN_PEER_PROTO_VERSION = 70018</code>), appending the active chain's mandatory 32-byte genesis block hash to the encrypted <code>version</code> payload right after <code>extra_entropy</code> (zero bytes changed outside TLS; disconnect before <code>version</code>/<code>verack</code> or <code>addrman</code> update on <code>&lt; 70018</code>, missing/truncated hash, or mismatch).</td>
+<td><a href="../networking.html#handshake">Networking</a>, <a href="../serialization.html#version-message">Serialization</a></td>
+</tr>
+<tr>
+<td>2026-12-16</td>
+<td>D01, C04</td>
+<td>Standalone hash text byte order restored to byte-reversed hex (<code>reverse-native</code>, <code>lotusd</code> <code>d77e93ddce</code>), superseding the <code>2026-11-19</code> digest-order text display decision shipped in <code>20.0.0-preview.7</code>. Standalone hashes in text forms (JSON-RPC, REST, Chronik URLs and Proto3 JSON, WebSocket string subscriptions, wallet/CLI, logs, and <code>decodepsbt</code>) are byte-reversed again; binary forms (Chronik binary Protobuf <code>bytes</code>, wire, disk, raw tx/block/script/PSBT hex, keys, signatures, addresses, and domain constants <code>chain_id</code>/<code>profile_id</code>) stay raw. Mainnet and regtest use <code>reverse-native</code>; live testnet remains <code>native</code> on <code>preview.7</code> and switches via <code>rpc_genesis_byte_order</code> when upgraded.</td>
+<td><a href="../serialization.html#integers-and-hashes">C04</a>, <a href="../client-changes-testnet-reset.html">Client changes</a></td>
+</tr>
+</tbody></table></div>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+<li><strong>[Chancellor 2026]</strong> Shammah Chancellor, <em>"Adaptive PoW Monetary Policy Without Oracles: A Constructive Mechanism for Pseudo-Stability via Work-Coupled Tail Emission and Burn"</em>, Lotus Network Technical Paper, 2026.</li>
+<li><strong>[Oak 2026]</strong> Professor Oak, <em>"Snowball to Snowstorm: Rateless Set Reconciliation and Probabilistic Mempool Preconsensus for Proof-of-Work Blockchains"</em>, October 2026.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Wuille, Nick, &amp; Towns 2020a]</strong> Pieter Wuille, Jonas Nick, and Anthony Towns, <em>"BIP 341: Taproot: SegWit version 1 spending rules"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

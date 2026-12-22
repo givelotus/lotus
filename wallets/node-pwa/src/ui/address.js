@@ -3,7 +3,7 @@
 // and label through onUri.
 
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact-standalone.mjs';
-import { decode, XpiAddrError, looksLikeXpi } from '../lib/xpiaddr.js';
+import { decodeTyped, XpiAddrError, looksLikeXpi } from '../lib/xpiaddr.js';
 import { parseUri } from '../lib/uri.js';
 
 /**
@@ -15,7 +15,9 @@ export function localAddressError(text, profile) {
   if (!s) return null;
   if (profile?.addressFormat === 'xpi' || looksLikeXpi(s)) {
     try {
-      decode(s, profile?.hrp ?? undefined);
+      const hrp = profile?.address?.nativeHrp ?? (profile?.addressFormat === 'xpi' ? profile.hrp : null);
+      if (!hrp) return 'native Lotus addresses are not supported on this node';
+      decodeTyped(s, hrp);
     } catch (e) {
       if (e instanceof XpiAddrError) return e.reason === 'wrong network' ? `wrong network (this node is ${profile?.chain})` : e.reason;
       throw e;

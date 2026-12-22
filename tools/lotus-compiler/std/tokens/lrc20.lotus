@@ -1,0 +1,26 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Lotus Standard Fungible Token (LRC-20) with immutable BLAKE3 metadata commitment.
+//
+// `metadata_hash` commits the canonical `lotus/token-metadata/1` JSON manifest
+// directly into the `token_id` (the MAST root of this mint tree).
+// `transfer_rules` defaults to `UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT` for
+// unrestricted fungible tokens, or any custom/upgradable rules BranchRoot.
+
+token MetadataFungibleToken<
+    issuer: PublicKey,
+    metadata_hash: Bytes32,
+    transfer_rules: BranchRoot
+> {
+    function issue(amount: Amount, commitment: Bytes32, signature: Signature) {
+        require(checksig(signature, issuer));
+        require(commitment == metadata_hash);
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(transfer_rules));
+                require(!output.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}

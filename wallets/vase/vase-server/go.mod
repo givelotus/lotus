@@ -1,8 +1,9 @@
-module vase.givelotus.org/server
+module vase.lotus.net/server
 
 go 1.26.0
 
 require (
+	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/joho/godotenv v1.5.1
 )

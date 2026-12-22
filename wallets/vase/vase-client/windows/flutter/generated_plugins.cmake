@@ -3,8 +3,9 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  app_links
   flutter_secure_storage_windows
-  location
+  local_auth_windows
   sentry_flutter
   url_launcher_windows
 )

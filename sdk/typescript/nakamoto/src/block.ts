@@ -1,9 +1,10 @@
 // Block headers and merkle roots. BTC, BCH, and XEC use the 80-byte header
-// and hash256 of those bytes. Lotus does not: lotusd serializes 160 bytes and
-// hashes three single-SHA256 layers. An 80-byte buffer is not a Lotus header.
-// BTC, BCH, and XEC duplicate the last hash of an odd merkle level (Core,
-// BCHN, Bitcoin ABC). Lotus pads that slot with a zero hash (lotusd
-// ComputeMerkleRoot and CPartialMerkleTree). Partial trees follow that rule.
+// and hash256 of those bytes. Lotus Legacy (v1) does not: legacy lotusd
+// serializes 160 bytes and hashes three single-SHA256 layers. An 80-byte buffer
+// is not a Lotus Legacy header. BTC, BCH, and XEC duplicate the last hash of an
+// odd merkle level (Core, BCHN, Bitcoin ABC). Lotus Legacy pads that slot with
+// a zero hash (lotusd ComputeMerkleRoot and CPartialMerkleTree). Partial trees
+// follow that rule.
 
 import { cryptoBackend } from './backend.js'
 import { concatBytes, copyBytes, encodeUnsignedLE } from './bytes.js'
@@ -13,7 +14,7 @@ import { EncodingException } from './encoding-error.js'
 import { ByteReader, ByteWriter } from './reader.js'
 
 export const BITCOIN_HEADER_BYTES = 80
-export const LOTUS_HEADER_BYTES = 160
+export const LOTUS_LEGACY_HEADER_BYTES = 160
 
 const ZERO32 = new Uint8Array(32)
 const MAX_TRANSACTIONS = 1_048_576
@@ -31,8 +32,8 @@ export interface BitcoinHeader {
   readonly nonce: number
 }
 
-export interface LotusHeader {
-  readonly kind: 'lotus'
+export interface LotusLegacyHeader {
+  readonly kind: 'lotus-legacy'
   /** Wire size is 6 bytes. Values above 2^48-1 are block-range. */
   readonly time: bigint
   readonly prevBlock: InternalHash
@@ -48,7 +49,7 @@ export interface LotusHeader {
   readonly extendedMetadata: InternalHash
 }
 
-export type BlockHeader = BitcoinHeader | LotusHeader
+export type BlockHeader = BitcoinHeader | LotusLegacyHeader
 
 export interface MerkleBlock {
   readonly header: BlockHeader
@@ -154,7 +155,7 @@ function le(value: bigint, width: number): Uint8Array | null {
 
 function headerLength(chain: ChainDescriptor): 80 | 160 | null {
   if (chain.header.kind === 'bitcoin-80') return BITCOIN_HEADER_BYTES
-  if (chain.header.kind === 'not-bitcoin-80') return LOTUS_HEADER_BYTES
+  if (chain.header.kind === 'not-bitcoin-80') return LOTUS_LEGACY_HEADER_BYTES
   return null
 }
 
@@ -355,7 +356,7 @@ function parseBitcoin(bytes: Uint8Array): BlockResult<BitcoinHeader> {
   }
 }
 
-function parseLotus(bytes: Uint8Array): BlockResult<LotusHeader> {
+function parseLotusLegacy(bytes: Uint8Array): BlockResult<LotusLegacyHeader> {
   const reader = new ByteReader(bytes)
   const prev = reader.read(32)
   const bits = reader.readUInt32LE()
@@ -398,7 +399,7 @@ function parseLotus(bytes: Uint8Array): BlockResult<LotusHeader> {
   return {
     ok: true,
     value: {
-      kind: 'lotus',
+      kind: 'lotus-legacy',
       prevBlock: prevBlock.value,
       bits: bits.value,
       time: decodeLe(timeBytes.value),
@@ -439,18 +440,18 @@ export function parseHeader(
     case 'not-bitcoin-80':
       if (body.length === BITCOIN_HEADER_BYTES) {
         return fail('block-header-shape', {
-          expected: LOTUS_HEADER_BYTES,
+          expected: LOTUS_LEGACY_HEADER_BYTES,
           actual: body.length,
           reason: chain.header.source,
         })
       }
-      if (body.length !== LOTUS_HEADER_BYTES) {
+      if (body.length !== LOTUS_LEGACY_HEADER_BYTES) {
         return fail('block-header-length', {
-          expected: LOTUS_HEADER_BYTES,
+          expected: LOTUS_LEGACY_HEADER_BYTES,
           actual: body.length,
         })
       }
-      return parseLotus(body)
+      return parseLotusLegacy(body)
     case 'auxpow-variable':
       // A Dogecoin AuxPoW header carries variable bytes after the 80-byte hash preimage.
       // Until parsed explicitly, never accept a truncated prefix as a complete header.
@@ -480,7 +481,7 @@ function writeBitcoin(header: BitcoinHeader): BlockResult<Uint8Array> {
   return { ok: true, value: bytes }
 }
 
-function writeLotus(header: LotusHeader): BlockResult<Uint8Array> {
+function writeLotusLegacy(header: LotusLegacyHeader): BlockResult<Uint8Array> {
   const height = i32Bits(header.height)
   if (
     height === null ||
@@ -509,17 +510,17 @@ function writeLotus(header: LotusHeader): BlockResult<Uint8Array> {
   writer.write(header.merkleRoot)
   writer.write(header.extendedMetadata)
   const bytes = writer.finish()
-  if (bytes.length !== LOTUS_HEADER_BYTES) return fail('block-range')
+  if (bytes.length !== LOTUS_LEGACY_HEADER_BYTES) return fail('block-range')
   return { ok: true, value: bytes }
 }
 
 export function serializeHeader(header: BlockHeader): BlockResult<Uint8Array> {
   return header.kind === 'bitcoin-80'
     ? writeBitcoin(header)
-    : writeLotus(header)
+    : writeLotusLegacy(header)
 }
 
-function lotusDigest(header: LotusHeader): BlockResult<Uint8Array> {
+function lotusLegacyDigest(header: LotusLegacyHeader): BlockResult<Uint8Array> {
   const height = i32Bits(header.height)
   if (
     height === null ||
@@ -568,8 +569,8 @@ function lotusDigest(header: LotusHeader): BlockResult<Uint8Array> {
 }
 
 export function headerHash(header: BlockHeader): BlockResult<InternalHash> {
-  if (header.kind === 'lotus') {
-    const digest = lotusDigest(header)
+  if (header.kind === 'lotus-legacy') {
+    const digest = lotusLegacyDigest(header)
     if (!digest.ok) return digest
     return { ok: true, value: brand(digest.value) }
   }
@@ -593,7 +594,7 @@ export function parseMerkleBlock(
     body.length === BITCOIN_HEADER_BYTES
   ) {
     return fail('block-header-shape', {
-      expected: LOTUS_HEADER_BYTES,
+      expected: LOTUS_LEGACY_HEADER_BYTES,
       actual: body.length,
       reason: chain.header.source,
     })

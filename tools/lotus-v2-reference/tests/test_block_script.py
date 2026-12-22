@@ -16,8 +16,11 @@ from lotus_v2_reference.vm import UnsupportedFeature, VMError, branch_leaf_hash,
 
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(OP_TRUE)
-MONEY = MonetaryState(9, 200, 9, 4)
-MONETARY = Profile(2, 3, 2, 4, 3, 5, 2, 2000, 3, 1000, 200, 9)
+# Small illustrative values: a state at rest whose index is exactly 1 (see
+# test_block.py).
+MONETARY = Profile(boot_shift=70, dust_limit=3, genesis_tail=200, genesis_work=9,
+                   ref_shift=2, index_tail=200)
+MONEY = MonetaryState(9, 200, 9, 9 << 2)
 FUNDING = bytes([0x71]) + bytes(31)
 
 
@@ -43,18 +46,18 @@ def _fail(script: bytes) -> str:
 
 
 class OrdinaryScriptConnectTests(unittest.TestCase):
-    def test_op_true_evaluate_cost_is_18_and_connects(self):
+    def test_op_true_evaluate_cost_is_3_and_connects(self):
         result = evaluate(OP_TRUE, (), PAYMENT_VM, input_count=1, output_count=1)
         self.assertTrue(result.success)
         self.assertFalse(result.automatic)
-        self.assertEqual(result.charged_cost, 18)
+        self.assertEqual(result.charged_cost, 3)
         self.assertEqual(result.charged_cost, OP_TRUE_COST)
         coins, parent, root = _world()
         connected = connect_ordinary_block(
             (Payment(FUNDING, 3, 15000),), parent, coins, MONEY, MONETARY,
             candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
         )
-        self.assertEqual(connected.invocation_cost, 18)
+        self.assertEqual(connected.invocation_cost, 3)
         self.assertNotEqual(connected.utxo_root, root)
         self.assertNotIn((FUNDING, 3), coins)
 
@@ -76,7 +79,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
             (Payment(FUNDING, 3, 15000),), parent, coins, MONEY, MONETARY,
             candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
         )
-        self.assertEqual(connected.invocation_cost, 18)
+        self.assertEqual(connected.invocation_cost, 3)
         self.assertNotEqual(utxo_root(coins), root)
 
     def test_verify_false_restores_parent_bytes(self):

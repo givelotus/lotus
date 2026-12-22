@@ -145,12 +145,12 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
               case_filter=None, budget_only=False, exact_fixture_count=None, sample_node0_output=None, diagnostic_fixed_work=False, minimum_supply_seconds=7.5, progress_every=0, hierarchical_funding=False, fixture_fee_sats=1000, network_observe=False, distributed_injection=False, post_ingestion_observe=False):
     if not isinstance(fixture_fee_sats, int) or not 1000 <= fixture_fee_sats <= 1000000:
         raise ValueError('Fixture fee must be a bounded integer1000..1000000sats')
-    if (network_observe or distributed_injection) and (not diagnostic_fixed_work or series != 'v2'):
-        raise ValueError('Network observation/distributed injection require native fixed-work diagnostics')
+    if (network_observe or distributed_injection) and not diagnostic_fixed_work:
+        raise ValueError('Network observation/distributed injection require fixed-work diagnostics')
     if distributed_injection and not network_observe:
         raise ValueError('Distributed injection requires explicit network observation')
-    if post_ingestion_observe and (not diagnostic_fixed_work or series != 'v2'):
-        raise ValueError('Post-ingestion observation requires one native fixed-work case')
+    if post_ingestion_observe and not diagnostic_fixed_work:
+        raise ValueError('Post-ingestion observation requires one fixed-work case')
     if progress_every and not diagnostic_fixed_work:
         raise ValueError('Completion progress is restricted to fixed-work diagnostics')
     if budget_only and (fixture_smoke or case_filter not in
@@ -435,7 +435,10 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
             if empty_pool['size'] != 0:
                 raise RuntimeError('C1 unloaded reads require an empty pool before ingestion')
             results['read_unloaded_mempool'] = empty_pool
-            results['read_unloaded_steady'] = measure_reads(Client)
+            results['read_unloaded_steady'] = measure_reads(
+                Client,
+                reader_endpoint=('127.0.0.1', context['NODES_CFG'][0]['rpc_port'], context['AUTH_HEADER']),
+            )
         needed = (fixed_diagnostic_budget(exact_fixture_count, size, max_transactions)
                   if diagnostic_fixed_work else
                   fixture_budget(count, duration, size, max_transactions, exact_fixture_count, minimum_supply_seconds))
@@ -512,6 +515,19 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                     network.begin(*arguments)
                 if sample_node0_output:
                     launch_sample(*arguments)
+            reader_endpoint = (
+                ('127.0.0.1', context['NODES_CFG'][0]['rpc_port'], context['AUTH_HEADER'])
+                if readers else None
+            )
+            writer_endpoints = [
+                ('127.0.0.1',
+                 context['NODES_CFG'][(i % len(clients)) if distributed_injection else 0]['rpc_port'],
+                 context['AUTH_HEADER'],
+                 (i % len(clients)) if distributed_injection else 0)
+                for i in range(8)
+            ]
+            if distributed_injection:
+                client_assignments[:] = [ep[3] for ep in writer_endpoints]
             try:
                 value = measure(prepared, ingestion_client if distributed_injection else Client,
                                 mode, size, reader_workers=readers,
@@ -519,7 +535,9 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                                 pilot=diagnostic_fixed_work,
                                 on_started=ingestion_started if network_observe or sample_node0_output else None,
                                 progress_every=progress_every,
-                                before_started=before_network_started if network_observe else None)
+                                before_started=before_network_started if network_observe else None,
+                                reader_endpoint=reader_endpoint,
+                                writer_endpoints=writer_endpoints)
             except BaseException:
                 if network is not None:
                     network.close()

@@ -1,3 +1,5 @@
+// ignore_for_file: constant_identifier_names
+
 /// OpCodes are used as the instruction set of the Bitcoin Script programming language.
 ///
 /// This is a utility class that allows easy lookup of stringified OpCodes
