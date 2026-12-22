@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nativeHrp, nativeTicker, nativeTickerForHrp } from '~~/src/network-base';
 import { readBootConfig, resolveApiBase } from '~/utils/boot-config';
 // @ts-expect-error untyped build script
 import { BODY_MARKERS, BOOT_MARKERS, finalizeIndexHtml } from '../../scripts/finalize-webui.mjs';
@@ -95,5 +96,27 @@ describe('runtime configuration from server-injected markers', () => {
       expect(config.networkBase).toBe('');
       expect(resolveApiBase(config, 'https://explorer.lotus.net/blocks')).toBe('https://explorer.lotus.net');
     }
+  });
+
+  it('derives the native ticker and address HRP from the page network markers', () => {
+    load(html);
+    expect(nativeHrp(document)).toBe('xpi');
+    expect(nativeTicker(document)).toBe('XPI');
+
+    load(pinnedRewrite(html));
+    expect(nativeHrp(document)).toBe('txpi');
+    expect(nativeTicker(document)).toBe('tXPI');
+
+    load(pinnedRewrite(html).replace('data-watch-hrp="txpi"', 'data-watch-hrp="rxpi"'));
+    expect(nativeHrp(document)).toBe('rxpi');
+    expect(nativeTicker(document)).toBe('rXPI');
+
+    load(html.replace('data-network-base=""', 'data-network-base="/testnet"'));
+    expect(nativeHrp(document)).toBe('txpi');
+    expect(nativeTicker(document)).toBe('tXPI');
+
+    expect(nativeTickerForHrp('xpi')).toBe('XPI');
+    expect(nativeTickerForHrp('txpi')).toBe('tXPI');
+    expect(nativeTickerForHrp('rxpi')).toBe('rXPI');
   });
 });

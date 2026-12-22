@@ -146,10 +146,10 @@ test('addressHistory and renderAddressView compute balance, UTXOs, pending delta
   const watches = new AddressWatches(scope, 'txpi', win.localStorage);
   const [summary, activity] = renderAddressView(txpiAddr, branchRoot, 'txpi', history, watches);
   assert.ok(summary.querySelector('svg.address-qr-svg'));
-  assert.match(summary.textContent, /25 XPI/);
-  assert.match(summary.textContent, /35 XPI/);
+  assert.match(summary.textContent, /25 tXPI/);
+  assert.match(summary.textContent, /35 tXPI/);
   assert.match(summary.textContent, /1 UTXO/);
-  assert.match(summary.textContent, /Pending: \+1\.5 XPI/);
+  assert.match(summary.textContent, /Pending: \+1\.5 tXPI/);
 
   const branchLink = summary.querySelector('a.address-branch-link');
   assert.ok(branchLink);
@@ -167,9 +167,9 @@ test('addressHistory and renderAddressView compute balance, UTXOs, pending delta
 
   const rows = [...activity.querySelectorAll('.address-activity-row')];
   assert.equal(rows.length, 4);
-  assert.match(rows[0].textContent, /\+ 1\.5 XPI/);
+  assert.match(rows[0].textContent, /\+ 1\.5 tXPI/);
   assert.match(rows[0].textContent, /Pending/);
-  assert.match(rows[1].textContent, /− 10 XPI/);
+  assert.match(rows[1].textContent, /− 10 tXPI/);
   assert.match(rows[1].textContent, /Block 110/);
   assert.equal(rows[1].querySelector('a.id-pill').getAttribute('href'), '#/transactions/by-id/' + txSpend);
 });

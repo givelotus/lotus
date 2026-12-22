@@ -7,6 +7,7 @@ import {
   type SearchSelection,
 } from '~/utils/search';
 import { useExplorer } from '~/composables/useExplorer';
+import { nativeHrp } from '~~/src/network-base';
 
 const router = useRouter();
 const explorer = useExplorer();
@@ -17,6 +18,7 @@ const input = ref<{ focus: () => void; select: () => void; blur: () => void } | 
 
 const label = computed(() => kind.value === 'auto' ? 'Search Explorer' : SEARCH_OPTIONS[kind.value as SearchKind][0]);
 const hint = computed(() => kind.value === 'auto' ? DEFAULT_SEARCH_HINT : SEARCH_OPTIONS[kind.value as SearchKind][1]);
+const addressPrefix = computed(() => explorer.state.config.watchHrp || nativeHrp());
 const detected = computed(() => kind.value === 'auto' ? detectAutoSearchKind(query.value.trim()) : null);
 const kindOptions = SEARCH_KIND_CHOICES.map(choice => ({ value: choice.value, label: choice.label }));
 
@@ -81,7 +83,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
       class="explorer-search__query"
       type="search"
       :aria-label="label"
-      :placeholder="'Search height, txid, block hash, or xpi1… address'"
+      :placeholder="'Search height, txid, block hash, or ' + addressPrefix + '1… address'"
       autocomplete="off"
       dense
       rounded

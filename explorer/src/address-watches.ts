@@ -1,6 +1,7 @@
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from './address-codec.js';
 import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
 import { copyableWrap, link, node } from './records.js';
+import { nativeTickerForHrp } from './network-base.js';
 import type { WatchEvents, WatchStatus } from './watch-events.js';
 
 export { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder };
@@ -395,7 +396,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
             if (BigInt(result.activity.received?.height ?? '0') > BigInt(before.received?.height ?? '0')) {
               status.textContent = 'A watched address received a new confirmed payment.';
             } else if (BigInt(result.activity.spent?.height ?? '0') > BigInt(before.spent?.height ?? '0')) {
-              status.textContent = 'XPI from a watched address was spent in a confirmed transaction.';
+              status.textContent = nativeTickerForHrp(store.hrp) + ' from a watched address was spent in a confirmed transaction.';
             }
           }
         }

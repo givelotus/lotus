@@ -1,4 +1,5 @@
 import { node } from './records.js';
+import { nativeTicker } from './network-base.js';
 
 interface MiningInputs {
   wallWatts: number;
@@ -52,10 +53,11 @@ export function recentMiningDefaults(bits: number, intervals: number, spanSecond
 export function miningCostCalculator(defaults?: MiningInputs) {
   const form = document.createElement('form');
   form.className = 'mining-cost-form';
+  const ticker = nativeTicker();
   const heading = node('h2', 'Mining electricity cost');
-  const description = node('p', 'Estimate the electricity needed to earn one XPI. Use Lotus mining hashrates and miner payouts from the same period. Figures entered here are a scenario.');
+  const description = node('p', `Estimate the electricity needed to earn one ${ticker}. Use Lotus mining hashrates and miner payouts from the same period. Figures entered here are a scenario.`);
   const assumptions = node('p', defaults
-    ? 'Defaults use recent block timing and the latest difficulty. The example adds a 2.2 GH/s miner at an assumed 100 W and assumes 5,000 XPI per block before pool fees. Replace these values with your own measurements.'
+    ? `Defaults use recent block timing and the latest difficulty. The example adds a 2.2 GH/s miner at an assumed 100 W and assumes 5,000 ${ticker} per block before pool fees. Replace these values with your own measurements.`
     : 'Recent network figures are unavailable. Fill in your own hashrate and payout estimates.');
   if (defaults) {
     const source = node('a', 'U.S. residential electricity average (EIA, September 2026)');
@@ -70,7 +72,7 @@ export function miningCostCalculator(defaults?: MiningInputs) {
     ['wallWatts', 'Miner power at the wall (W)'],
     ['minerGigahashes', 'Miner hashrate (GH/s)'],
     ['networkGigahashes', 'Network hashrate, including this miner (GH/s)'],
-    ['networkPayoutPerHour', 'Network payouts to miners (XPI per hour)'],
+    ['networkPayoutPerHour', `Network payouts to miners (${ticker} per hour)`],
     ['electricityDollarsPerKwh', 'Your electricity rate (USD per kWh)'],
   ];
   const controls = new Map(fields.map(([key, title]) => {
@@ -110,9 +112,9 @@ export function miningCostCalculator(defaults?: MiningInputs) {
       });
       const details = node('dl');
       for (const [label, value] of [
-        ['Expected mining earnings', format.format(estimate.expectedXpiPerHour) + ' XPI per hour'],
-        ['Energy per XPI', format.format(estimate.kwhPerXpi) + ' kWh (AVU)'],
-        ['Electricity cost per XPI', dollars.format(estimate.dollarsPerXpi)],
+        ['Expected mining earnings', format.format(estimate.expectedXpiPerHour) + ` ${ticker} per hour`],
+        [`Energy per ${ticker}`, format.format(estimate.kwhPerXpi) + ' kWh (AVU)'],
+        [`Electricity cost per ${ticker}`, dollars.format(estimate.dollarsPerXpi)],
       ]) {
         details.append(node('dt', label), node('dd', value));
       }
