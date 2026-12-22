@@ -377,6 +377,7 @@ const submittedId = ref(submittedReceipt(location.hash));
 const pendingMineIntent = ref(location.hash === '#mine');
 const backupError = ref('');
 const error = ref('');
+const initErrorDetail = ref('');
 const offlineNotice = ref('');
 const busy = ref(false);
 const restoringSession = ref(isExtensionOrigin);
@@ -929,8 +930,33 @@ function startAuthBridge() {
     }
   }
 }
+function describeInitFailure(failure) {
+  const name = String(failure?.name ?? '');
+  const msg = String(failure?.message ?? '').trim();
+  const status = Number(failure?.httpStatus);
+  if (name === 'SecurityError' || name === 'QuotaExceededError' || /localStorage|storage|site data|access is denied/i.test(msg)) {
+    return 'Reason: Browser storage is blocked. Allow cookies/site data for Vase or exit Private Browsing.';
+  }
+  if (Number.isInteger(status) && status > 0) {
+    if (status === 403) return 'Reason: Wallet node returned HTTP 403 (a browser setting, extension, or proxy may be stripping same-origin headers).';
+    if (status === 503) return 'Reason: Wallet node returned HTTP 503 (node may be restarting or syncing).';
+    return `Reason: Wallet node returned HTTP ${status}.`;
+  }
+  if (name === 'AbortError' || name === 'TimeoutError' || /timed out|timeout|aborted/i.test(msg)) {
+    return 'Reason: Connection to the wallet node timed out.';
+  }
+  if (name === 'TypeError' || /failed to fetch|networkerror|load failed|network request failed/i.test(msg)) {
+    return 'Reason: Could not reach the wallet server (check your connection, VPN, or content blocker).';
+  }
+  if (/does not match|genesis|checkpoint|configured address|profile/i.test(msg)) {
+    return `Reason: ${msg} Try a hard refresh or updating Vase.`;
+  }
+  return msg ? `Reason: ${msg.slice(0, 160)}` : '';
+}
+
 async function init() {
   offlineNotice.value = '';
+  initErrorDetail.value = '';
   networkUnreachable.value = false;
   let unreachable = false;
   try {
@@ -974,10 +1000,12 @@ async function init() {
       scheduleIdlePreload();
     }
     error.value = '';
-  } catch {
+    initErrorDetail.value = '';
+  } catch (failure) {
     mode.value = '';
     networkUnreachable.value = unreachable && !checkpoint.value;
     error.value = networkUnreachable.value ? '' : 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+    initErrorDetail.value = networkUnreachable.value ? '' : describeInitFailure(failure);
     if (props.extSilent) {
       startAuthBridge();
     }
@@ -2302,6 +2330,7 @@ onBeforeUnmount(() => {
     </p>
     <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
+    <p v-if="initErrorDetail && !mode" class="small muted init-error-detail" data-testid="init-error-detail">{{ initErrorDetail }}</p>
     <div v-if="!mode && error" class="actions">
       <button type="button" @click="init">Retry</button>
     </div>
