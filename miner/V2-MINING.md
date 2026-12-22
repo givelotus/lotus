@@ -1,7 +1,7 @@
 # V2 miner integration path
 
 `lotus-miner-cli` gets Lotus work over HTTP from the built-in pool.
-Use `--network testnet` or `--pool-url` with a pool address and set
+Use `--network` (mainnet by default, or `testnet`) or `--pool-url` with a pool address and set
 `--mine-to-address` to your payout address. See the
 [mining guide](../docs/lotus/guides/mining.md).
 

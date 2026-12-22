@@ -10,7 +10,10 @@
   `lotusd`: 134-byte headers, tagged BLAKE3, `GET /pool/jobs` and
   `POST /pool/submit`. There is no separate pool service and the miner never
   calls `getrawunsolvedblock` for the current chain. `--network` defaults to
-  testnet; `mainnet` selects `https://mainnet.lotus.net`. `README.md` describes
+  mainnet (since mainnet went live on 2026-12-21); `testnet` selects
+  `https://testnet.lotus.net`. Only the unset default moved: a `network` or
+  `pool_url` already in a user's `config.toml`, and the pool URL the GUI saved,
+  are kept. `README.md` describes
   this for users; keep it in step with `cli.yaml` and `settings.rs`.
 - The Lotus Legacy path (`--protocol v1`) keeps the old chain's 160-byte header,
   layered SHA-256 hashing, metadata/body serialization and the
