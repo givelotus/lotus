@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "Una salida monetaria que impone disciplina",
-        "body": "Lotus no necesita reemplazar todas las monedas nacionales para marcar la diferencia. En cuanto suficiente gente común tenga una salida gastable sin un banco en medio ni un interruptor corporativo de apagado, los gobiernos ya no podrán vaciar tu sueldo en silencio para financiar déficits y guerras sin fin."
+        "body": "Lotus no necesita reemplazar todas las monedas nacionales para importar. Cuando suficientes personas comunes tienen una salida gastable sin un banco en el medio ni un interruptor corporativo, los gobiernos ya no pueden vaciar tu sueldo para financiar déficits y guerras interminables."
       },
       "card4": {
         "title": "Un horizonte más largo para las familias, las comunidades y el planeta",
@@ -473,7 +473,7 @@
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
         "title": "¿Cuándo cambia realmente el dinero cotidiano?",
-        "body": "Empieza hoy en 0% de XPI. Ajusta la inflación, cuánto se aferra la gente a la costumbre y qué tan rápido se suman nuevos usuarios para ver cuándo cambia el comercio diario y cuándo resiste el dinero fíat.",
+        "body": "Empieza hoy con 0% de XPI. Ajusta la inflación, cuánto se aferra la gente al hábito y qué tan rápido se suman nuevos usuarios para ver cuándo el comercio diario cambia a XPI y cuándo resiste el dinero fíat.",
         "cta": "Abrir laboratorio de competencia →"
       }
     },
@@ -488,7 +488,7 @@
     "metaDescription": "Por qué Lotus (XPI) es dinero digital Proof-of-Work que la gente común puede usar de verdad: bloques de dos minutos, salidas de cartera verificadas, suministro anclado al trabajo y $0 de entrada.",
     "status": "Efectivo digital Proof-of-Work entre pares",
     "heading": "¿Por qué Lotus?",
-    "lead1": "Hoy la mayor parte del dinero entra en circulación como un préstamo bancario con intereses, imponiendo un impuesto silencioso a los hogares trabajadores para sobrevivir hasta el viernes. Bitcoin demostró que el dinero sin permisos funciona, pero los límites diminutos de bloque y los recortes abruptos de halving lo convirtieron en algo que la gente guarda en vez de gastar.",
+    "lead1": "La mayor parte del dinero actual entra en circulación como un préstamo bancario con intereses, ahogando a las familias trabajadoras para que apenas lleguen al viernes. Bitcoin demostró que el dinero sin permisos funciona, pero sus bloques diminutos y recortes bruscos lo convirtieron en algo que se guarda en lugar de gastarse.",
     "lead2Strong": "Lotus (XPI) es una red monetaria abierta y sin preminado a la que cualquiera puede unirse gratis",
     "lead2After": ", empezando en tu propia computadora. Combina una emisión Proof-of-Work anclada al trabajo, el acuerdo de Snowstorm entre bloques y la verificación previa de la cartera, para que el trabajo honesto y el ahorro paciente conserven su valor.",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "La escasez acorta el horizonte humano",
       "body1": "Investigaciones revisadas por pares en Science (Mani et al. 2013, Haushofer & Fehr 2014) y el Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) muestran que el estrés financiero crónico y la inflación acortan directamente la preferencia temporal, obligando a las familias a sacrificar el mañana solo para sobrevivir esta semana.",
       "body2": "Cuando un sistema monetario mantiene a los hogares trabajadores al límite, el daño desborda con creces las cuentas bancarias. La confianza cívica se erosiona, las familias posponen el matrimonio y los hijos, aumenta la presión delictiva, empeora la supervivencia infantil y se acelera la extracción ecológica a corto plazo.",
-      "honest": "Un dinero sano no resolverá por sí solo todos los problemas humanos, y no vamos a fingir que lo hará. Lo que sí puede hacer una regla monetaria abierta y respaldada por trabajo es dejar de operar en silencio contra quienes se ganan la vida trabajando.",
+      "honest": "El dinero sano no resolverá todos los problemas humanos por sí solo, y no vamos a fingir que lo hará. Lo que una regla monetaria abierta y respaldada por trabajo puede hacer es dejar de jugar en contra de quienes se ganan la vida trabajando.",
       "ctaCredit": "Explorar laboratorio de crédito",
       "ctaBitcoin": "Explorar laboratorio de Bitcoin",
       "ctaCompetition": "Explorar USD vs. BTC vs. XPI"
@@ -980,7 +980,7 @@
       "typical": "Típico",
       "late": "Tardío",
       "note": "Valorado en AVU (1 AVU = 1 kWh ≈ {rate} en USD de 2026). Incluye quema de comisiones más quemas voluntarias conservadoras del 0 al 0,5 % anual, estabilizándose cerca de {avu} ({usd} en USD de 2026). Con quemas voluntarias del 1 al 2 % anual, la emisión neta se acerca a cero o se vuelve deflacionaria. Cada paso de la cuadrícula multiplica por diez.",
-      "alt": "Gráfico del poder adquisitivo simulado de XPI en AVU en escala logarítmica donde cada paso multiplica por diez. Un XPI empieza muy por debajo de {start} y alcanza cerca de {tip} durante el despegue típico. A partir de ahí alcanza un pico cerca de {peak} antes de estabilizarse en torno a {settle}."
+      "alt": "Gráfico del poder adquisitivo simulado de XPI en AVU en escala logarítmica donde cada paso multiplica por diez. Un XPI empieza muy por debajo de {start} y alcanza cerca de {tip} durante el cambio típico de adopción. Desde allí llega a un pico cerca de {peak} antes de estabilizarse alrededor de {settle}."
     },
     "inflation": {
       "title": "Precio nominal en USD con inflación e hiperinflación",
@@ -1068,7 +1068,7 @@
         "name": "Despegue",
         "when": "hacia {year}",
         "point1": "{users} personas activas cuando el crecimiento despega",
-        "point2": "Alcanza {price} en el despegue y luego sube hasta un pico cerca de {peak} unos {years} años después"
+        "point2": "Alcanza {price} durante el cambio de adopción y luego sube a un pico alrededor de {peak} unos {years} años después"
       },
       "settle": {
         "name": "Asentamiento",
@@ -1109,8 +1109,8 @@
       "kpiTown": "Cuota del techo de 1B",
       "townAria": "Cuadrícula de adopción en vivo de 150 agentes vecinales simulados",
       "kpiGlobalShare": "Cuota de 7B pob. mundial",
-      "noTipShort": "Sin vuelco",
-      "noTipBadge": "Sin vuelco global en 60 años",
+      "noTipShort": "Sin cambio",
+      "noTipBadge": "Sin cambio global en 60 años",
       "regime_slow": "Lento",
       "regime_modest": "Moderado",
       "regime_fast": "Rápido",
@@ -1438,7 +1438,7 @@
       "heading": "Por qué supera tanto a Venmo como a las cripto de primera generación",
       "venmo": {
         "title": "Frente a Venmo y apps de pago",
-        "body": "Las apps de pago funcionan bien hasta que un filtro automático congela tu cuenta o se queda con un 2% o 3% de cada venta, mientras el dólar que hay detrás pierde poder adquisitivo en silencio. Lotus viaja directo de tu cartera a la suya, en cualquier lugar del mundo, por una fracción de centavo."
+        "body": "Las apps de pago funcionan bien hasta que un filtro automático congela tu cuenta o se queda con el 2% o 3% de cada venta, mientras el dólar debajo pierde poder de compra. Lotus va directo de tu billetera a la suya, en cualquier lugar del mundo, por una fracción de centavo."
       },
       "crypto": {
         "title": "Frente a las cripto de primera generación",
@@ -1718,7 +1718,7 @@
     "wedges": {
       "eyebrow": "Dónde empieza la adopción",
       "heading": "Dónde arranca más rápido la adopción circular",
-      "intro": "No hace falta esperar a que toda una ciudad cambie de la noche a la mañana. La gente acude primero a Lotus allí donde los bancos y procesadores de tarjetas ya abusan de ellos o los dejan fuera:",
+      "intro": "No hace falta esperar a que todo un pueblo cambie de la noche a la mañana. La gente recurre primero a Lotus donde los bancos y procesadores de tarjetas ya abusan de ellos o los dejan fuera:",
       "cards": {
         "corridors": {
           "title": "Corredores de alta inflación y remesas",
@@ -1749,7 +1749,7 @@
         "heavy": "Intenso (4/mes)"
       },
       "kpi": {
-        "tipping": "Inflexión típica",
+        "tipping": "Cambio típico",
         "saved": "Antes que acaparar",
         "yr10": "Valor año 10 (AVU)"
       },
@@ -2547,7 +2547,7 @@
       "householdsLabel": "Hogares simulados",
       "householdsHint": "Escala la economía desde un pueblo de 50 hogares hasta una ciudad de 1.000 hogares.",
       "lotusMonopolyLabel": "Iniciar Lotus con 100% monopolio",
-      "lotusMonopolyHint": "Desactivado por defecto, de modo que Lotus hereda exactamente la misma distribución inicial de riqueza que el dinero fiduciario. Actívalo para entregar a 1 tenedor el 100 % de todos los XPI y ver si la minería y el comercio rompen el monopolio."
+      "lotusMonopolyHint": "Desactivado por defecto, para que Lotus herede exactamente la misma distribución inicial de riqueza que el dinero fíat. Actívalo para darle a 1 titular el 100% de todo el XPI y ver si la minería y el comercio rompen el monopolio."
     },
     "presets": {
       "current_2026": "Situación actual 2026",
@@ -2659,7 +2659,7 @@
     "after": {
       "cyclesHeading": "Por qué los comités de tasas y las revisiones del CPI amplifican los vaivenes",
       "cyclesP1": "Los comités de los bancos centrales siempre manejan mirando por el espejo retrovisor. Primero una recesión tiene que aparecer en informes rezagados. Luego el comité se reúne y vota, y pasan otros 9 a 18 meses antes de que las nuevas tasas golpeen realmente hipotecas y nóminas. Para entonces la economía ya dio la vuelta. Como advirtió Milton Friedman hace décadas, la política discrecional con rezagos largos y variables suele estimular una recuperación y endurecer justo en medio de una caída, empeorando los ciclos de auge y caída más que si nadie tocara la perilla.",
-      "cyclesP2": "El CPI titular tampoco es una constante física. Un comité elige qué entra en la canasta y cambia por sustitutos más baratos cada vez que suben la carne o el alquiler. Como la inflación reportada subestima lo que las familias realmente pagan en la caja, los salarios se quedan atrás y la política de tasas sigue más laxa de lo que creen los ahorradores. La gente trabajadora sangra poder adquisitivo en silencio mientras el gráfico oficial se ve dócil.",
+      "cyclesP2": "El IPC oficial tampoco es una constante física. Un comité elige qué entra en la canasta y sustituye productos más baratos cuando suben la carne o el alquiler. Como la inflación reportada subestima lo que las familias realmente pagan en la caja, los salarios van detrás de la realidad y las tasas siguen más laxas de lo que creen los ahorristas. Quienes trabajan pierden poder adquisitivo mientras el gráfico oficial parece tranquilo.",
       "cyclesP3": "Lotus toma el camino opuesto. Ningún comité monetario fija tasas y nadie puede reescribir una canasta oficial de precios. El suministro sigue un calendario abierto y verificable de Proof-of-Work que combina una reserva inicial decreciente con una cola anclada al trabajo reciente de la red, sin ningún retraso político, para que las familias puedan planificar a años vista.",
       "healthyHeading": "Qué necesita el dinero sano",
       "healthyLead": "Olvídate por un segundo de tickers y logotipos de monedas. El dinero sano tiene unos pocos rasgos estructurales que mantienen a un pueblo fuera de la cinta sin fin de la deuda:",
@@ -2948,7 +2948,7 @@
   "currencyComp": {
     "meta": {
       "title": "Laboratorio de competencia monetaria y Ley de Thiers | Lotus (XPI)",
-      "description": "Enfrenta a USD, Bitcoin (BTC) y Lotus (XPI) en un mismo pueblo. Comprueba cuándo el hábito diario mantiene atrincherado al dólar y cuándo la Ley de Thiers da la vuelta al comercio local."
+      "description": "Enfrenta a USD, Bitcoin (BTC) y Lotus (XPI) en una misma ciudad. Mira cuándo el hábito diario mantiene arraigados los dólares y cuándo la Ley de Thiers mueve el comercio local hacia XPI."
     },
     "hero": {
       "eyebrow": "Laboratorio monetario interactivo · Ley de Thiers",
@@ -2999,8 +2999,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "Acepta XPI",
-      "tippedDelta": "Despegó en el Mes {month}",
-      "notTippedDelta": "Sin punto de inflexión",
+      "tippedDelta": "Cambió en el mes {month}",
+      "notTippedDelta": "Aún sin cambio",
       "usdCheckoutLabel": "Acepta USD",
       "debtTrappedDelta": "{pct}% atrapados en deuda",
       "btcSavingsLabel": "Cuota de BTC en ahorro",
@@ -3038,7 +3038,7 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "Línea base del Mes 0 · 0.0% XPI",
-      "tippingCrossed": "Ley de Thiers alcanzada · Mes {month} (Año {year})",
+      "tippingCrossed": "Cambio por Ley de Thiers · Mes {month} (Año {year})",
       "tippingFailed": "Sin cambio · XPI en {share}%",
       "explainer": "Haz clic en cualquier cuadro (o muévete con las flechas) para ver el rol de esa persona, su moneda en caja, su índice de riqueza real y su mes de cambio. Observa cómo XPI crece dentro de núcleos vecinales densos antes de extenderse por el pueblo, o se frena en seco cuando el USD se mantiene en calma.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
@@ -3049,7 +3049,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Giro de la Ley de Thiers (Mes {month})",
+      "tippingMarker": "Cambio por Ley de Thiers (Mes {month})",
       "checkoutTitle": "Tasas de aceptación (pueden superar 100% juntas)",
       "checkoutAriaLabel": "Serie temporal de tasas de aceptación en pagos diarios para USD, BTC y Lotus XPI",
       "checkoutCaption": "Proporción del pueblo que acepta cada moneda en caja. Quienes usan doble moneda aceptan USD y XPI, por lo que estas líneas pueden sumar más de 100 %.",
@@ -3120,7 +3120,7 @@
       "thiersHeading": "La Ley de Thiers frente al arraigo de la moneda dominante",
       "thiersP1": "La Ley de Gresham ocurre cuando las normas de curso legal obligan a aceptar mal dinero a valor nominal, así que todos gastan el dinero malo y esconden el bueno. Quita el tipo de cambio fijo y la Ley de Thiers corre en sentido inverso: cuando la inflación o la fricción bancaria cruzan lo que un barrio puede aguantar, la gente y los comercios abandonan el dinero fiduciario fallido por un dinero más sano.",
       "thiersP2": "Sin embargo, el hábito empuja en sentido contrario siempre que el dinero fiduciario está en calma. Bajo el escenario «USD en calma» (2 % de inflación, controles mínimos), XPI apenas se mueve en la mayoría de las semillas. Las nóminas, el alquiler y la fricción de arranque en frío mantienen a casi todos en dólares. Cualquier modelo honesto debe mostrar ese modo de fallo, porque el dinero sano nunca gana por buenos deseos.",
-      "thiersP3": "¿Por qué unos pueblos dan el salto y otros se estancan? Hacen falta dos piezas juntas: dolor real en la moneda dominante y una entrada sin capital (minería en hardware sobrante y regalos entre pares) que forme núcleos densos de comercios locales en vez de dispersar tenedores solitarios por el mapa.",
+      "thiersP3": "¿Por qué algunas ciudades cambian mientras otras se estancan? Hacen falta dos piezas juntas: dolor real en la moneda vigente y una entrada sin capital (minería en hardware disponible y obsequios entre pares) que forme grupos densos de comercios locales en lugar de dispersar titulares aislados por el mapa.",
       "splitHeading": "Por qué Bitcoin y Lotus se reparten el ahorro y la caja",
       "splitLead": "Los pueblos reales rara vez usan una sola moneda para todo. Cuando separas la caja registradora de la alcancía, aparecen tres nichos claros:",
       "pillarUsdTitle": "USD: rieles establecidos y encierro por deuda",
@@ -3274,7 +3274,7 @@
         "skeptics": {
           "audience": "A los escépticos",
           "question": "«¿El dinero honesto creará una utopía?»",
-          "answer": "No. Mejores reglas sirven a una comunidad; no fabrican corazones fieles. El crédito privado, el mal criterio y las diferencias de habilidad seguirán existiendo. Simplemente dejarán de ser subsidiados diluyendo en silencio a cada ahorrador de la Tierra."
+          "answer": "No. Mejores reglas sirven a una comunidad, pero no fabrican corazones fieles. El crédito privado, el mal juicio y las diferencias de habilidad seguirán existiendo. Simplemente dejan de estar subsidiados diluyendo a cada ahorrista del planeta."
         }
       }
     },
@@ -3387,7 +3387,7 @@
       "xpiAcceptSub": "Personas que pueden pagar o cobrar en XPI",
       "bilateralLabel": "Valor de 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Punto de inflexión",
+      "argLabel": "Cambio de adopción",
       "argSub": "Poco a poco, y luego de golpe",
       "citation": "Conjunto de datos exacto de Economic Rapture (app/data/economic-rapture-presets.json · equilibrio AVU de 32 mineros).",
       "takeaway": "No hace falta convencer primero a todo el país. Si suficiente gente común comercia unida con dinero honesto, el resto de la economía tendrá que venir a nuestro encuentro.",
