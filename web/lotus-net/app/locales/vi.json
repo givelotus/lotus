@@ -716,7 +716,7 @@
       "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Cài ứng dụng Vase"
     },
     "vectors": {
       "tag": "Kiểm chuẩn · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Trình đào GPU Lotus",
         "body": "Các gói trình đào GPU OpenCL biên dịch sẵn cho macOS, Linux và Windows, được xác minh bằng SHA256SUMS."
+      },
+      "vase": {
+        "title": "Ví Vase",
+        "body": "Các bản phát hành trước của Vase cho máy tính, Android và trình duyệt, cài đặt trực tiếp cho đến khi có trên cửa hàng ứng dụng."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "Đang phát triển tích cực",
       "heading": "Vase Mobile (iOS & Android)",
       "body": "Chúng tôi đang xây dựng ví điện thoại gốc bằng Dart và Flutter cho iOS và Android, đưa trọn vẹn cơ chế tự lưu ký cục bộ và kiểm tra trước khi ký lên thiết bị di động trước ngày phát hành trên App Store và Google Play.",
+      "install": "Cài bản phát hành trước →",
       "link": "Theo dõi tiến độ trên GitHub →"
     },
     "rapture": {

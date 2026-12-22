@@ -716,7 +716,7 @@
       "body": "无需安装，在浏览器中即可收发 XPI。Vase 默认连接主网，也可切换到公开测试网练习。原生 iOS 与 Android 钱包仍在开发中。",
       "ctaOpen": "打开 Vase Web",
       "ctaStatus": "Vase Web 状态",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "安装 Vase 应用"
     },
     "vectors": {
       "tag": "一致性 · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Lotus GPU 矿机",
         "body": "适用于 macOS、Linux 和 Windows 的预编译 OpenCL GPU 矿机软件包，均附 SHA256SUMS 校验。"
+      },
+      "vase": {
+        "title": "Vase 钱包",
+        "body": "适用于桌面、Android 和浏览器的 Vase 预发布版本，在上架应用商店之前可直接安装。"
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "积极开发中",
       "heading": "Vase Mobile（iOS 与 Android）",
       "body": "我们正在使用 Dart 与 Flutter 构建面向 iOS 和 Android 的原生手机钱包，在登陆 App Store 与 Google Play 之前，把同样的本地自托管与签名前核验带到移动硬件上。",
+      "install": "安装预发布版本 →",
       "link": "在 GitHub 上关注进展 →"
     },
     "rapture": {

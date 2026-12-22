@@ -1,6 +1,6 @@
 // Collects the published daemon releases shown on /downloads/.
 //
-// The node, miner and eCashd binaries are published as GitHub releases
+// The node, miner, eCashd and Vase binaries are published as GitHub releases
 // by the release pipeline. This reads them at build time, so a site build that
 // follows a release picks it up with no change to this repository. When GitHub
 // cannot be reached the committed snapshot in app/data/releases.json is kept,
@@ -19,6 +19,9 @@ const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES
 const PRODUCTS = [
   { id: 'node', repos: ['givelotus/lotusd'], tag: /^lotus-v/ },
   { id: 'miner', repos: ['givelotus/lotus'], tag: /^miner-v/, semver: true },
+  // Vase builds to install directly until the app stores carry them. The .aab
+  // is the Play Store upload format and cannot be installed by hand.
+  { id: 'vase', repos: ['givelotus/lotus'], tag: /^vase-v/, semver: true, skip: /\.aab$/i },
   { id: 'ecashd', repos: ['givelotus/ecashd'], tag: /^ecashd-v|^v\d/ },
 ]
 
@@ -27,8 +30,12 @@ const SIDECAR = /^(SHA256SUMS(\.asc)?|.*\.(json|yml|yaml|sig|asc|txt))$/i
 function platform(name) {
   const n = name.toLowerCase()
   if (/source|src/.test(n)) return 'Source'
+  if (/\.apk$/.test(n)) return 'Android'
+  const extension = n.match(/extension-(chrome|firefox|safari)/)
+  if (extension) return { chrome: 'Chrome', firefox: 'Firefox', safari: 'Safari' }[extension[1]] + ' extension'
+  if (/macos-universal/.test(n)) return 'macOS Universal'
   const arch = /(aarch64|arm64)/.test(n) ? 'ARM64' : /(x86_64|amd64|win64|x64)/.test(n) ? 'x86-64' : ''
-  const os = /(linux)/.test(n) ? 'Linux' : /(darwin|macos|osx|apple)/.test(n) ? 'macOS' : /(win|\.exe$)/.test(n) ? 'Windows' : ''
+  const os = /(linux|\.deb$|\.appimage$)/.test(n) ? 'Linux' : /(darwin|macos|osx|apple)/.test(n) ? 'macOS' : /(win|\.exe$)/.test(n) ? 'Windows' : ''
   return [os, arch].filter(Boolean).join(' ') || name
 }
 
@@ -46,8 +53,8 @@ async function releases(repo) {
   return (await response.json()).map(release => ({ ...release, repo }))
 }
 
-function describe(release) {
-  const files = release.assets.filter(asset => !SIDECAR.test(asset.name))
+function describe(release, skip) {
+  const files = release.assets.filter(asset => !SIDECAR.test(asset.name) && !(skip && skip.test(asset.name)))
   const sums = release.assets.find(asset => asset.name === 'SHA256SUMS')
   return {
     tag: release.tag_name,
@@ -80,7 +87,7 @@ async function collect() {
     }
     const usable = candidates
       .filter(release => !release.draft && product.tag.test(release.tag_name))
-      .map(describe)
+      .map(release => describe(release, product.skip))
       .filter(release => release.files.length > 0)
     usable.sort((a, b) => product.semver
       ? newer(semver(b.tag), semver(a.tag))

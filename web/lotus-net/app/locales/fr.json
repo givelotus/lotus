@@ -716,7 +716,7 @@
       "body": "Envoyez et recevez des XPI dans votre navigateur sans rien installer. Vase s’ouvre sur le mainnet, et vous pouvez passer au testnet public pour vous exercer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
       "ctaOpen": "Ouvrir Vase Web",
       "ctaStatus": "État de Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Installer les apps Vase"
     },
     "vectors": {
       "tag": "Conformité · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Mineur GPU Lotus",
         "body": "Paquets précompilés du mineur GPU OpenCL pour macOS, Linux et Windows, vérifiés avec SHA256SUMS."
+      },
+      "vase": {
+        "title": "Portefeuille Vase",
+        "body": "Versions préliminaires de Vase pour ordinateur, Android et navigateurs, à installer directement en attendant leur arrivée dans les boutiques d’applications."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "En développement actif",
       "heading": "Vase Mobile (iOS et Android)",
       "body": "Nous construisons le portefeuille mobile natif en Dart et Flutter pour iOS et Android, en portant la même garde locale et les mêmes vérifications avant signature sur smartphone avant la sortie sur App Store et Google Play.",
+      "install": "Installer une version préliminaire →",
       "link": "Suivre l’avancement sur GitHub →"
     },
     "rapture": {
