@@ -195,7 +195,7 @@ func TestOneProcessServesBothNetworks(t *testing.T) {
 	for target, want := range map[string][]string{
 		"/":               {list, `data-network-base=""`, `<p class="network-label">LOTUS</p>`, `aria-label="Network" hidden`},
 		"/blocks":         {list, `data-network-base=""`},
-		"/testnet":        {list, `data-network-base="/testnet"`, "TESTNET · LOTUS · TEST FUNDS ONLY", `aria-label="Network">`},
+		"/testnet":        {list, `data-network-base="/testnet"`, "TESTNET · LOTUS", `aria-label="Network">`},
 		"/testnet/blocks": {list, `data-network-base="/testnet"`},
 	} {
 		code, body := get("explorer.example", target)

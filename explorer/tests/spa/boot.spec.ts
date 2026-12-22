@@ -9,7 +9,7 @@ const nuxtShell = '<!DOCTYPE html><html><head><script type="module" src="/_nuxt/
 
 /** The rewrite applied by stats/web.go serveIndexHTML (and server.mjs) in pinned mode. */
 function pinnedRewrite(html: string, hashOrder: 'native' | 'reverse-native' = 'reverse-native') {
-  return html.replace('LOTUS EXPLORER', 'TESTNET · LOTUS · TEST FUNDS ONLY')
+  return html.replace('LOTUS EXPLORER', 'TESTNET · LOTUS')
     .replace('aria-label="Network" hidden', 'aria-label="Network"')
     .replace('data-watch-hrp=""', 'data-watch-hrp="txpi"')
     .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="reset"')
@@ -61,7 +61,7 @@ describe('runtime configuration from server-injected markers', () => {
     for (const hashOrder of ['reverse-native', 'native'] as const) {
       const config = load(pinnedRewrite(html, hashOrder));
       expect(config).toEqual({
-        pinned: true, networkLabel: 'TESTNET · LOTUS · TEST FUNDS ONLY', testnetReference: true,
+        pinned: true, networkLabel: 'TESTNET · LOTUS', testnetReference: true,
         watchScope: 'a:b:c', watchHrp: 'txpi', resetBranch: true, hashOrder, dailyStats: true, liveTraffic: true,
         networks: [], networkBase: '',
       });

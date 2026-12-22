@@ -642,7 +642,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		statsIdentity:    id,
 		checkpointWire:   id.BlockOne,
 		nodeHashOrder:    order,
-		networkLabel:     "TESTNET · LOTUS · TEST FUNDS ONLY",
+		networkLabel:     "TESTNET · LOTUS",
 		nativeHrp:        "txpi",
 		testnetReference: true,
 	}
@@ -672,7 +672,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	// 2. Pinned HTML rewriting.
 	rec = doCanon(http.MethodGet, "/", nil)
 	wantScope := dispID.Binding.ChainID + ":" + dispID.Binding.Genesis + ":" + dispID.Binding.IndexProfile
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS · TEST FUNDS ONLY") ||
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS") ||
 		!strings.Contains(rec.Body.String(), `data-daily-stats="true"`) ||
 		!strings.Contains(rec.Body.String(), `data-watch-hrp="txpi"`) ||
 		!strings.Contains(rec.Body.String(), `data-hash-order="`+order+`"`) ||

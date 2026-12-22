@@ -22,7 +22,7 @@ const server=http.createServer(async(req,res)=>{
   if(!type){res.writeHead(404);res.end();return;}
   try{
     let body=await readFile(new URL('../'+(url.pathname==='/'?'index.html':url.pathname.slice(1)),import.meta.url));
-    if(url.pathname==='/')body=body.toString().replace('LOTUS EXPLORER','PUBLIC TESTNET · TEST FUNDS ONLY').replace('<form id="connect">','<form id="connect" hidden>');
+    if(url.pathname==='/')body=body.toString().replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('<form id="connect">','<form id="connect" hidden>');
     res.writeHead(200,{'Content-Type':type});res.end(body);
   }catch{res.writeHead(404);res.end();}
 });

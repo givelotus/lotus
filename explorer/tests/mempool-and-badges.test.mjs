@@ -27,7 +27,7 @@ const rootC = 'cc'.repeat(32);
 
 function setupDom() {
   const win = new Window({ url: 'http://127.0.0.1:9090/#/network' });
-  win.document.body.innerHTML = '<p class="network-label">PUBLIC TESTNET · TEST FUNDS ONLY</p><main></main>';
+  win.document.body.innerHTML = '<p class="network-label">TESTNET · LOTUS</p><main></main>';
   globalThis.window = win;
   globalThis.document = win.document;
   globalThis.location = win.location;
