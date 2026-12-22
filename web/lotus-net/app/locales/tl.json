@@ -716,7 +716,7 @@
       "body": "Magpadala at tumanggap ng XPI sa iyong browser nang walang ini-install. Sa mainnet nagbubukas ang Vase, at puwede kang lumipat sa pampublikong testnet para magsanay. Ginagawa pa ang mga native na iOS at Android wallet.",
       "ctaOpen": "Buksan ang Vase Web",
       "ctaStatus": "Status ng Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "I-install ang mga Vase app"
     },
     "vectors": {
       "tag": "Conformance · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Lotus GPU Miner",
         "body": "Mga prebuilt na OpenCL GPU miner package para sa macOS, Linux, at Windows, na na-verify gamit ang SHA256SUMS."
+      },
+      "vase": {
+        "title": "Vase wallet",
+        "body": "Mga pre-release build ng Vase para sa desktop, Android at mga browser, na direktang ini-install hanggang mapunta ang mga ito sa mga app store."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "Aktibong binubuo",
       "heading": "Vase Mobile (iOS at Android)",
       "body": "Binubuo namin ang native na phone wallet gamit ang Dart at Flutter para sa iOS at Android, na nagdadala ng parehong lokal na pag-iingat ng susi at pre-sign checks sa mobile hardware bago ang paglabas sa App Store at Google Play.",
+      "install": "Mag-install ng pre-release build →",
       "link": "Subaybayan ang progreso sa GitHub →"
     },
     "rapture": {

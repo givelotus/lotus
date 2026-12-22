@@ -716,7 +716,7 @@
       "body": "Kirim dan terima XPI di peramban Anda tanpa memasang apa pun. Vase terbuka di mainnet, dan Anda dapat beralih ke testnet publik untuk berlatih. Dompet native iOS dan Android masih dalam pengembangan.",
       "ctaOpen": "Buka Vase Web",
       "ctaStatus": "Status Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Pasang aplikasi Vase"
     },
     "vectors": {
       "tag": "Kesesuaian · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Penambang GPU Lotus",
         "body": "Paket penambang GPU OpenCL siap pakai untuk macOS, Linux, dan Windows, terverifikasi dengan SHA256SUMS."
+      },
+      "vase": {
+        "title": "Dompet Vase",
+        "body": "Build pra-rilis Vase untuk desktop, Android, dan browser, untuk dipasang langsung sampai tersedia di toko aplikasi."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "Dalam pengembangan aktif",
       "heading": "Vase Mobile (iOS & Android)",
       "body": "Kami sedang membangun dompet ponsel asli dengan Dart dan Flutter untuk iOS dan Android, menghadirkan penyimpanan kunci lokal dan pemeriksaan pra-tanda tangan yang sama ke perangkat seluler menjelang rilis di App Store dan Google Play.",
+      "install": "Pasang build pra-rilis →",
       "link": "Ikuti perkembangan di GitHub →"
     },
     "rapture": {

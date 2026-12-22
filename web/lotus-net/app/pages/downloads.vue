@@ -35,6 +35,7 @@ const { public: config } = useRuntimeConfig()
 const releaseSections = [
   { id: 'node', repository: 'givelotus/lotusd' },
   { id: 'miner', repository: 'givelotus/lotus' },
+  { id: 'vase', repository: 'givelotus/lotus' },
   { id: 'ecashd', repository: 'givelotus/ecashd' },
 ].map(section => ({ ...section, release: releaseData.products[section.id] }))
 const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
@@ -177,7 +178,7 @@ const compilerBuild = [
         <div class="dl-actions">
           <LotusButton v-if="config.publicWallet" :href="config.publicWallet" variant="secondary">{{ t('downloads.wallet.ctaOpen') }}</LotusButton>
           <LotusButton v-else to="/wallets/#vase" variant="secondary">{{ t('downloads.wallet.ctaStatus') }}</LotusButton>
-          <NuxtLink :to="lp('/wallets/#vase-native')">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
+          <a href="#release-vase">{{ t('downloads.wallet.ctaInstall') }}</a>
         </div>
       </LotusCard>
 

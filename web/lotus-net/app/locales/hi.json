@@ -716,7 +716,7 @@
       "body": "कुछ भी इंस्टॉल किए बिना अपने ब्राउज़र में XPI भेजें और प्राप्त करें। Vase मेननेट पर खुलता है, और अभ्यास के लिए आप पब्लिक टेस्टनेट पर स्विच कर सकते हैं। नेटिव iOS और Android वॉलेट अभी निर्माणाधीन हैं।",
       "ctaOpen": "Vase Web खोलें",
       "ctaStatus": "Vase Web स्थिति",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Vase ऐप इंस्टॉल करें"
     },
     "vectors": {
       "tag": "अनुरूपता · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Lotus GPU माइनर",
         "body": "macOS, Linux और Windows के लिए पहले से बने OpenCL GPU माइनर पैकेज, SHA256SUMS के साथ सत्यापित।"
+      },
+      "vase": {
+        "title": "Vase वॉलेट",
+        "body": "डेस्कटॉप, Android और ब्राउज़र के लिए Vase के प्री-रिलीज़ बिल्ड, जिन्हें ऐप स्टोर में आने तक सीधे इंस्टॉल किया जा सकता है।"
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "सक्रिय विकास में",
       "heading": "Vase Mobile (iOS और Android)",
       "body": "हम App Store और Google Play रिलीज़ से पहले मोबाइल हार्डवेयर पर वही लोकल कस्टडी और प्री-साइन जाँच लाने के लिए iOS और Android हेतु Dart और Flutter में नेटिव फ़ोन वॉलेट बना रहे हैं।",
+      "install": "प्री-रिलीज़ बिल्ड इंस्टॉल करें →",
       "link": "GitHub पर प्रगति देखें →"
     },
     "rapture": {

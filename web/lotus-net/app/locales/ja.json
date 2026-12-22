@@ -716,7 +716,7 @@
       "body": "インストール不要でブラウザから XPI を送受信できます。Vase はメインネットで開き、練習用に公開テストネットへ切り替えることもできます。ネイティブの iOS・Android ウォレットは現在開発中です。",
       "ctaOpen": "Vase Web を開く",
       "ctaStatus": "Vase Web の状態",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Vase アプリをインストール"
     },
     "vectors": {
       "tag": "適合性 · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Lotus GPU マイナー",
         "body": "macOS・Linux・Windows 向けのビルド済み OpenCL GPU マイナーパッケージ（SHA256SUMS 検証済み）。"
+      },
+      "vase": {
+        "title": "Vase ウォレット",
+        "body": "デスクトップ、Android、ブラウザー向けの Vase プレリリース版です。アプリストアで配信されるまでは直接インストールしてください。"
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "活発に開発中",
       "heading": "Vase Mobile（iOS・Android）",
       "body": "App Store と Google Play でのリリースに向けて、Dart と Flutter による iOS・Android 向けのネイティブスマホウォレットを開発しています。同じローカル自己管理と署名前の事前検証をモバイル端末へ届けます。",
+      "install": "プレリリース版をインストール →",
       "link": "GitHub で進捗を見る →"
     },
     "rapture": {

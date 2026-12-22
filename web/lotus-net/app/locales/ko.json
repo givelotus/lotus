@@ -716,7 +716,7 @@
       "body": "아무것도 설치하지 않고 브라우저에서 XPI를 주고받으세요. Vase는 메인넷으로 열리며, 연습용으로 공개 테스트넷으로 전환할 수 있습니다. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
       "ctaOpen": "Vase Web 열기",
       "ctaStatus": "Vase Web 상태",
-      "ctaNative": "Vase 네이티브"
+      "ctaInstall": "Vase 앱 설치"
     },
     "vectors": {
       "tag": "적합성 · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Lotus GPU 채굴기",
         "body": "macOS, Linux, Windows용 사전 빌드된 OpenCL GPU 채굴기 패키지로 SHA256SUMS 검증을 제공합니다."
+      },
+      "vase": {
+        "title": "Vase 지갑",
+        "body": "데스크톱, Android, 브라우저용 Vase 사전 출시 빌드입니다. 앱 스토어에 출시될 때까지 직접 설치하세요."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "활발히 개발 중",
       "heading": "Vase Mobile (iOS 및 Android)",
       "body": "App Store와 Google Play 출시에 앞서, 동일한 로컬 자체 보관과 서명 전 검증 기능을 모바일 하드웨어에 담기 위해 iOS와 Android용 네이티브 폰 지갑을 Dart와 Flutter로 개발하고 있습니다.",
+      "install": "사전 출시 빌드 설치 →",
       "link": "GitHub에서 진행 상황 보기 →"
     },
     "rapture": {

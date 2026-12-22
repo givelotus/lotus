@@ -716,7 +716,7 @@
       "body": "Envie e receba XPI no navegador sem instalar nada. A Vase abre na mainnet, e você pode mudar para a testnet pública para praticar. As carteiras nativas para iOS e Android ainda estão em desenvolvimento.",
       "ctaOpen": "Abrir Vase Web",
       "ctaStatus": "Status da Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Instalar os apps Vase"
     },
     "vectors": {
       "tag": "Conformidade · rev 00505898",
@@ -736,6 +736,10 @@
       "miner": {
         "title": "Minerador GPU Lotus",
         "body": "Pacotes pré-compilados do minerador GPU OpenCL para macOS, Linux e Windows, verificados com SHA256SUMS."
+      },
+      "vase": {
+        "title": "Carteira Vase",
+        "body": "Versões de pré-lançamento do Vase para desktop, Android e navegadores, para instalar diretamente até chegarem às lojas de apps."
       },
       "ecashd": {
         "title": "eCashd",
@@ -1148,6 +1152,7 @@
       "badge": "Em desenvolvimento ativo",
       "heading": "Vase Mobile (iOS e Android)",
       "body": "Estamos construindo a carteira nativa de celular em Dart e Flutter para iOS e Android, levando a mesma custódia local e verificações antes da assinatura para o smartphone antes do lançamento na App Store e no Google Play.",
+      "install": "Instalar uma versão de pré-lançamento →",
       "link": "Acompanhar o progresso no GitHub →"
     },
     "rapture": {
