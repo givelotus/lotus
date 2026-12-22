@@ -75,7 +75,8 @@ test('Account unlock screen avoids duplicate headings, debug revision copy, and 
   const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(access, /<AccountWalletPanel[\s\S]*?:hide-heading="true"/);
-  assert.match(access, /\.network-choice\s*\{[\s\S]*?display:\s*flex;[\s\S]*?gap:\s*0\.65rem;/);
+  assert.match(access, /\.network-pill-select\s*\{[\s\S]*?border-radius:\s*999px;/);
+  assert.match(access, /\.access-back-btn\s*\{[\s\S]*?margin:\s*0 0 \.6rem;/);
   assert.match(access, /\.ext-auth-banner\s*\{[\s\S]*?margin:\s*0 0 0\.85rem;/);
   assert.match(panel, /v-if="record && unlocked"[\s\S]*?data-testid="lotus-wallet-record"/);
 });
