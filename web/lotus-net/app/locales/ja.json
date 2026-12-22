@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus テストネットのライブ状況とプロトコル仕様",
-    "liveLabel": "ライブテストネット",
+    "ariaLabel": "Lotus メインネットのライブ状況とプロトコル仕様",
+    "liveLabel": "ライブメインネット",
     "fallbackLabel": "検証済みプロトコル",
     "heightLabel": "ブロック高",
     "heightValue": "#{height}",

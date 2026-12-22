@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "État en direct du testnet Lotus et spécifications du protocole",
-    "liveLabel": "Testnet en direct",
+    "ariaLabel": "État en direct du mainnet Lotus et spécifications du protocole",
+    "liveLabel": "Mainnet en direct",
     "fallbackLabel": "Protocole vérifié",
     "heightLabel": "Hauteur de bloc",
     "heightValue": "#{height}",

@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "लाइव Lotus टेस्टनेट स्थिति और प्रोटोकॉल विवरण",
-    "liveLabel": "लाइव टेस्टनेट",
+    "ariaLabel": "लाइव Lotus मेननेट स्थिति और प्रोटोकॉल विवरण",
+    "liveLabel": "लाइव मेननेट",
     "fallbackLabel": "सत्यापित प्रोटोकॉल",
     "heightLabel": "ब्लॉक ऊंचाई",
     "heightValue": "#{height}",

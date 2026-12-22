@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus 实时测试网状态与协议参数",
-    "liveLabel": "实时测试网",
+    "ariaLabel": "Lotus 实时主网状态与协议参数",
+    "liveLabel": "实时主网",
     "fallbackLabel": "已验证协议",
     "heightLabel": "区块高度",
     "heightValue": "#{height}",

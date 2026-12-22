@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Trạng thái testnet Lotus trực tiếp và thông số giao thức",
-    "liveLabel": "Testnet trực tiếp",
+    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp và thông số giao thức",
+    "liveLabel": "Mainnet trực tiếp",
     "fallbackLabel": "Giao thức đã xác minh",
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",

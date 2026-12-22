@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "สถานะเทสต์เน็ต Lotus แบบเรียลไทม์และสเปกโปรโตคอล",
-    "liveLabel": "เทสต์เน็ตสด",
+    "ariaLabel": "สถานะเมนเน็ต Lotus แบบเรียลไทม์และสเปกโปรโตคอล",
+    "liveLabel": "เมนเน็ตสด",
     "fallbackLabel": "โปรโตคอลยืนยันแล้ว",
     "heightLabel": "ความสูงบล็อก",
     "heightValue": "#{height}",

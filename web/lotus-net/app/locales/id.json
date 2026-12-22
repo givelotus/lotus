@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Status langsung testnet Lotus dan spesifikasi protokol",
-    "liveLabel": "Testnet langsung",
+    "ariaLabel": "Status langsung mainnet Lotus dan spesifikasi protokol",
+    "liveLabel": "Mainnet langsung",
     "fallbackLabel": "Protokol terverifikasi",
     "heightLabel": "Tinggi blok",
     "heightValue": "#{height}",

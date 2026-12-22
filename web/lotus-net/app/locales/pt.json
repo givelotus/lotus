@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Status ao vivo da testnet Lotus e especificações do protocolo",
-    "liveLabel": "Testnet ao vivo",
+    "ariaLabel": "Status ao vivo da mainnet Lotus e especificações do protocolo",
+    "liveLabel": "Mainnet ao vivo",
     "fallbackLabel": "Protocolo verificado",
     "heightLabel": "Altura do bloco",
     "heightValue": "#{height}",

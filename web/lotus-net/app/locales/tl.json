@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live na katayuan ng Lotus testnet at mga detalye ng protocol",
-    "liveLabel": "Live na testnet",
+    "ariaLabel": "Live na katayuan ng Lotus mainnet at mga detalye ng protocol",
+    "liveLabel": "Live na mainnet",
     "fallbackLabel": "Naberipikang protocol",
     "heightLabel": "Taas ng block",
     "heightValue": "#{height}",

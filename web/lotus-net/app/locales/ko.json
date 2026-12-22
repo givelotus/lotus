@@ -3795,8 +3795,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "실시간 Lotus 테스트넷 상태 및 프로토콜 사양",
-    "liveLabel": "실시간 테스트넷",
+    "ariaLabel": "실시간 Lotus 메인넷 상태 및 프로토콜 사양",
+    "liveLabel": "실시간 메인넷",
     "fallbackLabel": "검증된 프로토콜",
     "heightLabel": "블록 높이",
     "heightValue": "#{height}",
