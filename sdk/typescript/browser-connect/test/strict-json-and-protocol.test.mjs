@@ -274,6 +274,27 @@ describe('protocol invariants (C1, C7)', () => {
     assert.equal(payIntent.amountAtoms, 2_500_000n)
     assert.equal(payIntent.asset, caip19)
 
+    // A native payment may carry a quote commitment; a token payment may not.
+    const committed = validatePaymentIntent(
+      { kind: 'payment', recipient: 'xpi1qexample', amountAtoms: '1500', commitmentHex: 'AB'.repeat(32) },
+      LOTUS_REGTEST_CAIP2,
+      now,
+    )
+    assert.equal(committed.commitmentHex, 'ab'.repeat(32))
+    assert.throws(
+      () =>
+        validatePaymentIntent(
+          { kind: 'payment', recipient: 'xpi1qexample', amountAtoms: '1500', asset: caip19, commitmentHex: 'ab'.repeat(32) },
+          LOTUS_REGTEST_CAIP2,
+          now,
+        ),
+      /native XPI payments only/,
+    )
+    assert.throws(
+      () => validatePaymentIntent({ kind: 'payment', recipient: 'xpi1qexample', amountAtoms: '1500', commitmentHex: 'zz' }, LOTUS_REGTEST_CAIP2, now),
+      /64-character hex/,
+    )
+
     const burnIntent = validateBurnIntent(
       {
         kind: 'burn',

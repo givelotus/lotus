@@ -1,0 +1,37 @@
+{
+  "description": "Ed25519 verification must be RFC 8032 strict (P-8): reject non-canonical S, small-order A and non-canonical R encodings. Never ZIP-215.",
+  "vectors": [
+    {
+      "expect": "accept",
+      "message_hex": "04000000000000000400000000000000706f702e0e000000000000006564323535313920766563746f7200000000000000001100000000000000783430322d706f702d76322f746f6b656e",
+      "name": "valid",
+      "note": "RFC 8032 signature",
+      "public_key_hex": "78696a8e785bbbd2cc4366dcdf32417b3b32dbcb2e68e039186341a609e972c5",
+      "signature_hex": "466c8d49712b910366323c9059de09960aa8770a0dfd3877ecbfcf5842ef5a00d989d4105bb7a52e52d5fe4a2bd0cf3b171c5c685f6fd7ed729ec2f4dd962003"
+    },
+    {
+      "expect": "reject",
+      "message_hex": "04000000000000000400000000000000706f702e0e000000000000006564323535313920766563746f7200000000000000001100000000000000783430322d706f702d76322f746f6b656e",
+      "name": "non_canonical_s",
+      "note": "S + l: verifiers that reduce S accept it",
+      "public_key_hex": "78696a8e785bbbd2cc4366dcdf32417b3b32dbcb2e68e039186341a609e972c5",
+      "signature_hex": "466c8d49712b910366323c9059de09960aa8770a0dfd3877ecbfcf5842ef5a00c65dca6d751ab8862872f6ed09caae50171c5c685f6fd7ed729ec2f4dd962013"
+    },
+    {
+      "expect": "reject",
+      "message_hex": "04000000000000000400000000000000706f702e0e000000000000006564323535313920766563746f7200000000000000001100000000000000783430322d706f702d76322f746f6b656e",
+      "name": "small_order_public_key",
+      "note": "A = identity, R = identity, S = 0: cofactored and cofactorless equations both hold for every message",
+      "public_key_hex": "0100000000000000000000000000000000000000000000000000000000000000",
+      "signature_hex": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "expect": "reject",
+      "message_hex": "04000000000000000400000000000000706f702e0e000000000000006564323535313920766563746f7200000000000000001100000000000000783430322d706f702d76322f746f6b656e",
+      "name": "non_canonical_r",
+      "note": "R = identity encoded as y = 1 + p. Every non-canonical point encoding is of small order, so a forgery with one also needs a small-order A; reject either way",
+      "public_key_hex": "0100000000000000000000000000000000000000000000000000000000000000",
+      "signature_hex": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

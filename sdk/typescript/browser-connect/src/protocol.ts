@@ -1000,6 +1000,8 @@ export interface ValidatedPaymentIntent {
   readonly recipient: string
   readonly amountAtoms: bigint
   readonly asset?: string
+  /** 32-byte quote commitment carried by a zero-value `IS_BURN` output of the same transaction. */
+  readonly commitmentHex?: string
   readonly memo?: string
   readonly orderId?: string
   readonly expiresAt?: number
@@ -1268,6 +1270,11 @@ export function validatePaymentIntent(
   const amountAtoms = parseIntentAmountAtoms(obj.amountAtoms, false, 'Payment')
   const asset =
     obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
+  const commitmentHex =
+    obj.commitmentHex !== undefined ? validateCommitmentHex(obj.commitmentHex) : undefined
+  if (commitmentHex !== undefined && asset !== undefined) {
+    throw invalid('Payment commitmentHex is supported for native XPI payments only.')
+  }
   const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Payment', now)
   let acceptedCouponTokenIds: readonly string[] | undefined
   if (obj.acceptedCouponTokenIds !== undefined) {
@@ -1309,6 +1316,7 @@ export function validatePaymentIntent(
     recipient,
     amountAtoms,
     ...(asset !== undefined ? { asset } : {}),
+    ...(commitmentHex !== undefined ? { commitmentHex } : {}),
     ...(memo !== undefined ? { memo } : {}),
     ...(orderId !== undefined ? { orderId } : {}),
     ...(expiresAt !== undefined ? { expiresAt } : {}),

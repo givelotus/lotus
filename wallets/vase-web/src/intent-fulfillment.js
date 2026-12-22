@@ -43,7 +43,8 @@ function toProtocolError(error) {
 
 /**
  * Handle a `browser-connect/1` `wallet_fulfillIntent` request for standardized
- * `payment` (native XPI or native LRC-20 token via CAIP-19 / tokenId),
+ * `payment` (native XPI, optionally bound to a quote by a 32-byte commitmentHex, or a native
+ * LRC-20 token via CAIP-19 / tokenId),
  * `burn` (`IS_BURN` native XPI or token burn with optional 32-byte commitmentHex),
  * and `contractCall` (compiled Lotus smart-contract invocation with local
  * `prepareContractCall()` + `walletChecks` verification).
@@ -217,6 +218,7 @@ export async function handleFulfillIntentRequest(
         : await wallet.planSend({
             recipient: { raw: intent.recipient },
             value: intent.amountAtoms,
+            ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
           });
     } else if (intent.kind === 'burn') {
       plan = await wallet.planBurn({
@@ -385,9 +387,7 @@ export async function handleFulfillIntentRequest(
               ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
               ...(intent.asset ? { asset: intent.asset } : {}),
               ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
-              ...(intent.kind === 'burn' && intent.commitmentHex
-                ? { commitmentHex: intent.commitmentHex }
-                : {}),
+              ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
               ...(intent.memo ? { memo: intent.memo } : {}),
               ...(intent.orderId ? { orderId: intent.orderId } : {}),
               ...(intent.kind === 'payment' && intent.acceptedCouponTokenIds
@@ -489,6 +489,7 @@ export async function handleFulfillIntentRequest(
           : await wallet.sendNative({
               recipient: { raw: intent.recipient },
               value: intent.amountAtoms,
+              ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
               expectedFee: plan.fee,
               broadcast: validated.broadcast,
             });

@@ -421,3 +421,18 @@ sentences are English only, like the rest of its interface.
 `npm run test:coin-renewal` runs the wallet engine against a disposable regtest node, where coins
 live 1,000 blocks: set `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` and `VASE_REGTEST_COOKIE` as for the
 live lab.
+
+## Paid requests in the extension
+
+The Chrome extension can pay a site that answers `402 Payment Required` through the
+[x402-lotus](https://github.com/givelotus/x402-lotus) gateway. The code is in [`extension/pop/`](extension/pop/).
+
+- When a page, or a request the page itself makes, gets a 402 that offers a prepaid token, Vase buys one from the offer's purchase address and keeps it for that site. A page without such an offer is paid once per visit, for ordinary page loads only.
+- Every payment is a `wallet_fulfillIntent` request to Vase's own wallet, made in the name of the site the tab shows ([`requestPayment` in `extension/background.js`](extension/background.js)). The approval window, the network, the signing and the per-site allowances are the wallet's; nothing is signed in the background. The payment is a `payment` intent with `commitmentHex` ([Browser Connect](../../docs/lotus/browser-connect.md)): the payee is output 0 and a zero-value output carries the quote's commitment.
+- The first approval on a site's own pages also offers an allowance for that site (this price each time, five purchases, one day). Within an allowance, later purchases need no window.
+- A token is attached only to requests from tabs that show the site it was bought on, to the origin it works for, and to the one reload Vase makes after a purchase. Header rules remove it from every other request.
+- The claim secret of a purchase is stored before the wallet is asked, so a payment whose answer was lost is presented again later and never paid twice.
+
+Only the development Chrome package asks for the permissions this needs (`declarativeNetRequestWithHostAccess`, `webRequest`, `webNavigation`; [`extension/manifests.mjs`](extension/manifests.mjs)). Store releases, the captured regtest package, Firefox and Safari do not, and the feature stays off there.
+
+The wire format follows the gateway's `docs/pop2/SPEC.md` and `SPEC.md` on its `pop2-impl` branch; every assumption about it is in [`extension/pop/wire.js`](extension/pop/wire.js). `tests/pop-client.test.js` checks that module against the gateway's own test vectors ([`tests/fixtures/pop2-vectors/`](tests/fixtures/pop2-vectors/SOURCE.md)); run it with `X402_LOTUS_REPO=/path/to/x402-lotus` to assert the copies still match. `tests/pop-purchase.test.js` runs a purchase from the 402 to the reload, and `tests/pop-tab-binding.test.js` the rules that decide which requests carry a token.

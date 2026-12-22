@@ -226,11 +226,19 @@ export type PaymentIntentPayload = {
   recipient: string;      // chain-native address or payment code for request.caip2
   amountAtoms: bigint;    // base units for request.caip2 (e.g. 1 XPI = 10^6 atoms, satoshis, wei, lamports)
   asset?: string;         // optional CAIP-19 / token ID; omit for native chain currency
+  commitmentHex?: string; // optional 32-byte quote commitment (64 hex characters); native XPI only
   memo?: string;          // optional human-readable order summary (max 140 chars, off-chain)
   orderId?: string;       // optional merchant order reference (off-chain)
   expiresAt?: number;     // optional unix ms deadline; wallet rejects expired quotes
 };
 ```
+
+With `commitmentHex`, the wallet pays `recipient` in output 0 and adds a
+zero-value `IS_BURN` output whose only branch is the commitment, in the same
+transaction. A payee that issued a quote (an x402 `exact` offer on Lotus with
+`assetTransferMethod: "commitment"`) finds its own payment by that commitment,
+so nobody who sees the payment on chain can claim it. It is refused together
+with `asset`.
 
 Wallet requirements for `PaymentIntentPayload`:
 1. **Quote expiry**: If `expiresAt` is present and `Date.now() > expiresAt`, the

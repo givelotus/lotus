@@ -324,6 +324,56 @@ test('handleFulfillIntentRequest executes native burn and LRC-20 token payment w
     assert.equal(burnApproval.commitmentHex, COMMITMENT_HEX);
     assert.equal(burnApproval.amountAtoms, 1_000_000n);
 
+    // 2b. A native payment bound to a quote (an x402 `exact` offer on Lotus): the payee is
+    // output 0 at the asked amount, the zero-value commitment output follows, then change.
+    const ctxQuote = await createFundedTestWallet(
+      { walletMod, networkMod },
+      { nativeCoins: [3_000_000n] },
+    );
+    let quoteApproval = null;
+    const quoteResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'quote-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'payment',
+          recipient: ctxQuote.recipientAddress,
+          amountAtoms: 15_000n,
+          commitmentHex: COMMITMENT_HEX.toUpperCase(),
+        },
+      },
+      { verifiedOrigin: 'https://api.example.com' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctxQuote.wallet,
+        approve: async (approval) => {
+          quoteApproval = approval;
+          return { approved: true };
+        },
+        now: () => now,
+      },
+    );
+    assert.ok('result' in quoteResp, JSON.stringify(quoteResp.error));
+    assert.equal(quoteApproval.kind, 'payment');
+    assert.equal(quoteApproval.commitmentHex, COMMITMENT_HEX);
+    const quoteTx = decodeLotusTransaction(LOTUS_REGTEST, quoteResp.result.rawTx);
+    assert.equal(quoteTx.outputs.length, 3);
+    assert.equal(quoteTx.outputs[0].burn, undefined);
+    assert.equal(quoteTx.outputs[0].value, 15_000n);
+    assert.equal(networkMod.toHex(quoteTx.outputs[0].branches[0]), ctxQuote.recipientRoot);
+    assert.equal(quoteTx.outputs[1].burn, true);
+    assert.equal(quoteTx.outputs[1].value, 0n);
+    assert.deepEqual(quoteTx.outputs[1].branches.map(networkMod.toHex), [COMMITMENT_HEX]);
+    assert.equal(quoteTx.outputs[2].burn, undefined);
+    assert.equal(
+      quoteTx.outputs[2].value,
+      3_000_000n - 15_000n - quoteApproval.feeAtoms,
+      'the fee the user reviewed is the fee paid',
+    );
+
     // 3. User rejection returns user_rejected and never broadcasts
     const rejectResp = await handleFulfillIntentRequest(
       {

@@ -70,7 +70,16 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(chrome.manifest_version, 3);
   assert.equal(chrome.version, pkg.version);
   assert.equal(chrome.side_panel.default_path, 'index.html?extMode=sidepanel');
-  assert.deepEqual(chrome.permissions, ['storage', 'sidePanel', 'alarms', 'offscreen']);
+  // The development package also asks for what paid requests need (tests/pop-purchase.test.js);
+  // a store release does not.
+  assert.deepEqual(chrome.permissions, [
+    'storage', 'sidePanel', 'alarms', 'offscreen',
+    'declarativeNetRequestWithHostAccess', 'webRequest', 'webNavigation',
+  ]);
+  assert.deepEqual(
+    buildExtensionManifest('chrome', { version: '0.2.0', storeRelease: true }).permissions,
+    ['storage', 'sidePanel', 'alarms', 'offscreen'],
+  );
   assert.equal(chrome.background.service_worker, 'background.js');
   assert.equal(chrome.content_security_policy.extension_pages, EXTENSION_CSP);
   assert.match(chrome.content_security_policy.extension_pages, /connect-src 'self' https: wss:/);

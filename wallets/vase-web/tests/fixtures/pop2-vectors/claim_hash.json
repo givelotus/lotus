@@ -1,0 +1,21 @@
+{
+  "description": "claimHash = SHA-256(claimSecret) over the 32 raw secret bytes (P-60). Both travel as protobuf-JSON bytes (P-57): standard base64 with padding or base64url without; an Issuer decodes either and compares the 32 decoded bytes, never the text.",
+  "vectors": [
+    {
+      "claimHash_base64": "U43Gaa8/0LT34kQyLOwMRW7rjGUWNozawcS70BBH/fQ=",
+      "claimHash_base64url": "U43Gaa8_0LT34kQyLOwMRW7rjGUWNozawcS70BBH_fQ",
+      "claimHash_hex": "538dc669af3fd0b4f7e244322cec0c456eeb8c6516368cdac1c4bbd01047fdf4",
+      "claimSecret_base64": "zySOAUxkkZM9Hel4p8Y8/lgJZGW545Ve+zhXDot89vU=",
+      "claimSecret_base64url": "zySOAUxkkZM9Hel4p8Y8_lgJZGW545Ve-zhXDot89vU",
+      "claimSecret_hex": "cf248e014c6491933d1de978a7c63cfe58096465b9e3955efb38570e8b7cf6f5"
+    },
+    {
+      "claimHash_base64": "XsWakSlqCrbPRf2gTzNKysRmYdVvcKoK060Ru3zDVR4=",
+      "claimHash_base64url": "XsWakSlqCrbPRf2gTzNKysRmYdVvcKoK060Ru3zDVR4",
+      "claimHash_hex": "5ec59a91296a0ab6cf45fda04f334acac46661d56f70aa0ad3ad11bb7cc3551e",
+      "claimSecret_base64": "gUXjrOaTNEu48dSE4cevUV+23Y/oybxUarm7inXH+qI=",
+      "claimSecret_base64url": "gUXjrOaTNEu48dSE4cevUV-23Y_oybxUarm7inXH-qI",
+      "claimSecret_hex": "8145e3ace693344bb8f1d484e1c7af515fb6dd8fe8c9bc546ab9bb8a75c7faa2"
+    }
+  ]
+}

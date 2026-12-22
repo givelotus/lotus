@@ -13,6 +13,7 @@ import {
   validateSignMessageRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
+import { installPopClient, popAvailable } from './pop/client.js';
 import {
   deserializeRuntimePayload,
   getRawExtensionApi,
@@ -1152,6 +1153,88 @@ export function createBackgroundController(api, options = {}) {
     })();
   }
 
+  /**
+   * One payment the extension itself asks its wallet for, in the name of the site a tab shows
+   * (a paid-request answer seen there, extension/pop/client.js). It is the `wallet_fulfillIntent`
+   * request that site's page could have sent, so it takes the same path: the one-request-at-a-time
+   * rule, the approval window, and no window at all within an allowance the user gave that site.
+   * `allowance` is offered for approval together with a payment that no allowance covers yet.
+   * Resolves the wallet's result, or rejects with the wallet's error and its `code`; `sent: false`
+   * marks a request that never reached the wallet.
+   */
+  async function requestPayment(payment) {
+    await restored;
+    const refuse = (code, message, sent) => Object.assign(new Error(message ?? VASE_MESSAGES[code]), { code, sent });
+    let request;
+    try {
+      request = await paymentRequest(payment, refuse);
+    } catch (error) {
+      const { code, message } = toStructuredError(error);
+      throw refuse(code, message, false);
+    }
+    const { origin } = payment;
+    return new Promise((resolve, reject) => {
+      const session = {
+        id: request.id,
+        origin,
+        createdAt: now(),
+        finished: false,
+        disconnected: false,
+        // finishSession answers a page over its port; this request is answered here.
+        port: {
+          postMessage(answer) {
+            const { error, result } = deserializeRuntimePayload(answer);
+            if (error) reject(refuse(error.code, error.message));
+            else resolve(result);
+          },
+          disconnect() {},
+        },
+      };
+      session.timer = setTimeout(
+        () => finishSession(session, { code: 'expired', message: VASE_MESSAGES.expired }),
+        lifetimeMs,
+      );
+      const pendingItem = { id: request.id, origin, request, createdAt: session.createdAt, session, mode: 'pending' };
+      pendingById.set(request.id, pendingItem);
+      void persistPending();
+      void dispatchPendingRequest(pendingItem);
+    });
+  }
+
+  async function paymentRequest({ origin, network, payTo, amountAtoms, commitment, memo, expiresAtMs, allowance }, refuse) {
+    const caip2 = canonicalRegistry.profiles?.[canonicalRegistry.signing_profiles?.[network]]?.caip2;
+    if (!caip2 || !isAllowedOrigin(origin)) throw refuse('invalid_request');
+    const raw = {
+      protocol: PROTOCOL,
+      id: Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, '0')).join(''),
+      method: 'wallet_fulfillIntent',
+      caip2,
+      broadcast: true,
+      intent: { kind: 'payment', recipient: payTo, amountAtoms: BigInt(amountAtoms), commitmentHex: commitment, memo, expiresAt: expiresAtMs },
+    };
+    let request = validateBrowserConnectRequest(raw, now());
+    if (allowance) {
+      const sessionData = await api?.storage?.session?.get?.([VAULT_SESSION_STORAGE_KEY, SESSION_ALLOWANCE_STORAGE_KEY]);
+      if (!canAttemptSilentFulfill(request, origin, sessionData, now())) {
+        request = validateBrowserConnectRequest({
+          ...raw,
+          sessionAllowance: {
+            caip2,
+            maxPerTxAtoms: BigInt(allowance.maxPerTxAtoms),
+            maxTotalAtoms: BigInt(allowance.maxTotalAtoms),
+            allowedKinds: ['payment'],
+            expiresAt: allowance.expiresAtMs,
+            label: allowance.label,
+          },
+        }, now());
+      }
+    }
+    if (pendingById.size > 0) throw refuse('busy');
+    return request;
+  }
+
+  if (popAvailable(api)) installPopClient({ api, pay: requestPayment });
+
   api?.runtime?.onConnect?.addListener?.((port) => {
     if (port.name === 'vase-browser-connect') {
       void bindPagePort(port);
@@ -1459,6 +1542,7 @@ export function createBackgroundController(api, options = {}) {
     sweepExpired,
     sweepExpiredVaultSession,
     prefetchNodeProfile,
+    requestPayment,
     getPendingRequests: () => [...pendingById.values()].map(({ id, origin, request, createdAt }) => ({
       id,
       origin,

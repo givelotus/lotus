@@ -30,6 +30,8 @@ export const SAFARI_EXTENSION_ICONS = {
   128: 'icons/extension-safari-128x128.png',
 };
 
+export const PAID_REQUEST_PERMISSIONS = ['declarativeNetRequestWithHostAccess', 'webRequest', 'webNavigation'];
+
 export const EXTENSION_POPUP_PATH = 'index.html';
 export const SAFARI_POPUP_PATH = 'popup.html';
 
@@ -121,7 +123,12 @@ export function buildExtensionManifest(target, options = {}) {
   if (normalized === 'chrome') {
     return {
       ...baseManifest,
-      permissions: ['storage', 'sidePanel', 'alarms', 'offscreen'],
+      // Paid requests (extension/pop/client.js) need to see 402 answers and to attach a prepaid
+      // token to requests. Store releases and the captured regtest package do not ask for that.
+      permissions: [
+        'storage', 'sidePanel', 'alarms', 'offscreen',
+        ...(storeRelease || localOrigin ? [] : PAID_REQUEST_PERMISSIONS),
+      ],
       background: {
         service_worker: 'background.js',
         type: 'module',

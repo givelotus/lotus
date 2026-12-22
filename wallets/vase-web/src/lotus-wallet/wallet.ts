@@ -546,6 +546,20 @@ function normalizeCommitmentHex(commitmentHex?: string): string {
   return commitmentHex.toLowerCase();
 }
 
+/** The outputs of a payment bound to a quote: the payee first, then the zero-value commitment. */
+function committedPaymentOutputs(
+  parsed: { readonly root?: string; readonly paymentCode?: unknown },
+  value: bigint,
+  commitmentHex: string
+): readonly LotusOutputSpec[] {
+  if (parsed.paymentCode || !parsed.root)
+    throw new Error("A payment with a commitment needs a Lotus address, not a payment code");
+  return [
+    { kind: "spendable", value, root: parsed.root },
+    { kind: "burn", value: 0n, branches: [normalizeCommitmentHex(commitmentHex)] },
+  ];
+}
+
 /**
  * The fee a candidate pays. It is the fee the node asks for that exact transaction at `rate`,
  * unless the user reviewed a fee that still covers it: then the reviewed fee is paid, so a rate
@@ -1450,8 +1464,15 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /** The plan a send of `value` would use now: its fee and the coins it spends. */
-  async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
+  async planSend(params: {
+    recipient: ChainAddress;
+    value: bigint;
+    commitmentHex?: string;
+  }): Promise<LotusSendPlan> {
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
+    if (params.commitmentHex !== undefined) {
+      return this.planOutputs(committedPaymentOutputs(parsed, params.value, params.commitmentHex));
+    }
     if (parsed.paymentCode) {
       return this.planOutputs(this.paymentCodeOutputSpecs(parsed.paymentCode, params.value));
     }
@@ -1499,6 +1520,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   async sendNative(params: {
     recipient: ChainAddress;
     value: bigint;
+    /** Adds a zero-value `IS_BURN` output carrying this 32-byte commitment; the payee stays output 0. */
+    commitmentHex?: string;
     maxFee?: bigint;
     expectedFee?: bigint;
     minimumRemainingBalance?: bigint;
@@ -1509,6 +1532,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       throw new Error("Minimum native reserve is unsupported by this wallet");
     if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
+    if (params.commitmentHex !== undefined) {
+      return this.sendOutputs({
+        outputs: committedPaymentOutputs(parsed, params.value, params.commitmentHex),
+        maxFee: params.maxFee,
+        expectedFee: params.expectedFee,
+        broadcast: params.broadcast,
+        memoLabel: parsed.raw,
+        onSigned: params.onSigned,
+      });
+    }
     if (parsed.paymentCode) {
       return this.sendPaymentCode({
         recipient: { raw: parsed.raw },
