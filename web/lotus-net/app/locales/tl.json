@@ -737,10 +737,6 @@
         "title": "Lotus GPU Miner",
         "body": "Mga prebuilt na OpenCL GPU miner package para sa macOS, Linux, at Windows, na na-verify gamit ang SHA256SUMS."
       },
-      "legacy": {
-        "title": "Lotus Legacy (v1) node",
-        "body": "Ang node para sa orihinal na Lotus chain, may kasamang Chronik indexer."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Ang shared na node engine na pinagbabatayan ng Lotus, inilathala para sa mga operator at reviewer ng eCash."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Higit pang mapagkukunan",
-      "body": "Tuklasin ang {sdks}, {wallets}, o bisitahin ang {legacy} para sa mga naunang binary ng node.",
+      "body": "Tuklasin ang {sdks} o {wallets}.",
+      "legacyNote": "Itinigil na ang mga download ng Lotus Legacy node. {legacy}.",
       "sdksLink": "mga SDK at protocol stack",
       "walletsLink": "pumili ng wallet",
-      "legacyLink": "archive ng mga release ng Lotus Legacy (v1)",
+      "legacyLink": "Basahin kung bakit sa pahina ng Lotus Legacy",
       "domainNoticeLink": "I-verify ang mga opisyal na domain ng Lotus (lotus.net kumpara sa givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Arsibo ng mga node release, SHA-256 checksum, at mga v1 protocol spec para sa Lotus Legacy (Lotus v1).",
+    "metaDescription": "Kung bakit itinigil na ang mga download ng Lotus Legacy node, at ang mga naka-arsibong v1 protocol spec para sa Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Abiso ng arkibo",
       "strong": "Pang-arkibong dokumentasyon:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "Tingnan ang Abiso sa Mga Opisyal na Domain at Pinagmulan →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Mga node binary, checksum, at protocol spec na naka-arsibo para sa Lotus Legacy (Lotus v1). Nananatili sa v1 ang mga lumang balanse sa lotus_ chain at hindi inililipat sa bagong-simulang xpi1 mainnet.",
-    "releases": {
-      "heading": "Release ng node · v11.6.1",
-      "intro": "Inilathala ng Give Lotus noong Oktubre 14, 2026 para sa sinumang nagpapatakbo pa ng node ng Lotus Legacy. Laging ihambing ang SHA-256 hash sa listahan ng naglathala bago patakbuhin ang anumang binary.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS para sa Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux para sa x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · mga tala ng release at source archive",
-      "checksumsLink": "Mga SHA-256 checksum",
-      "verifyHeading": "I-verify ang isang download",
-      "verifyBefore": "Ihambing ang SHA-256 hash ng na-download mong archive sa katugmang linya sa",
-      "verifyAfter": ". Sa macOS, patakbuhin mula sa folder ng download:"
+    "lead": "Mga protocol spec na naka-arsibo para sa Lotus Legacy (Lotus v1). Nananatili sa v1 ang mga lumang balanse sa lotus_ chain at hindi inililipat sa bagong-simulang xpi1 mainnet.",
+    "retired": {
+      "heading": "Itinigil na ang mga download ng Lotus Legacy node",
+      "body": "Dalawang magkahiwalay na grupo na ngayon ang nagpapanatili ng Lotus Legacy chain, at binago ng bawat isa ang mga patakaran. Ang huling Legacy node na inilathala namin, ang 12.8, ay hindi nagpapatupad ng alinman sa dalawang hanay ng pagbabago, kaya hindi na nito masusundan ang alinmang chain. Hindi na namin ito iniaalok dito.",
+      "lotusRoot": "Ginawang merged-mined chain ng Lotus Root (LotusDevOrg, seryeng 12.5) ang Legacy noong Disyembre 16, 2026. Kailangan na ngayong nakaangkla ang mga block sa mga block ng Bitcoin, eCash, Bitcoin Cash o Litecoin, na may hangganan sa kung ilang magkakasunod na block ang maaaring minahin ng bawat parent chain.",
+      "lotusia": "Iniaatas ng Lotusia (LotusiaStewardship, seryeng 12.2), mula Disyembre 21, 2026, na magtapos ang bawat transaksyon sa isang nakapirming marker output na may halagang −2 sats, at itinatali nito ang bawat lagda sa sarili nitong chain. Idinagdag nito ang mga patakarang ito bilang proteksyon laban sa replay, para hindi maulit sa chain ng Lotus Root ang transaksyong ginawa para sa chain nito.",
+      "closing": "Wala kaming pinapanatili sa dalawang chain. Ang trabaho namin ay ang Lotus, na inilunsad mula sa bagong genesis block noong Disyembre 21, 2026. Ang mga coin sa Lotus Legacy ay nananatili sa alinmang Legacy chain na sinusundan mo; para sa node software, lumapit sa mga nagpapanatili ng chain na iyon."
     },
     "specs": {
       "heading": "Mga espesipikasyon ng protocol (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live na katayuan ng Lotus testnet at mga detalye ng protocol",
-    "liveLabel": "Live na testnet",
+    "ariaLabel": "Live na katayuan ng Lotus mainnet at mga detalye ng protocol",
+    "liveLabel": "Live na mainnet",
     "fallbackLabel": "Naberipikang protocol",
     "heightLabel": "Taas ng block",
     "heightValue": "#{height}",

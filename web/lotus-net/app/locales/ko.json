@@ -737,10 +737,6 @@
         "title": "Lotus GPU 채굴기",
         "body": "macOS, Linux, Windows용 사전 빌드된 OpenCL GPU 채굴기 패키지로 SHA256SUMS 검증을 제공합니다."
       },
-      "legacy": {
-        "title": "Lotus Legacy(v1) 노드",
-        "body": "원래 Lotus 체인의 노드로, Chronik 인덱서가 내장되어 있습니다."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Lotus의 기반이 되는 공유 노드 엔진으로, eCash 운영자와 검토자를 위해 공개합니다."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "더 많은 리소스",
-      "body": "{sdks}를 살펴보거나, {wallets}, 이전 노드 바이너리는 {legacy}를 방문하세요.",
+      "body": "{sdks} 또는 {wallets}를 살펴보세요.",
+      "legacyNote": "Lotus Legacy 노드 다운로드 제공이 종료되었습니다. {legacy}.",
       "sdksLink": "SDK 및 프로토콜 스택",
       "walletsLink": "지갑을 선택하거나",
-      "legacyLink": "Lotus Legacy (v1) 릴리스 아카이브",
+      "legacyLink": "이유는 Lotus Legacy 페이지에서 확인하세요",
       "domainNoticeLink": "Lotus 공식 도메인 확인 (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1)의 노드 릴리스, SHA-256 체크섬, v1 프로토콜 사양 아카이브.",
+    "metaDescription": "Lotus Legacy 노드 다운로드 제공을 종료한 이유와 Lotus Legacy (Lotus v1)의 v1 프로토콜 사양 아카이브.",
     "banner": {
       "aria": "아카이브 안내",
       "strong": "아카이브 문서:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "공식 도메인 및 계보 안내 보기 →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Lotus Legacy (Lotus v1)용으로 보관된 노드 바이너리, 체크섬, 프로토콜 사양입니다. 기존 lotus_ 체인 잔액은 v1에 남으며 새로 출발한 xpi1 메인넷으로 이전되지 않습니다.",
-    "releases": {
-      "heading": "노드 릴리스 · v11.6.1",
-      "intro": "아직 Lotus Legacy 노드를 운영하는 분들을 위해 Give Lotus가 2026년 10월 14일에 배포했습니다. 바이너리를 실행하기 전에 반드시 배포자 목록과 SHA-256 해시를 대조하세요.",
-      "macosLink": "Lotus Legacy v11.6.1 · Apple Silicon용 macOS (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · x86-64용 Linux (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · 릴리스 노트 및 소스 아카이브",
-      "checksumsLink": "SHA-256 체크섬",
-      "verifyHeading": "다운로드 검증하기",
-      "verifyBefore": "다운로드한 아카이브의 SHA-256 해시를 다음 파일의 해당 줄과 대조하세요:",
-      "verifyAfter": "의 해당 항목과 비교하세요. macOS에서는 다운로드 디렉터리에서 다음을 실행하세요:"
+    "lead": "Lotus Legacy (Lotus v1)용으로 보관된 프로토콜 사양입니다. 기존 lotus_ 체인 잔액은 v1에 남으며 새로 출발한 xpi1 메인넷으로 이전되지 않습니다.",
+    "retired": {
+      "heading": "Lotus Legacy 노드 다운로드 제공이 종료되었습니다",
+      "body": "Lotus Legacy 체인은 이제 서로 다른 두 그룹이 유지하고 있으며, 각 그룹이 규칙을 변경했습니다. 저희가 마지막으로 배포한 Legacy 노드 12.8은 어느 쪽 변경도 구현하지 않아 더 이상 어느 체인도 따라갈 수 없습니다. 이곳에서는 더 이상 제공하지 않습니다.",
+      "lotusRoot": "Lotus Root(LotusDevOrg, 12.5 시리즈)는 2026년 12월 16일에 Legacy를 병합 채굴 체인으로 바꾸었습니다. 이제 블록은 Bitcoin, eCash, Bitcoin Cash 또는 Litecoin의 블록에 앵커되어야 하며, 각 부모 체인이 연속으로 채굴할 수 있는 블록 수에 제한이 있습니다.",
+      "lotusia": "Lotusia(LotusiaStewardship, 12.2 시리즈)는 2026년 12월 21일부터 모든 트랜잭션이 −2 sats 값의 고정 마커 출력으로 끝나도록 요구하며, 모든 서명을 자체 체인에 묶습니다. 이 규칙들은 리플레이 보호를 위해 추가된 것으로, 자체 체인용으로 만든 트랜잭션이 Lotus Root 체인에서 반복될 수 없게 합니다.",
+      "closing": "저희는 두 체인 중 어느 것도 유지하지 않습니다. 저희가 하는 일은 2026년 12월 21일 새로운 제네시스 블록에서 출범한 Lotus입니다. Lotus Legacy의 코인은 여러분이 따르는 Legacy 체인에 그대로 남습니다. 노드 소프트웨어는 해당 체인의 관리자에게 문의하세요."
     },
     "specs": {
       "heading": "프로토콜 명세 (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "실시간 Lotus 테스트넷 상태 및 프로토콜 사양",
-    "liveLabel": "실시간 테스트넷",
+    "ariaLabel": "실시간 Lotus 메인넷 상태 및 프로토콜 사양",
+    "liveLabel": "실시간 메인넷",
     "fallbackLabel": "검증된 프로토콜",
     "heightLabel": "블록 높이",
     "heightValue": "#{height}",

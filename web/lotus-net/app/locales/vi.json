@@ -737,10 +737,6 @@
         "title": "Trình đào GPU Lotus",
         "body": "Các gói trình đào GPU OpenCL biên dịch sẵn cho macOS, Linux và Windows, được xác minh bằng SHA256SUMS."
       },
-      "legacy": {
-        "title": "Node Lotus Legacy (v1)",
-        "body": "Node cho chuỗi Lotus ban đầu, tích hợp sẵn bộ lập chỉ mục Chronik."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Bộ máy node dùng chung mà Lotus được xây trên đó, phát hành cho người vận hành và người thẩm định eCash."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Tài nguyên khác",
-      "body": "Khám phá {sdks}, {wallets}, hoặc truy cập {legacy} để tải các bản thực thi nút đời trước.",
+      "body": "Khám phá {sdks} hoặc {wallets}.",
+      "legacyNote": "Các bản tải nút Lotus Legacy đã ngừng cung cấp. {legacy}.",
       "sdksLink": "bộ SDK và ngăn xếp giao thức",
       "walletsLink": "chọn một ví",
-      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)",
+      "legacyLink": "Xem lý do trên trang Lotus Legacy",
       "domainNoticeLink": "Xác minh tên miền chính thức của Lotus (lotus.net so với givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Kho lưu trữ bản phát hành nút mạng, mã kiểm tra SHA-256 và đặc tả giao thức v1 cho Lotus Legacy (Lotus v1).",
+    "metaDescription": "Lý do ngừng cung cấp bản tải nút Lotus Legacy, cùng các đặc tả giao thức v1 được lưu trữ của Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Thông báo lưu trữ",
       "strong": "Tài liệu lưu trữ:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "Xem Thông báo Tên miền Chính thức & Nguồn gốc →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Bản nhị phân nút mạng, mã kiểm tra và đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
-    "releases": {
-      "heading": "Bản phát hành nút mạng · v11.6.1",
-      "intro": "Do Give Lotus phát hành ngày 14 tháng 10 năm 2026 cho những ai vẫn đang chạy nút mạng Lotus Legacy. Luôn đối chiếu mã băm SHA-256 với danh sách của nhà phát hành trước khi chạy tệp nhị phân.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS cho Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux cho x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · ghi chú phát hành và mã nguồn lưu trữ",
-      "checksumsLink": "Mã kiểm tra SHA-256",
-      "verifyHeading": "Kiểm chứng tệp tải về",
-      "verifyBefore": "Đối chiếu mã băm SHA-256 của gói tải về với dòng tương ứng trong",
-      "verifyAfter": ". Trên macOS, chạy lệnh từ thư mục chứa tệp tải xuống:"
+    "lead": "Đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
+    "retired": {
+      "heading": "Các bản tải nút Lotus Legacy đã ngừng cung cấp",
+      "body": "Chuỗi Lotus Legacy hiện do hai nhóm riêng biệt duy trì, và mỗi nhóm đã thay đổi luật. Nút Legacy cuối cùng chúng tôi phát hành, bản 12.8, không triển khai bộ thay đổi nào trong hai bộ đó, nên không còn theo được chuỗi nào. Chúng tôi không còn cung cấp nó tại đây.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, dòng 12.5) đã biến Legacy thành chuỗi đào gộp vào ngày 16 tháng 12 năm 2026. Giờ đây các khối phải được neo vào khối của Bitcoin, eCash, Bitcoin Cash hoặc Litecoin, kèm giới hạn về số khối liên tiếp mà mỗi chuỗi mẹ được đào.",
+      "lotusia": "Lotusia (LotusiaStewardship, dòng 12.2) yêu cầu, từ ngày 21 tháng 12 năm 2026, mọi giao dịch phải kết thúc bằng một đầu ra đánh dấu cố định có giá trị −2 sats, và gắn mỗi chữ ký với chuỗi của riêng mình. Nhóm thêm các luật này để chống phát lại, sao cho một giao dịch tạo cho chuỗi của họ không thể bị lặp lại trên chuỗi Lotus Root.",
+      "closing": "Chúng tôi không duy trì chuỗi nào trong hai chuỗi này. Công việc của chúng tôi là Lotus, ra mắt từ một khối khởi nguyên mới vào ngày 21 tháng 12 năm 2026. Coin trên Lotus Legacy vẫn nằm trên chuỗi Legacy mà bạn theo; về phần mềm nút, hãy tìm đến những người duy trì chuỗi đó."
     },
     "specs": {
       "heading": "Đặc tả giao thức (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Trạng thái testnet Lotus trực tiếp và thông số giao thức",
-    "liveLabel": "Testnet trực tiếp",
+    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp và thông số giao thức",
+    "liveLabel": "Mainnet trực tiếp",
     "fallbackLabel": "Giao thức đã xác minh",
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",

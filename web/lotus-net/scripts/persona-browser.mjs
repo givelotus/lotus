@@ -1241,8 +1241,8 @@ const personas = [
       const checksum = page.getByRole('link', { name: 'Download SHA-256 checksums' });
       assert.match(await archive.getAttribute('href'), /^https:\/\/github\.com\/givelotus\/lotusd\/releases\/download\/lotus-v2-0\.34\.1-testnet\.1\/lotus-v2-0\.34\.1-testnet\.1-linux-amd64\.tar\.gz$/);
       assert.ok((await checksum.getAttribute('href')).endsWith('/lotus-v2-0.34.1-testnet.1/SHA256SUMS'));
-      await follow(page, 'Find versioned legacy releases and checksums', '/legacy/#releases');
-      await answer(page, 'Can I identify a legacy release and its checksums?', page.getByRole('main'), [/v11\.6\.1/, /SHA-256|SHA256/i]);
+      await follow(page, 'Find why Legacy node downloads are retired', '/legacy/#node-downloads');
+      await answer(page, 'Can I see why Legacy node downloads are retired?', page.getByRole('main'), [/node downloads are retired/i, /Lotus Root/, /Lotusia/]);
     },
   },
 ];

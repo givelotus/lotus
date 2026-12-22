@@ -351,6 +351,18 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
             },
           }
         : {}),
+      ...(input.spend !== undefined
+        ? {
+            spend: {
+              path: [...input.spend.path],
+              witnesses: input.spend.witnesses.map((w) => ({
+                artifact: w.artifact,
+                method: w.method,
+                args: { ...w.args },
+              })),
+            },
+          }
+        : {}),
     }))
   }
   if (validated.reads !== undefined) {

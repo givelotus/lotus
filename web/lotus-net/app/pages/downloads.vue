@@ -35,7 +35,6 @@ const { public: config } = useRuntimeConfig()
 const releaseSections = [
   { id: 'node', repository: 'givelotus/lotusd' },
   { id: 'miner', repository: 'givelotus/lotus' },
-  { id: 'legacy', repository: 'givelotus/lotusd' },
   { id: 'ecashd', repository: 'givelotus/ecashd' },
 ].map(section => ({ ...section, release: releaseData.products[section.id] }))
 const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
@@ -331,8 +330,10 @@ const compilerBuild = [
         <template #wallets>
           <NuxtLink :to="lp('/wallets/')">{{ t('downloads.moreResources.walletsLink') }}</NuxtLink>
         </template>
+      </i18n-t>
+      <i18n-t keypath="downloads.moreResources.legacyNote" tag="p" scope="global">
         <template #legacy>
-          <NuxtLink :to="lp('/legacy/#releases')">{{ t('downloads.moreResources.legacyLink') }}</NuxtLink>
+          <NuxtLink :to="lp('/legacy/#node-downloads')">{{ t('downloads.moreResources.legacyLink') }}</NuxtLink>
         </template>
       </i18n-t>
       <p>

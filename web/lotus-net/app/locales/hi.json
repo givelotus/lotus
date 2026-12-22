@@ -737,10 +737,6 @@
         "title": "Lotus GPU माइनर",
         "body": "macOS, Linux और Windows के लिए पहले से बने OpenCL GPU माइनर पैकेज, SHA256SUMS के साथ सत्यापित।"
       },
-      "legacy": {
-        "title": "Lotus Legacy (v1) नोड",
-        "body": "मूल Lotus चेन का नोड, जिसमें Chronik इंडेक्सर शामिल है।"
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "वह साझा नोड इंजन जिस पर Lotus बना है, eCash के ऑपरेटरों और समीक्षकों के लिए जारी।"
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "अधिक संसाधन",
-      "body": "{sdks} देखें, {wallets}, या पुराने नोड बाइनरी के लिए {legacy} पर जाएँ।",
+      "body": "{sdks} या {wallets} देखें।",
+      "legacyNote": "Lotus Legacy नोड डाउनलोड बंद कर दिए गए हैं। {legacy}।",
       "sdksLink": "SDK और प्रोटोकॉल स्टैक",
       "walletsLink": "एक वॉलेट चुनें",
-      "legacyLink": "Lotus Legacy (v1) रिलीज़ अभिलेखागार",
+      "legacyLink": "कारण Lotus Legacy पेज पर पढ़ें",
       "domainNoticeLink": "आधिकारिक Lotus डोमेन सत्यापित करें (lotus.net बनाम givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1) के लिए नोड रिलीज़, SHA-256 चेकसम और v1 प्रोटोकॉल विनिर्देशों का आर्काइव।",
+    "metaDescription": "Lotus Legacy नोड डाउनलोड क्यों बंद किए गए, और Lotus Legacy (Lotus v1) के लिए संग्रहीत v1 प्रोटोकॉल विनिर्देश।",
     "banner": {
       "aria": "आर्काइवल सूचना",
       "strong": "आर्काइवल डॉक्यूमेंटेशन:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "आधिकारिक डोमेन और वंशावली सूचना देखें →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Lotus Legacy (Lotus v1) के लिए संग्रहीत नोड बाइनरी, चेकसम और प्रोटोकॉल विनिर्देश। पुराने lotus_ चेन बैलेंस v1 पर ही रहते हैं और नए सिरे से बने xpi1 मेननेट पर स्थानांतरित नहीं होते।",
-    "releases": {
-      "heading": "नोड रिलीज़ · v11.6.1",
-      "intro": "अभी भी Lotus Legacy नोड चलाने वालों के लिए Give Lotus द्वारा 14 अक्टूबर 2026 को प्रकाशित। किसी भी बाइनरी को चलाने से पहले हमेशा प्रकाशक की सूची से SHA-256 हैश मिलान करें।",
-      "macosLink": "Lotus Legacy v11.6.1 · Apple silicon के लिए macOS (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · x86-64 के लिए Linux (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · रिलीज़ नोट्स और सोर्स आर्काइव",
-      "checksumsLink": "SHA-256 चेकसम",
-      "verifyHeading": "डाउनलोड सत्यापित करें",
-      "verifyBefore": "अपने डाउनलोड किए गए आर्काइव का SHA-256 हैश संबंधित पंक्ति से मिलाएँ",
-      "verifyAfter": "। macOS पर, डाउनलोड डायरेक्टरी से चलाएं:"
+    "lead": "Lotus Legacy (Lotus v1) के लिए संग्रहीत प्रोटोकॉल विनिर्देश। पुराने lotus_ चेन बैलेंस v1 पर ही रहते हैं और नए सिरे से बने xpi1 मेननेट पर स्थानांतरित नहीं होते।",
+    "retired": {
+      "heading": "Lotus Legacy नोड डाउनलोड बंद कर दिए गए हैं",
+      "body": "Lotus Legacy चेन को अब दो अलग-अलग समूह संभालते हैं, और दोनों ने नियम बदल दिए हैं। हमारा प्रकाशित आख़िरी Legacy नोड, 12.8, इन दोनों में से किसी भी बदलाव को लागू नहीं करता, इसलिए वह अब किसी भी चेन का अनुसरण नहीं कर सकता। हम इसे अब यहाँ उपलब्ध नहीं कराते।",
+      "lotusRoot": "Lotus Root (LotusDevOrg, 12.5 शृंखला) ने 16 दिसंबर 2026 को Legacy को मर्ज्ड-माइनिंग चेन बना दिया। अब ब्लॉकों को Bitcoin, eCash, Bitcoin Cash या Litecoin के ब्लॉकों से जुड़ा होना ज़रूरी है, और हर पैरेंट चेन लगातार कितने ब्लॉक माइन कर सकती है, इस पर सीमाएँ हैं।",
+      "lotusia": "Lotusia (LotusiaStewardship, 12.2 शृंखला) 21 दिसंबर 2026 से यह अनिवार्य करती है कि हर लेन-देन −2 sats मूल्य के एक निश्चित मार्कर आउटपुट पर समाप्त हो, और हर हस्ताक्षर को अपनी ही चेन से बाँधती है। ये नियम रीप्ले से सुरक्षा के लिए जोड़े गए, ताकि उसकी चेन के लिए बनाया गया लेन-देन Lotus Root चेन पर दोहराया न जा सके।",
+      "closing": "हम इन दोनों में से किसी भी चेन का रखरखाव नहीं करते। हमारा काम Lotus है, जो 21 दिसंबर 2026 को एक नए जेनेसिस ब्लॉक से शुरू हुआ। Lotus Legacy पर मौजूद कॉइन उसी Legacy चेन पर रहते हैं जिसका आप अनुसरण करते हैं; नोड सॉफ़्टवेयर के लिए उस चेन के अनुरक्षकों से संपर्क करें।"
     },
     "specs": {
       "heading": "प्रोटोकॉल स्पेसिफिकेशन (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "लाइव Lotus टेस्टनेट स्थिति और प्रोटोकॉल विवरण",
-    "liveLabel": "लाइव टेस्टनेट",
+    "ariaLabel": "लाइव Lotus मेननेट स्थिति और प्रोटोकॉल विवरण",
+    "liveLabel": "लाइव मेननेट",
     "fallbackLabel": "सत्यापित प्रोटोकॉल",
     "heightLabel": "ब्लॉक ऊंचाई",
     "heightValue": "#{height}",

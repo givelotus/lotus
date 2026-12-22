@@ -431,6 +431,8 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
     const hashLockHex = await computeSha256Hex(PREIMAGE)
     assert.equal(await verifyHtlcPreimage(PREIMAGE, hashLockHex), true)
     assert.equal(await verifyHtlcPreimage('22'.repeat(32), hashLockHex), false)
+    const prepareParams = []
+    const claimParams = []
 
     const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
       port2.start?.()
@@ -459,12 +461,8 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
               ],
             })
           case CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET:
-            return reply({
-              swapId: data.params.swapId,
-              hashLockHex,
-              preimageHex: data.params.exportPreimage ? PREIMAGE : undefined,
-              algorithm: 'sha256',
-            })
+            prepareParams.push(data.params)
+            return reply({ swapId: 'wallet-swap-1', hashLockHex, algorithm: 'sha256' })
           case CROSS_CHAIN_RPC_METHODS.HTLC_CREATE_LOCK:
             return reply({
               txid: 'aa'.repeat(32),
@@ -472,6 +470,7 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
               broadcasted: true,
             })
           case CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM:
+            claimParams.push(data.params)
             return reply({ txid: 'bb'.repeat(32), broadcasted: true })
           case CROSS_CHAIN_RPC_METHODS.HTLC_REFUND:
             return reply({ txid: 'cc'.repeat(32), refundedAtUnix: 1_800_000_000, broadcasted: true })
@@ -507,12 +506,10 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
       })
       assert.equal(accounts.length, 2)
 
-      const secret = await htlcPrepareSecret(session, {
-        swapId: 'swap-1',
-        exportPreimage: true,
-      })
-      assert.equal(secret.hashLockHex, hashLockHex)
-      assert.equal(secret.preimageHex, PREIMAGE)
+      // The wallet chooses the swap id and keeps the preimage; the page sends nothing.
+      const secret = await htlcPrepareSecret(session)
+      assert.deepEqual(prepareParams, [{}])
+      assert.deepEqual(secret, { swapId: 'wallet-swap-1', hashLockHex, algorithm: 'sha256' })
 
       const lock = await htlcCreateLock(session, {
         terms: {
@@ -529,7 +526,18 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
       assert.equal(lock.txid, 'aa'.repeat(32))
       assert.equal(lock.lockId, 'lock-1')
 
+      // The initiator claims without a preimage: its wallet holds it.
       const claim = await htlcClaim(session, {
+        swapId: 'swap-1',
+        chain: 'lotus',
+        caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+        lockId: 'lock-1',
+        hashLockHex,
+      })
+      assert.equal(claim.txid, 'bb'.repeat(32))
+      assert.equal('preimageHex' in claim, false)
+      // The responder passes the preimage it read from chain.
+      await htlcClaim(session, {
         swapId: 'swap-1',
         chain: 'lotus',
         caip2: CAIP2_CHAINS.LOTUS_TESTNET,
@@ -537,7 +545,8 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
         hashLockHex,
         preimageHex: PREIMAGE,
       })
-      assert.equal(claim.txid, 'bb'.repeat(32))
+      assert.equal('preimageHex' in claimParams[0], false)
+      assert.equal(claimParams[1].preimageHex, PREIMAGE)
 
       const refund = await htlcRefund(session, {
         swapId: 'swap-1',

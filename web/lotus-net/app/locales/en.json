@@ -737,10 +737,6 @@
         "title": "Lotus GPU Miner",
         "body": "Prebuilt OpenCL GPU miner packages for macOS, Linux, and Windows, verified with SHA256SUMS."
       },
-      "legacy": {
-        "title": "Lotus Legacy (v1) node",
-        "body": "The node for the original Lotus chain, with the Chronik indexer built in."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "The shared node engine Lotus is built on, published for eCash operators and reviewers."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "More resources",
-      "body": "Explore the {sdks}, {wallets}, or visit the {legacy} for earlier node binaries.",
+      "body": "Explore the {sdks} or {wallets}.",
+      "legacyNote": "Lotus Legacy node downloads are retired. {legacy}.",
       "sdksLink": "SDKs and protocol stack",
       "walletsLink": "choose a wallet",
-      "legacyLink": "Lotus Legacy (v1) release archive",
+      "legacyLink": "Read why on the Lotus Legacy page",
       "domainNoticeLink": "Verify official Lotus domains (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archive of node releases, SHA-256 checksums, and v1 protocol specs for Lotus Legacy (Lotus v1).",
+    "metaDescription": "Why Lotus Legacy node downloads are retired, and the archived v1 protocol specs for Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Archival notice",
       "strong": "Archival documentation:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "See Official Domains & Lineage Notice →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Node binaries, checksums, and protocol specs archived for Lotus Legacy (Lotus v1). Old lotus_ chain balances stay on v1 and do not carry over to the clean-slate xpi1 mainnet.",
-    "releases": {
-      "heading": "Node release · v11.6.1",
-      "intro": "Published by Give Lotus on October 14, 2026 for anyone still running a Lotus Legacy node. Always check the SHA-256 hash against the publisher's list before launching a binary.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS for Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux for x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · release notes and source archive",
-      "checksumsLink": "SHA-256 checksums",
-      "verifyHeading": "Verify a download",
-      "verifyBefore": "Check your downloaded archive's SHA-256 hash against the matching line in",
-      "verifyAfter": ". On macOS, run from the download directory:"
+    "lead": "Protocol specs archived for Lotus Legacy (Lotus v1). Old lotus_ chain balances stay on v1 and do not carry over to the clean-slate xpi1 mainnet.",
+    "retired": {
+      "heading": "Lotus Legacy node downloads are retired",
+      "body": "The Lotus Legacy chain is now maintained by two separate groups, and each has changed the rules. The last Legacy node we published, 12.8, implements neither set of changes, so it can no longer follow either chain. We no longer offer it here.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, 12.5 series) made Legacy a merged-mined chain on 16 December 2026. Blocks must now be anchored to blocks of Bitcoin, eCash, Bitcoin Cash or Litecoin, with limits on how many blocks in a row each parent chain may mine.",
+      "lotusia": "Lotusia (LotusiaStewardship, 12.2 series) requires, from 21 December 2026, that every transaction end with a fixed marker output valued at −2 sats, and ties every signature to its own chain. It added these rules as replay protection, so that a transaction made for its chain cannot be repeated on the Lotus Root chain.",
+      "closing": "We maintain neither chain. Our work is Lotus, which launched from a new genesis block on 21 December 2026. Coins on Lotus Legacy stay on whichever Legacy chain you follow; for node software, go to that chain's maintainers."
     },
     "specs": {
       "heading": "Protocol specifications (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live Lotus testnet status and protocol specs",
-    "liveLabel": "Live testnet",
+    "ariaLabel": "Live Lotus mainnet status and protocol specs",
+    "liveLabel": "Live mainnet",
     "fallbackLabel": "Verified protocol",
     "heightLabel": "Block height",
     "heightValue": "#{height}",
