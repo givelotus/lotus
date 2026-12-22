@@ -2,10 +2,10 @@
 
 ## Mine on mainnet
 
-Lotus mainnet is live. The quickest way to mine it is the public pool at `https://mainnet.lotus.net`, which is the pool built into `lotusd`. The miner connects to testnet unless you tell it otherwise, so select mainnet explicitly. With a miner package from the [Downloads page](/downloads/):
+Lotus mainnet is live. The quickest way to mine it is the public pool at `https://mainnet.lotus.net`, which is the pool built into `lotusd`. Mainnet is the miner's default network. With a miner package from the [Downloads page](/downloads/):
 
 ```bash
-./bin/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+./bin/lotus-miner-cli --mine-to-address YOUR_XPI_ADDRESS
 ```
 
 If you built from source as described below, the binary is `./target/release/lotus-miner-cli` and takes the same options.
@@ -13,7 +13,8 @@ If you built from source as described below, the binary is `./target/release/lot
 Two things to check before you start:
 
 - **Use an ordinary receive address.** The payout address must be a regular Lotus address that starts with `xpi1p`. A payment code, which starts with `xpi1z`, is refused by the pool. In Vase, copy the address that starts with `xpi1p`, not the payment code.
-- **Testnet addresses do not work on mainnet.** A `txpi1` address belongs to the public testnet. Leave out `--network mainnet` to keep mining there with test XPI.
+- **Testnet addresses do not work on mainnet.** A `txpi1` address belongs to the public testnet. Add `--network testnet` to mine there with test XPI.
+- **A miner you already set up keeps its network.** Releases from before mainnet wrote `network = "testnet"` into `~/.lotus-miner/config.toml`, and the desktop app remembers its pool. Change that line to `network = "mainnet"`, pass `--network mainnet`, or click **Mainnet** in the app.
 
 ## Build `lotus-miner-cli` from source
 
@@ -95,7 +96,7 @@ The first run writes `~/.lotus-miner/config.toml`. Command-line options override
 
 ```toml
 mine_to_address = "YOUR_XPI_ADDRESS"
-# "testnet" (https://testnet.lotus.net) or "mainnet" (https://mainnet.lotus.net)
+# "mainnet" (https://mainnet.lotus.net) or "testnet" (https://testnet.lotus.net)
 network = "mainnet"
 # Optional: any Lotus node's pool by URL, DNS name or IP:port. Overrides network.
 # pool_url = "http://127.0.0.1:10604"
@@ -104,7 +105,7 @@ gpu_index = 0
 ```
 
 - `mine_to_address`: the address that is paid.
-- `network`: which public pool to use when `pool_url` is not set. The default is `testnet`.
+- `network`: which public pool to use when `pool_url` is not set. The default is `mainnet`.
 - `pool_url`: a specific node or pool.
 - `rpc_poll_interval`: seconds between job requests when the pool does not support waiting for the next block.
 - `gpu_index`: zero-based GPU index.
@@ -122,10 +123,10 @@ Label a rig with `--worker-id rig1`. The miner then identifies itself to the poo
 
 ## Try it on testnet first
 
-Testnet is the miner's default network, so leaving out `--network` mines test XPI on `https://testnet.lotus.net`. Use a testnet address, which starts with `txpi1p`:
+`--network testnet` mines test XPI on `https://testnet.lotus.net`. Use a testnet address, which starts with `txpi1p`:
 
 ```bash
-./target/release/lotus-miner-cli --mine-to-address YOUR_TESTNET_ADDRESS
+./target/release/lotus-miner-cli --network testnet --mine-to-address YOUR_TESTNET_ADDRESS
 ```
 
 To test against your own node, start it with `lotusd -testnet`, set `pooladdress` to a testnet address, and use `--pool-url http://127.0.0.1:11604`. When that works, switch the address and the port to mainnet.

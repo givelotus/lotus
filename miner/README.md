@@ -57,19 +57,19 @@ Measure a device without a node or an address:
 
 ## Mine on a public pool
 
-The miner defaults to **testnet**. Pass `--network mainnet` to mine mainnet.
+The miner defaults to **mainnet**. Pass `--network testnet` to mine testnet.
 
 | `--network` | Pool |
 | --- | --- |
-| `testnet` (default) | `https://testnet.lotus.net` |
-| `mainnet` | `https://mainnet.lotus.net` |
+| `mainnet` (default) | `https://mainnet.lotus.net` |
+| `testnet` | `https://testnet.lotus.net` |
 
 ```sh
 # Mainnet
-./target/release/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+./target/release/lotus-miner-cli --mine-to-address YOUR_XPI_ADDRESS
 
 # Testnet
-./target/release/lotus-miner-cli --mine-to-address YOUR_TESTNET_ADDRESS
+./target/release/lotus-miner-cli --network testnet --mine-to-address YOUR_TESTNET_ADDRESS
 ```
 
 ### Payout address
@@ -119,7 +119,11 @@ refuses jobs for another chain until it is restarted.
 ## Configuration file
 
 Without `--config`, the miner reads `~/.lotus-miner/config.toml` and writes a
-default one on first run. Command-line options override the file. See
+default one on first run. Command-line options override the file. A `network`
+or `pool_url` line already in the file is kept as it is: a file written while
+testnet was the default says `network = "testnet"`, and stays on testnet until
+you change that line or pass `--network mainnet`. The desktop app likewise
+keeps the pool URL it last saved. See
 [config.example.toml](config.example.toml).
 
 ```toml

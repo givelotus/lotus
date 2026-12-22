@@ -23,9 +23,9 @@ Pre-built standalone binaries for the Lotus (XPI) GPU miner with automatic
    ```sh
    ./bin/lotus-miner-cli --bench 10
    ```
-3. Mine to the public pool (`https://testnet.lotus.net` by default; pass
-   `--network mainnet` or click **Mainnet** in `lotus-miner-gui` for
-   `https://mainnet.lotus.net`), or point `--pool-url` at any Lotus node or pool
+3. Mine to the public pool (`https://mainnet.lotus.net` by default; pass
+   `--network testnet` or click **Testnet** in `lotus-miner-gui` for
+   `https://testnet.lotus.net`), or point `--pool-url` at any Lotus node or pool
    by URL, DNS name, or IP address:
    ```sh
    ./bin/lotus-miner-cli --mine-to-address YOUR_XPI_ADDRESS
