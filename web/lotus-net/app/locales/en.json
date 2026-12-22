@@ -763,6 +763,19 @@
       "note": "Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik, see {apiGuide}.",
       "apiGuideLink": "the developer API guide"
     },
+    "nodeWallet": {
+      "link": "Node wallet",
+      "heading": "Open the wallet built into your node",
+      "intro": "The Lotus node comes with its own wallet: a web app that the node shows in your browser, on the same computer. There is nothing more to install. On Linux or macOS, keep the node running, open a second terminal inside {dir}, and ask the node for a link.",
+      "mainnetLabel": "If you started the node on mainnet, which is the default:",
+      "mainnetAria": "Get a link to the node wallet on mainnet",
+      "testnetLabel": "If you started the testnet node with the steps above:",
+      "testnetAria": "Get a link to the node wallet on testnet",
+      "open": "The command prints a link after the word {field}. It starts with {mainnetUrl} on mainnet and {testnetUrl} on testnet. Open it in a browser on the same computer and the wallet opens, already signed in. There you can create a wallet or open one you already have.",
+      "expiry": "The link works once and stops working after two minutes. Run the command again whenever you need a new one, and do not share it.",
+      "keys": "Your wallet keys stay in the node, on your own computer. If you would rather have a lighter wallet for everyday payments, use {vase}.",
+      "testnetNote": "Testnet XPI has no monetary value."
+    },
     "compilerInstall": {
       "heading": "Install the Lotus Compiler ({pkg} {version})",
       "npmIntro": "Install the published {pkg} ({version}) CLI from npm (Node.js 20+), which provides {compileCmd}, {shortCmd}, the {tokenCmd} CLI, and the built-in Edition 2026.3 {stdPkg} package. Browse complete examples in the {gallery}:",
