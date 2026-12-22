@@ -39,9 +39,26 @@ type Notifier interface {
 	NotifyTopic(ctx context.Context, topicHash string, kind push.NotifyKind) (push.NotifySummary, error)
 }
 
+// AddressAlerts turns transaction alerts for a Lotus address on or off for the
+// inbox of pubkeyXOnly. Alerts arrive in that inbox as encrypted envelopes.
+type AddressAlerts interface {
+	Register(ctx context.Context, address, pubkeyXOnly string) error
+	Unregister(ctx context.Context, address, pubkeyXOnly string) error
+}
+
+var (
+	// ErrAlertAddress rejects an address that is malformed or on a network this
+	// server does not watch.
+	ErrAlertAddress = errors.New("not a Lotus address on a network this server watches")
+	// ErrAlertsFull reports that no more addresses can be registered.
+	ErrAlertsFull = errors.New("transaction alert registrations are full")
+)
+
 type HandlerConfig struct {
-	Store                   Store
-	Notifier                Notifier
+	Store    Store
+	Notifier Notifier
+	// AddressAlerts enables the address alert routes when set.
+	AddressAlerts           AddressAlerts
 	AllowedOrigins          []string
 	TrustEdgeHeader         bool
 	RateLimitPerMinute      int
@@ -55,6 +72,7 @@ type HandlerConfig struct {
 type Handler struct {
 	store           Store
 	notifier        Notifier
+	addressAlerts   AddressAlerts
 	allowedOrigins  map[string]struct{}
 	trustEdgeHeader bool
 	requireStamp    bool
@@ -105,6 +123,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	return &Handler{
 		store:           cfg.Store,
 		notifier:        cfg.Notifier,
+		addressAlerts:   cfg.AddressAlerts,
 		allowedOrigins:  origins,
 		trustEdgeHeader: cfg.TrustEdgeHeader,
 		requireStamp:    cfg.RequireStamp,
@@ -129,6 +148,46 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/payreq/inbox/{topicHash}/{id}", h.handleDelete)
 	mux.HandleFunc("OPTIONS /api/v1/payreq/tokens", h.handleCORS)
 	mux.HandleFunc("POST /api/v1/payreq/tokens", h.handleIssueContactToken)
+	if h.addressAlerts != nil {
+		mux.HandleFunc("OPTIONS /api/v1/payreq/inbox/{topicHash}/addresses/{address}", h.handleCORS)
+		mux.HandleFunc("PUT /api/v1/payreq/inbox/{topicHash}/addresses/{address}", h.handleAddressAlert)
+		mux.HandleFunc("DELETE /api/v1/payreq/inbox/{topicHash}/addresses/{address}", h.handleAddressAlert)
+	}
+}
+
+// handleAddressAlert turns transaction alerts for one address on (PUT) or off
+// (DELETE) for the caller's inbox. Only the inbox owner can change them: the
+// request carries the same signed headers as reading the inbox.
+func (h *Handler) handleAddressAlert(w http.ResponseWriter, r *http.Request) {
+	h.applyCORS(w, r)
+	if !h.allowIP(r) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
+	topicHash := r.PathValue("topicHash")
+	if !topicHash64Re.MatchString(topicHash) {
+		writeError(w, http.StatusBadRequest, "topicHash must be 64 lowercase hex characters")
+		return
+	}
+	if err := h.authenticateBIP340(r, topicHash); err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	pubkey := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Lotus-Pubkey")))
+	apply := h.addressAlerts.Register
+	if r.Method == http.MethodDelete {
+		apply = h.addressAlerts.Unregister
+	}
+	switch err := apply(r.Context(), r.PathValue("address"), pubkey); {
+	case errors.Is(err, ErrAlertAddress):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrAlertsFull):
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "could not update transaction alerts")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *Handler) StartPruner(ctx context.Context) {
@@ -162,7 +221,7 @@ func (h *Handler) applyCORS(w http.ResponseWriter, r *http.Request) {
 		if _, ok := h.allowedOrigins[origin]; ok {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Lotus-Contact-Token, X-Lotus-Stamp, X-Lotus-Pubkey, X-Lotus-Timestamp, X-Lotus-Signature")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}

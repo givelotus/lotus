@@ -355,3 +355,90 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 		t.Fatalf("expected 429 on rate limit exceeded, got %d", thirdRec.Code)
 	}
 }
+
+type recordedAlerts struct {
+	calls []string
+	err   error
+}
+
+func (r *recordedAlerts) Register(_ context.Context, address, pubkey string) error {
+	r.calls = append(r.calls, "on "+address+" "+pubkey)
+	return r.err
+}
+
+func (r *recordedAlerts) Unregister(_ context.Context, address, pubkey string) error {
+	r.calls = append(r.calls, "off "+address+" "+pubkey)
+	return r.err
+}
+
+func TestAddressAlertsBelongToTheInboxOwner(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	priv, pkHex, topicHash := testKeypair(t, 0x07)
+	otherPriv, otherPk, _ := testKeypair(t, 0x08)
+	alerts := &recordedAlerts{}
+	mux := http.NewServeMux()
+	payreq.NewHandler(payreq.HandlerConfig{
+		Store:         payreq.NewMemoryStore(),
+		AddressAlerts: alerts,
+		Now:           func() time.Time { return now },
+	}).Register(mux)
+
+	do := func(method string, signer [32]byte, signerPk string, ts time.Time) int {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/payreq/inbox/"+topicHash+"/addresses/lotus-address", nil)
+		if signerPk != "" {
+			pk, tsStr, sig := signPullHeaders(t, signer, signerPk, topicHash, ts.Unix())
+			req.Header.Set("X-Lotus-Pubkey", pk)
+			req.Header.Set("X-Lotus-Timestamp", tsStr)
+			req.Header.Set("X-Lotus-Signature", sig)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	// Only the wallet that owns the inbox may change its alerts.
+	if code := do(http.MethodPut, priv, "", now); code != http.StatusUnauthorized {
+		t.Fatalf("unsigned request: status %d, want 401", code)
+	}
+	if code := do(http.MethodPut, otherPriv, otherPk, now); code != http.StatusUnauthorized {
+		t.Fatalf("request signed by another wallet: status %d, want 401", code)
+	}
+	if code := do(http.MethodDelete, priv, pkHex, now.Add(-time.Hour)); code != http.StatusUnauthorized {
+		t.Fatalf("stale signature: status %d, want 401", code)
+	}
+	if len(alerts.calls) != 0 {
+		t.Fatalf("rejected requests changed alerts: %v", alerts.calls)
+	}
+
+	if code := do(http.MethodPut, priv, pkHex, now); code != http.StatusNoContent {
+		t.Fatalf("turning alerts on: status %d, want 204", code)
+	}
+	if code := do(http.MethodDelete, priv, pkHex, now); code != http.StatusNoContent {
+		t.Fatalf("turning alerts off: status %d, want 204", code)
+	}
+	want := []string{"on lotus-address " + pkHex, "off lotus-address " + pkHex}
+	if len(alerts.calls) != 2 || alerts.calls[0] != want[0] || alerts.calls[1] != want[1] {
+		t.Fatalf("calls = %v, want %v", alerts.calls, want)
+	}
+
+	for err, status := range map[error]int{
+		payreq.ErrAlertAddress:   http.StatusBadRequest,
+		payreq.ErrAlertsFull:     http.StatusServiceUnavailable,
+		context.DeadlineExceeded: http.StatusInternalServerError,
+	} {
+		alerts.err = err
+		if code := do(http.MethodPut, priv, pkHex, now); code != status {
+			t.Fatalf("%v: status %d, want %d", err, code, status)
+		}
+	}
+
+	// Without transaction alerts configured the routes do not exist.
+	plain := http.NewServeMux()
+	payreq.NewHandler(payreq.HandlerConfig{Store: payreq.NewMemoryStore()}).Register(plain)
+	rec := httptest.NewRecorder()
+	plain.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/payreq/inbox/"+topicHash+"/addresses/lotus-address", nil))
+	if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("alerts off: status %d, want 404 or 405", rec.Code)
+	}
+}
