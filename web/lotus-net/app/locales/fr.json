@@ -737,10 +737,6 @@
         "title": "Mineur GPU Lotus",
         "body": "Paquets précompilés du mineur GPU OpenCL pour macOS, Linux et Windows, vérifiés avec SHA256SUMS."
       },
-      "legacy": {
-        "title": "Nœud Lotus Legacy (v1)",
-        "body": "Le nœud de la chaîne Lotus d’origine, avec l’indexeur Chronik intégré."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Le moteur de nœud partagé sur lequel Lotus est construit, publié pour les opérateurs et les relecteurs d’eCash."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Ressources complémentaires",
-      "body": "Découvrez {sdks}, {wallets}, ou consultez les {legacy} pour les binaires de nœuds antérieurs.",
+      "body": "Découvrez {sdks} ou {wallets}.",
+      "legacyNote": "Les téléchargements du nœud Lotus Legacy sont retirés. {legacy}.",
       "sdksLink": "les SDK et la pile protocolaire",
       "walletsLink": "choisissez un portefeuille",
-      "legacyLink": "archives des versions Lotus Legacy (v1)",
+      "legacyLink": "Lisez pourquoi sur la page Lotus Legacy",
       "domainNoticeLink": "Vérifier les domaines officiels de Lotus (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archives des versions de nœud, sommes de contrôle SHA-256 et spécifications du protocole v1 pour Lotus Legacy (Lotus v1).",
+    "metaDescription": "Pourquoi les téléchargements du nœud Lotus Legacy sont retirés, et les spécifications archivées du protocole v1 de Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Avis d’archive",
       "strong": "Documentation d’archive :",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "Consulter l’avis sur les domaines officiels et la filiation →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Binaires de nœud, sommes de contrôle et spécifications du protocole archivés pour Lotus Legacy (Lotus v1). Les anciens soldes de la chaîne lotus_ restent sur la v1 et ne sont pas transférés sur le réseau principal xpi1 reparti de zéro.",
-    "releases": {
-      "heading": "Version du nœud · v11.6.1",
-      "intro": "Publié par Give Lotus le 14 octobre 2026 pour quiconque fait encore tourner un nœud Lotus Legacy. Vérifiez toujours le hachage SHA-256 par rapport à la liste de l’éditeur avant de lancer un binaire.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS pour Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux pour x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · notes de version et archive des sources",
-      "checksumsLink": "Sommes de contrôle SHA-256",
-      "verifyHeading": "Vérifier un téléchargement",
-      "verifyBefore": "Vérifiez le hachage SHA-256 de votre archive téléchargée par rapport à la ligne correspondante dans",
-      "verifyAfter": ". Sur macOS, exécutez depuis le dossier de téléchargement :"
+    "lead": "Spécifications du protocole archivées pour Lotus Legacy (Lotus v1). Les anciens soldes de la chaîne lotus_ restent sur la v1 et ne sont pas transférés sur le réseau principal xpi1 reparti de zéro.",
+    "retired": {
+      "heading": "Les téléchargements du nœud Lotus Legacy sont retirés",
+      "body": "La chaîne Lotus Legacy est désormais maintenue par deux groupes distincts, et chacun en a modifié les règles. Le dernier nœud Legacy que nous avons publié, le 12.8, n'implémente aucun des deux ensembles de modifications ; il ne peut donc plus suivre aucune des deux chaînes. Nous ne le proposons plus ici.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, série 12.5) a fait de Legacy une chaîne à minage fusionné le 16 décembre 2026. Les blocs doivent désormais être ancrés à des blocs de Bitcoin, eCash, Bitcoin Cash ou Litecoin, avec des limites sur le nombre de blocs consécutifs que chaque chaîne parente peut miner.",
+      "lotusia": "Lotusia (LotusiaStewardship, série 12.2) exige, depuis le 21 décembre 2026, que chaque transaction se termine par une sortie marqueur fixe d'une valeur de −2 sats, et lie chaque signature à sa propre chaîne. Ces règles ont été ajoutées comme protection contre le rejeu, afin qu'une transaction créée pour sa chaîne ne puisse pas être répétée sur la chaîne de Lotus Root.",
+      "closing": "Nous ne maintenons aucune de ces deux chaînes. Notre travail, c'est Lotus, lancé à partir d'un nouveau bloc de genèse le 21 décembre 2026. Les pièces sur Lotus Legacy restent sur la chaîne Legacy que vous suivez ; pour le logiciel de nœud, adressez-vous aux mainteneurs de cette chaîne."
     },
     "specs": {
       "heading": "Spécifications du protocole (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "État en direct du testnet Lotus et spécifications du protocole",
-    "liveLabel": "Testnet en direct",
+    "ariaLabel": "État en direct du mainnet Lotus et spécifications du protocole",
+    "liveLabel": "Mainnet en direct",
     "fallbackLabel": "Protocole vérifié",
     "heightLabel": "Hauteur de bloc",
     "heightValue": "#{height}",

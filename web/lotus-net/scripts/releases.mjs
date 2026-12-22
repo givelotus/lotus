@@ -1,6 +1,6 @@
 // Collects the published daemon releases shown on /downloads/.
 //
-// The node, Lotus Legacy and eCashd binaries are published as GitHub releases
+// The node, miner and eCashd binaries are published as GitHub releases
 // by the release pipeline. This reads them at build time, so a site build that
 // follows a release picks it up with no change to this repository. When GitHub
 // cannot be reached the committed snapshot in app/data/releases.json is kept,
@@ -14,10 +14,11 @@ const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES
 
 // Order is the order on the page. A product lists the newest release that has
 // downloadable files; releases published without files are skipped.
+// Lotus Legacy node releases are left out on purpose: the site no longer offers
+// them, and /legacy/ explains why.
 const PRODUCTS = [
   { id: 'node', repos: ['givelotus/lotusd'], tag: /^lotus-v/ },
   { id: 'miner', repos: ['givelotus/lotus'], tag: /^miner-v/, semver: true },
-  { id: 'legacy', repos: ['givelotus/lotusd'], tag: /^v\d+\.\d+\.\d+$/, semver: true },
   { id: 'ecashd', repos: ['givelotus/ecashd'], tag: /^ecashd-v|^v\d/ },
 ]
 

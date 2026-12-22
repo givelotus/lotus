@@ -737,10 +737,6 @@
         "title": "Penambang GPU Lotus",
         "body": "Paket penambang GPU OpenCL siap pakai untuk macOS, Linux, dan Windows, terverifikasi dengan SHA256SUMS."
       },
-      "legacy": {
-        "title": "Node Lotus Legacy (v1)",
-        "body": "Node untuk rantai Lotus asli, dengan pengindeks Chronik bawaan."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Mesin node bersama yang menjadi dasar Lotus, diterbitkan untuk operator dan peninjau eCash."
@@ -794,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Sumber daya lainnya",
-      "body": "Jelajahi {sdks}, {wallets}, atau kunjungi {legacy} untuk biner node terdahulu.",
+      "body": "Jelajahi {sdks} atau {wallets}.",
+      "legacyNote": "Unduhan node Lotus Legacy telah dihentikan. {legacy}.",
       "sdksLink": "SDK dan tumpukan protokol",
       "walletsLink": "pilih dompet",
-      "legacyLink": "arsip rilis Lotus Legacy (v1)",
+      "legacyLink": "Baca alasannya di halaman Lotus Legacy",
       "domainNoticeLink": "Verifikasi domain resmi Lotus (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -2192,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Arsip rilis node, checksum SHA-256, dan spesifikasi protokol v1 untuk Lotus Legacy (Lotus v1).",
+    "metaDescription": "Alasan unduhan node Lotus Legacy dihentikan, serta spesifikasi protokol v1 yang diarsipkan untuk Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Pemberitahuan arsip",
       "strong": "Dokumentasi arsip:",
@@ -2201,17 +2198,13 @@
       "domainNoticeLink": "Lihat Pemberitahuan Domain Resmi & Silsilah →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Biner node, checksum, dan spesifikasi protokol yang diarsipkan untuk Lotus Legacy (Lotus v1). Saldo rantai lotus_ lama tetap berada di v1 dan tidak berpindah ke mainnet xpi1 yang dimulai dari awal.",
-    "releases": {
-      "heading": "Rilis node · v11.6.1",
-      "intro": "Diterbitkan oleh Give Lotus pada 14 Oktober 2026 bagi siapa pun yang masih menjalankan node Lotus Legacy. Selalu periksa hash SHA-256 terhadap daftar penerbit sebelum menjalankan biner.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS untuk Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux untuk x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · catatan rilis dan arsip sumber",
-      "checksumsLink": "Checksum SHA-256",
-      "verifyHeading": "Verifikasi unduhan",
-      "verifyBefore": "Periksa hash SHA-256 arsip yang Anda unduh terhadap baris yang sesuai di",
-      "verifyAfter": ". Di macOS, jalankan dari direktori unduhan:"
+    "lead": "Spesifikasi protokol yang diarsipkan untuk Lotus Legacy (Lotus v1). Saldo rantai lotus_ lama tetap berada di v1 dan tidak berpindah ke mainnet xpi1 yang dimulai dari awal.",
+    "retired": {
+      "heading": "Unduhan node Lotus Legacy telah dihentikan",
+      "body": "Rantai Lotus Legacy kini dipelihara oleh dua kelompok yang terpisah, dan masing-masing telah mengubah aturannya. Node Legacy terakhir yang kami terbitkan, 12.8, tidak menerapkan satu pun dari kedua rangkaian perubahan itu, sehingga tidak lagi dapat mengikuti rantai mana pun. Kami tidak lagi menyediakannya di sini.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, seri 12.5) menjadikan Legacy rantai merged mining pada 16 Desember 2026. Blok kini harus ditambatkan ke blok Bitcoin, eCash, Bitcoin Cash, atau Litecoin, dengan batas jumlah blok berturut-turut yang boleh ditambang tiap rantai induk.",
+      "lotusia": "Lotusia (LotusiaStewardship, seri 12.2) mewajibkan, sejak 21 Desember 2026, setiap transaksi diakhiri dengan output penanda tetap bernilai −2 sats, dan mengikat setiap tanda tangan ke rantainya sendiri. Aturan ini ditambahkan sebagai perlindungan replay, agar transaksi yang dibuat untuk rantainya tidak dapat diulang di rantai Lotus Root.",
+      "closing": "Kami tidak memelihara kedua rantai tersebut. Pekerjaan kami adalah Lotus, yang diluncurkan dari blok genesis baru pada 21 Desember 2026. Koin di Lotus Legacy tetap berada di rantai Legacy mana pun yang Anda ikuti; untuk perangkat lunak node, hubungi pemelihara rantai tersebut."
     },
     "specs": {
       "heading": "Spesifikasi protokol (Lotus v1)",
@@ -3815,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Status langsung testnet Lotus dan spesifikasi protokol",
-    "liveLabel": "Testnet langsung",
+    "ariaLabel": "Status langsung mainnet Lotus dan spesifikasi protokol",
+    "liveLabel": "Mainnet langsung",
     "fallbackLabel": "Protokol terverifikasi",
     "heightLabel": "Tinggi blok",
     "heightValue": "#{height}",
