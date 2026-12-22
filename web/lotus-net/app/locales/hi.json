@@ -4339,5 +4339,16 @@
       "downloadsLink": "डाउनलोड और SHA256SUMS पर जाएँ →",
       "faqLink": "पूरा FAQ पढ़ें →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus नेटवर्क",
+    "mainnet": "मेननेट",
+    "testnet": "टेस्टनेट",
+    "pasteHint": "Vase में {network} पर Receive खोलें, फिर अपना पता यहाँ पेस्ट करें।",
+    "addressLabel": "{network} का प्राप्ति पता",
+    "newAddressLabel": "{network} का नया प्राप्ति पता",
+    "invalidAddress": "Vase में दिखाया गया {network} का प्राप्ति पता पेस्ट करें। यह {prefix} से शुरू होता है।",
+    "openVase": "Vase खोलें (नया टैब)",
+    "unavailable": "Citizens अभी {network} तक नहीं पहुँच पा रहा है। बाद में फिर कोशिश करें।"
   }
 }

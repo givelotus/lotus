@@ -4339,5 +4339,16 @@
       "downloadsLink": "Zu Downloads & SHA256SUMS →",
       "faqLink": "Vollständige FAQ lesen →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus-Netzwerk",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Öffne „Empfangen“ in Vase im {network} und füge deine Adresse hier ein.",
+    "addressLabel": "Empfangsadresse ({network})",
+    "newAddressLabel": "Neue Empfangsadresse ({network})",
+    "invalidAddress": "Füge die Empfangsadresse im {network} ein, die Vase anzeigt. Sie beginnt mit {prefix}.",
+    "openVase": "Vase öffnen (neuer Tab)",
+    "unavailable": "Citizens erreicht das {network} gerade nicht. Versuche es später noch einmal."
   }
 }

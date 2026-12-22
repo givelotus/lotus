@@ -79,8 +79,14 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if unconfiguredReply.Code != http.StatusNotFound {
 		t.Fatal("wallet link exposed without a configured profile")
 	}
-	walletProfile := walletLinkProfile{ID: "wallet-fixture", Checkpoint: strings.Repeat("d", 64), AddressHRP: "txpi", Network: "test"}
-	hosted.walletChain = fixedWalletChain(walletProfile)
+	walletProfile := walletLinkProfile{ID: "wallet-fixture", Checkpoint: strings.Repeat("d", 64), AddressHRP: "txpi", Network: "test", name: "testnet"}
+	mainnetProfile := walletLinkProfile{ID: "wallet-fixture-mainnet", Checkpoint: strings.Repeat("e", 64), AddressHRP: "xpi", Network: "main", name: "mainnet"}
+	hosted.walletChains = fixedWalletChains(walletProfile, mainnetProfile)
+	for range 2 {
+		if _, err := pool.Exec(ctx, walletLinkNetworksMigration); err != nil {
+			t.Fatal("admit mainnet receiving addresses:", err)
+		}
+	}
 	assertDisabled := httptest.NewRecorder()
 	unconfigured = http.NewServeMux()
 	hosted.register(unconfigured, pool)
@@ -275,6 +281,51 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	changed := walletReply("PUT", `{"address":"`+minedTestAddress+`","scope":"`+relinked.Scope+`"}`)
 	if changed.Address == nil || *changed.Address != minedTestAddress || changed.Scope == relinked.Scope {
 		t.Fatal("wallet replacement did not commit or retire the previous scope")
+	}
+
+	// Mainnet is a second link beside the testnet one: its own address, its
+	// own scope, and no test funds.
+	onMainnet := func(method, body string) (*httptest.ResponseRecorder, walletLinkFields) {
+		t.Helper()
+		reply := request(method, walletLinkPath+"?network=mainnet", body, true, cookie)
+		var fields walletLinkFields
+		if reply.Code == http.StatusOK {
+			if err := json.Unmarshal(reply.Body.Bytes(), &fields); err != nil || fields.Scope == "" {
+				t.Fatalf("invalid mainnet wallet link response, err=%v", err)
+			}
+		}
+		return reply, fields
+	}
+	reply, mainnetLink := onMainnet("GET", "")
+	assertStatus(reply, http.StatusOK)
+	if mainnetLink.Address != nil || mainnetLink.Profile.ID != mainnetProfile.ID || mainnetLink.Profile.Network != "main" ||
+		mainnetLink.Profile.AddressHRP != "xpi" || mainnetLink.Scope == changed.Scope || mainnetLink.TestFunds || !changed.TestFunds {
+		t.Fatalf("mainnet did not start as its own empty link: %+v", mainnetLink)
+	}
+	reply, _ = onMainnet("PUT", `{"address":"`+minedTestAddress+`","scope":"`+mainnetLink.Scope+`"}`)
+	assertStatus(reply, http.StatusBadRequest)
+	assertStatus(request("PUT", walletLinkPath, `{"address":"`+typedMainnetAddress+`","scope":"`+changed.Scope+`"}`, true, cookie), http.StatusBadRequest)
+	reply, _ = onMainnet("PUT", `{"address":"`+typedMainnetAddress+`","scope":"`+changed.Scope+`"}`)
+	assertStatus(reply, http.StatusConflict)
+	reply, savedMainnet := onMainnet("PUT", `{"address":"`+strings.ToUpper(typedMainnetAddress)+`","scope":"`+mainnetLink.Scope+`"}`)
+	assertStatus(reply, http.StatusOK)
+	if savedMainnet.Address == nil || *savedMainnet.Address != typedMainnetAddress || savedMainnet.Scope == mainnetLink.Scope {
+		t.Fatal("the mainnet receiving address was not saved")
+	}
+	if kept := walletReply("GET", ""); kept.Address == nil || *kept.Address != minedTestAddress || kept.Scope != changed.Scope {
+		t.Fatal("saving a mainnet address changed the testnet link")
+	}
+	if kept := request("GET", walletLinkPath+"?network=testnet", "", true, cookie); kept.Code != http.StatusOK || !strings.Contains(kept.Body.String(), minedTestAddress) {
+		t.Fatal("the testnet link is not readable by name")
+	}
+	assertStatus(request("GET", walletLinkPath+"?network=regtest", "", true, cookie), http.StatusNotFound)
+	reply, removedMainnet := onMainnet("PUT", `{"address":null,"scope":"`+savedMainnet.Scope+`"}`)
+	assertStatus(reply, http.StatusOK)
+	if removedMainnet.Address != nil {
+		t.Fatal("the mainnet receiving address was not removed")
+	}
+	if kept := walletReply("GET", ""); kept.Address == nil || *kept.Address != minedTestAddress {
+		t.Fatal("removing the mainnet address removed the testnet one")
 	}
 
 	receipt := request("GET", testFundsPath, "", true, cookie)

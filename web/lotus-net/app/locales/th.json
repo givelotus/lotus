@@ -4339,5 +4339,16 @@
       "downloadsLink": "ไปที่ดาวน์โหลดและ SHA256SUMS →",
       "faqLink": "อ่านคำถามที่พบบ่อยฉบับเต็ม →"
     }
+  },
+  "citizensNetwork": {
+    "label": "เครือข่าย Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "เทสต์เน็ต",
+    "pasteHint": "เปิดหน้ารับเงินใน Vase บน {network} แล้ววางที่อยู่ของคุณที่นี่",
+    "addressLabel": "ที่อยู่รับเงินบน {network}",
+    "newAddressLabel": "ที่อยู่รับเงินใหม่บน {network}",
+    "invalidAddress": "วางที่อยู่รับเงินบน {network} ที่แสดงใน Vase ที่อยู่นี้ขึ้นต้นด้วย {prefix}",
+    "openVase": "เปิด Vase (แท็บใหม่)",
+    "unavailable": "ขณะนี้ Citizens เชื่อมต่อกับ {network} ไม่ได้ โปรดลองอีกครั้งภายหลัง"
   }
 }

@@ -1,6 +1,12 @@
 <script setup>
-const props = defineProps({ receipt: String, testnet: Boolean, fetchPage: { type: Function, required: true } })
-const explorer = useRuntimeConfig().public.memberPoolExplorer
+import { useI18n } from 'vue-i18n'
+// testCoins names the amounts "test XPI". Without it the caller is a testnet
+// or private review panel, as before. explorerBase is the Explorer of the
+// network the payouts are on.
+const props = defineProps({ receipt: String, testnet: Boolean, testCoins: { type: Boolean, default: true }, explorerBase: String, fetchPage: { type: Function, required: true } })
+const { t } = useI18n({ useScope: 'global' })
+const configuredExplorer = useRuntimeConfig().public.memberPoolExplorer
+const explorer = computed(() => configuredExplorer && (props.explorerBase || configuredExplorer))
 const headingId = useId()
 const history = ref(null)
 const pageCursors = ref([null])
@@ -101,7 +107,7 @@ onBeforeUnmount(() => request?.abort())
         <tbody role="rowgroup">
           <tr role="row" v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">
             <td role="cell">
-              <strong>{{ formatXpi(reward.atoms, history.atomicUnitsPerCoin) }} test XPI</strong>
+              <strong>{{ formatXpi(reward.atoms, history.atomicUnitsPerCoin) }} {{ testCoins ? t('citizenProfilePage.testXpiUnit') : 'XPI' }}</strong>
               <span class="payout-detail">{{ maturityLabel(reward.blocksToMaturity) }}</span>
             </td>
             <td role="cell">

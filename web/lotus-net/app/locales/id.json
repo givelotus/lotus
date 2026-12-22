@@ -4339,5 +4339,16 @@
       "downloadsLink": "Buka Unduhan & SHA256SUMS →",
       "faqLink": "Baca FAQ selengkapnya →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Jaringan Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Buka Terima di Vase pada {network}, lalu tempel alamat Anda di sini.",
+    "addressLabel": "Alamat penerima {network}",
+    "newAddressLabel": "Alamat penerima {network} baru",
+    "invalidAddress": "Tempel alamat penerima {network} yang ditampilkan di Vase. Alamatnya diawali {prefix}.",
+    "openVase": "Buka Vase (tab baru)",
+    "unavailable": "Citizens tidak dapat menjangkau {network} saat ini. Coba lagi nanti."
   }
 }

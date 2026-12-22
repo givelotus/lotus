@@ -4339,5 +4339,16 @@
       "downloadsLink": "Перейти к загрузкам и SHA256SUMS →",
       "faqLink": "Читать полный FAQ →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Сеть Lotus",
+    "mainnet": "Мейннет",
+    "testnet": "Тестнет",
+    "pasteHint": "Откройте «Получить» в Vase в сети «{network}» и вставьте сюда свой адрес.",
+    "addressLabel": "Адрес для получения ({network})",
+    "newAddressLabel": "Новый адрес для получения ({network})",
+    "invalidAddress": "Вставьте адрес для получения в сети «{network}», который показывает Vase. Он начинается с {prefix}.",
+    "openVase": "Открыть Vase (новая вкладка)",
+    "unavailable": "Citizens сейчас не может подключиться к сети «{network}». Попробуйте позже."
   }
 }

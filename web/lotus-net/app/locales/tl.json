@@ -4339,5 +4339,16 @@
       "downloadsLink": "Pumunta sa Mga Download at SHA256SUMS →",
       "faqLink": "Basahin ang buong FAQ →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Network ng Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Buksan ang Receive sa Vase sa {network}, pagkatapos ay i-paste dito ang address mo.",
+    "addressLabel": "Receiving address sa {network}",
+    "newAddressLabel": "Bagong receiving address sa {network}",
+    "invalidAddress": "I-paste ang receiving address sa {network} na ipinapakita sa Vase. Nagsisimula ito sa {prefix}.",
+    "openVase": "Buksan ang Vase (bagong tab)",
+    "unavailable": "Hindi maabot ng Citizens ang {network} sa ngayon. Subukan ulit mamaya."
   }
 }

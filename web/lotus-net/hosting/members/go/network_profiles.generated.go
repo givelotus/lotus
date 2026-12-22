@@ -7,4 +7,13 @@ const (
 	activeTestnetRpcHashOrder = "reverse-native"
 	historicalPayoutChainID   = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
 	resetPayoutChainID        = "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806"
+	mainnetProfileID          = "lotus-mainnet"
+	mainnetRpcHashOrder       = "reverse-native"
+	mainnetChainID            = "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab"
+	regtestChainID            = "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a"
+	mainnetRpcNetwork         = "main"
+	testnetRpcNetwork         = "test"
+	mainnetAddressHRP         = "xpi"
+	testnetAddressHRP         = "txpi"
+	regtestAddressHRP         = "rxpi"
 )

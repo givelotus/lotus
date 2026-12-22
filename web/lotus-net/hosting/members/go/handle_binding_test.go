@@ -625,3 +625,66 @@ func TestHandleBindingMigrationShape(t *testing.T) {
 		}
 	}
 }
+
+// With mainnet the default and the testnet still served, a binding made on
+// the testnet stays readable everywhere, an address picks its own network, and
+// a new binding without a named network goes to mainnet.
+func TestHandleBindingServesMainnetAndTestnet(t *testing.T) {
+	h := newHandleHarness(t)
+	h.api.network, h.api.others = lotusNetworks["mainnet"], []lotusNetwork{lotusNetworks["testnet"]}
+	h.store.setHandle("acct-1", "alice")
+	h.store.setHandle("acct-2", "bob")
+	earlier := newTestWallet(t, lotusNetworks["testnet"], 7)
+	h.bindWallet(t, "acct-1", earlier)
+
+	me := decodeBody[handleMeResponse](t, h.do("GET", handlesPath+"/me", "acct-1", ""))
+	if me.Network != "mainnet" || me.AddressHRP != "xpi" || len(me.Networks) != 2 ||
+		me.Networks[0] != (handleNetworkView{"mainnet", "xpi"}) || me.Networks[1] != (handleNetworkView{"testnet", "txpi"}) ||
+		me.Binding == nil || me.Binding.Network != "testnet" || me.Binding.Address != earlier.address() {
+		t.Fatalf("me = %+v, binding = %+v", me, me.Binding)
+	}
+	pkh := me.Binding.OwnerPKH
+	for _, path := range []string{handlesPath + "/alice", handlesPath + "?address=" + earlier.address(), handlesPath + "?owner_pkh=" + pkh} {
+		rec := h.do("GET", path, "", "")
+		got := decodeBody[handlePublicResponse](t, rec)
+		if rec.Code != 200 || got.Handle != "alice" || got.Network != "testnet" || got.Address != earlier.address() {
+			t.Errorf("testnet binding at %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// The same key is a different address on mainnet, and nobody holds it there.
+	mainnetTwin := newTestWallet(t, lotusNetworks["mainnet"], 7)
+	if rec := h.do("GET", handlesPath+"?address="+mainnetTwin.address(), "", ""); rec.Code != 404 {
+		t.Fatalf("a testnet binding answered for a mainnet address: %d", rec.Code)
+	}
+	if rec := h.do("GET", handlesPath+"?address="+newTestWallet(t, lotusNetworks["regtest"], 7).address(), "", ""); rec.Code != 400 {
+		t.Fatalf("an address on a network that is not served = %d", rec.Code)
+	}
+
+	// A mainnet wallet signs for mainnet: its challenge names that network and
+	// a signature made for the testnet chain does not prove it.
+	wallet := newTestWallet(t, lotusNetworks["mainnet"], 9)
+	c := h.challenge(t, "acct-2", wallet)
+	if c.Network != "mainnet" || !strings.Contains(c.Message, "Network: mainnet") {
+		t.Fatalf("challenge = %+v", c)
+	}
+	wrongChain := testWallet{key: wallet.key, network: lotusNetworks["testnet"]}
+	if rec := h.bind("acct-2", c.ChallengeID, wrongChain.sign(c.Message)); rec.Code != 401 {
+		t.Fatalf("a testnet signature bound a mainnet address: %d", rec.Code)
+	}
+	h.bindWallet(t, "acct-2", wallet)
+	got := decodeBody[handlePublicResponse](t, h.do("GET", handlesPath+"/bob", "", ""))
+	if got.Network != "mainnet" || got.Address != wallet.address() {
+		t.Fatalf("mainnet binding = %+v", got)
+	}
+
+	// An account has one binding: a mainnet one takes the place of the testnet one.
+	h.bindWallet(t, "acct-1", newTestWallet(t, lotusNetworks["mainnet"], 11))
+	moved := decodeBody[handleMeResponse](t, h.do("GET", handlesPath+"/me", "acct-1", ""))
+	if moved.Binding == nil || moved.Binding.Network != "mainnet" {
+		t.Fatalf("rebinding on mainnet = %+v", moved.Binding)
+	}
+	if rec := h.do("GET", handlesPath+"?address="+earlier.address(), "", ""); rec.Code != 404 {
+		t.Fatalf("the replaced testnet binding still resolves: %d", rec.Code)
+	}
+}

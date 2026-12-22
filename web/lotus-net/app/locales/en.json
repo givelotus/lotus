@@ -4339,5 +4339,16 @@
       "downloadsLink": "Go to Downloads & SHA256SUMS →",
       "faqLink": "Read the full FAQ →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus network",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Open Receive in Vase on {network}, then paste your address here.",
+    "addressLabel": "{network} receiving address",
+    "newAddressLabel": "New {network} receiving address",
+    "invalidAddress": "Paste the {network} receiving address shown in Vase. It starts with {prefix}.",
+    "openVase": "Open Vase (new tab)",
+    "unavailable": "Citizens cannot reach {network} right now. Try again later."
   }
 }

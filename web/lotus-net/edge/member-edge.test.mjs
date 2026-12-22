@@ -284,6 +284,45 @@ test('supports approved mining payouts cursor, scope headers, and IPv6 client IP
   })
 })
 
+test('passes the named Lotus network to the wallet address and payout routes, and nothing else', async () => {
+  const reached = []
+  await withMockFetch(async (url, init) => {
+    reached.push(`${init.method} ${String(url).slice(CITIZENS_ORIGIN.length)}`)
+    return Response.json({})
+  }, async () => {
+    const send = (method, path) => worker.fetch(new Request(`${SITE_ORIGIN}${path}`, {
+      method,
+      headers: { 'cf-connecting-ip': '203.0.113.10', origin: SITE_ORIGIN, 'content-type': 'application/json' },
+      body: method === 'PUT' ? '{"address":null,"scope":"s"}' : undefined,
+    }), configuredEnv())
+    const allowed = [
+      ['GET', '/api/member/wallet-address'],
+      ['GET', '/api/member/wallet-address?network=mainnet'],
+      ['GET', '/api/member/wallet-address?network=testnet'],
+      ['PUT', '/api/member/wallet-address?network=mainnet'],
+      ['GET', '/api/member/mining/payouts?network=testnet'],
+      ['GET', '/api/member/mining/payouts?network=mainnet&cursor=next_page_1'],
+    ]
+    for (const [method, path] of allowed) {
+      assert.equal((await send(method, path)).status, 200, `${method} ${path}`)
+    }
+    assert.deepEqual(reached, allowed.map(([method, path]) => `${method} ${path}`))
+    for (const [method, path] of [
+      ['GET', '/api/member/wallet-address?network=regtest'],
+      ['GET', '/api/member/wallet-address?network='],
+      ['GET', '/api/member/wallet-address?network=mainnet&network=testnet'],
+      ['GET', '/api/member/wallet-address?cursor=next_page_1'],
+      ['PUT', '/api/member/wallet-address?network=mainnet&extra=1'],
+      ['GET', '/api/member/mining/payouts?network=mainnet&cursor='],
+      ['GET', '/api/member/mining/payouts?cursor=a&cursor=b'],
+      ['GET', '/api/member/test-funds?network=testnet'],
+    ]) {
+      assert.equal((await send(method, path)).status, 404, `${method} ${path}`)
+    }
+    assert.equal(reached.length, allowed.length)
+  })
+})
+
 test('rejects non-JSON upstream responses and cross-origin redirects with 502 no-store', async () => {
   await withMockFetch(async () => {
     return new Response('<html>Cloudflare Access Login</html>', {

@@ -4339,5 +4339,16 @@
       "downloadsLink": "Aller aux Téléchargements et SHA256SUMS →",
       "faqLink": "Lire toute la FAQ →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Réseau Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Ouvrez Recevoir dans Vase sur le réseau {network}, puis collez votre adresse ici.",
+    "addressLabel": "Adresse de réception ({network})",
+    "newAddressLabel": "Nouvelle adresse de réception ({network})",
+    "invalidAddress": "Collez l’adresse de réception du réseau {network} affichée dans Vase. Elle commence par {prefix}.",
+    "openVase": "Ouvrir Vase (nouvel onglet)",
+    "unavailable": "Citizens ne peut pas joindre le réseau {network} pour le moment. Réessayez plus tard."
   }
 }

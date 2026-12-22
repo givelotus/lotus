@@ -16,6 +16,9 @@ import (
 //go:embed migrations/012_wallet_link.sql
 var walletLinkMigration string
 
+//go:embed migrations/022_wallet_link_networks.sql
+var walletLinkNetworksMigration string
+
 const walletLinkSchemaProbe = `
 	SELECT wallet_link_generation FROM citizens.accounts LIMIT 0;
 	SELECT account_id, profile_id, checkpoint, address, revision FROM citizens.wallet_links LIMIT 0
@@ -40,14 +43,14 @@ func walletLinkScope(profile walletLinkProfile, account, generation string, revi
 	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *signup) registerWalletLink(mux *http.ServeMux, chain *walletChain, miningPayouts bool) {
+func (s *signup) registerWalletLink(mux *http.ServeMux, chains *walletChains) {
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		mux.HandleFunc(method+" "+walletLinkPath, s.protect(method, func(w http.ResponseWriter, r *http.Request) {
-			profile, ok := chain.forRequest(w, r)
+			profile, ok := chains.forRequest(w, r)
 			if !ok {
 				return
 			}
-			s.walletLink(w, r, profile, miningPayouts)
+			s.walletLink(w, r, profile, chains.payouts[profile.name] != nil)
 		}))
 	}
 }
@@ -88,20 +91,19 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 			authError(w, http.StatusBadRequest, "Provide a receiving address choice and the current account scope.")
 			return
 		case string(address) != "null":
-			if err := json.Unmarshal(address, &requested); err != nil {
-				authError(w, http.StatusBadRequest, "Enter a native Vase testnet receiving address.")
-				return
+			canonical, valid := "", json.Unmarshal(address, &requested) == nil
+			if valid {
+				canonical, valid = canonicalWalletLinkAddress(requested, profile)
 			}
-			canonical, valid := canonicalWalletLinkAddress(requested, profile)
 			if !valid {
-				authError(w, http.StatusBadRequest, "Enter a native Vase testnet receiving address.")
+				authError(w, http.StatusBadRequest, "Enter a Vase receiving address that starts with "+profile.AddressHRP+"1.")
 				return
 			}
 			requested = canonical
 		}
 	}
 
-	fields := walletLinkFields{Email: email, Profile: profile, MiningPayouts: miningPayouts, TestFunds: s.testFundsEnabled}
+	fields := walletLinkFields{Email: email, Profile: profile, MiningPayouts: miningPayouts, TestFunds: s.testFundsEnabled && profile.Network == testnetRpcNetwork}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockVerifiedMemberSession(ctx, tx, account, email, digest); err != nil {
 			return err
@@ -144,7 +146,7 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 	case errors.Is(err, errNewsletterScopeChanged):
 		memberUnauthorized(w)
 	case errors.Is(err, errWalletLinkChanged):
-		authError(w, http.StatusConflict, "The account, testnet, or receiving address changed. Reload before saving.")
+		authError(w, http.StatusConflict, "The account, network, or receiving address changed. Reload before saving.")
 	case err != nil:
 		sessionUnavailable(w)
 	default:
