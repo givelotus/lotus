@@ -2068,18 +2068,17 @@ onBeforeUnmount(() => {
     </section>
     <header class="access-header">
       <p class="access-brand"><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span><span class="brand-sub">Vase</span></p>
-      <p class="network-pill" :class="{ 'network-pill--offline': !checkpoint && !busy }">{{ networkLabel }}</p>
-      <div v-if="networkChoiceVisible" class="network-choice">
-        <span>Network</span>
-        <UiSelect
-          class="network-choice-select"
-          aria-label="Network"
-          :model-value="network.id"
-          :options="logoutNetworkOptions"
-          :disabled="busy || accountBusy"
-          @update:model-value="pickNetwork($event)"
-        />
-      </div>
+      <UiSelect
+        v-if="networkChoiceVisible"
+        class="network-pill network-pill-select"
+        :class="{ 'network-pill--offline': !checkpoint && !busy }"
+        aria-label="Network"
+        :model-value="network.id"
+        :options="logoutNetworkOptions"
+        :disabled="busy || accountBusy"
+        @update:model-value="pickNetwork($event)"
+      />
+      <p v-else class="network-pill" :class="{ 'network-pill--offline': !checkpoint && !busy }">{{ networkLabel }}</p>
     </header>
     <aside v-if="extAuthHandoffDone || pendingExtAuthNonce || extAuthHandoffError" class="ext-auth-banner" data-testid="ext-auth-handoff-banner" role="status">
       <p v-if="extAuthHandoffDone" class="ext-auth-banner-ok">{{ extAuthHandoffStatus }}</p>
@@ -2429,7 +2428,7 @@ onBeforeUnmount(() => {
   width: auto;
   min-height: 32px;
   padding: .25rem .65rem .25rem .45rem;
-  margin: -.15rem 0 -.25rem;
+  margin: 0 0 .6rem;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -2683,19 +2682,21 @@ onBeforeUnmount(() => {
   border: 1px solid currentColor;
   color: var(--warning, #92400e);
 }
-.network-choice {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-basis: 100%;
+.network-pill-select {
+  min-width: auto;
+  min-height: auto;
+  gap: .35rem;
+  cursor: pointer;
+  background: rgba(16, 185, 129, .1);
+  color: inherit;
+  font: inherit;
+  border: 1px solid rgba(52, 211, 153, .32);
+  border-radius: 999px;
+  padding: .26rem .75rem;
 }
-.network-choice > span {
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.network-choice-select {
-  min-width: 11rem;
+.network-pill-select:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 .ext-auth-banner {
   margin: 0 0 0.85rem;
