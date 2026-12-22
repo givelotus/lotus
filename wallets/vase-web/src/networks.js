@@ -48,7 +48,7 @@ export const knownNetworks = Object.freeze({
     genesis: Object.freeze({ from: 'constant',
       hash: registry.profiles?.[registry.signing_profiles?.mainnet]?.genesis_rpc_hex ?? null }),
     backupProfile: 'lotus-mainnet',
-    features: Object.freeze({ payments: true, accountBackups: true, mining: false, testFunds: false }),
+    features: Object.freeze({ payments: true, accountBackups: true, mining: true, testFunds: false }),
   }),
 });
 

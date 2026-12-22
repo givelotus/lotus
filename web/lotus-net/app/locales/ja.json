@@ -175,7 +175,7 @@
       "ctaWhy": "なぜ Lotus？",
       "ctaDevelopers": "開発者向け",
       "ctaTour": "経済ツアーを見る →",
-      "launchBanner": "メインネットは2026年12月21日（20:50 UTC・冬至）公開 · 公開テストネットを今すぐ体験",
+      "launchBanner": "Lotus メインネット稼働中 · 2026年12月21日 20:50 UTC（冬至）に始動",
       "ctaMineVase": "Vaseで無料マイニング（約5分）→",
       "countdownUnits": {
         "d": "日",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "ペイウォールなし。プレマインなし、参加費なし。あなたが掘り、あなたが鍵を握る。",
-      "sub": "メインネットは 2026年12月21日（冬至）20:50 UTC にローンチします。今日 Vase を開けば、約 5 分で公開テストネットでのマイニングを始められます。",
+      "sub": "メインネットは 2026年12月21日（冬至）20:50 UTC に稼働を開始しました。Vase を開けば、約 5 分でマイニングを始められます。先に練習したい場合は、公開テストネットも引き続き利用できます。",
       "ctaMine": "Vaseで無料マイニングを始める（約5分）→"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Lotus (XPI) ノード＆ツールのダウンロード",
-    "metaDescription": "検証済みの Lotus (XPI) テストネットノードバイナリ、Lotus Compiler、Vase Web ウォレット、適合性テストベクターをダウンロード。",
+    "metaDescription": "検証済みの Lotus (XPI) ノードバイナリ、Lotus Compiler、Vase Web ウォレット、適合性テストベクターをダウンロード。",
     "heading": "ダウンロード",
-    "lead": "検証済みの Lotus テストネットノードバイナリを入手し、コントラクトコンパイラを導入し、ブラウザで Vase を開くか、公開テストベクターで自作クライアントを検証できます。",
+    "lead": "検証済みの Lotus ノードバイナリを入手し、コントラクトコンパイラを導入し、ブラウザで Vase を開くか、公開テストベクターで自作クライアントを検証できます。",
     "node": {
       "tag": "ノード",
       "titlePrefix": "Lotus ノード（",
       "titleSuffix": "）",
-      "body": "組み込み Chronik インデクシングと WebSocket ピアリングを備えたフルテストネットノード。ビルド済み tarball は Linux x86-64 向けです。macOS や ARM64 では下のソースから直接ビルドしてください。",
+      "body": "メインネットと公開テストネットに対応したフルノード。Chronik インデクシングと WebSocket ピアリングを内蔵しています。ビルド済みアーカイブは Linux x86-64、Linux ARM64、Apple シリコン搭載 macOS 向けに公開しており、全ファイルはこのページの下部に一覧があります。その他の環境ではソースからビルドしてください。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "リリースノート",
       "linuxSetup": "Linux セットアップ",
-      "sourceBuild": "macOS / ARM64 ビルド"
+      "sourceBuild": "ソースからビルド"
     },
     "miner": {
       "tag": "マイナー",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "ウォレット · Web",
       "title": "Vase Web Wallet",
-      "body": "インストール不要でブラウザからテストネット XPI を送受信できます。ネイティブの iOS・Android ウォレットは現在開発中です。",
+      "body": "インストール不要でブラウザから XPI を送受信できます。Vase はメインネットで開き、練習用に公開テストネットへ切り替えることもできます。ネイティブの iOS・Android ウォレットは現在開発中です。",
       "ctaOpen": "Vase Web を開く",
       "ctaStatus": "Vase Web の状態",
       "ctaNative": "Vase Native"
@@ -731,15 +731,11 @@
       "lead": "リリースパイプラインが公開したすべてのビルドとチェックサムを掲載しています。実行前に必ず SHA256SUMS でファイルを検証してください。",
       "node": {
         "title": "Lotus ノード",
-        "body": "現行の Lotus ノードリリース。メインネット公開まではテストネットビルドが提供されます。"
+        "body": "現行の Lotus ノードリリース。同じノードでメインネットと公開テストネットの両方を動かせます。"
       },
       "miner": {
         "title": "Lotus GPU マイナー",
         "body": "macOS・Linux・Windows 向けのビルド済み OpenCL GPU マイナーパッケージ（SHA256SUMS 検証済み）。"
-      },
-      "legacy": {
-        "title": "Lotus Legacy（v1）ノード",
-        "body": "元の Lotus チェーン用のノード。Chronik インデクサーを内蔵しています。"
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +759,19 @@
       "note": "必ず新しいテスト用鍵を使用してください（テストネットはリセットされる場合があります）。ローカルの JSON-RPC や Chronik へのクエリ方法は{apiGuide}をご覧ください。",
       "apiGuideLink": "開発者向け API ガイド"
     },
+    "nodeWallet": {
+      "link": "ノードのウォレット",
+      "heading": "ノードに組み込まれたウォレットを開く",
+      "intro": "Lotus ノードにはウォレットが付属しています。ノードが同じコンピューター上のブラウザに表示するウェブアプリで、追加でインストールするものはありません。Linux または macOS でノードを起動したまま、{dir} 内で別のターミナルを開き、ノードにリンクを発行させます。",
+      "mainnetLabel": "ノードをメインネット（既定）で起動した場合：",
+      "mainnetAria": "メインネットのノードウォレットへのリンクを取得する",
+      "testnetLabel": "上記の手順でテストネットノードを起動した場合：",
+      "testnetAria": "テストネットのノードウォレットへのリンクを取得する",
+      "open": "コマンドを実行すると、{field} という語の後にリンクが表示されます。リンクはメインネットでは {mainnetUrl}、テストネットでは {testnetUrl} で始まります。同じコンピューターのブラウザで開くと、サインイン済みの状態でウォレットが開きます。そこで新しいウォレットを作成するか、既存のウォレットを開けます。",
+      "expiry": "リンクは一度しか使えず、2 分で無効になります。新しいリンクが必要になったらコマンドをもう一度実行してください。リンクは他人に教えないでください。",
+      "keys": "ウォレットの鍵は、あなた自身のコンピューター上のノードに保管されたままです。日常の支払いにもっと手軽なウォレットを使いたい場合は、{vase} をご利用ください。",
+      "testnetNote": "テストネットの XPI に金銭的な価値はありません。"
+    },
     "compilerInstall": {
       "heading": "Lotus コンパイラをインストールする（{pkg} {version}）",
       "npmIntro": "npm（Node.js 20 以上）から公開済みの {pkg}（{version}）CLI をインストールします。{compileCmd}、{shortCmd}、{tokenCmd} CLI、および組み込みの Edition 2026.3 {stdPkg} パッケージが含まれています。完全なサンプルは{gallery}で閲覧できます：",
@@ -781,10 +790,11 @@
     },
     "moreResources": {
       "heading": "関連リソース",
-      "body": "{sdks}を調べるか、{wallets}か、旧チェーンのノードバイナリについては{legacy}をご覧ください。",
+      "body": "{sdks}や{wallets}をご覧ください。",
+      "legacyNote": "Lotus Legacy ノードのダウンロード提供は終了しました。{legacy}。",
       "sdksLink": "SDK とプロトコルスタック",
       "walletsLink": "ウォレットを選ぶ",
-      "legacyLink": "Lotus Legacy (v1) リリースアーカイブ",
+      "legacyLink": "理由は Lotus Legacy ページをご覧ください",
       "domainNoticeLink": "Lotus 公式ドメインを確認（lotus.net と givelotus.org / lotusia.org の違い）→"
     }
   },
@@ -2027,22 +2037,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 取引所連携",
-    "metaDescription": "取引所およびカストディアン向けに、公開テストネットでの Lotus (XPI) 入出金と Chronik インデクシングの接続方法を解説。",
+    "metaDescription": "取引所およびカストディアン向けに、公開テストネットでの検証を経てメインネットで Lotus (XPI) 入出金と Chronik インデクシングを接続する方法を解説。",
     "backToDevelopers": "開発者",
     "heading": "Lotus 取引所連携",
-    "leadBefore": "公開テストネット専用：メインネット入金はまだ有効にしないでください。本ガイドは、取引所やカストディチームが Lotus (XPI) の入出金と会計処理を組み込み・検証するための全手順をまとめています。テストネットは Bech32m の txpi1 アドレス（メインネットは xpi1）を使い、Lotus Legacy の lotus_ アドレスとは一切混在しません。すべて単一の",
+    "leadBefore": "Lotus メインネットは稼働中です。本ガイドは、取引所やカストディチームが Lotus (XPI) の入出金と会計処理を組み込み・検証するための全手順をまとめています。メインネットは Bech32m の xpi1 アドレス（テストネットは txpi1）を使い、Lotus Legacy の lotus_ アドレスとは一切混在しません。すべて単一の",
     "leadAfter": "ノードと内蔵 Chronik インデクサー上で動作します。",
     "parameters": {
       "heading": "ネットワークパラメータと連携ピン",
-      "introBefore": "まず Lotus テストネット（テスト XPI に金銭的価値はありません）で連携を検証し、本番市場を開く前に承認済みのメインネットリリース、ジェネシスハッシュ、ブロック 1 チェックポイント、および署名の",
+      "introBefore": "まず Lotus テストネット（テスト XPI に金銭的価値はありません）で連携を検証し、本番市場を開く前に承認済みのメインネットリリース、ジェネシスハッシュ、および署名の",
       "introAfter": "を固定してください。",
       "colParam": "パラメータ",
       "colSpec": "仕様",
       "colRequirement": "運用要件",
       "pins": {
         "addressPrefix": {
-          "param": "アドレスプレフィックス（テストネット）",
+          "param": "アドレスプレフィックス（メインネット / テストネット）",
           "note": "入金アドレスを割り当てる前に、固定されたネットワークと照合して検証してください。"
+        },
+        "genesis": {
+          "param": "メインネットのジェネシスブロック",
+          "note": "入金を受け付ける前に、ノードがブロック 0 のハッシュとしてこの値を返すことを確認してください。"
         },
         "baseUnit": {
           "param": "基本会計単位",
@@ -2076,7 +2090,7 @@
       "step1": {
         "title": "起動時にノードと Chronik を固定検証",
         "p1": "精査済みの",
-        "p2": "リリースを内蔵 Chronik インデクサーとともに 1 つ稼働させます。起動・再起動のたびに、ジェネシスブロック、ブロック 1 チェックポイント、署名の",
+        "p2": "リリースを内蔵 Chronik インデクサーとともに 1 つ稼働させます。起動・再起動のたびに、ジェネシスブロック、署名の",
         "p3": "、アドレスプレフィックス、RPC ネットワークセレクタをアサートしてください。いずれかのピンが一致しない場合は入出金を自動停止します。"
       },
       "step2": {
@@ -2175,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1) 向けのノードリリース、SHA-256 チェックサム、v1 プロトコル仕様のアーカイブ。",
+    "metaDescription": "Lotus Legacy ノードのダウンロード提供を終了した理由と、Lotus Legacy (Lotus v1) 向け v1 プロトコル仕様のアーカイブ。",
     "banner": {
       "aria": "アーカイブに関するお知らせ",
       "strong": "アーカイブドキュメント：",
@@ -2184,17 +2198,13 @@
       "domainNoticeLink": "公式ドメインと系統に関するお知らせを見る →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Lotus Legacy (Lotus v1) 向けにアーカイブされたノードバイナリ、チェックサム、プロトコル仕様です。旧 lotus_ チェーンの残高は v1 に残り、新設の xpi1 メインネットへは引き継がれません。",
-    "releases": {
-      "heading": "ノードリリース · v11.6.1",
-      "intro": "現在も Lotus Legacy ノードを運用している方向けに、Give Lotus が2026年10月14日に公開しました。バイナリを起動する前に、必ず公開元のリストと SHA-256 ハッシュを照合してください。",
-      "macosLink": "Lotus Legacy v11.6.1 · Apple シリコン搭載 macOS 用 (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux x86-64 用 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · リリースノートとソースアーカイブ",
-      "checksumsLink": "SHA-256 チェックサム",
-      "verifyHeading": "ダウンロードの検証",
-      "verifyBefore": "ダウンロードしたアーカイブの SHA-256 ハッシュを、次のファイル内の対応行と照合してください：",
-      "verifyAfter": "。macOS の場合、ダウンロード先ディレクトリで次を実行します："
+    "lead": "Lotus Legacy (Lotus v1) 向けにアーカイブされたプロトコル仕様です。旧 lotus_ チェーンの残高は v1 に残り、新設の xpi1 メインネットへは引き継がれません。",
+    "retired": {
+      "heading": "Lotus Legacy ノードのダウンロード提供は終了しました",
+      "body": "Lotus Legacy チェーンは現在、別々の 2 つのグループによって維持されており、それぞれがルールを変更しました。私たちが最後に公開した Legacy ノード 12.8 はどちらの変更も実装していないため、いずれのチェーンにも追従できなくなりました。ここでの提供は終了しました。",
+      "lotusRoot": "Lotus Root（LotusDevOrg、12.5 系）は 2026 年 12 月 16 日に Legacy をマージマイニングのチェーンにしました。ブロックは Bitcoin、eCash、Bitcoin Cash、Litecoin のいずれかのブロックにアンカーされる必要があり、各親チェーンが連続して採掘できるブロック数には上限があります。",
+      "lotusia": "Lotusia（LotusiaStewardship、12.2 系）は 2026 年 12 月 21 日から、すべてのトランザクションが −2 sats の価値を持つ固定のマーカー出力で終わることを要求し、すべての署名を自身のチェーンに結び付けます。これらのルールはリプレイ保護として追加されたもので、自身のチェーン向けに作られたトランザクションが Lotus Root チェーン上で繰り返されないようにするためです。",
+      "closing": "私たちはどちらのチェーンも維持していません。私たちが取り組んでいるのは、2026 年 12 月 21 日に新しいジェネシスブロックから始動した Lotus です。Lotus Legacy 上のコインは、あなたが追従する Legacy チェーンに残ります。ノードソフトウェアについては、そのチェーンのメンテナーにお問い合わせください。"
     },
     "specs": {
       "heading": "プロトコル仕様（Lotus v1）",
@@ -3798,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus テストネットのライブ状況とプロトコル仕様",
-    "liveLabel": "ライブテストネット",
+    "ariaLabel": "Lotus メインネットのライブ状況とプロトコル仕様",
+    "liveLabel": "ライブメインネット",
     "fallbackLabel": "検証済みプロトコル",
     "heightLabel": "ブロック高",
     "heightValue": "#{height}",

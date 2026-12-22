@@ -175,7 +175,7 @@
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers",
       "ctaTour": "Take the Economic Tour →",
-      "launchBanner": "Mainnet launches Dec 21, 2026 (20:50 UTC · Winter Solstice) · Try the public testnet today",
+      "launchBanner": "Lotus mainnet is live · Launched Dec 21, 2026 at 20:50 UTC, the Winter Solstice",
       "ctaMineVase": "Mine Free in Vase (~5 min) →",
       "countdownUnits": {
         "d": "d",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "No paywall. No pre‑mine, no buy‑in. You mine it, you hold the keys.",
-      "sub": "Mainnet launches on the Winter Solstice, December 21, 2026 at 20:50 UTC. Open Vase today and mine on the public testnet in about 5 minutes.",
+      "sub": "Mainnet went live on the Winter Solstice, December 21, 2026 at 20:50 UTC. Open Vase and start mining in about 5 minutes. The public testnet is still there if you want to practice first.",
       "ctaMine": "Start Mining Free in Vase (~5 min) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Download Lotus (XPI) Node & Tools",
-    "metaDescription": "Download verified Lotus (XPI) testnet node binaries, the Lotus Compiler, Vase Web Wallet, and conformance test vectors.",
+    "metaDescription": "Download verified Lotus (XPI) node binaries, the Lotus Compiler, Vase Web Wallet, and conformance test vectors.",
     "heading": "Downloads",
-    "lead": "Grab verified binaries for the Lotus testnet node, install the contract compiler, open Vase in your browser, or check your own client against our published test vectors.",
+    "lead": "Grab verified binaries for the Lotus node, install the contract compiler, open Vase in your browser, or check your own client against our published test vectors.",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Full testnet node with embedded Chronik indexing and WebSocket peering. Prebuilt tarballs target Linux x86-64. On macOS or ARM64, build directly from source below.",
+      "body": "Full node for mainnet and the public testnet, with embedded Chronik indexing and WebSocket peering. Prebuilt archives are published for Linux x86-64, Linux ARM64, and macOS on Apple Silicon; every file is listed further down this page. On other systems, build from source.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Release notes",
       "linuxSetup": "Linux setup",
-      "sourceBuild": "macOS / ARM64 build"
+      "sourceBuild": "Build from source"
     },
     "miner": {
       "tag": "Miner",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Send and receive testnet XPI in your browser without installing anything. Native iOS and Android wallets are still under construction.",
+      "body": "Send and receive XPI in your browser without installing anything. Vase opens on mainnet, and you can switch to the public testnet to practice. Native iOS and Android wallets are still under construction.",
       "ctaOpen": "Open Vase Web",
       "ctaStatus": "Vase Web status",
       "ctaNative": "Vase Native"
@@ -731,15 +731,11 @@
       "lead": "Here is every build our release pipeline has published, paired with its checksums. Always check a file against SHA256SUMS before running it.",
       "node": {
         "title": "Lotus node",
-        "body": "Current Lotus node releases. Expect testnet builds here until mainnet launches."
+        "body": "Current Lotus node releases. The same node runs mainnet and the public testnet."
       },
       "miner": {
         "title": "Lotus GPU Miner",
         "body": "Prebuilt OpenCL GPU miner packages for macOS, Linux, and Windows, verified with SHA256SUMS."
-      },
-      "legacy": {
-        "title": "Lotus Legacy (v1) node",
-        "body": "The node for the original Lotus chain, with the Chronik indexer built in."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +759,19 @@
       "note": "Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik, see {apiGuide}.",
       "apiGuideLink": "the developer API guide"
     },
+    "nodeWallet": {
+      "link": "Node wallet",
+      "heading": "Open the wallet built into your node",
+      "intro": "The Lotus node comes with its own wallet: a web app that the node shows in your browser, on the same computer. There is nothing more to install. On Linux or macOS, keep the node running, open a second terminal inside {dir}, and ask the node for a link.",
+      "mainnetLabel": "If you started the node on mainnet, which is the default:",
+      "mainnetAria": "Get a link to the node wallet on mainnet",
+      "testnetLabel": "If you started the testnet node with the steps above:",
+      "testnetAria": "Get a link to the node wallet on testnet",
+      "open": "The command prints a link after the word {field}. It starts with {mainnetUrl} on mainnet and {testnetUrl} on testnet. Open it in a browser on the same computer and the wallet opens, already signed in. There you can create a wallet or open one you already have.",
+      "expiry": "The link works once and stops working after two minutes. Run the command again whenever you need a new one, and do not share it.",
+      "keys": "Your wallet keys stay in the node, on your own computer. If you would rather have a lighter wallet for everyday payments, use {vase}.",
+      "testnetNote": "Testnet XPI has no monetary value."
+    },
     "compilerInstall": {
       "heading": "Install the Lotus Compiler ({pkg} {version})",
       "npmIntro": "Install the published {pkg} ({version}) CLI from npm (Node.js 20+), which provides {compileCmd}, {shortCmd}, the {tokenCmd} CLI, and the built-in Edition 2026.3 {stdPkg} package. Browse complete examples in the {gallery}:",
@@ -781,10 +790,11 @@
     },
     "moreResources": {
       "heading": "More resources",
-      "body": "Explore the {sdks}, {wallets}, or visit the {legacy} for earlier node binaries.",
+      "body": "Explore the {sdks} or {wallets}.",
+      "legacyNote": "Lotus Legacy node downloads are retired. {legacy}.",
       "sdksLink": "SDKs and protocol stack",
       "walletsLink": "choose a wallet",
-      "legacyLink": "Lotus Legacy (v1) release archive",
+      "legacyLink": "Read why on the Lotus Legacy page",
       "domainNoticeLink": "Verify official Lotus domains (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -2027,22 +2037,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus exchange integration",
-    "metaDescription": "How exchanges and custodians wire up Lotus (XPI) deposits, withdrawals, and Chronik indexing on the public testnet.",
+    "metaDescription": "How exchanges and custodians wire up Lotus (XPI) deposits, withdrawals, and Chronik indexing on mainnet, after qualifying on the public testnet.",
     "backToDevelopers": "Developers",
     "heading": "Lotus exchange integration",
-    "leadBefore": "Public Testnet only: do not enable mainnet deposits yet. This guide covers everything an exchange or custody team needs to wire up and verify Lotus (XPI) deposits, withdrawals, and accounting. Testnet uses Bech32m txpi1 addresses (xpi1 on mainnet), which never mix with lotus_ addresses from Lotus Legacy, and everything runs off the same",
+    "leadBefore": "Lotus mainnet is live. This guide covers everything an exchange or custody team needs to wire up and verify Lotus (XPI) deposits, withdrawals, and accounting. Mainnet uses Bech32m xpi1 addresses (txpi1 on testnet), which never mix with lotus_ addresses from Lotus Legacy, and everything runs off the same",
     "leadAfter": "node and its built-in Chronik indexer.",
     "parameters": {
       "heading": "Network parameters & integration pins",
-      "introBefore": "Qualify your integration against the Lotus testnet first (test XPI has no cash value), then pin the approved mainnet release, genesis hash, block-one checkpoint, and signing",
+      "introBefore": "Qualify your integration against the Lotus testnet first (test XPI has no cash value), then pin the approved mainnet release, genesis hash, and signing",
       "introAfter": "before opening production markets.",
       "colParam": "Parameter",
       "colSpec": "Specification",
       "colRequirement": "Operational requirement",
       "pins": {
         "addressPrefix": {
-          "param": "Address prefix (testnet)",
+          "param": "Address prefix (mainnet / testnet)",
           "note": "Validate against the pinned network before assigning deposit addresses."
+        },
+        "genesis": {
+          "param": "Mainnet genesis block",
+          "note": "Check that your node reports this hash for block 0 before you accept deposits."
         },
         "baseUnit": {
           "param": "Base accounting unit",
@@ -2076,7 +2090,7 @@
       "step1": {
         "title": "Pin node & Chronik on startup",
         "p1": "Run one reviewed",
-        "p2": "release with its embedded Chronik indexer. On every start or restart, assert the genesis block, block-one checkpoint, signing",
+        "p2": "release with its embedded Chronik indexer. On every start or restart, assert the genesis block, signing",
         "p3": ", address prefix, and RPC network selector. Pause deposits and withdrawals automatically if any pin diverges."
       },
       "step2": {
@@ -2175,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archive of node releases, SHA-256 checksums, and v1 protocol specs for Lotus Legacy (Lotus v1).",
+    "metaDescription": "Why Lotus Legacy node downloads are retired, and the archived v1 protocol specs for Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Archival notice",
       "strong": "Archival documentation:",
@@ -2184,17 +2198,13 @@
       "domainNoticeLink": "See Official Domains & Lineage Notice →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Node binaries, checksums, and protocol specs archived for Lotus Legacy (Lotus v1). Old lotus_ chain balances stay on v1 and do not carry over to the clean-slate xpi1 mainnet.",
-    "releases": {
-      "heading": "Node release · v11.6.1",
-      "intro": "Published by Give Lotus on October 14, 2026 for anyone still running a Lotus Legacy node. Always check the SHA-256 hash against the publisher's list before launching a binary.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS for Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux for x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · release notes and source archive",
-      "checksumsLink": "SHA-256 checksums",
-      "verifyHeading": "Verify a download",
-      "verifyBefore": "Check your downloaded archive's SHA-256 hash against the matching line in",
-      "verifyAfter": ". On macOS, run from the download directory:"
+    "lead": "Protocol specs archived for Lotus Legacy (Lotus v1). Old lotus_ chain balances stay on v1 and do not carry over to the clean-slate xpi1 mainnet.",
+    "retired": {
+      "heading": "Lotus Legacy node downloads are retired",
+      "body": "The Lotus Legacy chain is now maintained by two separate groups, and each has changed the rules. The last Legacy node we published, 12.8, implements neither set of changes, so it can no longer follow either chain. We no longer offer it here.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, 12.5 series) made Legacy a merged-mined chain on 16 December 2026. Blocks must now be anchored to blocks of Bitcoin, eCash, Bitcoin Cash or Litecoin, with limits on how many blocks in a row each parent chain may mine.",
+      "lotusia": "Lotusia (LotusiaStewardship, 12.2 series) requires, from 21 December 2026, that every transaction end with a fixed marker output valued at −2 sats, and ties every signature to its own chain. It added these rules as replay protection, so that a transaction made for its chain cannot be repeated on the Lotus Root chain.",
+      "closing": "We maintain neither chain. Our work is Lotus, which launched from a new genesis block on 21 December 2026. Coins on Lotus Legacy stay on whichever Legacy chain you follow; for node software, go to that chain's maintainers."
     },
     "specs": {
       "heading": "Protocol specifications (Lotus v1)",
@@ -3798,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live Lotus testnet status and protocol specs",
-    "liveLabel": "Live testnet",
+    "ariaLabel": "Live Lotus mainnet status and protocol specs",
+    "liveLabel": "Live mainnet",
     "fallbackLabel": "Verified protocol",
     "heightLabel": "Block height",
     "heightValue": "#{height}",

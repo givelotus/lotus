@@ -199,7 +199,7 @@ no earlier mainnet record asks four times over about five seconds (another
 replica may answer) and then shows "Lotus mainnet can't be reached right
 now." with Retry and "Use testnet". It does not reload by itself.
 
-On mainnet the wallet turns off mining and the links to free test XPI. The
+On mainnet the wallet turns off the links to free test XPI. The
 payment request inbox is addressed by keys that are the same on every
 network, so one inbox holds items for all of them: a page takes only the
 items whose address is on its own network and leaves the rest on the server.
@@ -214,7 +214,7 @@ does not check proof of work.
 Wallet state is filed under each chain's checkpoint (the genesis block on
 mainnet, block 1 on testnet), and every node request goes
 to the path of the network in use, so the two networks never share balances,
-history or a signing chain. Vase does not mine on mainnet.
+history or a signing chain.
 [`tests/mainnet-opening.test.js`](tests/mainnet-opening.test.js) runs the
 whole sequence against a stand-in node.
 

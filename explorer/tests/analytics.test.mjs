@@ -7,7 +7,7 @@ import { priceValue, price, stats, block, envelope, history } from './analytics-
 
 const mount = () => {
   const window = new Window({url:'http://127.0.0.1:9090/#/network'});
-  window.document.body.innerHTML='<p class="network-label">PUBLIC TESTNET · TEST FUNDS ONLY</p><main></main>';
+  window.document.body.innerHTML='<p class="network-label">TESTNET · LOTUS</p><main></main>';
   globalThis.document=window.document;
   globalThis.location=window.location;
   return window;

@@ -2,11 +2,11 @@
 chain = "lotus"
 # Put your Lotus payout address (xpi1...) here before mining.
 mine_to_address = ""
-# Network preset: "testnet" (https://testnet.lotus.net) or "mainnet" (https://mainnet.lotus.net).
-network = "testnet"
+# Network preset: "mainnet" (https://mainnet.lotus.net, the default) or "testnet" (https://testnet.lotus.net).
+network = "mainnet"
 # Optional override: point to any Lotus node's pool by URL, DNS name, or IP:port
-# (e.g. "http://127.0.0.1:11604", "192.168.1.50:11604", or "my-node.example.com").
-# pool_url = "https://testnet.lotus.net"
+# (e.g. "http://127.0.0.1:10604", "192.168.1.50:10604", or "my-node.example.com").
+# pool_url = "https://mainnet.lotus.net"
 rpc_poll_interval = 3
 gpu_index = 0
 

@@ -634,9 +634,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
 	case profile.RPCNetwork == "test" && (cfg.canonicalHost || cfg.deployed):
-		cfg.networkLabel = "TESTNET · LOTUS · TEST FUNDS ONLY"
+		cfg.networkLabel = "TESTNET · LOTUS"
 	case profile.RPCNetwork == "test":
-		cfg.networkLabel = "PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY"
+		cfg.networkLabel = "PRIVATE TESTNET · LOTUS"
 	default:
 		cfg.networkLabel = "LOTUS"
 	}

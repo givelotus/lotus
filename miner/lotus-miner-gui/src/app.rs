@@ -842,8 +842,8 @@ impl MinerApp {
                                 &p,
                                 &mut active_network,
                                 &[
-                                    (NetworkPreset::Testnet, "Testnet"),
                                     (NetworkPreset::Mainnet, "Mainnet"),
+                                    (NetworkPreset::Testnet, "Testnet"),
                                     (NetworkPreset::Custom, "Custom"),
                                 ],
                                 !is_busy,
@@ -867,7 +867,7 @@ impl MinerApp {
                             ui.add_sized(
                                 vec2(field_width, 26.0),
                                 TextEdit::singleline(&mut self.settings.pool_url)
-                                    .hint_text("https://testnet.lotus.net or host:port")
+                                    .hint_text("https://mainnet.lotus.net or host:port")
                                     .margin(Margin::symmetric(8, 4)),
                             );
 
@@ -1972,11 +1972,21 @@ mod tests {
     #[test]
     fn gui_settings_defaults_to_public_pool() {
         let defaults = GuiSettings::default();
-        assert_eq!(defaults.pool_url, "https://testnet.lotus.net");
+        assert_eq!(defaults.pool_url, "https://mainnet.lotus.net");
         assert_eq!(
             NetworkPreset::from_pool_url(&defaults.pool_url),
+            NetworkPreset::Mainnet
+        );
+        assert_eq!(
+            NetworkPreset::from_pool_url("https://testnet.lotus.net"),
             NetworkPreset::Testnet
         );
+        // A saved pool is kept; only a form that never had one gets the default.
+        let saved: GuiSettings =
+            serde_json::from_str(r#"{"pool_url":"https://testnet.lotus.net"}"#).unwrap();
+        assert_eq!(saved.pool_url, settings::TESTNET_POOL_URL);
+        let unset: GuiSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(unset.pool_url, settings::MAINNET_POOL_URL);
         assert_eq!(
             NetworkPreset::from_pool_url("https://mainnet.lotus.net/"),
             NetworkPreset::Mainnet

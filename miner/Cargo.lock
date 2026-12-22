@@ -2300,7 +2300,7 @@ dependencies = [
 
 [[package]]
 name = "lotus-miner-cli"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "lotus-miner-lib",
  "tokio",
@@ -2308,7 +2308,7 @@ dependencies = [
 
 [[package]]
 name = "lotus-miner-gui"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "eframe",
  "eyre",
@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "lotus-miner-lib"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "bitcoincash-addr",
  "blake3",

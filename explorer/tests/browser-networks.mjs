@@ -67,7 +67,7 @@ try {
   await page.waitForURL(new URL('/testnet/blocks', origin).href);
   await selector.waitFor();
   assert.equal(await current(), 'Testnet');
-  assert.match(await page.getByTestId('network-label').innerText(), /TESTNET.*TEST FUNDS ONLY/);
+  assert.match(await page.getByTestId('network-label').innerText(), /TESTNET · LOTUS$/);
   await page.locator('.explorer-main a[href*="/block/"], .explorer-main a[href*="#/blocks/"]').first().waitFor();
   assert.equal(await page.locator(`a[href$="${mainnetGenesis}"]`).count(), 0, 'no mainnet block on testnet');
   await settle();

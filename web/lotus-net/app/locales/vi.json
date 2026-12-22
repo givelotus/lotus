@@ -175,7 +175,7 @@
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
       "ctaTour": "Xem Tham quan Kinh tế →",
-      "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
+      "launchBanner": "Mainnet Lotus đã hoạt động · Ra mắt ngày 21/12/2026 lúc 20:50 UTC, đúng ngày Đông chí",
       "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →",
       "countdownUnits": {
         "d": "ng",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Không tường thu phí. Không đào trước, không phí tham gia. Bạn tự đào, bạn tự giữ khóa.",
-      "sub": "Mainnet khởi chạy vào ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase ngay hôm nay và đào thử trên testnet công khai trong khoảng 5 phút.",
+      "sub": "Mainnet đã hoạt động từ ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase và bắt đầu đào trong khoảng 5 phút. Testnet công khai vẫn mở nếu bạn muốn tập trước.",
       "ctaMine": "Bắt đầu đào miễn phí trên Vase (~5 phút) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Tải xuống nút mạng & công cụ Lotus (XPI)",
-    "metaDescription": "Tải tệp nhị phân nút mạng thử nghiệm Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
+    "metaDescription": "Tải tệp nhị phân nút Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
     "heading": "Tải xuống",
-    "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
+    "lead": "Tải tệp nhị phân đã xác minh cho nút Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
       "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",
+      "body": "Nút đầy đủ cho mạng chính và mạng thử nghiệm công khai, với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Có sẵn gói biên dịch cho Linux x86-64, Linux ARM64 và macOS trên Apple Silicon; mọi tệp đều được liệt kê ở phần dưới trang này. Trên hệ thống khác, hãy biên dịch từ mã nguồn.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
       "linuxSetup": "Cài đặt trên Linux",
-      "sourceBuild": "Biên dịch macOS / ARM64"
+      "sourceBuild": "Biên dịch từ mã nguồn"
     },
     "miner": {
       "tag": "Trình đào",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Ví · Web",
       "title": "Vase Web Wallet",
-      "body": "Gửi và nhận XPI thử nghiệm ngay trên trình duyệt mà không cần cài đặt gì. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
+      "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
       "ctaNative": "Vase Native"
@@ -731,15 +731,11 @@
       "lead": "Đây là mọi bản dựng mà quy trình phát hành của chúng tôi đã công bố, đi kèm mã kiểm tra toàn vẹn. Luôn đối chiếu tệp với SHA256SUMS trước khi chạy.",
       "node": {
         "title": "Node Lotus",
-        "body": "Các bản phát hành nút Lotus hiện tại. Khu vực này sẽ cung cấp bản mạng thử nghiệm cho đến khi mạng chính ra mắt."
+        "body": "Các bản phát hành nút Lotus hiện tại. Cùng một nút chạy được cả mạng chính lẫn mạng thử nghiệm công khai."
       },
       "miner": {
         "title": "Trình đào GPU Lotus",
         "body": "Các gói trình đào GPU OpenCL biên dịch sẵn cho macOS, Linux và Windows, được xác minh bằng SHA256SUMS."
-      },
-      "legacy": {
-        "title": "Node Lotus Legacy (v1)",
-        "body": "Node cho chuỗi Lotus ban đầu, tích hợp sẵn bộ lập chỉ mục Chronik."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +759,19 @@
       "note": "Hãy dùng khóa thử nghiệm mới—chuỗi testnet có thể được đặt lại. Để truy vấn JSON-RPC cục bộ và Chronik, hãy xem {apiGuide}.",
       "apiGuideLink": "hướng dẫn API dành cho nhà phát triển"
     },
+    "nodeWallet": {
+      "link": "Ví của nút",
+      "heading": "Mở ví có sẵn trong nút của bạn",
+      "intro": "Nút Lotus có sẵn ví riêng: một ứng dụng web mà nút hiển thị trong trình duyệt của bạn, ngay trên cùng máy tính. Bạn không cần cài thêm gì. Trên Linux hoặc macOS, hãy để nút tiếp tục chạy, mở cửa sổ dòng lệnh thứ hai bên trong {dir} rồi yêu cầu nút cấp một đường liên kết.",
+      "mainnetLabel": "Nếu bạn đã khởi động nút ở mạng chính (mặc định):",
+      "mainnetAria": "Lấy đường liên kết tới ví của nút trên mạng chính",
+      "testnetLabel": "Nếu bạn đã khởi động nút testnet theo các bước ở trên:",
+      "testnetAria": "Lấy đường liên kết tới ví của nút trên testnet",
+      "open": "Lệnh sẽ in ra một đường liên kết sau chữ {field}. Liên kết bắt đầu bằng {mainnetUrl} trên mạng chính và {testnetUrl} trên testnet. Hãy mở nó bằng trình duyệt trên cùng máy tính, ví sẽ mở ra và đã đăng nhập sẵn. Tại đó bạn có thể tạo ví mới hoặc mở ví đã có.",
+      "expiry": "Liên kết chỉ dùng được một lần và hết hiệu lực sau hai phút. Hãy chạy lại lệnh mỗi khi cần liên kết mới, và đừng chia sẻ nó cho ai.",
+      "keys": "Khóa ví của bạn nằm lại trong nút, trên chính máy tính của bạn. Nếu bạn muốn một chiếc ví gọn nhẹ hơn cho các khoản thanh toán hằng ngày, hãy dùng {vase}.",
+      "testnetNote": "XPI trên testnet không có giá trị tiền tệ."
+    },
     "compilerInstall": {
       "heading": "Cài đặt Trình biên dịch Lotus ({pkg} {version})",
       "npmIntro": "Cài đặt công cụ dòng lệnh {pkg} ({version}) đã phát hành từ npm (Node.js 20+), bao gồm {compileCmd}, {shortCmd}, công cụ {tokenCmd} và gói {stdPkg} tích hợp sẵn của Ấn bản 2026.3. Xem các ví dụ hoàn chỉnh trong {gallery}:",
@@ -781,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Tài nguyên khác",
-      "body": "Khám phá {sdks}, {wallets}, hoặc truy cập {legacy} để tải các bản thực thi nút đời trước.",
+      "body": "Khám phá {sdks} hoặc {wallets}.",
+      "legacyNote": "Các bản tải nút Lotus Legacy đã ngừng cung cấp. {legacy}.",
       "sdksLink": "bộ SDK và ngăn xếp giao thức",
       "walletsLink": "chọn một ví",
-      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)",
+      "legacyLink": "Xem lý do trên trang Lotus Legacy",
       "domainNoticeLink": "Xác minh tên miền chính thức của Lotus (lotus.net so với givelotus.org / lotusia.org) →"
     }
   },
@@ -2027,22 +2037,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Tích hợp Lotus cho sàn giao dịch",
-    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng thử nghiệm công khai.",
+    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng chính, sau khi kiểm định trên mạng thử nghiệm công khai.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Tích hợp Lotus cho sàn giao dịch",
-    "leadBefore": "Chỉ dành cho mạng thử nghiệm công khai: chưa bật nạp tiền mạng chính. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng thử nghiệm dùng địa chỉ Bech32m txpi1 (xpi1 trên mạng chính), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
+    "leadBefore": "Mạng chính Lotus đã hoạt động. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng chính dùng địa chỉ Bech32m xpi1 (txpi1 trên mạng thử nghiệm), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
     "leadAfter": "cùng trình lập chỉ mục Chronik tích hợp sẵn.",
     "parameters": {
       "heading": "Tham số mạng & các mốc ghim tích hợp",
-      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy, điểm kiểm tra block-one và định danh ký",
+      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy và định danh ký",
       "introAfter": "trước khi mở thị trường sản xuất.",
       "colParam": "Tham số",
       "colSpec": "Quy cách",
       "colRequirement": "Yêu cầu vận hành",
       "pins": {
         "addressPrefix": {
-          "param": "Tiền tố địa chỉ (testnet)",
+          "param": "Tiền tố địa chỉ (mainnet / testnet)",
           "note": "Xác thực khớp với mạng đã ghim trước khi cấp địa chỉ nạp."
+        },
+        "genesis": {
+          "param": "Khối khởi thủy của mainnet",
+          "note": "Hãy kiểm tra rằng nút của bạn trả về đúng mã băm này cho khối 0 trước khi nhận tiền nạp."
         },
         "baseUnit": {
           "param": "Đơn vị hạch toán cơ sở",
@@ -2076,7 +2090,7 @@
       "step1": {
         "title": "Ghim nút & Chronik khi khởi động",
         "p1": "Chạy một bản phát hành",
-        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, điểm kiểm tra block-one, định danh ký",
+        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, định danh ký",
         "p3": ", tiền tố địa chỉ và bộ chọn mạng RPC. Tự động tạm dừng nạp và rút nếu bất kỳ thông số ghim nào sai lệch."
       },
       "step2": {
@@ -2175,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Kho lưu trữ bản phát hành nút mạng, mã kiểm tra SHA-256 và đặc tả giao thức v1 cho Lotus Legacy (Lotus v1).",
+    "metaDescription": "Lý do ngừng cung cấp bản tải nút Lotus Legacy, cùng các đặc tả giao thức v1 được lưu trữ của Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Thông báo lưu trữ",
       "strong": "Tài liệu lưu trữ:",
@@ -2184,17 +2198,13 @@
       "domainNoticeLink": "Xem Thông báo Tên miền Chính thức & Nguồn gốc →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Bản nhị phân nút mạng, mã kiểm tra và đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
-    "releases": {
-      "heading": "Bản phát hành nút mạng · v11.6.1",
-      "intro": "Do Give Lotus phát hành ngày 14 tháng 10 năm 2026 cho những ai vẫn đang chạy nút mạng Lotus Legacy. Luôn đối chiếu mã băm SHA-256 với danh sách của nhà phát hành trước khi chạy tệp nhị phân.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS cho Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux cho x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · ghi chú phát hành và mã nguồn lưu trữ",
-      "checksumsLink": "Mã kiểm tra SHA-256",
-      "verifyHeading": "Kiểm chứng tệp tải về",
-      "verifyBefore": "Đối chiếu mã băm SHA-256 của gói tải về với dòng tương ứng trong",
-      "verifyAfter": ". Trên macOS, chạy lệnh từ thư mục chứa tệp tải xuống:"
+    "lead": "Đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
+    "retired": {
+      "heading": "Các bản tải nút Lotus Legacy đã ngừng cung cấp",
+      "body": "Chuỗi Lotus Legacy hiện do hai nhóm riêng biệt duy trì, và mỗi nhóm đã thay đổi luật. Nút Legacy cuối cùng chúng tôi phát hành, bản 12.8, không triển khai bộ thay đổi nào trong hai bộ đó, nên không còn theo được chuỗi nào. Chúng tôi không còn cung cấp nó tại đây.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, dòng 12.5) đã biến Legacy thành chuỗi đào gộp vào ngày 16 tháng 12 năm 2026. Giờ đây các khối phải được neo vào khối của Bitcoin, eCash, Bitcoin Cash hoặc Litecoin, kèm giới hạn về số khối liên tiếp mà mỗi chuỗi mẹ được đào.",
+      "lotusia": "Lotusia (LotusiaStewardship, dòng 12.2) yêu cầu, từ ngày 21 tháng 12 năm 2026, mọi giao dịch phải kết thúc bằng một đầu ra đánh dấu cố định có giá trị −2 sats, và gắn mỗi chữ ký với chuỗi của riêng mình. Nhóm thêm các luật này để chống phát lại, sao cho một giao dịch tạo cho chuỗi của họ không thể bị lặp lại trên chuỗi Lotus Root.",
+      "closing": "Chúng tôi không duy trì chuỗi nào trong hai chuỗi này. Công việc của chúng tôi là Lotus, ra mắt từ một khối khởi nguyên mới vào ngày 21 tháng 12 năm 2026. Coin trên Lotus Legacy vẫn nằm trên chuỗi Legacy mà bạn theo; về phần mềm nút, hãy tìm đến những người duy trì chuỗi đó."
     },
     "specs": {
       "heading": "Đặc tả giao thức (Lotus v1)",
@@ -3798,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Trạng thái testnet Lotus trực tiếp và thông số giao thức",
-    "liveLabel": "Testnet trực tiếp",
+    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp và thông số giao thức",
+    "liveLabel": "Mainnet trực tiếp",
     "fallbackLabel": "Giao thức đã xác minh",
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",

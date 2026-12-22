@@ -175,7 +175,7 @@
       "ctaWhy": "¿Por qué Lotus?",
       "ctaDevelopers": "Para desarrolladores",
       "ctaTour": "Ver el recorrido económico →",
-      "launchBanner": "Lanzamiento de la red principal: 21 dic 2026 (20:50 UTC · Solsticio de invierno) · Prueba hoy la testnet pública",
+      "launchBanner": "La red principal de Lotus ya está activa · Lanzada el 21 dic 2026 a las 20:50 UTC, en el solsticio de invierno",
       "ctaMineVase": "Mina gratis en Vase (~5 min) →",
       "countdownUnits": {
         "d": "d",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Sin muro de pago. Sin preminado, sin cuota de entrada. Tú lo minas, tú guardas las claves.",
-      "sub": "La red principal se lanza en el solsticio de invierno, el 21 de diciembre de 2026 a las 20:50 UTC. Abre Vase hoy y mina en la red de pruebas pública en unos 5 minutos.",
+      "sub": "La red principal se lanzó en el solsticio de invierno, el 21 de diciembre de 2026 a las 20:50 UTC. Abre Vase y empieza a minar en unos 5 minutos. La red de pruebas pública sigue disponible si prefieres practicar antes.",
       "ctaMine": "Empieza a minar gratis en Vase (~5 min) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Descargar nodo y herramientas de Lotus (XPI)",
-    "metaDescription": "Descarga binarios verificados del nodo de testnet de Lotus (XPI), el Lotus Compiler, la cartera Vase Web y los vectores de prueba de conformidad.",
+    "metaDescription": "Descarga binarios verificados del nodo de Lotus (XPI), el Lotus Compiler, la cartera Vase Web y los vectores de prueba de conformidad.",
     "heading": "Descargas",
-    "lead": "Descarga binarios verificados para el nodo de testnet de Lotus, instala el compilador de contratos, abre Vase en tu navegador o valida tu propio cliente contra nuestros vectores de prueba publicados.",
+    "lead": "Descarga binarios verificados para el nodo de Lotus, instala el compilador de contratos, abre Vase en tu navegador o valida tu propio cliente contra nuestros vectores de prueba publicados.",
     "node": {
       "tag": "Nodo",
       "titlePrefix": "Nodo Lotus (",
       "titleSuffix": ")",
-      "body": "Nodo completo de testnet con indexación Chronik integrada y conexión entre pares por WebSocket. Los archivos precompilados apuntan a Linux x86-64. En macOS o ARM64, compila directamente desde el código fuente más abajo.",
+      "body": "Nodo completo para la red principal y la testnet pública, con indexación Chronik integrada y conexión entre pares por WebSocket. Hay archivos precompilados para Linux x86-64, Linux ARM64 y macOS con Apple Silicon; todos aparecen más abajo en esta página. En otros sistemas, compila desde el código fuente.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de versión",
       "linuxSetup": "Configuración en Linux",
-      "sourceBuild": "Compilación macOS / ARM64"
+      "sourceBuild": "Compilar desde el código fuente"
     },
     "miner": {
       "tag": "Minero",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Billetera · Web",
       "title": "Vase Web Wallet",
-      "body": "Envía y recibe XPI de testnet en tu navegador sin instalar nada. Las carteras nativas para iOS y Android siguen en desarrollo.",
+      "body": "Envía y recibe XPI en tu navegador sin instalar nada. Vase se abre en la red principal y puedes cambiar a la testnet pública para practicar. Las carteras nativas para iOS y Android siguen en desarrollo.",
       "ctaOpen": "Abrir Vase Web",
       "ctaStatus": "Estado de Vase Web",
       "ctaNative": "Vase Native"
@@ -731,15 +731,11 @@
       "lead": "Aquí está cada compilación que ha publicado nuestro pipeline de lanzamientos, junto con sus sumas de verificación. Comprueba siempre cada archivo contra SHA256SUMS antes de ejecutarlo.",
       "node": {
         "title": "Nodo de Lotus",
-        "body": "Lanzamientos actuales del nodo Lotus. Aquí encontrarás compilaciones de testnet hasta que se lance la mainnet."
+        "body": "Lanzamientos actuales del nodo Lotus. El mismo nodo funciona en la red principal y en la testnet pública."
       },
       "miner": {
         "title": "Minero GPU de Lotus",
         "body": "Paquetes precompilados del minero GPU OpenCL para macOS, Linux y Windows, verificados con SHA256SUMS."
-      },
-      "legacy": {
-        "title": "Nodo Lotus Legacy (v1)",
-        "body": "El nodo de la cadena Lotus original, con el indexador Chronik integrado."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +759,19 @@
       "note": "Usa claves de prueba nuevas: la cadena de testnet puede reiniciarse. Para consultar JSON-RPC local y Chronik, consulta {apiGuide}.",
       "apiGuideLink": "la guía de API para desarrolladores"
     },
+    "nodeWallet": {
+      "link": "Cartera del nodo",
+      "heading": "Abre la cartera integrada en tu nodo",
+      "intro": "El nodo de Lotus trae su propia cartera: una aplicación web que el nodo muestra en tu navegador, en el mismo equipo. No hay que instalar nada más. En Linux o macOS, deja el nodo en marcha, abre una segunda terminal dentro de {dir} y pídele un enlace al nodo.",
+      "mainnetLabel": "Si iniciaste el nodo en la red principal, que es la opción por defecto:",
+      "mainnetAria": "Obtener un enlace a la cartera del nodo en la red principal",
+      "testnetLabel": "Si iniciaste el nodo de testnet con los pasos anteriores:",
+      "testnetAria": "Obtener un enlace a la cartera del nodo en la testnet",
+      "open": "El comando muestra un enlace después de la palabra {field}. Empieza por {mainnetUrl} en la red principal y por {testnetUrl} en la testnet. Ábrelo en un navegador del mismo equipo y la cartera se abrirá con la sesión ya iniciada. Ahí puedes crear una cartera o abrir una que ya tengas.",
+      "expiry": "El enlace sirve una sola vez y deja de funcionar a los dos minutos. Vuelve a ejecutar el comando cada vez que necesites uno nuevo, y no lo compartas.",
+      "keys": "Las claves de tu cartera se quedan en el nodo, en tu propio equipo. Si prefieres una cartera más ligera para los pagos del día a día, usa {vase}.",
+      "testnetNote": "Los XPI de testnet no tienen valor monetario."
+    },
     "compilerInstall": {
       "heading": "Instalar el compilador de Lotus ({pkg} {version})",
       "npmIntro": "Instala la CLI publicada {pkg} ({version}) desde npm (Node.js 20+), que incluye {compileCmd}, {shortCmd}, la CLI {tokenCmd} y el paquete integrado {stdPkg} de la edición 2026.3. Explora ejemplos completos en la {gallery}:",
@@ -781,10 +790,11 @@
     },
     "moreResources": {
       "heading": "Más recursos",
-      "body": "Explora {sdks}, {wallets} o visita el {legacy} para obtener binarios de nodos anteriores.",
+      "body": "Explora {sdks} o {wallets}.",
+      "legacyNote": "Las descargas del nodo de Lotus Legacy se han retirado. {legacy}.",
       "sdksLink": "los SDK y la pila del protocolo",
       "walletsLink": "elige una cartera",
-      "legacyLink": "archivo de lanzamientos de Lotus Legacy (v1)",
+      "legacyLink": "Lee el motivo en la página de Lotus Legacy",
       "domainNoticeLink": "Verifica los dominios oficiales de Lotus (lotus.net frente a givelotus.org / lotusia.org) →"
     }
   },
@@ -2027,22 +2037,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Integración de Lotus para exchanges",
-    "metaDescription": "Cómo integran los exchanges y custodios los depósitos, retiros e indexación con Chronik de Lotus (XPI) en la testnet pública.",
+    "metaDescription": "Cómo integran los exchanges y custodios los depósitos, retiros e indexación con Chronik de Lotus (XPI) en la mainnet, tras certificarse en la testnet pública.",
     "backToDevelopers": "Desarrolladores",
     "heading": "Integración de Lotus para exchanges",
-    "leadBefore": "Solo testnet pública: no habilites todavía depósitos en mainnet. Esta guía cubre todo lo que un equipo de exchange o custodia necesita para conectar y verificar depósitos, retiros y contabilidad de Lotus (XPI). La testnet usa direcciones Bech32m txpi1 (xpi1 en mainnet), que nunca se mezclan con las direcciones lotus_ de Lotus Legacy, y todo corre sobre el mismo nodo",
+    "leadBefore": "La mainnet de Lotus ya está activa. Esta guía cubre todo lo que un equipo de exchange o custodia necesita para conectar y verificar depósitos, retiros y contabilidad de Lotus (XPI). La mainnet usa direcciones Bech32m xpi1 (txpi1 en testnet), que nunca se mezclan con las direcciones lotus_ de Lotus Legacy, y todo corre sobre el mismo nodo",
     "leadAfter": "y su indexador Chronik integrado.",
     "parameters": {
       "heading": "Parámetros de red y fijación de integración",
-      "introBefore": "Certifica primero tu integración contra la red de pruebas de Lotus (el XPI de prueba no tiene valor monetario) y luego fija el lanzamiento aprobado de red principal, el hash génesis, el punto de control del bloque uno y",
+      "introBefore": "Certifica primero tu integración contra la red de pruebas de Lotus (el XPI de prueba no tiene valor monetario) y luego fija el lanzamiento aprobado de red principal, el hash génesis y",
       "introAfter": "de firma antes de abrir mercados en producción.",
       "colParam": "Parámetro",
       "colSpec": "Especificación",
       "colRequirement": "Requisito operativo",
       "pins": {
         "addressPrefix": {
-          "param": "Prefijo de dirección (red de pruebas)",
+          "param": "Prefijo de dirección (red principal / red de pruebas)",
           "note": "Valídalo contra la red fijada antes de asignar direcciones de depósito."
+        },
+        "genesis": {
+          "param": "Bloque génesis de la red principal",
+          "note": "Comprueba que tu nodo devuelve este hash para el bloque 0 antes de aceptar depósitos."
         },
         "baseUnit": {
           "param": "Unidad contable base",
@@ -2076,7 +2090,7 @@
       "step1": {
         "title": "Fija nodo y Chronik al arrancar",
         "p1": "Ejecuta una versión revisada de",
-        "p2": "con su indexador Chronik integrado. En cada inicio o reinicio, comprueba el bloque génesis, el punto de control del bloque uno,",
+        "p2": "con su indexador Chronik integrado. En cada inicio o reinicio, comprueba el bloque génesis,",
         "p3": "de firma, el prefijo de dirección y el selector de red RPC. Pausa automáticamente depósitos y retiros si alguna fijación diverge."
       },
       "step2": {
@@ -2175,7 +2189,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archivo de versiones de nodo, sumas de verificación SHA-256 y especificaciones del protocolo v1 para Lotus Legacy (Lotus v1).",
+    "metaDescription": "Por qué se retiraron las descargas del nodo de Lotus Legacy, y las especificaciones archivadas del protocolo v1 de Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Aviso de archivo",
       "strong": "Documentación de archivo:",
@@ -2184,17 +2198,13 @@
       "domainNoticeLink": "Ver el Aviso oficial de dominios y linaje →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Binarios de nodo, sumas de verificación y especificaciones de protocolo archivados para Lotus Legacy (Lotus v1). Los saldos antiguos de la cadena lotus_ permanecen en v1 y no se trasladan a la red principal xpi1 de arranque limpio.",
-    "releases": {
-      "heading": "Versión del nodo · v11.6.1",
-      "intro": "Publicado por Give Lotus el 14 de octubre de 2026 para cualquiera que aún ejecute un nodo de Lotus Legacy. Comprueba siempre el hash SHA-256 contra la lista del editor antes de ejecutar un binario.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS para Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux para x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · notas de versión y archivo de código fuente",
-      "checksumsLink": "Sumas de comprobación SHA-256",
-      "verifyHeading": "Verificar una descarga",
-      "verifyBefore": "Comprueba el hash SHA-256 de tu archivo descargado contra la línea correspondiente en",
-      "verifyAfter": ". En macOS, ejecuta desde la carpeta de descargas:"
+    "lead": "Especificaciones de protocolo archivadas para Lotus Legacy (Lotus v1). Los saldos antiguos de la cadena lotus_ permanecen en v1 y no se trasladan a la red principal xpi1 de arranque limpio.",
+    "retired": {
+      "heading": "Las descargas del nodo de Lotus Legacy se han retirado",
+      "body": "La cadena Lotus Legacy la mantienen ahora dos grupos distintos, y cada uno ha cambiado las reglas. El último nodo Legacy que publicamos, el 12.8, no implementa ninguno de los dos conjuntos de cambios, así que ya no puede seguir ninguna de las dos cadenas. Ya no lo ofrecemos aquí.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, serie 12.5) convirtió Legacy en una cadena de minería fusionada el 16 de diciembre de 2026. Ahora los bloques deben anclarse a bloques de Bitcoin, eCash, Bitcoin Cash o Litecoin, con límites sobre cuántos bloques seguidos puede minar cada cadena matriz.",
+      "lotusia": "Lotusia (LotusiaStewardship, serie 12.2) exige, desde el 21 de diciembre de 2026, que toda transacción termine con una salida marcadora fija valorada en −2 sats, y vincula cada firma a su propia cadena. Añadió estas reglas como protección contra la repetición, para que una transacción hecha para su cadena no pueda repetirse en la cadena de Lotus Root.",
+      "closing": "No mantenemos ninguna de las dos cadenas. Nuestro trabajo es Lotus, que arrancó desde un nuevo bloque génesis el 21 de diciembre de 2026. Las monedas en Lotus Legacy permanecen en la cadena Legacy que sigas; para el software de nodo, acude a quienes mantienen esa cadena."
     },
     "specs": {
       "heading": "Especificaciones del protocolo (Lotus v1)",
@@ -3798,8 +3808,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Estado en vivo de la testnet Lotus y especificaciones del protocolo",
-    "liveLabel": "Testnet en vivo",
+    "ariaLabel": "Estado en vivo de la mainnet Lotus y especificaciones del protocolo",
+    "liveLabel": "Mainnet en vivo",
     "fallbackLabel": "Protocolo verificado",
     "heightLabel": "Altura de bloque",
     "heightValue": "#{height}",

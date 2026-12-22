@@ -24,41 +24,15 @@ useHead({
     <h1>{{ t('legacyPage.heading') }}</h1>
     <p class="lead">{{ t('legacyPage.lead') }}</p>
 
-    <h2 id="releases">{{ t('legacyPage.releases.heading') }}</h2>
-    <p>
-      {{ t('legacyPage.releases.intro') }}
-    </p>
-    <ul>
-      <li>
-        <a
-          href="https://github.com/givelotus/lotus/releases/download/v11.6.1/lotus-v11.6.1-arm64-apple-darwin.tar.gz"
-          >{{ t('legacyPage.releases.macosLink') }}</a
-        >
-      </li>
-      <li>
-        <a
-          href="https://github.com/givelotus/lotus/releases/download/v11.6.1/lotus-v11.6.1-x86_64-linux-gnu.tar.gz"
-          >{{ t('legacyPage.releases.linuxLink') }}</a
-        >
-      </li>
-    </ul>
-    <p>
-      <a href="https://github.com/givelotus/lotus/releases/tag/v11.6.1"
-        >{{ t('legacyPage.releases.releaseNotesLink') }}</a
-      >
-      ·
-      <a
-        href="https://github.com/givelotus/lotus/releases/download/v11.6.1/SHA256SUMS"
-        >{{ t('legacyPage.releases.checksumsLink') }}</a
-      >
-    </p>
-
-    <h3>{{ t('legacyPage.releases.verifyHeading') }}</h3>
-    <p>
-      {{ t('legacyPage.releases.verifyBefore') }}
-      <code>SHA256SUMS</code>{{ t('legacyPage.releases.verifyAfter') }}
-    </p>
-    <pre tabindex="0"><code>shasum -a 256 lotus-v11.6.1-arm64-apple-darwin.tar.gz</code></pre>
+    <section aria-labelledby="node-downloads">
+      <h2 id="node-downloads" tabindex="-1">{{ t('legacyPage.retired.heading') }}</h2>
+      <p>{{ t('legacyPage.retired.body') }}</p>
+      <ul>
+        <li>{{ t('legacyPage.retired.lotusRoot') }}</li>
+        <li>{{ t('legacyPage.retired.lotusia') }}</li>
+      </ul>
+      <p>{{ t('legacyPage.retired.closing') }}</p>
+    </section>
 
     <h2 id="specifications">{{ t('legacyPage.specs.heading') }}</h2>
     <ul>
