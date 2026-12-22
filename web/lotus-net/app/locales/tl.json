@@ -759,6 +759,19 @@
       "note": "Gumamit ng mga bagong test key—maaaring i-reset ang testnet chain. Para mag-query sa lokal na JSON-RPC at Chronik, tingnan ang {apiGuide}.",
       "apiGuideLink": "gabay sa API para sa mga developer"
     },
+    "nodeWallet": {
+      "link": "Wallet ng node",
+      "heading": "Buksan ang wallet na kasama ng iyong node",
+      "intro": "May sariling wallet ang Lotus node: isang web app na ipinapakita ng node sa iyong browser, sa parehong computer. Wala ka nang kailangang i-install pa. Sa Linux o macOS, hayaang tumatakbo ang node, magbukas ng pangalawang terminal sa loob ng {dir}, at humingi ng link sa node.",
+      "mainnetLabel": "Kung sinimulan mo ang node sa mainnet, na siyang default:",
+      "mainnetAria": "Kumuha ng link papunta sa wallet ng node sa mainnet",
+      "testnetLabel": "Kung sinimulan mo ang testnet node gamit ang mga hakbang sa itaas:",
+      "testnetAria": "Kumuha ng link papunta sa wallet ng node sa testnet",
+      "open": "Magpapakita ang command ng link pagkatapos ng salitang {field}. Nagsisimula ito sa {mainnetUrl} sa mainnet at sa {testnetUrl} sa testnet. Buksan ito sa browser sa parehong computer at magbubukas ang wallet na naka-sign in na. Doon ka makakagawa ng wallet o makakapagbukas ng wallet na mayroon ka na.",
+      "expiry": "Isang beses lang gumagana ang link at mawawalan ito ng bisa pagkalipas ng dalawang minuto. Patakbuhin ulit ang command tuwing kailangan mo ng bago, at huwag itong ibahagi.",
+      "keys": "Nananatili sa node, sa sarili mong computer, ang mga key ng wallet mo. Kung mas gusto mo ng mas magaang wallet para sa pang-araw-araw na bayad, gamitin ang {vase}.",
+      "testnetNote": "Walang halagang pera ang XPI sa testnet."
+    },
     "compilerInstall": {
       "heading": "I-install ang Lotus Compiler ({pkg} {version})",
       "npmIntro": "I-install ang inilathalang {pkg} ({version}) CLI mula sa npm (Node.js 20+), na nagbibigay ng {compileCmd}, {shortCmd}, {tokenCmd} CLI, at nakapaloob na Edition 2026.3 {stdPkg} package. Mag-browse ng mga kumpletong halimbawa sa {gallery}:",

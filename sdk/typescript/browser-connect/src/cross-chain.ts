@@ -6,11 +6,16 @@
  *
  * HTLC methods (SHA-256 hash-locked swaps across UTXO, EVM, and Solana):
  * - `lotus_getMultiChainAccounts`
- * - `lotus_htlcPrepareSecret`
+ * - `lotus_htlcPrepareSecret` (the wallet chooses the swap id and keeps the preimage)
  * - `lotus_htlcCreateLock`
- * - `lotus_htlcClaim`
+ * - `lotus_htlcClaim` (the preimage is optional: the initiator's wallet holds it)
  * - `lotus_htlcRefund`
  * - `lotus_htlcGetStatus`
+ *
+ * The HTLC rule lives here and nowhere else: SHA-256 over exactly 32 bytes,
+ * refund by Unix time, the timelock margin, the confirmation depth table, the
+ * per-step deadlines and the Bitcoin-family script. Its vectors are
+ * `vectors/htlc.json`.
  *
  * Scriptless Schnorr adaptor methods (`XpiAdaptorSwap` on Schnorr UTXO chains:
  * `lotus`, `bitcoin`, `bitcoincash`, `ecash`, `dogecoin`):
@@ -194,12 +199,16 @@ export interface HtlcTerms {
   contractOrProgramAddress?: string
 }
 
+/**
+ * The wallet's answer to `lotus_htlcPrepareSecret`. The wallet chose `swapId`
+ * (random, kept in its swap ledger and backup) and keeps the preimage `S`; the
+ * page receives only the hash.
+ */
 export interface HtlcSecretPreparation {
+  /** Wallet-chosen swap id; the page passes it back in later calls. */
   swapId: string
   /** 32-byte lowercase hex `H = SHA256(S)`. */
   hashLockHex: string
-  /** Optional 32-byte lowercase hex preimage `S` when `exportPreimage` was requested. */
-  preimageHex?: string
   algorithm: 'sha256'
 }
 
@@ -223,7 +232,6 @@ export interface HtlcClaimReceipt {
   caip2: string
   txid: string
   lockId: string
-  preimageHex: string
   hashLockHex: string
   broadcasted: boolean
 }
@@ -257,9 +265,14 @@ export interface GetMultiChainAccountsParams {
   chains?: readonly CrossChainNetwork[]
 }
 
+/**
+ * `lotus_htlcPrepareSecret` parameters. The wallet chooses the swap id and
+ * keeps the preimage, so the page can neither name the id nor ask for the
+ * secret.
+ */
 export interface HtlcPrepareSecretParams {
-  swapId: string
-  exportPreimage?: boolean
+  /** The chain of the swap's other leg, when the wallet needs it to derive keys. */
+  chain?: CrossChainNetwork
 }
 
 export interface HtlcCreateLockParams {
@@ -273,7 +286,11 @@ export interface HtlcClaimParams {
   caip2: string
   lockId: string
   hashLockHex: string
-  preimageHex: string
+  /**
+   * Omitted by the initiator, whose wallet holds the preimage. The responder
+   * passes the 32-byte preimage it read from the initiator's claim on chain.
+   */
+  preimageHex?: string
   recipientAddress?: string
   broadcast?: boolean
 }
@@ -446,6 +463,7 @@ export function isCrossChainUnsupportedError(error: unknown): error is CrossChai
 }
 
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/
+const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const COMPRESSED_PUBKEY_HEX_RE = /^(?:02|03)[0-9a-fA-F]{64}$/
 const HEX_EVEN_RE = /^(?:[0-9a-fA-F]{2})+$/
 const DECIMAL_INT_RE = /^[0-9]+$/
@@ -644,8 +662,9 @@ export async function computeSha256Hex(preimageHex: string): Promise<string> {
 }
 
 /**
- * Verifies that `preimageHex` is a canonical 32-byte (64 hex char) secret `S`
- * whose single SHA-256 digest equals the 32-byte `hashLockHex` (`H = SHA256(S)`).
+ * Verifies that `preimageHex` is exactly {@link HTLC_PREIMAGE_BYTES} bytes
+ * (64 hex characters) and that its single SHA-256 digest equals the 32-byte
+ * `hashLockHex` (`H = SHA256(S)`). Any other length is refused.
  */
 export async function verifyHtlcPreimage(
   preimageHex: string,
@@ -661,6 +680,272 @@ export async function verifyHtlcPreimage(
   }
   const computed = await computeSha256Hex(normPreimage)
   return constantTimeEqualHex(computed, normHashLock)
+}
+
+// ---------------------------------------------------------------------------
+// The HTLC rule (one place for every chain)
+//
+// SHA-256 over a preimage of exactly 32 bytes; refund by Unix time; a minimum
+// timelock margin; a confirmation depth per chain for a counterparty lock; and
+// one deadline per swap step computed from the two timeouts and the depth
+// table. The std HTLC, Vase's HTLC and Rapture's eCash HTLC are tested against
+// the vectors in `vectors/htlc.json` (exported as
+// `@givelotus/browser-connect/vectors/htlc.json`).
+// ---------------------------------------------------------------------------
+
+/** The hash lock is single SHA-256 on every chain. */
+export const HTLC_HASH_ALGORITHM = 'sha256' as const
+
+/** A preimage is exactly 32 bytes on every chain, enforced in script. */
+export const HTLC_PREIMAGE_BYTES = 32
+
+/** How long a chain takes to bury a lock, and how far its lock clock trails the wall clock. */
+export interface HtlcChainDepth {
+  /** Confirmations a counterparty lock (or a claim) needs before it counts. */
+  readonly confirmations: number
+  /** Target block interval in seconds. */
+  readonly blockIntervalSeconds: number
+  /**
+   * How far the clock a time lock is checked against trails the wall clock:
+   * median time past on UTXO chains (about six blocks), the block timestamp on
+   * EVM and Solana.
+   */
+  readonly lockClockLagSeconds: number
+}
+
+/**
+ * Confirmation depth per chain for a counterparty lock. A lock seen only in
+ * the mempool never counts. On Lotus a lock in a finalized block
+ * (`TX_FINALIZED`) also meets the depth.
+ */
+export const HTLC_CHAIN_DEPTHS: Readonly<Record<CrossChainNetwork, HtlcChainDepth>> = Object.freeze({
+  lotus: Object.freeze({ confirmations: 6, blockIntervalSeconds: 120, lockClockLagSeconds: 720 }),
+  bitcoin: Object.freeze({ confirmations: 6, blockIntervalSeconds: 600, lockClockLagSeconds: 3_600 }),
+  bitcoincash: Object.freeze({ confirmations: 6, blockIntervalSeconds: 600, lockClockLagSeconds: 3_600 }),
+  ecash: Object.freeze({ confirmations: 6, blockIntervalSeconds: 600, lockClockLagSeconds: 3_600 }),
+  dogecoin: Object.freeze({ confirmations: 40, blockIntervalSeconds: 60, lockClockLagSeconds: 360 }),
+  evm: Object.freeze({ confirmations: 64, blockIntervalSeconds: 12, lockClockLagSeconds: 12 }),
+  solana: Object.freeze({ confirmations: 32, blockIntervalSeconds: 1, lockClockLagSeconds: 1 }),
+})
+
+function chainDepth(chain: CrossChainNetwork): HtlcChainDepth {
+  if (!(CROSS_CHAIN_NETWORKS as readonly string[]).includes(chain)) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_TERMS',
+      `Unsupported cross-chain network: ${String(chain)}`,
+    )
+  }
+  return HTLC_CHAIN_DEPTHS[chain]
+}
+
+/**
+ * Whether a counterparty lock (or a claim) has reached the chain's required
+ * depth. `finalized` is the node's finality flag; only Lotus honours it.
+ */
+export function meetsHtlcConfirmationDepth(
+  chain: CrossChainNetwork,
+  confirmations: number,
+  options: { finalized?: boolean } = {},
+): boolean {
+  const depth = chainDepth(chain)
+  if (chain === 'lotus' && options.finalized === true) return true
+  return Number.isSafeInteger(confirmations) && confirmations >= depth.confirmations
+}
+
+/** Seconds a chain needs to include a transaction and bury it to its depth. */
+function secondsToDepth(depth: HtlcChainDepth): number {
+  return (depth.confirmations + 1) * depth.blockIntervalSeconds
+}
+
+/**
+ * One swap step's window, compared with `chain`'s lock clock (median time
+ * past on UTXO chains, which runs behind the wall clock). The step is open
+ * while `opensAt <= clock < closesAt`; a missing bound is unbounded.
+ */
+export interface SwapStepWindow {
+  readonly chain: CrossChainNetwork
+  readonly opensAt?: number
+  readonly closesAt?: number
+}
+
+/**
+ * The deadline of every step of a two-chain HTLC swap. The initiator holds the
+ * secret and locks on `initiatorChain` until `T_A`; the responder locks on
+ * `responderChain` until `T_B`, with `T_A - T_B >= requiredMarginSeconds`.
+ */
+export interface SwapDeadlines {
+  readonly initiatorChain: CrossChainNetwork
+  readonly responderChain: CrossChainNetwork
+  /** `w_claim`: time the initiator's claim needs to reach depth on the responder's chain. */
+  readonly claimWindowSeconds: number
+  /** `w_lock`: `w_claim` plus the time the responder's lock needs to reach depth. */
+  readonly lockWindowSeconds: number
+  /** The margin this pair of chains needs: at least {@link MIN_SWAP_TIMELOCK_MARGIN_SECONDS}. */
+  readonly requiredMarginSeconds: number
+  /** The responder locks only if the initiator's lock reached depth before `T_B - w_lock`. */
+  readonly responderLock: SwapStepWindow
+  /** The initiator claims only before `T_B - w_claim`. */
+  readonly initiatorClaim: SwapStepWindow
+  /** The responder's wallet refunds as soon as `T_B` passes unclaimed. */
+  readonly responderRefund: SwapStepWindow
+  /** The responder claims with the revealed preimage before `T_A` less its own depth time. */
+  readonly responderClaim: SwapStepWindow
+  /** The initiator refunds once `T_A` passes unclaimed. */
+  readonly initiatorRefund: SwapStepWindow
+}
+
+/**
+ * Turns the two timeouts and the depth table into one deadline per swap step.
+ * Throws `UNSAFE_TIMELOCK` when the timeouts are not Unix times or their
+ * margin is below what the pair of chains needs.
+ */
+export function computeSwapDeadlines(params: {
+  initiatorChain: CrossChainNetwork
+  responderChain: CrossChainNetwork
+  initiatorRefundTimeUnix: number
+  responderRefundTimeUnix: number
+}): SwapDeadlines {
+  const { initiatorChain, responderChain } = params
+  const a = chainDepth(initiatorChain)
+  const b = chainDepth(responderChain)
+  const claimWindowSeconds = secondsToDepth(b)
+  const lockWindowSeconds = claimWindowSeconds + secondsToDepth(b)
+  const responderClaimWindow = secondsToDepth(a)
+  // The responder claims on A after the initiator claimed on B, whose clock
+  // may run ahead of A's by the difference of their lags.
+  const requiredMarginSeconds = Math.max(
+    MIN_SWAP_TIMELOCK_MARGIN_SECONDS,
+    responderClaimWindow + Math.max(0, b.lockClockLagSeconds - a.lockClockLagSeconds),
+  )
+  const tA = params.initiatorRefundTimeUnix
+  const tB = params.responderRefundTimeUnix
+  assertSafeSwapTimelocks(tA, tB, { minMarginSeconds: requiredMarginSeconds })
+  return Object.freeze({
+    initiatorChain,
+    responderChain,
+    claimWindowSeconds,
+    lockWindowSeconds,
+    requiredMarginSeconds,
+    responderLock: Object.freeze({ chain: responderChain, closesAt: tB - lockWindowSeconds }),
+    initiatorClaim: Object.freeze({ chain: responderChain, closesAt: tB - claimWindowSeconds }),
+    responderRefund: Object.freeze({ chain: responderChain, opensAt: tB }),
+    responderClaim: Object.freeze({ chain: initiatorChain, closesAt: tA - responderClaimWindow }),
+    initiatorRefund: Object.freeze({ chain: initiatorChain, opensAt: tA }),
+  })
+}
+
+/** Whether a step is open at `lockClockUnix`, the step chain's median time past. */
+export function isSwapStepOpen(step: SwapStepWindow, lockClockUnix: number): boolean {
+  if (!Number.isFinite(lockClockUnix)) return false
+  if (step.opensAt !== undefined && lockClockUnix < step.opensAt) return false
+  if (step.closesAt !== undefined && lockClockUnix >= step.closesAt) return false
+  return true
+}
+
+/** Bitcoin-family chains whose HTLC is the script of {@link buildBitcoinFamilyHtlcScript}. */
+export const BITCOIN_FAMILY_HTLC_CHAINS = Object.freeze([
+  'bitcoin',
+  'bitcoincash',
+  'ecash',
+  'dogecoin',
+] as const)
+
+export type BitcoinFamilyHtlcChain = (typeof BITCOIN_FAMILY_HTLC_CHAINS)[number]
+
+const OP_IF = 0x63
+const OP_ELSE = 0x67
+const OP_ENDIF = 0x68
+const OP_DROP = 0x75
+const OP_EQUALVERIFY = 0x88
+const OP_SIZE = 0x82
+const OP_SHA256 = 0xa8
+const OP_CHECKSIG = 0xac
+const OP_CHECKLOCKTIMEVERIFY = 0xb1
+
+/** Minimal CScriptNum encoding of a non-negative integer. */
+function encodeScriptNum(value: number): Uint8Array {
+  const out: number[] = []
+  let v = value
+  while (v > 0) {
+    out.push(v & 0xff)
+    v = Math.floor(v / 256)
+  }
+  if (out.length > 0 && (out[out.length - 1]! & 0x80) !== 0) out.push(0)
+  return Uint8Array.from(out)
+}
+
+/** A direct push of 1..75 bytes, the only size this script needs. */
+function pushBytes(bytes: Uint8Array): number[] {
+  return [bytes.length, ...bytes]
+}
+
+/**
+ * Builds the HTLC script for Bitcoin-family chains (the P2WSH witness script
+ * on Bitcoin, the P2SH redeem script elsewhere):
+ *
+ * ```
+ * OP_IF
+ *   OP_SIZE 32 OP_EQUALVERIFY OP_SHA256 <H> OP_EQUALVERIFY <recipient_pk> OP_CHECKSIG
+ * OP_ELSE
+ *   <refund_time> OP_CHECKLOCKTIMEVERIFY OP_DROP <sender_pk> OP_CHECKSIG
+ * OP_ENDIF
+ * ```
+ *
+ * `OP_SIZE 32 OP_EQUALVERIFY` refuses a preimage of any other length, so a
+ * secret that would open a lock on a chain without the check cannot open this
+ * one. The refund time is a Unix time (`>= 500_000_000`).
+ */
+export function buildBitcoinFamilyHtlcScript(params: {
+  hashLockHex: string
+  recipientPubkeyHex: string
+  senderPubkeyHex: string
+  refundTimeUnix: number
+}): Uint8Array {
+  const hash = normalizeHex(String(params.hashLockHex ?? '').trim())
+  if (!HEX_64_RE.test(hash)) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_HASH_LOCK',
+      'hashLockHex must be a 32-byte (64 hex character) SHA-256 hash',
+    )
+  }
+  const recipient = normalizeHex(String(params.recipientPubkeyHex ?? '').trim())
+  const sender = normalizeHex(String(params.senderPubkeyHex ?? '').trim())
+  if (!COMPRESSED_PUBKEY_HEX_RE.test(recipient) || !COMPRESSED_PUBKEY_HEX_RE.test(sender)) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_TERMS',
+      'recipientPubkeyHex and senderPubkeyHex must be 33-byte compressed secp256k1 keys',
+    )
+  }
+  const refund = params.refundTimeUnix
+  if (
+    typeof refund !== 'number' ||
+    !Number.isSafeInteger(refund) ||
+    refund < MIN_CLTV_TIMESTAMP_UNIX ||
+    refund > 0xffffffff
+  ) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_TERMS',
+      `refundTimeUnix must be a Unix time in [${MIN_CLTV_TIMESTAMP_UNIX}, 4294967295]`,
+    )
+  }
+  return Uint8Array.from([
+    OP_IF,
+    OP_SIZE,
+    ...pushBytes(encodeScriptNum(HTLC_PREIMAGE_BYTES)),
+    OP_EQUALVERIFY,
+    OP_SHA256,
+    ...pushBytes(hexToBytes(hash)),
+    OP_EQUALVERIFY,
+    ...pushBytes(hexToBytes(recipient)),
+    OP_CHECKSIG,
+    OP_ELSE,
+    ...pushBytes(encodeScriptNum(refund)),
+    OP_CHECKLOCKTIMEVERIFY,
+    OP_DROP,
+    ...pushBytes(hexToBytes(sender)),
+    OP_CHECKSIG,
+    OP_ENDIF,
+  ])
 }
 
 function assertValidHtlcTerms(terms: HtlcTerms): void {
@@ -964,55 +1249,58 @@ export async function getMultiChainAccounts(
 }
 
 /**
- * Requests the wallet to generate a fresh 32-byte preimage `S` and return
- * `H = SHA256(S)` (`lotus_htlcPrepareSecret`).
+ * Asks the wallet to start a swap (`lotus_htlcPrepareSecret`): it chooses a
+ * fresh swap id, generates and keeps a 32-byte preimage `S`, and returns the
+ * id and `H = SHA256(S)`. A response that carries a preimage is refused, so
+ * the page never holds one.
  */
 export async function htlcPrepareSecret(
   target: CrossChainRpcTarget,
-  params: HtlcPrepareSecretParams,
+  params: HtlcPrepareSecretParams = {},
   options: CrossChainRpcOptions = {},
 ): Promise<HtlcSecretPreparation> {
-  if (typeof params.swapId !== 'string' || params.swapId.trim().length === 0) {
-    throw new LotusConnectCrossChainError('INVALID_TERMS', 'swapId must be a non-empty string', {
-      method: CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET,
-    })
+  const method = CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET
+  if (params.chain !== undefined && !(CROSS_CHAIN_NETWORKS as readonly string[]).includes(params.chain)) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_TERMS',
+      `Unsupported cross-chain network: ${String(params.chain)}`,
+      { method },
+    )
   }
-
+  // Only the known field goes on the wire: a page cannot smuggle a swap id or
+  // a request for the preimage through this call.
+  const wireParams: HtlcPrepareSecretParams = params.chain !== undefined ? { chain: params.chain } : {}
   const result = await sendCrossChainRpc<
-    typeof CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET,
+    typeof method,
     HtlcPrepareSecretParams,
-    Partial<HtlcSecretPreparation>
-  >(target, CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET, params, options)
+    Record<string, unknown>
+  >(target, method, wireParams, options, params.chain)
 
+  if ('preimageHex' in result || 'preimage' in result) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_RESPONSE',
+      'lotus_htlcPrepareSecret response must not carry the preimage; the wallet keeps it',
+      { method },
+    )
+  }
+  const swapId = result.swapId
+  if (typeof swapId !== 'string' || !SWAP_ID_RE.test(swapId)) {
+    throw new LotusConnectCrossChainError(
+      'INVALID_RESPONSE',
+      'lotus_htlcPrepareSecret response missing a wallet-chosen swapId (1..128 characters of [A-Za-z0-9_-])',
+      { method },
+    )
+  }
   const hashLockHex =
     typeof result.hashLockHex === 'string' ? normalizeHex(result.hashLockHex) : ''
   if (!HEX_64_RE.test(hashLockHex)) {
     throw new LotusConnectCrossChainError(
       'INVALID_RESPONSE',
       'lotus_htlcPrepareSecret response missing valid 32-byte hashLockHex',
-      { method: CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET },
+      { method },
     )
   }
-
-  const preimageHex =
-    typeof result.preimageHex === 'string' ? normalizeHex(result.preimageHex) : undefined
-  if (preimageHex !== undefined) {
-    const valid = await verifyHtlcPreimage(preimageHex, hashLockHex)
-    if (!valid) {
-      throw new LotusConnectCrossChainError(
-        'INVALID_PREIMAGE',
-        'Wallet returned preimageHex whose SHA-256 does not match hashLockHex',
-        { method: CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET },
-      )
-    }
-  }
-
-  return {
-    swapId: typeof result.swapId === 'string' ? result.swapId : params.swapId,
-    hashLockHex,
-    ...(preimageHex !== undefined ? { preimageHex } : {}),
-    algorithm: 'sha256',
-  }
+  return { swapId, hashLockHex, algorithm: 'sha256' }
 }
 
 /**
@@ -1083,27 +1371,40 @@ export async function htlcCreateLock(
 }
 
 /**
- * Verifies `SHA256(preimageHex) === hashLockHex` locally and instructs the
- * wallet to claim an open HTLC (`lotus_htlcClaim`).
+ * Instructs the wallet to claim an open HTLC (`lotus_htlcClaim`). The
+ * initiator omits `preimageHex` and its wallet uses the preimage it kept. A
+ * supplied preimage (the responder's, read from chain) must be 32 bytes with
+ * `SHA256(preimage) === hashLockHex`, checked here before the request is sent.
  */
 export async function htlcClaim(
   target: CrossChainRpcTarget,
   params: HtlcClaimParams,
   options: CrossChainRpcOptions = {},
 ): Promise<HtlcClaimReceipt> {
-  const valid = await verifyHtlcPreimage(params.preimageHex, params.hashLockHex)
-  if (!valid) {
+  const hashLockHex = normalizeHex(String(params.hashLockHex ?? '').trim())
+  if (!HEX_64_RE.test(hashLockHex)) {
     throw new LotusConnectCrossChainError(
-      'INVALID_PREIMAGE',
-      'Preimage does not match hashLockHex under SHA-256',
+      'INVALID_HASH_LOCK',
+      'hashLockHex must be a 32-byte (64 hex character) SHA-256 hash',
       { method: CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM, chain: params.chain },
     )
   }
+  if (params.preimageHex !== undefined) {
+    const valid = await verifyHtlcPreimage(params.preimageHex, hashLockHex)
+    if (!valid) {
+      throw new LotusConnectCrossChainError(
+        'INVALID_PREIMAGE',
+        'Preimage must be 32 bytes whose SHA-256 is hashLockHex',
+        { method: CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM, chain: params.chain },
+      )
+    }
+  }
 
+  const { preimageHex, ...rest } = params
   const normalizedParams: HtlcClaimParams = {
-    ...params,
-    preimageHex: normalizeHex(params.preimageHex),
-    hashLockHex: normalizeHex(params.hashLockHex),
+    ...rest,
+    ...(preimageHex !== undefined ? { preimageHex: normalizeHex(preimageHex.trim()) } : {}),
+    hashLockHex,
     broadcast: params.broadcast ?? true,
   }
 
@@ -1136,7 +1437,6 @@ export async function htlcClaim(
     caip2: result.caip2 ?? normalizedParams.caip2,
     txid: result.txid,
     lockId: result.lockId ?? normalizedParams.lockId,
-    preimageHex: result.preimageHex ?? normalizedParams.preimageHex,
     hashLockHex: result.hashLockHex ?? normalizedParams.hashLockHex,
     broadcasted:
       typeof result.broadcasted === 'boolean'

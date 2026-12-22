@@ -759,6 +759,19 @@
       "note": "Verwende frische Testschlüssel – die Testnet-Kette kann zurückgesetzt werden. Wie du lokales JSON-RPC und Chronik abfragst, erfährst du im {apiGuide}.",
       "apiGuideLink": "API-Leitfaden für Entwickler"
     },
+    "nodeWallet": {
+      "link": "Node-Wallet",
+      "heading": "Öffne die Wallet, die in deinem Node steckt",
+      "intro": "Der Lotus-Node bringt seine eigene Wallet mit: eine Web-App, die der Node in deinem Browser auf demselben Computer anzeigt. Du musst nichts weiter installieren. Lass den Node unter Linux oder macOS laufen, öffne ein zweites Terminal innerhalb von {dir} und lass dir vom Node einen Link geben.",
+      "mainnetLabel": "Wenn du den Node im Mainnet gestartet hast (das ist die Voreinstellung):",
+      "mainnetAria": "Link zur Node-Wallet im Mainnet abrufen",
+      "testnetLabel": "Wenn du den Testnet-Node mit den Schritten oben gestartet hast:",
+      "testnetAria": "Link zur Node-Wallet im Testnet abrufen",
+      "open": "Der Befehl gibt hinter dem Wort {field} einen Link aus. Im Mainnet beginnt er mit {mainnetUrl}, im Testnet mit {testnetUrl}. Öffne ihn in einem Browser auf demselben Computer, und die Wallet öffnet sich, bereits angemeldet. Dort kannst du eine Wallet anlegen oder eine vorhandene öffnen.",
+      "expiry": "Der Link funktioniert nur einmal und verfällt nach zwei Minuten. Führe den Befehl einfach erneut aus, wenn du einen neuen brauchst, und gib den Link nicht weiter.",
+      "keys": "Die Schlüssel deiner Wallet bleiben im Node auf deinem eigenen Computer. Wenn du lieber eine schlankere Wallet für alltägliche Zahlungen möchtest, nutze {vase}.",
+      "testnetNote": "Testnet-XPI haben keinen Geldwert."
+    },
     "compilerInstall": {
       "heading": "Lotus-Compiler installieren ({pkg} {version})",
       "npmIntro": "Installiere die veröffentlichte {pkg}-CLI ({version}) über npm (Node.js 20+); enthalten sind {compileCmd}, {shortCmd}, die {tokenCmd}-CLI sowie das integrierte Paket {stdPkg} der Edition 2026.3. Vollständige Beispiele findest du in der {gallery}:",

@@ -759,6 +759,19 @@
       "note": "请使用全新的测试密钥——测试网链可能会重置。如需查询本地 JSON-RPC 与 Chronik，请参阅{apiGuide}。",
       "apiGuideLink": "开发者 API 指南"
     },
+    "nodeWallet": {
+      "link": "节点钱包",
+      "heading": "打开节点自带的钱包",
+      "intro": "Lotus 节点自带钱包：它是一个网页应用，由节点在同一台电脑的浏览器中显示，无需再安装任何东西。在 Linux 或 macOS 上，保持节点运行，在 {dir} 目录中打开第二个终端，向节点获取一个链接。",
+      "mainnetLabel": "如果你在主网启动了节点（默认情况）：",
+      "mainnetAria": "获取主网节点钱包的链接",
+      "testnetLabel": "如果你按上面的步骤启动了测试网节点：",
+      "testnetAria": "获取测试网节点钱包的链接",
+      "open": "命令会在 {field} 一词后面显示一个链接。主网的链接以 {mainnetUrl} 开头，测试网的链接以 {testnetUrl} 开头。在同一台电脑的浏览器中打开它，钱包就会打开并已自动登录。你可以在那里创建钱包，或打开已有的钱包。",
+      "expiry": "该链接只能使用一次，两分钟后失效。需要新链接时再运行一次命令即可，请勿把链接分享给他人。",
+      "keys": "钱包密钥始终保存在你自己电脑上的节点里。如果你想要一个更轻便的日常支付钱包，请使用 {vase}。",
+      "testnetNote": "测试网的 XPI 没有货币价值。"
+    },
     "compilerInstall": {
       "heading": "安装 Lotus 编译器（{pkg} {version}）",
       "npmIntro": "通过 npm（需 Node.js 20+）安装已发布的 {pkg}（{version}）命令行工具，内含 {compileCmd}、{shortCmd}、{tokenCmd} CLI 以及内置的 2026.3 版 {stdPkg} 标准库包。可在{gallery}中浏览完整示例：",

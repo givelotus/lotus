@@ -759,6 +759,19 @@
       "note": "Use chaves de teste novas — a rede de testes pode ser reiniciada. Para consultar o JSON-RPC local e o Chronik, veja {apiGuide}.",
       "apiGuideLink": "o guia de API para desenvolvedores"
     },
+    "nodeWallet": {
+      "link": "Carteira do nó",
+      "heading": "Abra a carteira que já vem no seu nó",
+      "intro": "O nó do Lotus traz a sua própria carteira: um aplicativo web que o nó mostra no seu navegador, no mesmo computador. Não é preciso instalar mais nada. No Linux ou no macOS, deixe o nó em execução, abra um segundo terminal dentro de {dir} e peça um link ao nó.",
+      "mainnetLabel": "Se você iniciou o nó na mainnet, que é o padrão:",
+      "mainnetAria": "Obter um link para a carteira do nó na mainnet",
+      "testnetLabel": "Se você iniciou o nó de testnet com os passos acima:",
+      "testnetAria": "Obter um link para a carteira do nó na testnet",
+      "open": "O comando mostra um link depois da palavra {field}. Ele começa com {mainnetUrl} na mainnet e com {testnetUrl} na testnet. Abra-o em um navegador no mesmo computador e a carteira abrirá com a sessão já iniciada. Ali você pode criar uma carteira ou abrir uma que já tenha.",
+      "expiry": "O link funciona uma única vez e deixa de valer depois de dois minutos. Execute o comando de novo sempre que precisar de outro, e não o compartilhe.",
+      "keys": "As chaves da sua carteira ficam no nó, no seu próprio computador. Se você prefere uma carteira mais leve para os pagamentos do dia a dia, use a {vase}.",
+      "testnetNote": "Os XPI da testnet não têm valor monetário."
+    },
     "compilerInstall": {
       "heading": "Instalar o Compilador Lotus ({pkg} {version})",
       "npmIntro": "Instale a CLI publicada {pkg} ({version}) via npm (Node.js 20+), que fornece {compileCmd}, {shortCmd}, a CLI {tokenCmd} e o pacote integrado {stdPkg} da Edição 2026.3. Veja exemplos completos na {gallery}:",
