@@ -50,19 +50,21 @@ type dailySeries struct {
 
 func (s store) daily(ctx context.Context, from, to time.Time) (dailySeries, error) {
 	now := time.Now().UTC()
-	result := dailySeries{Profile: s.id.Profile, Genesis: s.id.Binding.Genesis,
-		SigningChain: s.id.Binding.ChainID, IndexProfile: s.id.Binding.IndexProfile, BlockOne: s.id.BlockOne,
+	order := s.nodeHashOrder()
+	disp := displayIdentity(s.id, order)
+	result := dailySeries{Profile: disp.Profile, Genesis: disp.Binding.Genesis,
+		SigningChain: disp.Binding.ChainID, IndexProfile: disp.Binding.IndexProfile, BlockOne: disp.BlockOne,
 		From: from.Format(dayLayout), To: to.Format(dayLayout), Buckets: make([]dailyBucket, 0)}
 	err := pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
 		v, err := s.load(ctx, tx, false)
 		if err != nil {
 			return err
 		}
-		if v.revision == 0 {
+		if v.revision == 0 || v.tipHeight < 0 { // No publication yet, also after a chain reset.
 			return errNoRevision
 		}
-		result.AsOf = anchor{v.tipHash, strconv.FormatInt(v.tipHeight, 10)}
-		result.SourceTip = anchor{v.sourceHash, strconv.FormatInt(v.sourceHeight, 10)}
+		result.AsOf = anchor{convertNodeHash(v.tipHash, order), strconv.FormatInt(v.tipHeight, 10)}
+		result.SourceTip = anchor{convertNodeHash(v.sourceHash, order), strconv.FormatInt(v.sourceHeight, 10)}
 		result.Revision = strconv.FormatInt(v.revision, 10)
 		result.ObservedAt = v.observed.UTC()
 		result.ValidatedAt = v.validated.UTC()
@@ -97,9 +99,9 @@ WHERE slot = $1 AND utc_day >= $2 AND utc_day < $3 ORDER BY utc_day`, v.activeSl
 func (s store) handler() http.Handler {
 	mux := http.NewServeMux()
 	active := make(chan struct{}, readConcurrency)
-	mux.HandleFunc("GET /v1/stats/economic", func(w http.ResponseWriter, r *http.Request) { s.serveEconomic(w, r, active) })
+	mux.HandleFunc("GET /api/v1/stats/economic", func(w http.ResponseWriter, r *http.Request) { s.serveEconomic(w, r, active) })
 	s.registerSourceHandlers(mux, active)
-	mux.HandleFunc("GET /v1/stats/daily", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/stats/daily", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		query, queryErr := url.ParseQuery(r.URL.RawQuery)
 		from, fromErr := time.Parse(dayLayout, query.Get("from"))

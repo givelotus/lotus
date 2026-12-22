@@ -9,50 +9,46 @@ import '../script/bchscript.dart';
 import '../signature.dart';
 import '../publickey.dart';
 
-mixin P2PKLockMixin on _P2PKLockBuilder implements LockingScriptBuilder {
+mixin P2PKLockMixin on P2PKLockBuilderBase implements LockingScriptBuilder {
   @override
   BCHScript getScriptPubkey() {
-    if (signerPubkey == null) {
-      return BCHScript();
-    }
-
     var pubKeySize = HEX.decode(signerPubkey.toString()).length;
-    var scriptString =
-        sprintf('%s 0x%s OP_CHECKSIG', [pubKeySize, signerPubkey.toString()]);
+    var scriptString = sprintf('%s 0x%s OP_CHECKSIG', [
+      pubKeySize,
+      signerPubkey.toString(),
+    ]);
 
     return BCHScript.fromString(scriptString);
   }
 }
 
-abstract class _P2PKLockBuilder implements LockingScriptBuilder {
+abstract class P2PKLockBuilderBase implements LockingScriptBuilder {
   BCHPublicKey signerPubkey;
 
-  _P2PKLockBuilder(this.signerPubkey);
+  P2PKLockBuilderBase(this.signerPubkey);
 
   // BCHScript get scriptPubkey => getScriptPubkey();
 
   @override
   void fromScript(BCHScript script) {
-    if (script != null && script.buffer != null) {
-      var chunkList = script.chunks;
+    var chunkList = script.chunks;
 
-      if (chunkList.length != 2) {
-        throw ScriptException(
-            'Wrong number of data elements for P2PK ScriptPubkey');
-      }
-
-      signerPubkey = BCHPublicKey.fromDER(chunkList[0].buf);
-    } else {
-      throw ScriptException('Invalid Script or Malformed Script.');
+    if (chunkList.length != 2) {
+      throw ScriptException(
+        'Wrong number of data elements for P2PK ScriptPubkey',
+      );
     }
+
+    signerPubkey = BCHPublicKey.fromDER(chunkList[0].buf);
   }
 }
 
-class P2PKLockBuilder extends _P2PKLockBuilder with P2PKLockMixin {
-  P2PKLockBuilder(BCHPublicKey signerPubkey) : super(signerPubkey);
+class P2PKLockBuilder extends P2PKLockBuilderBase with P2PKLockMixin {
+  P2PKLockBuilder(super.signerPubkey);
 }
 
-mixin P2PKUnlockMixin on _P2PKUnlockBuilder implements UnlockingScriptBuilder {
+mixin P2PKUnlockMixin on P2PKUnlockBuilderBase
+    implements UnlockingScriptBuilder {
   @override
   BCHScript getScriptSig() {
     if (signatures.isEmpty) {
@@ -60,16 +56,18 @@ mixin P2PKUnlockMixin on _P2PKUnlockBuilder implements UnlockingScriptBuilder {
     }
 
     var signatureSize = HEX.decode(signatures[0].toTxFormat()).length;
-    var scriptString =
-        sprintf('%s 0x%s', [signatureSize, signatures[0].toTxFormat()]);
+    var scriptString = sprintf('%s 0x%s', [
+      signatureSize,
+      signatures[0].toTxFormat(),
+    ]);
 
     return BCHScript.fromString(scriptString);
   }
 }
 
-abstract class _P2PKUnlockBuilder extends SignedUnlockBuilder
+abstract class P2PKUnlockBuilderBase extends SignedUnlockBuilder
     implements UnlockingScriptBuilder {
-  _P2PKUnlockBuilder();
+  P2PKUnlockBuilderBase();
 
   @override
   List<BCHSignature> signatures = <BCHSignature>[];
@@ -82,6 +80,6 @@ abstract class _P2PKUnlockBuilder extends SignedUnlockBuilder
   }
 }
 
-class P2PKUnlockBuilder extends _P2PKUnlockBuilder with P2PKUnlockMixin {
+class P2PKUnlockBuilder extends P2PKUnlockBuilderBase with P2PKUnlockMixin {
   P2PKUnlockBuilder() : super();
 }

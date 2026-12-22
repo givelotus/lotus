@@ -4,13 +4,26 @@ Start with the [contract gallery](examples/gallery/README.md) for payments, help
 
 ## Running tests
 
-Run `npm test` from this directory. The JavaScript-only tests and shared
-fee-vector checks need Node. Python-backed tests need the reference dependencies
+From this directory, run `npm ci`, `npm ci --prefix ../../web/lotus-net`, and
+`npm test`. The site dependencies let the suite render the language spec and
+check the generated SDK tabs. Python-backed tests need the reference dependencies
 from `../lotus-v2-reference/requirements.txt` and `jsonschema` from
 `test/requirements-vm.txt`. Set `LOTUS_V2_PYTHON` to that environment's Python.
 Tests that require unavailable dependencies report a skip or identify the
 omitted Python check. Set `LOTUS_V2_REFERENCE` to use another local reference
 checkout.
+
+Every commitment the compiler and its runtimes produce uses the node's tags,
+`Lotus/<name>` (branch leaves and roots, transaction ids, signing messages,
+package digests). Artifacts record this as `"commitmentProfile": "reset"`;
+compile options, call contexts and artifacts may omit the field or give that
+value, and any other value is rejected. Verification recompiles each bound
+package instance and checks its constructor bindings, root, and linked roots.
+On-device instantiation of linked package templates is not supported.
+
+The JavaScript named policy builder verifies the named witnesses and the
+resolved coin's complete branch and path layout before preparing signatures.
+The Python runtime applies the same checks to named spends.
 
 With a current V2 daemon, run the isolated node test from this directory:
 
@@ -21,10 +34,11 @@ LOTUS_V2_REGTEST_BIN=/absolute/path/to/daemon/.build/v2-current/lotusd \
   node --test test/lotusd-regtest.test.mjs
 ```
 
-Use a build that includes the token-mint undo correction and returns hashes in
-digest order. The test funds a compiled payment from a matured coinbase, checks
-the script with `testv2transaction` and the fee with `testmempoolaccept`, then
-mines the payment and a token mint. It retains the node log on failure.
+Use a build that includes the token-mint undo correction. The test checks the
+node's genesis and signing identity against Chronik before using its RPC hash
+order. It funds a compiled payment from a matured coinbase, checks the script
+with the node's VM RPC and the fee with `testmempoolaccept`, then mines the
+payment and a token mint. It retains the node log on failure.
 
 ## Historical schema-1 payment slice
 
@@ -122,7 +136,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 }
 ```
 
-Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. `check_lock` and `check_sequence` check the absolute and relative locks (see below). Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
+Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n)` (m of n keys in one `CHECKMULTISIG`, with m and n taken from the argument types), `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. `check_lock` and `check_sequence` check the absolute and relative locks (see below). Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
 
 Boolean `&&` and `||` short-circuit through P03 conditionals. This lets `input.is_spend && input.coin.token_id == old_token` avoid reading a coin for a mint input. A top-level `require` of `&&`, including nested `&&`, is split into one `require` per conjunct so each check sits next to `VERIFY` and can fuse; both forms abort on the first false value. `||` is not split. A helper call substitutes its argument expression at each parameter use (call-by-name), so a helper that uses `x` twice evaluates `x` twice in the emitted script. This can repeat `checksig` or hash work. A `let` avoids that repeat. The compiler reports script size, opcode count and a conservative maximum signature-check count after expansion, multiplying loop bodies by their maximum transaction count. It bounds emitted helper expansions and type-inference visits. A direct method expression avoids repeated evaluation of an expensive value.
 
@@ -194,7 +208,9 @@ with their summed value.
 without changing the artifact. The CLI prints them to stderr.
 
 - `W0701` reports a method that compares an output value with `this.coin.value`
-  while no input loop refers to `this.root`.
+  while no input loop refers to `this.root`. A loop that counts the inputs of
+  `this.coin.token_id` is accepted instead when the compared output is selected by
+  `output.token_id == this.coin.token_id`.
 - `W0702` reports an entry the compiler can prove succeeds for well-formed
   arguments, allowing anyone to spend under it or mint its token.
 - `W0703` names each signature argument the method never reads.
@@ -246,7 +262,7 @@ node dist/package-update-cli.js DIR std@main    # pin the branch's commit, then 
 
 Fetch is the only networked package command. It runs git with hooks, templates, smudge filters and prompts disabled, deletes `.git` before the tree is scanned, and does not run repository code. Compile, `lotus-package-lock` and a fetch that is not repeated read only the lock, `.lotus/deps` or `vendor`, and declared files. They verify every locked digest and do not spawn git. Exactly one of the cache and `vendor` may hold a selector. A root `[replace]` wins over the derived URL and is recorded in the lock; replacements are never read from dependencies.
 
-**Digests.** All digests use the existing domain-separated `tagged(name, payload) = BLAKE3("Lotus/v2/" || name || 0x00 || payload)` with CompactSize-prefixed fields: `package/file` over the file bytes; `package/tree` over name, version and sorted `(path, file digest)` pairs; `package/declaration` over an exported helper's name, parameter names/types and result type; `package/contract` over an exported contract or token's kind, name, parameters and method parameters; `package/interface` over package name, module path and those exported declaration digests (bodies change `sourceDigest`, not `interfaceDigest`; a helper-only module's interface bytes stay the helper formula); `package/lock` over the lock bytes; `build-graph` over the UTF-8 JSON of the build graph without its `digest`.
+**Digests.** The selected commitment profile supplies the prefix for `tagged(name, payload) = BLAKE3(prefix || name || 0x00 || payload)`. Package digests use CompactSize-prefixed fields. `package/file` hashes the file bytes. `package/tree` hashes the package name, version and sorted path and file digest pairs. `package/declaration` hashes an exported helper's name, parameter names and types, and result type. `package/contract` hashes an exported contract or token's kind and name together with its parameters and method parameters. `package/interface` hashes the package name, module path and exported declaration digests. Helper bodies can change `sourceDigest` without changing `interfaceDigest`. Helper-only modules keep the helper interface formula. `package/lock` hashes the lock bytes. `build-graph` hashes the UTF-8 JSON of the build graph with its `digest` field omitted.
 
 **Resolution rules.** Module identity is `(name@version, normalized module path)`, written `core@1.0.0/amounts`. Absolute paths, `..`, backslashes and non-normalized segments reject; package roots must realpath inside the root project, source roots inside their package, and any symlink inside a source root must resolve to a file inside the package. Source roots are walked with exact on-disk names: undeclared files, declared modules without an exact-case file, and case/Unicode (NFKC + case-fold) collisions reject. Each module identity is parsed once and has one `module:<id>` scheduler job that links it after its imports, so diamond imports are deduplicated (`parses` and the trace prove it). Defaults: 64 packages, 256 modules, import depth 32, 4096 import bindings, 4 MiB total source, 4096 walk entries; `limits` lowers them.
 
@@ -330,3 +346,80 @@ adapter by setting `LOTUS_ECASH_NATIVE` to its executable, then running
 `node --test test/target-integration.test.mjs` after `npm run build`. Without that
 variable the native execution test is explicitly skipped. Other tests cover
 source/CLI selection, rejection diagnostics and spans, and unchanged Lotus output.
+
+## Browser-safe Contract Client (`@givelotus/compiler/client`)
+
+`@givelotus/compiler/client` (also re-exported from `@givelotus/compiler/browser`) provides
+zero-Node, `MessagePort`-safe helpers for Lotus web applications integrating with Vase:
+
+- **Schema-driven state hashing:** `encodeContractStateFields(artifact, state)` and
+  `hashContractState(artifact, state, { commitmentProfile? })` derive field order and types
+  directly from the artifact's declared inline state schema (and `artifact.types` for
+  Edition `2026.4` `String(N)`, `enum`, `struct`, `SmallMap`, and `MerkleMap` types),
+  matching `@givelotus/compiler/vm`'s `stateHash(...)` byte-for-byte for both `reset`
+  (`Lotus/contractstate`, default) and `historical` profiles while failing closed on
+  missing/extra fields, bad hex/widths, negative `Amount`, or non-canonical integers.
+- **Typed client & pure intent builder:** `createContractClient(artifact, options?)` and
+  `buildContractCallIntent(artifact, method, options?)` expose `client.branchRoot`,
+  `client.fund(...)`, `client.call(method, ...)`, and `client.allowance(...)`. They validate
+  method arguments (`null` permitted only for wallet-filled `Signature` slots), validate
+  P01 relative-locktime `sequence` bits (`(sequence & ~0x40ffff) === 0`), auto-compute
+  `coin.stateRoot` and output `stateRoot` / Bech32m `payToAddress` roots, and recursively
+  strip reactive `Proxy` wrappers (`sanitizeForMessagePort`) so `MessagePort.postMessage`
+  and `structuredClone` never throw `DataCloneError`.
+- **Static-CU fee estimation:** `estimateContractCallMaxFee(artifact, method, options?)`
+  computes CU-metered fee ceilings via `@givelotus/compiler/fees` (`staticInvocationCu` +
+  `feeRequirement`) with configurable `feeRateAtomsPerKCu` and `safetyMarginBps`, used
+  automatically by `client.call(...)` and `client.allowance(...)` when `maxFeeAtoms` is
+  omitted.
+- **Argument encodings (edition `2026.5`):** a method argument that flows straight into an
+  operand of `bls_g1_msm`, `bls_pairing_check`, an ML-DSA `checkdatasig` (algorithm 4, 5 or 6)
+  or `mul_mod` / `mod_exp` / `mod_inv` carries `encoding` in the artifact
+  (`bls12-381-g1` 48 bytes, `bls12-381-g2` 96, `bls12-381-scalar` 32 below r,
+  `ml-dsa-44-public-key` 1312, `ml-dsa-65-public-key` 1952, `ml-dsa-87-public-key` 2592,
+  `ml-dsa-44-signature` 2420, `ml-dsa-65-signature` 3309, `ml-dsa-87-signature` 4627,
+  `lotus-number` at most 1,024 bytes). The client refuses any
+  other length, an uncompressed or non-canonical BLS point, a coordinate not below p and a
+  scalar not below r (`checkArgEncoding`); whether a point is on the curve and in the
+  subgroup is the VM's check, so the client needs no curve library. An ML-DSA signature
+  whose message is `sighash(N)` (or `bytes32(sighash(N))`) also carries
+  `signs: { sighash: N, key? }`, `key` naming the constructor parameter that holds the
+  public key. `null` for such an argument is refused unless the caller lists its encoding in
+  `walletSignatureEncodings`, and never accepted without `signs`. Fee estimates price an
+  encoded argument at its exact length (a `lotus-number` at 1,024 bytes).
+  The signature and key operands of `checksig_with`, `checkmultisig_with` and
+  `checkdatamultisig` carry their scheme's encodings: `bip340-signature`,
+  `p256-signature`, `ed25519-signature` and `secp256k1-ecdsa-signature` (64 bytes each),
+  `bip340-public-key` and `ed25519-public-key` (32), `p256-public-key` and
+  `secp256k1-public-key` (33, SEC1 compressed, refused without an `02`/`03` prefix), and the
+  ML-DSA encodings above. Arguments typed `Signature` or `PublicKey` keep their own rules
+  and carry no encoding. A multisig signature's `signs` names the constructor parameters
+  holding the n keys (`keys`, when every key is one), the method argument holding the
+  bitfield (`bitfield`) and its place among the m signatures (`index`, from 0).
+- **SHRINCS (edition `2026.5`):** the signature and key of `checkdatasig` (or
+  `checksig_with` / `checkmultisig_with` / `checkdatamultisig`) with algorithm 7, 8 or 9 carry
+  `shrincs-signature` and `shrincs-public-key` (48 bytes). The client checks a signature's
+  framing exactly as BIP 363 does before any hashing: indicator `ff` and 5,777 bytes for the
+  stateless path, otherwise depth `255 - indicator`, a leaf index of
+  `ceil(min(depth, 32) / 8)` bytes below `2^depth`, and `1 + 16 + that width + 2 + 512 +
+  16 * depth` bytes in all (548 to 4,615). Fee estimates price the signature at 5,777 bytes,
+  the longest it can be. It carries `signs` only when the message is `sighash(N)`, the
+  context is the empty literal `""` and the mode is the constant 0, so the wallet may sign on
+  either path; a wallet fills it with a BIP 363 signature over the 32-byte signing message
+  with an empty context ([Scripts](../../docs/lotus/scripts.md#shrincs-wallets) gives the
+  rules for choosing the leaf).
+- **What a wallet needs to fill a non-BIP340 signature (not yet in Vase):** read
+  `encoding` and `signs` on each `null` argument of the intent's artifact method; hold the
+  ML-DSA key whose public key equals the constructor binding `signs.key`; compute the
+  signing message of mode `signs.sighash` for the contract input (the same 32 bytes
+  `SIGHASH` pushes); sign it with FIPS 204 ML-DSA (pure, empty context) at the level the
+  encoding names; place the signature, of exactly the encoding's length, as that argument;
+  and price the transaction with the argument at that length. Until a wallet does this, a
+  dapp passes the signature itself. The other schemes sign the same 32 bytes: P-256 and
+  secp256k1 ECDSA as a low-S `r || s` over the raw digest (no further hashing), Ed25519
+  as RFC 8032 over the 32 bytes, BIP340 as Schnorr. For a multisig signature
+  (`signs.keys`), the wallet chooses which keys sign, sets bit `i` of the `signs.bitfield`
+  argument for each chosen key `keys[i]` (bit `i % 8` of byte `i / 8`) and places the
+  signature of the chosen key with the `index`-th lowest bit in the argument with that
+  `index`; every co-signer signs the same message.
+

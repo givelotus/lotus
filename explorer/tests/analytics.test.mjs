@@ -20,9 +20,9 @@ const wait = async predicate => {
   assert.ok(predicate(),'Timed out waiting for analytics state');
 };
 function clientFor(calls, options={}) {
-  return new Client('http://127.0.0.1:9090', async (url, init) => {
+  return new Client('http://127.0.0.1:9090', async (url) => {
     const u=new URL(url);
-    const path=u.pathname.replace('/v1/explorer','');
+    const path=u.pathname.replace('/api/v1/explorer','');
     calls.push({path, params:u.searchParams});
     if(options.delay && path===options.delay.path) await options.delay.promise;
     if(path===options.fail) return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Synthetic unavailable'},snapshot:null,coverage:null},{status:503});
@@ -75,6 +75,7 @@ test('dashboard links price and metrics without making claims for missing accoun
     assert.match(main.textContent,/Loading/);
     view.start();
     await wait(()=>main.querySelector('a[href="#/price?metric=usd&range=7d"]'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     assert.match(main.querySelector('a[href="#/price?metric=usd&range=7d"]').textContent,/2.78e-14 USD\/XPI/);
     assert.match(main.textContent,/Electricity source is stale/);
     assert.match(main.textContent,/Declared hardware model/);
@@ -95,6 +96,7 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     const view=analyticsDetail('/price?metric=usd&range=7d&window_blocks=12',clientFor(calls,{pageSize:3}),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     const currentRequest=calls.find(c=>c.path==='/price');
     assert.equal(currentRequest.params.get('window_blocks'),'12');
     const histories=calls.filter(c=>c.path==='/price/history');
@@ -121,7 +123,7 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.match(main.querySelector('.analytics-selected').textContent,/Unavailable.*No observation returned/);
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
     assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
-    assert.equal(main.querySelector('a[href="/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
+    assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 
@@ -133,6 +135,7 @@ test('current unavailable does not hide valid history, stale pages never render 
     const first=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor(calls,{fail:'/stats'}),controller.signal,technical);
     main.append(...first.elements);first.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.match(main.textContent,/Temporarily unavailable/);
     assert.ok(main.querySelector('.analytics-panel button'));
     assert.equal(main.querySelector('table tbody tr').cells[1].textContent,'1.234567');
@@ -151,6 +154,7 @@ test('all available shows explicit bounded history with at most four pages',asyn
     const view=analyticsDetail('/stats?metric=burned&range=all',clientFor(calls),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
     assert.equal(main.querySelectorAll('table tbody tr').length,366);
     assert.match(main.textContent,/latest bounded range \(up to 366 days\)/);
@@ -191,6 +195,7 @@ test('unqualified bucket metric coverage cannot turn a partial native burn into 
     const view=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor([],{partialBurn:true}),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     const first=main.querySelector('table tbody tr');
     assert.equal(first.cells[1].textContent,'Unavailable');
     assert.match(first.textContent,/Metric unavailable/);
@@ -204,6 +209,7 @@ test('All available renders valid offline recent-window history without claiming
     const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{recent:true}),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     assert.match(main.textContent,/Partial history coverage/);
     assert.match(main.textContent,/bounded recent canonical block window/);
     assert.equal(main.querySelectorAll('table tbody tr').length,4);
@@ -217,6 +223,7 @@ test('All available accepts bounded adaptive pages with long provenance',async()
     const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{pageSize:50}),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     assert.equal(main.querySelectorAll('table tbody tr').length,366);
     assert.equal(calls.filter(c=>c.path==='/price/history').length,8);
   }finally{controller.abort();await win.happyDOM.close();}

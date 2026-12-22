@@ -92,7 +92,7 @@ export function native(c,executable) {
 }
 export function compare(a,b) {
  if([a.status,b.status].some(s=>!['accept','reject'].includes(s)))return [];
- return ['status','automatic_success','accounting_charge','enforcement_charge','final_stack','leaf'].filter(k=>a[k]!=null&&b[k]!=null&&JSON.stringify(a[k])!==JSON.stringify(b[k]));
+ return ['status','automatic_success','accounting_charge','enforcement_charge','final_stack','leaf'].filter(k=>a[k]!==undefined&&a[k]!==null&&b[k]!==undefined&&b[k]!==null&&JSON.stringify(a[k])!==JSON.stringify(b[k]));
 }
 export function comparison(a,b) {
  const outcomes={python:a.status,native:b.status};

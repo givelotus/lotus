@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encode, decode, K, XpiAddrError } from '../../src/lib/xpiaddr.js';
 
-const vectors = JSON.parse(readFileSync(new URL('../fixtures/xpiaddr_v2_vectors.json', import.meta.url), 'utf8'));
+const vectors = JSON.parse(readFileSync(new URL('../../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json', import.meta.url), 'utf8'));
 const hex = (u8) => Buffer.from(u8).toString('hex');
 
 test('constants match the vector file', () => {
@@ -43,11 +43,17 @@ test('typed native keyhash addresses match independent backend oracle on all net
   const { encodeTyped, decodeTyped } = await import('../../src/lib/xpiaddr.js');
   const typed = JSON.parse(readFileSync(new URL('../fixtures/xpiaddr_type1_vectors.json', import.meta.url), 'utf8'));
   assert.equal(typed.vectors.length, 9);
+  assert.equal(typed.branch_root_profile, 'commissioned');
+  const payloads = [...new Set(typed.vectors.map((v) => v.payload))].sort();
+  assert.deepEqual(Object.keys(typed.branch_roots).sort(), payloads);
+  assert.deepEqual(Object.keys(typed.reset_branch_roots).sort(), payloads);
   for (const v of typed.vectors) {
     const value = decodeTyped(v.address, v.hrp);
     assert.equal(value.type, 1); assert.equal(hex(value.payload), v.payload);
     assert.equal(encodeTyped(v.hrp, Buffer.from(v.payload, 'hex'), 1), v.address);
-    assert.equal(decodeTyped(v.address.toUpperCase()).type, 1);
+    const uppercase = v.address.toUpperCase();
+    assert.equal(decodeTyped(uppercase).type, 1);
+    if (uppercase.includes('K')) assert.throws(() => decodeTyped(uppercase.replace('K', 'K')), /bad character/);
     assert.throws(() => decode(v.address), /unknown version/); // key hash is not an explicit branch root
     const broken = v.address.slice(0, -1) + (v.address.endsWith('q') ? 'p' : 'q');
     assert.throws(() => decodeTyped(broken), /bad checksum/);

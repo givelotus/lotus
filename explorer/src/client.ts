@@ -5,6 +5,7 @@ export interface BlockSummary {block_id:string;prev_id:string;height:string;time
 export interface TxSummary {txid:string;txhash:string;location:ObjectValue;status:'confirmed';confirmations:string;input_count:string;output_count:string;wire_size:string}
 export interface ByteRef {offset:string;length:string}
 export type Envelope = {api_version:'1'; snapshot_token:string; snapshot:Snapshot; coverage:ObjectValue; data:ObjectValue};
+export type PendingTransaction = {txid:string; tx_status:'unconfirmed'|'frozen'};
 export class ApiError extends Error {
  attempts:RequestAttempt[]=[];
  constructor(public status:number, public code:string, message:string, readonly snapshot:Snapshot|null=null,
@@ -17,10 +18,10 @@ export const decimal = (value:unknown, max:bigint=340282366920938463463374607431
   if(typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value) || value.length>max.toString().length || BigInt(value)>max) throw new Error('Invalid canonical unsigned integer');
   return value;
 };
-export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid native-order identity'); return value; };
+export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid 64-character hex identity'); return value; };
 export const object = (value:unknown):ObjectValue => { if(!value || typeof value!=='object'||Array.isArray(value)) throw new Error('Invalid object'); return value as ObjectValue; };
 const u64=(v:unknown)=>decimal(v,18446744073709551615n);
-const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version']);
+const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu']);
 const hashes=new Set(['block_id','prev_id','txid','txhash','prev_txid','token_id','tx_root','state_root','chain_id','genesis','profile_id','tip']);
 // All wire integers must stay strings; arbitrary metadata text is never interpreted as markup.
 export function validateTree(value:unknown,key='',depth=0): asserts value is Json {
@@ -92,23 +93,35 @@ export class Client {
  }
  async request(route:string,signal:AbortSignal,token?:string,body?:ObjectValue):Promise<Envelope>{
    if(token&&token.length>2048)throw new Error('Snapshot token limit');const encoded=body?JSON.stringify(body):undefined;if(encoded&&new TextEncoder().encode(encoded).length>32768)throw new Error('Request body limit');
-   const url=new URL(this.base+'/v1/explorer'+route);if(token)url.searchParams.set('snapshot_token',token);if(new TextEncoder().encode(url.search).length>32768)throw new Error('Query limit');
+   const url=new URL(this.base+'/api/v1/explorer'+route);if(token)url.searchParams.set('snapshot_token',token);if(new TextEncoder().encode(url.search).length>32768)throw new Error('Query limit');
    // These POST endpoints are explicitly read-only query wrappers. Every other
    // POST is sent once; only GET and these exact routes may retry a 503.
-   const readonlyBranch=body!==undefined&&['/v1/explorer/branches/outputs','/v1/explorer/branches/utxos'].includes(url.pathname);
+   const readonlyBranch=body!==undefined&&['/api/v1/explorer/branches/outputs','/api/v1/explorer/branches/utxos'].includes(url.pathname);
    return this.read(url,signal,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:encoded},body===undefined||readonlyBranch,async(response,attemptSignal)=>{
-     const parsed=await responseJson(response,attemptSignal);const envelope=validateEnvelope(parsed);validateRoute(route,envelope.data);return envelope;
+     const parsed=await responseJson(response,attemptSignal);const envelope=validateEnvelope(parsed);validateRoute(route,envelope.data,body);return envelope;
+   });
+ }
+ async pendingTransaction(txid:string,signal:AbortSignal):Promise<PendingTransaction|null>{
+   const url=new URL(this.base+'/api/v1/explorer/transactions/by-id/'+hash(txid)+'/pending');
+   return this.read(url,signal,{method:'GET'},true,async(response,attemptSignal)=>{
+     if(response.status===404){void response.body?.cancel().catch(()=>{});return null;}
+     const value=await responseJson(response,attemptSignal);
+     validateTree(value);
+     const data=object(value);
+     literal(data.api_version,'1');
+     if(data.txid!==txid)throw new Error('Wrong pending transaction identity');
+     return {txid,tx_status:pendingStatus(data.tx_status)};
    });
  }
  async status(signal:AbortSignal):Promise<ObjectValue>{
-   return this.read(new URL(this.base+'/v1/explorer/status'),signal,{method:'GET'},true,async(response,attemptSignal)=>validateStatus(await responseJson(response,attemptSignal)));
+   return this.read(new URL(this.base+'/api/v1/explorer/status'),signal,{method:'GET'},true,async(response,attemptSignal)=>validateStatus(await responseJson(response,attemptSignal)));
  }
 }
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
  return new Promise((resolve,reject)=>{const abort=()=>{signal.removeEventListener('abort',abort);reject(signal.reason);};signal.addEventListener('abort',abort,{once:true});promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},error=>{signal.removeEventListener('abort',abort);reject(error);});if(signal.aborted){signal.removeEventListener('abort',abort);reject(signal.reason);}});
 }
 function delay(ms:number,signal:AbortSignal):Promise<void>{
- return new Promise((resolve,reject)=>{let timer:ReturnType<typeof setTimeout>;const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(signal.reason);};signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);if(signal.aborted)abort();});
+ return new Promise((resolve,reject)=>{if(signal.aborted){reject(signal.reason);return;}const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);signal.addEventListener('abort',abort,{once:true});});
 }
 async function responseJson(response:Response,signal:AbortSignal):Promise<unknown>{
  const parsed=await readJson(response,signal).catch(error=>{
@@ -145,6 +158,8 @@ export class PinnedView {
 }
 
 const U8=255n,U32=4294967295n,U64=18446744073709551615n,U256=(1n<<256n)-1n;
+const MAX_OUTPUT_VALUE = 1n << 62n;
+const MAX_BLOCK_TRANSACTIONS = 1n << 25n;
 function requireFields(o:ObjectValue,fields:string[]){for(const f of fields)if(!(f in o))throw new Error('Missing response field: '+f);}
 function bool(v:unknown){if(typeof v!=='boolean')throw new Error('Expected boolean');}
 function literal(v:unknown,want:string|boolean|null){if(v!==want)throw new Error('Expected '+String(want));}
@@ -157,26 +172,73 @@ function binding(v:unknown){const o=object(v);fields(o,['chain_id','genesis','pr
 function snapshot(v:unknown){const o=binding(v);hash(o.tip);u64(o.height);u64(o.generation);text(o.service_epoch);return o;}
 function coverage(v:unknown,complete?:boolean){const o=object(v);literal(o.from_height,'0');u64(o.through_height);bool(o.complete);if(complete!==undefined)literal(o.complete,complete);literal(o.scope,'canonical_confirmed');return o;}
 function anchorValue(v:unknown){if(v===null)return null;const o=object(v);hash(o.block_id);u64(o.height);return o;}
-function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:U32,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');literal(o.finality,'unknown');const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');}}
-function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);literal(o.finality,'unknown');literal(object(o.accounting).availability,'unknown');}}
-function output(v:unknown,frozen=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}location(o.creation,true);
- if(frozen){if('spend' in o)throw new Error('Frozen creation cannot contain spend state');}
- else {requireFields(o,['spend']);if(o.spend!==null){const s=object(o.spend);location(s.transaction,true);decimal(s.input_index,U32);}}
+function publishedFinality(value: unknown) {
+  if (value !== 'unknown' && value !== 'finalized') {
+    throw new Error('Unknown published finality');
+  }
+}
+function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:MAX_BLOCK_TRANSACTIONS,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','reward_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);}}}
+function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);publishedFinality(o.finality);literal(object(o.accounting).availability,'unknown');}}
+export function pendingStatus(value:unknown):PendingTransaction['tx_status']{
+ if(value!=='unconfirmed'&&value!=='frozen')throw new Error('Invalid pending transaction status');
+ return value;
+}
+function output(v:unknown,creationOnly=false,pending=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value,MAX_OUTPUT_VALUE);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}
+ if(pending){pendingStatus(o.tx_status);literal(o.creation,null);literal(o.spend,null);}
+ else {location(o.creation,true);if('tx_status' in o)literal(o.tx_status,'confirmed');}
+ if('expiry_height' in o){u64(o.expiry_height);if(pending||creationOnly||o.spend!==null||o.is_burn===true)throw new Error('Unexpected expiry on this output');}
+ if(creationOnly){if('spend' in o||'unconfirmed_spend' in o)throw new Error('Historical creation cannot contain spend state');}
+ else {requireFields(o,['spend']);if(o.spend!==null){const s=object(o.spend);location(s.transaction,true);decimal(s.input_index,U32);if('expired' in s)bool(s.expired);}}
+ if('unconfirmed_spend' in o){
+  if(o.spend!==null||o.is_burn===true)throw new Error('Unexpected pending spend on this output');
+  const spend=object(o.unconfirmed_spend);
+  fields(spend,['txid'],{input_index:U32});
+  pendingStatus(spend.tx_status);
+ }
  return o;
 }
 function byteRef(v:unknown){const o=object(v);u64(o.offset);u64(o.length);if(BigInt(String(o.offset))+BigInt(String(o.length))>U64)throw new Error('Byte range overflow');}
-function input(o:ObjectValue){fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});const expected={spend:'1',coinbase:'2',mint:'3'};if(typeof o.kind!=='string'||!(o.kind in expected)||o.flags!==expected[o.kind as keyof typeof expected])throw new Error('Contradictory input kind/flags');
- const resolved=object(o.resolved_coin);if(o.kind==='spend'){decimal(o.path_index,U8);literal(resolved.availability,'complete');const prior=output(resolved.output,true);if(prior.txid!==o.prev_txid||prior.out_idx!==o.prev_index)throw new Error('Resolved creation does not match spend');}else{literal(o.path_index,null);literal(resolved.availability,'not_applicable');if('output' in resolved)throw new Error('Non-spend has resolved coin');}
+function input(o:ObjectValue){
+ fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});
+ const kind=o.kind;
+ if(typeof kind!=='string'||!['spend','expired_spend','legacy_spend','coinbase','legacy_coinbase','mint','read'].includes(kind))throw new Error('Unknown input kind');
+ if(kind==='spend')decimal(o.path_index,U8);else literal(o.path_index,null);
+ if(kind==='expired_spend'||kind==='read'){literal(o.sequence,'4294967295');literal(o.witness_count,'0');}
+ const resolved=object(o.resolved_coin);
+ if(kind==='spend'||kind==='legacy_spend'||kind==='expired_spend'){
+  literal(resolved.availability,'complete');
+  const prior=output(resolved.output,true);
+  if(prior.txid!==o.prev_txid||prior.out_idx!==o.prev_index)throw new Error('Resolved creation does not match spend');
+ }else{
+  literal(resolved.availability,'not_applicable');
+  if('output' in resolved)throw new Error('Non-spend has resolved coin');
+ }
  const data=object(o.coinbase_data);bool(data.present);if(data.present===true)byteRef(data.wire_ref);else literal(data.wire_ref,null);
 }
 function witness(o:ObjectValue){decimal(o.witness_index,U32);byteRef(o.script);for(const k of ['siblings','arguments']){const table=object(o[k]);decimal(table.count,U32);byteRef(table.table_ref);requireFields(table,['inline']);if(table.inline!==null){const entries=array(table.inline);if(BigInt(entries.length)!==BigInt(String(table.count)))throw new Error('Incomplete inline witness table');for(const entry of entries){if(k==='siblings')hash(entry);else byteRef(entry);}}}}
 function asset(o:ObjectValue){hash(o.token_id);location(o.first_seen,true);fields(o,[],{event_count:U64,output_count:U64});const metadata=object(o.metadata);literal(metadata.availability,'unknown');for(const k of ['name','symbol','decimals','issuer','mint_cap'])literal(metadata[k],null);literal(object(o.supply).availability,'unknown');}
 function event(o:ObjectValue){hash(o.token_id);location(o.location,true);for(const k of ['spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units'])decimal(o[k]);bool(o.has_mint_input);}
-function wire(o:ObjectValue,query:URLSearchParams){fields(o,['txid','txhash'],{total_bytes:U64,offset:U64});hex(o.bytes_hex);const length=BigInt(String(o.bytes_hex).length/2),offset=BigInt(String(o.offset)),total=BigInt(String(o.total_bytes));const requestedOffset=BigInt(decimal(query.get('offset')??'0',U64)),requestedLength=BigInt(decimal(query.get('length')??'32768',32768n));if(requestedLength===0n||offset!==requestedOffset||offset>total||length>requestedLength||offset+length>total)throw new Error('Invalid wire range');if(offset+length===total)literal(o.next_offset,null);else{u64(o.next_offset);if(length===0n||BigInt(String(o.next_offset))!==offset+length)throw new Error('Invalid wire continuation');}}
+function wire(o: ObjectValue, query: URLSearchParams) {
+  fields(o, ['txid', 'txhash'], {total_bytes: U64, offset: U64});
+  hex(o.bytes_hex);
+  const length = BigInt(String(o.bytes_hex).length / 2);
+  const offset = BigInt(String(o.offset));
+  const total = BigInt(String(o.total_bytes));
+  const requestedOffset = BigInt(decimal(query.get('offset') ?? '0', U64));
+  const requestedLength = BigInt(decimal(query.get('length') ?? '32768', 32768n));
+  const requestedEnd = requestedOffset + requestedLength;
+  const end = requestedEnd < total ? requestedEnd : total;
+  if (total === 0n || requestedLength === 0n || requestedEnd > U64 ||
+      offset !== requestedOffset || offset > total || length !== end - offset) {
+    throw new Error('Invalid wire range');
+  }
+  if (end === total) literal(o.next_offset, null);
+  else if (BigInt(u64(o.next_offset)) !== end) throw new Error('Invalid wire continuation');
+}
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
- text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
+ text(o.observed_at,64); decimal(o.window_blocks,720n); requireFields(o,['difficulty']); if(o.difficulty!==null)decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
@@ -185,7 +247,7 @@ function statsData(o:ObjectValue){
  if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
  if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
- decimal(object(o.activity).non_coinbase_tx_count);
+ const act=object(o.activity); requireFields(act,['non_coinbase_tx_count']); if(act.non_coinbase_tx_count!==null)decimal(act.non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
  if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes','min_fee_per_kb_atoms'])decimal(m[k]);}
  if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
@@ -199,10 +261,10 @@ function statsHistoryItem(o:ObjectValue){
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
- requireFields(o,['avu_per_xpi','usd_per_xpi']);
+ requireFields(o,['avu_per_xpi','usd_per_xpi','expected_hashes_per_block']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- if(o.kwh_per_block!==null)decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block,U256); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
+ if(o.kwh_per_block!==null)decimalString(o.kwh_per_block); if(o.expected_hashes_per_block!==null)decimal(o.expected_hashes_per_block,U256); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
  const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,200); if(a.efficiency_j_per_gh!==null)decimalString(a.efficiency_j_per_gh);
  requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
  if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);
@@ -217,7 +279,20 @@ function priceHistoryItem(o:ObjectValue){
  if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); if(o.efficiency_j_per_gh!==null)decimalString(o.efficiency_j_per_gh);
  if(o.usd_per_kwh!==null)decimalString(o.usd_per_kwh);
 }
-export function validateRoute(route:string,data:ObjectValue){
+function branchMatches(items:ObjectValue[],pending:boolean,unspent:boolean,seen:Set<string>){
+ for(const match of items){
+  const record=output(match.record,false,pending);
+  const outpoint=record.txid+':'+record.out_idx;
+  if(seen.has(outpoint))throw new Error('Duplicate branch output');
+  seen.add(outpoint);
+  for(const position of array(match.matching_positions)){
+   decimal(position,U8);
+   if(BigInt(String(position))>=BigInt(array(record.branches).length))throw new Error('Invalid matching branch position');
+  }
+  if(unspent){literal(record.spend,null);literal(record.is_burn,false);}
+ }
+}
+export function validateRoute(route:string,data:ObjectValue,body?:ObjectValue){
  const url=new URL(route,'http://local'),path=url.pathname;let match:RegExpMatchArray|null;
  if(path==='/blocks'){for(const o of list(data))block(o);}
  else if(path==='/stats'){statsData(data);}
@@ -237,15 +312,28 @@ export function validateRoute(route:string,data:ObjectValue){
  else if((match=path.match(/^\/outputs\/([^/]+)\/([^/]+)$/))){output(data);if(data.txid!==match[1]||data.out_idx!==match[2])throw new Error('Wrong outpoint');}
  else if(path==='/assets'){for(const o of list(data))asset(o);}
  else if((match=path.match(/^\/assets\/([^/]+)(?:\/(events|outputs))?$/))){if(!match[2]){asset(data);if(data.token_id!==match[1])throw new Error('Wrong asset identity');}else for(const o of list(data)){if(match[2]==='events')event(o);else{output(o);literal(o.has_token,true);if(url.searchParams.get('view')==='unspent'&&(o.spend!==null||o.is_burn!==false))throw new Error('Nonspendable output in unspent view');}if(o.token_id!==match[1])throw new Error('Wrong asset occurrence');}}
- else if(path==='/branches/outputs'||path==='/branches/utxos'){for(const o of list(data)){output(o.record);for(const p of array(o.matching_positions)){decimal(p,U8);if(BigInt(String(p))>=BigInt(array(object(o.record).branches).length))throw new Error('Invalid matching branch position');}if(path.endsWith('/utxos')){const r=object(o.record);literal(r.spend,null);literal(r.is_burn,false);}}u64(data.posting_reads);u64(data.work);}
+ else if(path==='/branches/outputs'||path==='/branches/utxos'){
+  const unspent=path.endsWith('/utxos'),seen=new Set<string>();
+  branchMatches(list(data),false,unspent,seen);
+  const pending=data.unconfirmed_items===undefined?[]:array(data.unconfirmed_items).map(object);
+  if(pending.length&&(url.searchParams.has('cursor')||body?.cursor))throw new Error('Pending outputs are only returned on the first page');
+  branchMatches(pending,true,unspent,seen);
+  u64(data.posting_reads);
+  u64(data.work);
+ }
  else throw new Error('Unknown explorer route');
 }
 export function validateStatus(value:unknown):ObjectValue{
  validateTree(value);const o=object(value);literal(o.api_version,'1');bool(o.ready);if(typeof o.reason!=='string'||!['ready','initializing','catching_up','authority_unknown','recovery','busy','schema_incomplete','index_error'].includes(o.reason))throw new Error('Unknown readiness reason');
  const indexed=anchorValue(o.indexed_anchor),authority=anchorValue(o.authoritative_anchor);text(o.service_epoch);if(o.generation!==null)u64(o.generation);binding(o.binding);const c=o.coverage===null?null:coverage(o.coverage);const caps=object(o.capabilities);
- for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history','finality'])literal(caps[k],false);
+ for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history'])literal(caps[k],false);
  for(const k of ['stats','pool_telemetry','price_oracle'])if(k in caps)bool(caps[k]);
  const limits=object(o.limits);for(const [k,max] of Object.entries({request_bytes:32768n,response_bytes:262144n,page_size:100n,cursor_bytes:2048n,wire_chunk_bytes:32768n,examined_records:1024n,key_reads:4096n})){decimal(limits[k],max);if(limits[k]==='0')throw new Error('Invalid zero service limit');}
+ if('fee_rate' in o&&o.fee_rate!==null){const f=object(o.fee_rate);fields(f,[],{atoms_per_kcu:U64,height:U64,floor_atoms_per_kcu:U64});if('block_id' in f)hash(f.block_id);}
+ if('coin_lifespan' in o)fields(object(o.coin_lifespan),[],{height:U64,target_block_interval_seconds:U32,min_blocks:U64,max_blocks:U64});
+ if('block_size_limit' in o)fields(object(o.block_size_limit),[],{limit:U64,median:U64,window:U32,height:U64});
+ if('dust_limit_atoms' in o)u64(o.dust_limit_atoms);
+ if('rent_atoms_per_block_q32' in o)decimal(o.rent_atoms_per_block_q32);
  if(o.ready){literal(o.reason,'ready');if(!indexed||!authority||!c||o.generation===null||indexed.block_id!==authority.block_id||indexed.height!==authority.height||c.through_height!==indexed.height||c.complete!==true)throw new Error('Contradictory ready observation');for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches'])literal(caps[k],true);}
  else if(o.reason==='ready'||c?.complete===true)throw new Error('Contradictory unavailable observation');return o;
 }

@@ -1,5 +1,6 @@
 import { schnorr } from '@noble/curves/secp256k1';
-import { bytes, concat, cs, hex, tagged, uint, unhex, type PaymentArtifact } from './compiler.js';
+import { bytes, concat, cs, hex, tagged, uint, unhex, type CommitmentProfile, type PaymentArtifact } from './compiler.js';
+import { MAX_MONEY, outputPolicyLimits } from './limits.js';
 
 export type PaymentOutput = { value: bigint; branches: string[]; paths: number[][]; flags?: 0 };
 export type PaymentCoin = PaymentOutput & { flags?: 0 };
@@ -8,27 +9,32 @@ export type PaymentPlan = { artifact: PaymentArtifact; context: PaymentContext; 
 export type PaymentFinal = { wire: Uint8Array; txid: string; txhash: string; message: string; signature: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'passed'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
 
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
-/** C16a: MAX_MONEY = 2^62 atoms bounds every amount, native or token. */
-export const MAX_MONEY = 1n << 62n;
+export { MAX_MONEY };
 export function assertMoneyRange(value: bigint, what: string): void {
   if (typeof value !== 'bigint' || value < 0n || value > MAX_MONEY) throw new Error(`${what} ${value} is outside MoneyRange 0..2^62 (C16a)`);
 }
-function validateOutput(o: PaymentOutput, what = 'output value'): void {
+function validateOutput(o: PaymentOutput, what = 'output value', profile: CommitmentProfile = 'reset'): void {
   if (o.flags !== undefined && o.flags !== 0) throw new Error('only native spendable output supported');
   assertMoneyRange(o.value, what);
-  if (o.branches.length < 1 || o.branches.length > 16 || o.paths.length < 1 || o.paths.length > 16) throw new Error('output branch/path count');
+  const limits = outputPolicyLimits(profile);
+  if (o.branches.length < 1 || o.branches.length > limits.branches || o.paths.length < 1 || o.paths.length > limits.paths) throw new Error('output branch/path count');
   const roots = o.branches.map(x => hex(unhex(x, 32)));
   if (new Set(roots).size !== roots.length) throw new Error('duplicate branches');
   let prev = '';
   for (const path of o.paths) {
-    if (!path.length || path.length > 16 || path.some((x, i) => !Number.isInteger(x) || x < 0 || x >= roots.length || (i > 0 && x <= path[i - 1]!))) throw new Error('invalid path');
+    if (!path.length || path.length > limits.branches || path.some((x, i) => !Number.isInteger(x) || x < 0 || x >= roots.length || (i > 0 && x <= path[i - 1]!))) throw new Error('invalid path');
     const key = path.map(x => String.fromCharCode(x + 1)).join('');
     if (prev && !(prev < key)) throw new Error('path order'); prev = key;
   }
 }
 export function encodeOutput(o: PaymentOutput): Uint8Array {
-  validateOutput(o);
-  return concat(Uint8Array.of(0), uint(o.value, 8), cs(o.branches.length), ...o.branches.map(x => unhex(x, 32)), cs(o.paths.length), ...o.paths.map(path => concat(cs(path.length), ...path.map(cs))));
+  return encodeOutputForProfile(o, 'reset');
+}
+export function encodeOutputForProfile(o: PaymentOutput, profile: CommitmentProfile): Uint8Array {
+  validateOutput(o, 'output value', profile);
+  const wire = concat(Uint8Array.of(0), uint(o.value, 8), cs(o.branches.length), ...o.branches.map(x => unhex(x, 32)), cs(o.paths.length), ...o.paths.map(path => concat(cs(path.length), ...path.map(cs))));
+  if (wire.length > outputPolicyLimits(profile).bytes) throw new Error('output exceeds the maximum wire size');
+  return wire;
 }
 function indexedRoot(leaves: Uint8Array[]): Uint8Array {
   if (!leaves.length) return tagged('merkleidx', Uint8Array.of(2));

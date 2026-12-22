@@ -1,38 +1,69 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
+import releaseData from '~/data/releases.json'
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('downloads.pageTitle')} · Lotus`)
+const metaDescription = computed(() => t('downloads.metaDescription'))
 
 useHead({
   title: () => t('downloads.pageTitle'),
   meta: [{
     name: 'description',
-    content: () => t('downloads.metaDescription'),
+    content: metaDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 
 const { public: config } = useRuntimeConfig()
-const repository = 'https://github.com/givelotus/lotusd/releases'
-const testnetVersion = 'lotus-v2-0.34.1-testnet.1'
-const testnetRelease = repository + '/tag/' + testnetVersion
-const testnetAssets = repository + '/download/' + testnetVersion
-const testnetArchiveName = testnetVersion + '-linux-amd64.tar.gz'
-const testnetArchive = testnetAssets + '/' + testnetArchiveName
-const linuxDirectory = 'lotusd-5808431583dd-linux-amd64'
 
-const linuxStart = [
+// Published releases, collected by scripts/releases.mjs at build time.
+const releaseSections = [
+  { id: 'node', repository: 'givelotus/lotusd' },
+  { id: 'miner', repository: 'givelotus/lotus' },
+  { id: 'legacy', repository: 'givelotus/lotusd' },
+  { id: 'ecashd', repository: 'givelotus/ecashd' },
+].map(section => ({ ...section, release: releaseData.products[section.id] }))
+const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
+const repository = 'https://github.com/givelotus/lotusd/releases'
+const minerRepository = 'https://github.com/givelotus/lotus/releases'
+// The node card and the Linux steps follow the newest published node release,
+// so a site build after a release needs no edit here. Until one is published
+// the card links to the release list instead of to files that do not exist.
+const nodeRelease = releaseData.products.node
+// A release also carries a -debug archive per platform; link the ordinary one.
+const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64' && !file.name.includes('-debug.')) || null : null
+const minerRelease = releaseData.products.miner
+// Each archive unpacks to lotus-<version>/ with the programs in bin/.
+const linuxDirectory = nodeRelease ? nodeRelease.tag.replace(/^lotus-v/, 'lotus-') : 'lotus-*'
+
+const linuxStart = nodeLinux ? [
   'sudo apt-get update &&',
   'sudo apt-get install --no-install-recommends libprotobuf32t64 libssl3t64 libzstd1 zlib1g libstdc++6 &&',
   'sha256sum --ignore-missing --check SHA256SUMS &&',
-  'tar -xzf ' + testnetArchiveName + ' &&',
+  'tar -xzf ' + nodeLinux.name + ' &&',
   'cd ' + linuxDirectory + ' &&',
   'mkdir -p testnet-data &&',
-  './lotusd -testnet -datadir="$PWD/testnet-data" -listen=0',
-].join('\n')
+  './bin/lotusd -testnet -datadir="$PWD/testnet-data"',
+].join('\n') : ''
 
 const linuxCheck = [
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
+  './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
+  './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
 ].join('\n')
 
 const buildFromSource = [
@@ -49,13 +80,14 @@ const compilerAssets = compilerRepo + '/download/' + compilerVersion
 const compilerArchiveName = compilerVersion + '.tar.gz'
 const compilerArchive = compilerAssets + '/' + compilerArchiveName
 
-const compilerNpmInstall = [
+const compilerNpmInstall = computed(() => [
   'npm install -g @givelotus/compiler',
   'lotus-contract-compile --explain W0701',
+  'lotus-token init my-token',
   '',
-  '# Or run without a global install:',
+  t('downloads.compilerInstall.npxComment'),
   'npx -p @givelotus/compiler lotus-contract-compile --explain W0701',
-].join('\n')
+].join('\n'))
 
 const compilerTarballVerify = [
   'curl -fsSLO ' + compilerArchive,
@@ -77,24 +109,52 @@ const compilerBuild = [
     <p class="lead">{{ t('downloads.lead') }}</p>
 
     <div class="download-grid">
-      <article class="dl-card dl-card-featured">
-        <p class="dl-tag">{{ t('downloads.node.tag') }}</p>
+      <LotusCard tone="tinted" class="dl-card">
+        <p class="dl-tag">{{ t('downloads.node.tag') }}<template v-if="nodeRelease"> · {{ nodeRelease.tag }}</template></p>
         <h2>{{ t('downloads.node.titlePrefix') }}<code>lotusd</code>{{ t('downloads.node.titleSuffix') }}</h2>
         <p>{{ t('downloads.node.body') }}</p>
-        <div class="dl-actions">
-          <a class="button" :href="testnetArchive">{{ t('downloads.node.ctaArchive') }}</a>
-          <a :href="testnetAssets + '/SHA256SUMS'">{{ t('downloads.node.ctaChecksums') }}</a>
-          <a :href="testnetRelease">{{ t('downloads.node.ctaReleaseNotes') }}</a>
+        <div v-if="nodeLinux" class="dl-actions">
+          <LotusButton :href="nodeLinux.url" variant="primary">{{ t('downloads.node.ctaArchive') }}</LotusButton>
+          <a v-if="nodeRelease.checksums" :href="nodeRelease.checksums">{{ t('downloads.node.ctaChecksums') }}</a>
+          <a :href="nodeRelease.url">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
+        <p v-else>
+          {{ t('downloads.releases.none') }}
+          <a :href="repository">{{ t('downloads.releases.all') }}</a>
+        </p>
         <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
-        <p class="dl-tag">{{ t('downloads.compiler.tag') }}</p>
+      <LotusCard class="dl-card">
+        <p class="dl-tag">{{ t('downloads.miner.tag') }}<template v-if="minerRelease"> · {{ minerRelease.tag }}</template></p>
+        <h2>{{ t('downloads.miner.titlePrefix') }}<code>lotus-miner</code>{{ t('downloads.miner.titleSuffix') }}</h2>
+        <p>{{ t('downloads.miner.body') }}</p>
+        <div v-if="minerRelease" class="dl-actions">
+          <LotusButton href="#release-miner" variant="primary">{{ t('downloads.miner.ctaDownloads') }}</LotusButton>
+          <a v-if="minerRelease.checksums" :href="minerRelease.checksums">{{ t('downloads.miner.ctaChecksums') }}</a>
+          <a :href="minerRelease.url">{{ t('downloads.miner.ctaReleaseNotes') }}</a>
+        </div>
+        <p v-else>
+          {{ t('downloads.releases.none') }}
+          <a :href="minerRepository">{{ t('downloads.releases.all') }}</a>
+        </p>
+        <p class="dl-footnote">
+          <template v-if="minerRelease">
+            <template v-for="(file, index) in minerRelease.files" :key="file.name">
+              <a :href="file.url">{{ file.platform }}</a><template v-if="index < minerRelease.files.length - 1"> · </template>
+            </template>
+            ·
+          </template>
+          <a href="https://github.com/givelotus/lotus/tree/main/miner" target="_blank" rel="noopener noreferrer">{{ t('downloads.miner.sourceSetup') }}</a>
+        </p>
+      </LotusCard>
+
+      <LotusCard class="dl-card">
+        <p class="dl-tag">{{ t('downloads.compiler.tag', { version: COMPILER_VERSION_TAG }) }}</p>
         <h2>{{ t('downloads.compiler.titlePrefix') }}<code>@givelotus/compiler</code>{{ t('downloads.compiler.titleSuffix') }}</h2>
         <p>{{ t('downloads.compiler.bodyBefore') }}<code>cu</code>{{ t('downloads.compiler.bodyAfter') }}</p>
         <div class="dl-actions">
-          <a class="button" href="#compiler">{{ t('downloads.compiler.ctaNpm') }}</a>
+          <LotusButton href="#compiler" variant="primary">{{ t('downloads.compiler.ctaNpm') }}</LotusButton>
           <a :href="compilerArchive">{{ t('downloads.compiler.ctaTarball') }}</a>
           <a :href="compilerAssets + '/SHA256SUMS'">{{ t('downloads.compiler.ctaChecksums') }}</a>
           <a :href="compilerRelease">{{ t('downloads.compiler.ctaReleaseNotes') }}</a>
@@ -104,20 +164,20 @@ const compilerBuild = [
           <a href="/developers/specs/lotus-language/">{{ t('downloads.compiler.languageSpec') }}</a> ·
           <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('downloads.compiler.contractGallery') }}</a>
         </p>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
+      <LotusCard class="dl-card">
         <p class="dl-tag">{{ t('downloads.wallet.tag') }}</p>
         <h2>{{ t('downloads.wallet.title') }}</h2>
         <p>{{ t('downloads.wallet.body') }}</p>
         <div class="dl-actions">
-          <a v-if="config.publicWallet" class="button-secondary" :href="config.publicWallet">{{ t('downloads.wallet.ctaOpen') }}</a>
-          <NuxtLink v-else class="button-secondary" to="/wallets/#vase">{{ t('downloads.wallet.ctaStatus') }}</NuxtLink>
-          <NuxtLink to="/wallets/#vase-native">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
+          <LotusButton v-if="config.publicWallet" :href="config.publicWallet" variant="secondary">{{ t('downloads.wallet.ctaOpen') }}</LotusButton>
+          <LotusButton v-else to="/wallets/#vase" variant="secondary">{{ t('downloads.wallet.ctaStatus') }}</LotusButton>
+          <NuxtLink :to="lp('/wallets/#vase-native')">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
         </div>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
+      <LotusCard class="dl-card">
         <p class="dl-tag">{{ t('downloads.vectors.tag') }}</p>
         <h2>{{ t('downloads.vectors.title') }}</h2>
         <p>{{ t('downloads.vectors.body') }}</p>
@@ -126,53 +186,130 @@ const compilerBuild = [
           <li><a href="/developers/specs/browser-connect/">{{ t('downloads.vectors.linkBrowserConnect') }}</a></li>
           <li><a href="/developers/specs/vectors/index.json">{{ t('downloads.vectors.linkDirectory') }}</a></li>
         </ul>
-      </article>
+      </LotusCard>
     </div>
 
-    <h2 id="linux-testnet" tabindex="-1">Run the Linux x86-64 testnet node</h2>
-    <p>
-      Place the archive and <code>SHA256SUMS</code> in the same directory on Ubuntu 24.04 x86-64
-      (or compatible Linux), verify the checksum, unpack, and launch <code>lotusd</code>:
+    <h2 id="linux-testnet" tabindex="-1">{{ t('downloads.linuxTestnet.heading') }}</h2>
+    <i18n-t keypath="downloads.linuxTestnet.unpackIntro" tag="p" scope="global">
+      <template #checksums><code>SHA256SUMS</code></template>
+      <template #daemon><code>lotusd</code></template>
+    </i18n-t>
+    <pre v-if="nodeLinux" class="testnet-command" tabindex="0" :aria-label="t('downloads.linuxTestnet.startAria')"><code>{{ linuxStart }}</code></pre>
+    <p v-else class="note">
+      {{ t('downloads.releases.none') }}
+      <a :href="repository">{{ t('downloads.releases.all') }}</a>
     </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Verify, unpack and start the Lotus testnet node"><code>{{ linuxStart }}</code></pre>
-    <p>
-      In a second terminal inside <code>{{ linuxDirectory }}</code>, verify WebSocket peering
-      (<code>wss://testnet.lotus.net:11605/p2p/ws</code>) and block sync:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
-    <p class="note">
-      Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
-      see <NuxtLink to="/developers/#testnet-api">the developer API guide</NuxtLink>.
-    </p>
+    <i18n-t keypath="downloads.linuxTestnet.verifyIntro" tag="p" scope="global">
+      <template #dir><code>{{ linuxDirectory }}</code></template>
+      <template #wsUrl><code>wss://testnet.lotus.net:11605/p2p/ws</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.linuxTestnet.checkAria')"><code>{{ linuxCheck }}</code></pre>
+    <i18n-t keypath="downloads.linuxTestnet.note" tag="p" class="note" scope="global">
+      <template #apiGuide>
+        <NuxtLink :to="lp('/developers/#testnet-api')">{{ t('downloads.linuxTestnet.apiGuideLink') }}</NuxtLink>
+      </template>
+    </i18n-t>
 
-    <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
-    <p>
-      Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>, and the Edition 2026.2 <code>std/</code> contract library:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>{{ compilerNpmInstall }}</code></pre>
-    <p>
-      Or download the standalone <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
-      tarball from GitHub Releases and verify its checksum against <code>SHA256SUMS</code>:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Download and verify the Lotus Compiler release tarball"><code>{{ compilerTarballVerify }}</code></pre>
+    <i18n-t id="compiler" keypath="downloads.compilerInstall.heading" tag="h2" tabindex="-1" scope="global">
+      <template #pkg><code>@givelotus/compiler</code></template>
+      <template #version>{{ COMPILER_VERSION_TAG }}</template>
+    </i18n-t>
+    <i18n-t keypath="downloads.compilerInstall.npmIntro" tag="p" scope="global">
+      <template #pkg>
+        <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
+      </template>
+      <template #version><code>{{ COMPILER_VERSION_TAG }}</code></template>
+      <template #compileCmd><code>lotus-contract-compile</code></template>
+      <template #shortCmd><code>lotus-compile</code></template>
+      <template #tokenCmd><code>lotus-token</code></template>
+      <template #stdPkg><code>std@0.2.0</code></template>
+      <template #gallery>
+        <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('downloads.compilerInstall.galleryLink') }}</a>
+      </template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.compilerInstall.npmAria', { pkg: '@givelotus/compiler' })"><code>{{ compilerNpmInstall }}</code></pre>
+    <i18n-t keypath="downloads.compilerInstall.tarballIntro" tag="p" scope="global">
+      <template #release>
+        <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
+      </template>
+      <template #checksums><code>SHA256SUMS</code></template>
+      <template #latestVersion><code>{{ COMPILER_VERSION_TAG }}</code></template>
+      <template #tokenCmd><code>lotus-token</code></template>
+      <template #stdPkg><code>std@0.2.0</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.compilerInstall.tarballAria')"><code>{{ compilerTarballVerify }}</code></pre>
 
-    <h2 id="build-from-source">Build from source (macOS / ARM64 / Linux)</h2>
-    <p>
-      Developing on Apple Silicon, ARM64 Linux, or a custom toolchain? Build <code>lotusd</code>
-      and <code>lotus-cli</code> with Chronik enabled directly from source using CMake and Ninja:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Build lotusd and lotus-cli from source"><code>{{ buildFromSource }}</code></pre>
+    <h2 id="build-from-source">{{ t('downloads.sourceBuild.heading') }}</h2>
+    <i18n-t keypath="downloads.sourceBuild.intro" tag="p" scope="global">
+      <template #daemon><code>lotusd</code></template>
+      <template #cli><code>lotus-cli</code></template>
+    </i18n-t>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.sourceBuild.nodeAria')"><code>{{ buildFromSource }}</code></pre>
 
-    <h3 id="compiler-build">Build the Lotus Compiler</h3>
-    <pre class="testnet-command" tabindex="0" aria-label="Build and test the Lotus Compiler"><code>{{ compilerBuild }}</code></pre>
+    <h3 id="compiler-build">{{ t('downloads.sourceBuild.compilerHeading') }}</h3>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.sourceBuild.compilerAria')"><code>{{ compilerBuild }}</code></pre>
+
+    <section id="releases" class="dl-releases" tabindex="-1">
+      <h2>{{ t('downloads.releases.heading') }}</h2>
+      <p>{{ t('downloads.releases.lead') }}</p>
+      <article v-for="section in releaseSections" :id="'release-' + section.id" :key="section.id" class="dl-release">
+        <h3>{{ t('downloads.releases.' + section.id + '.title') }}</h3>
+        <p>{{ t('downloads.releases.' + section.id + '.body') }}</p>
+        <template v-if="section.release">
+          <p class="dl-release-meta">
+            <strong>{{ section.release.name }}</strong>
+            <span v-if="section.release.prerelease" class="dl-pill">{{ t('downloads.releases.prerelease') }}</span>
+            <span>{{ t('downloads.releases.published', { date: section.release.published }) }}</span>
+          </p>
+          <div class="dl-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('downloads.releases.colPlatform') }}</th>
+                  <th scope="col">{{ t('downloads.releases.colFile') }}</th>
+                  <th scope="col">{{ t('downloads.releases.colSize') }}</th>
+                  <th scope="col">SHA-256</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="file in section.release.files" :key="file.name">
+                  <th scope="row">{{ file.platform }}</th>
+                  <td><a :href="file.url">{{ file.name }}</a></td>
+                  <td>{{ megabytes(file.size) }}</td>
+                  <td><code v-if="file.sha256" class="dl-hash">{{ file.sha256 }}</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="dl-footnote">
+            <a v-if="section.release.checksums" :href="section.release.checksums">SHA256SUMS</a>
+            <template v-if="section.release.checksums"> · </template>
+            <a :href="section.release.url">{{ t('downloads.releases.notes') }}</a> ·
+            <a :href="'https://github.com/' + section.release.repository + '/releases'">{{ t('downloads.releases.all') }}</a>
+          </p>
+        </template>
+        <p v-else class="dl-footnote">
+          {{ t('downloads.releases.none') }}
+          <a :href="'https://github.com/' + section.repository + '/releases'">{{ t('downloads.releases.all') }}</a>
+        </p>
+      </article>
+    </section>
 
     <section class="more-links">
-      <h2>More resources</h2>
+      <h2>{{ t('downloads.moreResources.heading') }}</h2>
+      <i18n-t keypath="downloads.moreResources.body" tag="p" scope="global">
+        <template #sdks>
+          <NuxtLink :to="lp('/developers/#tools')">{{ t('downloads.moreResources.sdksLink') }}</NuxtLink>
+        </template>
+        <template #wallets>
+          <NuxtLink :to="lp('/wallets/')">{{ t('downloads.moreResources.walletsLink') }}</NuxtLink>
+        </template>
+        <template #legacy>
+          <NuxtLink :to="lp('/legacy/#releases')">{{ t('downloads.moreResources.legacyLink') }}</NuxtLink>
+        </template>
+      </i18n-t>
       <p>
-        Explore the <NuxtLink to="/developers/#tools">SDKs and protocol stack</NuxtLink>,
-        <NuxtLink to="/wallets/">choose a wallet</NuxtLink>, or visit the
-        <NuxtLink to="/legacy/#releases">Lotus Legacy (v1) release archive</NuxtLink> for earlier node binaries.
+        <NuxtLink :to="lp('/domain-notice/')">{{ t('downloads.moreResources.domainNoticeLink') }}</NuxtLink>
       </p>
     </section>
   </main>
@@ -191,18 +328,9 @@ const compilerBuild = [
   margin: 1.75rem 0 2.5rem;
 }
 
-.dl-card {
+.download-grid .dl-card {
   display: flex;
   flex-direction: column;
-  padding: 1.25rem 1.3rem;
-  border: 1px solid #e4d7e7;
-  border-radius: .8rem;
-  background: #faf6fb;
-}
-
-.dl-card-featured {
-  background: #f6edf8;
-  border-color: #d6b8dc;
 }
 
 .dl-tag {
@@ -236,20 +364,11 @@ const compilerBuild = [
   font-weight: 650;
 }
 
-.button-secondary {
+.dl-actions a {
   display: inline-flex;
   align-items: center;
-  border-radius: 2rem;
-  border: 1.5px solid var(--purple);
-  color: var(--purple);
-  background: var(--paper);
-  padding: .55rem 1.15rem;
-  text-decoration: none;
-  font-weight: 650;
-}
-
-.button-secondary:hover {
-  background: #f6edf8;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
 }
 
 .dl-footnote {
@@ -283,4 +402,16 @@ const compilerBuild = [
 .more-links {
   margin-top: 2.5rem;
 }
+
+.dl-releases { margin-top: 2.5rem; }
+.dl-release { margin: 1.5rem 0 2rem; }
+.dl-release-meta { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: baseline; margin-bottom: .6rem; }
+.dl-pill { padding: .05rem .5rem; border: 1px solid #c9b3cf; border-radius: 1rem; font-size: .8rem; }
+.dl-table-wrap { overflow-x: auto; border: 1px solid #e4d7e7; border-radius: .6rem; }
+.dl-table-wrap table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.dl-table-wrap th, .dl-table-wrap td { padding: .5rem .75rem; text-align: left; vertical-align: top; border-bottom: 1px solid #efe6f1; }
+.dl-table-wrap tbody tr:last-child th, .dl-table-wrap tbody tr:last-child td { border-bottom: 0; }
+.dl-table-wrap thead th { background: #faf6fb; font-size: .82rem; }
+.dl-table-wrap td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl-hash { display: block; max-width: 22ch; overflow-wrap: anywhere; font-size: .78rem; }
 </style>

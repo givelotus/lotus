@@ -1,10 +1,15 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import jsQR from 'jsqr';
+import { parseUniversalLink } from './payment-intent.js';
 import { parseRecipient } from './profile.js';
 
-const props = defineProps({ checkRecipient: { type: Function, default: parseRecipient } });
-const emit = defineEmits(['recipient']);
+const props = defineProps({
+  checkRecipient: { type: Function, default: null },
+  allowLoopback: { type: Boolean, default: false },
+  autoStart: { type: Boolean, default: false },
+});
+const emit = defineEmits(['recipient', 'intent', 'close']);
 const video = ref(null);
 const state = ref('idle');
 const message = ref('');
@@ -19,6 +24,53 @@ function stop() {
   stream = undefined;
   if (video.value) video.value.srcObject = null;
   state.value = 'idle';
+}
+
+function cancel() {
+  stop();
+  emit('close');
+}
+
+function handleDecodedText(raw) {
+  let intent;
+  try {
+    intent = parseUniversalLink(raw, { allowLoopback: props.allowLoopback });
+  } catch (universalError) {
+    // Fallback to custom checkRecipient for practice/demo addresses (e.g. App.vue)
+    if (props.checkRecipient) {
+      const recipient = props.checkRecipient(raw);
+      stop();
+      emit('recipient', recipient);
+      return;
+    }
+    try {
+      const fallbackRecipient = parseRecipient(raw);
+      stop();
+      emit('recipient', fallbackRecipient);
+      return;
+    } catch {
+      throw universalError;
+    }
+  }
+
+  if (intent.kind === 'auth' || intent.kind === 'pair' || intent.kind === 'connect') {
+    stop();
+    emit('intent', intent);
+    return;
+  }
+
+  // kind === 'send': validate recipient with checkRecipient if provided
+  if (props.checkRecipient) {
+    const validated = props.checkRecipient(raw);
+    stop();
+    emit('intent', intent);
+    emit('recipient', validated);
+    return;
+  }
+
+  stop();
+  emit('intent', intent);
+  emit('recipient', intent.amount ? { recipient: intent.recipient, amount: intent.amount } : intent.recipient);
 }
 
 async function start() {
@@ -52,9 +104,7 @@ async function start() {
         const result = jsQR(pixels.data, pixels.width, pixels.height);
         if (result) {
           try {
-            const recipient = props.checkRecipient(result.data);
-            stop();
-            emit('recipient', recipient);
+            handleDecodedText(result.data);
             return;
           } catch (error) {
             message.value = error.message;
@@ -67,12 +117,17 @@ async function start() {
   } catch {
     if (generation !== attempt) return;
     stop();
-    message.value = 'Camera unavailable. Choose Send to paste an address.';
+    message.value = 'Camera unavailable. Choose Send to paste an address or link.';
   }
 }
 
 function onVisibility() { if (document.hidden) stop(); }
-onMounted(() => document.addEventListener('visibilitychange', onVisibility));
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility);
+  if (props.autoStart) {
+    void start();
+  }
+});
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibility);
   stop();
@@ -84,7 +139,7 @@ onBeforeUnmount(() => {
     <video ref="video" muted playsinline aria-hidden="true"></video>
     <div class="reticle">
       <button v-if="state === 'idle'" type="button" @click="start">Scan a QR code</button>
-      <button v-else type="button" @click="stop">{{ state === 'starting' ? 'Cancel camera' : 'Stop camera' }}</button>
+      <button v-else type="button" @click="cancel">{{ state === 'starting' ? 'Cancel camera' : 'Stop camera' }}</button>
     </div>
     <p class="scan-message" role="status">{{ message }}</p>
   </div>

@@ -413,11 +413,11 @@ class BlockInfo extends $pb.GeneratedMessage {
     $fixnum.Int64? numTxs,
     $fixnum.Int64? numInputs,
     $fixnum.Int64? numOutputs,
-    $fixnum.Int64? sumInputSats,
-    $fixnum.Int64? sumCoinbaseOutputSats,
-    $fixnum.Int64? sumNormalOutputSats,
-    $fixnum.Int64? sumBurnedSats,
     $core.bool? isFinal,
+    $core.String? sumInputSats,
+    $core.String? sumCoinbaseOutputSats,
+    $core.String? sumNormalOutputSats,
+    $core.String? sumBurnedSats,
   }) {
     final result = BlockInfo._();
     if (hash != null) result.hash = hash;
@@ -429,13 +429,13 @@ class BlockInfo extends $pb.GeneratedMessage {
     if (numTxs != null) result.numTxs = numTxs;
     if (numInputs != null) result.numInputs = numInputs;
     if (numOutputs != null) result.numOutputs = numOutputs;
+    if (isFinal != null) result.isFinal = isFinal;
     if (sumInputSats != null) result.sumInputSats = sumInputSats;
     if (sumCoinbaseOutputSats != null)
       result.sumCoinbaseOutputSats = sumCoinbaseOutputSats;
     if (sumNormalOutputSats != null)
       result.sumNormalOutputSats = sumNormalOutputSats;
     if (sumBurnedSats != null) result.sumBurnedSats = sumBurnedSats;
-    if (isFinal != null) result.isFinal = isFinal;
     return result;
   }
 
@@ -470,11 +470,11 @@ class BlockInfo extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         9, _omitFieldNames ? '' : 'numOutputs', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
-    ..aInt64(10, _omitFieldNames ? '' : 'sumInputSats')
-    ..aInt64(11, _omitFieldNames ? '' : 'sumCoinbaseOutputSats')
-    ..aInt64(12, _omitFieldNames ? '' : 'sumNormalOutputSats')
-    ..aInt64(13, _omitFieldNames ? '' : 'sumBurnedSats')
     ..aOB(14, _omitFieldNames ? '' : 'isFinal')
+    ..aOS(15, _omitFieldNames ? '' : 'sumInputSats')
+    ..aOS(16, _omitFieldNames ? '' : 'sumCoinbaseOutputSats')
+    ..aOS(17, _omitFieldNames ? '' : 'sumNormalOutputSats')
+    ..aOS(18, _omitFieldNames ? '' : 'sumBurnedSats')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -587,55 +587,57 @@ class BlockInfo extends $pb.GeneratedMessage {
   @$pb.TagNumber(9)
   void clearNumOutputs() => $_clearField(9);
 
-  /// Total number of satoshis spent by tx inputs
-  @$pb.TagNumber(10)
-  $fixnum.Int64 get sumInputSats => $_getI64(9);
-  @$pb.TagNumber(10)
-  set sumInputSats($fixnum.Int64 value) => $_setInt64(9, value);
-  @$pb.TagNumber(10)
-  $core.bool hasSumInputSats() => $_has(9);
-  @$pb.TagNumber(10)
-  void clearSumInputSats() => $_clearField(10);
-
-  /// Block reward for this block
-  @$pb.TagNumber(11)
-  $fixnum.Int64 get sumCoinbaseOutputSats => $_getI64(10);
-  @$pb.TagNumber(11)
-  set sumCoinbaseOutputSats($fixnum.Int64 value) => $_setInt64(10, value);
-  @$pb.TagNumber(11)
-  $core.bool hasSumCoinbaseOutputSats() => $_has(10);
-  @$pb.TagNumber(11)
-  void clearSumCoinbaseOutputSats() => $_clearField(11);
-
-  /// Total number of satoshis in non-coinbase tx outputs
-  @$pb.TagNumber(12)
-  $fixnum.Int64 get sumNormalOutputSats => $_getI64(11);
-  @$pb.TagNumber(12)
-  set sumNormalOutputSats($fixnum.Int64 value) => $_setInt64(11, value);
-  @$pb.TagNumber(12)
-  $core.bool hasSumNormalOutputSats() => $_has(11);
-  @$pb.TagNumber(12)
-  void clearSumNormalOutputSats() => $_clearField(12);
-
-  /// Total number of satoshis burned using OP_RETURN
-  @$pb.TagNumber(13)
-  $fixnum.Int64 get sumBurnedSats => $_getI64(12);
-  @$pb.TagNumber(13)
-  set sumBurnedSats($fixnum.Int64 value) => $_setInt64(12, value);
-  @$pb.TagNumber(13)
-  $core.bool hasSumBurnedSats() => $_has(12);
-  @$pb.TagNumber(13)
-  void clearSumBurnedSats() => $_clearField(13);
-
   /// Whether the block has been finalized by Avalanche
   @$pb.TagNumber(14)
-  $core.bool get isFinal => $_getBF(13);
+  $core.bool get isFinal => $_getBF(9);
   @$pb.TagNumber(14)
-  set isFinal($core.bool value) => $_setBool(13, value);
+  set isFinal($core.bool value) => $_setBool(9, value);
   @$pb.TagNumber(14)
-  $core.bool hasIsFinal() => $_has(13);
+  $core.bool hasIsFinal() => $_has(9);
   @$pb.TagNumber(14)
   void clearIsFinal() => $_clearField(14);
+
+  /// The four sums below are decimal integers in strings: a block can move
+  /// more atoms than a 64-bit field holds (one output may carry 2^62).
+  /// Total number of satoshis spent by tx inputs
+  @$pb.TagNumber(15)
+  $core.String get sumInputSats => $_getSZ(10);
+  @$pb.TagNumber(15)
+  set sumInputSats($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(15)
+  $core.bool hasSumInputSats() => $_has(10);
+  @$pb.TagNumber(15)
+  void clearSumInputSats() => $_clearField(15);
+
+  /// Block reward for this block
+  @$pb.TagNumber(16)
+  $core.String get sumCoinbaseOutputSats => $_getSZ(11);
+  @$pb.TagNumber(16)
+  set sumCoinbaseOutputSats($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSumCoinbaseOutputSats() => $_has(11);
+  @$pb.TagNumber(16)
+  void clearSumCoinbaseOutputSats() => $_clearField(16);
+
+  /// Total number of satoshis in non-coinbase tx outputs
+  @$pb.TagNumber(17)
+  $core.String get sumNormalOutputSats => $_getSZ(12);
+  @$pb.TagNumber(17)
+  set sumNormalOutputSats($core.String value) => $_setString(12, value);
+  @$pb.TagNumber(17)
+  $core.bool hasSumNormalOutputSats() => $_has(12);
+  @$pb.TagNumber(17)
+  void clearSumNormalOutputSats() => $_clearField(17);
+
+  /// Total number of satoshis burned using OP_RETURN
+  @$pb.TagNumber(18)
+  $core.String get sumBurnedSats => $_getSZ(13);
+  @$pb.TagNumber(18)
+  set sumBurnedSats($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSumBurnedSats() => $_has(13);
+  @$pb.TagNumber(18)
+  void clearSumBurnedSats() => $_clearField(18);
 }
 
 /// Details about a transaction
@@ -654,6 +656,7 @@ class Tx extends $pb.GeneratedMessage {
     $core.Iterable<TokenFailedParsing>? tokenFailedParsings,
     TokenStatus? tokenStatus,
     $core.bool? isFinal,
+    TxStatus? txStatus,
   }) {
     final result = Tx._();
     if (txid != null) result.txid = txid;
@@ -670,6 +673,7 @@ class Tx extends $pb.GeneratedMessage {
       result.tokenFailedParsings.addAll(tokenFailedParsings);
     if (tokenStatus != null) result.tokenStatus = tokenStatus;
     if (isFinal != null) result.isFinal = isFinal;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -706,6 +710,8 @@ class Tx extends $pb.GeneratedMessage {
     ..aE<TokenStatus>(15, _omitFieldNames ? '' : 'tokenStatus',
         enumValues: TokenStatus.values)
     ..aOB(16, _omitFieldNames ? '' : 'isFinal')
+    ..aE<TxStatus>(17, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -836,6 +842,17 @@ class Tx extends $pb.GeneratedMessage {
   $core.bool hasIsFinal() => $_has(12);
   @$pb.TagNumber(16)
   void clearIsFinal() => $_clearField(16);
+
+  /// Where the tx stands at this node when the response is built: in a
+  /// block, frozen by Snowstorm, or only in the mempool. Read at query time.
+  @$pb.TagNumber(17)
+  TxStatus get txStatus => $_getN(13);
+  @$pb.TagNumber(17)
+  set txStatus(TxStatus value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasTxStatus() => $_has(13);
+  @$pb.TagNumber(17)
+  void clearTxStatus() => $_clearField(17);
 }
 
 /// UTXO of a script.
@@ -848,6 +865,9 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     $core.bool? isFinal,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
+    $fixnum.Int64? expiryHeight,
+    TxStatus? txStatus,
   }) {
     final result = ScriptUtxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -857,6 +877,9 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     if (isFinal != null) result.isFinal = isFinal;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
+    if (expiryHeight != null) result.expiryHeight = expiryHeight;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -888,6 +911,12 @@ class ScriptUtxo extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(13, _omitFieldNames ? '' : 'isLegacy')
+    ..a<$fixnum.Int64>(
+        14, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aE<TxStatus>(15, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -942,7 +971,8 @@ class ScriptUtxo extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearIsCoinbase() => $_clearField(3);
 
-  /// Value of the output, in satoshis.
+  /// Native value of the output, in satoshis; 0 for a Lotus token coin,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(5)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(5)
@@ -977,6 +1007,39 @@ class ScriptUtxo extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(12)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(6);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(13)
+  $core.bool get isLegacy => $_getBF(7);
+  @$pb.TagNumber(13)
+  set isLegacy($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(13)
+  $core.bool hasIsLegacy() => $_has(7);
+  @$pb.TagNumber(13)
+  void clearIsLegacy() => $_clearField(13);
+
+  /// Expiry height of this coin, from the node's record of the coin: from a
+  /// block at this height on, anyone may spend it. Absent for a UTXO still
+  /// in the mempool, whose expiry is set by the block that confirms it, for
+  /// a coin the node no longer holds, and on nodes without coin expiry.
+  @$pb.TagNumber(14)
+  $fixnum.Int64 get expiryHeight => $_getI64(8);
+  @$pb.TagNumber(14)
+  set expiryHeight($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(14)
+  $core.bool hasExpiryHeight() => $_has(8);
+  @$pb.TagNumber(14)
+  void clearExpiryHeight() => $_clearField(14);
+
+  /// Status of the tx that created the UTXO (see TxStatus).
+  @$pb.TagNumber(15)
+  TxStatus get txStatus => $_getN(9);
+  @$pb.TagNumber(15)
+  set txStatus(TxStatus value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasTxStatus() => $_has(9);
+  @$pb.TagNumber(15)
+  void clearTxStatus() => $_clearField(15);
 }
 
 /// UTXO, but with a script attached.
@@ -990,6 +1053,9 @@ class Utxo extends $pb.GeneratedMessage {
     $core.bool? isFinal,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
+    $fixnum.Int64? expiryHeight,
+    TxStatus? txStatus,
   }) {
     final result = Utxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -1000,6 +1066,9 @@ class Utxo extends $pb.GeneratedMessage {
     if (isFinal != null) result.isFinal = isFinal;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
+    if (expiryHeight != null) result.expiryHeight = expiryHeight;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -1033,6 +1102,12 @@ class Utxo extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(9, _omitFieldNames ? '' : 'isLegacy')
+    ..a<$fixnum.Int64>(
+        10, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aE<TxStatus>(11, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1087,7 +1162,8 @@ class Utxo extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearIsCoinbase() => $_clearField(3);
 
-  /// Value of the output, in satoshis.
+  /// Native value of the output, in satoshis; 0 for a Lotus token coin,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(4)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(4)
@@ -1132,6 +1208,39 @@ class Utxo extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(8)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(7);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(9)
+  $core.bool get isLegacy => $_getBF(8);
+  @$pb.TagNumber(9)
+  set isLegacy($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasIsLegacy() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearIsLegacy() => $_clearField(9);
+
+  /// Expiry height of this coin, from the node's record of the coin: from a
+  /// block at this height on, anyone may spend it. Absent for a UTXO still
+  /// in the mempool, whose expiry is set by the block that confirms it, for
+  /// a coin the node no longer holds, and on nodes without coin expiry.
+  @$pb.TagNumber(10)
+  $fixnum.Int64 get expiryHeight => $_getI64(9);
+  @$pb.TagNumber(10)
+  set expiryHeight($fixnum.Int64 value) => $_setInt64(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasExpiryHeight() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearExpiryHeight() => $_clearField(10);
+
+  /// Status of the tx that created the UTXO (see TxStatus).
+  @$pb.TagNumber(11)
+  TxStatus get txStatus => $_getN(10);
+  @$pb.TagNumber(11)
+  set txStatus(TxStatus value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasTxStatus() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearTxStatus() => $_clearField(11);
 }
 
 /// COutPoint, points to a coin being spent by an input.
@@ -1286,6 +1395,9 @@ class TxInput extends $pb.GeneratedMessage {
     $core.int? sequenceNo,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
+    $core.bool? expiredSpend,
+    $core.bool? isMint,
   }) {
     final result = TxInput._();
     if (prevOut != null) result.prevOut = prevOut;
@@ -1295,6 +1407,9 @@ class TxInput extends $pb.GeneratedMessage {
     if (sequenceNo != null) result.sequenceNo = sequenceNo;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
+    if (expiredSpend != null) result.expiredSpend = expiredSpend;
+    if (isMint != null) result.isMint = isMint;
     return result;
   }
 
@@ -1328,6 +1443,9 @@ class TxInput extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(10, _omitFieldNames ? '' : 'isLegacy')
+    ..aOB(11, _omitFieldNames ? '' : 'expiredSpend')
+    ..aOB(12, _omitFieldNames ? '' : 'isMint')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1382,7 +1500,8 @@ class TxInput extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearOutputScript() => $_clearField(3);
 
-  /// value of the output being spent, in satoshis.
+  /// Native value of the output being spent, in satoshis; 0 for a Lotus
+  /// token coin, whose token id and quantity are in `token`.
   @$pb.TagNumber(4)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(4)
@@ -1417,6 +1536,42 @@ class TxInput extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(9)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(6);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(10)
+  $core.bool get isLegacy => $_getBF(7);
+  @$pb.TagNumber(10)
+  set isLegacy($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(10)
+  $core.bool hasIsLegacy() => $_has(7);
+  @$pb.TagNumber(10)
+  void clearIsLegacy() => $_clearField(10);
+
+  /// Whether this input took the coin under the expiry rule: from a coin's
+  /// expiry height on, anyone may spend it with an input that names the
+  /// coin and has no script. False for a spend by the coin's own script.
+  @$pb.TagNumber(11)
+  $core.bool get expiredSpend => $_getBF(8);
+  @$pb.TagNumber(11)
+  set expiredSpend($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(11)
+  $core.bool hasExpiredSpend() => $_has(8);
+  @$pb.TagNumber(11)
+  void clearExpiredSpend() => $_clearField(11);
+
+  /// Whether this is a mint input (Lotus input flags 3): it names a token
+  /// and spends no coin. prev_out is as the node has it (txid = the token
+  /// id, out_idx = 0), input_script is the mint witness script, and
+  /// output_script, sats and is_legacy are unset. A coinbase input is told
+  /// by Tx.is_coinbase instead.
+  @$pb.TagNumber(12)
+  $core.bool get isMint => $_getBF(9);
+  @$pb.TagNumber(12)
+  set isMint($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(12)
+  $core.bool hasIsMint() => $_has(9);
+  @$pb.TagNumber(12)
+  void clearIsMint() => $_clearField(12);
 }
 
 /// CTxOut, creates a new coin.
@@ -1427,6 +1582,8 @@ class TxOutput extends $pb.GeneratedMessage {
     SpentBy? spentBy,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.List<$core.int>? stateRoot,
+    $core.bool? isLegacy,
   }) {
     final result = TxOutput._();
     if (sats != null) result.sats = sats;
@@ -1434,6 +1591,8 @@ class TxOutput extends $pb.GeneratedMessage {
     if (spentBy != null) result.spentBy = spentBy;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (stateRoot != null) result.stateRoot = stateRoot;
+    if (isLegacy != null) result.isLegacy = isLegacy;
     return result;
   }
 
@@ -1464,6 +1623,9 @@ class TxOutput extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..a<$core.List<$core.int>>(
+        7, _omitFieldNames ? '' : 'stateRoot', $pb.PbFieldType.OY)
+    ..aOB(8, _omitFieldNames ? '' : 'isLegacy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1486,7 +1648,8 @@ class TxOutput extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<TxOutput>(TxOutput.$_createMessage);
   static TxOutput? _defaultInstance;
 
-  /// Value of the coin, in satoshis.
+  /// Native value of the coin, in satoshis; 0 for a Lotus token output,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(1)
   $fixnum.Int64 get sats => $_getI64(0);
   @$pb.TagNumber(1)
@@ -1533,6 +1696,27 @@ class TxOutput extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(6)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(4);
+
+  /// Lotus: the 32-byte state root of a HAS_STATE output (native wire
+  /// order), empty for every other output.
+  @$pb.TagNumber(7)
+  $core.List<$core.int> get stateRoot => $_getN(5);
+  @$pb.TagNumber(7)
+  set stateRoot($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStateRoot() => $_has(5);
+  @$pb.TagNumber(7)
+  void clearStateRoot() => $_clearField(7);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(8)
+  $core.bool get isLegacy => $_getBF(6);
+  @$pb.TagNumber(8)
+  set isLegacy($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsLegacy() => $_has(6);
+  @$pb.TagNumber(8)
+  void clearIsLegacy() => $_clearField(8);
 }
 
 /// Data about a block which a Tx is in.
@@ -2181,7 +2365,9 @@ class GenesisInfo extends $pb.GeneratedMessage {
   void clearDecimals() => $_clearField(8);
 }
 
-/// Token coloring an input or output
+/// Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+/// served with token_id = the token id in hex as the node writes it, atoms =
+/// its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
 class Token extends $pb.GeneratedMessage {
   factory Token({
     $core.String? tokenId,
@@ -2844,7 +3030,8 @@ class ScriptRef extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<ScriptRef>(ScriptRef.$_createMessage);
   static ScriptRef? _defaultInstance;
 
-  /// Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other").
+  /// Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+  /// "taproot" and "asset"): the types of /script/:type/:payload.
   @$pb.TagNumber(1)
   $core.String get scriptType => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -2858,6 +3045,8 @@ class ScriptRef extends $pb.GeneratedMessage {
   /// - 20-byte hash for "p2pkh" and "p2sh"
   /// - 33-byte or 65-byte pubkey for "p2pk"
   /// - Serialized script for "other"
+  /// - 32-byte branch root for "branch" and "taproot" (a native address)
+  /// - 32-byte token id for "asset"
   @$pb.TagNumber(2)
   $core.List<$core.int> get payload => $_getN(1);
   @$pb.TagNumber(2)
@@ -4798,12 +4987,14 @@ class MsgTx extends $pb.GeneratedMessage {
     TxMsgType? msgType,
     $core.List<$core.int>? txid,
     TxFinalizationReason? finalizationReason,
+    TxStatus? txStatus,
   }) {
     final result = MsgTx._();
     if (msgType != null) result.msgType = msgType;
     if (txid != null) result.txid = txid;
     if (finalizationReason != null)
       result.finalizationReason = finalizationReason;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -4826,6 +5017,8 @@ class MsgTx extends $pb.GeneratedMessage {
         2, _omitFieldNames ? '' : 'txid', $pb.PbFieldType.OY)
     ..aOM<TxFinalizationReason>(3, _omitFieldNames ? '' : 'finalizationReason',
         subBuilder: TxFinalizationReason.$_createMessage)
+    ..aE<TxStatus>(4, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4880,6 +5073,17 @@ class MsgTx extends $pb.GeneratedMessage {
   void clearFinalizationReason() => $_clearField(3);
   @$pb.TagNumber(3)
   TxFinalizationReason ensureFinalizationReason() => $_ensure(2);
+
+  /// For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+  /// TX_STATUS_UNCONFIRMED.
+  @$pb.TagNumber(4)
+  TxStatus get txStatus => $_getN(3);
+  @$pb.TagNumber(4)
+  set txStatus(TxStatus value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTxStatus() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTxStatus() => $_clearField(4);
 }
 
 /// Empty msg without any data

@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Vault with Guardian Recovery: owner spends immediately; guardian recovers after absolute lock height.

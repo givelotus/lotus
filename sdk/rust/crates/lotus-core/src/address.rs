@@ -1,6 +1,6 @@
 //! Canonical Lotus typed address encoder and decoder (`xpi1...`, `txpi1...`, `rxpi1...`).
 //!
-//! Specification: `docs/lotus-v2/addresses.md`.
+//! Specification: `docs/lotus/addresses.md`.
 //!
 //! Layout: `<hrp> "1" <type: 1 sym> <payload: 52 syms> <checksum: 8 syms>`
 //! - Type 0 (`q`): explicit 32-byte MAST branch root.
@@ -11,12 +11,12 @@ use std::fmt;
 
 use thiserror::Error;
 
-use crate::hash::{Hash32, branch_leaf, keyhash, keyhash_program};
+use crate::hash::{branch_leaf, keyhash, keyhash_program, Hash32};
 
 /// CashAddr / Lotus 32-symbol alphabet.
 pub const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
-/// 40-bit BCH PolyMod constants (exact literals from `docs/lotus-v2/addresses.md`).
+/// 40-bit BCH PolyMod constants (exact literals from `docs/lotus/addresses.md`).
 pub const K_XPI: u64 = 0xb70061479e;
 pub const K_TXPI: u64 = 0xadda0f1635;
 pub const K_RXPI: u64 = 0x8172b45d63;
@@ -80,7 +80,7 @@ pub enum AddressType {
     KeyHash = 1,
 }
 
-/// Strict ordered decode errors matching `docs/lotus-v2/addresses.md`.
+/// Strict ordered decode errors matching `docs/lotus/addresses.md`.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AddressError {
     #[error("mixed case")]
@@ -305,6 +305,59 @@ fn five_bit_to_bytes_checked(syms: &[u8]) -> Result<[u8; 32], AddressError> {
 mod tests {
     use super::*;
 
+    fn key_address_vectors() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn key_hash_addresses_match_shared_vectors() {
+        let fixture = key_address_vectors();
+        let vectors = fixture["vectors"].as_array().unwrap();
+        assert_eq!(vectors.len(), 9);
+        for vector in vectors {
+            let address = vector["address"].as_str().unwrap();
+            let payload = vector["payload"].as_str().unwrap();
+            let decoded = Address::decode(&address.to_ascii_uppercase()).unwrap();
+            assert_eq!(decoded.address_type, AddressType::KeyHash);
+            assert_eq!(decoded.network.hrp(), vector["hrp"].as_str().unwrap());
+            assert_eq!(hex::encode(decoded.payload), payload);
+            assert_eq!(
+                hex::encode(decoded.branch_root()),
+                fixture["reset_branch_roots"][payload].as_str().unwrap()
+            );
+            assert_eq!(decoded.encode(), address);
+        }
+    }
+
+    #[test]
+    fn matches_shared_address_vectors() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/vase-v2-regtest/lotus_v2_address.json"
+        ))
+        .unwrap();
+        for vector in vectors["valid"].as_array().unwrap() {
+            let address = vector["address"].as_str().unwrap();
+            let decoded = Address::decode(address).unwrap();
+            assert_eq!(decoded.network.hrp(), vector["hrp"].as_str().unwrap());
+            assert_eq!(decoded.address_type, AddressType::BranchRoot);
+            assert_eq!(
+                hex::encode(decoded.branch_root()),
+                vector["root"].as_str().unwrap()
+            );
+            assert_eq!(decoded.encode(), address.to_ascii_lowercase());
+        }
+        for vector in vectors["invalid"].as_array().unwrap() {
+            let address = vector["address"].as_str().unwrap();
+            assert!(
+                Address::decode(address).is_err(),
+                "accepted invalid vector {address}"
+            );
+        }
+    }
+
     #[test]
     fn dev_reward_wallet_mainnet_and_testnet_vectors() {
         let xonly: [u8; 32] =
@@ -318,7 +371,8 @@ mod tests {
             mainnet.encode(),
             "xpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vqacwkmxke"
         );
-        let decoded_main = Address::decode_for_network(&mainnet.encode(), Network::Mainnet).unwrap();
+        let decoded_main =
+            Address::decode_for_network(&mainnet.encode(), Network::Mainnet).unwrap();
         assert_eq!(decoded_main, mainnet);
 
         let testnet = Address::from_xonly_pubkey(Network::Testnet, &xonly);
@@ -326,7 +380,8 @@ mod tests {
             testnet.encode(),
             "txpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vq7nrs8jmj"
         );
-        let decoded_test = Address::decode_for_network(&testnet.encode(), Network::Testnet).unwrap();
+        let decoded_test =
+            Address::decode_for_network(&testnet.encode(), Network::Testnet).unwrap();
         assert_eq!(decoded_test, testnet);
 
         // Uppercase QR form accepted
@@ -336,26 +391,32 @@ mod tests {
 
     #[test]
     fn scalar_1_regtest_type1_vector() {
-        // docs/lotus-v2/addresses.md lines 77-80
+        // docs/lotus/addresses.md lines 77-80
         let xonly: [u8; 32] =
             hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
                 .unwrap()
                 .try_into()
                 .unwrap();
         let addr = Address::from_xonly_pubkey(Network::Regtest, &xonly);
-        assert_eq!(
-            addr.encode(),
-            "rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u"
-        );
+        let fixture = key_address_vectors();
+        let payload = "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7";
+        assert_eq!(hex::encode(addr.payload), payload);
+        let vector = fixture["vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["hrp"] == "rxpi" && row["payload"] == payload)
+            .unwrap();
+        assert_eq!(addr.encode(), vector["address"].as_str().unwrap());
         assert_eq!(
             hex::encode(addr.branch_root()),
-            "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+            fixture["reset_branch_roots"][payload].as_str().unwrap()
         );
     }
 
     #[test]
     fn type0_example_branch_root_vector() {
-        // docs/lotus-v2/addresses.md line 169
+        // docs/lotus/addresses.md line 169
         let addr_str = "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx";
         let decoded = Address::decode(addr_str).unwrap();
         assert_eq!(decoded.network, Network::Mainnet);
@@ -396,7 +457,10 @@ mod tests {
         let mut flipped = valid.as_bytes().to_vec();
         flipped[10] = if flipped[10] == b'q' { b'p' } else { b'q' };
         let flipped_str = String::from_utf8(flipped).unwrap();
-        assert_eq!(Address::decode(&flipped_str), Err(AddressError::BadChecksum));
+        assert_eq!(
+            Address::decode(&flipped_str),
+            Err(AddressError::BadChecksum)
+        );
 
         // 6. Unknown version (craft valid checksum with version=2)
         let mut syms = [0u8; BODY_SYMBOLS];

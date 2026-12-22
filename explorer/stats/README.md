@@ -11,13 +11,31 @@ Build with `go build -o /tmp/lotus-stats .`. Create a dedicated local
 PostgreSQL database for the service. Set these environment variables for all
 three modes using independently recorded network identity values.
 
-- `STATS_PROFILE` is the network profile name.
+- `STATS_PROFILE` is the network profile name. It is reported with each series
+  and is not part of the chain identity that the processes compare.
 - `STATS_SIGNING_CHAIN` is the 32-byte signing chain ID in lowercase hex.
 - `STATS_GENESIS` is the 32-byte genesis hash in native Chronik hex.
 - `STATS_INDEX_PROFILE` is the 32-byte Chronik index profile ID in lowercase hex.
 - `STATS_BLOCK_ONE` is the independently recorded block-one checkpoint in
   native Chronik hex. Convert an RPC display hash only when the configured
   profile says the RPC byte order is reversed.
+
+Mainnet is the exception. Its identity is its genesis block alone: the first
+block can take days to mine and can be replaced like any other, so nothing
+waits for it or pins it. For the registry's mainnet profile
+(`signing_profiles.mainnet`) `STATS_BLOCK_ONE` must be unset, and
+`STATS_INDEX_PROFILE` may be unset, in which case the process reads the index
+profile from the node's status at `STATS_CHRONIK_ORIGIN` before it starts and
+retries until the node answers on the configured genesis. The stored
+`block_one` column and the `block_one` field in responses then carry the
+genesis hash. One rule decides this: `pinsGenesis` in [web.go](web.go). The
+service runs with only the genesis block present and treats a replaced block 1
+as an ordinary fork. Every other network keeps its block-one checkpoint.
+
+- `STATS_RPC_GENESIS_BYTE_ORDER` optionally overrides the hash text byte order
+  (`reverse-native` or `native`) used for Chronik URL paths and JSON API hash
+  fields. When unset, it is resolved from `STATS_PROFILE` in the network profile
+  registry and defaults to `reverse-native`.
 - `STATS_DATABASE_URL` is a pgx connection string for the dedicated database.
 
 Run `/tmp/lotus-stats init` with the schema owner DSN to initialize the
@@ -32,7 +50,7 @@ and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
 ```sh
-curl 'http://127.0.0.1:8091/v1/stats/daily?from=2026-11-28&to=2026-12-02'
+curl 'http://127.0.0.1:8091/api/v1/stats/daily?from=2026-11-28&to=2026-12-02'
 ```
 
 The request interval is inclusive `from` and exclusive `to`, at most 31
@@ -54,7 +72,7 @@ HTTP 503 if it is busy or has no available revision.
 ## Reconciliation bounds
 
 Each poll matches ready status to a pinned block page and checks genesis
-and block one. Continuations must stay in that pin with complete height
+and block one (on mainnet, the genesis alone). Continuations must stay in that pin with complete height
 coverage. The service works in up to 512-block stages when starting from an
 empty database or appending to a known tip. Economic stages have a separate 32-block budget because they read additional native details. Each stage verifies its full
 ancestry from the prior revision and also rechecks the pin at the source
@@ -99,7 +117,10 @@ included in chain statistics but excluded from both energy-reference work and
 payout sums. Gross payout is not gross subsidy, a miner allocation, circulating
 supply or guaranteed issuance. Only a native output with `flags=2` contributes
 to the explicit-burn category; token burns, fees, expiry and underclaim are not
-assigned to it. The active public testnet source does not establish the full
+assigned to it. A legacy output (a script, no branches or paths), such as the
+one in the second transaction of the reset testnet's genesis block, is not a
+native coin: it adds nothing to explicit burn, and a coinbase that pays one has
+an unknown plain-native payout. The active public testnet source does not establish the full
 monetary accounting or reward allocation: these broader metrics remain unknown.
 
 To qualify a block's explicit-burn total, every transaction/output must be
@@ -113,7 +134,7 @@ transport/pin failure fails the observation rather than publishing partial
 amounts. The limits are operational, not protocol limits.
 
 ```sh
-curl 'http://127.0.0.1:8091/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
+curl 'http://127.0.0.1:8091/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
 ```
 
 Aligned RFC 3339 UTC `from` and exclusive `to` (years 1970–2200) are required; `interval=1h`
@@ -158,6 +179,19 @@ The replacement increments the revision even when the canonical tip is unchanged
 A lost source capability on an upgraded deployment leaves the last complete
 revision stale; it never silently downgrades known facts to guessed zeros.
 
+### Chain reset
+
+A reset network needs no database step. When `stats init` finds the database
+bound to another chain, it asks the native source at `STATS_CHRONIK_ORIGIN` for
+the configured identity, with the same binding and block-one checks the
+ingester applies. If the source proves it, `init` deletes the rows derived from
+the old chain (`blocks`, `daily`, `economic_hourly` and `economic_totals`, both
+slots), resets `state` to the configured identity with `revision` and `attempt`
+one higher, and logs what it discarded. Reference source observations are kept.
+If the source is unset, unreachable, not ready or serves any other chain,
+`init` changes nothing and fails with the identity error, so a mistaken
+environment cannot discard the statistics of the chain still being served.
+
 The source is qualified on each poll; the stored facts and hourly/lifetime
 aggregate deltas are transactionally committed with the revised anchor. Rollback
 leaves the prior revision, and restart resumes the durable stage. Retired slots
@@ -198,7 +232,28 @@ in one revision. The test verifies exact canonical block hashes, recomputes
 the buckets, and checks that a subsequent poll preserves the replacement
 revision and counts.
 
-### Pinned native regtest fork
+### Native regtest fork
+
+Run the launch-rule gate with an approved local node executable and PostgreSQL
+tools on `PATH`. The test copies the node and CLI into its temporary directory.
+It uses the CLI alongside the node unless `STATS_TEST_LOTUS_CLI` names an
+absolute path. By default the node must match the active regtest profile in
+the checkout. For a local candidate, set `STATS_TEST_REGTEST_CAPTURE` to the
+`candidate.json` printed by `node sdk/tools/capture_regtest_checkpoint.mjs
+--node /absolute/path/to/lotusd` from the repository root. The gate checks
+the copied daemon's fingerprint and the running node's RPC and Chronik identity.
+
+```sh
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
+    ./test-postgres.sh -run '^TestNativeRegtestFork$'
+```
+
+The launch gate checks the indexed genesis quote, fee base, dust limit, and
+rent against the shared vectors. Both gate modes compare the
+Explorer's work and payout totals with native RPC data before the fork, after
+the fork, and after PostgreSQL restarts.
+
+#### Archived Darwin fixture
 
 On Darwin arm64, run the opt-in gate with the retained local archive,
 PostgreSQL tools, and the matching Homebrew OpenSSL 4, zstd, Protobuf
@@ -223,7 +278,7 @@ before starting anything from the archive.
 The archive contains daemon source revision
 `0464de78596d78db30c769b09f7241ad15a99eb5`, tree
 `a304ef76fb0082c41de5e3339a88879aa14f823e`. It runs against the
-[registered regtest identity](../../docs/lotus-v2/network-profiles/v1.json)
+[registered regtest identity](../../docs/lotus/network-profiles/v1.json)
 with a fresh data directory, empty config, cookie authentication, loopback
 RPC and Chronik listeners, `-chronikpubliconrpcport=0`, and peer networking
 disabled with `-networkactive=0 -listen=0 -connect=0 -dnsseed=0 -discover=0`.
@@ -275,6 +330,23 @@ separate fence matters because stage and production intentionally share the
 same canonical public testnet identity. Mismatches fail closed without logging
 credentials; unmanaged local development still works with the suffix unset.
 
+Mainnet statistics have databases of their own. The suffixes `mainnet_stage`
+and `mainnet_prod` name the databases `lotus_stats_mainnet_stage` and
+`lotus_stats_mainnet_prod` with the same four roles
+(`lotus_stats_mainnet_prod_owner`, `_chain`, `_sources`, `_reader`). A mainnet
+identity is accepted only with a `mainnet_` suffix and a `mainnet_` suffix only
+with a mainnet identity (`managedChain` in [managed_roles.go](managed_roles.go)),
+so `init` can never rebind a testnet database to mainnet and discard its rows,
+or the reverse.
+
+### One website, one writer set per network
+
+`web` only reads statistics. The writers are `ingest` and `sources-poll`, one
+of each per network, each given its own network's variables and database. One
+`web` process can serve several networks and reads each network's database
+through that network's reader role: see
+[One host, several networks](../README.md#one-host-several-networks).
+
 CI may compile the stats test binary and race-enabled service binary in a Go
 builder, then run them in a PostgreSQL runtime container. Set
 `STATS_TEST_PREBUILT_BINARY` to the absolute existing executable path for the
@@ -292,7 +364,7 @@ cd explorer
 npm ci && npm run build:public-testnet
 cd stats
 STATS_TEST_EXPLORER_E2E=1 \
-STATS_TEST_NATIVE_ARCHIVE=/absolute/path/lotusd-v2-0464de78-darwin-arm64.1.tar.gz \
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
     ./test-postgres.sh -run '^(TestNativeRegtestFork|TestCapturedTestnetExplorerE2E)$'
 ```
 

@@ -1,4 +1,67 @@
 import { object, type Json, type ObjectValue } from './client.js';
+import { mempoolCloudElement } from './mempool-cloud.js';
+import { networkBase } from './network-base.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgIcon(paths: string[], size = 14): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
+const COPY_PATHS = ['M9 9h10v10H9z', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'];
+const CHECK_PATHS = ['M20 6 9 17l-5-5'];
+
+export function copyButton(value: string, label: string): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'copy-btn';
+  btn.setAttribute('aria-label', 'Copy ' + label);
+  btn.title = 'Copy ' + label;
+  btn.append(svgIcon(COPY_PATHS, 14));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  btn.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const markCopied = () => {
+      btn.dataset.copied = 'true';
+      btn.replaceChildren(svgIcon(CHECK_PATHS, 14));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete btn.dataset.copied;
+        btn.replaceChildren(svgIcon(COPY_PATHS, 14));
+      }, 1600);
+    };
+    const clip = globalThis.navigator?.clipboard;
+    if (clip?.writeText) {
+      void clip.writeText(value).then(markCopied, markCopied);
+    } else {
+      markCopied();
+    }
+  });
+  return btn;
+}
+
+export function copyableWrap(content: HTMLElement, value: string, label: string): HTMLElement {
+  const wrap = node('span');
+  wrap.className = 'copyable-id';
+  wrap.append(content, copyButton(value, label));
+  return wrap;
+}
 
 export function node(tag: string, text?: string): HTMLElement {
   const element = document.createElement(tag);
@@ -26,8 +89,9 @@ function fields(entries: [string, string | HTMLElement][]) {
 function wireIdentity(label: string, value: Json | undefined, route: string) {
   const id = String(value);
   const anchor = link(route + id, id);
+  anchor.className = 'id-pill';
   anchor.setAttribute('aria-label', label + ' ' + id);
-  return anchor;
+  return copyableWrap(anchor, id, label);
 }
 
 function nativeAmount(atoms: Json | undefined): string {
@@ -53,63 +117,624 @@ function blockTime(seconds: Json | undefined): string {
     : String(seconds) + ' Unix seconds';
 }
 
-export function recentBlockActivity(blocks: ObjectValue[]) {
+const BLOCK_STRIP_KEY = 'lotus-explorer-block-strip';
+
+function readBlockStripPref(): boolean {
+  try {
+    return globalThis.window?.localStorage?.getItem(BLOCK_STRIP_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+function writeBlockStripPref(enabled: boolean): void {
+  try {
+    globalThis.window?.localStorage?.setItem(BLOCK_STRIP_KEY, enabled ? 'on' : 'off');
+  } catch { /* Ignore unavailable storage. */ }
+}
+
+function formatBytes(raw: Json | undefined): string {
+  const bytes = Number(raw);
+  if (!Number.isFinite(bytes) || bytes < 0) return String(raw ?? '0') + ' B';
+  if (bytes < 1024) return Math.round(bytes) + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' kB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function formatRelativeAge(seconds: Json | undefined): string {
+  const ts = Number(seconds);
+  if (!Number.isFinite(ts) || ts <= 0) return '—';
+  const diff = Math.floor(Date.now() / 1000) - ts;
+  if (diff < 0) return 'just now';
+  if (diff < 60) return diff + 's ago';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  if (diff < 86400 * 30) return Math.floor(diff / 86400) + 'd ago';
+  return blockTime(seconds).split(' ')[0] ?? '—';
+}
+
+export interface MempoolSnapshot {
+  tx_count: string;
+  bytes: string;
+  min_fee_per_kb_atoms: string;
+}
+
+const DEFAULT_BLOCK_CAPACITY_BYTES = 1_000_000;
+
+export function parseMempool(raw: MempoolSnapshot | Json | undefined): MempoolSnapshot | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as ObjectValue;
+  if (typeof o.tx_count !== 'string' || typeof o.bytes !== 'string' || typeof o.min_fee_per_kb_atoms !== 'string') return null;
+  if (!/^(0|[1-9][0-9]*)$/.test(o.tx_count) || !/^(0|[1-9][0-9]*)$/.test(o.bytes) || !/^(0|[1-9][0-9]*)$/.test(o.min_fee_per_kb_atoms)) return null;
+  return { tx_count: o.tx_count, bytes: o.bytes, min_fee_per_kb_atoms: o.min_fee_per_kb_atoms };
+}
+
+export function formatFeeRate(atomsPerKb: string): string {
+  const atoms = BigInt(atomsPerKb);
+  if (atoms >= 1_000_000n) {
+    const whole = atoms / 1_000_000n;
+    const fraction = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+    return new Intl.NumberFormat('en-US').format(whole) + (fraction ? '.' + fraction : '') + ' XPI/kB';
+  }
+  return new Intl.NumberFormat('en-US').format(atoms) + ' drops/kB';
+}
+
+function mempoolFillPercent(bytesRaw: string, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): number {
+  const bytes = Number(bytesRaw);
+  if (!Number.isFinite(bytes) || bytes <= 0 || capacityBytes <= 0) return 0;
+  return Math.min(100, Math.max(4, Math.round((bytes / capacityBytes) * 100)));
+}
+
+function mempoolFillBar(bytesRaw: string, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const pct = mempoolFillPercent(bytesRaw, capacityBytes);
+  const track = node('div');
+  track.className = 'mempool-fill-track';
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', 'Queued block fill');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
+  track.setAttribute('aria-valuenow', String(pct));
+  track.title = formatBytes(bytesRaw) + ' queued (' + pct + '% of 1 MB reference block)';
+  const fill = node('div');
+  fill.className = 'mempool-fill-bar';
+  fill.style.width = pct + '%';
+  track.append(fill);
+  return track;
+}
+
+export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const card = node('div');
+  card.className = 'block-strip-card block-strip-mempool';
+  card.dataset.mempoolCard = 'true';
+  card.setAttribute('aria-label', 'Next block (Mempool)');
+
+  const top = node('div');
+  top.className = 'block-strip-top';
+  const title = node('span', 'Next block');
+  title.className = 'block-strip-height mempool-title';
+  const pill = node('span', 'Mempool');
+  pill.className = 'mempool-pill';
+  top.append(title, pill);
+
+  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
+  const txLabel = txCount + (mempool.tx_count === '1' ? ' tx' : ' txs');
+  const meta = node('div');
+  meta.className = 'block-strip-meta';
+  meta.append(
+    node('span', txLabel),
+    node('span', formatBytes(mempool.bytes)),
+  );
+
+  const foot = node('div');
+  foot.className = 'block-strip-foot';
+  const fee = node('span', 'Min ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+  fee.className = 'mempool-fee';
+  foot.append(fee);
+
+  const cloud = mempoolCloudElement({
+    txCount: Number(mempool.tx_count),
+    bytes: Number(mempool.bytes),
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+  }, { variant: 'strip', height: 42 });
+
+  card.append(top, cloud, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
+  return card;
+}
+
+export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const card = node('article');
+  card.className = 'analytics-card mempool-overview-card';
+  card.dataset.mempoolOverview = 'true';
+  card.setAttribute('aria-label', 'Next block (Mempool)');
+
+  const head = node('div');
+  head.className = 'mempool-overview-head';
+  const title = node('span', 'Next block (Mempool)');
+  title.className = 'analytics-card-title';
+  const pill = node('span', 'Live');
+  pill.className = 'mempool-pill';
+  head.append(title, pill);
+
+  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
+  const main = node('strong', txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
+  main.className = 'analytics-card-value';
+
+  const cloud = mempoolCloudElement({
+    txCount: Number(mempool.tx_count),
+    bytes: Number(mempool.bytes),
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+  }, { variant: 'overview', height: 96 });
+
+  const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+  detail.className = 'analytics-card-detail';
+
+  card.append(head, main, cloud, mempoolFillBar(mempool.bytes, capacityBytes), detail);
+  return card;
+}
+
+export function setStripMempool(strip: HTMLElement, rawMempool: MempoolSnapshot | Json | null | undefined): void {
+  strip.querySelector('[data-mempool-card="true"]')?.remove();
+  const mempool = parseMempool(rawMempool);
+  if (!mempool) return;
+  strip.prepend(mempoolStripCard(mempool));
+}
+
+function blockStripCard(block: ObjectValue, isLatest: boolean): HTMLElement {
+  const id = String(block.block_id);
+  const card = link('/blocks/' + id, '');
+  card.className = isLatest ? 'block-strip-card is-latest' : 'block-strip-card';
+  card.setAttribute('aria-label', 'Block ' + String(block.height));
+
+  const top = node('div');
+  top.className = 'block-strip-top';
+  const height = node('span', '#' + String(block.height));
+  height.className = 'block-strip-height';
+  const age = node('span', formatRelativeAge(block.time));
+  age.className = 'block-strip-age';
+  top.append(height, age);
+
+  const txCount = String(block.tx_count);
+  const meta = node('div');
+  meta.className = 'block-strip-meta';
+  meta.append(
+    node('span', txCount + (txCount === '1' ? ' tx' : ' txs')),
+    node('span', formatBytes(block.size)),
+  );
+
+  const foot = node('div');
+  foot.className = 'block-strip-foot';
+  if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) && 'reward_atoms' in block.totals) {
+    const reward = node('span', nativeAmount(object(block.totals).reward_atoms));
+    reward.className = 'block-strip-reward';
+    foot.append(reward);
+  } else {
+    const conf = String(block.confirmations ?? '1');
+    const confBadge = node('span', conf + (conf === '1' ? ' conf' : ' confs'));
+    confBadge.className = 'block-strip-conf';
+    foot.append(confBadge);
+  }
+
+  card.append(top, meta, foot);
+  return card;
+}
+
+function blockStrip(items: ObjectValue[], mempool?: MempoolSnapshot | null): HTMLElement {
+  const strip = node('div');
+  strip.className = 'block-strip';
+  strip.setAttribute('role', 'region');
+  strip.setAttribute('aria-label', 'Recent blocks visual strip');
+  if (mempool) strip.append(mempoolStripCard(mempool));
+  for (let i = 0; i < items.length; i++) {
+    strip.append(blockStripCard(items[i]!, i === 0));
+  }
+  return strip;
+}
+
+function formatBlockActivitySummary(blockTotal: number, txTotal: bigint) {
+  const blockCount = blockTotal === 1 ? '1 block' : blockTotal + ' blocks';
+  const transactionCount = txTotal + (txTotal === 1n ? ' transaction' : ' transactions');
+  return blockCount + ' shown · ' + transactionCount + ' including block rewards';
+}
+
+export function recentBlockActivity(blocks: ObjectValue[], rawMempool?: MempoolSnapshot | Json | null) {
   if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
 
   const transactions = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
-  const blockCount = blocks.length === 1 ? '1 block' : blocks.length + ' blocks';
-  const transactionCount = transactions + (transactions === 1n ? ' transaction' : ' transactions');
+
+  let stripEnabled = readBlockStripPref();
+  const bar = node('div');
+  bar.className = 'block-activity-bar';
+  bar.dataset.blockCount = String(blocks.length);
+  bar.dataset.txCount = String(transactions);
+  const summary = node('p', formatBlockActivitySummary(blocks.length, transactions));
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'block-strip-toggle';
+  const syncToggle = () => {
+    toggle.setAttribute('aria-pressed', String(stripEnabled));
+    toggle.textContent = stripEnabled ? 'Block strip: On' : 'Block strip: Off';
+  };
+  syncToggle();
+  const strip = blockStrip(blocks, parseMempool(rawMempool));
+  strip.hidden = !stripEnabled;
+  toggle.addEventListener('click', () => {
+    stripEnabled = !stripEnabled;
+    writeBlockStripPref(stripEnabled);
+    strip.hidden = !stripEnabled;
+    syncToggle();
+  });
+  bar.append(summary, toggle);
+
   return [
-    node('p', blockCount + ' shown · ' + transactionCount + ' including block rewards'),
+    bar,
+    strip,
     blockRows(blocks),
   ];
 }
 
-function blockRows(items: ObjectValue[]) {
-  const list = node('ul');
-  list.className = 'block-list';
-  for (const block of items) {
-    const row = node('li');
-    const id = String(block.block_id);
-    row.append(link('/blocks/' + id, 'Block ' + String(block.height)),
-      node('span', String(block.tx_count) + (block.tx_count === '1' ? ' transaction' : ' transactions')),
-      node('span', blockTime(block.time)),
-      node('code', id));
-    list.append(row);
+function blockTableRow(block: ObjectValue) {
+  const row = node('tr');
+  const id = String(block.block_id);
+  const height = node('td');
+  const anchor = link('/blocks/' + id, String(block.height));
+  anchor.setAttribute('aria-label', 'Block ' + String(block.height));
+  height.append(anchor);
+  const hashCell = node('td');
+  const code = node('code', id);
+  code.title = id;
+  hashCell.append(copyableWrap(code, id, 'block hash'));
+  row.append(height, node('td', String(block.tx_count)),
+    node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  return row;
+}
+
+export function appendBlockActivity(section: HTMLElement, blocks: ObjectValue[]) {
+  if (blocks.length === 0) return;
+  const body = section.querySelector<HTMLTableSectionElement>('table.block-list tbody');
+  if (body) {
+    for (const block of blocks) body.append(blockTableRow(block));
   }
-  return list;
+  const strip = section.querySelector<HTMLElement>('.block-strip');
+  if (strip) {
+    for (const block of blocks) strip.append(blockStripCard(block, false));
+  }
+  const bar = section.querySelector<HTMLElement>('.block-activity-bar');
+  if (bar) {
+    const prevBlocks = Number(bar.dataset.blockCount ?? '0');
+    const prevTxs = BigInt(bar.dataset.txCount ?? '0');
+    const addedTxs = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
+    const nextBlocks = prevBlocks + blocks.length;
+    const nextTxs = prevTxs + addedTxs;
+    bar.dataset.blockCount = String(nextBlocks);
+    bar.dataset.txCount = String(nextTxs);
+    const summary = bar.querySelector('p');
+    if (summary) summary.textContent = formatBlockActivitySummary(nextBlocks, nextTxs);
+  }
+}
+
+function blockRows(items: ObjectValue[]) {
+  const wrap = node('div');
+  wrap.className = 'table-scroll';
+  const table = node('table');
+  table.className = 'block-list';
+  table.setAttribute('aria-label', 'Blocks');
+  const head = node('thead');
+  const headings = node('tr');
+  for (const label of ['Height', 'Transactions', 'Time (UTC)', 'Block hash']) {
+    const cell = node('th', label);
+    cell.setAttribute('scope', 'col');
+    headings.append(cell);
+  }
+  head.append(headings);
+  const body = node('tbody');
+  for (const block of items) {
+    body.append(blockTableRow(block));
+  }
+  table.append(head, body);
+  wrap.append(table);
+  return wrap;
 }
 
 export function blockSummary(record: ObjectValue) {
-  const confirmations = String(record.confirmations);
-  return [fields([
+  const summary: [string, string][] = [
     ['Block height', String(record.height)],
     ['Block time', blockTime(record.time)],
     ['Transactions', String(record.tx_count)],
-    ['Confirmations', confirmations],
-  ])];
+    ['Confirmations', String(record.confirmations)],
+    ['Block finalized', record.finality === 'finalized' ? 'Yes' : 'Unknown'],
+  ];
+  if (!record.totals) return [fields(summary)];
+
+  const totals = object(record.totals);
+  summary.push(
+    ['Amount spent', String(totals.spent_atoms)],
+    ['Block reward', String(totals.reward_atoms)],
+    ['Transaction outputs (including burns)', String(totals.sent_atoms)],
+    ['Amount burned', String(totals.burned_atoms)],
+  );
+  return [fields(summary), node('p', 'Totals can include both Lotus amounts and token units.')];
 }
 
-export function blockTransactions(items: ObjectValue[]) {
-  const list = node('ul');
-  list.className = 'block-transactions';
-  for (const transaction of items) {
-    const item = node('li');
-    const index = String(object(transaction.location).tx_index);
-    const label = index === '0' ? 'Block reward transaction' : 'Transaction ' + index;
-    const id = String(transaction.txid);
-    item.append(link('/transactions/by-id/' + id, label), node('code', id));
-    list.append(item);
+export interface BlockTransactionsOptions {
+  showBlockColumn?: boolean;
+  onExpand?: (transaction: ObjectValue, container: HTMLElement) => Promise<void>;
+}
+
+function buildTransactionRowPair(transaction: ObjectValue, colCount: number, options?: BlockTransactionsOptions): HTMLElement[] {
+  const row = node('tr');
+  row.className = options?.onExpand ? 'tx-row is-expandable' : 'tx-row';
+  const loc = object(transaction.location);
+  const index = String(loc.tx_index);
+  const isCoinbase = index === '0';
+  const label = isCoinbase ? 'Block reward transaction' : 'Transaction ' + index;
+  const id = String(transaction.txid);
+  const txHref = '/transactions/by-id/' + id;
+
+  const cells: HTMLElement[] = [];
+
+  if (options?.onExpand) {
+    const toggleCell = node('td');
+    toggleCell.className = 'tx-col-toggle';
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'tx-expand-btn';
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.setAttribute('aria-label', 'Inspect transaction ' + id);
+    toggleBtn.textContent = '▸';
+    toggleCell.append(toggleBtn);
+    cells.push(toggleCell);
   }
-  return list;
+
+  if (options?.showBlockColumn) {
+    const blockCell = node('td');
+    blockCell.className = 'tx-col-block';
+    const blockId = String(loc.block_id);
+    const height = String(loc.height);
+    const blockLink = link('/blocks/' + blockId, '#' + height);
+    blockLink.setAttribute('aria-label', 'Block ' + height);
+    blockCell.append(blockLink);
+    cells.push(blockCell);
+  }
+
+  const labelCell = node('td');
+  labelCell.className = 'tx-col-label';
+  const labelWrap = node('div');
+  labelWrap.className = 'tx-label-cell';
+  if (options?.showBlockColumn) {
+    const compactLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
+    compactLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
+    compactLink.setAttribute('aria-label', label);
+    labelWrap.append(compactLink);
+  } else {
+    labelWrap.append(link(txHref, label));
+    if (isCoinbase) labelWrap.append(txBadge('Coinbase', 'coinbase'));
+  }
+  labelCell.append(labelWrap);
+  cells.push(labelCell);
+
+  const idCell = node('td');
+  idCell.className = 'tx-col-id';
+  const idLink = link(txHref, id);
+  idLink.className = 'id-pill id-pill-link';
+  idLink.title = id;
+  idCell.append(copyableWrap(idLink, id, 'transaction ID'));
+  cells.push(idCell);
+
+  const ioCell = node('td', String(transaction.input_count ?? '—') + ' → ' + String(transaction.output_count ?? '—'));
+  ioCell.className = 'tx-col-io';
+  cells.push(ioCell);
+
+  const sizeCell = node('td', transaction.wire_size !== undefined ? formatBytes(transaction.wire_size) : '—');
+  sizeCell.className = 'tx-col-size';
+  cells.push(sizeCell);
+
+  const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
+    ? transaction.accounting as ObjectValue
+    : undefined;
+  let feeText = isCoinbase ? 'Coinbase' : '—';
+  if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
+    feeText = nativeAmount(acct.fee_atoms);
+  }
+  const feeCell = node('td', feeText);
+  feeCell.className = 'tx-col-fee';
+  cells.push(feeCell);
+
+  row.append(...cells);
+
+  if (!options?.onExpand) return [row];
+
+  const drawerRow = node('tr');
+  drawerRow.className = 'tx-accordion-row';
+  drawerRow.hidden = true;
+  const drawerCell = node('td') as HTMLTableCellElement;
+  drawerCell.colSpan = colCount;
+  const drawerBody = node('div');
+  drawerBody.className = 'tx-accordion-body';
+  drawerCell.append(drawerBody);
+  drawerRow.append(drawerCell);
+
+  let loaded = false;
+  let loading = false;
+  const toggleBtn = row.querySelector<HTMLButtonElement>('.tx-expand-btn');
+
+  const toggle = () => {
+    const nextOpen = Boolean(drawerRow.hidden);
+    drawerRow.hidden = !nextOpen;
+    row.classList.toggle('is-expanded', nextOpen);
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+      toggleBtn.textContent = nextOpen ? '▾' : '▸';
+    }
+    if (nextOpen && !loaded && !loading) {
+      loading = true;
+      drawerBody.replaceChildren(node('p', 'Loading transaction details…'));
+      void options.onExpand!(transaction, drawerBody).then(() => {
+        loaded = true;
+        loading = false;
+      }).catch(err => {
+        loading = false;
+        const msg = err instanceof Error ? err.message : 'Unable to load transaction details.';
+        drawerBody.replaceChildren(node('p', msg), link(txHref, 'Open full transaction →'));
+      });
+    }
+  };
+
+  toggleBtn?.addEventListener('click', event => {
+    event.stopPropagation();
+    toggle();
+  });
+  row.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('a, button')) return;
+    toggle();
+  });
+
+  return [row, drawerRow];
+}
+
+export function appendTransactionRows(table: HTMLElement, items: ObjectValue[], options?: BlockTransactionsOptions) {
+  const body = table.querySelector('tbody');
+  if (!body || items.length === 0) return;
+  const colCount = table.querySelectorAll('thead th').length || 5;
+  for (const transaction of items) {
+    body.append(...buildTransactionRowPair(transaction, colCount, options));
+  }
+}
+
+export function blockTransactions(items: ObjectValue[], options?: BlockTransactionsOptions) {
+  if (items.length === 0) return node('p', 'No transactions on this page.');
+  const table = node('table');
+  table.className = 'block-transactions tx-table' + (options?.showBlockColumn ? ' tx-table-global' : '');
+  table.setAttribute('aria-label', 'Transactions');
+
+  const columns: [string, string][] = [];
+  if (options?.onExpand) columns.push(['', 'tx-col-toggle']);
+  if (options?.showBlockColumn) columns.push(['Block', 'tx-col-block']);
+  columns.push(
+    [options?.showBlockColumn ? 'Type' : 'Transaction', 'tx-col-label'],
+    ['Transaction ID', 'tx-col-id'],
+    ['In / Out', 'tx-col-io'],
+    ['Size', 'tx-col-size'],
+    ['Fee', 'tx-col-fee'],
+  );
+
+  const head = node('thead');
+  const headRow = node('tr');
+  for (const [label, cls] of columns) {
+    const th = node('th', label);
+    th.setAttribute('scope', 'col');
+    th.className = cls;
+    headRow.append(th);
+  }
+  head.append(headRow);
+
+  const body = node('tbody');
+  table.append(head, body);
+  appendTransactionRows(table, items, options);
+  return table;
+}
+
+export function renderInlineTxAccordion(transaction: ObjectValue, inputs: ObjectValue[], outputs: ObjectValue[]): HTMLElement[] {
+  const id = String(transaction.txid);
+  const grid = node('div');
+  grid.className = 'tx-accordion-grid';
+
+  const inCol = node('div');
+  inCol.className = 'tx-accordion-col';
+  inCol.append(node('h4', 'Inputs (' + inputs.length + ')'));
+  const inList = node('ul');
+  inList.className = 'tx-accordion-list';
+  for (const input of inputs) {
+    const li = node('li');
+    const kind = String(input.kind ?? 'input');
+    if (kind === 'coinbase' || kind === 'legacy_coinbase') {
+      li.append(txBadge('Coinbase', 'coinbase'), node('span', ' Block reward'));
+    } else if (kind === 'mint') {
+      li.append(txBadge('Token', 'token'), node('span', ' Asset mint'));
+    } else if (kind === 'read') {
+      const prev = String(input.prev_txid ?? '');
+      const idx = String(input.prev_index ?? '0');
+      const shortPrev = prev.length > 16 ? prev.slice(0, 10) + '…' + prev.slice(-6) + ':' + idx : prev + ':' + idx;
+      const left = node('span');
+      left.className = 'tx-accordion-out-left';
+      left.append(txBadge('Read', 'read'), link('/outputs/' + prev + '/' + idx, shortPrev));
+      li.append(left);
+    } else {
+      const prev = String(input.prev_txid ?? '');
+      const idx = String(input.prev_index ?? '0');
+      const shortPrev = prev.length > 16 ? prev.slice(0, 10) + '…' + prev.slice(-6) + ':' + idx : prev + ':' + idx;
+      const resolved = input.resolved_coin && typeof input.resolved_coin === 'object' && !Array.isArray(input.resolved_coin)
+        ? (input.resolved_coin as ObjectValue).output
+        : undefined;
+      li.append(link('/outputs/' + prev + '/' + idx, shortPrev));
+      if (resolved && typeof resolved === 'object' && !Array.isArray(resolved)) {
+        const amt = node('span', amount(resolved as ObjectValue));
+        amt.className = 'tx-accordion-amt';
+        li.append(amt);
+      }
+    }
+    inList.append(li);
+  }
+  inCol.append(inList);
+
+  const outCol = node('div');
+  outCol.className = 'tx-accordion-col';
+  outCol.append(node('h4', 'Outputs (' + outputs.length + ')'));
+  const outList = node('ul');
+  outList.className = 'tx-accordion-list';
+  for (const output of outputs) {
+    const li = node('li');
+    const outIdx = String(output.out_idx ?? '0');
+    const left = node('span');
+    left.className = 'tx-accordion-out-left';
+    left.append(link('/outputs/' + id + '/' + outIdx, 'Output ' + outIdx));
+    if (output.is_burn) left.append(txBadge('Burn', 'burn'));
+    else if (output.spend !== null && output.spend !== undefined) left.append(txBadge('Spent', 'spent'));
+    else left.append(txBadge('Unspent', 'unspent'));
+    if (output.has_token) left.append(txBadge('Token', 'token'));
+    const amt = node('span', amount(output));
+    amt.className = 'tx-accordion-amt';
+    li.append(left, amt);
+    outList.append(li);
+  }
+  outCol.append(outList);
+
+  grid.append(inCol, outCol);
+
+  const foot = node('div');
+  foot.className = 'tx-accordion-foot';
+  const openLink = link('/transactions/by-id/' + id, 'Open full transaction →');
+  openLink.className = 'tx-accordion-open';
+  foot.append(openLink);
+
+  return [grid, foot];
+}
+
+export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
+  const txStatus = record.tx_status ?? record.status;
+  if (txStatus === 'frozen') return txBadge('Frozen by Snowstorm', 'frozen');
+  if (txStatus === 'unconfirmed') return txBadge('Unconfirmed', 'unconfirmed');
+  if (record.finality === 'finalized') return txBadge('Finalized', 'finalized');
+  const confirmations = String(record.confirmations ?? '1');
+  const label = 'Confirmed · ' + confirmations + (confirmations === '1' ? ' block' : ' blocks');
+  return txBadge(label, 'confirmed');
 }
 
 export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
-  const location = object(record.location);
-  const confirmations = String(record.confirmations);
-  const status = node('p');
-  status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
-    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'));
+  const hasLocation = record.location !== null && typeof record.location === 'object' && !Array.isArray(record.location);
+  const statusBar = node('div');
+  statusBar.className = 'tx-status-bar';
+  statusBar.append(transactionFinalityBadge(record));
+  const statusMeta = node('span');
+  statusMeta.className = 'tx-status-meta';
+  if (hasLocation) {
+    const location = object(record.location);
+    statusMeta.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)));
+    if (record.finality === 'finalized') statusMeta.append(' · Finalized');
+  } else {
+    statusMeta.textContent = 'Not yet included in a block';
+  }
+  statusBar.append(statusMeta);
   const technical = node('div');
   technical.append(fields([
     ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
@@ -117,8 +742,7 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
     ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
   ]), raw);
   return [
-    status,
-    node('p', 'Network fee unavailable. This explorer can’t check finality yet.'),
+    statusBar,
     fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
     details('Technical details', technical),
   ];
@@ -126,60 +750,196 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
 
 const NULL_HASH = /^0{64}$/;
 
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement) {
+export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
+  return record.kind === 'coinbase' && record.prev_index === '4294967295' &&
+    typeof record.prev_txid === 'string' && NULL_HASH.test(record.prev_txid);
+}
+
+type TxBadgeVariant =
+  | 'coinbase'
+  | 'token'
+  | 'burn'
+  | 'contract'
+  | 'covenant'
+  | 'standard'
+  | 'read'
+  | 'unspent'
+  | 'spent'
+  | 'finalized'
+  | 'confirmed'
+  | 'frozen'
+  | 'unconfirmed';
+
+function txBadge(label: string, variant: TxBadgeVariant): HTMLElement {
+  const el = node('span', label);
+  el.className = 'tx-badge tx-badge-' + variant;
+  return el;
+}
+
+function txLinkBadge(label: string, route: string, variant: TxBadgeVariant, title: string): HTMLAnchorElement {
+  const el = link(route, label);
+  el.className = 'tx-badge tx-badge-' + variant;
+  el.title = title;
+  el.setAttribute('aria-label', title);
+  return el;
+}
+
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string) {
   const card = node('article');
-  card.className = 'flow-card';
+  card.className = 'flow-card flow-card-input';
   const desc: [string, string | HTMLElement][] = [];
   const previous = String(record.prev_txid);
   const index = String(record.prev_index);
   let title = 'Block reward';
-  if (record.kind === 'spend') {
-    title = 'Spends a previous output';
+  const badges: HTMLElement[] = [];
+  let headerAmount: string | undefined;
+  if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
+    title = record.kind === 'expired_spend' ? 'Claims an expired coin' : 'Spends a previous output';
     const coin = object(object(record.resolved_coin).output);
-    desc.push(['Previous output', link('/outputs/' + previous + '/' + index, previous + ':' + index)],
-      ['Value carried in', amount(coin)], ['Selected spending path', String(record.path_index)]);
+    const outpoint = previous + ':' + index;
+    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
+    outpointLink.className = 'id-pill';
+    headerAmount = amount(coin);
+    if (coin.has_token) badges.push(txBadge('Token', 'token'));
+    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')]);
+    if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
+    badges.push(txBadge('Token', 'token'));
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
+  } else if (record.kind === 'read') {
+    title = 'Reads a coin (not spent)';
+    badges.push(txBadge('Read', 'read'));
+    const outpoint = previous + ':' + index;
+    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
+    outpointLink.className = 'id-pill';
+    desc.push(['Referenced output', copyableWrap(outpointLink, outpoint, 'referenced outpoint')]);
+  } else if (hasNormalizedCoinbaseSelector(record)) {
+    badges.push(txBadge('Coinbase', 'coinbase'));
+    desc.push(['Block height', blockHeight ?? 'Unknown']);
   } else {
+    badges.push(txBadge('Coinbase', 'coinbase'));
     const parentSelector = NULL_HASH.test(previous)
       ? node('code', 'None (coinbase)')
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
-  desc.push(['Public witnesses', String(record.witness_count)]);
-  card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
+  if (record.kind !== 'expired_spend' && record.kind !== 'read') desc.push(['Public witnesses', String(record.witness_count)]);
+
+  const head = node('div');
+  head.className = 'flow-card-head';
+  const titleWrap = node('div');
+  titleWrap.className = 'flow-card-title';
+  titleWrap.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), ...badges);
+  head.append(titleWrap);
+  if (headerAmount) {
+    const amt = node('span', headerAmount);
+    amt.className = 'flow-card-amount';
+    head.append(amt);
+  }
+  card.append(head, fields(desc));
   const expanded = details('All input fields', raw);
   if (record.witness_count !== '0') card.append(witness);
   card.append(expanded);
   return card;
 }
 
+export function transactionStatusLabel(value: Json | undefined) {
+  if (value === 'frozen') return 'Frozen by Snowstorm';
+  if (value === 'unconfirmed') return 'Unconfirmed';
+  return 'Confirmed';
+}
+
 export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
   const card = node('article');
-  card.className = 'flow-card';
+  card.className = 'flow-card flow-card-output';
   const spend = record.spend === null ? undefined : object(record.spend);
+  const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
   const branches = record.branches as string[];
-  const rows: [string, string | HTMLElement][] = [
-    ['Value', amount(record)],
-    ['Spend status', record.is_burn ? 'Burned' : spend ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/') : 'Unspent in this snapshot'],
-    ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
-  ];
+  const formattedValue = amount(record);
+  const rows: [string, string | HTMLElement][] = [];
+  if (record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
+    rows.push(['Transaction status', transactionStatusLabel(record.tx_status)]);
+  }
+  if (spend) {
+    rows.push(['Spent by', wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')]);
+  }
+  if (pendingSpend) {
+    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
+      ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
+  }
+  if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
+  if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
   if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
-  if (record.has_state) rows.push(['State root', node('code', String(record.state_root))]);
+  if (record.has_state) rows.push(['State root', copyableWrap(node('code', String(record.state_root)), String(record.state_root), 'state root')]);
   const branchList = node('ol');
   branchList.setAttribute('start', '0');
   for (const branch of branches) {
     const item = node('li');
-    item.append(node('code', branch));
+    const anchor = node('a', branch) as HTMLAnchorElement;
+    anchor.href = networkBase() + '/branches?root=' + encodeURIComponent(branch);
+    anchor.className = 'id-pill id-pill-link';
+    anchor.setAttribute('aria-label', 'Branch root ' + branch);
+    item.append(copyableWrap(anchor, branch, 'branch root'));
     branchList.append(item);
   }
+  const technical = node('div');
+  technical.append(
+    fields([['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None']]),
+    details('Ordered branch roots (' + branches.length + ')', branchList),
+    raw,
+  );
+
+  const badges: HTMLElement[] = [];
+  const creation = record.creation !== null && typeof record.creation === 'object' && !Array.isArray(record.creation)
+    ? record.creation as ObjectValue
+    : undefined;
+  if (record.is_burn) {
+    badges.push(txBadge('Burn', 'burn'));
+  } else if (spend) {
+    const spendTx = spend.transaction !== null && typeof spend.transaction === 'object' && !Array.isArray(spend.transaction)
+      ? (spend.transaction as ObjectValue).txid
+      : undefined;
+    if (typeof spendTx === 'string' && spendTx.length > 0) {
+      badges.push(txLinkBadge('Spent', '/transactions/by-id/' + spendTx, 'spent', 'View spending transaction ' + spendTx));
+    } else {
+      badges.push(txBadge('Spent', 'spent'));
+    }
+  } else if (pendingSpend) {
+    const pendingTx = typeof pendingSpend.txid === 'string' && pendingSpend.txid.length > 0 ? pendingSpend.txid : undefined;
+    if (pendingTx) {
+      badges.push(txLinkBadge('Spent (pending)', '/transactions/by-id/' + pendingTx, 'spent', 'View pending spending transaction ' + pendingTx));
+    } else {
+      badges.push(txBadge('Spent (pending)', 'spent'));
+    }
+  } else if (creation) {
+    badges.push(txBadge('Unspent', 'unspent'));
+  }
+  if (creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
+  if (record.has_token) badges.push(txBadge('Token', 'token'));
+  if (branches.length > 1) {
+    badges.push(txBadge('MAST covenant (' + branches.length + ' branches)', 'covenant'));
+  } else if (!record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
+    badges.push(txBadge('Standard pay', 'standard'));
+  }
+  if (record.has_state === true || paths.some(path => path.length > 1)) {
+    badges.push(txBadge('Contract', 'contract'));
+  }
+
+  const head = node('div');
+  head.className = 'flow-card-head';
+  const titleWrap = node('div');
+  titleWrap.className = 'flow-card-title';
   const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
   if (detailLink) title.append(detailLink);
-  card.append(title, fields(rows),
-    details('Ordered branch roots (' + branches.length + ')', branchList),
-    details('All output fields', raw));
+  titleWrap.append(title, ...badges);
+  const amt = node('span', formattedValue);
+  amt.className = 'flow-card-amount';
+  head.append(titleWrap, amt);
+
+  if (rows.length) card.append(head, fields(rows), details('Technical details', technical));
+  else card.append(head, details('Technical details', technical));
   return card;
 }
 
@@ -272,7 +1032,9 @@ function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): strin
   const anchor = object(value);
   const id = String(anchor.block_id);
   const wrap = node('span');
-  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', node('code', id));
+  const code = node('code', id);
+  code.className = 'id-pill';
+  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', copyableWrap(code, id, 'block hash'));
   return wrap;
 }
 
@@ -321,7 +1083,9 @@ export function indexStatusView(status: ObjectValue): HTMLElement[] {
   const capabilitiesCard = card('Capabilities', capRows);
 
   const limits = object(status.limits);
+  const blockLimit = status.block_size_limit ? object(status.block_size_limit) : null;
   const limitsCard = card('Service limits', [
+    ...(blockLimit ? [['Max next block size', formatCount(blockLimit.limit, 'bytes')] as [string, string]] : []),
     ['Max request size', formatCount(limits.request_bytes, 'bytes')],
     ['Max response size', formatCount(limits.response_bytes, 'bytes')],
     ['Max page size', formatCount(limits.page_size, 'records')],

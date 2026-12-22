@@ -118,7 +118,7 @@ def main(argv=None):
         node=local.Node('bootstrap',args.daemon.resolve(),root/'manifest.json',root/'node-home',network,root,args.timeout)
         node.await_ready(); evidence['process']=dict(pid=node.process.pid,command=node.command,ready=node.ready);save()
         current=status()
-        require(current['height']==0 and current['tip']==h['genesis_id'] and current['profile_digest']==report['profile_digest'],'native initial candidate profile differs')
+        require(current['height']==0 and current['tip']==h['genesis_id'] and local.native_profile_digest(current)==local.native_profile_digest(report),'native initial candidate profile differs')
         with (root/'accepted-blocks.jsonl').open('x') as ledger:
             for height in range(1,2025):
                 deadline();parent=history[0];mtp=parent_median_time(hp,parent,history);timestamp=mtp+1

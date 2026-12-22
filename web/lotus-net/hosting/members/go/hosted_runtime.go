@@ -17,10 +17,11 @@ type hostedCitizens struct {
 	mail             *resendAccountMail
 	queue            *accountMailQueue
 	resendWebhook    *svix.Webhook
-	walletProfile    *walletLinkProfile
+	walletChain      *walletChain
 	payoutIndex      *miningPayoutIndex
-	miningWorker     *miningActionWorker
+	patreon          *patreonOAuthConfig
 	testFundsEnabled bool
+	sharedAuth       *sharedAuthConfig
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -35,8 +36,20 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 		return nil, errors.New("Citizens can use only one account mode")
 	}
 	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
-	edge, err := newHostedEdge(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"))
+	target := os.Getenv("LOTUS_CITIZENS_TARGET_ENV")
+	gate := os.Getenv("LOTUS_CITIZENS_LOCAL_QUALIFICATION")
+	if gate != "" && gate != "0" && gate != "1" {
+		return nil, errors.New("invalid Citizens local qualification configuration")
+	}
+	local := gate == "1"
+	if local && (target != "staging" || origin != "https://localhost:18444" || os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN") != "https://localhost:18443" || os.Getenv("LOTUS_CITIZENS_OPAQUE_SETUP") == "") {
+		return nil, errors.New("Citizens local qualification requires exact staging HTTPS origins and shared authority")
+	}
+	edge, err := newHostedEdgeQualified(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"), local)
 	if err != nil {
+		return nil, err
+	}
+	if err := edge.configureDirectHosts(os.Getenv("LOTUS_CITIZENS_DIRECT_API_HOST")); err != nil {
 		return nil, err
 	}
 	rawKey, err := tokenEncoding.DecodeString(os.Getenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY"))
@@ -58,7 +71,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 			return nil, err
 		}
 	}
-	walletProfile, err := walletLinkFromEnvironment()
+	network, err := walletNetworkFromEnvironment()
 	if err != nil {
 		return nil, err
 	}
@@ -66,34 +79,51 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if testFunds != "" && testFunds != "0" && testFunds != "1" {
 		return nil, errors.New("LOTUS_CITIZENS_TEST_FUNDS must be 0 or 1")
 	}
-	if testFunds == "1" && walletProfile == nil {
-		return nil, errors.New("Citizens test funds require a verified testnet wallet profile")
-	}
-	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), walletProfile)
+	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), network)
 	if err != nil {
 		return nil, err
 	}
-	miningWorker, err := miningWorkerFromEnvironment(walletProfile)
+	// Wallet links belong to the chain the node is on, so linking needs both
+	// the network setting and the node's index.
+	var chain *walletChain
+	if network != nil {
+		if payoutIndex == nil {
+			return nil, errors.New("LOTUS_CITIZENS_NETWORK requires LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN: Citizens reads the chain from that node")
+		}
+		chain = payoutIndex.chain
+	}
+	if testFunds == "1" && chain == nil {
+		return nil, errors.New("Citizens test funds require LOTUS_CITIZENS_NETWORK=testnet")
+	}
+	patreon, err := patreonOAuthFromEnvironment(origin)
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", payoutIndex: payoutIndex, walletChain: chain, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
-func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) {
-	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled}
+func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signup {
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletChain != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
 	service.registerSessions(mux)
-	if c.walletProfile != nil {
-		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
+	service.registerVaseAuth(mux)
+	if c.sharedAuth != nil {
+		service.registerSharedAuthority(mux, c.sharedAuth.vaseSecret)
+		service.registerOpaque(mux, c.sharedAuth)
+		service.registerAuthorityEmail(mux, c.sharedAuth, c.queue.Enqueue)
+	}
+	service.registerPatreon(mux, c.patreon)
+	service.registerProfile(mux)
+	service.registerHandleBinding(mux)
+	service.registerCardOrders(mux)
+	service.registerGenesisGrind(mux)
+	if c.walletChain != nil {
+		service.registerWalletLink(mux, c.walletChain, c.payoutIndex != nil)
 		if c.testFundsEnabled {
-			service.registerTestFunds(mux, *c.walletProfile)
+			service.registerTestFunds(mux, c.walletChain)
 		}
 		if c.payoutIndex != nil {
 			c.payoutIndex.register(mux, service)
 		}
-	}
-	if c.miningWorker != nil {
-		c.miningWorker.register(mux, service, miningControl)
 	}
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
@@ -106,6 +136,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 				return err
 			}))
 	}
+	return service
 }
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {

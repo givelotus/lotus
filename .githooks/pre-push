@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# Scope strict checks to touched packages in branch/worktree pushes (set PRE_PUSH_ALL=1 to check everything).
+CHANGED_FILES=""
+if [[ "${PRE_PUSH_ALL:-0}" != "1" ]]; then
+  if git rev-parse --verify origin/main >/dev/null 2>&1; then
+    CHANGED_FILES="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
+  fi
+  if [[ -z "$CHANGED_FILES" ]]; then
+    CHANGED_FILES="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+  fi
+fi
+
+pkg_touched() {
+  local prefix="$1"
+  if [[ "${PRE_PUSH_ALL:-0}" == "1" || -z "$CHANGED_FILES" ]]; then
+    return 0
+  fi
+  printf '%s\n' "$CHANGED_FILES" | grep -qE "^${prefix}(/|$)"
+}
+
+echo "[pre-push] Running Lotus strict lint, typecheck, and i18n checks for touched packages (excluding daemon/)..."
+RAN_ANY=0
+
+# 1. TypeScript SDKs & lotus-compiler
+TS_PKGS=(
+  sdk/typescript/browser-connect
+  sdk/typescript/chronik-client
+  sdk/typescript/electrum
+  sdk/typescript/lotus-wallet
+  sdk/typescript/nakamoto
+  sdk/typescript/open-handle
+  sdk/typescript/passkey-envelope
+  sdk/typescript/passwords
+  sdk/typescript/pwa-update
+  sdk/typescript/recovery-code
+  sdk/typescript/sync-pairing
+  sdk/typescript/wallet-core
+  tools/lotus-compiler
+)
+
+for pkg in "${TS_PKGS[@]}"; do
+  if pkg_touched "$pkg"; then
+    RAN_ANY=1
+    echo "[pre-push] $pkg: lint + typecheck"
+    npm --prefix "$pkg" run lint
+    npm --prefix "$pkg" run typecheck
+  fi
+done
+
+# 2. Web & Explorer & Wallet JS/TS/Vue packages
+if pkg_touched "web/lotus-ui"; then
+  RAN_ANY=1
+  echo "[pre-push] web/lotus-ui: lint + typecheck"
+  npm --prefix web/lotus-ui run lint
+  npm --prefix web/lotus-ui run typecheck
+fi
+
+if [[ -d "web/lotus-net" ]] && pkg_touched "web/lotus-net"; then
+  # Skip JS lint/i18n when only Go files under web/lotus-net/hosting/members/go changed
+  if printf '%s\n' "$CHANGED_FILES" | grep -E "^web/lotus-net/" | grep -vqE "^web/lotus-net/hosting/members/go/"; then
+    RAN_ANY=1
+    echo "[pre-push] web/lotus-net: test:i18n + lint"
+    npm --prefix web/lotus-net run test:i18n
+    npm --prefix web/lotus-net run lint
+  fi
+fi
+
+if pkg_touched "explorer"; then
+  RAN_ANY=1
+  echo "[pre-push] explorer: lint + typecheck"
+  npm --prefix explorer run lint
+  npm --prefix explorer run typecheck
+fi
+
+if pkg_touched "wallets/vase-web"; then
+  RAN_ANY=1
+  echo "[pre-push] wallets/vase-web: lint"
+  npm --prefix wallets/vase-web run lint
+fi
+
+if pkg_touched "wallets/node-pwa"; then
+  RAN_ANY=1
+  echo "[pre-push] wallets/node-pwa: lint"
+  npm --prefix wallets/node-pwa run lint
+fi
+
+# 3. Rust crates (excluding daemon/)
+for crate in sdk/rust sdk/rust/legacy-v1 miner; do
+  if pkg_touched "$crate"; then
+    RAN_ANY=1
+    echo "[pre-push] $crate: cargo fmt --check + clippy"
+    (
+      cd "$crate"
+      cargo fmt --all --check
+      cargo clippy --workspace --all-targets --all-features -- -D warnings
+    )
+  fi
+done
+
+if pkg_touched "wallets/vase-desktop/src-tauri"; then
+  RAN_ANY=1
+  echo "[pre-push] wallets/vase-desktop/src-tauri: cargo fmt --check + clippy"
+  (
+    cd wallets/vase-desktop/src-tauri
+    cargo fmt --all --check
+    if [[ -d "../../vase-web/dist-desktop-direct" ]]; then
+      cargo clippy --all-targets --all-features -- -D warnings
+    else
+      TAURI_CONFIG='{"build":{"frontendDist":"icons"}}' cargo clippy --all-targets --all-features -- -D warnings
+    fi
+  )
+fi
+
+# 4. Dart / Flutter
+if pkg_touched "sdk/dart"; then
+  RAN_ANY=1
+  echo "[pre-push] sdk/dart: dart analyze --fatal-infos"
+  (
+    cd sdk/dart
+    env -u GIT_DIR -u GIT_WORK_TREE dart analyze --fatal-infos
+  )
+fi
+
+if [[ -d "wallets/vase/vase-client" ]] && pkg_touched "wallets/vase/vase-client"; then
+  RAN_ANY=1
+  echo "[pre-push] wallets/vase/vase-client: flutter analyze --fatal-infos"
+  (
+    cd wallets/vase/vase-client
+    env -u GIT_DIR -u GIT_WORK_TREE flutter analyze --fatal-infos
+  )
+fi
+
+# 5. Go modules
+for mod in explorer/stats sdk/go sdk/go/browserconnect wallets/vase/vase-server web/lotus-net/hosting/members/go; do
+  if [[ -d "$mod" ]] && pkg_touched "$mod"; then
+    RAN_ANY=1
+    echo "[pre-push] $mod: go vet ./..."
+    (
+      cd "$mod"
+      go vet ./...
+    )
+  fi
+done
+
+if [[ "$RAN_ANY" == "0" ]]; then
+  echo "[pre-push] No linted package directories touched; passing."
+else
+  echo "[pre-push] All touched package checks passed."
+fi

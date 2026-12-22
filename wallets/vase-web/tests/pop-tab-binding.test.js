@@ -1,10 +1,11 @@
 // Tab binding of PAYMENT-POP attach rules: DNR ignores ports, so attach rules are bound to tabs
 // whose top-level origin (scheme, host, port) is the token's site. Pure helpers first, then the
-// real background client (extension/pop/client.js) against a fake `chrome` with a small DNR
+// real background client (extension/pop/client.js) against a fake extension API with a small DNR
 // evaluator, including a service-worker restart.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PRIORITY } from '../extension/pop/dnr.js';
+import { area, fakeExtension, settle, startPopClient } from './pop-fixture.js';
 import {
   boundOrigin, commitTab, failNavigation, rebuildTabs, startNavigation, tabOrigin, tabsByOrigin, urlChanged,
 } from '../extension/pop/tabs.js';
@@ -50,63 +51,6 @@ test('tab binding helpers: exact origins, departures, failures and rebuilds', ()
   assert.deepEqual(tabsByOrigin(rebuilt), { [site]: [1, 6], [otherPort]: [2] });
 });
 
-// ---- a fake chrome for the background client ----
-
-function event() {
-  const listeners = [];
-  return { listeners, addListener: fn => listeners.push(fn), fire: (...args) => listeners.map(fn => fn(...args)) };
-}
-
-function area(initial = {}) {
-  const data = structuredClone(initial);
-  return {
-    data,
-    async get(key) { return key in data ? { [key]: structuredClone(data[key]) } : {}; },
-    async set(values) { for (const [k, v] of Object.entries(values)) data[k] = structuredClone(v); },
-    async setAccessLevel() {},
-  };
-}
-
-function fakeChrome({ local, session, tabs, rules = [] }) {
-  const state = { rules: structuredClone(rules), tabs };
-  const chrome = {
-    runtime: { id: 'vase', onMessage: event(), getURL: path => `chrome-extension://vase/${path}` },
-    storage: { local, session },
-    declarativeNetRequest: {
-      async getSessionRules() { return structuredClone(state.rules); },
-      async updateSessionRules({ removeRuleIds = [], addRules = [] }) {
-        const ids = new Set(removeRuleIds);
-        const next = state.rules.filter(rule => !ids.has(rule.id));
-        for (const rule of addRules) {
-          if (next.some(r => r.id === rule.id)) throw new Error(`duplicate rule id ${rule.id}`);
-          if (rule.condition.tabIds && rule.condition.excludedTabIds) throw new Error('tabIds with excludedTabIds');
-          if (Array.isArray(rule.condition.tabIds) && rule.condition.tabIds.length === 0) throw new Error('empty tabIds');
-          next.push(structuredClone(rule));
-        }
-        state.rules = next;
-      },
-    },
-    webRequest: { onHeadersReceived: event(), onBeforeRedirect: event() },
-    webNavigation: { onCommitted: event(), onBeforeNavigate: event(), onErrorOccurred: event() },
-    tabs: {
-      onRemoved: event(), onUpdated: event(),
-      async query() { return structuredClone(state.tabs); },
-      async get(id) {
-        const tab = state.tabs.find(t => t.id === id);
-        if (!tab) throw new Error('no tab');
-        return structuredClone(tab);
-      },
-      async reload() {},
-      async update() {},
-      sendMessage: async () => {},
-    },
-    windows: { onRemoved: event(), create: async () => { throw new Error('no windows'); }, remove: async () => {} },
-    alarms: { onAlarm: event(), get: async () => undefined, create: async () => {} },
-    action: { setBadgeText: async () => {}, setTitle: async () => {} },
-  };
-  return { chrome, state };
-}
-
 /** The PAYMENT-POP value a request would carry under these session rules (null: none). */
 function popHeader(rules, { url, tabId, initiator, type = 'xmlhttprequest' }) {
   const matching = rules.filter(rule => {
@@ -125,35 +69,22 @@ function popHeader(rules, { url, tabId, initiator, type = 'xmlhttprequest' }) {
   return top?.operation === 'set' ? top.value : null;
 }
 
-const settle = async () => {
-  for (let i = 0; i < 200; i += 1) await new Promise(resolve => setImmediate(resolve));
-};
-
 const nowUnix = () => Math.floor(Date.now() / 1000);
 const token = { site, aud: site, token: 'pop.SAME', scope: 'api', units: '10', remaining: '10', cost: '1', exp: nowUnix() + 3600, jti: 'j1' };
 
-let generation = 0;
-async function startWorker(fake) {
-  globalThis.chrome = fake.chrome;
-  generation += 1;
-  // A fresh module instance stands for a fresh service worker.
-  const { installPopClient } = await import(`../extension/pop/client.js?worker=${generation}`);
-  installPopClient();
-  await settle();
-}
+const startWorker = fake => startPopClient(fake, { pay: async () => { throw new Error('no payment in this test'); } });
 
 const api = `${site}/api/fortune`;
 const fetchFrom = (tabId, initiator) => ({ url: api, tabId, initiator });
 
-test('background client: only tabs on the token\'s exact origin get PAYMENT-POP; bindings follow navigation and survive a worker restart', async (t) => {
-  t.after(() => { delete globalThis.chrome; });
+test('background client: only tabs on the token\'s exact origin get PAYMENT-POP; bindings follow navigation and survive a worker restart', async () => {
   const local = area({ 'pop.tokens': [token] });
   const session = area();
   // Tab 1 shows the token's site; tab 2 a page on another loopback port; tab 3 no lab page.
   const tabs = [{ id: 1, url: `${site}/page` }, { id: 2, url: `${otherPort}/page` }, { id: 3 }];
   // Rules left by an earlier worker that bound everything by host (the bug) are replaced.
   const stale = [{ id: 2, priority: PRIORITY.attach, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'PAYMENT-POP', operation: 'set', value: 'pop.SAME' }] }, condition: { regexFilter: '^http://127\\.0\\.0\\.1:8402/', topDomains: ['127.0.0.1'], initiatorDomains: ['127.0.0.1'] } }];
-  const fake = fakeChrome({ local, session, tabs, rules: stale });
+  const fake = fakeExtension({ local, session, tabs, rules: stale });
   await startWorker(fake);
   const { chrome, state } = fake;
 
@@ -233,10 +164,9 @@ test('background client: only tabs on the token\'s exact origin get PAYMENT-POP;
   assert.deepEqual(Object.keys(session.data['pop.tabs']).sort(), ['1', '4', '5']);
 });
 
-test('background client: an other-port page cannot update a token\'s remaining count', async (t) => {
-  t.after(() => { delete globalThis.chrome; });
+test('background client: an other-port page cannot update a token\'s remaining count', async () => {
   const local = area({ 'pop.tokens': [token] });
-  const fake = fakeChrome({ local, session: area(), tabs: [{ id: 1, url: `${site}/page` }, { id: 2, url: `${otherPort}/page` }] });
+  const fake = fakeExtension({ local, session: area(), tabs: [{ id: 1, url: `${site}/page` }, { id: 2, url: `${otherPort}/page` }] });
   await startWorker(fake);
   const { chrome } = fake;
   const response = (tabId, initiator, headers) => ({

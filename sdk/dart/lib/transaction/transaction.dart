@@ -28,25 +28,31 @@ import 'default_builder.dart';
 import 'signed_unlock_builder.dart';
 import 'transaction_input.dart';
 
+// ignore: constant_identifier_names
 enum FeeMethod { USER_SPECIFIES, WALLET_CALCULATES }
 
 /// When serializing the transaction to hexadecimal it is possible
 /// to selectively disable some checks. See [Transaction.serialize()]
 enum TransactionOption {
   ///  Disables all checks
+  // ignore: constant_identifier_names
   DISABLE_ALL,
 
   ///  Disables checking if the transaction spends more bitcoins than the sum of the input amounts
+  // ignore: constant_identifier_names
   DISABLE_MORE_OUTPUT_THAN_INPUT,
 
   ///  Disables checking for fees that are too large
+  // ignore: constant_identifier_names
   DISABLE_LARGE_FEES,
 
   ///  Disables checking if there are no outputs that are dust amounts
+  // ignore: constant_identifier_names
   DISABLE_DUST_OUTPUTS,
 
   ///  Disables checking if all inputs are fully signed
-  DISABLE_FULLY_SIGNED
+  // ignore: constant_identifier_names
+  DISABLE_FULLY_SIGNED,
 }
 
 /// Transactions are at the heart of this library. It is the primary means by which we
@@ -74,8 +80,11 @@ enum TransactionOption {
 /// `4 bytes` - A time (Unix epoch time) or block number. See the [nLockTime] parsing rules.
 ///
 class Transaction {
-  int? _version = 1;
-  int? _nLockTime = 0;
+  /// The transaction version number.
+  int? version = 1;
+
+  /// The time until this transaction may be included in a block.
+  int? nLockTime = 0;
   final List<TransactionInput> _txnInputs = []; // this transaction's inputs
   final List<TransactionOutput> _txnOutputs = []; // this transaction's outputs
   Address? _changeAddress;
@@ -92,6 +101,7 @@ class Transaction {
   BigInt? _fee;
   bool _changeScriptFlag = false;
 
+  // ignore: non_constant_identifier_names
   var CURRENT_VERSION = 1;
 
   // LockingScriptBuilder _lockingScriptBuilder;
@@ -151,21 +161,26 @@ class Transaction {
   ///    },
   /// ```
   Transaction.fromJSONMap(LinkedHashMap<String, dynamic> map) {
-    _version = map['version'];
-    _nLockTime = map['nLockTime'];
-    (map['inputs'] as List).forEach((input) {
-      var tmpTx = TransactionInput(input['prevTxId'], input['outputIndex'],
-          BCHScript(), BigInt.zero, input['sequenceNumber']);
+    version = map['version'];
+    nLockTime = map['nLockTime'];
+    for (var input in (map['inputs'] as List)) {
+      var tmpTx = TransactionInput(
+        input['prevTxId'],
+        input['outputIndex'],
+        BCHScript(),
+        BigInt.zero,
+        input['sequenceNumber'],
+      );
       tmpTx.scriptBuilder!.fromScript(BCHScript.fromHex(input['script']));
       _txnInputs.add(tmpTx);
-    });
+    }
 
-    (map['outputs'] as List).forEach((output) {
+    for (var output in (map['outputs'] as List)) {
       var txOut = TransactionOutput();
       txOut.satoshis = BigInt.from(output['satoshis']);
       txOut.script = BCHScript.fromHex(output['script']);
       _txnOutputs.add(txOut);
-    });
+    }
   }
 
   /// Constructs a  transaction instance from the raw hexadecimal string.
@@ -186,10 +201,10 @@ class Transaction {
   Map<String, dynamic> toObject() {
     return {
       'hash': id,
-      'version': _version,
+      'version': version,
       'inputs': _txnInputs.map((input) => input.toObject()).toList(),
       'outputs': _txnOutputs.map((output) => output.toObject()).toList(),
-      'nLockTime': _nLockTime
+      'nLockTime': nLockTime,
     };
   }
 
@@ -223,7 +238,7 @@ class Transaction {
   /// To disable those checks set to false.
   ///
   /// Returns the raw transaction as a hexadecimal string.
-  String serialize({performChecks = true}) {
+  String serialize({bool performChecks = true}) {
     if (performChecks) {
       _doSerializationChecks();
     }
@@ -246,17 +261,17 @@ class Transaction {
     writer.write(varintBufNum(inputs.length));
 
     // write the inputs
-    inputs.forEach((input) {
+    for (var input in inputs) {
       writer.write(input.serialize());
-    });
+    }
 
     // set the number of outputs to come
     writer.write(varintBufNum(outputs.length));
 
     // write the outputs
-    outputs.forEach((output) {
+    for (var output in outputs) {
       writer.write(output.serialize());
-    });
+    }
 
     // write the locktime
     writer.writeUint32(nLockTime!, Endian.little);
@@ -269,19 +284,23 @@ class Transaction {
   /// *Builder pattern*
   ///
   ///
-  Transaction spendTo(Address? recipient, BigInt sats,
-      {LockingScriptBuilder? scriptBuilder}) {
+  Transaction spendTo(
+    Address? recipient,
+    BigInt sats, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     if (sats <= BigInt.zero) {
       throw TransactionAmountException(
-          'You can only spend a positive amount of satoshis');
+        'You can only spend a positive amount of satoshis',
+      );
     }
 
     scriptBuilder ??= P2PKHLockBuilder(recipient);
 
     var txnOutput = TransactionOutput(scriptBuilder: scriptBuilder);
-//        txnOutput.recipient = recipient;
+    //        txnOutput.recipient = recipient;
     txnOutput.satoshis = sats;
-//        txnOutput.script = scriptBuilder.getScriptPubkey();
+    //        txnOutput.script = scriptBuilder.getScriptPubkey();
 
     return addOutput(txnOutput);
   }
@@ -302,8 +321,10 @@ class Transaction {
   ///                   A null value results in a [P2PKHLockBuilder] being used by default, which will create a Pay-to-Public-Key-Hash output script.
   ///
   /// Returns an instance of the current Transaction as part of the builder pattern.
-  Transaction sendChangeTo(Address changeAddress,
-      {LockingScriptBuilder? scriptBuilder}) {
+  Transaction sendChangeTo(
+    Address changeAddress, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     scriptBuilder ??= P2PKHLockBuilder(changeAddress);
 
     _changeScriptFlag = true;
@@ -335,13 +356,21 @@ class Transaction {
     return this;
   }
 
-  Transaction spendFromOutput(TransactionOutput utxo, int sequenceNumber,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  Transaction spendFromOutput(
+    TransactionOutput utxo,
+    int sequenceNumber, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     scriptBuilder ??= DefaultUnlockBuilder();
 
-    var input = TransactionInput(utxo.transactionId, utxo.outputIndex,
-        utxo.script, utxo.satoshis, sequenceNumber,
-        scriptBuilder: scriptBuilder);
+    var input = TransactionInput(
+      utxo.transactionId,
+      utxo.outputIndex,
+      utxo.script,
+      utxo.satoshis,
+      sequenceNumber,
+      scriptBuilder: scriptBuilder,
+    );
 
     return addInput(input);
   }
@@ -368,10 +397,12 @@ class Transaction {
   ///
   /// Returns an instance of the current Transaction as part of the builder pattern.
   ///
-  Transaction spendFromMap(Map<String, Object> map,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  Transaction spendFromMap(
+    Map<String, Object> map, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     // TODO: FIX More robust validation / error handling needed here.
-    if (map['satoshis'] == null || !(map['satoshis'] is BigInt)) {
+    if (map['satoshis'] == null || map['satoshis'] is! BigInt) {
       throw UTXOException('An amount to spend is required in BigInt format');
     }
 
@@ -406,9 +437,14 @@ class Transaction {
       return this;
     }
 
-    var txnInput = TransactionInput(transactionId, outputIndex, script,
-        amountToSpend, TransactionInput.UINT_MAX,
-        scriptBuilder: scriptBuilder);
+    var txnInput = TransactionInput(
+      transactionId,
+      outputIndex,
+      script,
+      amountToSpend,
+      TransactionInput.UINT_MAX,
+      scriptBuilder: scriptBuilder,
+    );
 
     _txnInputs.add(txnInput);
 
@@ -419,17 +455,22 @@ class Transaction {
   void signInput(int index, BCHPrivateKey privateKey, {sighashType = 0}) {
     if (index + 1 > _txnInputs.length) {
       throw TransactionException(
-          'Input index out of range. Max index is ${_txnInputs.length + 1}');
+        'Input index out of range. Max index is ${_txnInputs.length + 1}',
+      );
     } else if (_txnInputs.isEmpty) {
       throw TransactionException(
-          'No Inputs defined. Please add some Transaction Inputs');
+        'No Inputs defined. Please add some Transaction Inputs',
+      );
     }
 
     _sign(_txnInputs[index], privateKey, sighashType: sighashType);
   }
 
-  void _sign(TransactionInput input, BCHPrivateKey privateKey,
-      {sighashType = SighashType.SIGHASH_ALL | SighashType.SIGHASH_FORKID}) {
+  void _sign(
+    TransactionInput input,
+    BCHPrivateKey privateKey, {
+    sighashType = SighashType.SIGHASH_ALL | SighashType.SIGHASH_FORKID,
+  }) {
     // TODO: FIX This is a test work-around for why I can't sign an unsigned raw txn
     // TODO: FIX This assumes we're signing P2PKH
 
@@ -440,8 +481,13 @@ class Transaction {
     var subscript = input.subScript!;
     var inputIndex = inputs.indexOf(input);
     var sigHash = Sighash();
-    var hash =
-        sigHash.hash(this, sighashType, inputIndex, subscript, input.satoshis);
+    var hash = sigHash.hash(
+      this,
+      sighashType,
+      inputIndex,
+      subscript,
+      input.satoshis,
+    );
 
     // TODO: FIX Revisit this issue surrounding the need to sign a reversed copy of the hash.
     ///      Right now I've factored this out of signature.dart because 'coupling' & 'seperation of concerns'.
@@ -457,17 +503,29 @@ class Transaction {
       (input.scriptBuilder as SignedUnlockBuilder).signatures.add(sig);
     } else {
       throw TransactionException(
-          'Trying to sign a Transaction Input that is missing a SignedUnlockBuilder');
+        'Trying to sign a Transaction Input that is missing a SignedUnlockBuilder',
+      );
     }
   }
 
   // TODO: FIX Check under which circumstances this long list of params is actually required. Can be trimmed ?
-  bool verifySignature(BCHSignature sig, BCHPublicKey pubKey, int inputNumber,
-      BCHScript subscript, BigInt satoshis, int flags) {
+  bool verifySignature(
+    BCHSignature sig,
+    BCHPublicKey pubKey,
+    int inputNumber,
+    BCHScript subscript,
+    BigInt satoshis,
+    int flags,
+  ) {
     var sigHash = Sighash();
     var hash = sigHash.hash(
-        this, sig.nhashtype, inputNumber, subscript, satoshis,
-        flags: flags);
+      this,
+      sig.nhashtype,
+      inputNumber,
+      subscript,
+      satoshis,
+      flags: flags,
+    );
 
     var publicKey = ECPublicKey(pubKey.point, _domainParams);
 
@@ -476,7 +534,9 @@ class Transaction {
     // TODO: FIX More reversi !
     var decodedMessage = Uint8List.fromList(HEX.decode(hash).reversed.toList());
     return _dsaSigner.verifySignature(
-        decodedMessage, ECSignature(sig.r!, sig.s!));
+      decodedMessage,
+      ECSignature(sig.r!, sig.s!),
+    );
   }
 
   Transaction withFee(BigInt value) {
@@ -485,8 +545,8 @@ class Transaction {
     return this;
   }
 
-  Transaction withFeePerKb(int Fee) {
-    _feePerKb = Fee;
+  Transaction withFeePerKb(int fee) {
+    _feePerKb = fee;
     _updateChangeOutput();
     return this;
   }
@@ -514,7 +574,7 @@ class Transaction {
       }
     }
 
-    _nLockTime = future.millisecondsSinceEpoch;
+    nLockTime = future.millisecondsSinceEpoch;
 
     return this;
   }
@@ -528,7 +588,7 @@ class Transaction {
       throw LockTimeException('Block time is set too early');
     }
 
-    _nLockTime = timestamp;
+    nLockTime = timestamp;
 
     return this;
   }
@@ -552,8 +612,8 @@ class Transaction {
       }
     }
 
-    // TODO: FIX assumption on the length of _nLockTime. Risks indexexception
-    _nLockTime = blockHeight;
+    // TODO: FIX assumption on the length of nLockTime. Risks indexexception
+    nLockTime = blockHeight;
 
     return this;
   }
@@ -564,7 +624,7 @@ class Transaction {
     // TODO: FIX Figure out how to use Type System to force consumer of this
     // method to think about the return value. e.g. scala.Option
 
-    var timestamp = _nLockTime!;
+    var timestamp = nLockTime!;
     if (timestamp < 500000000) {
       return timestamp;
     } else {
@@ -621,12 +681,6 @@ class Transaction {
       if (buf.length < 2 || buf.length > 100) {
         return 'coinbase transaction script size invalid';
       }
-    } else {
-      for (var i = 0; i < inputs.length; i++) {
-        if (inputs[i] == null) {
-          return 'transaction input $i has null input';
-        }
-      }
     }
     // TODO: FIX Return a boolean value like a real programmer FFS !
     return '';
@@ -638,7 +692,7 @@ class Transaction {
     if (outputs.isEmpty) {
       var out = TransactionOutput(scriptBuilder: changeBuilder);
       out.isChangeOutput = true;
-//            _txnOutputs.add(out);
+      //            _txnOutputs.add(out);
       return out;
     }
 
@@ -681,15 +735,16 @@ class Transaction {
     if (!_hasChangeScript()) {
       return _getUnspentValue();
     }
-//
+    //
     return _estimateFee();
   }
 
   bool _invalidSatoshis() {
     return _txnOutputs.fold(
-        true,
-        (bool valid, TransactionOutput output) =>
-            valid && output.invalidSatoshis());
+      true,
+      (bool valid, TransactionOutput output) =>
+          valid && output.invalidSatoshis(),
+    );
   }
 
   void _doSerializationChecks() {
@@ -699,8 +754,9 @@ class Transaction {
 
     var unspent = _getUnspentValue();
     if (unspent < BigInt.zero) {
-      if (!transactionOptions
-          .contains(TransactionOption.DISABLE_MORE_OUTPUT_THAN_INPUT)) {
+      if (!transactionOptions.contains(
+        TransactionOption.DISABLE_MORE_OUTPUT_THAN_INPUT,
+      )) {
         throw TransactionAmountException('Invalid output sum of satoshis');
       }
     } else {
@@ -719,7 +775,8 @@ class Transaction {
     for (var output in _txnOutputs) {
       if (output.satoshis < DUST_AMOUNT && !(output.isDataOut)) {
         throw TransactionAmountException(
-            'You have outputs with spending values below the dust limit');
+          'You have outputs with spending values below the dust limit',
+        );
       }
     }
   }
@@ -746,11 +803,13 @@ class Transaction {
       if (unspent > maximumFee) {
         if (!_hasChangeScript()) {
           throw TransactionFeeException(
-              'Fee is too large and no change address was provided');
+            'Fee is too large and no change address was provided',
+          );
         }
 
         throw TransactionFeeException(
-            'expected less than $maximumFee but got $unspent');
+          'expected less than $maximumFee but got $unspent',
+        );
       }
     }
   }
@@ -765,9 +824,9 @@ class Transaction {
   }
 
   void _fromBufferReader(ByteDataReader reader) {
-    var i, sizeTxIns, sizeTxOuts;
+    int i, sizeTxIns, sizeTxOuts;
 
-    _version = reader.readInt32(Endian.little);
+    version = reader.readInt32(Endian.little);
     sizeTxIns = readVarIntNum(reader);
     for (i = 0; i < sizeTxIns; i++) {
       var input = TransactionInput.fromReader(reader);
@@ -782,13 +841,15 @@ class Transaction {
       _txnOutputs.add(output);
     }
 
-    _nLockTime = reader.readUint32(Endian.little);
+    nLockTime = reader.readUint32(Endian.little);
   }
 
   bool _inputExists(String? transactionId, int? outputIndex) => _txnInputs
-      .where((input) =>
-          input.prevTxnId == transactionId &&
-          input.prevTxnOutputIndex == outputIndex)
+      .where(
+        (input) =>
+            input.prevTxnId == transactionId &&
+            input.prevTxnOutputIndex == outputIndex,
+      )
       .isNotEmpty;
 
   void _removeChangeOutputs() {
@@ -834,10 +895,14 @@ class Transaction {
   }
 
   BigInt _recipientTotals() => _txnOutputs.fold(
-      BigInt.zero, (BigInt prev, elem) => prev + elem.satoshis);
+    BigInt.zero,
+    (BigInt prev, elem) => prev + elem.satoshis,
+  );
 
   BigInt _inputTotals() => _txnInputs.fold(
-      BigInt.zero, (BigInt prev, elem) => prev + elem.satoshis!);
+    BigInt.zero,
+    (BigInt prev, elem) => prev + elem.satoshis!,
+  );
 
   BigInt _recalculateChange() {
     var inputAmount = _inputTotals();
@@ -852,8 +917,10 @@ class Transaction {
   /// Estimates fee from serialized transaction size in bytes.
   BigInt _getUnspentValue() {
     var inputAmount = _inputTotals();
-    var outputAmount = _txnOutputs.fold(BigInt.zero,
-        (BigInt prev, TransactionOutput elem) => prev + elem.satoshis);
+    var outputAmount = _txnOutputs.fold(
+      BigInt.zero,
+      (BigInt prev, TransactionOutput elem) => prev + elem.satoshis,
+    );
 
     return inputAmount - outputAmount;
   }
@@ -872,16 +939,13 @@ class Transaction {
   }
 
   int _estimateSize() {
-    var result = MAXIMUM_EXTRA_SIZE;
-    _txnInputs.forEach((input) {
-      // TODO: we're only spending P2PKH atm.
-      result += SCRIPT_MAX_SIZE;
-    });
+    var result = MAXIMUM_EXTRA_SIZE + _txnInputs.length * SCRIPT_MAX_SIZE;
 
-    _txnOutputs.forEach((output) {
-      result += HEX.decode(output.script.toHex()).length +
+    for (var output in _txnOutputs) {
+      result +=
+          HEX.decode(output.script.toHex()).length +
           9; // <---- HOW DO WE CALCULATE SCRIPT FROM JUST AN ADDRESS !? AND LENGTH ???
-    });
+    }
 
     return result;
   }
@@ -916,35 +980,6 @@ class Transaction {
 
   /// Returns the total amount of satoshis in all inputs
   BigInt get inputAmount => _inputTotals();
-
-  /// Returns the transaction version number
-  int? get version {
-    return _version;
-  }
-
-  /// Sets the transaction version number
-  ///
-  /// [version] - the version number
-  set version(int? version) {
-    _version = version;
-  }
-
-  /// Gets the time until this transaction may be included in a block.
-  ///
-  /// *NOTE* : Transaction locktime is either a date (denoted as a unix timestamp),
-  /// or a blockheight.
-  ///
-  /// If nLocktime < 500000000 , then it's a blockheight. Anytime over that number
-  /// is interpreted as a timestamp.
-  /// If all inputs in a transaction have [TransactionInput.sequenceNumber] equal to UINT_MAX, then nLockTime is ignored.
-  int? get nLockTime {
-    return _nLockTime;
-  }
-
-  /// Sets the time before this transaction may be included in a block.
-  set nLockTime(int? lockTime) {
-    _nLockTime = lockTime;
-  }
 
   /// Returns a list of all the [TransactionInput]s
   List<TransactionInput> get inputs {

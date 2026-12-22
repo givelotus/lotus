@@ -149,6 +149,9 @@ func sourceMockClient(t *testing.T, workbook, metadata []byte) *http.Client {
 		if r.Method != http.MethodGet {
 			t.Error("unexpected upstream method")
 		}
+		if got := r.Header.Get("User-Agent"); !strings.HasPrefix(got, "LotusExplorer/") || !strings.HasSuffix(got, " (+https://lotus.net)") {
+			t.Errorf("upstream client name %q lacks the contact URL EIA requires", got)
+		}
 		var data []byte
 		switch r.URL.String() {
 		case eiaWorkbookURL:
@@ -227,8 +230,8 @@ GRANT INSERT,UPDATE ON lotus_stats.source_poll_events TO lotus_reference_writer;
 GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.source_observations TO lotus_stats_reader;`); err != nil {
 		t.Fatal(err)
 	}
-	writer := store{pg.open(t, "lotus_reference_writer"), upstream.id}
-	reader := store{pg.open(t, fixtureReader), upstream.id}
+	writer := store{db: pg.open(t, "lotus_reference_writer"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	reader := store{db: pg.open(t, fixtureReader), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	var denied *pgconn.PgError
 	if _, err := reader.db.Exec(ctx, `UPDATE lotus_stats.source_health SET status=status`); !errors.As(err, &denied) || denied.Code != "42501" {
 		t.Fatalf("expected read-only denial: %v", err)
@@ -388,7 +391,7 @@ GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.s
 	for _, tc := range []struct {
 		route  string
 		status int
-	}{{"/v1/stats/sources/electricity", 200}, {"/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&revisions=all", 200}, {"/v1/stats/sources/efficiency", 200}, {"/v1/stats/sources/electricity?from=2026-09-01", 400}, {"/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&from=2026-09-02", 400}, {"/v1/stats/sources/electricity?as_known_at=2099-01-01T00:00:00Z", 400}, {"/v1/stats/sources/electricity?revisions=all", 400}, {"/v1/stats/sources/other", 404}} {
+	}{{"/api/v1/stats/sources/electricity", 200}, {"/api/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&revisions=all", 200}, {"/api/v1/stats/sources/efficiency", 200}, {"/api/v1/stats/sources/electricity?from=2026-09-01", 400}, {"/api/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&from=2026-09-02", 400}, {"/api/v1/stats/sources/electricity?as_known_at=2099-01-01T00:00:00Z", 400}, {"/api/v1/stats/sources/electricity?revisions=all", 400}, {"/api/v1/stats/sources/other", 404}} {
 		resp := httptest.NewRecorder()
 		reader.handler().ServeHTTP(resp, httptest.NewRequest(http.MethodGet, tc.route, nil))
 		if resp.Code != tc.status {
@@ -403,7 +406,7 @@ GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.s
 	}
 
 	pg.control(t, "restart")
-	restarted := store{pg.open(t, fixtureReader), upstream.id}
+	restarted := store{db: pg.open(t, fixtureReader), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	got, err := restarted.sourceHistory(ctx, sourceElectricity, from, to, "revised", time.Time{})
 	if err != nil || got.Revision != "3" || last(got).Value != "0.0953" || got.Health.Status != "upstream_failed" {
 		t.Fatalf("source restart lost revision/health: %+v %v", got, err)

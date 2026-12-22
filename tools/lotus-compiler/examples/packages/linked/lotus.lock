@@ -20,14 +20,14 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "af9e8bdf662467565178edf5d43f85f214a9fbd0b712ab55ab6aaed3c8dac07d"
+          "digest": "03b99938f7e8a394a7a03e98ba0bf69773153a9b720522efb22bd0d83c3614c3"
         },
         {
           "path": "src/escrow.lotus",
-          "digest": "a7546d049329603aa4e0df2fc6614d72d02d364482c3bc93c188f6e4a3715b71"
+          "digest": "5de128b511e6f4b23ac89f3b1e483bc9ed2b08ea906870570c5f2e5af1bf59d0"
         }
       ],
-      "treeDigest": "5fbf4946a790e42fcb0143a82bac0c0832c1f61f3af9c114527d2baf003acac5"
+      "treeDigest": "c556dcc3d7b979cee08dab7e9324f070db8e67055041b3686ff46b7944689721"
     }
   ]
 }

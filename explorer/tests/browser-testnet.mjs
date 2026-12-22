@@ -4,7 +4,7 @@ import {chromium, webkit} from '../../wallets/vase-web/node_modules/playwright/i
 assert.ok(process.env.LOTUS_EXPLORER_ORIGIN, 'Set LOTUS_EXPLORER_ORIGIN to the private pinned explorer.');
 const origin = new URL(process.env.LOTUS_EXPLORER_ORIGIN);
 assert.equal(origin.hostname, '127.0.0.1');
-const status = await fetch(new URL('/v1/explorer/status', origin)).then(response => response.json());
+const status = await fetch(new URL('/api/v1/explorer/status', origin)).then(response => response.json());
 assert.equal(status.ready, true);
 const tip = status.indexed_anchor;
 const blockRoute = '#/blocks/' + tip.block_id;
@@ -76,7 +76,7 @@ for (const engine of [chromium, webkit]) {
     await paymentLookup.fill(txid);
     await paymentLookup.press('Enter');
     await page.getByRole('heading', {name: 'Amounts in this transaction'}).waitFor();
-    await page.getByText(/Network fee unavailable/).waitFor();
+    await page.getByText(/Included in block/).waitFor();
     assert.equal(new URL(page.url()).hash, '#/transactions/by-id/' + txid);
     await noOverflow();
 

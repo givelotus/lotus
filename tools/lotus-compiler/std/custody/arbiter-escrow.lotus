@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 2-of-3 Arbiter Escrow with timeout refund to buyer.

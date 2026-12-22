@@ -5,17 +5,29 @@ import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 
 enum KeyValue {
+  // ignore: constant_identifier_names
   Zero,
+  // ignore: constant_identifier_names
   One,
+  // ignore: constant_identifier_names
   Two,
+  // ignore: constant_identifier_names
   Three,
+  // ignore: constant_identifier_names
   Four,
+  // ignore: constant_identifier_names
   Five,
+  // ignore: constant_identifier_names
   Six,
+  // ignore: constant_identifier_names
   Seven,
+  // ignore: constant_identifier_names
   Eight,
+  // ignore: constant_identifier_names
   Nine,
+  // ignore: constant_identifier_names
   Period,
+  // ignore: constant_identifier_names
   Back,
   add,
   subtract,
@@ -66,6 +78,23 @@ extension KeyValueExts on KeyValue {
         return '=';
     }
   }
+
+  KeyTone get tone {
+    switch (this) {
+      case KeyValue.add:
+      case KeyValue.subtract:
+      case KeyValue.multiply:
+      case KeyValue.divide:
+        return KeyTone.operator;
+      case KeyValue.Back:
+      case KeyValue.clear:
+        return KeyTone.utility;
+      case KeyValue.equals:
+        return KeyTone.operator;
+      default:
+        return KeyTone.digit;
+    }
+  }
 }
 
 final List<List<KeyValue>> rows = [
@@ -77,24 +106,31 @@ final List<List<KeyValue>> rows = [
 ];
 
 class NumpadWidget extends StatelessWidget {
-  const NumpadWidget({Key? key, required this.controller}) : super(key: key);
+  const NumpadWidget({super.key, required this.controller});
 
   final AnimationController controller;
 
-  void _vibrate() async {
+  void _vibrateError() async {
     controller.forward(from: 0);
     await HapticFeedback.heavyImpact();
   }
 
-  void Function() _handleClick(NumpadModel model, KeyValue value) => () {
-    if (value == KeyValue.Back) {
-      if (model.expression != '0') {
-        model.removeLast();
-      } else {
-        _vibrate();
-      }
-    } else if (!model.addValue(value.value)) {
-      _vibrate();
+  void Function() _handleClick(NumpadModel model, KeyValue key) => () {
+    bool accepted;
+    if (key == KeyValue.Back) {
+      accepted = model.removeLast();
+    } else if (key == KeyValue.equals) {
+      accepted = model.evaluate();
+    } else if (key == KeyValue.clear) {
+      model.clear();
+      accepted = true;
+    } else {
+      accepted = model.addValue(key.value);
+    }
+    if (accepted) {
+      HapticFeedback.lightImpact();
+    } else {
+      _vibrateError();
     }
   };
 
@@ -106,12 +142,16 @@ class NumpadWidget extends StatelessWidget {
       children: [
         for (final row in rows)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               for (final col in row)
-                KeyWidget(
-                  onPressed: _handleClick(model, col),
-                  label: col.value,
+                Expanded(
+                  flex: col == KeyValue.equals ? 3 : 1,
+                  child: KeyWidget(
+                    onPressed: _handleClick(model, col),
+                    label: col.value,
+                    tone: col.tone,
+                    wide: col == KeyValue.equals,
+                  ),
                 ),
             ],
           ),

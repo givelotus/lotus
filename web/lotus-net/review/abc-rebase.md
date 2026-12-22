@@ -10,6 +10,16 @@ Observed on November 26, 2026: 125 Dart V2 tests, 13 selected Flutter tests, one
 
 The profile pins test inputs for addresses, signing, fee selection, Chronik and receipt state. The receipt cases are consumer expectations derived from the pinned daemon Chronik functional test, including preconsensus before mining. Model confirmation count and reported finality independently. A missing service response means unknown. A restart can clear reported finality. The single-node payment test has no quorum. Run the pinned quorum functional test and wire a consumer assertion for each receipt case before claiming finality support. The isolated Rust V1 run passed six mainnet, three sighash and one Chronik fixture test. One live V1 test skipped without LOTUS_CHRONIK_URL. A broader two-crate run stopped at the inherited XEC block test because BITCOINSUITE_BIN_DIR was unset. Repeat the Lotus-only checks from sdk/rust with `cargo test --locked --offline -p bitcoinsuite-core --test test_lotus_mainnet --test test_lotus_sighash` and `cargo test --locked --offline -p bitcoinsuite-chronik-client --test test_lotus_protocol`. A V2 port must import this same contract before its status advances. Keep old fixtures and profiles usable when a change requires a new version.
 
+## Current launch-rule wallet checkpoint
+
+Use a worktree containing the wallet, SDK and active regtest profile you are qualifying. Resolve the wallet's Flutter dependencies in that worktree with `flutter pub get --offline --enforce-lockfile` from `wallets/vase/vase-client`.
+
+```sh
+sh checkpoint.sh --launch /path/to/worktree /path/to/lotusd /path/to/lotus-cli
+```
+
+The runner copies both executables and starts a fresh loopback-only regtest node with standard transaction rules and Chronik enabled. It checks the active profile's genesis and signing chain ID before mining. Vase verifies its Chronik binding and first block, funds the wallet, and broadcasts two payments through Chronik. The test checks the quoted rates and dust limit against RPC, applies the shared fee vector to each payment, and verifies both confirmations and the final balance. The runner stops its node and prints the path to the retained scratch directory and the daemon's SHA-256.
+
 ## Evaluated base and outstanding reconciliation
 
 ABC master advertised `c201a6b551185f38e5adbcd57f96c7c66af15004` on November 26 at evaluation. Commit time is 16:49 UTC, tree `77b2fc9cf9b0569580ec67ffa81dedf00109e742`. It updates Tor response-code constants and documentation. GitHub comparison reports 391 commits ahead, zero behind the recorded shared base `1fb7db17c176cdea8a2c60d887891589382ee4e3`. These are source observations. Candidate builds and behavioral qualification are pending. [ABC commit](https://github.com/Bitcoin-ABC/bitcoin-abc/commit/c201a6b551185f38e5adbcd57f96c7c66af15004) · [upstream delta](https://github.com/Bitcoin-ABC/bitcoin-abc/compare/1fb7db17c176cdea8a2c60d887891589382ee4e3...c201a6b551185f38e5adbcd57f96c7c66af15004)

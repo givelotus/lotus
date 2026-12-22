@@ -1,14 +1,15 @@
-// x402 v2 + POP v2 wire handling for the Vase extension, as x402-lotus implements it.
+// x402 and prepaid-token (POP) wire handling for the Vase extension, as the x402-lotus gateway
+// implements it.
 //
 // Every assumption about message shapes lives in this module so it can follow x402-lotus:
-//   - POP v2: x402-lotus docs/pop2/SPEC.md (draft 2026-12-04) sections 4-8, 12, 13, and
+//   - Prepaid tokens: x402-lotus docs/pop2/SPEC.md sections 4-8, 12, 13, and
 //     docs/pop2/IMPL-DECISIONS.md (ID-1, ID-5, ID-7, ID-8, ID-9, ID-11, ID-13). Checked against the
 //     reference implementation's test vectors (docs/pop2/vectors, copied to tests/fixtures/pop2-vectors).
 //   - The Lotus payment scheme: `exact` on `lotus:*` networks (`lotus-xpi` is x402-lotus's alias for
-//     it, P-41), a quote-committed UTXO payment: x402-lotus SPEC.md claims C-07 to C-20, C-53, C-61, C-66.
-// It is pure: no chrome.* calls and no network I/O.
-import { sha256 } from '@noble/hashes/sha2';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@frank/nakamoto/lotus-v2';
+//     it, P-41), a quote-committed payment: x402-lotus SPEC.md claims C-07 to C-20, C-53, C-61, C-66.
+// It is pure: no extension API calls and no network I/O.
+import { sha256 } from '@noble/hashes/sha256';
+import { inferNetworkFromAddress } from '../../src/network-routing.js';
 
 export const HEADER_REQUIRED = 'payment-required';
 export const HEADER_RESPONSE = 'payment-response';
@@ -20,8 +21,8 @@ export const HEADER_REMAINING = 'payment-pop-remaining';
 export const SCHEME = 'exact';
 export const SCHEME_ALIAS = 'lotus-xpi';
 export const ASSET = 'XPI';
-// This preview pays only on the private loopback regtest lab. Mainnet is never accepted.
-export const NETWORK = 'lotus:regtest';
+// The gateway names a network `lotus:mainnet`, `lotus:testnet` or `lotus:regtest` (C-02, P-41).
+const NETWORK_RE = /^lotus:(mainnet|testnet|regtest)$/;
 export const POP_EXTENSION = 'pop';
 export const POP_VERSION = 2;
 export const TOKEN_PREFIX = 'pop.';
@@ -59,10 +60,19 @@ export function isLotusScheme(scheme) {
   return scheme === SCHEME || scheme === SCHEME_ALIAS;
 }
 
-// The lab accepts only plain-HTTP IPv4 loopback origins. A production build would
-// accept https origins only (POP v2 P-12, P-63) and drop this exception.
-export function isLabOrigin(origin) {
-  return typeof origin === 'string' && /^http:\/\/127\.0\.0\.1(?::[1-9][0-9]{0,4})?$/.test(origin);
+/** `mainnet`, `testnet` or `regtest` for a gateway network name, else ''. */
+export function lotusNetwork(network) {
+  return NETWORK_RE.exec(typeof network === 'string' ? network : '')?.[1] ?? '';
+}
+
+/**
+ * An origin Vase may pay: https (P-12, P-63), or plain http on this computer, which only a
+ * development build of the extension can reach at all (its manifest decides, extension/manifests.mjs).
+ */
+export function isPayableOrigin(origin) {
+  return typeof origin === 'string'
+    && /^(?:https:\/\/[^/]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::[1-9][0-9]{0,4})?)$/.test(origin)
+    && originOf(origin) === origin;
 }
 
 export function originOf(url) {
@@ -273,7 +283,7 @@ export function parsePopOffer(paymentRequired) {
  * The product to buy: the first, in server order, that covers this request's cost and whose
  * purchaseUrl this client may contact. Ordering by price would need every purchase challenge.
  */
-export function selectProduct(offer, allowedOrigin = isLabOrigin) {
+export function selectProduct(offer, allowedOrigin = isPayableOrigin) {
   return offer.products.find(product => product.units >= offer.cost
     && allowedOrigin(originOf(product.purchaseUrl))) ?? null;
 }
@@ -309,13 +319,6 @@ export function quoteCommitment(quote) {
   return bytesToHex(sha256(preimage));
 }
 
-/** The 32-byte branch root an output paying `address` commits to (C-03), as hex. */
-export function payToRoot(address) {
-  const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, typeof address === 'string' ? address : '');
-  if (!decoded.ok) fail('quote_mismatch', `payTo is not a Lotus regtest address (${decoded.error.code}).`);
-  return bytesToHex(decoded.value.root);
-}
-
 /**
  * Pick the Lotus (`exact`, alias `lotus-xpi`) entry of `accepts[]` this wallet can pay and
  * cross-check it against its quote before anything is broadcast (C-53). `res` is `METHOD path`
@@ -323,12 +326,11 @@ export function payToRoot(address) {
  * `pop_purchase` on a purchase route, ID-9). For a purchase, `purchase` (from parsePopPurchase)
  * must agree with the quote's unit count and token lifetime.
  */
-export function selectLotusAccept(paymentRequired, { res, kinds = ['request'], network = NETWORK, purchase } = {}) {
-  if (network !== NETWORK) fail('network_mismatch', 'This preview pays only on lotus:regtest.');
+export function selectLotusAccept(paymentRequired, { res, kinds = ['request'], purchase } = {}) {
   const ours = paymentRequired.accepts.filter(entry => isObject(entry) && isLotusScheme(entry.scheme));
   if (ours.length === 0) fail('no_acceptable_requirement', 'No Lotus (exact) offer.');
-  const onNetwork = ours.filter(entry => entry.network === network && entry.asset === ASSET);
-  if (onNetwork.length === 0) fail('network_mismatch', `The offer is not for ${network} XPI.`);
+  const onNetwork = ours.filter(entry => lotusNetwork(entry.network) && entry.asset === ASSET);
+  if (onNetwork.length === 0) fail('network_mismatch', 'The offer is not for XPI on a Lotus network.');
   let lastError;
   for (const entry of onNetwork) {
     try {
@@ -374,7 +376,9 @@ function checkAccept(entry, { res, kinds, purchase }) {
   if (claims.res !== res) mismatch(`Quote is for ${claims.res}, not ${res}.`);
   if (claims.amt !== entry.maxAmountRequired) mismatch('Quote amount differs from the offer.');
   if (claims.net !== entry.network) mismatch('Quote network differs from the offer.');
-  if (claims.pay !== payToRoot(entry.payTo)) mismatch('Quote payee differs from payTo.');
+  // The wallet pays the address; the gateway matches the output against the quote's own payee
+  // (C-03, C-16). Here the address only has to belong to the offer's network.
+  if (inferNetworkFromAddress(entry.payTo) !== lotusNetwork(entry.network)) mismatch('payTo is not an address of the offer network.');
   const commitment = quoteCommitment(quote);
   if (entry.extra.commitment !== commitment) mismatch('extra.commitment is not the commitment of the quote.');
   if (claims.kind === 'pop_purchase') {
@@ -393,7 +397,7 @@ function checkAccept(entry, { res, kinds, purchase }) {
     claims,
     commitment,
     payTo: entry.payTo,
-    network: entry.network,
+    network: lotusNetwork(entry.network),
     amountAtoms,
     transferMethod,
     requiredConfirmations: Number.isSafeInteger(entry.extra.requiredConfirmations) ? entry.extra.requiredConfirmations : 0,
@@ -632,7 +636,7 @@ export function mayBuyAfter(code) {
   return code === '' || code === 'pop_expired' || code === 'pop_exhausted' || code === 'pop_invalid' || code === 'pop_revoked';
 }
 
-/** True if the 402 offers a payable Lotus entry on this wallet's network. */
+/** True if the 402 offers a Lotus entry. */
 export function hasLotusOffer(paymentRequired) {
-  return paymentRequired.accepts.some(entry => isObject(entry) && isLotusScheme(entry.scheme) && entry.network === NETWORK);
+  return paymentRequired.accepts.some(entry => isObject(entry) && isLotusScheme(entry.scheme) && lotusNetwork(entry.network));
 }

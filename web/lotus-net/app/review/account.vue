@@ -1,5 +1,20 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+import { encode as encodeQr } from 'uqr'
+import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
+import {
+  LOTUS_TESTNET_CAIP2,
+  WalletConnectClientError,
+  parseAuthFragmentResponse,
+  requestWalletAuth,
+} from '../../../../sdk/typescript/browser-connect/src/client.ts'
+import MemberAccountSecurity from './MemberAccountSecurity.vue'
 import LotusiaCard from './LotusiaCard.vue'
+import CitizenTierGallery from './CitizenTierGallery.vue'
+import CitizenProfileEditor from './CitizenProfileEditor.vue'
+import CitizenCardOrder from './CitizenCardOrder.vue'
+import './citizens-theme.css'
+import { resolveTier, unlockedTiers } from './citizen-tiers.js'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
@@ -7,9 +22,13 @@ import MemberDistributionAddress from './MemberDistributionAddress.vue'
 import MemberWalletAddress from './MemberWalletAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
-useHead({ title: 'Lotusia Citizens' })
+useHead({ title: 'Citizens' })
 const route = useRoute()
-const { hostedReview: reviewBuild, publicCitizens, localMemberPilot, firstFundsPilot, mailboxEnrollment } = useRuntimeConfig().public
+const router = useRouter()
+// Mailbox proof is transient: never retain it in browser storage or show it in markup.
+const emailChangeToken = shallowRef('')
+const { hostedReview: reviewBuild, publicCitizens, localMemberPilot, firstFundsPilot, mailboxEnrollment, sharedAccountAuth } = useRuntimeConfig().public
+const { origin: citizensApiOrigin, fetch: citizensFetch } = useCitizensApi()
 const hostedReview = reviewBuild || publicCitizens
 if (publicCitizens) useHead({ script: [{
   key: 'citizens-entry',
@@ -25,10 +44,12 @@ const walletAddressHash = '#vase-address'
 const miningDestination = computed(() => route.hash === miningHash)
 const walletAddressDestination = computed(() => route.hash === walletAddressHash)
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
-const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
+const accountDestination = computed(() => sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security') ? '#account-security'
+  : firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 const activePanel = computed(() => {
+  if (sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security')) return 'security'
   if (route.hash === miningHash && publicCitizens) return 'mining'
   if (route.hash === walletAddressHash || route.hash === miningHash) return 'wallet'
   if (emailDestination.value) return 'email'
@@ -36,20 +57,48 @@ const activePanel = computed(() => {
   return 'overview'
 })
 const showPanel = panel => !publicCitizens || activePanel.value === panel
-const sections = [
-  ['overview', '#overview', 'Overview'],
-  ['wallet', walletAddressHash, 'Receiving address'],
-  ['mining', miningHash, 'Mining Pool'],
-  ['email', '#email-preferences', 'Email'],
-  ['membership', '#membership', 'Membership'],
-]
-const sectionLabel = computed(() => sections.find(([panel]) => panel === activePanel.value)?.[2])
+const { t } = useI18n({ useScope: 'global' })
+const sections = computed(() => [
+  ['overview', '#overview', 'Overview', 'Overview'],
+  ['wallet', walletAddressHash, 'Receiving address', 'Address'],
+  ...(!publicCitizens ? [['mining', miningHash, 'Mining Pool', 'Mining']] : []),
+  ['email', '#email-preferences', 'Email', 'Email'],
+  ['membership', '#membership', 'Membership', 'Membership'],
+  ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading'), 'Security']] : []),
+])
+const primarySectionIds = new Set(['overview', 'wallet', 'security'])
+const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
+const secondarySections = computed(() => sections.value.filter(([panel]) => !primarySectionIds.has(panel)))
+const secondaryActive = computed(() => secondarySections.value.some(([panel]) => panel === activePanel.value))
 
-const mode = ref('signup')
+const accountClient = createSharedAccountClient()
+const passkeyAvailable = ref(false)
+// Values a browser or password manager placed in the server-rendered inputs
+// before hydration. v-model would otherwise reset them to '' when it mounts.
+let prehydrationAuth = null
+onBeforeMount(() => {
+  if (typeof document === 'undefined') return
+  const read = (id) => document.getElementById(id)?.value ?? ''
+  prehydrationAuth = { email: read('citizens-auth-email'), password: read('citizens-auth-password') }
+})
+onMounted(() => {
+  if (prehydrationAuth) {
+    if (prehydrationAuth.email && !email.value) email.value = prehydrationAuth.email
+    if (prehydrationAuth.password && !password.value) password.value = prehydrationAuth.password
+    prehydrationAuth = null
+  }
+  passkeyAvailable.value = supportsPasskey()
+  void consumeVaseFragmentAuth()
+})
+onBeforeUnmount(() => { stopVaseQrPolling() })
+const mode = ref(publicCitizens ? 'signin' : 'signup')
+const signupEmail = ref('')
+const emailInput = ref(null)
 const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify'
   || (mailboxEnrollment && mode.value === 'signup'))
 const email = ref('')
 const password = ref('')
+const passwordInput = ref(null)
 const confirmation = ref('')
 let enrollmentToken = ''
 const enrollmentEmail = ref('')
@@ -57,11 +106,6 @@ const showPassword = ref(false)
 const requestedEmail = ref('')
 let requestedAt = 0
 const member = ref(null)
-const hostedMiningTarget = ref('')
-const miningTarget = computed(() => {
-  if (publicCitizens || member.value?.miningSession) return miningHash
-  return member.value?.canLinkWallet ? hostedMiningTarget.value : ''
-})
 const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
 const testFundsState = ref(null)
@@ -90,7 +134,6 @@ const citizensRail = ref(null)
 const citizensRailHeight = ref(0)
 const drawerOpen = ref(false)
 const drawerButton = ref(null)
-const walletPanel = ref(null)
 const miningPanel = ref(null)
 const miningActive = ref(false)
 const shellMiningStatus = ref(null)
@@ -112,7 +155,7 @@ function setMiningActive(active) {
 }
 
 async function stopMiningFromShell() {
-  (walletPanel.value ?? miningPanel.value)?.stopMiningFromShell()
+  miningPanel.value?.stopMiningFromShell()
   stoppedFromShell.value = true
   await nextTick()
   shellMiningStatus.value?.focus({ preventScroll: true })
@@ -125,7 +168,8 @@ const busy = ref(false)
 const message = ref('')
 const error = ref('')
 const serviceUnavailable = ref(false)
-const vaseWebUrl = 'https://wallet.lotus.net/live.html'
+const vaseWebUrl = 'https://wallet.lotus.net/'
+const vaseMiningUrl = `${vaseWebUrl}#mine`
 const explorerUrl = 'https://explorer.lotus.net/'
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
@@ -134,6 +178,114 @@ const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetup
 const verificationReturn = computed(() => '/review/account/?verified=1' +
   (accountDestination.value || (meetupListing.value ? '#meetup=' + meetupListing.value : '')))
 const sponsorship = computed(() => member.value?.sponsorship)
+const patreon = ref(null)
+const patreonMessage = ref('')
+const patreonError = ref('')
+const cardRecognition = computed(() => patreon.value?.cardTitle || sponsorship.value?.title || '')
+const cardEntitledCents = computed(() => patreon.value?.patronStatus === 'active_patron' ? (patreon.value?.entitledCents || 0) : 0)
+const cardShowTitle = computed(() => {
+  if (patreon.value?.linked && patreon.value?.patronStatus === 'active_patron') return Boolean(patreon.value.showTitle)
+  if (sponsorship.value?.hasCustomer) return Boolean(sponsorship.value.showTitle)
+  return true
+})
+const activeMemberTier = computed(() => resolveTier({
+  recognition: cardRecognition.value,
+  entitledCents: cardEntitledCents.value,
+  showTitle: cardShowTitle.value,
+}))
+const unlockedEditions = computed(() => unlockedTiers(activeMemberTier.value.id))
+const preferredEdition = ref('')
+const citizenProfile = ref({
+  handle: '',
+  displayName: '',
+  city: '',
+  publicEnabled: false,
+  publicUrl: '',
+  avatarUrl: '',
+  backMode: 'standard',
+  cardTagline: '',
+  acceptsXpi: false,
+  showStamps: false,
+  stamps: [],
+})
+const cardQrUrl = computed(() => {
+  if (citizenProfile.value.publicEnabled && citizenProfile.value.handle) {
+    return `https://lotus.net/citizens/@${citizenProfile.value.handle}`
+  }
+  return 'https://lotus.net/citizens/'
+})
+const cardQrCaption = computed(() => {
+  if (citizenProfile.value.publicEnabled && citizenProfile.value.handle) {
+    return `@${citizenProfile.value.handle}`
+  }
+  return 'lotus.net/citizens'
+})
+const displayedEdition = computed(() => {
+  if (!cardShowTitle.value) return 'citizen'
+  if (preferredEdition.value && unlockedEditions.value.some(t => t.id === preferredEdition.value)) {
+    return preferredEdition.value
+  }
+  return activeMemberTier.value.id
+})
+
+async function loadPatreon() {
+  try {
+    patreon.value = await citizensFetch('/api/member/patreon', { retry: 0 })
+  } catch {
+    patreon.value = null
+  }
+}
+
+async function connectPatreon() {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
+    if (result?.authorizeUrl) location.assign(result.authorizeUrl)
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not start Patreon connection.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function togglePatreonTitle(checked) {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    patreon.value = await citizensFetch('/api/member/patreon/title', {
+      method: 'POST',
+      retry: 0,
+      body: { showTitle: Boolean(checked) },
+    })
+    patreonMessage.value = patreon.value?.showTitle
+      ? 'Your Patreon tier will appear on your Lotusia card.'
+      : 'Your Patreon tier is hidden from your Lotusia card.'
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not update card badge preference.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function disconnectPatreon() {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
+    patreonMessage.value = 'Patreon disconnected. Your Lotusia Citizens membership is unchanged.'
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not disconnect Patreon.'
+  } finally {
+    busy.value = false
+  }
+}
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
 const sponsorMessage = ref('')
@@ -173,6 +325,22 @@ const suggestions = computed(() => {
   if (!configured) return []
   return [...new Set([configured.defaultCents, 500, 1500, 5000])].sort((a, b) => a - b)
 })
+// Reka SelectItem rejects value === '', so the default option uses a sentinel.
+const SPONSOR_DEFAULT = 'default'
+const sponsorSelectValue = computed({
+  get: () => (sponsorChoice.value === '' ? SPONSOR_DEFAULT : sponsorChoice.value),
+  set: (value) => { sponsorChoice.value = value === SPONSOR_DEFAULT ? '' : value },
+})
+const sponsorOptions = computed(() => {
+  const configured = sponsorship.value?.customAmounts
+  if (!configured) return []
+  return [
+    { value: SPONSOR_DEFAULT, label: usd(configured.defaultCents) },
+    ...suggestions.value.filter(value => value !== configured.defaultCents)
+      .map(cents => ({ value: String(cents), label: usd(cents) })),
+    { value: 'other', label: 'Other amount' },
+  ]
+})
 const chosenMonthlyCents = computed(() => {
   const configured = sponsorship.value?.customAmounts
   if (!configured) return null
@@ -184,7 +352,7 @@ const chosenMonthlyCents = computed(() => {
 })
 
 function beginSponsorship() {
-  if (chosenMonthlyCents.value !== null) sponsor('checkout', { amountCents: chosenMonthlyCents.value })
+  if (chosenMonthlyCents.value !== null) void sponsor('checkout', { amountCents: chosenMonthlyCents.value })
 }
 
 function showMember(value) {
@@ -193,13 +361,15 @@ function showMember(value) {
   if (member.value?.email !== value?.email) {
     drawerOpen.value = false
     stoppedFromShell.value = false
-    hostedMiningTarget.value = ''
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
     customSponsorship.value = ''
   }
   member.value = value
-  if (value) serviceUnavailable.value = false
+  if (value) {
+    serviceUnavailable.value = false
+    signupEmail.value = ''
+  }
   subscribed.value = value?.subscribed ?? false
 }
 
@@ -219,6 +389,28 @@ async function accountSessionChanged() {
   error.value = 'Your account changed in another tab. Reload this page to continue.'
   await nextTick()
   if (document.activeElement === document.body) authHeading.value?.focus()
+}
+
+function readEmailChangeLink() {
+  if (!sharedAccountAuth || !location.hash.startsWith('#email-change=')) return false
+  const match = /^#email-change=([a-zA-Z0-9_-]{43})$/.exec(location.hash)
+  history.replaceState(history.state, '', location.pathname + location.search)
+  void router.replace({ hash: '#account-security' })
+  emailChangeToken.value = match?.[1] ?? ''
+  if (!match) error.value = t('accountSecurity.emailLinkInvalid')
+  else message.value = t('accountSecurity.emailLinkNotice')
+  return true
+}
+function dismissEmailChangeLink() {
+  emailChangeToken.value = ''
+}
+async function emailChanged() {
+  dismissEmailChangeLink()
+  try {
+    showMember(await citizensFetch('/api/member', { retry: 0 }))
+    message.value = t('accountSecurity.emailChanged')
+    void router.replace({ hash: '#account-security' })
+  } catch { await accountSessionChanged() }
 }
 
 function readEnrollmentLink() {
@@ -241,6 +433,7 @@ function readEnrollmentLink() {
 }
 
 async function handleEnrollmentHash() {
+  if (readEmailChangeLink()) return
   if (readEnrollmentLink() && !loading.value) {
     await resolveEnrollmentEmail()
     await nextTick()
@@ -253,7 +446,7 @@ async function resolveEnrollmentEmail() {
   const token = enrollmentToken
   if (!token) return
   try {
-    const result = await $fetch('/api/auth/enrollment-details', { method: 'POST', retry: 0, body: { token } })
+    const result = await citizensFetch('/api/auth/enrollment-details', { method: 'POST', retry: 0, body: { token } })
     if (enrollmentToken === token) enrollmentEmail.value = result.email
   } catch (failure) {
     if (enrollmentToken !== token) return
@@ -264,15 +457,20 @@ async function resolveEnrollmentEmail() {
   }
 }
 
+const onEnrollmentHashChange = () => {
+  void handleEnrollmentHash()
+}
+
 onBeforeUnmount(() => {
-  if (mailboxEnrollment) window.removeEventListener('hashchange', handleEnrollmentHash)
+  if (mailboxEnrollment) window.removeEventListener('hashchange', onEnrollmentHashChange)
 })
 
 onNuxtReady(async () => {
   const root = document.documentElement
-  const knownGuest = publicCitizens && root.hasAttribute('data-citizens-guest')
+  const knownGuest = publicCitizens && !citizensApiOrigin && root.hasAttribute('data-citizens-guest')
+  readEmailChangeLink()
   const fromEnrollmentLink = readEnrollmentLink()
-  if (mailboxEnrollment) window.addEventListener('hashchange', handleEnrollmentHash)
+  if (mailboxEnrollment) window.addEventListener('hashchange', onEnrollmentHashChange)
   const entry = new URL(location.href)
   const tradeInvitation = localMemberPilot ? tradeInvitationFromHash(entry.hash) : ''
   tradeCode.value = tradeInvitation
@@ -281,6 +479,15 @@ onNuxtReady(async () => {
     else if (localMemberPilot && entry.searchParams.has('verified')) tradeCode.value = sessionStorage.getItem(pendingTradeInvitationKey) ?? ''
     else sessionStorage.removeItem(pendingTradeInvitationKey)
   } catch { /* Keep the link usable when storage is unavailable. */ }
+  const patreonReturn = entry.searchParams.get('patreon')
+  if (!fromEnrollmentLink && patreonReturn) {
+    entry.searchParams.delete('patreon')
+    history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
+    if (patreonReturn === 'linked') patreonMessage.value = 'Patreon connected and membership tier synced.'
+    else if (patreonReturn === 'cancelled') patreonMessage.value = 'Patreon connection was cancelled.'
+    else if (patreonReturn === 'auth_required') patreonError.value = 'Sign in to Citizens before connecting Patreon.'
+    else patreonError.value = 'Could not complete Patreon tier sync. Please try again.'
+  }
   const returnKind = entry.searchParams.get('sponsorship')
   if (!fromEnrollmentLink && stripeReturns.includes(returnKind)) {
     stripeReturn = returnKind
@@ -299,7 +506,14 @@ onNuxtReady(async () => {
     if (validCode) meetupCode.value = code
   }
   try {
-    if (!knownGuest) showMember(await $fetch('/api/member', { retry: 0 }))
+    if (!knownGuest) {
+      try {
+        showMember(await citizensFetch('/api/member', { retry: 0 }))
+        if (member.value) await loadPatreon()
+      } catch (failure) {
+        if (failure.status !== 401 && failure.statusCode !== 401) throw failure
+      }
+    }
     if (fromEnrollmentLink && !member.value) await resolveEnrollmentEmail()
   } catch (failure) {
     if (failure.status !== 401 && failure.statusCode !== 401) {
@@ -382,6 +596,7 @@ function closeDrawerFromKeyboard(event) {
 
 const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, ...emailHashes])
 if (firstFundsPilot) citizensPanelHashes.add(firstFundsHash)
+if (sharedAccountAuth) citizensPanelHashes.add('#account-security')
 watch(() => route.hash, (hash) => {
   if (!publicCitizens || !member.value) return
   drawerOpen.value = false
@@ -389,8 +604,8 @@ watch(() => route.hash, (hash) => {
   focusSettledAccountDestination(hash)
 }, { flush: 'post' })
 
-watch(() => route.query.signin, (signin) => {
-  if (publicCitizens && !loading.value && !member.value) void switchMode(signin === '1' ? 'signin' : 'signup')
+watch(() => route.query.signin, () => {
+  if (publicCitizens && !loading.value && !member.value) void switchMode('signin')
 })
 
 watch([member, () => publicCitizens ? '' : accountDestination.value, loading], ([account, , pending]) => {
@@ -425,43 +640,70 @@ async function switchMode(next) {
   authHeading.value?.focus()
 }
 
-async function submit(event) {
+async function useDifferentEmail() {
+  await switchMode('signup')
+  await nextTick()
+  emailInput.value?.focus()
+}
+
+async function submit(event, signupCard = false) {
   if (busy.value || loading.value) return
   const form = event.currentTarget
+  const submittedMode = signupCard ? 'signup' : mode.value
+  // Password managers and some paste paths set .value without a Vue-visible
+  // input event; trust the live field when it differs from the model.
+  const liveEmail = emailInput.value?.value
+  if (liveEmail && liveEmail !== email.value) email.value = liveEmail
+  const livePassword = passwordInput.value?.value
+  if (livePassword && livePassword !== password.value) password.value = livePassword
   busy.value = true
   error.value = ''
   message.value = ''
   try {
-    if (mode.value === 'recover') {
-      await $fetch('/api/auth/request-password-reset', {
+    if (submittedMode === 'recover') {
+      await citizensFetch('/api/auth/request-password-reset', {
         method: 'POST',
         body: { email: email.value.trim() },
       })
       message.value = 'If this email belongs to a verified account, check for a reset link.'
-    } else if (mode.value === 'enroll') {
+    } else if (submittedMode === 'enroll') {
       if (publicCitizens && !enrollmentEmail.value) return
-      if (!publicCitizens && password.value !== confirmation.value) {
+      if (password.value !== confirmation.value) {
         error.value = 'The passwords must match.'
         return
       }
-      await $fetch('/api/auth/complete-enrollment', {
-        method: 'POST',
-        retry: 0,
-        body: {
-          token: enrollmentToken, password: password.value,
-          ...(publicCitizens && { lotusUpdates: event.submitter?.value !== 'account-only' }),
-        },
-      })
-      if (publicCitizens) email.value = enrollmentEmail.value
-      await switchMode('signin')
-      message.value = 'Account created. Sign in with the password you just chose.'
-    } else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
-      const address = email.value.trim()
+      if (sharedAccountAuth) {
+        const session = await accountClient.registerOpaque(password.value, {
+          purpose: 'enroll', token: enrollmentToken,
+          lotusUpdates: event.submitter?.value !== 'account-only',
+        })
+        session.exportKey.fill(0)
+        password.value = ''
+        enrollmentToken = ''
+        enrollmentEmail.value = ''
+        showMember(await citizensFetch('/api/member'))
+        mode.value = 'signin'
+        message.value = t('accountSecurity.enrolled')
+      } else {
+        await citizensFetch('/api/auth/complete-enrollment', {
+          method: 'POST',
+          retry: 0,
+          body: {
+            token: enrollmentToken, password: password.value,
+            ...(publicCitizens && { lotusUpdates: event.submitter?.value !== 'account-only' }),
+          },
+        })
+        if (publicCitizens) email.value = enrollmentEmail.value
+        await switchMode('signin')
+        message.value = 'Account created. Sign in with the password you just chose.'
+      }
+    } else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
+      const address = (signupCard ? signupEmail.value : email.value).trim()
       if (address.toLowerCase() === requestedEmail.value.toLowerCase() && Date.now() - requestedAt < 120_000) {
         await switchMode('inbox')
         return
       }
-      await $fetch('/api/auth/start-enrollment', {
+      await citizensFetch('/api/auth/start-enrollment', {
         method: 'POST',
         retry: 0,
         body: { email: address },
@@ -469,25 +711,30 @@ async function submit(event) {
       requestedEmail.value = address
       requestedAt = Date.now()
       await switchMode('inbox')
-    } else if (mode.value === 'verify') {
-      await $fetch('/api/auth/send-verification-email', {
+    } else if (submittedMode === 'verify') {
+      await citizensFetch('/api/auth/send-verification-email', {
         method: 'POST',
         body: { email: email.value.trim(), callbackURL: verificationReturn.value },
       })
       message.value = 'If the account still needs verification, check for a new link.'
-    } else if (mode.value === 'signup') {
-      await $fetch('/api/auth/sign-up/email', {
+    } else if (submittedMode === 'signup') {
+      await citizensFetch('/api/auth/sign-up/email', {
         method: 'POST',
         body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationReturn.value },
       })
       setMode('signin')
       message.value = 'Follow the verification link before signing in.'
     } else {
-      await $fetch('/api/auth/sign-in/email', {
-        method: 'POST',
-        body: { email: email.value.trim(), password: password.value },
-      })
-      showMember(await $fetch('/api/member'))
+      if (sharedAccountAuth) {
+        const session = await accountClient.loginOpaque(email.value, password.value)
+        session.exportKey.fill(0)
+      } else {
+        await citizensFetch('/api/auth/sign-in/email', {
+          method: 'POST',
+          body: { email: email.value.trim(), password: password.value },
+        })
+      }
+      showMember(await citizensFetch('/api/member'))
       password.value = ''
       await nextTick()
       const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
@@ -503,16 +750,259 @@ async function submit(event) {
     if (publicCitizens && (!failure.statusCode || failure.statusCode === 404 || failure.statusCode >= 500)) {
       serviceUnavailable.value = true
     } else if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
-    else if (mode.value === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
+    else if (submittedMode === 'enroll' && (failure.data?.code === 'INVALID_ENROLLMENT_TOKEN' || failure.data?.code === 'INVALID_TOKEN')) {
       await switchMode('signup')
       error.value = 'This account link is invalid or has expired. Request a new link.'
-    } else if (mode.value === 'enroll') error.value = 'Your password could not be saved. Try again shortly.'
-    else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
+    } else if (submittedMode === 'enroll') {
+      const serverMsg = typeof failure.data?.error === 'string' && failure.data.error.trim()
+        ? failure.data.error.trim()
+        : typeof failure.data?.message === 'string' && failure.data.message.trim()
+          ? failure.data.message.trim()
+          : ''
+      error.value = serverMsg || (failure.data?.code === 'ACCOUNT_UNTRUSTED'
+        ? 'Security verification failed. Refresh the page and try again.'
+        : 'Your password could not be saved. Your verification link may have expired — request a new link and try again.')
+    }
+    else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
       error.value = 'An account link could not be requested. Check your email address and try again.'
     } else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
-    else if (mode.value === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
-    else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
-    else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
+    else if (submittedMode === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
+    else if (submittedMode === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
+    else error.value = submittedMode === 'signin' ? (sharedAccountAuth ? t('accountSecurity.signinFailed') : 'Sign-in failed. Check your email and password.') : 'The account could not be created. Try again.'
+  } finally {
+    if (sharedAccountAuth) password.value = ''
+    busy.value = false
+  }
+}
+
+async function signInPasskey() {
+  if (busy.value || !passkeyAvailable.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const session = await accountClient.loginPasskey()
+    session.prfKey?.fill(0)
+    password.value = ''
+    showMember(await citizensFetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch {
+    error.value = t('accountSecurity.passkeyFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
+const vaseQrOpen = ref(false)
+const vaseQrChallenge = ref(null)
+const vaseQrStatus = ref('pending')
+let vaseQrTimer = null
+
+const vaseQrMatrix = computed(() => {
+  const target = vaseQrChallenge.value?.qrUrl || ''
+  if (!target) return null
+  const { size, data } = encodeQr(target, { ecc: 'M' })
+  let d = ''
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[y][x]) d += `M${x} ${y}h1v1h-1z`
+    }
+  }
+  return { size, d }
+})
+
+function stopVaseQrPolling() {
+  if (vaseQrTimer !== null) {
+    window.clearInterval(vaseQrTimer)
+    vaseQrTimer = null
+  }
+}
+
+function closeVaseQrModal() {
+  stopVaseQrPolling()
+  vaseQrOpen.value = false
+  vaseQrChallenge.value = null
+  vaseQrStatus.value = 'pending'
+}
+
+function startVaseQrPolling(challenge) {
+  stopVaseQrPolling()
+  vaseQrChallenge.value = challenge
+  vaseQrStatus.value = 'pending'
+  vaseQrOpen.value = true
+  const challengeId = challenge?.challengeId
+  if (!challengeId) return
+
+  vaseQrTimer = window.setInterval(async () => {
+    if (!vaseQrOpen.value || vaseQrChallenge.value?.challengeId !== challengeId) {
+      stopVaseQrPolling()
+      return
+    }
+    try {
+      const headers = challenge.pollToken ? { 'X-Lotus-Vase-Poll': challenge.pollToken } : undefined
+      const res = await citizensFetch(`/api/member/vase-auth/status?challengeId=${encodeURIComponent(challengeId)}`, {
+        method: 'GET',
+        headers,
+        retry: 0,
+      })
+      if (res?.status === 'approved') {
+        closeVaseQrModal()
+        password.value = ''
+        showMember(await citizensFetch('/api/member'))
+        await nextTick()
+        if (accountDestination.value) focusAccountDestination()
+      } else if (res?.status === 'expired') {
+        vaseQrStatus.value = 'expired'
+        stopVaseQrPolling()
+      }
+    } catch {
+      // Transient network errors do not cancel the QR modal; next poll retries.
+    }
+  }, 2000)
+}
+
+async function refreshVaseQrChallenge() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const challenge = await citizensFetch('/api/member/vase-auth/challenge', {
+      method: 'POST',
+      body: { action: 'login' },
+      retry: 0,
+    })
+    startVaseQrPolling(challenge)
+  } catch {
+    error.value = t('citizensAuth.vaseAuthFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function consumeVaseFragmentAuth() {
+  if (typeof window === 'undefined' || !window.location.hash) return
+  let parsed
+  try {
+    parsed = parseAuthFragmentResponse(window.location.hash)
+  } catch {
+    return
+  }
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  if (parsed.status !== 'ok' || !parsed.result || typeof parsed.result !== 'object') {
+    if (parsed.status === 'error') {
+      error.value = t('citizensAuth.vaseAuthFailed')
+    }
+    return
+  }
+  const authResult = parsed.result
+  if (!authResult.scheme || !authResult.pubkey || !authResult.signature || !authResult.nonce) return
+  busy.value = true
+  error.value = ''
+  try {
+    await citizensFetch('/api/member/vase-auth/verify', {
+      method: 'POST',
+      body: {
+        scheme: authResult.scheme,
+        pubkey: authResult.pubkey,
+        signature: authResult.signature,
+        origin: authResult.origin,
+        nonce: authResult.nonce,
+        issuedAt: authResult.issuedAt,
+        expiresAt: authResult.expiresAt,
+        action: authResult.action || 'login',
+        ...(authResult.chainAddresses ? { chainAddresses: authResult.chainAddresses } : {}),
+      },
+      retry: 0,
+    })
+    password.value = ''
+    showMember(await citizensFetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch {
+    error.value = t('citizensAuth.vaseAuthFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function signInWithVase() {
+  if (busy.value) return
+  // Sign-in asks for the testnet chain by name. Vase answers a request on a
+  // page loaded for the chain it names, whichever network that browser has
+  // chosen, and refuses a chain it cannot use yet. It serves mainnet only
+  // once mainnet is open, which this page cannot see. Moving sign-in to
+  // mainnet is a change to make here after mainnet has opened, not one that
+  // happens when the mainnet genesis is published.
+  const targetCaip2 = LOTUS_TESTNET_CAIP2
+  if (!targetCaip2) {
+    error.value = t('citizensAuth.vaseAuthFailed')
+    return
+  }
+  busy.value = true
+  error.value = ''
+  let challenge = null
+  const fetchChallenge = async () => {
+    if (!challenge) {
+      challenge = await citizensFetch('/api/member/vase-auth/challenge', {
+        method: 'POST',
+        body: { action: 'login' },
+        retry: 0,
+      })
+    }
+    return challenge
+  }
+  try {
+    let authResult
+    try {
+      authResult = await requestWalletAuth({
+        transport: 'extension',
+        requestedChains: [targetCaip2],
+        challenge: async () => {
+          const ch = await fetchChallenge()
+          return {
+            nonce: ch.nonce,
+            issuedAt: ch.issuedAt,
+            expiresAt: ch.expiresAt,
+            action: ch.action || 'login',
+            statement: 'Sign in to Lotusia Citizens',
+          }
+        },
+      })
+    } catch (extErr) {
+      if (extErr instanceof WalletConnectClientError && extErr.code === 'unavailable') {
+        const ch = await fetchChallenge()
+        if (ch?.qrUrl) {
+          startVaseQrPolling(ch)
+          return
+        }
+      }
+      throw extErr
+    }
+    await citizensFetch('/api/member/vase-auth/verify', {
+      method: 'POST',
+      body: {
+        scheme: authResult.scheme,
+        pubkey: authResult.pubkey,
+        signature: authResult.signature,
+        origin: authResult.origin,
+        nonce: authResult.nonce,
+        issuedAt: authResult.issuedAt,
+        expiresAt: authResult.expiresAt,
+        action: authResult.action,
+        ...(authResult.chainAddresses ? { chainAddresses: authResult.chainAddresses } : {}),
+      },
+      retry: 0,
+    })
+    password.value = ''
+    showMember(await citizensFetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch (err) {
+    if (err instanceof WalletConnectClientError && err.code === 'unavailable') {
+      error.value = t('citizensAuth.vaseNotInstalled')
+    } else {
+      error.value = t('citizensAuth.vaseAuthFailed')
+    }
   } finally {
     busy.value = false
   }
@@ -523,7 +1013,7 @@ async function retryService() {
   busy.value = true
   error.value = ''
   try {
-    showMember(await $fetch('/api/member', { retry: 0 }))
+    showMember(await citizensFetch('/api/member', { retry: 0 }))
     serviceUnavailable.value = false
   } catch (failure) {
     if (failure.status === 401 || failure.statusCode === 401) {
@@ -544,7 +1034,7 @@ async function save() {
   message.value = ''
   try {
     const scope = account.updatesSession
-    const saved = await $fetch('/api/member', {
+    const saved = await citizensFetch('/api/member', {
       method: 'PUT', retry: 0,
       ...(scope && { headers: { 'x-lotus-updates-session': scope } }),
       body: { subscribed: subscribed.value },
@@ -561,24 +1051,33 @@ async function save() {
   }
 }
 
+async function clearSignedInState() {
+  showMember(null)
+  sponsorMessage.value = ''
+  sponsorError.value = ''
+  clearMeetup()
+  meetupCode.value = ''
+  clearTradeInvitation()
+  tradeCode.value = ''
+  email.value = ''
+  signupEmail.value = ''
+  dismissEmailChangeLink()
+  setMode('signin')
+  await nextTick()
+  if (document.activeElement === document.body) authHeading.value?.focus({ preventScroll: true })
+}
+async function currentSessionRevoked() {
+  await clearSignedInState()
+  message.value = t('accountSecurity.sessionSignedOut')
+}
 async function signOut() {
   if (busy.value) return
   busy.value = true
   error.value = ''
   try {
-    await $fetch('/api/auth/sign-out', { method: 'POST', body: {} })
-    showMember(null)
-    sponsorMessage.value = ''
-    sponsorError.value = ''
-    clearMeetup()
-    meetupCode.value = ''
-    clearTradeInvitation()
-    tradeCode.value = ''
-    email.value = ''
-    setMode('signin')
+    await citizensFetch('/api/auth/sign-out', { method: 'POST', body: {} })
+    await clearSignedInState()
     message.value = 'You signed out.'
-    await nextTick()
-    if (document.activeElement === document.body) authHeading.value?.focus({ preventScroll: true })
   } catch {
     error.value = 'You’re still signed in. Try signing out again.'
   } finally {
@@ -612,7 +1111,7 @@ async function sponsor(action, body = {}, returnKind = '') {
   if (!returnKind) sponsorMessage.value = ''
   try {
     const scope = account.sponsorshipSession
-    const result = await $fetch('/api/member/sponsorship/' + action, {
+    const result = await citizensFetch('/api/member/sponsorship/' + action, {
       method: 'POST', body, retry: 0,
       ...(scope && { headers: { 'x-lotus-sponsorship-session': scope } }),
     })
@@ -649,43 +1148,91 @@ async function sponsor(action, body = {}, returnKind = '') {
   }
 }
 
-async function changeSponsorRecognition(event) {
-  const checkbox = event.currentTarget
-  const hadFocus = document.activeElement === checkbox
-  await sponsor('title', { show: checkbox.checked })
-  checkbox.checked = sponsorship.value?.showTitle ?? false
-  await nextTick()
-  if (hadFocus && checkbox.isConnected && document.activeElement === document.body) {
-    checkbox.focus({ preventScroll: true })
-  }
+async function changeSponsorRecognition(show) {
+  await sponsor('title', { show: Boolean(show) })
 }
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens }">
-    <h1>{{ publicCitizens ? 'Lotusia Citizens' : 'Your Lotus account' }}</h1>
-    <template v-if="publicCitizens && !member">
-      <p class="citizens-subtitle">Mine free test XPI, link your Vase wallet, and try Lotus apps in one account.</p>
-      <p class="citizens-trust-note">Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value.</p>
-    </template>
-    <p v-else-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
+  <main id="content" tabindex="-1" class="article" data-ui-theme="lotus-dark" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
+    <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Citizens' : 'Your Lotus account' }}</h1>
+    <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="message && (!publicCitizens || member)" role="status">{{ message }}</p>
+    <p v-if="error && (!publicCitizens || member)" role="alert">{{ error }}</p>
     <p v-if="loading" class="session-status" role="status">Checking your session…</p>
     <div v-if="member" :class="{ 'citizens-dashboard': publicCitizens }">
       <div v-if="publicCitizens" ref="citizensRail" class="citizens-rail" @keydown.esc="closeDrawerFromKeyboard">
-      <div class="citizens-drawer-summary">
-        <span>{{ sectionLabel }}</span>
-        <button ref="drawerButton" class="citizens-drawer-toggle" type="button" aria-controls="citizens-sections"
-          :aria-expanded="drawerOpen" @click="drawerOpen = !drawerOpen">{{ drawerOpen ? 'Close sections' : 'Sections' }}</button>
-      </div>
-      <nav id="citizens-sections" class="citizens-sections" :class="{ 'drawer-open': drawerOpen }" aria-label="Citizens sections">
-        <NuxtLink v-for="[panel, target, label] in sections"
-          :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
-          @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
-        <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">Explorer</a>
-        <button class="rail-action" type="button" :disabled="busy" @click="signOut">Sign out</button>
+      <nav id="citizens-sections" class="citizens-sections" aria-label="Citizens sections">
+        <div class="citizens-primary-tabs" :class="{ 'four-tabs': primarySections.length === 3 }">
+          <NuxtLink v-for="[panel, target, label, shortLabel] in primarySections"
+            :key="panel" :to="target" :aria-label="label" :aria-current="activePanel === panel ? 'page' : undefined"
+            @click="focusAccountLink($event, target)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg v-if="panel === 'overview'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+              <svg v-else-if="panel === 'wallet'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h2"/></svg>
+              <svg v-else-if="panel === 'mining'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <svg v-else-if="panel === 'security'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <span class="nav-label-full">{{ label }}</span>
+            <span class="nav-label-short">{{ shortLabel }}</span>
+          </NuxtLink>
+          <LotusDialog v-model:open="drawerOpen" size="drawer" class="citizens-more-dialog"
+            :title="t('citizensUi.moreTitle')" :close-label="t('citizensUi.close')">
+            <template #trigger>
+            <button ref="drawerButton" type="button" class="citizens-more-tab"
+              :class="{ active: drawerOpen || secondaryActive }">
+              <span class="nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+              </span>
+              <span class="nav-label-short">{{ t('citizensUi.more') }}</span>
+            </button>
+            </template>
+            <nav class="citizens-more-list" :aria-label="t('citizensUi.moreTitle')">
+              <NuxtLink v-for="[panel, target, label] in secondarySections" :key="panel" :to="target"
+                :aria-current="activePanel === panel ? 'page' : undefined" @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
+              <NuxtLink to="/citizens/start-lotus/" :aria-current="route.path.startsWith('/citizens/start-lotus') ? 'page' : undefined">{{ t('genesisPage.title') }}</NuxtLink>
+              <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Vase</a>
+              <a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer</a>
+              <button type="button" :disabled="busy" @click="signOut">Sign out</button>
+            </nav>
+          </LotusDialog>
+        </div>
+        <div class="citizens-secondary-sheet">
+          <NuxtLink v-for="[panel, target, label] in secondarySections"
+            :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
+            @click="focusAccountLink($event, target)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg v-if="panel === 'email'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
+              <svg v-else-if="panel === 'membership'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </span>
+            <span class="nav-label-full">{{ label }}</span>
+          </NuxtLink>
+          <NuxtLink to="/citizens/start-lotus/">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg>
+            </span>
+            <span class="nav-label-full">{{ t('genesisPage.title') }}</span>
+          </NuxtLink>
+          <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer" aria-label="Vase (opens in a new tab)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            </span>
+            <span class="nav-label-full">Vase</span>
+          </a>
+          <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18"/><path d="M3 12h18"/></svg>
+            </span>
+            <span class="nav-label-full">Explorer</span>
+          </a>
+          <button class="rail-action" type="button" :disabled="busy" @click="signOut">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </span>
+            <span class="nav-label-full">Sign out</span>
+          </button>
+        </div>
       </nav>
       <div v-if="!showPanel('mining') && (miningActive || stoppedFromShell)" class="citizens-mining-status">
         <p ref="shellMiningStatus" role="status" tabindex="-1">{{ miningActive ? 'Mining active' : 'Mining stopped.' }}</p>
@@ -710,12 +1257,13 @@ async function changeSponsorRecognition(event) {
         <section ref="firstSteps" class="citizens-home-hero" aria-labelledby="testnet-mining-hero-heading">
           <p class="citizens-eyebrow">Public testnet · Practice XPI</p>
           <h2 id="testnet-mining-hero-heading">Testnet Mining &amp; Payouts</h2>
-          <p>Mine free test XPI in your browser to test the network. Save your Vase receiving address so payouts land in your wallet.</p>
+          <p>{{ t('memberMining.accountHint') }}</p>
           <div class="citizens-hero-actions">
             <NuxtLink :to="miningHash" class="citizens-btn-primary" @click="focusAccountLink($event, miningHash)">Open Mining Pool</NuxtLink>
+            <NuxtLink to="/citizens/start-lotus/" class="citizens-btn-secondary">{{ t('genesisPage.entryLink') }}</NuxtLink>
             <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizens-btn-secondary"
               @click="focusAccountLink($event, walletAddressHash)">Save Vase address</NuxtLink>
-            <a class="citizens-btn-secondary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
+            <a class="citizens-btn-secondary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
           </div>
         </section>
 
@@ -780,7 +1328,7 @@ async function changeSponsorRecognition(event) {
             </NuxtLink>
             <NuxtLink :to="miningHash" class="citizen-task" @click="focusAccountLink($event, miningHash)">
               <strong>Mining Pool</strong>
-              <span>Start mining test XPI in your browser and see your payouts.</span>
+              <span>{{ t('memberMining.accountHint') }}</span>
             </NuxtLink>
             <NuxtLink to="#email-preferences" class="citizen-task" @click="focusAccountLink($event, '#email-preferences')">
               <strong>Lotus Updates</strong>
@@ -795,22 +1343,55 @@ async function changeSponsorRecognition(event) {
       </template>
       <section v-else ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
-        <NuxtLink v-if="miningTarget" :to="miningTarget"
-          @click="focusAccountLink($event, miningTarget)">Mine test XPI</NuxtLink>
+        <NuxtLink v-if="member.miningSession" :to="miningHash"
+          @click="focusAccountLink($event, miningHash)">Mine test XPI</NuxtLink>
+        <a v-else-if="member.canLinkWallet" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
         <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash"
           @click="focusAccountLink($event, walletAddressHash)">Receive test XPI from someone</NuxtLink>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
-        <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
       </section>
       <p v-if="!publicCitizens"><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
       </div>
       <div v-show="showPanel('membership')" id="membership" tabindex="-1">
-      <LotusiaCard :recognition="sponsorship?.title || ''" />
+      <LotusiaCard
+        :recognition="cardRecognition"
+        :entitled-cents="cardEntitledCents"
+        :show-title="cardShowTitle"
+        :tier="displayedEdition"
+        :display-name="citizenProfile.displayName"
+        :city="citizenProfile.city"
+        :member-label="citizenProfile.handle ? `@${citizenProfile.handle}` : member.email"
+        :qr-url="cardQrUrl"
+        :qr-caption="cardQrCaption"
+        :avatar-url="citizenProfile.avatarUrl"
+        :back-mode="citizenProfile.backMode"
+        :card-tagline="citizenProfile.cardTagline"
+        :accepts-xpi="Boolean(citizenProfile.acceptsXpi)"
+        :stamps="citizenProfile.showStamps ? (citizenProfile.stamps || []) : []"
+        show-exports
+      />
+      <div v-if="unlockedEditions.length > 1 && cardShowTitle" class="edition-picker" role="group" aria-label="Choose unlocked card edition">
+        <span>Card finish:</span>
+        <button
+          v-for="ed in unlockedEditions"
+          :key="ed.id"
+          type="button"
+          class="edition-pill"
+          :class="{ active: displayedEdition === ed.id }"
+          @click="preferredEdition = ed.id"
+        >{{ ed.edition }}</button>
+      </div>
+      <CitizenProfileEditor :preferred-edition="displayedEdition" @updated="citizenProfile = $event" />
+      <CitizenCardOrder
+        :edition="displayedEdition"
+        :display-name="citizenProfile.displayName"
+        :card-city="citizenProfile.city"
+      />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
@@ -818,8 +1399,8 @@ async function changeSponsorRecognition(event) {
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
         </div>
-        <p>Sponsorship helps pay for work you can follow, from <NuxtLink to="/learn/payment/">Vase wallet payments</NuxtLink>
-          to the <NuxtLink to="/developers/explorer/">transaction explorer</NuxtLink> and tools for testing Lotus together.
+        <p>Sponsorship helps pay for work you can follow, from <NuxtLink to="/wallets/">Vase wallet</NuxtLink>
+          to the <NuxtLink to="/developers/explorer/">transaction explorer</NuxtLink> and tools for using Lotus together.
           Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
           <p v-if="!sponsorship.customAmounts || !sponsorship.canSubscribe">Stripe test mode · {{ monthly }} per month · No real charge</p>
@@ -828,19 +1409,13 @@ async function changeSponsorRecognition(event) {
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
             <button type="button" class="secondary-action" :aria-disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
-            <label v-if="hasRecognition" class="choice">
-              <input type="checkbox" :checked="sponsorship.showTitle" :disabled="busy"
-                @change="changeSponsorRecognition"> Show Sponsor on my card
-            </label>
+            <LotusSwitch v-if="hasRecognition" :model-value="Boolean(sponsorship.showTitle)" :disabled="busy"
+              label="Show Sponsor on my card" @update:model-value="changeSponsorRecognition" />
           </template>
           <form v-if="sponsorship.canSubscribe && sponsorship.customAmounts" class="member-form" @submit.prevent="beginSponsorship">
             <label>Monthly amount in USD
-              <select v-model="sponsorChoice">
-                <option value="">{{ usd(sponsorship.customAmounts.defaultCents) }}</option>
-                <option v-for="cents in suggestions.filter(value => value !== sponsorship.customAmounts.defaultCents)"
-                  :key="cents" :value="String(cents)">{{ usd(cents) }}</option>
-                <option value="other">Other amount</option>
-              </select>
+              <LotusSelect v-model="sponsorSelectValue" :options="sponsorOptions" full-width
+                :placeholder="t('citizensUi.sponsorPlaceholder')" :aria-label="t('citizensUi.sponsorPlaceholder')" />
             </label>
             <label v-if="sponsorChoice === 'other'">Other amount in USD
               <input v-model="customSponsorship" inputmode="decimal" maxlength="7" required>
@@ -854,6 +1429,40 @@ async function changeSponsorRecognition(event) {
         <p v-else-if="hostedReview">Sponsorship checkout is planned.
           <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink> to see what your support would help build.</p>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
+        <div class="patreon-support-box">
+          <h3>Support Lotus on Patreon</h3>
+          <p>
+            You can back independent, open-source Lotus development directly on Patreon. Paid tiers
+            include Patron development notes and automatic role sync in the
+            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Lotusia Discord</a>.
+            Citizens membership remains free for everyone with equal voice.
+          </p>
+          <p v-if="patreonMessage" role="status">{{ patreonMessage }}</p>
+          <p v-if="patreonError" role="alert">{{ patreonError }}</p>
+          <template v-if="patreon?.configured">
+            <template v-if="patreon.linked">
+              <p v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle">
+                Patreon connected · Active tier: <strong>{{ patreon.tierTitle }}</strong>
+              </p>
+              <p v-else>Patreon connected · No active paid tier found on Lotus Patreon.</p>
+              <LotusSwitch v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle"
+                :model-value="Boolean(patreon.showTitle)" :disabled="busy"
+                :label="`Show ${patreon.tierTitle} on my Lotusia card`" @update:model-value="togglePatreonTitle" />
+              <div class="patreon-support-actions">
+                <button type="button" class="secondary-action" :disabled="busy" @click="connectPatreon">Re-sync Patreon tier</button>
+                <button type="button" class="quiet-action" :disabled="busy" @click="disconnectPatreon">Disconnect Patreon</button>
+              </div>
+            </template>
+            <div v-else class="patreon-support-actions">
+              <button type="button" :disabled="busy" @click="connectPatreon">Connect Patreon to sync tier</button>
+              <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Join on Patreon ↗</a>
+            </div>
+          </template>
+          <p v-else class="patreon-support-actions">
+            <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support Lotus on Patreon ↗</a>
+          </p>
+        </div>
+        <CitizenTierGallery :active-tier-id="activeMemberTier.id" :initial-tier="activeMemberTier.id === 'citizen' ? 'patron' : activeMemberTier.id" />
       </section>
       </div>
       <MemberMeetupInbox v-if="canUseMeetups" v-show="showPanel('overview')" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
@@ -866,20 +1475,20 @@ async function changeSponsorRecognition(event) {
           <p>New releases and ways to take part.</p>
           <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
           <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
-          <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
+          <LotusSwitch v-model="subscribed" :disabled="busy" label="Send me Lotus Updates" />
           <button type="submit" :aria-disabled="busy">Save email preference</button>
         </form>
         <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
           @session-changed="accountSessionChanged" />
       </section>
-      <MemberWalletAddress v-if="member.canLinkWallet" ref="walletPanel" :key="member.email" :email="member.email"
+      <MemberAccountSecurity v-if="sharedAccountAuth && showPanel('security')" :key="member.email" :email="member.email" :email-change-token="emailChangeToken"
+        @session-changed="accountSessionChanged" @email-changed="emailChanged" @dismiss-email-change="dismissEmailChangeLink" @current-session-revoked="currentSessionRevoked" />
+      <MemberWalletAddress v-if="member.canLinkWallet" :key="member.email" :email="member.email"
         :separate-mining="publicCitizens" :show-wallet="showPanel('wallet')" :show-mining="showPanel('mining')"
-        @session-changed="accountSessionChanged"
-        @mining-active="setMiningActive"
-        @mining-capability="hostedMiningTarget = $event ? ($event.addressSaved ? miningHash : walletAddressHash) : ''" />
+        :mining-url="vaseMiningUrl" @session-changed="accountSessionChanged" />
       <section v-else-if="publicCitizens && !member.miningSession" v-show="showPanel('mining')" class="member-form">
         <h2 id="member-mining-heading" tabindex="-1">Mining Pool</h2>
-        <p>Browser mining is unavailable for this account.</p>
+        <a class="citizens-btn-primary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
       </section>
       <div v-show="showPanel('wallet')">
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
@@ -896,76 +1505,254 @@ async function changeSponsorRecognition(event) {
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>
-    <section v-else-if="publicCitizens && serviceUnavailable" class="member-form auth-form citizens-fallback" role="alert" aria-labelledby="citizens-unavailable-heading">
-      <h2 id="citizens-unavailable-heading" ref="authHeading" tabindex="-1">Citizens sign-in is temporarily unavailable</h2>
-      <p>The Citizens account service could not be reached right now. You can still use Vase Web and explore the Lotus testnet while sign-in recovers.</p>
+    <section v-else-if="publicCitizens && serviceUnavailable" class="auth-card citizens-fallback" role="alert" aria-labelledby="citizens-unavailable-heading">
+      <h1 id="citizens-unavailable-heading" ref="authHeading" tabindex="-1" class="auth-card-title">Citizens sign-in is temporarily unavailable</h1>
+      <p class="auth-card-subtitle">The Citizens account service could not be reached right now. You can still use Vase Web and explore the Lotus testnet while sign-in recovers.</p>
       <div class="citizens-hero-actions">
         <a class="citizens-btn-primary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
         <a class="citizens-btn-secondary" :href="explorerUrl" target="_blank" rel="noopener noreferrer">Open Explorer ↗</a>
         <button class="secondary-action" type="button" :disabled="busy" @click="retryService">Try again</button>
       </div>
     </section>
-    <section v-else-if="mode === 'inbox'" class="member-form auth-form" aria-labelledby="inbox-heading">
-      <h2 id="inbox-heading" ref="authHeading" tabindex="-1">Check your inbox</h2>
-      <p>If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
-      <p>It can take a minute. Check your spam folder if it doesn’t arrive.</p>
-      <button class="quiet-action" type="button" @click="switchMode('signup')">Use a different email</button>
-      <button class="quiet-action" type="button" @click="switchMode('signin')">Back to sign in</button>
+    <section v-else-if="mode === 'inbox'" class="auth-card" aria-labelledby="inbox-heading">
+      <component :is="publicCitizens ? 'h1' : 'h2'" id="inbox-heading" ref="authHeading" tabindex="-1" class="auth-card-title">Check your inbox</component>
+      <p class="auth-card-subtitle">If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
+      <p class="auth-card-note">It can take a minute. Check your spam folder if it doesn’t arrive.</p>
+      <div class="auth-inline-actions">
+        <button class="auth-secondary-btn" type="button" @click="useDifferentEmail">Use a different email</button>
+        <button class="auth-secondary-btn" type="button" @click="switchMode('signin')">Back to sign in</button>
+      </div>
     </section>
-    <form v-else class="member-form auth-form" :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
-      :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)" autocomplete="on" method="post" @submit.prevent="submit">
-      <h2 ref="authHeading" tabindex="-1">{{ ({
-        recover: 'Reset your password', verify: 'Get a new verification link',
-        signup: 'Create an account', signin: 'Sign in', enroll: 'Choose your password',
-      })[mode] }}</h2>
-      <p v-if="emailDestination">Sign in to change your email preferences.</p>
-      <p v-if="miningDestination">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
-      <p v-if="walletAddressDestination">Create an account or sign in to save your Vase receiving address.</p>
-      <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
-      <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
-      <template v-if="tradeCode">
-        <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>
-        <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
-      </template>
-      <template v-if="mode === 'signup'">
-        <p v-if="hostedReview">Join Lotusia for free. You can join without a wallet.</p>
-        <p v-else>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
-        <NuxtLink v-if="!hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
-      </template>
-      <label v-if="mode !== 'enroll'">Email address
-        <input v-model="email" type="email" name="username" autocomplete="username" required :disabled="busy">
-      </label>
-      <label v-else-if="publicCitizens">Account email
-        <input :value="enrollmentEmail" type="email" name="username" autocomplete="username" readonly>
-      </label>
-      <label v-if="!emailOnly">{{ mode === 'enroll' ? 'New password' : 'Password' }}
-        <input v-model="password" :type="showPassword ? 'text' : 'password'" name="password" :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
-          :minlength="mode === 'signin' ? undefined : 12" maxlength="128" required :disabled="busy">
-      </label>
-      <label v-if="mode === 'enroll' && !publicCitizens">Confirm new password
-        <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128"
-          required :disabled="busy">
-      </label>
-      <p v-if="mode === 'enroll' || (!mailboxEnrollment && mode === 'signup')">Use at least 12 characters.</p>
-      <button v-if="publicCitizens && mode === 'enroll'" class="quiet-action" type="button" :disabled="busy"
-        @click="showPassword = !showPassword">{{ showPassword ? 'Hide password' : 'Show password' }}</button>
-      <template v-if="publicCitizens && mode === 'enroll'">
-        <p>Get release news and ways to take part by email. You can turn it off anytime.</p>
-        <button type="submit" value="account-and-updates" :disabled="busy">Create account and get updates</button>
-        <button class="quiet-action" type="submit" value="account-only" :disabled="busy">Create account only</button>
-      </template>
-      <button v-else type="submit" :disabled="busy">{{ ({
-        recover: 'Request a reset link', verify: 'Send verification link',
-        signup: mailboxEnrollment ? 'Email me a link' : 'Create account', signin: 'Sign in', enroll: 'Create account',
-      })[mode] }}</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">Forgot your password?</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
-        {{ mailboxEnrollment ? 'Request a new account link' : 'Request a new verification link' }}
-      </button>
-      <button class="quiet-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
-        {{ mode === 'signup' ? 'I already have an account' : (emailOnly || mode === 'enroll') ? 'Back to sign in' : 'Create an account instead' }}
-      </button>
-    </form>
+    <div v-else class="auth-shell">
+      <form
+        class="auth-card"
+        :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
+        :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)"
+        aria-labelledby="auth-heading"
+        autocomplete="on"
+        method="post"
+        @submit.prevent="submit"
+      >
+        <component :is="publicCitizens ? 'h1' : 'h2'" id="auth-heading" ref="authHeading" tabindex="-1" class="auth-card-title">
+          {{ ({
+            recover: 'Reset your password',
+            verify: 'Get a new verification link',
+            signup: t('citizensAuth.createHeading'),
+            signin: publicCitizens ? t('citizensAuth.signInHeading') : t('citizensAuth.signIn'),
+            enroll: 'Choose your password',
+          })[mode] }}
+        </component>
+        <p v-if="publicCitizens && mode === 'signin'" class="auth-card-subtitle">{{ t('citizensAuth.subtitle') }}</p>
+        <p v-else-if="mode === 'signup'" class="auth-card-subtitle">
+          {{ publicCitizens || hostedReview ? t('citizensAuth.joinFree') : 'Join Lotusia for free to find or host meetups. You can join without a wallet.' }}
+        </p>
+
+        <UiTabs
+          v-if="mode === 'signin' || mode === 'signup'"
+          decoupled
+          :model-value="mode"
+          :items="[
+            { value: 'signin', label: t('citizensAuth.signIn'), class: 'auth-tab', disabled: busy },
+            { value: 'signup', label: t('citizensAuth.createTab'), class: 'auth-tab', disabled: busy },
+          ]"
+          :aria-label="t('citizensAuth.signIn')"
+          list-class="auth-tabs"
+          @update:model-value="switchMode"
+        />
+
+        <UiBanner v-if="message && publicCitizens" tone="info" rounded class="auth-banner auth-banner-status">{{ message }}</UiBanner>
+        <UiBanner v-if="error && publicCitizens" tone="error" rounded role="alert" class="auth-banner auth-banner-error">{{ error }}</UiBanner>
+
+        <UiBanner v-if="mode === 'recover' && sharedAccountAuth" tone="warning" rounded role="note" class="auth-banner auth-banner-error">{{ t('accountSecurity.resetWarning') }}</UiBanner>
+        <p v-if="emailDestination" class="auth-card-note">Sign in to change your email preferences.</p>
+        <p v-if="miningDestination" class="auth-card-note"><a :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a></p>
+        <p v-if="walletAddressDestination" class="auth-card-note">Create an account or sign in to save your Vase receiving address.</p>
+        <p v-if="firstFundsDestination" class="auth-card-note">Verify your email and sign in to request test XPI for Vase.</p>
+        <p v-if="sponsorshipDestination" class="auth-card-note">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
+        <template v-if="tradeCode">
+          <p class="auth-card-note">Once you sign in, you can return to the trade invitation and choose whether to join.</p>
+          <p class="auth-card-note">If you verify your email in another tab, sign in there and reopen the original invitation.</p>
+        </template>
+        <NuxtLink v-if="mode === 'signup' && !publicCitizens && !hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">
+          Browse meetups before joining
+        </NuxtLink>
+
+        <div v-if="mode !== 'enroll'" class="auth-field">
+          <label for="citizens-auth-email">{{ t('citizensAuth.email') }}</label>
+          <input
+            id="citizens-auth-email"
+            ref="emailInput"
+            v-model="email"
+            type="email"
+            name="username"
+            autocomplete="username"
+            placeholder="you@example.com"
+            required
+            :disabled="busy"
+          >
+        </div>
+        <div v-else-if="publicCitizens" class="auth-field">
+          <label for="citizens-enroll-email">Account email</label>
+          <input id="citizens-enroll-email" :value="enrollmentEmail" type="email" name="username" autocomplete="username" readonly>
+        </div>
+
+        <div v-if="!emailOnly" class="auth-field">
+          <div class="auth-field-header">
+            <label for="citizens-auth-password">{{ mode === 'enroll' ? 'New password' : t('citizensAuth.password') }}</label>
+            <button
+              v-if="mode === 'signin'"
+              type="button"
+              class="auth-inline-link"
+              :disabled="busy"
+              @click="switchMode('recover')"
+            >{{ t('citizensAuth.forgotPassword') }}</button>
+          </div>
+          <input
+            id="citizens-auth-password"
+            ref="passwordInput"
+            v-model="password"
+            :type="showPassword ? 'text' : 'password'"
+            name="password"
+            :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
+            :minlength="mode === 'signin' ? undefined : 12"
+            maxlength="128"
+            required
+            :disabled="busy"
+          >
+          <UiPasswordStrength v-if="mode === 'enroll'" :password="password" :min-length="12" />
+        </div>
+
+        <div v-if="mode === 'enroll'" class="auth-field">
+          <div class="auth-field-header">
+            <label for="citizens-enroll-confirm">Confirm new password</label>
+            <span
+              v-if="confirmation.length > 0"
+              class="pw-match-badge"
+              :class="password === confirmation ? 'is-match' : 'is-mismatch'"
+            >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+          </div>
+          <input
+            id="citizens-enroll-confirm"
+            v-model="confirmation"
+            :type="showPassword ? 'text' : 'password'"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+            :disabled="busy"
+          >
+        </div>
+
+        <p v-if="mode === 'enroll' || (!mailboxEnrollment && mode === 'signup')" class="auth-card-note">Use at least 12 characters.</p>
+        <button
+          v-if="publicCitizens && mode === 'enroll'"
+          class="quiet-action"
+          type="button"
+          :disabled="busy"
+          @click="showPassword = !showPassword"
+        >{{ showPassword ? 'Hide password' : 'Show password' }}</button>
+
+        <template v-if="publicCitizens && mode === 'enroll'">
+          <p class="auth-card-note">Get release news and ways to take part by email. You can turn it off anytime.</p>
+          <button class="auth-primary-btn" type="submit" value="account-and-updates" :disabled="busy || password.length < 12 || password !== confirmation">Create account and get updates</button>
+          <button class="auth-secondary-btn" type="submit" value="account-only" :disabled="busy || password.length < 12 || password !== confirmation">Create account only</button>
+        </template>
+        <button v-else class="auth-primary-btn" type="submit" :disabled="busy">{{ ({
+          recover: 'Request a reset link',
+          verify: 'Send verification link',
+          signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account',
+          signin: t('citizensAuth.signInWithPassword'),
+          enroll: 'Create account',
+        })[mode] }}</button>
+
+        <template v-if="mode === 'signin'">
+          <div class="auth-divider" aria-hidden="true"><span>{{ t('citizensAuth.orContinueWith') }}</span></div>
+          <div class="auth-provider-grid">
+            <button class="auth-secondary-btn" type="button" :disabled="busy" @click="signInWithVase">
+              {{ t('citizensAuth.signInWithVase') }}
+            </button>
+            <button
+              v-if="sharedAccountAuth && passkeyAvailable"
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="signInPasskey"
+            >
+              {{ t('citizensAuth.continueWithPasskey') }}
+            </button>
+          </div>
+        </template>
+
+        <details v-if="mode === 'signin'" class="auth-disclosure">
+          <summary>{{ t('citizensAuth.helpDisclosure') }}</summary>
+          <div class="auth-disclosure-body">
+            <button
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="switchMode('recover')"
+            >{{ t('citizensAuth.forgotPassword') }}</button>
+            <button
+              v-if="!mailboxEnrollment"
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="switchMode('verify')"
+            >Request a new verification link</button>
+          </div>
+        </details>
+
+        <LotusDialog :open="vaseQrOpen" size="sm" class="vase-qr-dialog"
+          :title="t('citizensAuth.vaseQrTitle')" :description="t('citizensAuth.vaseQrDescription')"
+          :close-label="t('citizensUi.close')" @update:open="(open) => { if (!open) closeVaseQrModal() }">
+              <div v-if="vaseQrMatrix" class="vase-qr-frame">
+                <svg
+                  class="vase-qr-svg"
+                  :viewBox="`-4 -4 ${vaseQrMatrix.size + 8} ${vaseQrMatrix.size + 8}`"
+                  role="img"
+                  :aria-label="t('citizensAuth.vaseQrTitle')"
+                >
+                  <rect :x="-4" :y="-4" :width="vaseQrMatrix.size + 8" :height="vaseQrMatrix.size + 8" fill="#ffffff" rx="2" />
+                  <path :d="vaseQrMatrix.d" fill="#1b1122" />
+                </svg>
+              </div>
+              <p class="vase-qr-status" :class="{ expired: vaseQrStatus === 'expired' }">
+                {{ vaseQrStatus === 'expired' ? t('citizensAuth.vaseQrExpired') : t('citizensAuth.vaseQrWaiting') }}
+              </p>
+              <div class="vase-qr-actions">
+                <button
+                  v-if="vaseQrStatus === 'expired'"
+                  class="auth-primary-btn"
+                  type="button"
+                  :disabled="busy"
+                  @click="refreshVaseQrChallenge"
+                >
+                  {{ t('citizensAuth.vaseQrRefresh') }}
+                </button>
+                <a
+                  v-if="vaseQrChallenge?.webVaseUrl"
+                  class="auth-secondary-btn vase-qr-link"
+                  :href="vaseQrChallenge.webVaseUrl"
+                >
+                  {{ t('citizensAuth.vaseQrOpenWeb') }}
+                </a>
+                <button class="auth-secondary-btn" type="button" @click="closeVaseQrModal">
+                    {{ t('citizensAuth.vaseQrCancel') }}
+                  </button>
+              </div>
+        </LotusDialog>
+
+        <button
+          v-if="mode !== 'signin' && mode !== 'signup'"
+          class="auth-secondary-btn"
+          type="button"
+          :disabled="busy"
+          @click="switchMode('signin')"
+        >Back to sign in</button>
+      </form>
+      <p v-if="publicCitizens" class="auth-trust-footnote">{{ t('citizensAuth.trustFootnote') }}</p>
+    </div>
+    <CitizenTierGallery v-if="!member && !loading" initial-tier="benefactor" />
     <p v-if="!publicCitizens"><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
   </main>
 </template>
@@ -1039,7 +1826,6 @@ async function changeSponsorRecognition(event) {
   max-block-size: 100svh;
   overflow-y: auto;
 }
-.citizens-drawer-summary { display: none; }
 .citizens-sections {
   display: grid;
   align-content: start;
@@ -1183,8 +1969,9 @@ async function changeSponsorRecognition(event) {
 .launchpad-preview {
   border-style: dashed;
 }
-.citizens-fallback {
-  max-inline-size: 38rem;
+.member-form.citizens-fallback {
+  max-inline-size: min(100%, 36rem);
+  margin-inline: auto;
 }
 .citizen-tasks h2 { margin: 0 0 .95rem; padding: 0; border: 0; font-size: clamp(1.35rem, 2.4vw, 1.85rem); color: #3b1644; }
 .citizen-task-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
@@ -1214,9 +2001,25 @@ async function changeSponsorRecognition(event) {
   padding-block-start: 0;
   border-block-start: 0;
 }
+.citizens-primary-tabs,
+.citizens-secondary-sheet {
+  display: contents;
+}
+.citizens-more-tab,
+.nav-label-short {
+  display: none;
+}
+.nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: .86;
+}
 .citizens-sections :is(a, .rail-action) {
   display: flex;
   align-items: center;
+  gap: .65rem;
   min-block-size: 44px;
   padding: .35rem .65rem;
   border: 0;
@@ -1254,6 +2057,16 @@ async function changeSponsorRecognition(event) {
   background: linear-gradient(145deg, #fff 30%, #faf6fb);
   box-shadow: 0 .85rem 1.8rem -.85rem #54244e45;
 }
+.citizens-auth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.citizens-auth-grid > .auth-form { max-inline-size: none; margin-block: 0; }
+@media (max-width: 700px) {
+  .citizens-auth-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .auth-form input[readonly] { background: #f8f0f7; }
 @container citizens-workspace (width > 48rem) {
   .citizens-dashboard {
@@ -1281,47 +2094,117 @@ async function changeSponsorRecognition(event) {
 }
 @container citizens-workspace (max-width: 48rem) {
   .citizens-dashboard { grid-template-columns: minmax(0, 1fr); }
-  .citizens-panel { min-block-size: 15rem; border-inline-start: 0; }
+  .citizens-panel {
+    min-block-size: 15rem;
+    border-inline-start: 0;
+    padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
   .citizens-rail {
-    z-index: 2;
-    border-block-end: 1px solid var(--rail-line);
-    background: #25152e;
-    box-shadow: 0 .5rem 1rem -.65rem #25152e60;
-  }
-  .citizens-drawer-summary {
+    position: fixed;
+    inset-block-start: auto;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 20;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: .25rem .75rem;
-    padding: .35rem .75rem;
-    color: var(--rail-text);
-    font-weight: 750;
-    overflow-wrap: anywhere;
-  }
-  .citizens-drawer-toggle {
-    padding: .25rem .7rem;
-    border-color: var(--rail-muted);
-    background: var(--rail-hover);
-    color: var(--rail-text);
-    font-weight: 700;
-  }
-  .citizens-drawer-toggle[aria-expanded="true"] {
-    background: var(--rail-active);
-  }
-  .citizens-sections:not(.drawer-open) {
-    display: none;
+    flex-direction: column-reverse;
+    max-block-size: calc(100svh - 3.5rem);
+    overflow: visible;
+    border-block-end: 0;
+    border-block-start: 1px solid var(--rail-line);
+    background: #25152e;
+    box-shadow: 0 -.45rem 1.2rem -.35rem #25152e80;
+    padding-block-end: env(safe-area-inset-bottom);
   }
   .citizens-sections {
-    max-block-size: 65svh;
-    padding: .35rem .75rem .75rem;
-    overflow-y: auto;
+    display: block;
+    position: relative;
+    max-block-size: none;
+    padding: 0;
+    overflow: visible;
   }
-  .citizens-mining-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-  .citizens-sections :is(a, .rail-action) { overflow-wrap: anywhere; }
+  .citizens-primary-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    gap: .15rem;
+    padding: .3rem .35rem;
+  }
+  .citizens-primary-tabs.four-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .citizens-primary-tabs .nav-label-full { display: none; }
+  .citizens-primary-tabs .nav-label-short {
+    display: block;
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: .01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-inline-size: 100%;
+  }
+  .citizens-primary-tabs :is(a, .citizens-more-tab) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .22rem;
+    min-block-size: 52px;
+    padding: .35rem .2rem;
+    border: 0;
+    border-radius: .65rem;
+    background: transparent;
+    color: var(--rail-muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .citizens-primary-tabs :is(a[aria-current], .citizens-more-tab.active) {
+    background: var(--rail-active);
+    color: #fff;
+    box-shadow: inset 0 .18em 0 var(--rail-focus);
+  }
+  .citizens-primary-tabs :is(a[aria-current], .citizens-more-tab.active) .nav-icon {
+    opacity: 1;
+  }
+  .citizens-secondary-sheet {
+    display: none;
+    position: absolute;
+    inset-inline: .6rem;
+    inset-block-end: calc(100% + .45rem);
+    flex-direction: column;
+    gap: .2rem;
+    padding: .5rem;
+    border: 1px solid var(--rail-line);
+    border-radius: .95rem;
+    background: #25152e;
+    box-shadow: 0 -.5rem 1.8rem rgba(18, 9, 24, .55);
+  }
+  .citizens-secondary-sheet :is(a, .rail-action) {
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: .5rem .8rem;
+    font-size: .92rem;
+  }
+  .citizens-secondary-sheet .rail-action {
+    margin-block-start: .25rem;
+    margin-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--rail-line);
+    padding-block-start: .65rem;
+    border-radius: .35rem .35rem .5rem .5rem;
+  }
+  .citizens-mining-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin: .5rem .6rem 0;
+  }
   .citizens-panel :is([id][tabindex]),
   .citizens-panel :deep(h2[id]) {
-    scroll-margin-block-start: calc(var(--citizens-rail-height, 0px) + .5rem);
+    scroll-margin-block-start: 1rem;
   }
 }
 .member-form select {
@@ -1367,4 +2250,386 @@ button.secondary-action { background: transparent; color: #54244e; }
 button.quiet-action { background: transparent; color: #54244e; border-color: transparent; padding-inline: .35rem; text-decoration: underline; }
 button:is(:disabled, [aria-disabled="true"]) { opacity: .6; }
 strong { overflow-wrap: anywhere; }
+.edition-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block: 0.75rem 1.25rem;
+  font-size: 0.88rem;
+  color: #4b3e54;
+}
+.edition-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid #d4c0dc;
+  border-radius: 999px;
+  background: #fff;
+  color: #362242;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.edition-pill.active {
+  background: var(--purple, #6b0080);
+  border-color: var(--purple, #6b0080);
+  color: #fff;
+}
+.patreon-support-box {
+  display: grid;
+  gap: .55rem;
+  margin-block-start: .6rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #d9c0e0;
+  border-radius: .75rem;
+  background: #faf6fb;
+}
+.patreon-support-box h3, .patreon-support-box p { margin: 0; }
+.patreon-support-box h3 { font-size: 1.08rem; color: #54244e; }
+.patreon-support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-start: .25rem; }
+.patreon-support-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: .55rem 1.05rem;
+  border-radius: .45rem;
+  background: var(--purple, #6b0080);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.patreon-support-cta:hover { background: #4c005d; color: #fff; text-decoration: underline; }
+
+/* ── Modern centered Citizens Auth Card ────────────────────────────── */
+.citizens-auth-screen {
+  padding-block-start: clamp(.5rem, 2.5vw, 1.5rem);
+}
+.auth-shell {
+  display: grid;
+  justify-items: center;
+  gap: .85rem;
+  margin-block: .5rem 2.25rem;
+}
+.auth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05rem;
+  inline-size: 100%;
+  max-inline-size: 29.5rem;
+  margin-inline: auto;
+  padding: clamp(1.4rem, 4vw, 2.15rem);
+  border: 1px solid #e4dbe8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 28px -18px rgba(59, 22, 68, 0.25);
+  box-sizing: border-box;
+}
+.auth-card-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.45rem, 3vw, 1.78rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #1f1724;
+}
+.auth-card-subtitle {
+  margin: -.35rem 0 .15rem;
+  font-size: .96rem;
+  line-height: 1.5;
+  color: #5a4d60;
+}
+.auth-card-note {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.48;
+  color: #5a4d60;
+}
+:deep(.auth-tabs) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #e5dce8;
+  border-radius: 10px;
+  background: #f4eff6;
+}
+:deep(.auth-tab) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: stretch;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: .5rem .75rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5a4d60;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+:deep(.auth-tab:hover:not([data-state="active"])) {
+  color: #221c25;
+}
+:deep(.auth-tab[data-state="active"]) {
+  background: #fff;
+  color: #1f1724;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(34, 28, 37, 0.12);
+}
+.auth-banner {
+  margin: 0;
+  padding: .65rem .85rem;
+  border-radius: 8px;
+  font-size: .9rem;
+  line-height: 1.45;
+}
+.auth-banner-status {
+  background: #f6edf8;
+  border: 1px solid #dcc7e4;
+  color: #3b1644;
+}
+.auth-banner-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+.auth-field {
+  display: grid;
+  gap: .4rem;
+}
+.auth-field label {
+  font-size: .92rem;
+  font-weight: 700;
+  color: #221c25;
+}
+.auth-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.auth-field input {
+  inline-size: 100%;
+  min-block-size: 46px;
+  padding: .65rem .85rem;
+  border: 1px solid #d5cadb;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1724;
+  font: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.auth-field input::placeholder {
+  color: #8f8295;
+}
+.auth-field input:focus {
+  outline: none;
+  border-color: var(--purple, #6b0080);
+  box-shadow: 0 0 0 3px rgba(107, 0, 128, 0.14);
+}
+.auth-inline-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: .25rem .45rem;
+  margin-block: -.45rem 0;
+  margin-inline-end: -.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--purple, #6b0080);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.auth-inline-link:hover {
+  text-decoration: underline;
+}
+.auth-primary-btn {
+  justify-self: stretch;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: .7rem 1rem;
+  border: 1px solid #54244e;
+  border-radius: 8px;
+  background: #54244e;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.auth-primary-btn:hover:not(:disabled) {
+  background: var(--purple, #6b0080);
+  border-color: var(--purple, #6b0080);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-block: .15rem;
+  color: #6c5e72;
+  font-size: .88rem;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  block-size: 1px;
+  background: #e5dce8;
+}
+.auth-provider-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .65rem;
+}
+.auth-secondary-btn {
+  justify-self: stretch;
+  inline-size: 100%;
+  min-block-size: 46px;
+  padding: .65rem .9rem;
+  border: 1px solid #d5cadb;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1724;
+  font-size: .95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.auth-secondary-btn:hover:not(:disabled) {
+  background: #faf6fb;
+  border-color: #bca8c5;
+}
+.auth-inline-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .65rem;
+}
+.auth-disclosure {
+  border: 1px solid #e5dce8;
+  border-radius: 10px;
+  background: #f7f3f9;
+  padding: 0;
+}
+.auth-disclosure summary {
+  cursor: pointer;
+  font-size: .93rem;
+  font-weight: 700;
+  color: #54244e;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-block-size: 44px;
+  padding: .65rem .95rem;
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+.auth-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.auth-disclosure summary::before {
+  content: "▸";
+  font-size: .85em;
+  transition: transform 140ms ease;
+}
+.auth-disclosure[open] summary::before {
+  transform: rotate(90deg);
+}
+.auth-disclosure-body {
+  display: grid;
+  gap: .6rem;
+  padding: .75rem .95rem .95rem;
+  border-block-start: 1px solid #e5dce8;
+}
+.auth-trust-footnote {
+  margin: 0;
+  max-inline-size: 44ch;
+  text-align: center;
+  font-size: .84rem;
+  line-height: 1.5;
+  color: #6c5e72;
+}
+</style>
+
+<style>
+.citizens-more-list { display: grid; gap: .25rem; }
+.citizens-more-list :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .5rem .8rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.citizens-more-list :is(a, button):hover { background: var(--lotus-surface-subtle, #f6f3f8); }
+.citizens-more-list [aria-current] { font-weight: 700; }
+.vase-qr-frame {
+  margin: 0.25rem auto;
+  padding: 0.75rem;
+  border-radius: 0.9rem;
+  background: #ffffff;
+  width: 232px;
+  height: 232px;
+  display: grid;
+  place-items: center;
+}
+.vase-qr-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vase-qr-status {
+  margin: 0;
+  font-size: 0.86rem;
+  text-align: center;
+  color: var(--lotus-ink-muted, #62586a);
+}
+.vase-qr-status.expired {
+  color: #b45309;
+  font-weight: 600;
+}
+.vase-qr-actions {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+}
+.vase-qr-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pw-match-badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.pw-match-badge.is-match { color: #047857; }
+.pw-match-badge.is-mismatch { color: #b91c1c; }
+.auth-card {
+  margin-bottom: max(2.5rem, env(safe-area-inset-bottom));
+}
 </style>

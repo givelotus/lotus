@@ -1,15 +1,15 @@
 //! Lotus v7 transaction wire codec, `TxId`, `TxHash`, and `SigMessage`.
 //!
-//! Specification: `docs/lotus-v2/decisions/encoding-and-signatures.md` (P01).
+//! Specification: `docs/lotus/decisions/encoding-and-signatures.md` (P01).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use thiserror::Error;
 
 use crate::hash::{
-    Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH, TAG_TXID, coins_root,
-    encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf, own_input_hash,
-    tagged_hash,
+    coins_root, encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf,
+    own_input_hash, tagged_hash, Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH,
+    TAG_TXID,
 };
 
 /// Lotus transaction wire version (always 7).
@@ -19,6 +19,11 @@ pub const TX_VERSION_V7: u32 = 7;
 pub const INPUT_FLAG_SPEND: u8 = 0x01;
 pub const INPUT_FLAG_COINBASE: u8 = 0x02;
 pub const INPUT_FLAG_MINT: u8 = 0x03;
+pub const INPUT_FLAG_EXPIRED_SPEND: u8 = 0x04;
+/// A read input: names a coin the transaction reads without spending.
+pub const INPUT_FLAG_READ: u8 = 0x05;
+/// Wire size of a read input: outpoint, sequence `ffffffff` and flags `05`.
+pub const READ_INPUT_BYTES: usize = 41;
 
 /// Output flags.
 pub const OUTPUT_FLAG_HAS_TOKEN: u8 = 0x01;
@@ -29,16 +34,20 @@ pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 pub const LEGACY_COIN_OUTPUT_TAG: u8 = 0x80;
 
 /// Consensus bounds (C06 / P01 / P05).
+pub const MAX_TRANSACTION_BYTES: usize = 33_554_432;
 pub const MAX_INPUTS: usize = 256;
 pub const MAX_OUTPUTS: usize = 256;
-pub const MAX_OUTPUT_BRANCHES: usize = 16;
-pub const MAX_OUTPUT_PATHS: usize = 16;
-pub const MAX_WITNESSES_PER_INPUT: usize = 16;
+pub const MAX_OUTPUT_BRANCHES: usize = 4;
+pub const MAX_OUTPUT_PATHS: usize = 6;
+pub const MAX_WITNESSES_PER_INPUT: usize = MAX_OUTPUT_BRANCHES;
 pub const MAX_SCRIPT_BYTES: usize = 8_192;
 pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
-pub const MAX_WITNESS_ARGS: usize = 64;
+pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
+/// Inclusive bound on one native or token amount in atoms.
+pub const MAX_MONEY_ATOMS: u64 = 1 << 62;
+const RELATIVE_SEQUENCE_MASK: u32 = (1 << 22) | u16::MAX as u32;
 
 /// Errors returned by the Lotus v7 transaction codec or sighash calculation.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -61,6 +70,12 @@ pub enum TxError {
     InvalidOutputCount(usize),
     #[error("invalid input flags: 0x{0:02x}")]
     InvalidInputFlags(u8),
+    #[error("a native spend must have at least one witness")]
+    EmptySpendWitnesses,
+    #[error("invalid sequence 0x{sequence:08x} for input flags 0x{flags:02x}")]
+    InvalidInputSequence { flags: u8, sequence: u32 },
+    #[error("expired spend must use the final sequence")]
+    InvalidExpiredSpendSequence,
     #[error("invalid coinbase data: {0}")]
     InvalidCoinbaseData(&'static str),
     #[error("invalid output flags: 0x{0:02x}")]
@@ -81,6 +96,44 @@ pub enum TxError {
     MissingResolvedCoin(usize),
     #[error("sighash mode {mode:?} is not valid for input kind")]
     InvalidSigModeForInput { mode: SigMode },
+    #[error("read input sequence")]
+    ReadInputSequence,
+    #[error("read input order")]
+    ReadInputOrder,
+    #[error("repeated outpoint")]
+    RepeatedOutpoint,
+    #[error("coinbase shape")]
+    CoinbaseShape,
+    #[error("ordinary transaction must have at least one spend input")]
+    MissingSpendInput,
+    #[error("invalid mint pseudo-outpoint")]
+    InvalidMintOutpoint,
+}
+
+fn check_amount(value: u64) -> Result<(), TxError> {
+    check_limit(value, MAX_MONEY_ATOMS)
+}
+
+fn validate_asset_totals(
+    amounts: impl Iterator<Item = (Option<Hash32>, u64)>,
+) -> Result<(), TxError> {
+    let mut totals = HashMap::new();
+    for (token_id, value) in amounts {
+        check_amount(value)?;
+        let total = totals.entry(token_id).or_insert(0);
+        // Both operands are at most 2^62, so the sum fits in u64.
+        let next = *total + value;
+        check_amount(next)?;
+        *total = next;
+    }
+    Ok(())
+}
+
+fn check_limit(value: u64, max: u64) -> Result<(), TxError> {
+    if value > max {
+        return Err(TxError::LimitExceeded { value, max });
+    }
+    Ok(())
 }
 
 /// Safe bounded byte cursor for wire decoding.
@@ -208,6 +261,20 @@ impl OutPoint {
     }
 }
 
+/// The 41 wire bytes of a read input (also its `InputCore`):
+/// `txid || index:u32 || ffffffff || 05`.
+pub fn encode_read_input(read: &OutPoint, out: &mut Vec<u8>) {
+    read.encode(out);
+    out.extend_from_slice(&u32::MAX.to_le_bytes());
+    out.push(INPUT_FLAG_READ);
+}
+
+/// One wire input: a consuming input or a read.
+enum WireInput {
+    Input(Input),
+    Read(OutPoint),
+}
+
 /// Single MAST branch witness (`Bytes(script) || Vec(h32 sibling) || Vec(Bytes(arg))`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchWitness {
@@ -273,6 +340,8 @@ pub enum InputAuth {
     Coinbase { data: Option<Vec<u8>> },
     /// `0x03`: Mint input (single `BranchWitness`).
     Mint { witness: BranchWitness },
+    /// `0x04`: Expired coin claim with no authorization payload.
+    ExpiredSpend,
 }
 
 /// Lotus v7 transaction input.
@@ -289,14 +358,50 @@ impl Input {
             InputAuth::Spend { .. } => INPUT_FLAG_SPEND,
             InputAuth::Coinbase { .. } => INPUT_FLAG_COINBASE,
             InputAuth::Mint { .. } => INPUT_FLAG_MINT,
+            InputAuth::ExpiredSpend => INPUT_FLAG_EXPIRED_SPEND,
         }
+    }
+
+    fn validate_sequence(&self) -> Result<(), TxError> {
+        if self.sequence == u32::MAX {
+            return Ok(());
+        }
+        match self.auth {
+            InputAuth::Spend { .. } if self.sequence & !RELATIVE_SEQUENCE_MASK == 0 => Ok(()),
+            InputAuth::ExpiredSpend => Err(TxError::InvalidExpiredSpendSequence),
+            _ => Err(TxError::InvalidInputSequence {
+                flags: self.flags(),
+                sequence: self.sequence,
+            }),
+        }
+    }
+
+    fn validate_mint_outpoint(&self) -> Result<(), TxError> {
+        if matches!(self.auth, InputAuth::Mint { .. })
+            && (self.prev_out.txid == [0u8; 32] || self.prev_out.index != 0)
+        {
+            return Err(TxError::InvalidMintOutpoint);
+        }
+        Ok(())
+    }
+
+    fn validate_spend_bounds(&self) -> Result<(), TxError> {
+        if let InputAuth::Spend {
+            path_index,
+            witnesses,
+        } = &self.auth
+        {
+            check_limit(*path_index, (MAX_OUTPUT_PATHS - 1) as u64)?;
+            check_limit(witnesses.len() as u64, MAX_WITNESSES_PER_INPUT as u64)?;
+        }
+        Ok(())
     }
 
     /// Number of branch witnesses carried by this input (0 for coinbase, 1 for mint).
     pub fn witness_count(&self) -> usize {
         match &self.auth {
             InputAuth::Spend { witnesses, .. } => witnesses.len(),
-            InputAuth::Coinbase { .. } => 0,
+            InputAuth::Coinbase { .. } | InputAuth::ExpiredSpend => 0,
             InputAuth::Mint { .. } => 1,
         }
     }
@@ -327,6 +432,7 @@ impl Input {
             InputAuth::Mint { witness } => {
                 witness.encode_core(out);
             }
+            InputAuth::ExpiredSpend => {}
         }
     }
 
@@ -356,14 +462,29 @@ impl Input {
             InputAuth::Mint { witness } => {
                 witness.encode_full(out);
             }
+            InputAuth::ExpiredSpend => {}
         }
     }
 
     pub fn decode(cur: &mut Cursor<'_>) -> Result<Self, TxError> {
+        match Self::decode_wire(cur)? {
+            WireInput::Input(input) => Ok(input),
+            WireInput::Read(_) => Err(TxError::InvalidInputFlags(INPUT_FLAG_READ)),
+        }
+    }
+
+    fn decode_wire(cur: &mut Cursor<'_>) -> Result<WireInput, TxError> {
         let prev_out = OutPoint::decode(cur)?;
         let sequence = cur.read_u32_le()?;
         let flags = cur.read_u8()?;
         let auth = match flags {
+            INPUT_FLAG_READ => {
+                // Nothing follows the flags byte.
+                if sequence != u32::MAX {
+                    return Err(TxError::ReadInputSequence);
+                }
+                return Ok(WireInput::Read(prev_out));
+            }
             INPUT_FLAG_SPEND => {
                 let path_index = cur.read_compact_size((MAX_OUTPUT_PATHS - 1) as u64)?;
                 let w_count = cur.read_compact_size(MAX_WITNESSES_PER_INPUT as u64)? as usize;
@@ -393,13 +514,17 @@ impl Input {
                 let witness = BranchWitness::decode(cur)?;
                 InputAuth::Mint { witness }
             }
+            INPUT_FLAG_EXPIRED_SPEND => InputAuth::ExpiredSpend,
             other => return Err(TxError::InvalidInputFlags(other)),
         };
-        Ok(Self {
+        let input = Self {
             prev_out,
             sequence,
             auth,
-        })
+        };
+        input.validate_sequence()?;
+        input.validate_mint_outpoint()?;
+        Ok(WireInput::Input(input))
     }
 }
 
@@ -427,10 +552,21 @@ impl Output {
         }
     }
 
+    fn validate_topology(&self) -> Result<(), TxError> {
+        // The canonical, distinct paths can contain at most 18 indices across
+        // six paths over four branches. Even with both optional commitments
+        // this caps the encoded output at 227 bytes.
+        check_limit(self.branches.len() as u64, MAX_OUTPUT_BRANCHES as u64)?;
+        check_limit(self.paths.len() as u64, MAX_OUTPUT_PATHS as u64)?;
+        self.validate()
+    }
+
     /// Validate structural consensus rules for this output.
     pub fn validate(&self) -> Result<(), TxError> {
+        check_amount(self.value)?;
         if (self.flags & !0x07) != 0
-            || ((self.flags & OUTPUT_FLAG_IS_BURN) != 0 && (self.flags & OUTPUT_FLAG_HAS_STATE) != 0)
+            || ((self.flags & OUTPUT_FLAG_IS_BURN) != 0
+                && (self.flags & OUTPUT_FLAG_HAS_STATE) != 0)
         {
             return Err(TxError::InvalidOutputFlags(self.flags));
         }
@@ -452,7 +588,7 @@ impl Output {
         }
 
         if self.branches.is_empty() || self.branches.len() > MAX_OUTPUT_BRANCHES {
-            return Err(TxError::InvalidBranches("branch count must be 1..=16"));
+            return Err(TxError::InvalidBranches("branch count must be 1..=4"));
         }
         let mut seen = HashSet::with_capacity(self.branches.len());
         for b in &self.branches {
@@ -467,7 +603,7 @@ impl Output {
             }
         } else {
             if self.paths.is_empty() || self.paths.len() > MAX_OUTPUT_PATHS {
-                return Err(TxError::InvalidPaths("spendable path count must be 1..=16"));
+                return Err(TxError::InvalidPaths("spendable path count must be 1..=6"));
             }
             let mut prev_path: Option<&[u8]> = None;
             for path in &self.paths {
@@ -559,7 +695,7 @@ impl Output {
         };
         let branch_count = cur.read_compact_size(MAX_OUTPUT_BRANCHES as u64)? as usize;
         if branch_count == 0 {
-            return Err(TxError::InvalidBranches("branch count must be 1..=16"));
+            return Err(TxError::InvalidBranches("branch count must be 1..=4"));
         }
         if cur.remaining() < branch_count * 32 {
             return Err(TxError::Truncated {
@@ -604,6 +740,7 @@ pub struct LegacyCoinOutput {
 
 impl LegacyCoinOutput {
     pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), TxError> {
+        check_amount(self.value)?;
         if self.script_pub_key.len() > MAX_LEGACY_SCRIPT_BYTES {
             return Err(TxError::LimitExceeded {
                 value: self.script_pub_key.len() as u64,
@@ -622,6 +759,7 @@ impl LegacyCoinOutput {
             return Err(TxError::InvalidOutputFlags(tag));
         }
         let value = cur.read_u64_le()?;
+        check_amount(value)?;
         let script_pub_key = cur.read_bytes(MAX_LEGACY_SCRIPT_BYTES)?;
         Ok(Self {
             value,
@@ -645,6 +783,13 @@ impl CoinOutput {
             CoinOutput::Legacy(l) => l.encode(&mut out)?,
         }
         Ok(out)
+    }
+
+    fn encode_for_signing(&self) -> Result<Vec<u8>, TxError> {
+        if let Self::Native(output) = self {
+            output.validate_topology()?;
+        }
+        self.encode_to_vec()
     }
 
     pub fn decode(cur: &mut Cursor<'_>) -> Result<Self, TxError> {
@@ -692,6 +837,9 @@ pub struct Transaction {
     pub version: u32,
     pub lock: u64,
     pub inputs: Vec<Input>,
+    /// Read inputs (flags `05`): encoded after every input and counted in
+    /// `input_count`, but neither spent nor in `CoinsRoot`.
+    pub reads: Vec<OutPoint>,
     pub outputs: Vec<Output>,
 }
 
@@ -701,12 +849,20 @@ impl Transaction {
         let mut hdr = [0u8; 16];
         hdr[0..4].copy_from_slice(&self.version.to_le_bytes());
         hdr[4..12].copy_from_slice(&self.lock.to_le_bytes());
-        hdr[12..14].copy_from_slice(&(self.inputs.len() as u16).to_le_bytes());
+        let input_count = (self.inputs.len() + self.reads.len()) as u16;
+        hdr[12..14].copy_from_slice(&input_count.to_le_bytes());
         hdr[14..16].copy_from_slice(&(self.outputs.len() as u16).to_le_bytes());
         hdr
     }
 
-    /// Validate outer structural constraints (version, lock, counts).
+    /// Whether this transaction is a coinbase transaction.
+    pub fn is_coinbase(&self) -> bool {
+        self.inputs
+            .iter()
+            .any(|input| matches!(input.auth, InputAuth::Coinbase { .. }))
+    }
+
+    /// Validate the transaction header and its structural input and output constraints.
     pub fn validate_structure(&self) -> Result<(), TxError> {
         if self.version != TX_VERSION_V7 {
             return Err(TxError::UnsupportedVersion(self.version));
@@ -719,34 +875,104 @@ impl Transaction {
                 value: lock_value,
             });
         }
-        if self.inputs.is_empty() || self.inputs.len() > MAX_INPUTS {
-            return Err(TxError::InvalidInputCount(self.inputs.len()));
+        let input_count = self.inputs.len() + self.reads.len();
+        if self.inputs.is_empty() || input_count > MAX_INPUTS {
+            return Err(TxError::InvalidInputCount(input_count));
         }
         if self.outputs.len() > MAX_OUTPUTS {
             return Err(TxError::InvalidOutputCount(self.outputs.len()));
         }
+        for input in &self.inputs {
+            input.validate_sequence()?;
+            input.validate_mint_outpoint()?;
+            input.validate_spend_bounds()?;
+        }
+        self.validate_shape_and_outpoints()?;
         for output in &self.outputs {
             output.validate()?;
         }
         Ok(())
     }
 
+    /// Enforce coinbase vs. ordinary transaction shape and reject repeated
+    /// outpoints across all inputs and reads (including when `reads` is empty).
+    fn validate_shape_and_outpoints(&self) -> Result<(), TxError> {
+        let lock_kind = (self.lock & 0xff) as u8;
+        if self.is_coinbase() {
+            if self.inputs.len() != 1
+                || !self.reads.is_empty()
+                || lock_kind != 0
+                || self.outputs.is_empty()
+                || self.outputs.iter().any(|output| {
+                    (output.flags & (OUTPUT_FLAG_HAS_TOKEN | OUTPUT_FLAG_HAS_STATE)) != 0
+                })
+            {
+                return Err(TxError::CoinbaseShape);
+            }
+        } else if !self.inputs.iter().any(|input| {
+            matches!(
+                input.auth,
+                InputAuth::Spend { .. } | InputAuth::ExpiredSpend
+            )
+        }) {
+            return Err(TxError::MissingSpendInput);
+        }
+
+        let mut seen = HashSet::with_capacity(self.inputs.len() + self.reads.len());
+        for input in &self.inputs {
+            if !seen.insert(input.prev_out) {
+                return Err(TxError::RepeatedOutpoint);
+            }
+        }
+        for read in &self.reads {
+            if !seen.insert(*read) {
+                return Err(TxError::RepeatedOutpoint);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_output_totals(&self) -> Result<(), TxError> {
+        validate_asset_totals(
+            self.outputs
+                .iter()
+                .map(|output| (output.token_id, output.value)),
+        )
+    }
+
     /// Encode this transaction into canonical Lotus v7 wire bytes.
     pub fn encode(&self) -> Result<Vec<u8>, TxError> {
+        self.validate_topology()?;
+        self.validate_output_totals()?;
         self.validate_structure()?;
         let mut out = Vec::new();
         out.extend_from_slice(&self.header_core());
         for inp in &self.inputs {
             inp.encode_full(&mut out);
         }
+        for read in &self.reads {
+            encode_read_input(read, &mut out);
+        }
         for o in &self.outputs {
             o.encode(&mut out)?;
         }
+        Self::check_wire_size(out.len())?;
         Ok(out)
+    }
+
+    fn check_wire_size(length: usize) -> Result<(), TxError> {
+        if length > MAX_TRANSACTION_BYTES {
+            return Err(TxError::LimitExceeded {
+                value: length as u64,
+                max: MAX_TRANSACTION_BYTES as u64,
+            });
+        }
+        Ok(())
     }
 
     /// Decode a canonical Lotus v7 transaction from wire bytes (rejecting trailing bytes).
     pub fn decode(bytes: &[u8]) -> Result<Self, TxError> {
+        Self::check_wire_size(bytes.len())?;
         let mut cur = Cursor::new(bytes);
         let version = cur.read_u32_le()?;
         if version != TX_VERSION_V7 {
@@ -770,23 +996,60 @@ impl Transaction {
             return Err(TxError::InvalidOutputCount(output_count));
         }
         let mut inputs = Vec::with_capacity(input_count);
+        let mut reads = Vec::new();
         for _ in 0..input_count {
-            inputs.push(Input::decode(&mut cur)?);
+            match Input::decode_wire(&mut cur)? {
+                WireInput::Read(read) => reads.push(read),
+                // Every read input follows every other input.
+                WireInput::Input(_) if !reads.is_empty() => {
+                    return Err(TxError::ReadInputOrder);
+                }
+                WireInput::Input(input) => inputs.push(input),
+            }
+        }
+        if inputs.is_empty() {
+            return Err(TxError::InvalidInputCount(inputs.len()));
         }
         let mut outputs = Vec::with_capacity(output_count);
         for _ in 0..output_count {
             outputs.push(Output::decode(&mut cur)?);
         }
         cur.finish()?;
-        Ok(Self {
+        let transaction = Self {
             version,
             lock,
             inputs,
+            reads,
             outputs,
+        };
+        transaction.validate_shape_and_outpoints()?;
+        transaction.validate_topology()?;
+        Ok(transaction)
+    }
+
+    fn validate_topology(&self) -> Result<(), TxError> {
+        for input in &self.inputs {
+            input.validate_spend_bounds()?;
+            if matches!(&input.auth, InputAuth::Spend { witnesses, .. } if witnesses.is_empty()) {
+                return Err(TxError::EmptySpendWitnesses);
+            }
+        }
+        for output in &self.outputs {
+            output.validate_topology()?;
+        }
+        Ok(())
+    }
+
+    fn read_leaves(&self, tag: &'static str) -> impl Iterator<Item = Hash32> + '_ {
+        self.reads.iter().map(move |read| {
+            let mut buf = Vec::with_capacity(READ_INPUT_BYTES);
+            encode_read_input(read, &mut buf);
+            tagged_hash(tag, &buf)
         })
     }
 
-    /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`.
+    /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`,
+    /// the read leaves last.
     pub fn inputs_root(&self) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
@@ -797,11 +1060,13 @@ impl Transaction {
                 inp.encode_core(&mut buf);
                 tagged_hash(TAG_INPUTCORE, &buf)
             })
+            .chain(self.read_leaves(TAG_INPUTCORE))
             .collect();
         indexed_tree_root(&leaves)
     }
 
-    /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`.
+    /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`,
+    /// the read leaves last.
     pub fn full_inputs_root(&self) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
@@ -812,8 +1077,18 @@ impl Transaction {
                 inp.encode_full(&mut buf);
                 tagged_hash(TAG_INPUTFULL, &buf)
             })
+            .chain(self.read_leaves(TAG_INPUTFULL))
             .collect();
         indexed_tree_root(&leaves)
+    }
+
+    /// `ReadsRoot = IndexedTreeRoot(InputCoreLeaf(read_k))`; `None` without reads.
+    pub fn reads_root(&self) -> Option<Hash32> {
+        if self.reads.is_empty() {
+            return None;
+        }
+        let leaves: Vec<Hash32> = self.read_leaves(TAG_INPUTCORE).collect();
+        Some(indexed_tree_root(&leaves))
     }
 
     /// Indexed Merkle root over `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
@@ -853,8 +1128,9 @@ impl Transaction {
     /// Compute the 32-byte `SigMessage` for a spend input under signing mode `0x00`, `0x01`, or `0x02`.
     ///
     /// `leaf_hash` is `branch_leaf(script)` for a native spend or `legacy_bridge_leaf(...)` for a legacy bridge spend.
-    /// `resolved_coins` must have length `self.inputs.len()`, with `Some(coin_output)` for each spend input
-    /// and `None` for each mint input.
+    /// Full mode requires one `resolved_coins` entry per input, with each spend coin resolved and
+    /// `None` for mint inputs. Partial modes require the selected input's coin.
+    /// Output totals and totals of all supplied spend coins must fit the per-asset amount cap.
     pub fn signature_message(
         &self,
         chain_id: &Hash32,
@@ -873,6 +1149,25 @@ impl Transaction {
         if !matches!(self.inputs[input_index].auth, InputAuth::Spend { .. }) {
             return Err(TxError::InvalidSigModeForInput { mode });
         }
+        self.validate_topology()?;
+        check_limit(u64::from(branch_index), (MAX_OUTPUT_BRANCHES - 1) as u64)?;
+        self.validate_output_totals()?;
+        let input_amounts = self
+            .inputs
+            .iter()
+            .zip(resolved_coins)
+            .filter(|(input, _)| {
+                matches!(
+                    input.auth,
+                    InputAuth::Spend { .. } | InputAuth::ExpiredSpend
+                )
+            })
+            .filter_map(|(_, coin)| match coin {
+                Some(CoinOutput::Native(output)) => Some((output.token_id, output.value)),
+                Some(CoinOutput::Legacy(output)) => Some((None, output.value)),
+                None => None,
+            });
+        validate_asset_totals(input_amounts)?;
 
         // SpendSelector = 0x01 || input_index:u32 || branch_index:u32 || leaf_hash:32 (41 bytes)
         let mut selector = [0u8; 41];
@@ -893,10 +1188,10 @@ impl Transaction {
                     Vec::with_capacity(resolved_coins.len());
                 for (i, c) in resolved_coins.iter().enumerate() {
                     match (&self.inputs[i].auth, c) {
-                        (InputAuth::Spend { .. }, Some(co)) => {
-                            encoded_coins.push(Some(co.encode_to_vec()?));
+                        (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, Some(co)) => {
+                            encoded_coins.push(Some(co.encode_for_signing()?));
                         }
-                        (InputAuth::Spend { .. }, None) => {
+                        (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, None) => {
                             return Err(TxError::MissingResolvedCoin(i));
                         }
                         (InputAuth::Mint { .. }, _) => encoded_coins.push(None),
@@ -926,20 +1221,16 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_to_vec()?;
+                let coin_bytes = coin.encode_for_signing()?;
                 let own_hash = own_input_hash(&input_core, &coin_bytes);
                 let o_root = self.outputs_root()?;
-
-                // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
-                let mut preimage = [0u8; 150];
-                preimage[0..32].copy_from_slice(chain_id);
-                preimage[32] = SigMode::OwnInputAllOutputs as u8;
-                preimage[33..37].copy_from_slice(&self.version.to_le_bytes());
-                preimage[37..45].copy_from_slice(&self.lock.to_le_bytes());
-                preimage[45..77].copy_from_slice(&own_hash);
-                preimage[77..109].copy_from_slice(&o_root);
-                preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(self.own_input_message(
+                    chain_id,
+                    SigMode::OwnInputAllOutputs,
+                    &own_hash,
+                    &o_root,
+                    &selector,
+                ))
             }
             SigMode::OwnInputOneOutput => {
                 if input_index >= self.outputs.len() {
@@ -954,35 +1245,272 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_to_vec()?;
+                let coin_bytes = coin.encode_for_signing()?;
                 let own_hash = own_input_hash(&input_core, &coin_bytes);
                 let out_bytes = self.outputs[input_index].encode_to_vec()?;
                 let out_leaf = output_leaf(&out_bytes);
-
-                // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
-                let mut preimage = [0u8; 150];
-                preimage[0..32].copy_from_slice(chain_id);
-                preimage[32] = SigMode::OwnInputOneOutput as u8;
-                preimage[33..37].copy_from_slice(&self.version.to_le_bytes());
-                preimage[37..45].copy_from_slice(&self.lock.to_le_bytes());
-                preimage[45..77].copy_from_slice(&own_hash);
-                preimage[77..109].copy_from_slice(&out_leaf);
-                preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(self.own_input_message(
+                    chain_id,
+                    SigMode::OwnInputOneOutput,
+                    &own_hash,
+                    &out_leaf,
+                    &selector,
+                ))
             }
         }
+    }
+
+    /// Modes 01 and 02: `ChainID || mode || version || lock || OwnInputHash
+    /// || outputs || ReadsRoot? || Selector` (150 bytes, or 182 with a read).
+    fn own_input_message(
+        &self,
+        chain_id: &Hash32,
+        mode: SigMode,
+        own_hash: &Hash32,
+        outputs: &Hash32,
+        selector: &[u8; 41],
+    ) -> Hash32 {
+        let mut preimage = Vec::with_capacity(182);
+        preimage.extend_from_slice(chain_id);
+        preimage.push(mode as u8);
+        preimage.extend_from_slice(&self.version.to_le_bytes());
+        preimage.extend_from_slice(&self.lock.to_le_bytes());
+        preimage.extend_from_slice(own_hash);
+        preimage.extend_from_slice(outputs);
+        if let Some(reads_root) = self.reads_root() {
+            preimage.extend_from_slice(&reads_root);
+        }
+        preimage.extend_from_slice(selector);
+        tagged_hash(TAG_SIGHASH, &preimage)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hash::{branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf};
+    use crate::hash::{
+        branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf, own_input_hash,
+    };
     use crate::schnorr::SecretKey;
 
     #[test]
+    fn signing_bounds_totals_on_each_side_for_each_asset() {
+        use crate::psbt::{Psbt, PsbtError};
+
+        let maximum = 1_u64 << 62;
+        let chain_id = [1; 32];
+        let script = vec![0x51];
+        let leaf = branch_leaf(&script);
+        let native = |value| Output::native_payment(value, leaf);
+        let asset = |id, value| Output {
+            flags: OUTPUT_FLAG_HAS_TOKEN,
+            token_id: Some([id; 32]),
+            ..native(value)
+        };
+        let spend = |index| Input {
+            prev_out: OutPoint {
+                txid: [index; 32],
+                index: 0,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Spend {
+                path_index: 0,
+                witnesses: vec![BranchWitness {
+                    script: script.clone(),
+                    siblings: vec![],
+                    args: vec![],
+                }],
+            },
+        };
+        let mut tx = Transaction {
+            reads: Vec::new(),
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![
+                spend(1),
+                spend(2),
+                spend(3),
+                Input {
+                    auth: InputAuth::ExpiredSpend,
+                    ..spend(4)
+                },
+                spend(5),
+            ],
+            outputs: vec![
+                native(maximum - 1),
+                native(1),
+                asset(1, maximum - 1),
+                asset(1, 1),
+                asset(2, maximum),
+            ],
+        };
+        let mut coins: Vec<_> = tx
+            .outputs
+            .iter()
+            .cloned()
+            .map(|output| Some(CoinOutput::Native(output)))
+            .collect();
+        coins[1] = Some(CoinOutput::Legacy(LegacyCoinOutput {
+            value: 1,
+            script_pub_key: script.clone(),
+        }));
+        tx.outputs[3].flags |= OUTPUT_FLAG_IS_BURN;
+        tx.outputs[3].paths.clear();
+        tx.encode().unwrap();
+        let error = TxError::LimitExceeded {
+            value: maximum + 1,
+            max: maximum,
+        };
+        let mut template = tx.clone();
+        template.inputs[3] = spend(4);
+        Psbt::from_template(chain_id, template.clone()).unwrap();
+        for index in [1, 3] {
+            let mut excessive_output = tx.clone();
+            excessive_output.outputs[index].value += 1;
+            assert_eq!(excessive_output.encode(), Err(error.clone()));
+            // Totals are a consensus rule, not a framing rule: the decoder still reads them.
+            let mut raw = excessive_output.header_core().to_vec();
+            for input in &excessive_output.inputs {
+                input.encode_full(&mut raw);
+            }
+            for output in &excessive_output.outputs {
+                output.encode(&mut raw).unwrap();
+            }
+            assert_eq!(Transaction::decode(&raw).unwrap(), excessive_output);
+            let mut excessive_template = template.clone();
+            excessive_template.outputs = excessive_output.outputs;
+            assert_eq!(
+                Psbt::from_template(chain_id, excessive_template),
+                Err(PsbtError::Wire(error.clone()))
+            );
+        }
+        for mode in [
+            SigMode::Full,
+            SigMode::OwnInputAllOutputs,
+            SigMode::OwnInputOneOutput,
+        ] {
+            let sign = |tx: &Transaction, coins: &[Option<CoinOutput>]| {
+                tx.signature_message(&chain_id, mode, 0, 0, &leaf, coins)
+            };
+            sign(&tx, &coins).unwrap();
+            if mode != SigMode::Full {
+                sign(&tx, &coins[..1]).unwrap();
+            }
+            for index in [1, 3] {
+                let mut excessive_output = tx.clone();
+                excessive_output.outputs[index].value += 1;
+                assert_eq!(sign(&excessive_output, &coins), Err(error.clone()));
+
+                let mut excessive_input = coins.clone();
+                excessive_input[index] = Some(match excessive_input[index].take().unwrap() {
+                    CoinOutput::Native(mut output) => {
+                        output.value += 1;
+                        CoinOutput::Native(output)
+                    }
+                    CoinOutput::Legacy(mut output) => {
+                        output.value += 1;
+                        CoinOutput::Legacy(output)
+                    }
+                });
+                assert_eq!(sign(&tx, &excessive_input), Err(error.clone()));
+            }
+        }
+    }
+
+    #[test]
+    fn bounds_individual_output_amounts_on_the_wire() {
+        let max = 1 << 62;
+        for flags in [
+            0,
+            OUTPUT_FLAG_IS_BURN,
+            OUTPUT_FLAG_HAS_TOKEN,
+            OUTPUT_FLAG_HAS_TOKEN | OUTPUT_FLAG_IS_BURN,
+        ] {
+            let mut output = Output::native_payment(max, [1; 32]);
+            output.flags = flags;
+            if flags & OUTPUT_FLAG_HAS_TOKEN != 0 {
+                output.token_id = Some([2; 32]);
+            }
+            if flags & OUTPUT_FLAG_IS_BURN != 0 {
+                output.paths.clear();
+            }
+            let mut wire = output.encode_to_vec().unwrap();
+            assert_eq!(Output::decode(&mut Cursor::new(&wire)).unwrap(), output);
+            output.value += 1;
+            let error = TxError::LimitExceeded {
+                value: output.value,
+                max,
+            };
+            assert_eq!(output.encode_to_vec(), Err(error.clone()));
+            wire[1..9].copy_from_slice(&output.value.to_le_bytes());
+            assert_eq!(Output::decode(&mut Cursor::new(&wire)), Err(error));
+        }
+    }
+
+    #[test]
+    fn bounds_legacy_coin_amounts_on_the_wire() {
+        let max = 1 << 62;
+        let mut coin = CoinOutput::Legacy(LegacyCoinOutput {
+            value: max,
+            script_pub_key: vec![0x51],
+        });
+        let mut wire = coin.encode_to_vec().unwrap();
+        assert_eq!(CoinOutput::decode(&mut Cursor::new(&wire)).unwrap(), coin);
+        let CoinOutput::Legacy(output) = &mut coin else {
+            unreachable!();
+        };
+        output.value += 1;
+        wire[1..9].copy_from_slice(&output.value.to_le_bytes());
+        let error = TxError::LimitExceeded {
+            value: max + 1,
+            max,
+        };
+        assert_eq!(coin.encode_to_vec(), Err(error.clone()));
+        assert_eq!(CoinOutput::decode(&mut Cursor::new(&wire)), Err(error));
+    }
+
+    #[test]
+    fn rejects_overlong_transaction_before_decoding() {
+        let wire = vec![0; MAX_TRANSACTION_BYTES + 1];
+        assert_eq!(
+            Transaction::decode(&wire),
+            Err(TxError::LimitExceeded {
+                value: wire.len() as u64,
+                max: MAX_TRANSACTION_BYTES as u64,
+            })
+        );
+    }
+
+    #[test]
+    fn round_trips_witnesses_above_the_old_script_and_argument_caps() {
+        let transaction = Transaction {
+            reads: Vec::new(),
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![Input {
+                prev_out: OutPoint {
+                    txid: [1; 32],
+                    index: 0,
+                },
+                sequence: u32::MAX,
+                auth: InputAuth::Spend {
+                    path_index: 0,
+                    witnesses: vec![BranchWitness {
+                        script: vec![0x4e; MAX_SCRIPT_BYTES],
+                        siblings: vec![],
+                        args: vec![vec![]; 65],
+                    }],
+                },
+            }],
+            outputs: vec![],
+        };
+        let wire = transaction.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
+    }
+
+    #[test]
     fn p01_worked_example_exact_digests() {
-        // docs/lotus-v2/decisions/encoding-and-signatures.md lines 210-221
+        // The P01 worked example transaction; digests from the Python reference (node tags).
         let tx_hex = concat!(
             "07000000",
             "0000000000000000",
@@ -1018,7 +1546,7 @@ mod tests {
         let txid = tx.txid(&chain_id).unwrap();
         assert_eq!(
             hex::encode(txid),
-            "3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657"
+            "207f3d5365973d3ae4366c6af8c74a9d3e5a4eb97e2a0755ed04cb0bdf2e2d6f"
         );
 
         let spk = hex::decode("76a914751e76e8199196d454941c45d1b3a323f1433bd688ac").unwrap();
@@ -1035,19 +1563,19 @@ mod tests {
         let bridge_leaf = legacy_bridge_leaf(&spk, &[]);
         assert_eq!(
             hex::encode(bridge_leaf),
-            "943ec67e1dd394da454208d43d3957b77b23ea6a70ff6e61707347efbb12b45e"
+            "f0ae8a72b988791ff47d001ef977dd115241496c21bf9d0f9740c221bc22dbfa"
         );
 
         assert_eq!(
             hex::encode(coin_leaf(Some(&legacy_coin_bytes))),
-            "a881470d5e29d864e07d2094e0fe8a7195d68be36f32e470ff0e2fe2ec7e5d99"
+            "47ca48f488a36059886ecd5863a05a7e6539e7555fe1382ef3dfba397b5b017d"
         );
 
         let mut input_core = Vec::new();
         tx.inputs[0].encode_core(&mut input_core);
         assert_eq!(
             hex::encode(own_input_hash(&input_core, &legacy_coin_bytes)),
-            "8b3978b64ccd6e14070ffed671e151eaa363ebc46ca6e48a2e5abc119a160e09"
+            "4f801d144487b8000e1cd64ccd5677702eec5bf0142a79c1e4549a4782b3ff9b"
         );
 
         let resolved = vec![Some(legacy_coin)];
@@ -1056,7 +1584,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m0),
-            "584dbc9bbbba009203e8233f89f17518c9ea121844249f3ad2cdfab291e5b78c"
+            "85f738d4211bfbd50b885124a07fed9c4fb9c72eb2ff0081f8bcd3fd86e44272"
         );
         let m1 = tx
             .signature_message(
@@ -1070,7 +1598,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m1),
-            "abffe6f725ee8914b5c97c53ceead472073600598d70055c91b16150347e955a"
+            "c235626cb04909e4d3207491ffa2adb9d08425e54b3442c1cf25f1d4da7c6cac"
         );
         let m2 = tx
             .signature_message(
@@ -1084,7 +1612,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m2),
-            "c61e5af8cd8ab6a6fcae5c39105990312cd2f45580bbbcbccc0d17a082d6791b"
+            "b914e38791aeb99c13a3ccabf6f81a679654b9c567be1c7b20610121aaf72e90"
         );
     }
 
@@ -1099,6 +1627,7 @@ mod tests {
 
         let spent_coin = CoinOutput::Native(Output::native_payment(100_000, leaf));
         let mut tx = Transaction {
+            reads: Vec::new(),
             version: TX_VERSION_V7,
             lock: 0,
             inputs: vec![Input {
@@ -1124,14 +1653,7 @@ mod tests {
         let txhash_before = tx.txhash(&chain_id).unwrap();
 
         let msg = tx
-            .signature_message(
-                &chain_id,
-                SigMode::Full,
-                0,
-                0,
-                &leaf,
-                &[Some(spent_coin)],
-            )
+            .signature_message(&chain_id, SigMode::Full, 0, 0, &leaf, &[Some(spent_coin)])
             .unwrap();
         let sig = sk.sign(&msg).unwrap();
         pk.verify(&msg, &sig).unwrap();
@@ -1151,5 +1673,248 @@ mod tests {
         let wire = tx.encode().unwrap();
         let decoded = Transaction::decode(&wire).unwrap();
         assert_eq!(decoded, tx);
+    }
+
+    fn dummy_spend(txid_byte: u8, index: u32) -> Input {
+        Input {
+            prev_out: OutPoint {
+                txid: [txid_byte; 32],
+                index,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Spend {
+                path_index: 0,
+                witnesses: vec![BranchWitness {
+                    script: vec![0x4e],
+                    siblings: vec![],
+                    args: vec![],
+                }],
+            },
+        }
+    }
+
+    fn dummy_coinbase() -> Input {
+        Input {
+            prev_out: OutPoint {
+                txid: [0u8; 32],
+                index: 1,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Coinbase { data: None },
+        }
+    }
+
+    fn dummy_mint(txid: Hash32, index: u32) -> Input {
+        Input {
+            prev_out: OutPoint { txid, index },
+            sequence: u32::MAX,
+            auth: InputAuth::Mint {
+                witness: BranchWitness {
+                    script: vec![0x4e],
+                    siblings: vec![],
+                    args: vec![],
+                },
+            },
+        }
+    }
+
+    fn raw_wire_unchecked(tx: &Transaction) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&tx.header_core());
+        for inp in &tx.inputs {
+            inp.encode_full(&mut out);
+        }
+        for read in &tx.reads {
+            encode_read_input(read, &mut out);
+        }
+        for o in &tx.outputs {
+            o.encode(&mut out).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn rejects_duplicate_input_outpoints_without_reads() {
+        let tx = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_spend(0x11, 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x22; 32])],
+        };
+        assert_eq!(tx.validate_structure(), Err(TxError::RepeatedOutpoint));
+        assert_eq!(tx.encode(), Err(TxError::RepeatedOutpoint));
+        let wire = raw_wire_unchecked(&tx);
+        assert_eq!(Transaction::decode(&wire), Err(TxError::RepeatedOutpoint));
+    }
+
+    #[test]
+    fn enforces_coinbase_shape_and_exposes_is_coinbase() {
+        let valid_coinbase = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_coinbase()],
+            reads: vec![],
+            outputs: vec![Output::native_payment(5_000, [0x33; 32])],
+        };
+        assert!(valid_coinbase.is_coinbase());
+        let wire = valid_coinbase.encode().unwrap();
+        let decoded = Transaction::decode(&wire).unwrap();
+        assert!(decoded.is_coinbase());
+
+        // [Spend, Coinbase] must be rejected and reported as coinbase.
+        let spend_then_coinbase = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_coinbase()],
+            reads: vec![],
+            outputs: vec![Output::native_payment(5_000, [0x33; 32])],
+        };
+        assert!(spend_then_coinbase.is_coinbase());
+        assert_eq!(
+            spend_then_coinbase.validate_structure(),
+            Err(TxError::CoinbaseShape)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&spend_then_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with non-zero lock_kind rejected.
+        let locked_coinbase = Transaction {
+            lock: 1 | (100 << 8),
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&locked_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with zero outputs rejected.
+        let empty_out_coinbase = Transaction {
+            outputs: vec![],
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&empty_out_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with token output rejected.
+        let token_coinbase = Transaction {
+            outputs: vec![Output {
+                flags: OUTPUT_FLAG_HAS_TOKEN,
+                value: 1_000,
+                token_id: Some([0x44; 32]),
+                state_root: None,
+                branches: vec![[0x33; 32]],
+                paths: vec![vec![0]],
+            }],
+            ..valid_coinbase.clone()
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&token_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+
+        // Coinbase with state output rejected.
+        let state_coinbase = Transaction {
+            outputs: vec![Output {
+                flags: OUTPUT_FLAG_HAS_STATE,
+                value: 1_000,
+                token_id: None,
+                state_root: Some([0x55; 32]),
+                branches: vec![[0x33; 32]],
+                paths: vec![vec![0]],
+            }],
+            ..valid_coinbase
+        };
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&state_coinbase)),
+            Err(TxError::CoinbaseShape)
+        );
+    }
+
+    #[test]
+    fn rejects_mint_only_tx_and_invalid_mint_pseudo_outpoint() {
+        let mint_only = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_mint([0x77; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert!(!mint_only.is_coinbase());
+        assert_eq!(
+            mint_only.validate_structure(),
+            Err(TxError::MissingSpendInput)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&mint_only)),
+            Err(TxError::MissingSpendInput)
+        );
+
+        // Zero prev_txid on mint rejected even alongside a valid spend.
+        let zero_txid_mint = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0u8; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert_eq!(
+            zero_txid_mint.validate_structure(),
+            Err(TxError::InvalidMintOutpoint)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&zero_txid_mint)),
+            Err(TxError::InvalidMintOutpoint)
+        );
+
+        // Non-zero prev_index on mint rejected even alongside a valid spend.
+        let nonzero_idx_mint = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0x77; 32], 1)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        assert_eq!(
+            nonzero_idx_mint.validate_structure(),
+            Err(TxError::InvalidMintOutpoint)
+        );
+        assert_eq!(
+            Transaction::decode(&raw_wire_unchecked(&nonzero_idx_mint)),
+            Err(TxError::InvalidMintOutpoint)
+        );
+
+        // Valid spend + valid mint passes.
+        let valid_mint_tx = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![dummy_spend(0x11, 0), dummy_mint([0x77; 32], 0)],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        let wire = valid_mint_tx.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), valid_mint_tx);
+
+        // ExpiredSpend alone satisfies ordinary spend requirement.
+        let expired_only = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![Input {
+                prev_out: OutPoint {
+                    txid: [0x88; 32],
+                    index: 0,
+                },
+                sequence: u32::MAX,
+                auth: InputAuth::ExpiredSpend,
+            }],
+            reads: vec![],
+            outputs: vec![Output::native_payment(1_000, [0x33; 32])],
+        };
+        let wire = expired_only.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), expired_only);
     }
 }

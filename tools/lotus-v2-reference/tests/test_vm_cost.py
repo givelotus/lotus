@@ -59,6 +59,24 @@ class SizeCostTests(unittest.TestCase):
                                selected=wide_profile).cost, 1 + 16 + 812)
         self.assertEqual(sized("f0").state.main, (1,))
 
+    def test_enumerate_charges_the_numeric_width_of_its_count(self):
+        vm = VMProfile(512, 8, 8192, 16, 8, 65536, 8, 10_000_000, 1,
+                       {op: price for op in ASSIGNED})
+        for initial, width in (((0,), 16), ((15,), 16), ((32,), 32), ((1024,), 1024), ((8192,), 1024)):
+            with self.subTest(initial=initial):
+                cost = sized("69796a4e", initial=initial, selected=vm).cost
+                self.assertEqual(cost, 1 + width + 256 * (1 + 17) + 17)
+        # An empty stack or unknown state still reserves a full numeric operand.
+        for prefix in ("", "79"):
+            self.assertEqual(sized(prefix + "696a", selected=vm).cost
+                             - sized(prefix, selected=vm).cost, 1 + 1024 + 256)
+
+    def test_transaction_count_loops_stop_at_256(self):
+        for script in ("c969796a4e", "ca69796a4e"):
+            with self.subTest(script=script):
+                self.assertEqual(sized(script, inputs=300, outputs=300).cost,
+                                 sized(script, inputs=256, outputs=256).cost)
+
     def test_loop_bounds_and_break_height(self):
         # N(1) ENUMERATE DROP ENDENUMERATE N(1): the literal bound is 1.
         no_growth = sized("4e69796a4e")
@@ -94,6 +112,26 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(sized("4e694e4e6d6a").state, UNKNOWN)
         # Outside a loop it has no exit target and the sequence continues.
         self.assertEqual(sized("004e6d").state.main, ())
+
+    def test_break_depth_is_charged_at_its_slot_bound(self):
+        # The same loop with a 32-byte depth: COND_BREAK(32, 16), and the push is
+        # one byte of framing and 32 of data.
+        wide = "20" + "01" + "00" * 31
+        level = sized("4e697900" + wide + "6d6a")
+        self.assertEqual(level.cost, 17 + 17 + 1*(1 + 17 + 17 + 33 + (1+32+16)))
+
+    def test_a_product_is_bounded_by_the_sum_of_its_operands(self):
+        # Two 16-byte numbers multiply to a 32-byte bound, and squaring that
+        # gives 64: each later instruction is charged by the wider bound.
+        n16 = "10" + "02" + "00" * 15
+        self.assertEqual(sized(n16 + n16 + "a0").state.main, (32,))
+        self.assertEqual(sized(n16 + n16 + "a0" + "7aa0").state.main, (64,))
+        # The bound stops at the element limit, 128 bytes in this test profile.
+        self.assertEqual(sized(n16 + "7aa0" * 3).state.main, (128,))
+        self.assertEqual(sized(n16 + "7aa0" * 7).state.main, (128,))
+        wide = VMProfile(512, 8, 8192, 16, 8, 65536, 8, 10_000_000, 1,
+                         {op: price for op in ASSIGNED})
+        self.assertEqual(sized(n16 + "7aa0" * 7, selected=wide).state.main, (2048,))
 
     def test_statehash_charges_items_count_and_framing(self):
         # PUSH aa (2) + PUSH empty (1) + N(2) (17), then STATEHASH pops the count
@@ -266,7 +304,7 @@ class SizeCostTests(unittest.TestCase):
         c16 = sized("a0", initial=(16, 16), selected=wide_profile)
         c32 = sized("a0", initial=(32, 32), selected=wide_profile)
         c64 = sized("a0", initial=(64, 64), selected=wide_profile)
-        self.assertEqual(c16.state.main, (16,))
+        self.assertEqual(c16.state.main, (32,))
         self.assertEqual(c32.state.main, (64,))
         self.assertEqual(c64.state.main, (128,))
         self.assertLess(c16.cost, c32.cost)
@@ -281,6 +319,29 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(num2bin_32.state.main, (2048,))
         pick_32 = sized("20" + "00" * 32 + "7d", initial=(16, 64), selected=wide_profile)
         self.assertEqual(pick_32.state.main, (16, 64, 64))
+
+    def test_roll_depth_surcharge_under_approved_pricing(self):
+        from lotus_v2_reference.approved_cost import approved_vm_profile
+
+        approved = approved_vm_profile()
+        push16 = lambda n: "10" + n.to_bytes(16, "little", signed=True).hex()
+        # Literal depth d pays floor(d / 32) on ROLL (7e) and 0 on PICK (7d).
+        for depth in (0, 31, 32, 63, 64, 96):
+            roll = sized("4e" * 40 + push16(depth) + "7e", initial=(32,) * 60, selected=approved).cost
+            pick = sized("4e" * 40 + push16(depth) + "7d", initial=(32,) * 60, selected=approved).cost
+            self.assertEqual(roll - pick, depth // 32, depth)
+        # Dynamic index in known state pays floor((remaining - 1) / 32).
+        for n in (1, 32, 33, 34, 64):
+            roll = sized("7e", initial=(32,) * n, selected=approved).cost
+            # POP index leaves n - 1 items; base 1 + ceil((32 + 32) / 1024) = 2 for n >= 2,
+            # or ceil((32 + 8192) / 1024) = 9 for n == 1 (empty after pop), plus depth surcharge.
+            expected_base = 10 if n == 1 else 2
+            expected_depth = (n - 2) // 32 if n >= 2 else 0
+            self.assertEqual(roll, expected_base + expected_depth, n)
+        # Underflow / unknown state pays floor(max_stack_items / 32) = 31 extra.
+        roll_empty = sized("7e", initial=(), selected=approved).cost
+        pick_empty = sized("7d", initial=(), selected=approved).cost
+        self.assertEqual(roll_empty - pick_empty, approved.max_stack_items // 32)
 
 
 if __name__ == "__main__":

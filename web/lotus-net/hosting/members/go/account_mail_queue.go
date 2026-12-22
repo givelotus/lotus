@@ -45,6 +45,15 @@ const pendingAccountMailIssue = `
 		AND NOT EXISTS (
 			SELECT 1 FROM citizens.accounts AS a WHERE a.email = e.email AND a.email_verified_at IS NOT NULL
 		)
+    UNION ALL
+    SELECT e.new_email,e.expires_at FROM citizens.email_changes e
+    JOIN citizens.accounts a ON a.id=e.account_id
+    WHERE $1='email-change' AND e.token_digest=$2 AND a.credential_epoch=e.credential_epoch
+    UNION ALL
+    SELECT a.email, n.expires_at
+    FROM citizens.existing_account_notices AS n
+    JOIN citizens.accounts AS a ON a.id = n.account_id
+    WHERE $1 = 'existing-account' AND n.token_digest = $2 AND a.email_verified_at IS NOT NULL
 `
 
 const accountMailMaxAttempts = 6
@@ -82,12 +91,21 @@ func accountMailIssuance(entry outboxEntry) ([32]byte, error) {
 		}
 		return sha256.Sum256(raw), nil
 	}
+	if entry.Kind == existingAccountMailKind {
+		raw, valid := existingAccountMailToken(link)
+		if !valid {
+			return empty, invalid
+		}
+		return sha256.Sum256(raw), nil
+	}
 
 	var values string
 	var field string
 	switch {
 	case entry.Kind == "verification" && link.EscapedPath() == verifyPath:
 		values, field = link.RawQuery, "token"
+	case entry.Kind == "email-change" && link.EscapedPath() == "/citizens/" && link.RawQuery == "":
+		values, field = link.Fragment, "email-change"
 	case entry.Kind == "password-reset" && link.EscapedPath() == resetPagePath:
 		values, field = link.Fragment, "reset"
 	default:

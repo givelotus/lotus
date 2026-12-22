@@ -1,14 +1,27 @@
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
-import reviewRegistry from '../../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
-import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
+import reviewRegistry from '../../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import { hostedVaseNetworkProfile, qualifiedHostedVaseProfile, withChainIdentity } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, K, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 export function selectMiningProfile(id = registry.active_profiles.regtest, {
-  hosted = false, checkpoint, profiles = registry,
+  hosted = false, checkpoint, profiles = registry, identity,
 } = {}) {
   const activeRegtest = id === registry.active_profiles.regtest
-  const selected = hosted ? qualifiedHostedVaseProfile(profiles, id, checkpoint)
-    : activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
+  // A hosted pool beside its node passes the identity that node reports, so a
+  // testnet reset needs no new registry row. The registry still names the network.
+  const identityOrder = identity?.rpcGenesisByteOrder
+    ?? (identity?.genesisRpc && identity?.genesisChronik
+      ? (identity.genesisRpc === identity.genesisChronik ? 'native' : 'reverse-native')
+      : undefined)
+  const selected = hosted
+    ? identity
+      ? withChainIdentity(hostedVaseNetworkProfile(profiles, id), {
+          ...identity,
+          checkpoint,
+          ...(identityOrder && { rpcGenesisByteOrder: identityOrder }),
+        })
+      : qualifiedHostedVaseProfile(profiles, id, checkpoint)
+    : activeRegtest ? profiles.profiles[id] : reviewRegistry.profiles[id]
   if (!selected || (!hosted && (activeRegtest ? selected.rpc_network !== 'regtest'
     : selected.rpc_network !== 'test' || selected.status !== 'provisional-daemon'))
       || !Object.hasOwn(K, selected.native_address_hrp)) {
@@ -31,8 +44,11 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
 export class InvalidMiningLink extends Error {}
 
 export function createMiningProfileStore(db, profileId, options) {
-  const { chronikGenesis, chronikProfileId, rpcHashOrder, coinbaseMaturityBlocks, ...profile } =
-    selectMiningProfile(profileId, options)
+  const profile = { ...selectMiningProfile(profileId, options) }
+  delete profile.chronikGenesis
+  delete profile.chronikProfileId
+  delete profile.rpcHashOrder
+  delete profile.coinbaseMaturityBlocks
   Object.freeze(profile)
   const { id } = profile
   db.exec(`

@@ -7,10 +7,14 @@ import http from 'node:http';
 import {Readable} from 'node:stream';
 import {ApiError,Client,sameSnapshot} from '../dist/client.js';
 
-const [base,kind,revision,expectedBuckets,staleFile,phase='baseline'] = process.argv.slice(2);
+const [base,kind,revision,expectedBuckets,staleFile,phase='baseline',nativeWork,nativePayout] = process.argv.slice(2);
 assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(['regtest','captured-testnet'].includes(kind));
 const testnet=kind==='captured-testnet';
+if(!testnet){
+  assert.match(nativeWork,/^[0-9]+$/);
+  assert.match(nativePayout,/^[0-9]+$/);
+}
 const fetcher=(url,init)=>{
   assert.equal(new URL(url).origin,base);
   const headers=new Headers(init?.headers);
@@ -82,9 +86,9 @@ const stats=await get('/stats?window_blocks=1');
 assert.ok(sameSnapshot(price,stats));
 assert.equal(stats.data.accounting.scope,'genesis_reconciled_native_facts');
 assert.equal(stats.data.accounting.history_revision,revision);
-assert.equal(stats.data.accounting.totals.expected_work,testnet?'131072':'6');
+assert.equal(stats.data.accounting.totals.expected_work,testnet?'131072':nativeWork);
 assert.equal(stats.data.accounting.totals.explicit_burn_atoms,'0');
-assert.equal(stats.data.accounting.totals.gross_coinbase_payout_atoms,testnet?'5000000000':'14999999265');
+assert.equal(stats.data.accounting.totals.gross_coinbase_payout_atoms,testnet?'5000000000':nativePayout);
 assert.equal(stats.data.supply.circulating_atoms,null);
 assert.equal(stats.data.rewards.total_subsidy_atoms,null);
 const electricity=await get('/electricity/history?from=2026-09-01&to=2026-10-01');

@@ -15,8 +15,10 @@ void main() {
 
     expect(key.xpubkey, key.xpubkey);
     // Derivaiton works properly from both HDPublicKey and HDPrivateKey
-    expect(key.hdPublicKey.deriveChildKey('m/44/145/0').xpubkey,
-        key.deriveChildKey('m/44/145/0').xpubkey);
+    expect(
+      key.hdPublicKey.deriveChildKey('m/44/145/0').xpubkey,
+      key.deriveChildKey('m/44/145/0').xpubkey,
+    );
   });
 
   test('HDPublicKey generates correct sub addresses', () async {
@@ -38,17 +40,18 @@ void main() {
       'bitcoincash:qz2wp4e4r5tw64wjg5pkd84pj80jeutrhyx2jz8p3r',
       'bitcoincash:qr2xxm2jqtdzhjrau7k77j4md0yx5spddstvqclrrg',
       'bitcoincash:qr4vjy45c2ynx373anphps46jghd7kaktyhtspanvq',
-      'bitcoincash:qppeh23mmq2k0jpjtte6069frmkdcgh8zc4wfjmd82'
+      'bitcoincash:qppeh23mmq2k0jpjtte6069frmkdcgh8zc4wfjmd82',
     ];
     addresses.asMap().forEach((keyNumber, address) {
       expect(
-          masterReceiveKey
-              .deriveChildNumber(keyNumber)
-              .publicKey
-              .toAddress()
-              .toCashAddress(),
-          address,
-          reason: 'Keynumber $keyNumber failed to check against test vectors');
+        masterReceiveKey
+            .deriveChildNumber(keyNumber)
+            .publicKey
+            .toAddress()
+            .toCashAddress(),
+        address,
+        reason: 'Keynumber $keyNumber failed to check against test vectors',
+      );
     });
 
     final masterChangeKey = masterAccountKey.deriveChildNumber(1).hdPublicKey;
@@ -66,13 +69,14 @@ void main() {
     ];
     changeAddresses.asMap().forEach((keyNumber, address) {
       expect(
-          masterChangeKey
-              .deriveChildNumber(keyNumber)
-              .publicKey
-              .toAddress()
-              .toCashAddress(),
-          address,
-          reason: 'Keynumber $keyNumber failed to check against test vectors');
+        masterChangeKey
+            .deriveChildNumber(keyNumber)
+            .publicKey
+            .toAddress()
+            .toCashAddress(),
+        address,
+        reason: 'Keynumber $keyNumber failed to check against test vectors',
+      );
     });
   });
 }

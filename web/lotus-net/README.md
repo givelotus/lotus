@@ -8,7 +8,7 @@ npm run generate
 python3 -m http.server 4178 --bind 127.0.0.1 --directory .output/public
 ```
 
-The dedicated wallet hostname serves the release status in hosting/vase-status. The marketing site links to the recorded private test payment. The integrated preview links to the network-connected wallet on loopback.
+The dedicated wallet hostname serves Vase Web (`wallets/vase-web`). The marketing site links to the recorded private test payment. The integrated preview links to the network-connected wallet on loopback.
 
 Open http://127.0.0.1:4178/ on this Mac. The server root is .output/public/. Page components live in app/pages/ and share navigation in app/app.vue. For local editing with hot reload, run npm run dev. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
 
@@ -51,7 +51,7 @@ Automated Chrome visits at 1440, 390 and 320 CSS pixels started at Home for each
 
 These checks cover routes and visible instructions. First-time-user comprehension and the author’s approval of the first-person text still need human review.
 
-The Developers directory and its downloadable JSON share app/data/tooling.json and the wallet profile in sdk/fixtures/vase-v2-regtest/1.json. The generate, build and dev commands first render V2 specification pages from public Git revision 00505898840826b09be2ecbb4c176f37b4e040c9. Use a repository checkout containing that commit. The generator reads immutable Git objects, so local drafts cannot enter this snapshot. Published URLs include the revision. Preserve previous snapshots when introducing a newer one.
+The Developers directory and its downloadable JSON share app/data/tooling.json and the wallet profile in sdk/fixtures/vase-v2-regtest/1.json. The generate, build and dev commands first render the specification pages from `docs/lotus/` in the tree being built, so a merge that changes a specification changes the site. A specification file the site publishes that is missing from the tree fails the build. Source links name the build's commit (`BUILD_VCS_NUMBER`, else `git rev-parse HEAD`, else `main`).
 
 ## Browser journeys by visitor goal
 

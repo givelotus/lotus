@@ -96,7 +96,7 @@ checks remain separate requirements before publication or deployment.
 
 Follow-up integration also passes the normal Chronik-enabled build, Rust checks,
 all 156 C++ check targets, and isolated mainnet Chronik parity. See
-[v1 validation](v1-8c67fe1e85-validation.md) for the exact source and evidence.
+[historical Lotus Legacy validation](../../docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) for the exact source and evidence.
 
 ## Reference patch message backfill
 

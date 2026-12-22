@@ -7,14 +7,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lotus_dart/lotus.dart';
 import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'secure_storage_test.dart' show MemoryStorage;
+
+import 'package:lotus_dart/lotus.dart' show Address, NetworkType;
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        deriveLotusPaymentCodeKeys,
+        encodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart' show V2Network;
+
+import 'support/v2_fixture.dart';
 
 class _Storage extends MemoryStorage {
   _Storage(super.values, {super.failKey});
@@ -48,19 +58,26 @@ class _SyncDeviceContacts extends DeviceContacts {
     [DeviceContactLink('phone-a', 'Phone Alice', null)],
   );
   final requests = <bool>[];
+  final writes = <(String, String)>[];
+  final writtenNotes = <String?>[];
+  bool allowWrite = true;
   bool fail = false;
-  bool failPhoneWrite = false;
-  final phoneWrites = <WalletContact>[];
-  @override
-  Future<void> writeAddress(WalletContact contact) async {
-    if (failPhoneWrite) throw StateError('fixture denied');
-    phoneWrites.add(contact);
-  }
 
   @override
   bool get supported => true;
   @override
   Stream<void> get changes => events.stream;
+  @override
+  Future<bool> writeLotusContact(
+    String contactId,
+    String addressOrPaymentCode, {
+    String? note,
+  }) async {
+    if (!allowWrite) return false;
+    writes.add((contactId, addressOrPaymentCode));
+    writtenNotes.add(note);
+    return true;
+  }
   @override
   Future<DeviceContactsSnapshot> read({bool requestPermission = false}) async {
     requests.add(requestPermission);
@@ -70,10 +87,35 @@ class _SyncDeviceContacts extends DeviceContacts {
 }
 
 void main() {
-  final address = Address.fromHex(
-    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-    NetworkType.MAIN,
-  ).toXAddress();
+  // These fixtures are testnet records and payment codes.
+  constants.activeNetwork = V2Network.testnet;
+  test(
+    'testnet contacts do not open or rewrite the regtest address book',
+    () async {
+      final storage = _Storage({contactsStorageKey: 'previous address book'});
+      final model = ContactsModel(storage: storage, network: V2Network.testnet);
+      await model.load();
+      expect(model.loaded, true);
+      expect(model.contacts, isEmpty);
+      final address = fixtureKey(1).address(V2Network.testnet).encode();
+      await model.save(name: 'Testnet contact', address: address);
+      expect(storage.values[contactsStorageKey], 'previous address book');
+      expect(storage.writes, ['vase_contacts_v2_public_testnet']);
+      final reopened = ContactsModel(
+        storage: storage,
+        network: V2Network.testnet,
+      );
+      await reopened.load();
+      expect(reopened.contacts.single.address, address);
+      reopened.dispose();
+      model.dispose();
+    },
+  );
+
+  final activeContactsStorageKey = constants.activeNetwork == V2Network.testnet
+      ? 'vase_contacts_v2_public_testnet'
+      : contactsStorageKey;
+  final address = fixtureAddress;
   late _Storage storage;
   late ContactsModel model;
   setUp(() {
@@ -82,8 +124,9 @@ void main() {
   });
   tearDown(() => model.dispose());
 
-  for (final outcome in ['confirm', 'cancel', 'failure', 'local only']) {
-    testWidgets('editor phone update: $outcome', (tester) async {
+  testWidgets(
+    'phone contacts are strictly opt-in read-only and never offer OS write-back',
+    (tester) async {
       final phone = _SyncDeviceContacts();
       addTearDown(phone.events.close);
       await tester.pumpWidget(
@@ -92,42 +135,49 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Opening ContactsPage must not automatically prompt or read OS Contacts.
+      expect(phone.requests, isEmpty);
+      expect(phone.events.hasListener, isFalse);
+      expect(find.text('Import / Sync from phone contacts'), findsOneWidget);
+      expect(find.text('Phone Alice'), findsNothing);
+
+      // Explicitly opt in to read-only phone contacts sync.
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
+      expect(phone.requests, [true]);
+      expect(find.text('Phone Alice'), findsOneWidget);
+
+      // Saving a linked phone contact shows the sync helper and writes back cleanly.
       await tester.tap(find.text('Phone Alice'));
       await tester.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.text('Also update phone contact'), findsNothing);
+      expect(
+        find.text('Saves to Vase and updates this phone contact.'),
+        findsOneWidget,
+      );
       await tester.enterText(
-        find.widgetWithText(TextField, 'Lotus address'),
+        find.widgetWithText(TextField, 'Payment code or address'),
         address,
       );
-      if (outcome != 'local only') {
-        await tester.ensureVisible(find.byType(CheckboxListTile));
-        await tester.tap(find.byType(CheckboxListTile));
-      }
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
       await tester.pumpAndSettle();
+      expect(find.text('Lotus address'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save address to phone contact?'), findsNothing);
       expect(model.contacts.single.address, address);
-      expect(phone.phoneWrites, isEmpty);
-      if (outcome != 'local only') {
-        expect(find.text('Save address to phone contact?'), findsOneWidget);
-        phone.failPhoneWrite = outcome == 'failure';
-        await tester.tap(
-          find.widgetWithText(
-            TextButton,
-            outcome == 'cancel' ? 'Cancel' : 'Save address',
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(phone.phoneWrites.length, outcome == 'confirm' ? 1 : 0);
       expect(model.contacts.single.deviceContactId, 'phone-a');
+      expect(phone.writes, [('phone-a', address)]);
       expect(storage.values['seed'], 'untouched wallet fixture');
-      if (outcome == 'failure') {
-        expect(
-          find.textContaining('Unable to update phone contact'),
-          findsOneWidget,
-        );
-      }
-    });
-  }
+
+      // Saved contact popup menu must not offer OS write-back.
+      await tester.tap(find.byTooltip('Contact actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save address to phone contact'), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Copy address'), findsOneWidget);
+    },
+  );
 
   test(
     'saved contacts survive restart with independent stable identity and phone link',
@@ -151,7 +201,7 @@ void main() {
       expect(restarted.contacts.single.id, first.id);
       expect(restarted.contacts.single.name, 'Alice Smith');
       expect(restarted.contacts.single.deviceContactId, 'phone-1');
-      expect(storage.writes.toSet(), {contactsStorageKey});
+      expect(storage.writes.toSet(), {activeContactsStorageKey});
       expect(storage.values['seed'], 'untouched wallet fixture');
       await restarted.remove(first.id);
       expect(restarted.contacts, isEmpty);
@@ -160,8 +210,8 @@ void main() {
   test('read failure cannot overwrite an existing contact book', () async {
     final failed = ContactsModel(
       storage: _Storage({
-        contactsStorageKey: 'retained',
-      }, failKey: contactsStorageKey),
+        activeContactsStorageKey: 'retained',
+      }, failKey: activeContactsStorageKey),
     );
     addTearDown(failed.dispose);
     await failed.load();
@@ -177,12 +227,12 @@ void main() {
       '{"version":2,"contacts":[]}',
       '{"version":1,"contacts":[{}]}',
     ]) {
-      storage.values[contactsStorageKey] = raw;
+      storage.values[activeContactsStorageKey] = raw;
       final failed = ContactsModel(storage: storage);
       await failed.load();
       expect(failed.unavailable, isTrue);
       await expectLater(failed.remove('id'), throwsStateError);
-      expect(storage.values[contactsStorageKey], raw);
+      expect(storage.values[activeContactsStorageKey], raw);
       failed.dispose();
     }
     expect(storage.writes, isEmpty);
@@ -192,24 +242,33 @@ void main() {
     () async {
       await model.load();
       await model.save(name: 'Alice', address: address);
-      final original = storage.values[contactsStorageKey];
+      final original = storage.values[activeContactsStorageKey];
       storage.failWrite = true;
       await expectLater(
         model.save(id: model.contacts.single.id, name: 'Bob', address: address),
         throwsA(isA<PlatformException>()),
       );
       expect(model.contacts.single.name, 'Alice');
-      expect(storage.values[contactsStorageKey], original);
+      expect(storage.values[activeContactsStorageKey], original);
     },
   );
   test(
     'reject malformed, other-chain, and amount-bearing addresses before storing',
     () async {
       await model.load();
+      final otherNetwork = constants.activeNetwork == V2Network.testnet
+          ? V2Network.regtest
+          : V2Network.testnet;
       for (final bad in [
         'wrong',
         '$address?amount=10',
         '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+        // A Legacy XAddress and a different-network address are other chains.
+        Address.fromHex(
+          '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+          NetworkType.MAIN,
+        ).toXAddress(),
+        fixtureKey(3).address(otherNetwork).encode(),
       ]) {
         await expectLater(
           model.save(name: 'Alice', address: bad),
@@ -221,7 +280,7 @@ void main() {
   );
 
   testWidgets(
-    'phone access starts on visibility and refreshes changes, resume and revocation',
+    'phone access waits for explicit opt-in and then refreshes changes, resume and revocation',
     (tester) async {
       final phone = _SyncDeviceContacts();
       addTearDown(phone.events.close);
@@ -241,6 +300,10 @@ void main() {
       await render(false);
       expect(phone.requests, isEmpty);
       await render(true);
+      expect(phone.requests, isEmpty);
+      expect(phone.events.hasListener, isFalse);
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
       expect(phone.requests, [true]);
       expect(find.text('Phone Alice'), findsOneWidget);
       expect(find.text('Add Lotus address'), findsOneWidget);
@@ -292,6 +355,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(phone.requests, isEmpty);
+      expect(find.text('Saved Alice'), findsOneWidget);
+      expect(find.text('Phone Alice'), findsNothing);
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
       expect(find.text('Phone Alice'), findsOneWidget);
       expect(find.text('Saved Alice'), findsOneWidget);
       expect(find.text(address), findsNWidgets(2));
@@ -326,26 +394,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Name'),
-        'Keyboard Alice',
+        find.widgetWithText(TextField, 'Payment code or address'),
+        address,
       );
       await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
-      tester.testTextInput.enterText(address);
+      tester.testTextInput.enterText('Keyboard Alice');
       await tester.pump();
       expect(
         tester
-            .widget<TextField>(find.widgetWithText(TextField, 'Lotus address'))
+            .widget<TextField>(find.widgetWithText(TextField, 'Name'))
             .controller!
             .text,
-        address,
+        'Keyboard Alice',
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 290);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.widgetWithText(TextButton, 'Save'));
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(model.contacts.single.name, 'Keyboard Alice');
       expect(model.contacts.single.address, address);
@@ -389,10 +457,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Alice');
       await tester.enterText(
-        find.widgetWithText(TextField, 'Lotus address'),
+        find.widgetWithText(TextField, 'Payment code or address'),
         address,
       );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(find.text('Alice'), findsOneWidget);
       expect(find.byTooltip('Import phone contact'), findsNothing);
@@ -413,9 +481,186 @@ void main() {
       expect(send.address, address);
       expect(send.amount, BigInt.zero);
       expect(
-        jsonDecode(storage.values[contactsStorageKey]!)['contacts'],
+        jsonDecode(storage.values[activeContactsStorageKey]!)['contacts'],
         hasLength(1),
       );
+    },
+  );
+
+  testWidgets(
+    'contact bottom sheet supports Paste, live Payment code badge, initials avatar, and Save & Pay',
+    (tester) async {
+      await model.load();
+      final payCodeKeys = deriveLotusPaymentCodeKeys(
+        Uint8List.fromList(List.filled(64, 7)),
+      );
+      final payCode = encodeLotusPaymentCodeAddress(
+        constants.activeNetwork == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
+        payCodeKeys.code,
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.getData') {
+              return <String, dynamic>{'text': payCode};
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final send = SendModel()..setPayment('stale', BigInt.from(123));
+      final router = GoRouter(
+        initialLocation: '/contacts',
+        routes: [
+          GoRoute(
+            path: '/contacts',
+            builder: (_, _) =>
+                ContactsPage(model: model, deviceContacts: _DeviceContacts()),
+          ),
+          GoRoute(
+            path: '/send',
+            builder: (_, _) => const Scaffold(body: Text('Send flow')),
+          ),
+        ],
+      );
+      addTearDown(() {
+        router.dispose();
+        send.dispose();
+      });
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<SendModel>.value(
+          value: send,
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.lotusTheme,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Add contact'));
+      await tester.pumpAndSettle();
+
+      // Modal bottom sheet (not AlertDialog), no phone sync helper for standalone contact.
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Add contact'), findsOneWidget);
+      expect(
+        find.text('Saves to Vase and updates this phone contact.'),
+        findsNothing,
+      );
+
+      // Save & Pay is disabled until a valid destination is entered.
+      final saveAndPayFinder = find.widgetWithText(ElevatedButton, 'Save & Pay');
+      expect(
+        tester.widget<ElevatedButton>(saveAndPayFinder).onPressed,
+        isNull,
+      );
+
+      // Typing a name updates the initials avatar badge live.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Name'),
+        'Alice Smith',
+      );
+      await tester.pump();
+      expect(find.text('AS'), findsOneWidget);
+
+      // Inline Paste fills the destination and activates the live Payment code badge + Save & Pay.
+      await tester.tap(find.widgetWithText(TextButton, 'Paste'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payment code'), findsOneWidget);
+      expect(
+        tester.widget<ElevatedButton>(saveAndPayFinder).onPressed,
+        isNotNull,
+      );
+
+      // Tapping Save & Pay saves the contact and navigates directly to /send prefilled.
+      await tester.tap(saveAndPayFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Send flow'), findsOneWidget);
+      expect(model.contacts.single.name, 'Alice Smith');
+      expect(model.contacts.single.address, payCode);
+      expect(send.address, payCode);
+      expect(send.amount, BigInt.zero);
+    },
+  );
+
+  testWidgets(
+    'existing phone contact opens with Add Lotus address title, autofocuses destination, and supports incremental typing & deletion',
+    (tester) async {
+      final phone = _SyncDeviceContacts();
+      addTearDown(phone.events.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lotusTheme,
+          home: ContactsPage(model: model, deviceContacts: phone),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Phone Alice'));
+      await tester.pumpAndSettle();
+
+      // Sheet title is "Add Lotus address" (not "Add contact") for an existing phone contact.
+      expect(find.text('Add contact'), findsNothing);
+      expect(find.text('Add Lotus address'), findsWidgets);
+
+      final destField = find.widgetWithText(
+        TextField,
+        'Payment code or address',
+      );
+      expect(tester.widget<TextField>(destField).autofocus, isTrue);
+      expect(
+        tester.widget<TextField>(find.widgetWithText(TextField, 'Name')).autofocus,
+        isFalse,
+      );
+
+      // Incremental typing and deletion in the destination field stay smooth without wedging.
+      tester.testTextInput.enterText('x');
+      await tester.pump();
+      tester.testTextInput.enterText('xp');
+      await tester.pump();
+      tester.testTextInput.enterText('xpi1abc');
+      await tester.pump();
+      expect(tester.widget<TextField>(destField).controller!.text, 'xpi1abc');
+
+      tester.testTextInput.enterText('xpi1a');
+      await tester.pump();
+      expect(tester.widget<TextField>(destField).controller!.text, 'xpi1a');
+
+      tester.testTextInput.enterText(address);
+      await tester.pump();
+      expect(find.text('Lotus address'), findsOneWidget);
+
+      // Verify address-first field order: Payment code or address -> Name -> Notes.
+      final addressY = tester.getTopLeft(destField).dy;
+      final nameY = tester
+          .getTopLeft(find.widgetWithText(TextField, 'Name'))
+          .dy;
+      final notesField = find.widgetWithText(TextField, 'Notes');
+      final notesY = tester.getTopLeft(notesField).dy;
+      expect(addressY, lessThan(nameY));
+      expect(nameY, lessThan(notesY));
+
+      // Entering a note saves it to ContactsModel, writes it back to OS Contacts, and displays it in Contact Details.
+      await tester.enterText(notesField, 'Met at Lotus meetup');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(model.contacts.single.note, 'Met at Lotus meetup');
+      expect(phone.writtenNotes, ['Met at Lotus meetup']);
+
+      await tester.tap(find.byTooltip('Contact actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Met at Lotus meetup'), findsOneWidget);
     },
   );
 }

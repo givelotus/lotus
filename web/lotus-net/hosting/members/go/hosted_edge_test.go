@@ -57,9 +57,182 @@ func TestCitizensHostedEdge(t *testing.T) {
 		{origin, "bad,host.example.test", secret},
 		{origin, "lotus.example.test", secret},
 		{origin, upstream, "short"},
+		{origin, "", secret},
+		{origin, "   ", secret},
+		{origin, upstream + ",", secret},
+		{origin, "," + upstream, secret},
+		{origin, upstream + ",,wallet.example.test", secret},
+		{origin, upstream + ",lotus.example.test", secret},
 	} {
 		if _, err := newHostedEdge(invalid.origin, invalid.host, invalid.key); err == nil {
-			t.Fatal("invalid hosted authority config accepted")
+			t.Fatalf("invalid hosted authority config accepted: %+v", invalid)
 		}
+	}
+}
+
+func TestCitizensHostedEdgeTransitionAllowlistAndUnifiedWalletOrigin(t *testing.T) {
+	const (
+		browserOrigin = "https://lotus.net"
+		walletOrigin  = "https://wallet.lotus.net"
+		oldUpstream   = "citizens-origin.lotus.net"
+		newUpstream   = "wallet.lotus.net"
+	)
+	secret := tokenEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
+
+	edge, err := newHostedEdge(browserOrigin, oldUpstream+", "+newUpstream, secret)
+	if err != nil {
+		t.Fatalf("transition allowlist rejected: %v", err)
+	}
+	if err := edge.configureWalletOrigin(browserOrigin); err == nil {
+		t.Fatal("walletOrigin equal to browserOrigin must be rejected")
+	}
+	if err := edge.configureWalletOrigin(walletOrigin); err != nil {
+		t.Fatalf("walletOrigin equal to upstreamHost must be allowed: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		host    string
+		path    string
+		origin  string
+		secret  string
+		ip      string
+		allowed bool
+	}{
+		{"old upstream member", oldUpstream, "/api/member", browserOrigin, secret, "192.0.2.10", true},
+		{"new upstream member", newUpstream, "/api/member", browserOrigin, secret, "192.0.2.10", true},
+		{"new upstream auth from wallet origin", newUpstream, "/api/auth/session", walletOrigin, secret, "192.0.2.10", true},
+		{"new upstream member from wallet origin rejected", newUpstream, "/api/member", walletOrigin, secret, "192.0.2.10", false},
+		{"direct call to wallet upstream without edge secret", newUpstream, "/api/member", browserOrigin, "", "192.0.2.10", false},
+		{"direct call to wallet upstream with wrong edge secret", newUpstream, "/api/member", browserOrigin, tokenEncoding.EncodeToString([]byte(strings.Repeat("x", 32))), "192.0.2.10", false},
+		{"missing client ip", newUpstream, "/api/member", browserOrigin, secret, "", false},
+		{"unlisted host", "other.lotus.net", "/api/member", browserOrigin, secret, "192.0.2.10", false},
+		{"browser host as upstream host", "lotus.net", "/api/member", browserOrigin, secret, "192.0.2.10", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "https://"+tc.host+tc.path, nil)
+			if tc.secret != "" {
+				req.Header.Set(hostedEdgeHeader, tc.secret)
+			}
+			if tc.ip != "" {
+				req.Header.Set(hostedVisitorHeader, tc.ip)
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			visitor, allowed := edge.authorize(req)
+			if allowed != tc.allowed {
+				t.Fatalf("authorize(%s) = %v, want %v", tc.name, allowed, tc.allowed)
+			}
+			if allowed && visitor.String() != tc.ip {
+				t.Fatalf("unexpected visitor IP: got %s want %s", visitor.String(), tc.ip)
+			}
+		})
+	}
+}
+
+func TestCitizensHostedEdgeDirectAPIAndCORS(t *testing.T) {
+	const (
+		browserOrigin = "https://lotus.net"
+		walletOrigin  = "https://wallet.lotus.net"
+		upstreamHost  = "citizens-origin.lotus.net"
+		directHost    = "citizens.lotus.net"
+	)
+	secret := tokenEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
+	edge, err := newHostedEdge(browserOrigin, upstreamHost, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edge.configureWalletOrigin(walletOrigin); err != nil {
+		t.Fatal(err)
+	}
+	if err := edge.configureDirectHosts("lotus.net"); err == nil {
+		t.Fatal("direct host equal to browserOrigin host must be rejected")
+	}
+	if err := edge.configureDirectHosts(directHost); err != nil {
+		t.Fatalf("configureDirectHosts rejected valid host: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		method  string
+		path    string
+		origin  string
+		cfIP    string
+		allowed bool
+		wantIP  string
+	}{
+		{"direct GET with Origin and CF IP", http.MethodGet, "/api/member", browserOrigin, "198.51.100.42", true, "198.51.100.42"},
+		{"direct GET without Origin", http.MethodGet, "/api/v1/citizens/genesis/job", "", "198.51.100.42", true, "198.51.100.42"},
+		{"direct POST with browser Origin", http.MethodPost, "/api/v1/citizens/genesis/shares", browserOrigin, "::ffff:198.51.100.9", true, "198.51.100.9"},
+		{"direct POST without Origin rejected", http.MethodPost, "/api/v1/citizens/genesis/shares", "", "198.51.100.9", false, ""},
+		{"direct POST with evil Origin rejected", http.MethodPost, "/api/v1/citizens/genesis/shares", "https://evil.example", "198.51.100.9", false, ""},
+		{"direct POST auth from wallet Origin allowed", http.MethodPost, "/api/auth/opaque/login/start", walletOrigin, "198.51.100.9", true, "198.51.100.9"},
+		{"direct POST member from wallet Origin rejected", http.MethodPost, "/api/member", walletOrigin, "198.51.100.9", false, ""},
+		{"direct invalid CF IP rejected", http.MethodGet, "/api/member", browserOrigin, "not-an-ip", false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "https://"+directHost+tc.path, nil)
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			if tc.cfIP != "" {
+				req.Header.Set(cloudflareVisitorHeader, tc.cfIP)
+			}
+			visitor, allowed := edge.authorize(req)
+			if allowed != tc.allowed {
+				t.Fatalf("authorize(%s) = %v, want %v", tc.name, allowed, tc.allowed)
+			}
+			if allowed && visitor.String() != tc.wantIP {
+				t.Fatalf("visitor = %s, want %s", visitor.String(), tc.wantIP)
+			}
+		})
+	}
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := edge.corsMiddleware(next)
+
+	// Allowed OPTIONS preflight
+	req := httptest.NewRequest(http.MethodOptions, "https://"+directHost+"/api/v1/citizens/genesis/shares", nil)
+	req.Header.Set("Origin", browserOrigin)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("preflight status = %d, want 204", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != browserOrigin {
+		t.Fatalf("ACAO = %q, want %q", got, browserOrigin)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("ACAC = %q, want true", got)
+	}
+	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Origin") {
+		t.Fatalf("Vary = %q, want Origin", got)
+	}
+
+	// Disallowed OPTIONS preflight
+	req = httptest.NewRequest(http.MethodOptions, "https://"+directHost+"/api/v1/citizens/genesis/shares", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("disallowed preflight status = %d, want 403", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("disallowed preflight leaked ACAO = %q", got)
+	}
+
+	// Non-direct upstream host should not get CORS headers
+	req = httptest.NewRequest(http.MethodGet, "https://"+upstreamHost+"/api/member", nil)
+	req.Header.Set("Origin", browserOrigin)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upstream status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("upstream host unexpectedly got ACAO = %q", got)
 	}
 }

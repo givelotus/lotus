@@ -9,16 +9,16 @@ import { block, envelope, history, page, price, stats, priceValue } from './anal
 const staticTypes=new Map([
   ['/','text/html'],['/style.css','text/css'],['/favicon.png','image/png'],['/icon-512.png','image/png'],
   ['/manifest.webmanifest','application/manifest+json'],
-  ...['app','analytics','client','history','records','address-codec','address-watches','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
+  ...['app','analytics','client','history','records','mempool-cloud','address-codec','address-watches','address-view','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
 ]);
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
-  if(url.pathname==='/v1/explorer/blocks')return send(page([block]));
-  if(url.pathname==='/v1/explorer/price')return send(price);
-  if(url.pathname==='/v1/explorer/stats')return send(stats);
-  if(['/v1/explorer/price/history','/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
-  const type=staticTypes.get(url.pathname);
+  if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
+  if(url.pathname==='/api/v1/explorer/price')return send(price);
+  if(url.pathname==='/api/v1/explorer/stats')return send(stats);
+  if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
+  const type=staticTypes.get(url.pathname) ?? (/^\/dist\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : undefined);
   if(!type){res.writeHead(404);res.end();return;}
   try{
     let body=await readFile(new URL('../'+(url.pathname==='/'?'index.html':url.pathname.slice(1)),import.meta.url));
@@ -35,7 +35,7 @@ async function verify(page, width, height, slow=false) {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)bad.push(response.status()+': '+response.url());});
-  page.on('request',request=>{if(request.url().includes('/v1/explorer/'))api.push(new URL(request.url()));});
+  page.on('request',request=>{if(request.url().includes('/api/v1/explorer/'))api.push(new URL(request.url()));});
   const noOverflow=async()=>{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Document overflow at '+width);
     assert.equal(await page.locator('.workspace-content').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
@@ -47,7 +47,7 @@ async function verify(page, width, height, slow=false) {
   await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
   assert.equal(await page.getByText(/Lotus testnet .* Reference only .* No real-money use/).isVisible(),true);
-  assert.equal(api.filter(u=>['/v1/explorer/blocks','/v1/explorer/price','/v1/explorer/stats'].includes(u.pathname)).length,3);
+  assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
   await noOverflow();
@@ -78,8 +78,8 @@ async function verify(page, width, height, slow=false) {
   await page.getByRole('navigation',{name:'Chart time range'}).locator('[aria-current]').filter({hasText:'24 hours'}).waitFor();
   await page.locator('.analytics-table-details').waitFor();
   assert.equal(new URL(page.url()).hash,'#/price?metric=usd&range=24h');
-  assert.equal(api.filter(u=>u.pathname==='/v1/explorer/price/history').at(-1).searchParams.get('interval'),'1h');
-  assert.equal(api.filter(u=>u.pathname==='/v1/explorer/price/history').at(-1).searchParams.has('metric'),false);
+  assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.get('interval'),'1h');
+  assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.has('metric'),false);
   await page.getByRole('link',{name:'Network',exact:true}).click();
   const hashrate=page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]');
   await hashrate.waitFor();
@@ -90,7 +90,6 @@ async function verify(page, width, height, slow=false) {
   const metric=page.getByLabel('Metric',{exact:true});
   await metric.selectOption('burned');
   await page.getByText(/No available cumulative protocol burns observations/).waitFor();
-  await page.getByText('Choose dates',{exact:true}).click();
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();

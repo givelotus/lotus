@@ -1,5 +1,5 @@
-@font-face { font-family: Brandon; src:url('../../vase/vase-client/assets/fonts/Brandon-Medium.otf'); font-weight:400 550; font-display:swap; }
-@font-face { font-family: Brandon; src:url('../../vase/vase-client/assets/fonts/Brandon-Bold.otf'); font-weight:600 900; font-display:swap; }
+@font-face { font-family: Brandon; src:url('../../vase/vase-client/assets/fonts/Brandon-Medium.otf'); font-weight:400 550; font-display:block; }
+@font-face { font-family: Brandon; src:url('../../vase/vase-client/assets/fonts/Brandon-Bold.otf'); font-weight:600 900; font-display:block; }
 
 :root {
   color-scheme: dark;
@@ -40,7 +40,9 @@ html, body {
 .wallet-startup { padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem; }
 .wallet-startup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-soft); }
 
-.scan-home, .panel { min-height: 100vh; min-height: 100svh; }
+/* A notice above the wallet (NetworkOpenNotice.vue) reports its height here,
+   so the wallet under it fills what is left of the viewport and no more. */
+.scan-home, .panel { min-height: 100vh; min-height: calc(100svh - var(--vase-notice-block, 0px)); }
 .scan-home {
   background: var(--bg-canvas);
   display: grid;
@@ -54,8 +56,8 @@ html, body {
 .fixture { font-size: .8rem; margin: .25rem 0 .6rem; text-align: center; color: var(--text-secondary); }
 .scan-home .fixture { color: var(--text-secondary); }
 
-.scanner { display: grid; position: relative; align-content: center; justify-items: center; min-height: 10rem; }
-.scanner video, .reticle { width: min(80vw, 21rem, 48svh); aspect-ratio: 1; border-radius: 14px; grid-area: 1/1; }
+.scanner { display: grid; position: relative; align-content: center; justify-items: center; min-height: 8rem; }
+.scanner video, .reticle { width: min(72vw, 17rem, 36svh); aspect-ratio: 1; border-radius: 14px; grid-area: 1/1; }
 .scanner video { object-fit: cover; }
 .reticle { position: relative; display: grid; place-items: center; border: 3px solid var(--status-ok); }
 .reticle button { background: rgba(11, 14, 20, 0.86); color: var(--text-primary); border-color: rgba(255, 255, 255, 0.2); }
@@ -71,17 +73,37 @@ html, body {
   padding: max(14px, env(safe-area-inset-top)) clamp(14px, 5vw, 24px) max(1.25rem, env(safe-area-inset-bottom));
 }
 
+/* Synchronous card geometry for WalletAccess so first paint never bounces from 100svh to centered card. */
+@media (min-width: 36rem) {
+  .wallet.panel.wallet-access {
+    min-height: 0;
+    max-width: 30rem;
+    margin: 2.5rem auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+    padding: 1.65rem 1.75rem;
+  }
+}
+
 .toolbar { position: relative; display: grid; place-items: center; min-height: 52px; }
 .toolbar button {
   position: absolute;
   left: -.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   box-shadow: none;
-  font-size: 1.75rem;
   line-height: 1;
 }
+.toolbar button svg { display: block; width: 20px; height: 20px; }
 .toolbar button:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.12);
   border-color: var(--border-strong);
@@ -92,10 +114,11 @@ h1 { font-size: 1.35rem; margin: 0; font-weight: 700; letter-spacing: -.01em; }
 h1:focus, .panel:focus { outline: none; }
 p { margin: .55rem 0; }
 
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; touch-action: manipulation; }
+a, [role="button"] { touch-action: manipulation; }
 
-/* Primary button */
-button {
+/* Primary button (never override @givelotus/ui primitives like .ui-drawer__close or .ui-select__trigger) */
+button:where(:not([class*="ui-"])) {
   min-height: 44px;
   min-width: 44px;
   padding: .5rem 1.05rem;
@@ -108,12 +131,19 @@ button {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.28);
   transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-button:hover:not(:disabled) {
+button:where(:not([class*="ui-"])):hover:not(:disabled) {
   background: #ffffff;
   transform: translateY(-1px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(0, 0, 0, 0.36);
 }
-button:active:not(:disabled) {
+/* A @lotus/ui select is a button too. It keeps its own fill when hovered:
+   the white one above left its light text unreadable. */
+.ui-select__trigger:hover:not(:disabled) {
+  background: var(--ui-surface-elevated);
+  transform: none;
+  box-shadow: none;
+}
+button:where(:not([class*="ui-"])):active:not(:disabled) {
   transform: translateY(0);
   box-shadow: inset 0 2px 4px rgba(11, 14, 20, 0.22);
 }
@@ -162,7 +192,7 @@ button:disabled {
 label, dt { color: var(--text-label); }
 label { display: block; font-size: .85rem; font-weight: 500; margin: .85rem 0 .25rem; }
 
-input, textarea {
+input:not([type="checkbox"]):not([type="radio"]), textarea {
   width: 100%;
   min-height: 44px;
   color: var(--text-primary);
@@ -172,15 +202,25 @@ input, textarea {
   padding: .55rem .75rem;
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
-input:hover:not(:disabled), textarea:hover:not(:disabled) {
+input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled), textarea:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.28);
 }
-input:focus-visible, textarea:focus-visible {
+input:not([type="checkbox"]):not([type="radio"]):focus-visible, textarea:focus-visible {
   outline: none;
   border-color: var(--accent-soft);
   box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.28);
 }
-input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
+input:not([type="checkbox"]):not([type="radio"])::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
+input[type="checkbox"], input[type="radio"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent-soft);
+  cursor: pointer;
+}
 textarea { resize: none; overflow-wrap: anywhere; }
 
 input[type="file"] {
@@ -212,13 +252,16 @@ input[type="file"]::file-selector-button:hover {
 .small, .muted { font-size: .9rem; color: var(--text-secondary); }
 
 .error {
+  margin: 0;
   color: #fecaca;
   font-weight: 600;
-  font-size: .92rem;
+  font-size: .9rem;
+  line-height: 1.35;
   background: rgba(239, 68, 68, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.35);
   border-radius: 10px;
-  padding: .65rem .85rem;
+  padding: .55rem .8rem .5rem;
+  overflow-wrap: anywhere;
 }
 .error:empty { display: none; margin: 0; }
 
@@ -243,6 +286,63 @@ input[type="file"]::file-selector-button:hover {
   background: var(--status-ok);
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
   flex-shrink: 0;
+}
+/* The wallet has no answer from this network's node. */
+.network-pill--offline::before {
+  background: var(--ui-danger);
+  box-shadow: none;
+}
+
+.ledger-direction-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .18rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+.ledger-pill {
+  min-height: 34px;
+  min-width: 0;
+  padding: .25rem .78rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ledger-pill:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-strong);
+  box-shadow: none;
+  transform: none;
+}
+.ledger-pill.active {
+  background: rgba(232, 93, 153, 0.22);
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #fbcfe8;
+}
+.ledger-direction-pills .ledger-pill {
+  min-height: 32px;
+  padding: .22rem .7rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: .8rem;
+}
+.ledger-direction-pills .ledger-pill:hover:not(:disabled) {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.06);
+}
+.ledger-direction-pills .ledger-pill.active {
+  border-color: transparent;
+  background: rgba(232, 93, 153, 0.22);
+  color: #fbcfe8;
 }
 
 .qr {
@@ -275,3 +375,14 @@ summary:hover { color: var(--text-primary); }
 .extension-wallet .wallet-actions svg { width: 1.8rem; height: 1.8rem; }
 .practice-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr)); gap: .25rem; }
 .practice-actions button { min-width: 0; padding-inline: .2rem; align-content: end; }
+
+/* Visually hidden form controls (password-manager username fields) must not
+   inherit the global 100%-wide input sizing or they widen the document. */
+input.sr-only:not([type="checkbox"]):not([type="radio"]) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+}

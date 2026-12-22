@@ -12,6 +12,9 @@ class HeaderChainProfile:
     pow_limit: int
     half_life_seconds: int
     spacing_seconds: int
+    # False on a network whose target never changes (regtest): every block
+    # carries the genesis bits.
+    retarget: bool = True
 
     def __post_init__(self):
         if not isinstance(self.chain_id, bytes) or len(self.chain_id) != 32:
@@ -53,9 +56,10 @@ def validate_child_header(profile: HeaderChainProfile, parent: Header,
     if len(profile.chain_id) != 32 or not 0 <= profile.genesis_time <= MAX_TIME:
         raise ValueError("chain profile")
     genesis = compact_decode(profile.genesis_bits, profile.pow_limit)
-    bits = required_bits(Parent(parent.time, parent.height), t0=profile.genesis_time,
-                         genesis_target=genesis, spacing=profile.spacing_seconds,
-                         half_life=profile.half_life_seconds, pow_limit=profile.pow_limit)
+    bits = profile.genesis_bits if not profile.retarget else required_bits(
+        Parent(parent.time, parent.height), t0=profile.genesis_time,
+        genesis_target=genesis, spacing=profile.spacing_seconds,
+        half_life=profile.half_life_seconds, pow_limit=profile.pow_limit)
     if child.height != parent.height+1 or child.prev_id != block_id(profile.chain_id, parent):
         raise ValueError("child parent/height")
     if child.version != profile.version or child.time <= mtp:

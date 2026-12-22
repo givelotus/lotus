@@ -10,38 +10,117 @@ args:
                   long: config
                   help: Configuration file
                   takes_value: true
+        - network:
+                  long: network
+                  help: "Lotus network preset: testnet (https://testnet.lotus.net) or mainnet (https://mainnet.lotus.net)"
+                  possible_values: [testnet, mainnet]
+                  takes_value: true
+        - pool_url:
+                  long: pool-url
+                  help: "Lotus pool URL, DNS name, or IP:port (default: https://testnet.lotus.net, or https://mainnet.lotus.net with --network mainnet)"
+                  takes_value: true
         - rpc_url:
                   long: rpc-url
                   short: a
-                  help: Lotus RPC address
+                  help: "Alias for --pool-url (or node RPC URL for Dogecoin/legacy)"
                   takes_value: true
         - rpc_poll_interval:
                   long: rpc-poll-interval
                   short: i
-                  help: Lotus RPC getblocktemplate poll interval
+                  help: Job poll interval in seconds
                   takes_value: true
         - rpc_user:
                   long: rpc-user
                   short: u
-                  help: Lotus RPC username
+                  help: Node RPC username (Dogecoin and legacy only)
                   takes_value: true
         - rpc_password:
                   long: rpc-password
                   short: p
-                  help: Lotus RPC password
+                  help: Node RPC password (Dogecoin and legacy only)
                   takes_value: true
         - mine_to_address:
                   short: o
                   long: mine-to-address
-                  help: Coinbase Output Address
+                  help: Payout address
                   takes_value: true
         - kernel_size:
                   short: s
                   long: kernel-size
-                  help: Kernel size
+                  help: Kernel size (legacy/Dogecoin)
                   takes_value: true
         - gpu_index:
                   short: g
                   long: gpu-index
                   help: GPU index
+                  takes_value: true
+        - protocol:
+                  long: protocol
+                  help: "Lotus header protocol (default: v2 = current 134-byte BLAKE3, v1 = legacy 160-byte SHA-256)"
+                  possible_values: [v1, v2]
+                  takes_value: true
+        - v2_mode:
+                  long: v2-mode
+                  help: "Lotus mining mode (pool via HTTP /pool/jobs + /pool/submit)"
+                  possible_values: [pool]
+                  takes_value: true
+        - worker_id:
+                  long: worker-id
+                  help: "Worker label or full <address>.<label> (default: <mine-to-address>.miner)"
+                  takes_value: true
+        - device:
+                  long: device
+                  help: "Mining backend: auto (OpenCL -> wgpu -> CPU), opencl, wgpu, or cpu"
+                  possible_values: [auto, opencl, wgpu, cpu]
+                  takes_value: true
+        - v2_device:
+                  long: v2-device
+                  help: "Alias for --device (auto, gpu/opencl, wgpu, or cpu)"
+                  possible_values: [auto, gpu, opencl, wgpu, cpu]
+                  takes_value: true
+        - cpu_threads:
+                  long: cpu-threads
+                  help: CPU hasher threads (0 = all cores)
+                  takes_value: true
+        - v2_global_size:
+                  long: v2-global-size
+                  help: OpenCL work items per batch
+                  takes_value: true
+        - v2_iters:
+                  long: v2-iters
+                  help: Nonces per OpenCL work item per batch
+                  takes_value: true
+        - max_blocks:
+                  long: max-blocks
+                  help: Stop after this many accepted blocks (0 = run forever)
+                  takes_value: true
+        - bench:
+                  long: bench
+                  help: Benchmark the hasher for this many seconds instead of mining
+                  takes_value: true
+        - genesis_header:
+                  long: genesis-header
+                  help: "Grind a genesis block offline: its 134-byte header as hex, as the node prints it (no node is contacted)"
+                  takes_value: true
+                  requires: genesis_body_hash
+        - genesis_body_hash:
+                  long: genesis-body-hash
+                  help: The genesis body hash as hex, as the node prints it
+                  takes_value: true
+                  requires: genesis_header
+        - start_nonce:
+                  long: start-nonce
+                  help: "Genesis grind: first nonce to search, decimal or 0x hex (default 0)"
+                  takes_value: true
+        - nonce_count:
+                  long: nonce-count
+                  help: "Genesis grind: how many nonces to search (default: to the last nonce)"
+                  takes_value: true
+        - results_file:
+                  long: results-file
+                  help: "Genesis grind: file each new best `nonce id` is appended to (default genesis-<device>.txt)"
+                  takes_value: true
+        - stop_target:
+                  long: stop-target
+                  help: "Genesis grind: stop once the best id is at or below this target, a 64-digit big-endian number like the node's targets"
                   takes_value: true

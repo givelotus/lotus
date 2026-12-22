@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileContract, verifyArtifactSource } from '../dist/generic.js';
+import { P03_OPCODES } from '../dist/opcodes.js';
 
 const TOKEN32 = '22'.repeat(32);
-const HASH32 = '11'.repeat(32);
 
 test('multi-return tuple destructuring compiles in methods, nested blocks, and helpers with exact P03 bytes', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     function split_first(raw: Bytes(64)): Bytes(8192) {
       let (left, right) = split(raw, 32);
@@ -51,7 +51,7 @@ test('multi-return tuple destructuring compiles in methods, nested blocks, and h
 
 test('bitwise, Merkle root, break, and invocation introspection opcodes emit assigned P03 bytes', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "none";
     contract BitMerkleBreak {
       function spend(raw: Bytes(64), mask: Bytes(64), leaf: Bytes32, key: Bytes(32), proof: Bytes(256), root: Bytes32) {
@@ -100,6 +100,41 @@ test('bitwise, Merkle root, break, and invocation introspection opcodes emit ass
   verifyArtifactSource(art);
 });
 
+test('break emits N(1) BREAK: 0x6b pops the depth only (P03)', () => {
+  // P03: BREAK (0x6b) pops N(depth) and always exits; the conditional form
+  // is COND_BREAK (0x6d), which pops N(depth) and then a Boolean. A second
+  // operand pushed before BREAK would be left on the stack after the loop.
+  assert.deepEqual([P03_OPCODES.BREAK.byte, P03_OPCODES.BREAK.pops], [0x6b, 1]);
+  assert.deepEqual([P03_OPCODES.COND_BREAK.byte, P03_OPCODES.COND_BREAK.pops], [0x6d, 2]);
+  const src = `
+    pragma edition "2026.2";
+    pragma optimizer "none";
+    contract OneBreak {
+      function spend() {
+        found = 0;
+        for inp in tx.inputs {
+          if inp.path_index == 0 {
+            found += 1;
+            break;
+          }
+        }
+        require(found <= 1);
+      }
+    }
+  `;
+  const method = compileContract(src, { contract: 'OneBreak', bindings: {} }).methods[0];
+  const wire = Buffer.from(method.scriptHex, 'hex');
+  const ops = method.sourceMap.map(m => m.op);
+  const at = ops.indexOf('BREAK');
+  assert.ok(at >= 2);
+  assert.equal(ops.lastIndexOf('BREAK'), at);
+  // The loop index is dropped, then the depth is pushed, then BREAK.
+  assert.deepEqual(ops.slice(at - 2, at + 1), ['DROP', 'N(1)', 'BREAK']);
+  const start = method.sourceMap[at - 1].byteStart;
+  assert.deepEqual([...wire.subarray(start, start + 2)], [0x4e, 0x6b]);
+  assert.ok(!ops.includes('COND_BREAK'));
+});
+
 test('invalid break and invalid tuple destructuring reject with clear diagnostics', () => {
   assert.throws(
     () => compileContract('contract BadBreak { function f() { break; } }', { contract: 'BadBreak', bindings: {} }),
@@ -135,7 +170,7 @@ test('invalid break and invalid tuple destructuring reject with clear diagnostic
   );
   // v2 optimizer compiles BitMerkleBreak with BREAK and indexed path_index cleanly.
   const optArt = compileContract(`
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     contract OptBreak {
       function spend(i: Int) {

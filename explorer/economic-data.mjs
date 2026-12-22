@@ -27,7 +27,7 @@ function validateRecord(record, kind) {
   const seriesID=kind==='electricity'?'EIA-EPM-5.3-US-industrial-monthly':'lotus-blake3-nonce-trial-efficiency';
   if (!record || typeof record !== 'object' || !hashPattern.test(record.id??'') ||
       record.series!==kind || record.series_id!==seriesID ||
-      !validDate(record.effective_from) || (record.effective_to != null && (!validDate(record.effective_to) || record.effective_to <= record.effective_from)) ||
+      !validDate(record.effective_from) || (record.effective_to !== null && record.effective_to !== undefined && (!validDate(record.effective_to) || record.effective_to <= record.effective_from)) ||
       !positiveDecimal(record.value) || record.unit !== unit ||
       !validUTC(record.first_verified_at) || !validUTC(record.last_verified_at) ||
       Date.parse(record.first_verified_at) > Date.parse(record.last_verified_at) ||

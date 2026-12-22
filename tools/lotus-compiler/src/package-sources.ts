@@ -10,8 +10,8 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
-import { hex } from './compiler.js';
+import { join, sep } from 'node:path';
+import { hex, type CommitmentProfile, type tagged } from './compiler.js';
 import { CompileError } from './diagnostics.js';
 import { parseModuleSource } from './generic.js';
 import { DEFAULT_PACKAGE_LIMITS, LOCK_FILE, MANIFEST_FILE, PackageError, parseManifest, relPath, resolveWorkspace, scanPackage,
@@ -30,6 +30,8 @@ export type FetchOptions = {
   /** Write a `vendor/` tree instead of the project-local `.lotus/deps` cache. */
   vendor?: boolean;
   limits?: Partial<PackageLimits>;
+  /** Select the digest labels for the generated lock. Git object IDs are unchanged. */
+  commitmentProfile?: CommitmentProfile;
   /** Test transport. Default is `https://host/owner/repo.git` for a known forge. */
   resolveRepoUrl?: (repo: { host: string; owner: string; repo: string; module: string }) => string;
 };
@@ -307,13 +309,13 @@ function readMeta(project: string, module: string, selector: string): Meta & { c
   return { ...meta, checkoutRel: posix(selectorRel, hit.commit) };
 }
 
-function adopt(project: string, checkoutRel: string, dir: string, ref: ModuleRef, selector: string, budget: { bytes: number; limit: number }): PackageInfo {
+function adopt({ project, budget, hash }: Session, checkoutRel: string, dir: string, ref: ModuleRef, selector: string): PackageInfo {
   const packageRel = dir ? posix(checkoutRel, dir) : checkoutRel;
   const checkoutAbs = join(project, ...checkoutRel.split('/'));
   const packageAbs = join(project, ...packageRel.split('/'));
   if (!contained(realpathSync(checkoutAbs), realpathSync(packageAbs)))
     throw new PackageError('symlink-escape', 'package root resolves outside the fetched repository', packageRel);
-  const info = scanPackage(project, packageRel, false, budget);
+  const info = scanPackage(project, packageRel, false, budget, hash);
   checkIdentity(info, ref, selector);
   info.id = `${ref.module}@${selector}`;
   info.selectedVersion = selector;
@@ -325,10 +327,11 @@ type Session = {
   root: PackageInfo;
   limits: PackageLimits;
   budget: { bytes: number; limit: number };
+  hash: typeof tagged;
   online?: FetchOptions;
 };
 
-function derive(session: Session, ref: ModuleRef): { url: string; dir: string; replaced: boolean } {
+function derive(session: Pick<Session, 'root' | 'online'>, ref: ModuleRef): { url: string; dir: string; replaced: boolean } {
   const replacement = session.root.manifest.replace.get(ref.module);
   if (replacement !== undefined && isGitLocator(replacement)) return { ...assertGitLocator(replacement, session.root.manifestFile), replaced: true };
   if (!ref.forge) {
@@ -352,13 +355,13 @@ function loadGit(session: Session, ref: ModuleRef, selector: string, replacedGit
   const located = session.online
     ? fetchInto(session.project, session.online.vendor ? 'vendor' : '.lotus/deps', ref, selector, derived.url, prefixFor(ref, derived.dir, replacedGit !== undefined))
     : readMeta(session.project, ref.module, selector);
-  const info = adopt(session.project, located.checkoutRel, located.dir, ref, selector, session.budget);
+  const info = adopt(session, located.checkoutRel, located.dir, ref, selector);
   return { info, seeds: collectSeeds(info), override: replacedGit !== undefined, locator: { kind: 'git', url: located.url, dir: located.dir }, commit: located.commit, gitTree: located.gitTree };
 }
 
 function loadPathReplace(session: Session, choice: ModChoice, path: string): Harvested {
   relPath(path, `[replace] ${choice.module}`, session.root.manifestFile);
-  const info = scanPackage(session.project, path, false, session.budget);
+  const info = scanPackage(session.project, path, false, session.budget, session.hash);
   if (info.manifest.name !== choice.module) throw new PackageError('manifest', `replacement ${path} is ${info.id}, not ${choice.module}`, info.manifestFile);
   const major = Number(info.manifest.version.split('.')[0]);
   if (choice.ref.suffixMajor !== undefined && major !== choice.ref.suffixMajor)
@@ -375,7 +378,7 @@ function loadPathReplace(session: Session, choice: ModChoice, path: string): Har
 function loadPath(session: Session, choice: PathChoice): Harvested {
   const locator = session.root.manifest.sources.get(choice.name);
   if (locator === undefined || isModulePath(choice.name)) throw new PackageError('manifest', `no [sources] locator for ${choice.name} in the root manifest`, session.root.manifestFile);
-  const info = scanPackage(session.project, locator, false, session.budget);
+  const info = scanPackage(session.project, locator, false, session.budget, session.hash);
   if (info.id !== `${choice.name}@${choice.version}`) throw new PackageError('version-conflict', `locator ${locator} contains ${info.id}, expected ${choice.name}@${choice.version}`, info.manifestFile);
   if (info.manifest.kind !== 'library') throw new PackageError('declaration-only', `dependency ${info.id} must be a library package`, info.manifestFile);
   return { info, seeds: collectSeeds(info), override: false, locator: { kind: 'path', path: locator } };
@@ -398,9 +401,9 @@ function pushReq(list: Requester[], pkg: string, required: string): void {
 }
 
 /** Resolve module requirements from the root and selected manifests. Offline when `online` is omitted. */
-export function resolveDistributedSources(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, online?: FetchOptions):
+export function resolveDistributedSources(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, hash: typeof tagged, online?: FetchOptions):
   { packages: Map<string, PackageInfo>; lockText: string; modules: Map<string, PackageInfo> } {
-  const session: Session = { project, root, limits, budget, ...(online ? { online } : {}) };
+  const session: Session = { project, root, limits, budget, hash, ...(online ? { online } : {}) };
   for (const [key, value] of root.manifest.replace) {
     if (!isModulePath(key)) throw new PackageError('manifest', `[replace] key ${key} must be a module path`, root.manifestFile);
     if (!isGitLocator(value)) relPath(value, `[replace] ${key}`, root.manifestFile);
@@ -626,7 +629,7 @@ function resolveInexact(module: string, selector: string, manifest: Manifest, op
   const ref = parseModulePath(module, MANIFEST_FILE);
   const classified = classifySelector(selector, ref, MANIFEST_FILE);
   if (classified.kind === 'tag' || classified.kind === 'commit') return `${module}@${selectorText(classified)}`;
-  const session: Session = { project: '', root: { manifest } as PackageInfo, limits: { maxPackages: 1, maxModules: 1, maxImportDepth: 1, maxImportBindings: 1, maxSourceBytes: 1 }, budget: { bytes: 0, limit: 1 }, online: options };
+  const session = { root: { manifest } as PackageInfo, online: options };
   const url = derive(session, ref).url;
   const refs = listRefs(url);
   if (classified.kind === 'range') {
@@ -655,7 +658,7 @@ function replaceAliasValue(text: string, alias: string, from: string, to: string
 
 /** Fetch exact tags and commits into the cache and write `lotus.lock`. Branch names and ranges are rejected. */
 export function fetchPackages(projectDir: string, options: FetchOptions = {}): string {
-  const workspace = resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) }, options);
+  const workspace = resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) }, options, options.commitmentProfile);
   writeFileSync(join(projectDir, LOCK_FILE), workspace.lockText);
   return workspace.lockText;
 }

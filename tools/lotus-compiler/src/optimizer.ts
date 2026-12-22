@@ -6,7 +6,7 @@ import { opcodeByte, opcodeSpec } from './opcodes.js';
 
 export type SourceEntry = { source: Span; expandedFrom?: Span; optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[];
   byteStart: number; byteEnd: number; op: string };
-export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string };
+export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string; templateParam?: { name: string; type: string } };
 
 /** Structured optimizer error carrying source-span provenance for Clang-style diagnostics. */
 export class OptimizerError extends Error {
@@ -72,6 +72,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 function foldUnary(a: Instruction, b: Instruction): Instruction | undefined {
+  if (a.templateParam) return undefined;
   const x = literal(a); if (!x) return undefined;
   const n = asInt(x);
   if (b.map.op === 'SHA256') return push(sha256(x), [a,b], false);
@@ -286,9 +287,34 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
  * effect and the same error behavior for a valid x. No operation with a
  * potential runtime error is deleted or reordered.
  */
-export const SUPPORTED_COMPILER_EDITIONS = ['2026.1', '2026.2'] as const;
+export const SUPPORTED_COMPILER_EDITIONS = ['2026.2', '2026.3', '2026.4', '2026.5'] as const;
 export type CompilerEdition = (typeof SUPPORTED_COMPILER_EDITIONS)[number];
-export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.1';
+
+/** Editions are ordered and each includes everything before it: true when `edition` is `min` or later. */
+export function editionAtLeast(edition: CompilerEdition | undefined, min: CompilerEdition): boolean {
+  if (edition === undefined) return false;
+  return SUPPORTED_COMPILER_EDITIONS.indexOf(edition) >= SUPPORTED_COMPILER_EDITIONS.indexOf(min);
+}
+export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
+
+/**
+ * Builtins introduced after edition "2026.4", with the edition that brings
+ * them. Under an older edition the name is not a builtin: a helper of that
+ * name keeps working, and a call without one is E0145.
+ */
+export const BUILTIN_EDITIONS: Readonly<Record<string, CompilerEdition>> = {
+  popcount: '2026.5', keccak256: '2026.5', sha3_256: '2026.5', bit_shr: '2026.5', bit64: '2026.5',
+  wots_pk: '2026.5', tweak_merkle: '2026.5',
+  bls_g1_msm: '2026.5', bls_pairing_check: '2026.5',
+  mul_mod: '2026.5', mod_exp: '2026.5', mod_inv: '2026.5',
+  checksig_with: '2026.5', checkmultisig_with: '2026.5', checkdatamultisig: '2026.5',
+};
+
+/** False for a builtin that an edition later than `edition` introduces. */
+export function builtinInEdition(name: string, edition: CompilerEdition | undefined): boolean {
+  const since = BUILTIN_EDITIONS[name];
+  return since === undefined || editionAtLeast(edition ?? DEFAULT_COMPILER_EDITION, since);
+}
 
 export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1', 'v2'] as const;
 export type OptimizerVersion = (typeof SUPPORTED_OPTIMIZER_VERSIONS)[number];
@@ -360,6 +386,8 @@ function optimizeInstructionsV1(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'DUP', 0x7a)); i++; changed = true;
       } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKSIGVERIFY', 0xbc)); i++; changed = true;
+        // v1 is frozen: it does not fuse CHECKDATASIG or CHECKMULTISIG with
+        // VERIFY (v2 does), so the roots it produces never change.
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'EQUALVERIFY', 0x92)); i++; changed = true;
       } else next.push(a);
@@ -443,12 +471,15 @@ function foldBinaryV2(a: Instruction, b: Instruction, c: Instruction): Instructi
 const symbolicOpsV2 = new Set([
   ...symbolicOps,
   'NIP', 'OVER', 'ROT', '2DROP', '2DUP',
-  'CAT', 'SPLIT', 'SIZE', 'NUM2BIN', 'BIN2NUM', 'INVERT', 'AND', 'OR', 'XOR', 'LESSSWAP', 'RAWLEFTBITSHIFT',
+  'CAT', 'SPLIT', 'SIZE', 'NUM2BIN', 'BIN2NUM', 'INVERT', 'AND', 'OR', 'XOR', 'LESSSWAP', 'RAWLEFTBITSHIFT', 'SLICE', 'SPLICE', 'POPCOUNT',
   'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'ADDCARRY', 'SUBCARRY', 'MUL128_WIDE', 'LOG', 'SQRT',
-  'CHECKDATASIG', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SIGHASH',
+  'WOTS_PK', 'TWEAK_MERKLE',
+  'MULMOD', 'MODEXP', 'MODINV',
+  'CHECKDATASIG', 'CHECKDATASIGVERIFY', 'LEAFHASH', 'NODEHASH', 'MERKLEROOT_SORTED', 'MERKLEROOT_INDEXED', 'SMT_ROOT', 'KECCAK256', 'SHA3_256', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'INPUTPATHINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
   'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE', 'ACTIVEBRANCHINDEX',
+  'TXREADCOUNT', 'READCOIN',
 ]);
 
 function symbolicRegionV2(entries: readonly Instruction[], state: State, budget: { left: number; next: number }): Instruction[] {
@@ -611,6 +642,12 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
         next.push(fuse(a, b, 'DUP', opcodeByte('DUP'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKDATASIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKDATASIGVERIFY', opcodeByte('CHECKDATASIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKMULTISIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKMULTISIGVERIFY', opcodeByte('CHECKMULTISIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKDATAMULTISIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKDATAMULTISIGVERIFY', opcodeByte('CHECKDATAMULTISIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
         next.push(fuse(a, b, 'EQUALVERIFY', opcodeByte('EQUALVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'NUMEQUAL' && b.map.op === 'VERIFY') {

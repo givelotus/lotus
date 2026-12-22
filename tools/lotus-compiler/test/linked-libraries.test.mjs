@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,12 +12,12 @@ import { compileContract } from '../dist/generic.js';
 import { generateContractPython, generateContractTypeScript } from '../dist/bindings.js';
 import { compilePackage, generateLock, updateLock } from '../dist/packages.js';
 import { linkedCases, python as differentialPython, native as differentialNative, compare } from './differential/harness.mjs';
+import { referencePath } from './support.mjs';
 
 const fixture = fileURLToPath(new URL('../examples/packages/linked/', import.meta.url));
 const owner = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const secret = unhex('00'.repeat(31) + '01');
 const python = process.env.LOTUS_V2_PYTHON ?? 'python3';
-const vmPackage = process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ?? fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
 const compilerRoot = fileURLToPath(new URL('../', import.meta.url));
 const escrowBindings = { Escrow: { owner } };
 
@@ -265,7 +265,8 @@ contract Gate<id: TokenId> {
 });
 
 test('authenticated Python and native contexts execute the same signed linked fixtures', async t => {
-  const cases = await linkedCases();
+  const vmPackage = referencePath();
+  if (!vmPackage) return t.skip('authenticated Python reference unavailable');
   const probe = spawnSync(python, ['-c', 'import blake3, coincurve; from lotus_v2_reference.vm_context import authenticated_context'], {
     encoding: 'utf8', env: { ...process.env, PYTHONPATH: vmPackage },
   });
@@ -274,7 +275,7 @@ test('authenticated Python and native contexts execute the same signed linked fi
     return;
   }
   const executable = process.env.LOTUS_V2_NATIVE_VM;
-  for (const c of cases) {
+  for (const c of await linkedCases()) {
     const reference = differentialPython(c, { python, reference: vmPackage });
     assert.equal(reference.status, c.expected, `${c.id}: ${JSON.stringify(reference)}`);
     if (executable) {

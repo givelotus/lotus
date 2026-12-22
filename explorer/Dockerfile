@@ -1,27 +1,40 @@
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS stats-build
+# Lotus Explorer image: Nuxt 4 static SPA embedded in the Go explorer/stats
+# binary (no Node at runtime).
+#
+# Build context: explorer/. Named build contexts (paths relative to the repo root):
+#   --build-context address-codec=wallets/node-pwa/src/lib
+#   --build-context profiles=docs/lotus/network-profiles
+#   --build-context lotus-ui=web/lotus-ui
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS frontend-build
+# Mirror the repository layout so `extends: ['../web/lotus-ui']` and the
+# `../../wallets/...` address-codec import resolve exactly as in a checkout.
+WORKDIR /src/explorer
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY --from=lotus-ui . /src/web/lotus-ui/
+COPY --from=address-codec xpiaddr.js /src/wallets/node-pwa/src/lib/xpiaddr.js
+COPY tsconfig.json bundle-address.mjs nuxt.config.ts ./
+COPY src/ ./src/
+COPY app/ ./app/
+COPY public/ ./public/
+COPY scripts/ ./scripts/
+RUN npm run build
+COPY --from=profiles v1.json ./webui/dist/network-profiles.json
+RUN cp -r /src/explorer/webui /webui
+
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-build
 WORKDIR /stats
 COPY stats/go.mod stats/go.sum ./
 RUN go mod download
 COPY stats/*.go stats/schema.sql stats/source-schema.sql stats/source-baseline.json ./
-RUN CGO_ENABLED=0 go build -trimpath -o /out/stats-service .
+COPY stats/chronikpb ./chronikpb
+COPY --from=frontend-build /webui ./webui
+RUN CGO_ENABLED=0 go build -trimpath -o /out/explorer .
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
-WORKDIR /build
-COPY package.json package-lock.json tsconfig.json ./
-RUN npm ci
-COPY src/ ./src/
-COPY bundle-address.mjs ./
-COPY --from=address-codec xpiaddr.js /wallets/node-pwa/src/lib/xpiaddr.js
-RUN npm run build
-
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-WORKDIR /app
-COPY --from=build /build/dist ./dist
-COPY --from=stats-build /out/stats-service ./stats-service
-COPY --from=stats-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY stats/source-baseline.json ./stats/source-baseline.json
-COPY --from=profiles v1.json ./dist/network-profiles.json
-COPY index.html favicon.png icon-512.png manifest.webmanifest style.css server.mjs oracle-api.mjs oracle-source.mjs native-read-gate.mjs economic-data.mjs durable-history.mjs ./
-USER node
+FROM scratch
+COPY --from=go-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=go-build /out/explorer /explorer
+USER 65532:65532
 EXPOSE 8080
-CMD ["node", "server.mjs", "--deployed"]
+ENTRYPOINT ["/explorer"]
+CMD ["web", "--deployed"]

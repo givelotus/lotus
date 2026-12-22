@@ -21,7 +21,7 @@ import blake3
 from .coin import MAX_LEGACY_COIN_BYTES, decode_coin
 from .encoding import DecodeError, Reader
 
-TAG = b"Lotus/v2/utxo\0"
+TAG = b"Lotus/utxo\0"
 LEAF, EMPTY_DOMAIN, NODE = 0, 2, 3
 
 

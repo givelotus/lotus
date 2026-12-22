@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +9,6 @@ import { hex, unhex } from "../dist/compiler.js";
 import {
   finalizeTransactionCall,
   prepareTransactionCall,
-  SPEC_FEE_PARAMETERS,
 } from "../dist/transaction-runtime.js";
 
 const secret3 = unhex("00".repeat(31) + "03"),
@@ -63,8 +63,7 @@ const intent = {
   profile: "P01-P02-P03-candidate-2026-10-14",
   chainId: "44".repeat(32),
   fee: {
-    parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n },
-    rule: "consensus",
+    parameters: { ...testRates, dustLimitAtoms: 500n },
   },
   inputs: [
     nativeSpend("11".repeat(32), 0, native(10000n)),
@@ -298,7 +297,7 @@ test("wrong artifact kind, malformed mint and insufficient fee reject", () => {
         ...intent,
         outputs: [token(1000n), native(9999n)],
       }),
-    /native fee 1 is below the required 1000 atoms \(consensus rule/,
+    /native fee 1 is below the required \d+ atoms/,
   );
   assert.throws(
     () => prepareTransactionCall({ ...intent, inputs: [intent.inputs[0]] }),

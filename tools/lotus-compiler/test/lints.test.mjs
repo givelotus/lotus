@@ -43,3 +43,4 @@ test("lint W0703: a Signature argument the method never checks", () => {
   assert.deepEqual(lint(`function ok(s: Signature, k: PublicKey): Bool { return checksig(s, k); }
     contract W<owner: PublicKey> { function spend(signature: Signature) { require(ok(signature, owner)); } }`, "W", { owner: key }), []);
 });
+

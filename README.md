@@ -2,22 +2,35 @@
 
 Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
 
-This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), patch series, mining software, and SDKs.
+- **Official website:** [https://lotus.net/](https://lotus.net/)
+- **Official web wallet:** [https://wallet.lotus.net/](https://wallet.lotus.net/)
+- **Official GitHub organization:** [https://github.com/givelotus](https://github.com/givelotus)
+- **Official X / Twitter:** [@givelotus](https://x.com/givelotus)
+- **Official Telegram chat:** [@TheLotusNetwork](https://t.me/TheLotusNetwork)
+- **Official domains & verification notice:** [https://lotus.net/domain-notice/](https://lotus.net/domain-notice/)
 
-Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [daemon validation report](daemon/docs/v1-8c67fe1e85-validation.md) and [target support audit](daemon/docs/support-matrix.md) for exact evidence.
+> **Domain & security notice:** `lotus.net`, `github.com/givelotus`, `@givelotus` (X/Twitter), and `@TheLotusNetwork` (Telegram) are the only official homes of Lotus (`XPI`), a standalone Proof-of-Work UTXO blockchain (unrelated to ERC-20 `LOTUS` tokens). The former `givelotus.org` domain expired and is controlled by an unaffiliated third party, and `lotusia.network` is an unaffiliated hostile fork — **never** download binaries, install wallets, or enter Recovery Codes or keys on either domain. Separately, `lotusia.org` / `LotusiaStewardship` are community-maintained projects continuing the older Lotus Legacy (v1) chain (`lotus_` addresses), distinct from the current Lotus (`xpi1...`) network. Always verify release `SHA256SUMS` from `github.com/givelotus`.
+
+This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), historical patch exports, mining software, and SDKs.
+
+Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [historical Lotus Legacy validation report](docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md) and [historical target support audit](daemon/docs/support-matrix.md) for the recorded evidence.
 
 ## Structure
 
 ```
 daemon/         — Node daemons (`lotusd` & `lotus-cli` with in-process Chronik & NNG, plus Lotus Legacy v1)
-  patches/v1/   — Lotus Legacy (v1) mainnet patch series (`000`–`247`, rebased onto modern Bitcoin ABC 8c67fe1e85)
+  sources.json  — Exact daemon submodule pins
+  patches/v1/   — Historical Lotus Legacy patch export
 tools/
   lotus-compiler/ — Lotus smart-contract compiler, standard library, and test suite
 sdk/
+  go/           — Go SDK, including the standalone browserconnect module
+  typescript/   — Nakamoto, browser-connect, Chronik, and wallet packages
   dart/         — Dart SDK for mobile wallet development
   rust/         — Rust libraries (bitcoinsuite / chronik-client)
 wallets/
   vase/         — Mobile reference wallet (Dart/Flutter + Go vase-server)
+  vase-web/     — Vase Web wallet
 miner/          — GPU mining software (OpenCL)
 docs/           — Current Lotus protocol specifications and Lotus Legacy archive
 ```
@@ -73,7 +86,7 @@ The theoretical foundation for Lotus is published at [givelotus.github.io](https
 
 ## Support
 
-Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/givelotus](https://www.patreon.com/c/givelotus).
+Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/lotusnet](https://www.patreon.com/c/lotusnet).
 
 ## Licenses
 

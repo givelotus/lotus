@@ -181,18 +181,24 @@ export async function readSignedHex(path) {
 }
 
 export async function openRegtestPayoutNode(checkpoint) {
-  if (!process.env.VASE_RPC_PORT || !process.env.VASE_CHRONIK_PORT || process.env.VITE_VASE_TESTNET_REVIEW_PROFILE
-      || process.env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
+  const env = process.env
+  if (!env.VASE_RPC_PORT || !env.VASE_CHRONIK_PORT || env.VITE_VASE_TESTNET_REVIEW_PROFILE
+      || env.VITE_VASE_HOSTED_TESTNET === '1' || env.VASE_CHRONIK_ORIGIN || env.VASE_NODE_RELAY_ORIGIN
+      || env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
     throw new Error('Configure the isolated regtest RPC and Chronik with the same checkpoint.')
   }
-  const { checkIdentity, openRpcSession, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+  const { checkIdentity, openRpcSession, chronikUrl, regtestCapture } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+  const { fetchLoopbackNode } = await import('../../../../wallets/vase-web/scripts/loopback-node-fetch.mjs')
+  const { regtestPayoutInspector } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
   const rpc = await openRpcSession()
-  async function identity() {
-    const status = await checkIdentity(rpc)
+  const inspector = regtestPayoutInspector(regtestCapture)
+  async function identity(options) {
+    const status = await checkIdentity(rpc, options)
     if (status.peerCount !== 0 || status.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
     return status
   }
-  return { identity, rpc, chronikUrl, rpcHashOrder: 'reverse-native' }
+  return { identity, rpc, chronikUrl, fetchChronik: fetchLoopbackNode,
+    rpcHashOrder: inspector.rpcHashOrder, inspector }
 }
 
 async function reconcileIssueDistribution(options) {
@@ -206,8 +212,8 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   const options = { issueId, stateDir, checkpoint }
   const approval = issueDistributionApprovalStatus(options)
   if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
-  const { inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
-  const payment = inspectIssuePayout(signedHex, changeAddress)
+  const { identity, rpc, inspector } = await openRegtestPayoutNode(checkpoint)
+  const payment = inspector.inspectIssuePayout(signedHex, changeAddress)
   const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, port, amountAtoms: approval.amountAtoms }, false)
   function checkRoster() {
     const { summary, recipients } = summarize(db, issue, amountAtoms, profile)
@@ -219,7 +225,6 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   }
   try {
     checkRoster()
-    const { identity, rpc } = await openRegtestPayoutNode(checkpoint)
     await identity()
     const [verdict] = await rpc('testmempoolaccept', [[signedHex]])
     if (verdict?.allowed !== true || verdict.txid !== payment.rpcTxid || await rpc('getblockhash', [1]) !== checkpoint) {
@@ -276,7 +281,6 @@ async function submitIssueDistribution(options, txid) {
   }
   const approval = issueDistributionApprovalStatus(options)
   if (approval?.fingerprint !== record.fingerprint) throw new Error('The prepared payout has no matching approval.')
-  const { decodeIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
   // Verify the gateway under the submission lock, after checking for an existing payment.
   const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false, false)
   try {
@@ -294,12 +298,11 @@ async function submitIssueDistribution(options, txid) {
         SELECT signed_hex FROM member_issue_distribution_payment
         WHERE issue_id = ? AND profile_id = ? AND checkpoint = ? AND txid = ? AND sha256 = ? AND fingerprint = ?
       `).get(issue.id, profile.id, profile.checkpoint, txid, record.sha256, record.fingerprint)?.signed_hex
-      const payment = decodeIssuePayout(signed)
+      const payment = node.inspector.decodeIssuePayout(signed)
       if (payment.txid !== txid || payment.sha256 !== record.sha256) {
         throw new Error('The saved transaction differs from the prepared payout.')
       }
-      const network = await node.rpc('getnetworkinfo')
-      if (network.networkactive !== false || network.connections !== 0) throw new Error('Use the isolated payout node.')
+      await node.identity()
       try {
         if (await node.rpc('sendrawtransaction', [signed]) !== payment.rpcTxid) throw new Error('Unexpected transaction ID.')
       } catch {

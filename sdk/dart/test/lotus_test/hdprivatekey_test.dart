@@ -50,17 +50,18 @@ void main() {
       'bitcoincash:qz2wp4e4r5tw64wjg5pkd84pj80jeutrhyx2jz8p3r',
       'bitcoincash:qr2xxm2jqtdzhjrau7k77j4md0yx5spddstvqclrrg',
       'bitcoincash:qr4vjy45c2ynx373anphps46jghd7kaktyhtspanvq',
-      'bitcoincash:qppeh23mmq2k0jpjtte6069frmkdcgh8zc4wfjmd82'
+      'bitcoincash:qppeh23mmq2k0jpjtte6069frmkdcgh8zc4wfjmd82',
     ];
     addresses.asMap().forEach((keyNumber, address) {
       expect(
-          masterReceiveKey
-              .deriveChildNumber(keyNumber)
-              .privateKey
-              .toAddress()
-              .toCashAddress(),
-          address,
-          reason: 'Keynumber $keyNumber failed to check against test vectors');
+        masterReceiveKey
+            .deriveChildNumber(keyNumber)
+            .privateKey
+            .toAddress()
+            .toCashAddress(),
+        address,
+        reason: 'Keynumber $keyNumber failed to check against test vectors',
+      );
     });
 
     final masterChangeKey = masterAccountKey.deriveChildNumber(1);
@@ -78,13 +79,14 @@ void main() {
     ];
     changeAddresses.asMap().forEach((keyNumber, address) {
       expect(
-          masterChangeKey
-              .deriveChildNumber(keyNumber)
-              .privateKey
-              .toAddress()
-              .toCashAddress(),
-          address,
-          reason: 'Keynumber $keyNumber failed to check against test vectors');
+        masterChangeKey
+            .deriveChildNumber(keyNumber)
+            .privateKey
+            .toAddress()
+            .toCashAddress(),
+        address,
+        reason: 'Keynumber $keyNumber failed to check against test vectors',
+      );
     });
   });
 
@@ -97,11 +99,16 @@ void main() {
     final masterReceiveKey = masterAccountKey.deriveChildNumber(1);
 
     for (var i = 0; i < 1000; i++) {
-      expect(() => masterReceiveKey.deriveChildNumber(i), returnsNormally,
-          reason: 'Key $i failed to generate');
       expect(
-          () => masterReceiveKey.deriveChildNumber(i).xprivkey, returnsNormally,
-          reason: 'Key $i failed to generate');
+        () => masterReceiveKey.deriveChildNumber(i),
+        returnsNormally,
+        reason: 'Key $i failed to generate',
+      );
+      expect(
+        () => masterReceiveKey.deriveChildNumber(i).xprivkey,
+        returnsNormally,
+        reason: 'Key $i failed to generate',
+      );
     }
   });
 }

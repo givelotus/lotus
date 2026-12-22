@@ -1,7 +1,17 @@
 """LC-1 named policies. Application hashes are diagnostics, never consensus fields."""
 import json
 import re
-from lotus_v2_call_runtime import cs, hx, tagged, selected, encode_value, sized
+from lotus_v2_call_runtime import (
+    commitment_hasher,
+    commitment_profile as resolve_commitment_profile,
+    cs,
+    encode_value,
+    hx,
+    output_policy_limits,
+    selected,
+    sized,
+)
+from lotus_v2_transaction_runtime import prepare_transaction_call
 
 
 def fail(message):
@@ -16,8 +26,9 @@ def hash32(value):
     if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value): fail('policy hash')
 
 
-METADATA_KEYS = ('target', 'targetDigest', 'profileDigest', 'compilerRevision', 'optimizerMode', 'constructor', 'bindings', 'provenance')
-BRANCH_KEYS = ('name', 'index', 'kind', 'root', 'artifactDigest')
+METADATA_KEYS = ('target', 'commitmentProfile', 'targetDigest', 'profileDigest', 'compilerRevision', 'optimizerMode', 'constructor', 'bindings', 'provenance')
+BRANCH_KEYS = ('name', 'index', 'kind', 'root', 'artifactDigest', 'commitmentProfile')
+_ABSENT = object()
 
 
 def fields(value, allowed):
@@ -41,14 +52,21 @@ def canonical_policy_json(value):
 
 
 def program_artifact_digest(artifact):
-    return tagged('app/program-artifact/1', canonical_policy_json(artifact).encode()).hex()
+    hash_commitment = commitment_hasher(resolve_commitment_profile(artifact))
+    return hash_commitment('app/program-artifact/1', canonical_policy_json(artifact).encode()).hex()
 
 
 def build_policy(spec, metadata):
     fields(spec, ('name', 'branches', 'paths'))
     fields(metadata, METADATA_KEYS)
+    marker = metadata.get('commitmentProfile', _ABSENT)
+    if marker is not _ABSENT and marker != 'reset':
+        fail('policy commitment profile')
+    profile = resolve_commitment_profile(metadata)
+    hash_commitment = commitment_hasher(profile)
+    max_branches, max_paths, _ = output_policy_limits(profile)
     name(spec['name'])
-    if type(spec['branches']) is not list or not 1 <= len(spec['branches']) <= 16 or type(spec['paths']) is not list or not 1 <= len(spec['paths']) <= 16: fail('policy branch/path count')
+    if type(spec['branches']) is not list or not 1 <= len(spec['branches']) <= max_branches or type(spec['paths']) is not list or not 1 <= len(spec['paths']) <= max_paths: fail('policy branch/path count')
     hash32(metadata.get('targetDigest')); hash32(metadata.get('profileDigest'))
     if any(type(metadata.get(k)) is not str or not metadata[k] for k in ('target', 'compilerRevision', 'optimizerMode')): fail('policy metadata')
     if type(metadata.get('constructor')) is not list or type(metadata.get('bindings')) is not dict or type(metadata.get('provenance')) is not dict: fail('policy metadata')
@@ -56,7 +74,7 @@ def build_policy(spec, metadata):
     for branch in spec['branches']:
         if type(branch) is not dict: fail('policy artifact structure')
         fields(branch, BRANCH_KEYS)
-        if type(branch.get('index')) is not int or not 0 <= branch['index'] <= 15: fail('policy slots')
+        if type(branch.get('index')) is not int or not 0 <= branch['index'] < max_branches: fail('policy slots')
     for path in spec['paths']:
         if type(path) is not dict: fail('policy artifact structure')
         fields(path, ('name', 'branches'))
@@ -70,14 +88,21 @@ def build_policy(spec, metadata):
         if b['root'] in roots: fail('duplicate branch root')
         roots.add(b['root'])
         if b['kind'] not in ('spend', 'data'): fail('policy branch kind')
-        if b['kind'] == 'spend': hash32(b.get('artifactDigest'))
-        elif 'artifactDigest' in b: fail('data artifact digest')
+        if b['kind'] == 'spend':
+            if b.get('commitmentProfile', 'reset') != 'reset':
+                fail('policy branch commitment profile')
+            hash32(b.get('artifactDigest'))
+        else:
+            if 'commitmentProfile' in b:
+                fail('data commitment profile')
+            if 'artifactDigest' in b:
+                fail('data artifact digest')
     paths, path_names = [], set()
     for p in spec['paths']:
         name(p['name'])
         if p['name'].lower() in path_names: fail('duplicate path name')
         path_names.add(p['name'].lower())
-        if type(p['branches']) is not list or not 1 <= len(p['branches']) <= 16: fail('policy path')
+        if type(p['branches']) is not list or not 1 <= len(p['branches']) <= max_branches: fail('policy path')
         slots = []
         for n in p['branches']:
             b = next((b for b in branches if b['name'] == n), None)
@@ -92,7 +117,7 @@ def build_policy(spec, metadata):
         if i and paths[i-1]['slots'] == p['slots']: fail('duplicate path')
         p['pathIndex'] = i
     encoding = cs(len(branches)) + b''.join(hx(b['root'], 32) for b in branches) + cs(len(paths)) + b''.join(cs(len(p['slots'])) + b''.join(cs(i) for i in p['slots']) for p in paths)
-    return dict(metadata, schema='lotus/policy-artifact/1', languageVersion=1, name=spec['name'], branches=branches, paths=paths, policyEncoding=encoding.hex(), policyDigest=tagged('app/policy/1', encoding).hex())
+    return dict(metadata, schema='lotus/policy-artifact/1', languageVersion=1, name=spec['name'], branches=branches, paths=paths, policyEncoding=encoding.hex(), policyDigest=hash_commitment('app/policy/1', encoding).hex())
 
 
 def assert_policy_artifact(artifact):
@@ -108,12 +133,14 @@ def assert_policy_artifact(artifact):
     if canonical_policy_json(artifact) != canonical_policy_json(fresh): fail('policy artifact mismatch')
 
 
-def _selected(w, kind, root, digest=None):
+def _selected(w, kind, root, profile, digest=None):
     a = w['artifact']
+    if resolve_commitment_profile(a) != profile:
+        fail('policy program commitment profile')
     if len({m['name'].lower() for m in a['methods']}) != len(a['methods']): fail('policy program artifact')
     if type(a.get('languageVersion')) is not int or a['languageVersion'] != 1 or any(m.get('invocation') != kind for m in a['methods']) or ('mint' if a.get('kind') == 'token' else 'spend') != kind: fail('policy invocation kind')
     # Validate the whole program before checking the selected name, like TypeScript.
-    try: selected(a, a['methods'][0]['name'], allow_mint=True)
+    try: selected(a, a['methods'][0]['name'], allow_mint=True, profile=profile)
     except Exception: fail('policy program artifact')
     if a['policy']['root'] != root or digest is not None and program_artifact_digest(a) != digest: fail('policy program identity')
     m = next((m for m in a['methods'] if m['name'] == w['methodName']), None)
@@ -130,8 +157,11 @@ def _selected(w, kind, root, digest=None):
     return dict(methodName=w['methodName'], scriptHex=m['scriptHex'], leaf=m['leaf'], proof=list(m['proof']), witnessCore=core.hex(), argumentNames=args, argumentOrder=values)
 
 
-def select_policy_witnesses(policy, path_name, witnesses):
+def select_policy_witnesses(policy, path_name, witnesses, commitment_profile='reset'):
     assert_policy_artifact(policy)
+    profile = resolve_commitment_profile({'commitmentProfile': commitment_profile})
+    if resolve_commitment_profile(policy) != profile:
+        fail('policy commitment profile does not match call context')
     path = next((p for p in policy['paths'] if p['name'] == path_name), None)
     if path is None: fail('policy path name')
     if type(witnesses) is not list or len({w['branchName'] for w in witnesses}) != len(witnesses): fail('duplicate named witness')
@@ -141,20 +171,59 @@ def select_policy_witnesses(policy, path_name, witnesses):
     result = []
     for b in required:
         w = next(w for w in witnesses if w['branchName'] == b['name'])
-        result.append(dict(branchName=b['name'], branchIndex=b['index'], root=b['root'], **_selected(w, 'spend', b['root'], b['artifactDigest'])))
+        result.append(dict(branchName=b['name'], branchIndex=b['index'], root=b['root'], **_selected(w, 'spend', b['root'], profile, b['artifactDigest'])))
     return dict(pathName=path_name, pathIndex=path['pathIndex'], witnesses=result)
 
 
-def select_mint_witness(witness):
+def prepare_policy_spend(policy, path_name, witnesses, context):
+    """Plan a named spend against its resolved coin."""
+    profile = resolve_commitment_profile(context)
+    selection = select_policy_witnesses(policy, path_name, witnesses, profile)
+    coin = context['coin']
+    if (
+        coin.get('branches') != [branch['root'] for branch in policy['branches']]
+        or coin.get('paths') != [path['slots'] for path in policy['paths']]
+        or any(type(slot) is not int for path in coin['paths'] for slot in path)
+    ):
+        fail('policy does not match resolved coin')
+
+    named = {witness['branchName']: witness for witness in witnesses}
+    ordered = []
+    for choice in selection['witnesses']:
+        witness = named[choice['branchName']]
+        ordered.append({
+            'artifact': witness['artifact'],
+            'methodName': witness['methodName'],
+            'args': witness['arguments'],
+        })
+    intent = {key: value for key, value in context.items()
+              if key not in ('coin', 'prevTxid', 'prevIndex', 'sequence')}
+    intent.update(profile=ordered[0]['artifact']['target'], inputs=[{
+        'kind': 'spend',
+        'prevTxid': context['prevTxid'],
+        'prevIndex': context['prevIndex'],
+        'sequence': context.get('sequence', 0xffffffff),
+        'coin': coin,
+        'pathIndex': selection['pathIndex'],
+        'witnesses': ordered,
+    }])
+    return prepare_transaction_call(intent)
+
+
+def select_mint_witness(witness, commitment_profile='reset'):
+    """Select a named mint witness in the caller's commitment profile."""
+    profile = resolve_commitment_profile({'commitmentProfile': commitment_profile})
     root = witness['artifact']['policy']['root']
-    result = _selected(witness, 'mint', root)
+    result = _selected(witness, 'mint', root, profile)
     if any(k in witness for k in ('branchName', 'branchIndex', 'pathName', 'pathIndex')): fail('mint policy selector')
     return dict(tokenId=root, **result)
 
 
 def spend_policy_branch(branch_name, index, artifact):
     if artifact.get('languageVersion') != 1 or artifact.get('kind') == 'token' or any(m.get('invocation') != 'spend' for m in artifact['methods']): fail('policy invocation kind')
-    try: selected(artifact, artifact['methods'][0]['name'], allow_mint=True)
+    try:
+        profile = resolve_commitment_profile(artifact)
+        selected(artifact, artifact['methods'][0]['name'], allow_mint=True, profile=profile)
     except Exception: fail('policy program artifact')
     return dict(name=branch_name, index=index, kind='spend', root=artifact['policy']['root'], artifactDigest=program_artifact_digest(artifact))
 

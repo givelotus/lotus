@@ -28,7 +28,7 @@ async function address(page) {
     unexpectedReads++;
     return route.abort();
   };
-  await page.route('**/chronik/**', blockReads);
+  await page.route('**/api/v1/chronik/**', blockReads);
   try {
     await button(page, 'Receive').click();
     const qr = page.getByRole('img', { name: 'QR code for the regtest receive address' });
@@ -37,7 +37,7 @@ async function address(page) {
     assert.equal(unexpectedReads, 0);
     return page.getByRole('textbox', { name: 'Full receiving address' }).inputValue();
   } finally {
-    await page.unroute('**/chronik/**', blockReads);
+    await page.unroute('**/api/v1/chronik/**', blockReads);
   }
 }
 
@@ -55,13 +55,11 @@ try {
     localStorage.setItem('vase-regtest-disposable-seed:' + hash, key);
   }, checkpoint.hash);
   await first.reload();
-  const firstWalletId = first.locator('#vase-username');
-  const identity = await firstWalletId.inputValue();
-  assert.match(identity, /^Vase wallet [a-f0-9]{6}-[a-f0-9]{6}$/);
-  assert.equal(await firstWalletId.getAttribute('autocomplete'), 'username');
-  assert.equal(await firstWalletId.getAttribute('aria-hidden'), 'true');
-  assert.equal(await firstWalletId.getAttribute('tabindex'), '-1');
-  assert.equal(await firstWalletId.evaluate(input => input.readOnly), true);
+  // Local device vault unlock must not expose a synthetic username field that
+  // collides with Lotus account entries in 1Password / Apple Passwords.
+  assert.equal(await first.locator('#vase-username').count(), 0);
+  assert.equal(await first.locator('#vase-password').getAttribute('name'), 'local-vault-passphrase');
+  assert.equal(await first.locator('#vase-password').getAttribute('autocomplete'), 'new-password');
   await fillPassword(first);
   await first.getByLabel('Confirm password').fill(pass);
   await button(first, 'Protect wallet').click();
@@ -81,16 +79,16 @@ try {
     blockedReads++;
     return route.abort();
   };
-  await first.route('**/chronik/**', failRead);
+  await first.route('**/api/v1/chronik/**', failRead);
   await button(first, 'Refresh balance').click();
   const staleEmptyHistory = first.getByText('Couldn’t refresh. The last check found no payments.', { exact: true });
   await staleEmptyHistory.waitFor();
   assert.ok(blockedReads > 0);
   assert.equal(await emptyHistory.count(), 0);
-  await button(first, 'Payments').click();
+  await button(first, 'All payments').click();
   await staleEmptyHistory.waitFor();
   assert.equal(await emptyHistory.count(), 0);
-  await first.unroute('**/chronik/**', failRead);
+  await first.unroute('**/api/v1/chronik/**', failRead);
   await button(first, 'Refresh payments').click();
   await emptyHistory.waitFor();
   assert.equal(await staleEmptyHistory.count(), 0);
@@ -133,7 +131,7 @@ try {
 
   const otherTab = await open(original);
   await fillPassword(otherTab);
-  assert.equal(await otherTab.locator('#vase-username').inputValue(), identity);
+  assert.equal(await otherTab.locator('#vase-username').count(), 0);
   await button(otherTab, 'Unlock wallet').click();
   await otherTab.getByRole('alert').filter({ hasText: 'other tab' }).waitFor();
   await recoveryOptions.click();

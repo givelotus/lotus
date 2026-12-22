@@ -1,13 +1,13 @@
 /**
  * Deterministic Lotus V2 Network Stats & PoW Energy-Spend XPI Price Oracle.
  *
- * Implements the `/v1/explorer/stats`, `/v1/explorer/stats/history`,
- * `/v1/explorer/price`, and `/v1/explorer/price/history` calculations
- * specified in `docs/lotus-v2/explorer-api.md` (Issue #47 + PoW AVU oracle).
+ * Implements the `/api/v1/explorer/stats`, `/api/v1/explorer/stats/history`,
+ * `/api/v1/explorer/price`, and `/api/v1/explorer/price/history` calculations
+ * specified in `docs/lotus/explorer-api.md` (Issue #47 + PoW AVU oracle).
  *
  * 1 AVU === 1 kWh === 3.6e6 Joules.
  * All returned numeric fields are canonical decimal or unsigned integer strings
- * matching the `/v1/explorer` schema contract (no JSON numbers).
+ * matching the `/api/v1/explorer` schema contract (no JSON numbers).
  */
 
 import {add, decimalText, divide, multiply, parseDecimal, rational, type Rational} from './exact-decimal.js';
@@ -113,15 +113,26 @@ export interface OracleScheduleOptions {
   observedAt?: string;
 }
 
-/** Decode Bitcoin/Lotus compact target `nBits` (u32) to exact 256-bit target integer. */
+/** Decode canonical compact target `nBits`, or return zero for an invalid encoding. */
 export function compactBitsToTarget(bits: bigint): bigint {
   if (bits < 0n || bits > 0xffff_ffffn) throw new Error('Invalid compact nBits');
-  const exponent = Number((bits >> 24n) & 0xffn);
+  const exponent = Number(bits >> 24n);
   const mantissa = bits & 0x007f_ffffn;
-  const negative = (bits & 0x0080_0000n) !== 0n;
-  if (negative || mantissa === 0n) return 0n;
-  if (exponent <= 3) return mantissa >> BigInt(8 * (3 - exponent));
-  return mantissa << BigInt(8 * (exponent - 3));
+  if ((bits & 0x0080_0000n) !== 0n || mantissa === 0n) return 0n;
+  const target = exponent <= 3
+    ? mantissa >> BigInt(8 * (3 - exponent))
+    : mantissa << BigInt(8 * (exponent - 3));
+  if (target === 0n || target >= TWO_256) return 0n;
+
+  let byteLength = Math.ceil(target.toString(16).length / 2);
+  let compact = byteLength <= 3
+    ? target << BigInt(8 * (3 - byteLength))
+    : target >> BigInt(8 * (byteLength - 3));
+  if ((compact & 0x0080_0000n) !== 0n) {
+    compact >>= 8n;
+    byteLength++;
+  }
+  return ((BigInt(byteLength) << 24n) | compact) === bits ? target : 0n;
 }
 
 const TWO_256 = 1n << 256n;
@@ -131,7 +142,7 @@ const DIFF1_TARGET = compactBitsToTarget(MAX_TARGET_BITS);
 /** Expected hashes to find a block at compact target `bits`: floor(2^256 / (target + 1)). */
 export function expectedHashesPerBlock(bits: bigint): bigint {
   const target = compactBitsToTarget(bits);
-  if (target <= 0n || target >= TWO_256) return 0n;
+  if (target === 0n) return 0n;
   return TWO_256 / (target + 1n);
 }
 
@@ -139,14 +150,14 @@ export function expectedHashesPerBlock(bits: bigint): bigint {
 const DIFFICULTY_SCALE = 1_000_000_000_000_000_000n;
 function scaledDifficulty(bits: bigint): bigint {
   const target = compactBitsToTarget(bits);
-  return target > 0n && target < TWO_256 ? DIFF1_TARGET * DIFFICULTY_SCALE / target : 0n;
+  return target > 0n ? DIFF1_TARGET * DIFFICULTY_SCALE / target : 0n;
 }
 export function difficultyFromBits(bits: bigint): number {
   return Number(scaledDifficulty(bits)) / Number(DIFFICULTY_SCALE);
 }
 function exactDifficulty(bits: bigint): string {
   const target=compactBitsToTarget(bits);
-  return target>0n && target<TWO_256 ? decimalText(rational(DIFF1_TARGET,target)) : '0';
+  return target>0n ? decimalText(rational(DIFF1_TARGET,target)) : '0';
 }
 function averageDifficulty(blocks: readonly BlockMetricInput[]): string {
   return decimalText(rational(blocks.reduce((sum,b)=>sum+scaledDifficulty(b.bits),0n),
@@ -190,12 +201,6 @@ function sumKnown(values: readonly (bigint | null)[]): bigint | null {
 
 function atoms(value: bigint | null): string | null {
   return value === null ? null : value.toString();
-}
-
-function formatUint(value: number | bigint): string {
-  if (typeof value === 'bigint') return (value < 0n ? 0n : value).toString();
-  if (!Number.isFinite(value) || value <= 0) return '0';
-  return BigInt(Math.round(value)).toString();
 }
 
 function isoUtc(unixSecs: number): string {
@@ -438,7 +443,6 @@ export function computeNetworkStatsSnapshot(
     totalExpectedHashes += expectedHashesPerBlock(b.bits);
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
-  const avgExpectedHashes = totalExpectedHashes / BigInt(windowSlice.length);
   const hashrateHs = estimatedHashrate(windowSlice,totalExpectedHashes);
   const difficulty = exactDifficulty(tip.bits);
 
@@ -476,7 +480,7 @@ export function computeNetworkStatsSnapshot(
       staker_atoms: atoms(tip.stakerRewardAtoms ?? null),
       treasury_atoms: atoms(tip.treasuryRewardAtoms ?? null),
       foundation_atoms:atoms(tip.foundationRewardAtoms??null),
-      net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!=null?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
+      net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!==null&&tip.burnedAtoms!==undefined?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
       burned_fees_atoms: atoms(tip.burnedAtoms ?? null),
       ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
     },
@@ -525,7 +529,6 @@ export function computeNetworkStatsHistory(
     cumulativeIssuance = sumKnown([cumulativeIssuance, bucketIssuance]);
     cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
-    const avgExpectedHashes = totalExpectedHashes / BigInt(blocks.length);
     const hashrateHs = estimatedHashrate(blocks,totalExpectedHashes);
     const avgDiff = averageDifficulty(blocks);
     return {

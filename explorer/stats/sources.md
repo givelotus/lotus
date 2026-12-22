@@ -36,6 +36,15 @@ identified internally as `EIA-EPM-5.3-US-industrial-monthly`.
   release metadata are public. The separate [API v2](https://www.eia.gov/opendata/documentation.php)
   supports the electricity retail-sales dataset and requires an API key in
   requests. We avoid key handling for this source.
+- EIA's web edge refuses (HTTP 403 "Access Denied") a client name it does not
+  recognise unless the `User-Agent` carries a contact URL in the
+  `(+https://...)` form. The poller therefore identifies itself as
+  `LotusExplorer/reference-data/1 (+https://lotus.net)` (`eiaUserAgent` in
+  [`sources_eia.go`](sources_eia.go)); the earlier `(lotus.net)` suffix was
+  accepted until mid-December 2026 and then refused, which left the series
+  `upstream_failed`. A failed poll logs its reason in the `economic-sources`
+  container. To check the provider by hand, run
+  `STATS_TEST_EIA_LIVE=1 go test -run TestEIALiveProvider -count=1 -v .`
 
 ### Verified bundled baseline
 
@@ -118,7 +127,7 @@ of the pinned scenario record here is the baseline retrieval date. Do not
 use it to certify measured hardware cost, a commercial reference, or fleet
 power efficiency.
 
-The repository's [mining guide](../../docs/lotus-v2/guides/mining.md) mentions
+The repository's [mining guide](../../docs/lotus/guides/mining.md) mentions
 approximately 2.2 GH/s on an Apple M5 Max GPU; its linked raw hashrate evidence
 is not present at the inspected source revision, and the calculator itself
 labels power as assumed. The full Lotus workload is a BLAKE3-based PoW nonce
@@ -266,8 +275,8 @@ against the stage database before exact-digest promotion.
 
 The loopback-only stats reader exposes:
 
-- `GET /v1/stats/sources/electricity`
-- `GET /v1/stats/sources/efficiency`
+- `GET /api/v1/stats/sources/electricity`
+- `GET /api/v1/stats/sources/efficiency`
 
 Both return `{series, revision, mode, as_known_at, health, observations}`.
 `from` and `to` (strict UTC date, inclusive/exclusive) may bound a range to 20

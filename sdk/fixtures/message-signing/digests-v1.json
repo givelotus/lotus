@@ -1,7 +1,7 @@
 {
   "schema": "lotus/message-digest-vectors/1",
   "specRevision": "00505898840826b09be2ecbb4c176f37b4e040c9",
-  "scope": "Digest preimages only. The nonzero chain ID is synthetic.",
+  "scope": "Digest preimages with the published compact signature for the renamed regtest.",
   "cases": [
     {
       "name": "Published whitespace example",
@@ -10,6 +10,15 @@
       "utf8": "20204c6f747573206d6573736167650a77697468207768697465737061636509",
       "lengthPrefix": "20",
       "digest": "7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7"
+    },
+    {
+      "name": "Published renamed regtest whitespace",
+      "chainId": "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
+      "message": "  Lotus message\nwith whitespace\t",
+      "utf8": "20204c6f747573206d6573736167650a77697468207768697465737061636509",
+      "lengthPrefix": "20",
+      "digest": "1180861576413a4c43b9722323aa65ada5c77c4ec307ba4e3bc94f0cff84f583",
+      "signature": "H0ucTgHG3yWQQgBcx3/IZbHdVojDWSUaZdRCW0wGJbZaENsGdUPs4fBQ1iQ/17FWEh4LmrVRAAqTDwTp4vPmtcg="
     },
     {
       "name": "Empty",

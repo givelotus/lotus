@@ -9,11 +9,12 @@
  "properties":{
   "schema":{"const":"lotus/policy-artifact/1"},"languageVersion":{"const":1},
   "name":{"$ref":"#/$defs/name"},"target":{"type":"string","minLength":1},
+  "commitmentProfile":{"const":"reset"},
   "targetDigest":{"$ref":"#/$defs/hash"},"profileDigest":{"$ref":"#/$defs/hash"},
   "compilerRevision":{"type":"string","minLength":1},"optimizerMode":{"type":"string","minLength":1},
   "constructor":{"type":"array"},"bindings":{"type":"object"},"provenance":{"type":"object"},
-  "branches":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["name","index","kind","root"],"properties":{"name":{"$ref":"#/$defs/name"},"index":{"type":"integer","minimum":0,"maximum":15},"kind":{"enum":["spend","data"]},"root":{"$ref":"#/$defs/hash"},"artifactDigest":{"$ref":"#/$defs/hash"}},"allOf":[{"if":{"properties":{"kind":{"const":"spend"}}},"then":{"required":["artifactDigest"]},"else":{"not":{"required":["artifactDigest"]}}}]}},
-  "paths":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["name","pathIndex","slots"],"properties":{"name":{"$ref":"#/$defs/name"},"pathIndex":{"type":"integer","minimum":0,"maximum":15},"slots":{"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":15}}}}},
+  "branches":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","additionalProperties":false,"required":["name","index","kind","root"],"properties":{"name":{"$ref":"#/$defs/name"},"index":{"type":"integer","minimum":0,"maximum":3},"kind":{"enum":["spend","data"]},"root":{"$ref":"#/$defs/hash"},"artifactDigest":{"$ref":"#/$defs/hash"},"commitmentProfile":{"const":"reset"}},"allOf":[{"if":{"properties":{"kind":{"const":"spend"}}},"then":{"required":["artifactDigest"]},"else":{"not":{"anyOf":[{"required":["artifactDigest"]},{"required":["commitmentProfile"]}]}}}]}},
+  "paths":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"object","additionalProperties":false,"required":["name","pathIndex","slots"],"properties":{"name":{"$ref":"#/$defs/name"},"pathIndex":{"type":"integer","minimum":0,"maximum":5},"slots":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":3}}}}},
   "policyEncoding":{"type":"string","pattern":"^([0-9a-f]{2})+$"},"policyDigest":{"$ref":"#/$defs/hash"}
  },
  "$defs":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z_0-9]*$"},"hash":{"type":"string","pattern":"^[0-9a-f]{64}$"}}

@@ -19,7 +19,7 @@ import {
 import {
   SIGHASH_ALL,
   SIGHASH_FORKID,
-  SIGHASH_LOTUS,
+  SIGHASH_LOTUS_LEGACY,
   SIGHASH_UTXOS,
   parseTransaction,
   serializeTransaction,
@@ -620,9 +620,9 @@ describe('explicit signing', () => {
       parsed.value,
       0,
       XPI_MAINNET,
-      SIGHASH_LOTUS | SIGHASH_ALL,
+      SIGHASH_LOTUS_LEGACY | SIGHASH_ALL,
       {
-        algorithm: 'lotus',
+        algorithm: 'lotus-legacy',
         spent: [{ value: 1245n, scriptPubKey: script }],
         executedScriptHash: executed,
         codeSeparatorPosition: 0xffffffff,
@@ -636,25 +636,25 @@ describe('explicit signing', () => {
     const scripts = [p2pkh(hashA)]
     const tx = transaction(scripts)
     const coins = spent(scripts)
-    const sighashType = SIGHASH_LOTUS | SIGHASH_ALL
+    const sighashType = SIGHASH_LOTUS_LEGACY | SIGHASH_ALL
     const signer = recorder(pubA, der)
     const signed = signInput(
       tx,
       0,
       signer,
-      options(XPI_MAINNET, 'lotus', sighashType, coins),
+      options(XPI_MAINNET, 'lotus-legacy', sighashType, coins),
     )
     expect(signed.ok).toBe(true)
     if (!signed.ok) return
     const scriptCode = scripts[0] as Uint8Array
     const consensus = sighash(tx, 0, XPI_MAINNET, sighashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       spent: coins,
       executedScriptHash: new Uint8Array(sha256(sha256(scriptCode))),
       codeSeparatorPosition: 0xffffffff,
     })
     const bare = sighash(tx, 0, XPI_MAINNET, sighashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       spent: coins,
     })
     if (!consensus.ok || !bare.ok) throw new Error('digest')
@@ -668,18 +668,18 @@ describe('explicit signing', () => {
     const scripts = [p2pkh(hashA)]
     const tx = transaction(scripts)
     const coins = spent(scripts)
-    const sighashType = SIGHASH_LOTUS | SIGHASH_ALL
+    const sighashType = SIGHASH_LOTUS_LEGACY | SIGHASH_ALL
     const signer = recorder(pubA, der)
     const signed = signInput(
       tx,
       0,
       signer,
-      options(XPI_MAINNET, 'lotus', sighashType, coins),
+      options(XPI_MAINNET, 'lotus-legacy', sighashType, coins),
     )
     expect(signed.ok).toBe(true)
     if (!signed.ok) return
     const expected = sighash(tx, 0, XPI_MAINNET, sighashType, {
-      algorithm: 'lotus',
+      algorithm: 'lotus-legacy',
       spent: coins,
       executedScriptHash: new Uint8Array(
         sha256(sha256(scripts[0] as Uint8Array)),

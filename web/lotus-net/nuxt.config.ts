@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs"
+
 const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const publicCitizens = publicBuild && process.env.LOTUS_PUBLIC_CITIZENS === "1"
 const publicMining = publicCitizens && process.env.LOTUS_PUBLIC_MINING === "1"
@@ -6,7 +8,13 @@ const hostedReview = process.env.LOTUS_HOSTED_REVIEW === "1"
 if (publicBuild && hostedReview) {
   throw new Error('Choose either the public marketing build or the hosted reviewer build.')
 }
-const hostedWallet = 'https://wallet.lotus.net/live.html'
+const opaqueServerKeys = JSON.parse(process.env.LOTUS_OPAQUE_SERVER_KEYS ?? '{}')
+if (!opaqueServerKeys || Array.isArray(opaqueServerKeys) || typeof opaqueServerKeys !== 'object') throw new Error('Invalid OPAQUE server key configuration.')
+for (const [origin, pin] of Object.entries(opaqueServerKeys)) {
+  const parsed = new URL(origin)
+  if (parsed.origin !== origin || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1')) || typeof pin !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(pin)) throw new Error('Invalid OPAQUE server key configuration.')
+}
+const hostedWallet = 'https://wallet.lotus.net/'
 const hostedExplorer = 'https://explorer.lotus.net/'
 const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
 const memberPilot = publicCitizens || hostedReview || (integratedReview && process.env.LOTUS_MEMBER_PILOT === "1")
@@ -30,11 +38,117 @@ const peerExplorerPort = peerTestnetReview ? reviewPort('LOTUS_PEER_EXPLORER_POR
 const reviewWalletPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
 const reviewExplorerPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
+const nonDefaultLocales = ["es", "vi", "th", "tl", "zh", "ja", "ko", "id", "pt", "ru", "fr", "de", "hi"] as const
+const localizedPublicPaths = [
+  "/",
+  "/tour/",
+  "/why-lotus/",
+  "/vision/",
+  "/economic-rapture/",
+  "/credit-money/",
+  "/bitcoin-economics/",
+  "/currency-competition/",
+  "/rapture/",
+  "/ecosystem/",
+  "/get-started/",
+  "/software/",
+  "/software/vase/",
+  "/wallets/",
+  "/faq/",
+  "/help/",
+  "/support/",
+  "/privacy/",
+  "/domain-notice/",
+  "/downloads/",
+  "/research/",
+  "/community/",
+  "/community/flyers/",
+  "/community/stickers/",
+  "/brand/",
+  "/learn/",
+  "/what-is-cryptocurrency/",
+  "/gameplan/",
+  "/history/",
+  "/shop/",
+  "/updates/",
+  "/writing/",
+  "/guides/",
+  "/developers/",
+  "/developers/playground/",
+  "/developers/exchanges/",
+  "/developers/explorer/",
+  "/legacy/",
+  "/legacy/sdk/",
+] as const
+const localizedPageNames = new Set([
+  "index",
+  "tour",
+  "why-lotus",
+  "vision",
+  "economic-rapture",
+  "credit-money",
+  "bitcoin-economics",
+  "currency-competition",
+  "rapture",
+  "ecosystem",
+  "get-started",
+  "software",
+  "software-vase",
+  "wallets",
+  "faq",
+  "help",
+  "support",
+  "privacy",
+  "domain-notice",
+  "downloads",
+  "research",
+  "community",
+  "community-flyers",
+  "community-stickers",
+  "brand",
+  "learn",
+  "learn-payment",
+  "what-is-cryptocurrency",
+  "gameplan",
+  "history",
+  "shop",
+  "updates",
+  "writing",
+  "guides",
+  "developers",
+  "developers-playground",
+  "developers-exchanges",
+  "developers-explorer",
+  "legacy",
+  "legacy-sdk",
+])
+// scripts/specs.mjs (prepare:site) writes the specification's page list; each page is prerendered.
+const specNav = new URL("./app/data/specs/nav.json", import.meta.url)
+const specRoutes: string[] = existsSync(specNav)
+  ? JSON.parse(readFileSync(specNav, "utf8")).groups.flatMap((group: { pages: { route: string }[] }) => group.pages.map((page) => page.route))
+  : []
+const localizedPrerenderRoutes = publicBuild
+  ? nonDefaultLocales.flatMap((loc) =>
+      localizedPublicPaths.map((p) => (p === "/" ? `/${loc}/` : `/${loc}${p}`)),
+    )
+  : []
 
 export default defineNuxtConfig({
+  extends: ["../lotus-ui"],
   compatibilityDate: "2026-11-26",
   hooks: {
     "pages:extend"(pages) {
+      const baseLocalizedPages = pages.filter((p) => p.name && localizedPageNames.has(p.name))
+      for (const page of baseLocalizedPages) {
+        const cleanBase = page.path === "/" ? "" : page.path
+        for (const loc of nonDefaultLocales) {
+          pages.push({
+            name: `${page.name}__${loc}`,
+            path: cleanBase ? `/${loc}${cleanBase}` : `/${loc}`,
+            file: page.file,
+          })
+        }
+      }
       if (memberPilot) {
         pages.push({
           name: "review-account",
@@ -79,23 +193,35 @@ export default defineNuxtConfig({
       }
     },
   },
-  // scripts/specs.mjs writes the versioned reference directly into public/.
+  // scripts/specs.mjs writes the specification's vectors, examples and reference pages into public/.
   nitro: {
     devProxy: localMemberPilot ? {
       "/api/auth": { target: memberBackend + "/api/auth" },
       "/api/member": { target: memberBackend + "/api/member" },
+      "/api/citizens": { target: memberBackend + "/api/citizens" },
+      "/api/v1/citizens": { target: memberBackend + "/api/v1/citizens" },
     } : {},
     prerender: {
-      routes: publicCitizens
-        ? ["/citizens/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
-        : hostedReview ? ["/citizens/", "/review/", "/review/reset-password/"] : [],
-      ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//],
+      routes: [
+        ...(publicCitizens
+          ? ["/citizens/", "/citizens/profile/", "/citizens/start-lotus/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
+          : hostedReview ? ["/citizens/", "/citizens/profile/", "/citizens/start-lotus/", "/review/", "/review/reset-password/"] : []),
+        ...localizedPrerenderRoutes,
+        ...specRoutes,
+      ],
+      ignore: [
+        /^\/legacy\/specs\//,
+        /^\/developers\/specs\/(?:vectors|examples|00505898|177e6e4a)\//,
+        /^\/developers\/docs\//,
+        /^\/vase\//,
+        ...(!memberPilot ? [/^\/citizens\/?$/] : []),
+      ],
     },
     publicAssets: [{
       dir: "./hosting/vase-migration",
       baseURL: "/vase",
     }, ...(integratedReview ? [{
-      dir: "../../docs/lotus-v2/network-profiles",
+      dir: "../../docs/lotus/network-profiles",
       baseURL: "/review/network-profiles",
     }, {
       dir: "./review/merch-art/downloads",
@@ -127,6 +253,9 @@ export default defineNuxtConfig({
       firstFundsPilot: memberPilot && process.env.LOTUS_MEMBER_FIRST_FUNDS === "1",
       publicCitizens,
       publicMining,
+      citizensApiOrigin: publicCitizens ? (process.env.LOTUS_CITIZENS_API_ORIGIN ?? "https://citizens.lotus.net") : "",
+      opaqueServerKeys,
+      sharedAccountAuth: publicCitizens && process.env.LOTUS_SHARED_ACCOUNT_AUTH === "1",
       mailboxEnrollment: publicCitizens || (memberPilot && process.env.LOTUS_CITIZENS_MAILBOX_ENROLLMENT === "1"),
       hostedReview,
     },

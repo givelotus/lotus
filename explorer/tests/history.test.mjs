@@ -6,21 +6,22 @@ import http from 'node:http';
 import {connect} from 'node:net';
 import {test} from 'node:test';
 import {Window} from 'happy-dom';
+import {convertNodeHash} from '../node-hash.mjs';
 
-const registry = JSON.parse(await readFile('../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
+const registry = JSON.parse(await readFile('../docs/lotus/network-profiles/v1.json', 'utf8'));
 const name = registry.active_profiles.regtest;
 const profile = registry.profiles[name];
 const checkpoint = '12' + 'ab'.repeat(31);
 const identity = {
   profile: name,
-  genesis: profile.genesis_chronik_hex,
+  genesis: convertNodeHash(profile.genesis_chronik_hex, profile.rpc_genesis_byte_order),
   signing_chain_id: profile.signing_chain_id_hex,
   index_profile_id: profile.chronik_index_profile_id,
-  block_one: Buffer.from(checkpoint, 'hex').reverse().toString('hex'),
+  block_one: checkpoint,
 };
 const from = '2026-11-28';
 const to = '2026-11-30';
-const daily = '/v1/stats/daily';
+const daily = '/api/v1/stats/daily';
 const route = daily + '?' + new URLSearchParams({from, to});
 const asOf = {height: '1220', block_id: '23'.repeat(32)};
 const sourceTip = {height: '1221', block_id: '45'.repeat(32)};
@@ -99,7 +100,7 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   }
   assert.equal((await read(route, {method: 'HEAD'})).status, 405);
   assert.equal((await read(route, {method: 'POST', body: 'a'})).status, 405);
-  assert.equal((await read('/v1/stats/healthz')).status, 404);
+  assert.equal((await read('/api/v1/stats/healthz')).status, 404);
   assert.equal((await read('/getblockchaininfo')).status, 404);
   const socket = connect({host: '127.0.0.1', port: Number(new URL(origin).port)});
   try {
@@ -123,7 +124,7 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   }
 
   const count = calls.length;
-  setReply((req, res) => res.writeHead(302, {Location: '/v1/stats/other'}).end());
+  setReply((req, res) => res.writeHead(302, {Location: '/api/v1/stats/other'}).end());
   assert.equal((await read(route)).status, 503);
   assert.equal(calls.length, count + 1);
   setReply((req, res) => res.end('x'.repeat(262145)));
@@ -165,8 +166,8 @@ test('daily proxy stays dark without opt-in and rejects unpinned or public confi
 test('history navigation renders exact source and counts and distinguishes provisional, stale, empty and failed reads', async t => {
   const {origin, calls, setReply} = await fixture(t);
   const win = new Window({url: origin + '/#/history'});
-  const index = await (await fetch(origin)).text();
-  win.document.write(index);
+  // The Nuxt History page mounts historyView() unchanged; exercise it directly.
+  win.document.write('<body data-daily-stats="true"><article id="results"></article></body>');
   for (const key of ['window', 'document', 'location', 'sessionStorage']) {
     globalThis[key] = key === 'window' ? win : win[key];
   }
@@ -179,7 +180,9 @@ test('history navigation renders exact source and counts and distinguishes provi
     }
     assert.fail(description);
   };
-  await import('../dist/app.js?history-test');
+  const {historyView} = await import('../dist/history.js');
+  const navigation = new AbortController();
+  query('#results').append(...historyView(win.document.body.dataset.dailyStats === 'true', navigation.signal));
   assert.equal(win.document.body.dataset.dailyStats, 'true');
   await waitFor(() => query('#results h2')?.textContent === 'Chain history', 'history screen opened');
   const status = () => query('#results [role="status"]').textContent;
@@ -311,7 +314,9 @@ test('history navigation renders exact source and counts and distinguishes provi
   setReply((req, res) => { release = () => res.end(JSON.stringify(response)); });
   submit();
   await waitFor(() => release, 'history response reached controlled delay');
-  win.location.hash = '#/mining-cost';
+  // Leaving the page aborts its signal and unmounts the records.
+  navigation.abort();
+  query('#results').replaceChildren();
   await waitFor(() => !query('#history-from'), 'navigation left history');
   const nextScreen = text();
   release();

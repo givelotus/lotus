@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {createOracleSource} from '../oracle-source.mjs';
+import {parseHashBytes} from '../node-hash.mjs';
 
 const ZERO = '0'.repeat(64);
 const nativeHash = label => createHash('sha256').update(label).digest('hex');
 const BITS = 0x207fffffn;
 const BASE_TIME = 1796100000;
 
-function fixture(tipHeight = 5) {
+function fixture(tipHeight = 5, hashOrder = 'reverse-native') {
   const binding = {chain_id: nativeHash('chain'), profile_id: nativeHash('index'), genesis: nativeHash('initial:0')};
   let generation = 1;
   let epoch = 'native-process-1';
@@ -29,15 +30,15 @@ function fixture(tipHeight = 5) {
     const size = 230 + height;
     const count = height % 3 + 1;
     const wire = Buffer.alloc(134);
-    Buffer.from(prevId, 'hex').copy(wire, 0);
+    parseHashBytes(prevId, hashOrder).copy(wire, 0);
     wire.writeUInt32LE(Number(BITS), 32);
     wire.writeUIntLE(time, 36, 6);
     wire.writeBigUInt64LE(0n, 42);
     wire.writeUInt32LE(2, 50);
     wire.writeBigUInt64LE(BigInt(size), 54);
     wire.writeBigUInt64LE(BigInt(height), 62);
-    Buffer.from(txRoot, 'hex').copy(wire, 70);
-    Buffer.from(stateRoot, 'hex').copy(wire, 102);
+    parseHashBytes(txRoot, hashOrder).copy(wire, 70);
+    parseHashBytes(stateRoot, hashOrder).copy(wire, 102);
     blocks.push({height, id, prevId, txid, txhash, txRoot, stateRoot, wire: wire.toString('hex'), time, size, count});
   }
 
@@ -74,8 +75,8 @@ function fixture(tipHeight = 5) {
     location: {height: String(b.height), block_id: b.id, tx_index: '0'},
     input_count: '1', output_count: String(overrides.get(b.height)?.count ?? 1), wire_size: '112',
   });
-  const input = () => ({
-    input_index: '0', kind: 'coinbase', flags: '2', prev_txid: ZERO, prev_index: '4294967295',
+  const input = b => ({
+    input_index: '0', kind: 'coinbase', flags: '2', prev_txid: b.prevId, prev_index: String(b.height),
     sequence: '4294967295', path_index: null, witness_count: '0', resolved_coin: {availability: 'not_applicable'},
   });
   const payout = (b, index) => ({
@@ -95,7 +96,7 @@ function fixture(tipHeight = 5) {
     const parts = path.split('/').slice(1);
     const byHeight = parts[0] === 'blocks' && parts[1] === 'by-height';
     const pinned = url.searchParams.get('snapshot_token');
-    if (path !== '/status' && !(byHeight && parts[2] === '1' && pinned === null)) assert.equal(pinned, token());
+    if (path !== '/status' && !(byHeight && ['0', '1'].includes(parts[2]) && pinned === null)) assert.equal(pinned, token());
     let result;
     if (path === '/status') {
       const current = snapshot();
@@ -126,7 +127,7 @@ function fixture(tipHeight = 5) {
       assert.ok(b);
       if (parts[3] === 'inputs') {
         assert.equal(url.searchParams.get('page_size'), '1');
-        result = envelope(page([input()], true));
+        result = envelope(page([input(b)], true));
       } else {
         assert.equal(parts[3], 'outputs');
         const count = Number(overrides.get(b.height)?.count ?? 1);
@@ -150,7 +151,7 @@ function fixture(tipHeight = 5) {
   }
 
   const source = options => createOracleSource({
-    read, binding, blockOne: blocks[1].id, ...options,
+    read, binding, blockOne: blocks[1]?.id, hashOrder, ...options,
   });
   return {
     read, source, calls, binding, overrides, reorg,
@@ -181,6 +182,26 @@ test('qualifies ascending exact payout and work inputs at a pinned canonical tip
     assert.ok(Object.isFrozen(value));
   }
   assert.ok(Object.isFrozen(result.blocksAsc) && Object.isFrozen(result.snapshot));
+});
+
+test('a mainnet source is pinned to its genesis: it reads before block 1 exists and through its replacement', async () => {
+  const f = fixture(0);
+  const source = f.source({blockOne: f.binding.genesis});
+  const first = await source.collect({windowBlocks: 4});
+  assert.deepEqual(first.blocksAsc.map(block => block.height), [0n]);
+  assert.equal(first.snapshot.tip, f.binding.genesis);
+  assert.ok(f.calls.includes('/blocks/by-height/0') && !f.calls.includes('/blocks/by-height/1'));
+  f.reorg(1, 2, 'first-block-one');
+  assert.equal((await source.collect({windowBlocks: 4})).blocksAsc[1].blockId, f.block(1).id);
+  f.reorg(1, 2, 'replaced-block-one');
+  const replaced = await source.collect({windowBlocks: 4});
+  assert.deepEqual(replaced.blocksAsc.map(block => block.blockId), [0, 1, 2].map(height => f.block(height).id));
+  // A block-1 source still refuses that replacement.
+  const testnet = fixture(2);
+  const pinned = testnet.source();
+  await pinned.collect({windowBlocks: 2});
+  testnet.reorg(1, 2, 'replaced-block-one');
+  await assert.rejects(pinned.collect({windowBlocks: 2}), /Native checkpoint mismatch/);
 });
 
 test('bounds pages to 100 records and returns genesis when the requested window reaches it', async () => {
@@ -225,11 +246,21 @@ test('rejects malformed or contradictory native evidence and never substitutes a
     ['different network in detail', '/blocks/BLOCK', value => value.snapshot.chain_id = nativeHash('other-chain')],
     ['mixed detail epoch', '/blocks/BLOCK', value => value.snapshot.service_epoch = 'restarted'],
     ['wire bits disagree', '/blocks/BLOCK', value => value.data.header.bits = '486604799'],
+    ['wire and detail agree on noncanonical bits', '/blocks/BLOCK', value => {
+      const bits = 0x03000001;
+      const wire = Buffer.from(value.data.header_wire, 'hex');
+      wire.writeUInt32LE(bits, 32);
+      value.data.header_wire = wire.toString('hex');
+      value.data.header.bits = String(bits);
+    }],
     ['detail incomplete', '/blocks/BLOCK', value => value.data.body_availability = 'unknown'],
     ['wire missing', '/blocks/BLOCK', value => delete value.data.header_wire],
     ['wrong transaction location', '/blocks/BLOCK/transactions', value => value.data.items[0].location.tx_index = '1'],
     ['wrong transaction confirmation', '/blocks/BLOCK/transactions', value => value.data.items[0].confirmations = '4'],
     ['input is a spend', '/transactions/by-id/TX/inputs', value => value.data.items[0].kind = 'spend'],
+    ['normalized sentinel coinbase rejected', '/transactions/by-id/TX/inputs', value => { value.data.items[0].prev_txid = ZERO; value.data.items[0].prev_index = '4294967295'; }],
+    ['wrong coinbase parent selector', '/transactions/by-id/TX/inputs', value => value.data.items[0].prev_txid = nativeHash('wrong-parent')],
+    ['wrong coinbase height selector', '/transactions/by-id/TX/inputs', value => value.data.items[0].prev_index = '99'],
     ['no exact coinbase input', '/transactions/by-id/TX/inputs', value => value.data.exhausted = false],
     ['wrong output token', '/transactions/by-id/TX/outputs', value => value.snapshot_token = 'different token'],
     ['wrong output creation', '/transactions/by-id/TX/outputs', value => value.data.items[0].creation.block_id = nativeHash('wrong-creation')],
@@ -447,10 +478,34 @@ test('rejects inconsistent output pages instead of using a partial gross payout'
   });
 });
 
-test('rejects a gross coinbase sum outside the qualified native arithmetic range', async () => {
+test('preserves the exact native coinbase payout limit', async () => {
   const f = fixture(3);
   f.overrides.set(3, {count: 2, outputs: [
-    {value: '4611686018427387904'}, {value: '4611686018427387904'},
+    {value: '4611686018427377904'}, {value: '10000'},
   ]});
-  await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds its arithmetic range/);
+  const {blocksAsc: [block]} = await f.source().collect({windowBlocks: 1});
+  assert.equal(block.grossNativeCoinbasePayoutAtoms, 4611686018427387904n);
+  assert.equal(block.singleNativeCoinbasePayout, false);
+});
+
+test('rejects a gross coinbase sum above the native payout limit', async () => {
+  for (const outputs of [
+    [{value: '4611686018427377905'}, {value: '10000'}],
+    [{value: '4611686018427387904'}, {value: '4611686018427387904'}],
+  ]) {
+    const f = fixture(3);
+    f.overrides.set(3, {count: outputs.length, outputs});
+    await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds/);
+  }
+});
+
+test('qualifies block headers against raw header_wire in both reverse-native and native orders and rejects mismatched order', async () => {
+  for (const order of ['reverse-native', 'native']) {
+    const f = fixture(3, order);
+    const result = await f.source().collect({windowBlocks: 2});
+    assert.equal(result.blocksAsc.length, 2);
+    assert.equal(result.snapshot.tip, f.block(3).id);
+    const opposite = order === 'reverse-native' ? 'native' : 'reverse-native';
+    await assert.rejects(f.source({hashOrder: opposite}).collect({windowBlocks: 2}), /disagree with wire bytes/);
+  }
 });

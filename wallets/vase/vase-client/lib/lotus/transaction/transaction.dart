@@ -27,24 +27,30 @@ import 'default_builder.dart';
 import 'signed_unlock_builder.dart';
 import 'transaction_input.dart';
 
+// ignore: constant_identifier_names
 enum FeeMethod { USER_SPECIFIES, WALLET_CALCULATES }
 
 /// When serializing the transaction to hexadecimal it is possible
 /// to selectively disable some checks. See [Transaction.serialize()]
 enum TransactionOption {
   ///  Disables all checks
+  // ignore: constant_identifier_names
   DISABLE_ALL,
 
   ///  Disables checking if the transaction spends more bitcoins than the sum of the input amounts
+  // ignore: constant_identifier_names
   DISABLE_MORE_OUTPUT_THAN_INPUT,
 
   ///  Disables checking for fees that are too large
+  // ignore: constant_identifier_names
   DISABLE_LARGE_FEES,
 
   ///  Disables checking if there are no outputs that are dust amounts
+  // ignore: constant_identifier_names
   DISABLE_DUST_OUTPUTS,
 
   ///  Disables checking if all inputs are fully signed
+  // ignore: constant_identifier_names
   DISABLE_FULLY_SIGNED
 }
 
@@ -73,8 +79,11 @@ enum TransactionOption {
 /// `4 bytes` - A time (Unix epoch time) or block number. See the [nLockTime] parsing rules.
 ///
 class Transaction {
-  int? _version = 1;
-  int? _nLockTime = 0;
+  /// The transaction version number.
+  int? version = 1;
+
+  /// The time until this transaction may be included in a block.
+  int? nLockTime = 0;
   final List<TransactionInput> _txnInputs = []; // this transaction's inputs
   final List<TransactionOutput> _txnOutputs = []; // this transaction's outputs
   Address? _changeAddress;
@@ -91,6 +100,7 @@ class Transaction {
   BigInt? _fee;
   bool _changeScriptFlag = false;
 
+  // ignore: non_constant_identifier_names
   var CURRENT_VERSION = 1;
 
   // LockingScriptBuilder _lockingScriptBuilder;
@@ -150,21 +160,21 @@ class Transaction {
   ///    },
   /// ```
   Transaction.fromJSONMap(LinkedHashMap<String, dynamic> map) {
-    _version = map['version'];
-    _nLockTime = map['nLockTime'];
-    (map['inputs'] as List).forEach((input) {
+    version = map['version'];
+    nLockTime = map['nLockTime'];
+    for (var input in (map['inputs'] as List)) {
       var tmpTx = TransactionInput(input['prevTxId'], input['outputIndex'],
           BCHScript(), BigInt.zero, input['sequenceNumber']);
       tmpTx.scriptBuilder!.fromScript(BCHScript.fromHex(input['script']));
       _txnInputs.add(tmpTx);
-    });
+    }
 
-    (map['outputs'] as List).forEach((output) {
+    for (var output in (map['outputs'] as List)) {
       var txOut = TransactionOutput();
       txOut.satoshis = BigInt.from(output['satoshis']);
       txOut.script = BCHScript.fromHex(output['script']);
       _txnOutputs.add(txOut);
-    });
+    }
   }
 
   /// Constructs a  transaction instance from the raw hexadecimal string.
@@ -185,10 +195,10 @@ class Transaction {
   Map<String, dynamic> toObject() {
     return {
       'hash': id,
-      'version': _version,
+      'version': version,
       'inputs': _txnInputs.map((input) => input.toObject()).toList(),
       'outputs': _txnOutputs.map((output) => output.toObject()).toList(),
-      'nLockTime': _nLockTime
+      'nLockTime': nLockTime
     };
   }
 
@@ -222,7 +232,7 @@ class Transaction {
   /// To disable those checks set to false.
   ///
   /// Returns the raw transaction as a hexadecimal string.
-  String serialize({performChecks = true}) {
+  String serialize({bool performChecks = true}) {
     if (performChecks) {
       _doSerializationChecks();
     }
@@ -245,17 +255,17 @@ class Transaction {
     writer.write(varintBufNum(inputs.length));
 
     // write the inputs
-    inputs.forEach((input) {
+    for (var input in inputs) {
       writer.write(input.serialize());
-    });
+    }
 
     // set the number of outputs to come
     writer.write(varintBufNum(outputs.length));
 
     // write the outputs
-    outputs.forEach((output) {
+    for (var output in outputs) {
       writer.write(output.serialize());
-    });
+    }
 
     // write the locktime
     writer.writeUint32(nLockTime!, Endian.little);
@@ -370,7 +380,7 @@ class Transaction {
   Transaction spendFromMap(Map<String, Object> map,
       {UnlockingScriptBuilder? scriptBuilder}) {
     // TODO: FIX More robust validation / error handling needed here.
-    if (map['satoshis'] == null || !(map['satoshis'] is BigInt)) {
+    if (map['satoshis'] == null || map['satoshis'] is! BigInt) {
       throw UTXOException('An amount to spend is required in BigInt format');
     }
 
@@ -484,8 +494,8 @@ class Transaction {
     return this;
   }
 
-  Transaction withFeePerKb(int Fee) {
-    _feePerKb = Fee;
+  Transaction withFeePerKb(int fee) {
+    _feePerKb = fee;
     _updateChangeOutput();
     return this;
   }
@@ -513,7 +523,7 @@ class Transaction {
       }
     }
 
-    _nLockTime = future.millisecondsSinceEpoch;
+    nLockTime = future.millisecondsSinceEpoch;
 
     return this;
   }
@@ -527,7 +537,7 @@ class Transaction {
       throw LockTimeException('Block time is set too early');
     }
 
-    _nLockTime = timestamp;
+    nLockTime = timestamp;
 
     return this;
   }
@@ -551,8 +561,8 @@ class Transaction {
       }
     }
 
-    // TODO: FIX assumption on the length of _nLockTime. Risks indexexception
-    _nLockTime = blockHeight;
+    // TODO: FIX assumption on the length of nLockTime. Risks indexexception
+    nLockTime = blockHeight;
 
     return this;
   }
@@ -563,7 +573,7 @@ class Transaction {
     // TODO: FIX Figure out how to use Type System to force consumer of this
     // method to think about the return value. e.g. scala.Option
 
-    var timestamp = _nLockTime!;
+    var timestamp = nLockTime!;
     if (timestamp < 500000000) {
       return timestamp;
     } else {
@@ -622,9 +632,7 @@ class Transaction {
       }
     } else {
       for (var i = 0; i < inputs.length; i++) {
-        if (inputs[i] == null) {
-          return 'transaction input $i has null input';
-        }
+        // Non-coinbase input validation placeholder.
       }
     }
     // TODO: FIX Return a boolean value like a real programmer FFS !
@@ -764,9 +772,9 @@ class Transaction {
   }
 
   void _fromBufferReader(ByteDataReader reader) {
-    var i, sizeTxIns, sizeTxOuts;
+    int i, sizeTxIns, sizeTxOuts;
 
-    _version = reader.readInt32(Endian.little);
+    version = reader.readInt32(Endian.little);
     sizeTxIns = readVarIntNum(reader);
     for (i = 0; i < sizeTxIns; i++) {
       var input = TransactionInput.fromReader(reader);
@@ -781,7 +789,7 @@ class Transaction {
       _txnOutputs.add(output);
     }
 
-    _nLockTime = reader.readUint32(Endian.little);
+    nLockTime = reader.readUint32(Endian.little);
   }
 
   bool _inputExists(String? transactionId, int? outputIndex) => _txnInputs
@@ -871,16 +879,12 @@ class Transaction {
   }
 
   int _estimateSize() {
-    var result = MAXIMUM_EXTRA_SIZE;
-    _txnInputs.forEach((input) {
-      // TODO: we're only spending P2PKH atm.
-      result += SCRIPT_MAX_SIZE;
-    });
+    var result = MAXIMUM_EXTRA_SIZE + _txnInputs.length * SCRIPT_MAX_SIZE;
 
-    _txnOutputs.forEach((output) {
+    for (var output in _txnOutputs) {
       result += HEX.decode(output.script.toHex()).length +
           9; // <---- HOW DO WE CALCULATE SCRIPT FROM JUST AN ADDRESS !? AND LENGTH ???
-    });
+    }
 
     return result;
   }
@@ -915,35 +919,6 @@ class Transaction {
 
   /// Returns the total amount of satoshis in all inputs
   BigInt get inputAmount => _inputTotals();
-
-  /// Returns the transaction version number
-  int? get version {
-    return _version;
-  }
-
-  /// Sets the transaction version number
-  ///
-  /// [version] - the version number
-  set version(int? version) {
-    _version = version;
-  }
-
-  /// Gets the time until this transaction may be included in a block.
-  ///
-  /// *NOTE* : Transaction locktime is either a date (denoted as a unix timestamp),
-  /// or a blockheight.
-  ///
-  /// If nLocktime < 500000000 , then it's a blockheight. Anytime over that number
-  /// is interpreted as a timestamp.
-  /// If all inputs in a transaction have [TransactionInput.sequenceNumber] equal to UINT_MAX, then nLockTime is ignored.
-  int? get nLockTime {
-    return _nLockTime;
-  }
-
-  /// Sets the time before this transaction may be included in a block.
-  set nLockTime(int? lockTime) {
-    _nLockTime = lockTime;
-  }
 
   /// Returns a list of all the [TransactionInput]s
   List<TransactionInput> get inputs {

@@ -11,11 +11,12 @@ const gallery = (name) => readFileSync(new URL(`../examples/gallery/${name}.lotu
 const compile = (source, contract, bindings = {}) => compileContract(source, { contract, bindings: { [contract]: bindings } });
 const lint = (source, contract, bindings = {}) => lintContract(source, { contract, bindings: { [contract]: bindings } });
 
-test("a contract root compares with Bytes32 directly", () => {
-  const direct = compile(`contract C { function s() { for input in tx.inputs { require(input.coin.branch(0) == this.root); } } }`, "C");
+test("contract roots require explicit bytes32(...) conversion against Bytes32 and reject cross-kind equality", () => {
+  assert.throws(() => compile(`contract C { function s() { require(this.root != this.coin.branch(0)); } }`, "C"), /equality type mismatch/);
+  const direct = compile(`contract C { function s() { for input in tx.inputs { require(input.coin.branch(0) == bytes32(this.root)); } } }`, "C");
   assert.match(direct.methods[0].scriptHex, /92|91/);
-  compile(`contract C { function s() { require(this.root != this.coin.branch(0)); } }`, "C");
-  compile(`contract C<r: Bytes32> { function s() { for output in tx.outputs { require(output.requires_branch(r)); } } }`, "C", { r: "11".repeat(32) });
+  compile(`contract C { function s() { require(bytes32(this.root) != this.coin.branch(0)); } }`, "C");
+  compile(`contract C<r: BranchRoot> { function s() { for output in tx.outputs { require(output.requires_branch(r)); } } }`, "C", { r: "11".repeat(32) });
   compile(`token T { function m(amount: Amount) { require(this.root == this.root); for output in tx.outputs { require(output.token_id == this.root); } } }`, "T");
   // Distinct hash kinds stay distinct.
   assert.throws(() => compile(`contract O { function s() { require(true); } }
@@ -43,7 +44,7 @@ test("lint: a payout checked against this coin alone can absorb another input of
   const summed = `contract Escrow<payout: ContractRootHash> {
     function pay() {
       total = 0;
-      for input in tx.inputs { if input.is_spend { if input.coin.branch(0) == this.root { total += input.coin.value; } } }
+      for input in tx.inputs { if input.is_spend { if input.coin.branch(0) == bytes32(this.root) { total += input.coin.value; } } }
       for output in tx.outputs { require(output.exclusive_branch(payout)); require(output.value >= total); }
     } }`;
   assert.deepEqual(lint(summed, "Escrow", { payout: "11".repeat(32) }), []);

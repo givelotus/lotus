@@ -30,3 +30,12 @@ Rules for every PR touching `web/lotus-net`:
    `scripts/check-i18n.mjs` also runs automatically inside `prepare:site` (before `dev`, `build`, and `generate`) and fails the build if any locale has missing keys, extra/orphan keys, empty or non-string values, or mismatched `{placeholder}` variables.
 4. **Brand names & terminology:** Keep `Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, and `Lotusia` untranslated. Never introduce `V2` / `v2` prefixes in localized user-facing copy.
 5. **Locale registration:** `app/utils/locales.ts` is the single source of truth for `SUPPORTED_LOCALES` and `LOCALE_STORAGE_KEY`, shared between `app/plugins/i18n.ts` and `app/app.vue`.
+
+
+## UI Component Library Policy (`@lotus/ui` + `reka-ui`)
+
+Use the canonical `@lotus/ui` primitives from `web/lotus-ui/` first (this app extends that Nuxt layer). Do **not** hand-roll bespoke raw `<select>`, checkbox toggles, tabs, dialogs, drawers, or custom modals per page.
+
+- `LotusSelect`, `LotusSwitch`, `LotusDialog` (`size="drawer"` for mobile sheets), `LotusTabs`, `LotusAddress`, `LotusBadge` — use directly from `@lotus/ui`. Pass localized `t(...)` props for `copy-label`, `copied-label`, `close-label`, and `placeholder`; never leave English defaults on localized pages. `LotusSelect` option values must be non-empty (Reka `SelectItem` throws on `""`); use a sentinel such as `'default'`.
+- Use `reka-ui` primitives (`TabsRoot`, etc.) directly only when an `@lotus/ui` primitive lacks a needed slot.
+- Local wrappers in `app/components/ui/` (`LotusButton.vue`, `LotusCard.vue`, `LotusAccordion.vue`) are thin compatibility adapters kept for existing call sites (locale-aware `:to`/`:external`, anchor `:id`s). Do not add new site-local primitives; extend `web/lotus-ui/` instead.

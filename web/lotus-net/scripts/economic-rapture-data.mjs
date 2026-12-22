@@ -1,17 +1,17 @@
 // Builds app/data/economic-rapture.json, the data behind the economic-rapture
 // infographic (app/components/EconomicRaptureInfographic.vue).
 //
-// Inputs are the monetary-simulation outputs in docs/lotus-v2/research/monetary-sim:
+// Inputs are the monetary-simulation outputs in docs/lotus/research/monetary-sim:
 //   rapture-paths.json    adoption and price paths on the accepted issuance rules
 //   reference-paths.json  fixed against moving reference under a forced 100x hardware leap
-// The issuance constants are the accepted set in docs/lotus-v2/decisions/issuance-and-time.md.
+// The issuance constants are the accepted set in docs/lotus/decisions/issuance-and-time.md.
 //
 // Run from web/lotus-net after the simulation outputs change:
 //   node scripts/economic-rapture-data.mjs
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const sim = new URL('../../../docs/lotus-v2/research/monetary-sim/', import.meta.url)
+const sim = new URL('../../../docs/lotus/research/monetary-sim/', import.meta.url)
 const read = name => JSON.parse(readFileSync(new URL(name, sim), 'utf8'))
 const paths = read('rapture-paths.json')
 const reference = read('reference-paths.json')
@@ -23,6 +23,8 @@ const BLOCK_SECONDS = 120
 const YEAR_SECONDS = 31_557_600
 const LEAP_YEAR = 12 // the forced leap in reference-paths.json (lotus_monetary_reference_charts.py)
 const HORIZON_YEARS = 60
+// Monetary-model electricity benchmark (calibration.py): 1 AVU = 1 kWh ≈ $0.10 in 2026 USD.
+const USD_PER_AVU_2026 = 0.10
 
 const sig = (value, digits = 4) => Number(value.toPrecision(digits))
 
@@ -69,6 +71,7 @@ const data = {
   baseTail: BASE_TAIL_XPI,
   bootstrapTauYears: sig(2 ** BOOTSTRAP_SHIFT * BLOCK_SECONDS / YEAR_SECONDS, 6),
   leapYear: LEAP_YEAR,
+  usdPerAvu: USD_PER_AVU_2026,
   curves,
   leap,
   milestones: {

@@ -51,7 +51,7 @@ const oldCache = await cacheName(previous);
 const newCache = await cacheName(current);
 assert.notEqual(oldCache, newCache, 'Choose two different releases');
 async function readStatusBuild(directory) {
-  const html = await readFile(join(directory, 'live.html'), 'utf8');
+  const html = await readFile(join(directory, 'index.html'), 'utf8');
   const entry = html.match(/<script type="module"[^>]+src="\.\/(assets\/live-main-[^"]+\.js)"/)?.[1];
   const status = (await readdir(join(directory, 'assets'))).filter(name => /^TestnetStatus-.*\.js$/.test(name));
   assert.ok(entry && status.length === 1, 'Expected a sealed testnet status build with an entry and one status module');
@@ -83,7 +83,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end();
     return;
   }
-  if (walletUpstream && (path === '/node-profile' || path.startsWith('/chronik/'))) {
+  if (walletUpstream && (path === '/node-profile' || path.startsWith('/api/v1/chronik/'))) {
     const headers = {};
     if (request.method === 'POST' && request.headers.origin === origin) {
       headers.origin = walletUpstream.origin;
@@ -148,7 +148,7 @@ const server = createServer(async (request, response) => {
 });
 server.listen(statusGateway || walletUpstream ? port : 0, '127.0.0.1');
 await once(server, 'listening');
-const app = `http://127.0.0.1:${server.address().port}/live.html`;
+const app = `http://127.0.0.1:${server.address().port}/`;
 const profile = await mkdtemp(join(tmpdir(), 'vase-pwa-install-'));
 
 async function assertPeerView(page, build, explorer = explorerOrigin) {
@@ -175,8 +175,8 @@ async function assertNewCache(page) {
   assert.equal(await page.evaluate(() => localStorage.getItem('vase-upgrade-probe')), 'retained');
   const paths = await page.evaluate(async name =>
     (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname), newCache);
-  assert.ok(paths.includes('/live.html'));
-  assert.ok(paths.every(path => !path.startsWith('/chronik') && path !== '/node-profile'));
+  assert.ok(paths.includes('/'));
+  assert.ok(paths.every(path => !path.startsWith('/api/v1/chronik') && path !== '/node-profile'));
   return paths;
 }
 
@@ -200,8 +200,8 @@ async function receivingAddress(page) {
   await press(page, 'Back to balance');
   return address;
 }
-async function assertWalletPayment(page, txid, label = /^Sent 1\.23/, debit) {
-  await press(page, 'Payments');
+async function assertWalletPayment(page, txid, label = /^Sent 1 XPI/, debit) {
+  await press(page, 'All payments');
   await page.getByLabel('Find by transaction ID').fill(txid);
   await page.getByText('One matching payment.', { exact: true }).waitFor();
   await page.getByRole('button', { name: label }).press('Enter');
@@ -219,7 +219,7 @@ async function fundWallet(page) {
   await assertWalletModule(page, oldWalletModule);
   await enterPassword(page, true);
   await press(page, 'Create wallet');
-  await page.locator('#live-balance').filter({ hasText: '0.00 XPI' }).waitFor();
+  await page.locator('#live-balance').filter({ hasText: '0 XPI' }).waitFor();
   const address = await receivingAddress(page);
   const firstFundingHeight = (await walletNode.rpc('getblockcount')) + 1;
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address]);
@@ -244,7 +244,7 @@ async function fundWallet(page) {
   await press(page, 'Back to balance');
   await press(page, 'Refresh balance');
   await assertWalletPayment(page, txid);
-  const response = await fetch(walletNode.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid);
+  const response = await fetch(walletNode.chronikUrl + '/explorer/transactions/by-id/' + txid, { headers: { Accept: 'application/json' } });
   assert.equal(response.ok, true);
   const { data } = await response.json();
   assert.equal(data.location.block_id, Buffer.from(rpcBlock, 'hex').reverse().toString('hex'));
@@ -489,7 +489,7 @@ try {
     await assertPeerView(updated, currentBuild);
     assert.ok(verifiedReads > beforeReconnect, 'Reconnecting must use a fresh live identity read');
     const unavailable = await fetch(new URL('/connect.html', app));
-    const broadcast = await fetch(new URL('/chronik/broadcast-tx', app), { method: 'POST' });
+    const broadcast = await fetch(new URL('/api/v1/chronik/broadcast-tx', app), { method: 'POST' });
     assert.equal(unavailable.status, 404);
     assert.equal(broadcast.status, 404);
     if (applyInWindow && broken) {

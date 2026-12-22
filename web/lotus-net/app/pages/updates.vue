@@ -1,80 +1,159 @@
 <script setup>
+const lp = useLocalizedHref()
+import { useI18n } from 'vue-i18n'
 import updates from '../data/updates.json'
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
 
-const dateLabel = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
+const { t, locale } = useI18n({ useScope: 'global' })
+const hydrated = ref(false)
+onMounted(() => {
+  hydrated.value = true
+})
+
+function formatIsoDate(iso) {
+  const raw = String(iso)
+  if (!hydrated.value) return raw
+  const [year, month, day] = raw.split('-').map(Number)
+  if (!year || !month || !day) return raw
+  try {
+    return new Intl.DateTimeFormat(locale.value, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(year, month - 1, day)))
+  } catch {
+    return raw
+  }
+}
+
+const PACKAGE_VERSION_RE = /(\b[a-zA-Z0-9_-]+@\d+(?:\.\d+)+)/g
+
+function splitInlineCode(text) {
+  const parts = String(text ?? '').split(PACKAGE_VERSION_RE)
+  const out = []
+  for (let i = 0; i < parts.length; i += 1) {
+    const value = parts[i]
+    if (!value) continue
+    out.push({ code: i % 2 === 1, value })
+  }
+  return out
+}
+
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('updatesPage.metaTitle')} · Lotus`)
+const metaDescription = computed(() => t('updatesPage.metaDescription'))
 
 useHead({
-  title: 'Lotus Updates',
+  title: () => t('updatesPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Current public testnet milestone and changelog of what Lotus has shipped—Vase Web, Lotus Compiler edition 2026.2, Standard Contracts, and Chronik.',
+    content: metaDescription,
   }],
+})
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article updates-page">
-    <p class="eyebrow">Shipped &amp; live now</p>
-    <h1>Lotus Updates</h1>
-    <p class="lead">What’s live on the Lotus network today and what the team has shipped.</p>
-    <p v-if="localReview && memberPilot">
-      <NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink>
-    </p>
+    <p class="eyebrow">{{ t('updatesPage.eyebrow') }}</p>
+    <h1>{{ t('updatesPage.heading') }}</h1>
+    <p class="lead">{{ t('updatesPage.lead') }}</p>
+    <ClientOnly>
+      <p v-if="localReview && memberPilot">
+        <NuxtLink to="/review/account/#newsletter-heading" external>{{ t('updatesPage.manageEmailUpdates') }}</NuxtLink>
+      </p>
+    </ClientOnly>
 
-    <section class="milestone-card" aria-labelledby="current-milestone">
+    <LotusCard as="section" tone="tinted" padding="spacious" class="milestone-card" aria-labelledby="current-milestone">
       <div class="milestone-header">
         <div>
-          <p class="milestone-label">Current Milestone</p>
-          <h2 id="current-milestone">Public Testnet</h2>
+          <p class="milestone-label">{{ t('updatesPage.milestone.label') }}</p>
+          <h2 id="current-milestone">{{ t('updatesPage.milestone.heading') }}</h2>
         </div>
-        <span class="live-pill">Live now</span>
+        <span class="live-pill">{{ t('updatesPage.milestone.livePill') }}</span>
       </div>
       <p class="milestone-intro">
-        The Lotus public testnet is open for anyone to try—send free test XPI, inspect confirmed
-        blocks, and build contracts with the current developer stack:
+        {{ t('updatesPage.milestone.intro') }}
       </p>
       <ul class="milestone-grid">
-        <li>
-          <strong>Vase Web</strong>
-          <span>Official browser wallet for sending and receiving free test XPI with exact pre-sign previews.</span>
-          <NuxtLink to="/wallets/#vase">Open Vase Web</NuxtLink>
-        </li>
-        <li>
-          <strong>Lotus Compiler <code>edition 2026.2</code></strong>
-          <span>Static Cost Unit (<code>cu</code>) analysis, nominal hash types, and deterministic script compilation.</span>
-          <a href="/developers/specs/lotus-language/">Language reference</a>
-        </li>
-        <li>
-          <strong>Standard Contracts</strong>
-          <span>Compile-verified building blocks for vaults, native tokens, escrows, and composable covenants.</span>
-          <NuxtLink to="/developers/">Developer portal</NuxtLink>
-        </li>
-        <li>
-          <strong>Chronik</strong>
-          <span>Fast indexed blockchain API powering real-time wallet balances, history, and Explorer.</span>
-          <NuxtLink to="/developers/#tools">SDK &amp; indexer tools</NuxtLink>
-        </li>
+        <LotusCard as="li" padding="compact" class="milestone-item">
+          <strong>{{ t('updatesPage.milestone.vase.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.vase.body') }}</span>
+          <NuxtLink :to="lp('/wallets/#vase')">{{ t('updatesPage.milestone.vase.link') }}</NuxtLink>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
+          <strong>{{ t('updatesPage.milestone.compiler.titlePrefix') }} <code>edition 2026.2</code></strong>
+          <span>{{ t('updatesPage.milestone.compiler.bodyBefore') }}<code>cu</code>{{ t('updatesPage.milestone.compiler.bodyAfter') }}</span>
+          <a href="/developers/specs/lotus-language/">{{ t('updatesPage.milestone.compiler.link') }}</a>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
+          <strong>{{ t('updatesPage.milestone.contracts.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.contracts.body') }}</span>
+          <NuxtLink :to="lp('/developers/')">{{ t('updatesPage.milestone.contracts.link') }}</NuxtLink>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
+          <strong>{{ t('updatesPage.milestone.chronik.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.chronik.body') }}</span>
+          <NuxtLink :to="lp('/developers/#tools')">{{ t('updatesPage.milestone.chronik.link') }}</NuxtLink>
+        </LotusCard>
       </ul>
-    </section>
+    </LotusCard>
 
     <section aria-labelledby="release-feed" class="feed">
-      <h2 id="release-feed">Recent dispatches</h2>
-      <article v-for="update in updates" :id="update.id" :key="update.id" class="update-entry">
+      <div class="feed-header">
+        <h2 id="release-feed">{{ t('updatesPage.feed.heading') }}</h2>
+        <a class="rss-link" href="/updates/feed.xml">{{ t('updatesPage.feed.rssLink') }}</a>
+      </div>
+      <article
+        v-for="update in updates"
+        :id="update.id"
+        :key="update.id"
+        class="update-entry"
+        :lang="locale !== 'en' ? 'en' : undefined"
+      >
         <h3>{{ update.title }}</h3>
-        <p class="date"><time :datetime="update.date">{{ dateLabel.format(new Date(update.date)) }}</time></p>
-        <p>{{ update.summary }}</p>
+        <p class="date" :lang="locale !== 'en' ? locale : undefined"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
+        <p>
+          <template v-for="(seg, idx) in splitInlineCode(update.summary)" :key="idx">
+            <code v-if="seg.code">{{ seg.value }}</code>
+            <template v-else>{{ seg.value }}</template>
+          </template>
+        </p>
         <ul>
           <li v-for="item in update.items" :key="item.path">
-            {{ item.text }}
-            <NuxtLink :to="item.path">{{ item.label }}</NuxtLink>.
+            <template v-for="(seg, idx) in splitInlineCode(item.text)" :key="idx">
+              <code v-if="seg.code">{{ seg.value }}</code>
+              <template v-else>{{ seg.value }}</template>
+            </template>{{ ' ' }}<NuxtLink :to="lp(item.path)">{{ item.label }}</NuxtLink>.
           </li>
         </ul>
       </article>
     </section>
 
-    <p class="rss-link"><a href="/updates/feed.xml">Follow updates by RSS</a></p>
+    <LotusCard as="section" tone="tinted" padding="spacious" class="updates-cta" aria-labelledby="updates-cta-heading">
+      <h2 id="updates-cta-heading">{{ t('updatesPage.cta.heading') }}</h2>
+      <p>
+        {{ t('updatesPage.cta.body') }}
+      </p>
+      <div class="updates-cta-actions">
+        <LotusButton to="/get-started/" variant="primary">{{ t('updatesPage.cta.getStarted') }}</LotusButton>
+        <LotusButton to="/community/" variant="secondary">{{ t('updatesPage.cta.joinLotusia') }}</LotusButton>
+      </div>
+    </LotusCard>
   </main>
 </template>
 
@@ -94,10 +173,6 @@ useHead({
 }
 .milestone-card {
   margin: 1.6rem 0 2.5rem;
-  padding: clamp(1.25rem, 3.5vw, 1.9rem);
-  border-radius: 1rem;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
 }
 .milestone-header {
   display: flex;
@@ -116,6 +191,8 @@ useHead({
   color: #5d475e;
 }
 .milestone-header h2 {
+  border-top: 0;
+  padding-top: 0;
   margin: 0;
   color: var(--purple);
 }
@@ -140,15 +217,8 @@ useHead({
   padding: 0;
   margin: 0;
 }
-.milestone-grid li {
-  display: grid;
-  align-content: start;
+.milestone-item {
   gap: 0.35rem;
-  margin: 0;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: #fcf9fd;
   font-size: 0.94rem;
   line-height: 1.48;
 }
@@ -163,6 +233,21 @@ useHead({
 .feed {
   margin-top: 2rem;
 }
+.feed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.3rem;
+  margin: 2.5rem 0 1rem;
+}
+.feed-header h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+}
 .update-entry {
   padding: 1.25rem 0;
   border-top: 1px solid var(--line);
@@ -172,12 +257,38 @@ useHead({
   font-size: 1.3rem;
 }
 .date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-block-size: 1.65rem;
+  line-height: 1.5;
   color: #655a65;
   margin-top: 0;
   font-size: 0.92rem;
 }
 .rss-link {
-  margin-top: 2rem;
   font-weight: 650;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.updates-cta {
+  margin-top: 2.25rem;
+  gap: 0.75rem;
+}
+.updates-cta h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+  font-size: 1.45rem;
+  color: var(--purple);
+}
+.updates-cta p {
+  margin: 0;
+}
+.updates-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
 }
 </style>

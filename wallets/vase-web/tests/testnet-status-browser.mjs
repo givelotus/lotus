@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
 
-const vase = new URL('/live.html', process.env.VASE_TESTNET_STATUS_ORIGIN ?? 'http://127.0.0.1:5091');
+const vase = new URL('/', process.env.VASE_TESTNET_STATUS_ORIGIN ?? 'http://127.0.0.1:5091');
 const explorer = new URL(process.env.VASE_TESTNET_EXPLORER_ORIGIN ?? 'http://127.0.0.1:5092');
 const checkpoint = process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const build = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
@@ -96,7 +96,7 @@ for (const engine of [chromium, webkit]) {
 
 const { status } = await fetch(new URL('/connect.html', vase));
 assert.equal(status, 404);
-const blocked = await fetch(new URL('/chronik/broadcast-tx', vase), {
+const blocked = await fetch(new URL('/api/v1/chronik/broadcast-tx', vase), {
   method: 'POST', headers: { Origin: vase.origin, 'Content-Type': 'application/x-protobuf' }, body: new Uint8Array(),
 });
 assert.equal(blocked.status, 404);
@@ -132,8 +132,8 @@ if (process.env.VASE_TESTNET_INSTALLED_PWA === '1') {
     assert.equal(await connected(app).count(), 0);
     const cachedPaths = await app.evaluate(async () => (await Promise.all((await caches.keys()).map(async key =>
       (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname)))).flat());
-    assert.ok(cachedPaths.includes('/live.html'));
-    assert.ok(cachedPaths.every(path => path !== '/node-profile' && !path.startsWith('/chronik')));
+    assert.ok(cachedPaths.includes('/'));
+    assert.ok(cachedPaths.every(path => path !== '/node-profile' && !path.startsWith('/api/v1/chronik')));
     await context.setOffline(false);
     await connected(app).waitFor({ timeout: 10000 });
     const link = app.getByRole('link', { name: 'View this block in the explorer' });

@@ -1,5 +1,5 @@
-// Shared POP v2 / Lotus `exact` fixtures for the unit tests and the extension browser test, in the
-// shapes x402-lotus (branch pop2-impl) serves. Quotes are unsigned stand-ins: the client never checks
+// Shared prepaid-token / Lotus `exact` fixtures for the unit tests, in the shapes the x402-lotus
+// gateway (branch pop2-impl) serves. Quotes are unsigned stand-ins: the client never checks
 // the server MAC. Tokens have real PopClaims bytes and a dummy signature: the client never verifies it.
 import { randomBytes } from 'node:crypto';
 import { quoteCommitment } from '../extension/pop/wire.js';
@@ -102,4 +102,70 @@ export function makeToken({ aud, scope = 'api', budget = 10, exp, iat }) {
 export function makeGrant({ aud, scope = 'api', units = 10, exp }) {
   const expiry = exp ?? Math.floor(Date.now() / 1000) + 3600;
   return { token: makeToken({ aud, scope, budget: units, exp: expiry }), units: String(units), exp: String(expiry), scope, aud };
+}
+
+// ---- a fake extension API for the background client ----
+
+export function event() {
+  const listeners = [];
+  return { listeners, addListener: fn => listeners.push(fn), fire: (...args) => listeners.map(fn => fn(...args)) };
+}
+
+export function area(initial = {}) {
+  const data = structuredClone(initial);
+  return {
+    data,
+    async get(key) { return key in data ? { [key]: structuredClone(data[key]) } : {}; },
+    async set(values) { for (const [k, v] of Object.entries(values)) data[k] = structuredClone(v); },
+  };
+}
+
+export function fakeExtension({ local, session, tabs, rules = [] }) {
+  const state = { rules: structuredClone(rules), tabs, reloads: [], alarms: [] };
+  const chrome = {
+    runtime: { id: 'vase', getManifest: () => ({ host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'] }) },
+    storage: { local, session },
+    declarativeNetRequest: {
+      async getSessionRules() { return structuredClone(state.rules); },
+      async updateSessionRules({ removeRuleIds = [], addRules = [] }) {
+        const ids = new Set(removeRuleIds);
+        const next = state.rules.filter(rule => !ids.has(rule.id));
+        for (const rule of addRules) {
+          if (next.some(r => r.id === rule.id)) throw new Error(`duplicate rule id ${rule.id}`);
+          if (rule.condition.tabIds && rule.condition.excludedTabIds) throw new Error('tabIds with excludedTabIds');
+          if (Array.isArray(rule.condition.tabIds) && rule.condition.tabIds.length === 0) throw new Error('empty tabIds');
+          next.push(structuredClone(rule));
+        }
+        state.rules = next;
+      },
+    },
+    webRequest: { onHeadersReceived: event(), onBeforeRedirect: event() },
+    webNavigation: { onCommitted: event(), onBeforeNavigate: event(), onErrorOccurred: event() },
+    tabs: {
+      onRemoved: event(), onUpdated: event(),
+      async query() { return structuredClone(state.tabs); },
+      async get(id) {
+        const tab = state.tabs.find(t => t.id === id);
+        if (!tab) throw new Error('no tab');
+        return structuredClone(tab);
+      },
+      async reload(tabId) { state.reloads.push(tabId); },
+    },
+    alarms: { onAlarm: event(), get: async () => undefined, create: async (name, info) => { state.alarms.push({ name, ...info }); } },
+    action: { setBadgeText: async () => {}, setTitle: async () => {} },
+  };
+  return { chrome, state };
+}
+
+export const settle = async () => {
+  for (let i = 0; i < 200; i += 1) await new Promise(resolve => setImmediate(resolve));
+};
+
+let generation = 0;
+/** Start the background client on a fake extension API. A fresh module instance stands for a fresh service worker. */
+export async function startPopClient(fake, { pay }) {
+  generation += 1;
+  const { installPopClient } = await import(`../extension/pop/client.js?worker=${generation}`);
+  installPopClient({ api: fake.chrome, pay });
+  await settle();
 }

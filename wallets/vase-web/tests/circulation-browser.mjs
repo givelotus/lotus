@@ -5,12 +5,13 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ChronikClient } from 'chronik-client';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, lotusTransactionIdentities } from '@givelotus/nakamoto/lotus';
 import { chromium, devices } from 'playwright';
 import { Client, PinnedView } from '../../../explorer/dist/client.js';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
+import { formatWholeXpi } from '../src/display-xpi.js';
 
 const { VASE_CIRCULATION_BINARY: binary, VASE_CIRCULATION_EVIDENCE: evidence } = process.env;
 const ports = ['VASE_RPC_PORT', 'VASE_CHRONIK_PORT', 'VITE_VASE_LIVE_PORT', 'VITE_VASE_EXPLORER_PORT']
@@ -45,15 +46,15 @@ const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIU
 async function newWallet() {
   const context = await browser.newContext(devices['iPhone SE']);
   const page = await context.newPage();
-  await page.goto(`${vaseOrigin}/live.html`);
+  await page.goto(`${vaseOrigin}/`);
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button(page, 'Create wallet').click();
-  await waitText(page, '#live-balance', /^0\.00 XPI$/);
+  await waitText(page, '#live-balance', /^0 XPI$/);
   await button(page, 'Receive').click();
   await button(page, 'Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
-  const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+  const decoded = decodeLotusAddress(LOTUS_REGTEST, address);
   assert.equal(decoded.ok && decoded.value.type, 1);
   await button(page, 'Back to balance').click();
   return { page, address, root: decoded.value.root };
@@ -62,8 +63,8 @@ async function newWallet() {
 async function received(wallet, payment, screenshot) {
   await button(wallet.page, 'Refresh balance').click();
   await waitText(wallet.page, '#live-balance', formatXpi(BigInt(payment.amount_atoms)));
-  await button(wallet.page, 'Payments').click();
-  await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatXpi(BigInt(payment.amount_atoms))}`) }).click();
+  await button(wallet.page, 'All payments').click();
+  await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatWholeXpi(BigInt(payment.amount_atoms))}`) }).click();
   await waitText(wallet.page, '[role="status"]', /^Confirmed$/);
   assert.equal(await wallet.page.getByLabel('Transaction ID').inputValue(), payment.txid);
   await wallet.page.screenshot({ path: join(evidence, screenshot), fullPage: true });
@@ -84,8 +85,8 @@ async function pay(sender, recipient, value, minerAddress, label) {
   const rpcId = rpcOrder(txid);
   const wire = await rpc('getrawtransaction', [rpcId]);
   const bytes = Uint8Array.from(Buffer.from(wire, 'hex'));
-  const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, bytes);
-  assert.equal(hex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, tx).txid), txid);
+  const tx = decodeLotusTransaction(LOTUS_REGTEST, bytes);
+  assert.equal(hex(lotusTransactionIdentities(LOTUS_REGTEST, tx).txid), txid);
   const matchingOutputs = tx.outputs.flatMap((out, index) =>
     out.value === value && hex(out.branches[0]) === hex(recipient.root) ? [index] : []);
   assert.equal(matchingOutputs.length, 1, 'Locate the unique output with the recipient commitment and exact amount');
@@ -100,7 +101,7 @@ async function pay(sender, recipient, value, minerAddress, label) {
   assert.equal(feeQuote, formatXpi(fee));
 
   const [minedBlock] = await rpc('generatetoaddress', [1, minerAddress]);
-  await button(page, 'Refresh receipt').click();
+  await button(page, 'Refresh payment status').click();
   await waitText(page, '[role="status"]', /^Confirmed$/);
   assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
     `${explorerOrigin}/#/transactions/by-id/${txid}`);
@@ -128,10 +129,10 @@ try {
   const funded = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, a.address]);
   assert.equal(funded.length, profile.coinbase_maturity_blocks + 1);
   await button(a.page, 'Refresh balance').click();
-  await waitText(a.page, '#live-balance', /^(?!0\.00 XPI$).+ XPI$/);
+  await waitText(a.page, '#live-balance', /^(?!0 XPI$).+ XPI$/);
   for (const wallet of [b, c]) {
     await button(wallet.page, 'Refresh balance').click();
-    await waitText(wallet.page, '#live-balance', /^0\.00 XPI$/);
+    await waitText(wallet.page, '#live-balance', /^0 XPI$/);
   }
 
   const { payment: ab, confirmed: rpcAb } = await pay(a, b, 12_500_000n, a.address, 'a-to-b');

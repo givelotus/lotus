@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:lotus_dart/lotus.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -15,23 +15,20 @@ import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
+
+import 'support/v2_fixture.dart';
 import 'package:vase/wallet/wallet.dart';
 
 class _FixtureWallet implements Wallet {
   @override
-  final Keys keys = Keys(
-    null,
-    null,
-    HDPrivateKey.fromSeed('000102030405060708090a0b0c0d0e0f', NetworkType.MAIN),
-    [KeyInfo(key: BCHPrivateKey.fromBigInt(BigInt.one), keyIndex: 0)],
-  );
+  final Keys keys = fixtureKeys();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _WalletModel extends WalletModel {
   _WalletModel()
-    : super(ChronikClient('http://unused.invalid'), initialize: false);
+    : super(ChronikV2Client('http://unused.invalid'), initialize: false);
   final fixture = _FixtureWallet();
   @override
   Wallet get wallet => fixture;
@@ -44,7 +41,7 @@ void main() {
   String? copied;
   setUp(() {
     wallet = _WalletModel()
-      ..balance = WalletBalance(balance: BigInt.from(20000000));
+      ..balance = WalletBalance(balance: lotusToSats('20'));
     send = SendModel();
     copied = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -82,7 +79,7 @@ void main() {
   testWidgets(
     'draft survives rebuild, cancellation does not commit, reopen uses committed amount',
     (tester) async {
-      send.setAmount(BigInt.from(1000001));
+      send.setAmount(lotusToSats('1.000001'));
       await tester.pumpWidget(app(const SendPage()));
       await tester.tap(
         find
@@ -96,15 +93,15 @@ void main() {
       for (final label in ['+', '2']) {
         await key(tester, label);
       }
-      expect(find.text('1.000001+2'), findsOneWidget);
+      expect(find.text('1.000001 + 2'), findsOneWidget);
       // Rebuilding the caller must not create another expression or event listener.
       wallet.notifyListeners();
       await tester.pump();
-      expect(find.text('1.000001+2'), findsOneWidget);
-      expect(send.amount, BigInt.from(1000001));
+      expect(find.text('1.000001 + 2'), findsOneWidget);
+      expect(send.amount, lotusToSats('1.000001'));
       Navigator.of(tester.element(find.byType(NumpadView))).pop();
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(1000001));
+      expect(send.amount, lotusToSats('1.000001'));
       await tester.tap(
         find
             .ancestor(
@@ -114,12 +111,12 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('1.000001+2'), findsNothing);
+      expect(find.text('1.000001 + 2'), findsNothing);
       await key(tester, '+');
       await key(tester, '2');
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(3000001));
+      expect(send.amount, lotusToSats('3.000001'));
       expect(find.byType(NumpadView), findsNothing);
     },
   );
@@ -141,14 +138,14 @@ void main() {
       );
       draft.setExpression('4/2');
       await tester.pump();
-      expect(find.text('4/2'), findsOneWidget);
-      expect(find.text('1+1'), findsNothing);
+      expect(find.text('4 ÷ 2'), findsOneWidget);
+      expect(find.text('1 + 1'), findsNothing);
       wallet.notifyListeners();
       await tester.pump();
       await key(tester, '+');
       await key(tester, '1');
       expect(events, 3);
-      expect(draft.amount, BigInt.from(3000000));
+      expect(draft.amount, lotusToSats('3'));
     },
   );
 
@@ -158,7 +155,10 @@ void main() {
       wallet.balance = WalletBalance(balance: BigInt.zero);
       send.setPayment('unchanged', BigInt.from(7));
       await tester.pumpWidget(app(const RequestPage()));
-      await tester.tap(find.text('Set request amount'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('receive-set-amount-pill')),
+      );
+      await tester.tap(find.byKey(const ValueKey('receive-set-amount-pill')));
       await tester.pumpAndSettle();
       for (final label in ['1', '+', '2']) {
         await key(tester, label);
@@ -166,14 +166,17 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
-      expect(find.text('3 XPI'), findsOneWidget);
+      expect(find.text('Requesting 3 XPI'), findsOneWidget);
       expect(send.amount, BigInt.from(7));
       expect(send.address, 'unchanged');
+      await tester.ensureVisible(find.byIcon(Icons.copy));
       await tester.tap(find.byIcon(Icons.copy));
       await tester.pump();
       final uri = Uri.parse(copied!);
-      expect(uri.queryParameters['amount'], '3000000');
-      expect(uri.toString(), startsWith('lotus_'));
+      expect(uri.origin, 'https://xpi.cash');
+      expect(uri.path, '/s');
+      expect(uri.queryParameters['to'], fixtureKeys().receiveKey.address.encode());
+      expect(uri.queryParameters['amount'], '3');
     },
   );
 
@@ -203,17 +206,17 @@ void main() {
       send.setPayment('old-address', BigInt.from(99));
       var events = 0;
       send.addListener(() => events++);
-      copied = '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=249';
+      copied = fixtureUri(1000249);
       await tester.pumpWidget(app(const SendPage()));
       await tester.tap(find.byIcon(Icons.paste));
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(249));
-      expect(send.address, '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi');
+      expect(send.amount, BigInt.from(1000249));
+      expect(send.address, fixtureAddress);
       expect(events, 1);
       await tester.tap(
         find
             .ancestor(
-              of: find.text('0.000249 XPI'),
+              of: find.text('${satsToLotus(BigInt.from(1000249))} XPI'),
               matching: find.byType(InkWell),
             )
             .first,
@@ -223,7 +226,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('calculator-expression')))
             .data,
-        '0.000249',
+        satsToLotus(BigInt.from(1000249)),
       );
     },
   );
@@ -282,9 +285,9 @@ void main() {
           child: MaterialApp.router(routerConfig: router),
         ),
       );
-      scan('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=1000001');
+      scan('lotus:$fixtureAddress?amount=1.000001');
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(1000001));
+      expect(send.amount, lotusToSats('1.000001'));
       await tester.tap(
         find
             .ancestor(

@@ -3,3 +3,7 @@
 !go.sum
 !*.go
 !schema.sql
+!source-schema.sql
+!source-baseline.json
+!webui/
+!webui/index.html

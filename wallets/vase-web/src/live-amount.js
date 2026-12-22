@@ -1,4 +1,4 @@
-// Lotus V2 consensus C16a limits each native amount to 2^62 atoms.
+// Lotus consensus C16a limits each native amount to 2^62 atoms.
 const maxPaymentAtoms = 1n << 62n;
 
 export function parseLiveAmount(raw) {

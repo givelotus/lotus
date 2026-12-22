@@ -1,9 +1,10 @@
 import { decimal, hash, object } from './client.js';
+import { networkBase } from './network-base.js';
 import { node } from './records.js';
 
 const dayMillis = 86_400_000;
 const maxDays = 31;
-export const historyPath = '/v1/stats/daily';
+export const historyPath = '/api/v1/stats/daily';
 
 function dayTime(day: string): number {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) || day.startsWith('0000')) return NaN;
@@ -112,6 +113,7 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
 
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
+  content.className = 'history-series';
   content.append(node('p', 'Counts through block ' + count(series.asOf.height)));
   if (series.buckets.length) {
     content.append(dailyTable(series.buckets),
@@ -196,7 +198,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     }
     const range = start === lastDay ? start : start + ' through ' + lastDay;
     status.textContent = 'Loading chain history…';
-    const request = new URL(historyPath, location.origin);
+    const request = new URL(networkBase() + historyPath, location.origin);
     request.search = new URLSearchParams({from: start, to: end}).toString();
     try {
       const response = await fetch(request, { signal, cache: 'no-store' });

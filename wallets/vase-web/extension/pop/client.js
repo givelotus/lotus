@@ -1,39 +1,36 @@
-// Background POP v2 / x402 client for the Vase extension (POP v2 section 13, P-63, P-64).
+// Paid requests in the background of the Vase extension: the wallet side of the x402-lotus
+// gateway's prepaid tokens (its docs/pop2/SPEC.md section 13, P-63, P-64).
 //
-// It observes 402 responses in tabs, buys POP tokens from the offer's purchaseUrl after an
-// approval or within a user grant, attaches tokens with declarativeNetRequest session rules
-// and reloads the tab at most once per navigation. Plain x402 resources without a POP offer
-// can be paid per request for top-level GET navigations only, always through the approval UI.
-// Wire details live in wire.js.
+// It observes 402 responses in tabs, buys a prepaid token from the offer's purchaseUrl, attaches
+// tokens with declarativeNetRequest session rules and reloads the tab at most once per navigation.
+// A page without a token offer can be paid per request, for top-level GET navigations only.
+// Every payment is a `wallet_fulfillIntent` request to Vase's own wallet (`pay`, from
+// background.js), so the approval window, the per-site allowances and the signing are the
+// wallet's. Wire details live in wire.js.
 import {
-  HEADER_POP, HEADER_REMAINING, HEADER_REQUIRED, HEADER_RESPONSE, HEADER_SIGNATURE,
-  buildPaymentPayload, decodePaymentRequired, encodePaymentHeader, hasLotusOffer, isLabOrigin, makeClaim,
+  HEADER_POP, HEADER_REMAINING, HEADER_REQUIRED, HEADER_RESPONSE, HEADER_SIGNATURE, BROADCAST_MARGIN_SECONDS,
+  buildPaymentPayload, decodePaymentRequired, encodePaymentHeader, hasLotusOffer, isPayableOrigin, makeClaim,
   mayBuyAfter, originOf, parseGrant, parsePopOffer, parsePopPurchase, parseUint64, purchaseOutcome,
-  quoteStillPayable, refusalCode, retryDelaySeconds, selectLotusAccept, selectProduct, tokenAction,
+  refusalCode, retryDelaySeconds, selectLotusAccept, selectProduct, tokenAction,
 } from './wire.js';
-import {
-  checkGrant, countApproved, debitGrant, dropToken, grantKey, liveToken, newGrant, pruneGrants, pruneTokens,
-  putToken, setRemaining,
-} from './grants.js';
+import { dropToken, liveToken, pruneTokens, putToken, setRemaining, tokenKey } from './tokens.js';
 import { buildSessionRules } from './dnr.js';
 import { boundOrigin, commitTab, failNavigation, rebuildTabs, startNavigation, tabOrigin, tabsByOrigin, urlChanged } from './tabs.js';
-import { selectPayer } from './payer.js';
-import { extensionWallet } from '../wallet/service.js';
-import { formatAtomsInput, parseLiveAmount } from '../../src/live-amount.js';
 
-// Host permissions cover only the loopback lab; webRequest sees nothing else.
-const URL_FILTER = ['http://127.0.0.1/*'];
-const APPROVAL_PAGE = 'pop-approval.html';
-const SETTINGS_PAGE = 'pop-settings.html';
-const APPROVAL_LIFETIME_MS = 120_000;
-const MIN_DECISION_MS = 500;
-const DEFAULT_SETTINGS = Object.freeze({ announce: false, demoPayer: false });
 const KEEP_PURCHASES = 50;
 const ALARM_PREFIX = 'vase-pop:';
-const K = { tokens: 'pop.tokens', grants: 'pop.grants', purchases: 'pop.purchases', settings: 'pop.settings', tabs: 'pop.tabs', announce: 'pop.announce' };
+const K = { tokens: 'pop.tokens', purchases: 'pop.purchases', tabs: 'pop.tabs' };
+/** The allowance offered with a first purchase: this price each time, five purchases, one day. */
+const ALLOWANCE_PURCHASES = 5n;
+const ALLOWANCE_LIFETIME_MS = 24 * 3600 * 1000;
+// Answers that mean the wallet signed nothing: the purchase record is dropped again.
+const NOTHING_SIGNED = new Set(['user_rejected', 'busy', 'wallet_locked']);
+
+/** The extension API and the wallet payment of installPopClient. */
+let ext;
+let pay;
 
 const nowUnix = () => Math.floor(Date.now() / 1000);
-const xpi = atoms => `${formatAtomsInput(BigInt(atoms))} XPI`;
 
 async function read(area, key, fallback) {
   return (await area.get(key))[key] ?? fallback;
@@ -57,9 +54,8 @@ function update(area, key, fallback, change) {
   });
 }
 
-const local = () => chrome.storage.local;
-const session = () => chrome.storage.session;
-const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...(await read(local(), K.settings, {})) });
+const local = () => ext.storage.local;
+const session = () => ext.storage.session;
 
 // ---- declarativeNetRequest ----
 
@@ -74,8 +70,8 @@ function applyRules() {
       if (tab.pendingReload) reloads.push({ tabId: Number(id), ...tab.pendingReload });
     }
     const rules = buildSessionRules({ tokens: pruneTokens(tokens, nowUnix()), reloads, tabsByOrigin: tabsByOrigin(tabs) });
-    const existing = await chrome.declarativeNetRequest.getSessionRules();
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: existing.map(rule => rule.id), addRules: rules });
+    const existing = await ext.declarativeNetRequest.getSessionRules();
+    await ext.declarativeNetRequest.updateSessionRules({ removeRuleIds: existing.map(rule => rule.id), addRules: rules });
   });
   return rulesQueue;
 }
@@ -89,7 +85,7 @@ async function issueReload(tabId) {
     if (tabs[tabId]?.pendingReload) tabs[tabId].pendingReload.issued = true;
     return tabs;
   });
-  await chrome.tabs.reload(tabId, { bypassCache: true }).catch(() => clearReload(tabId));
+  await ext.tabs.reload(tabId, { bypassCache: true }).catch(() => clearReload(tabId));
 }
 
 async function clearReload(tabId) {
@@ -145,10 +141,6 @@ async function onCommitted(details) {
     tab.committedAtMs = details.timeStamp;
     tabs[details.tabId] = tab;
     return tabs;
-  });
-  await update(session(), K.announce, {}, map => {
-    if (map[details.tabId] !== originOf(details.url)) delete map[details.tabId];
-    return map;
   });
   await applyRules();
   if (issue) await issueReload(details.tabId);
@@ -225,11 +217,9 @@ async function onTabUpdated(tabId, changeInfo) {
 async function rebuildTabBindings() {
   let live = [];
   await updateTabs(async tabs => {
-    live = await chrome.tabs.query({});
+    live = await ext.tabs.query({});
     return rebuildTabs(tabs, live);
   });
-  const ids = new Set(live.map(tab => String(tab.id)));
-  await update(session(), K.announce, {}, map => Object.fromEntries(Object.entries(map).filter(([id]) => ids.has(id))));
   await applyRules();
 }
 
@@ -237,10 +227,6 @@ async function onTabRemoved(tabId) {
   await updateTabs(tabs => {
     delete tabs[tabId];
     return tabs;
-  });
-  await update(session(), K.announce, {}, map => {
-    delete map[tabId];
-    return map;
   });
   await applyRules();
 }
@@ -256,92 +242,6 @@ async function markDeclined(tabId, key) {
     tabs[tabId] = tab;
     return tabs;
   });
-}
-
-// ---- approval UI (extension-owned window, P-64) ----
-
-const approvals = new Map();
-
-function askApproval(review) {
-  const id = crypto.randomUUID();
-  return new Promise(resolve => {
-    const entry = { id, review, done: false };
-    let windowReady;
-    entry.ready = new Promise(ready => { windowReady = ready; });
-    entry.finish = decision => {
-      if (entry.done) return;
-      entry.done = true;
-      approvals.delete(id);
-      clearTimeout(entry.timer);
-      if (entry.windowId !== undefined) chrome.windows.remove(entry.windowId).catch(() => {});
-      resolve(decision);
-    };
-    entry.timer = setTimeout(() => entry.finish({ approved: false, reason: 'expired' }), APPROVAL_LIFETIME_MS);
-    approvals.set(id, entry);
-    // As in the fixture approval: open a blank popup, record its window, then navigate it.
-    chrome.windows.create({ url: 'about:blank', type: 'popup', focused: true, width: 440, height: 680 }).then(async created => {
-      entry.windowId = created.id;
-      windowReady();
-      if (entry.done) {
-        chrome.windows.remove(created.id).catch(() => {});
-        return;
-      }
-      await chrome.tabs.update(created.tabs[0].id, { url: chrome.runtime.getURL(`${APPROVAL_PAGE}#${id}`) });
-    }).catch(() => entry.finish({ approved: false, reason: 'no-window' }));
-  });
-}
-
-function onWindowRemoved(windowId) {
-  for (const entry of approvals.values()) {
-    if (entry.windowId === windowId) entry.finish({ approved: false, reason: 'closed' });
-  }
-}
-
-async function bindApproval(port) {
-  const { sender } = port;
-  const url = new URL(sender.url ?? 'about:blank');
-  const entry = approvals.get(url.hash.slice(1));
-  if (!entry || entry.port || sender.frameId !== 0 || `${url.origin}${url.pathname}` !== chrome.runtime.getURL(APPROVAL_PAGE)) {
-    port.disconnect();
-    return;
-  }
-  await entry.ready;
-  if (entry.done || sender.tab?.windowId !== entry.windowId) {
-    port.disconnect();
-    return;
-  }
-  entry.port = port;
-  const shownAt = Date.now();
-  port.onDisconnect.addListener(() => entry.finish({ approved: false, reason: 'closed' }));
-  port.onMessage.addListener(message => {
-    if (entry.done || message?.type !== 'decision') return;
-    // The page keeps its controls inert for 500 ms; the background refuses faster decisions too.
-    if (Date.now() - shownAt < MIN_DECISION_MS) return;
-    if (message.approved !== true) {
-      entry.finish({ approved: false, reason: 'declined' });
-      return;
-    }
-    let grant;
-    if (message.grant && entry.review.kind === 'purchase') {
-      try {
-        grant = newGrant({
-          site: entry.review.site, aud: entry.review.aud, network: entry.review.network,
-          maxPerPurchaseAtoms: parseLiveAmount(String(message.grant.maxPerPurchaseXpi ?? '')),
-          maxSpendAtoms: parseLiveAmount(String(message.grant.maxSpendXpi ?? '')),
-          ttlSeconds: Number(message.grant.ttlSeconds), nowUnix: nowUnix(),
-        });
-        countApproved(grant, entry.review.priceAtoms);
-        if (BigInt(entry.review.priceAtoms) > BigInt(grant.maxPerPurchaseAtoms)) {
-          throw new Error('The per-purchase limit is below this price.');
-        }
-      } catch (error) {
-        port.postMessage({ type: 'error', message: error.message });
-        return;
-      }
-    }
-    entry.finish({ approved: true, grant });
-  });
-  port.postMessage({ type: 'review', ...entry.review });
 }
 
 // ---- purchases ----
@@ -370,7 +270,7 @@ async function patchPurchase(id, patch) {
   await updatePurchases(list => list.map(record => {
     if (record.id !== id) return record;
     const next = { ...record, ...patch };
-    // chrome.storage drops undefined values inconsistently; remove the keys outright.
+    // ext.storage drops undefined values inconsistently; remove the keys outright.
     for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next[key];
     return next;
   }));
@@ -450,7 +350,7 @@ async function present(id, withSecret) {
 async function schedule(record, retryAfter, code) {
   const delay = retryDelaySeconds(record.attempts, retryAfter, code);
   await patchPurchase(record.id, { state: 'pending', attempts: record.attempts + 1, error: code, nextAtUnix: nowUnix() + delay });
-  await chrome.alarms.create(ALARM_PREFIX + record.id, { when: Date.now() + delay * 1000 });
+  await ext.alarms.create(ALARM_PREFIX + record.id, { when: Date.now() + delay * 1000 });
   return 'pending';
 }
 
@@ -469,77 +369,56 @@ async function onAlarm(alarm) {
 async function resumePurchases() {
   const purchases = await read(local(), K.purchases, []);
   for (const record of purchases.filter(entry => entry.state === 'paid' || entry.state === 'pending')) {
-    if (!(await chrome.alarms.get(ALARM_PREFIX + record.id))) {
+    if (!(await ext.alarms.get(ALARM_PREFIX + record.id))) {
       const when = Math.max(Date.now() + 1000, (record.nextAtUnix ?? 0) * 1000);
-      await chrome.alarms.create(ALARM_PREFIX + record.id, { when });
+      await ext.alarms.create(ALARM_PREFIX + record.id, { when });
     }
   }
 }
 
-function payerReview(payer) {
-  return { payerLabel: payer.label, payerReady: payer.ready, payerReason: payer.ready ? '' : payer.reason };
+/** The last moment the wallet may still sign for a quote (C-66), on this computer's clock. */
+const payBy = (choice, receivedAtMs) => receivedAtMs + (choice.lifetimeSeconds - BROADCAST_MARGIN_SECONDS) * 1000;
+
+function duration(seconds) {
+  const s = Number(seconds);
+  if (s >= 172_800) return `${Math.floor(s / 86_400)} days`;
+  if (s >= 7_200) return `${Math.floor(s / 3_600)} hours`;
+  return `${Math.max(1, Math.floor(s / 60))} minutes`;
 }
+
+/** What the approval window says the payment is for: one line, at most 140 characters. */
+const purchaseMemo = (product, aud) => `Prepaid access to ${new URL(aud).host}: ${product.units} requests, valid ${duration(product.ttlSeconds)}`.slice(0, 140);
 
 async function buyToken({ tabId, site, aud, offer, navigation }) {
   const product = selectProduct(offer);
   if (!product) return;
-  let challenge = await fetchPurchaseChallenge(offer, product);
-  const payer = await selectPayer(await getSettings(), fetch, extensionWallet());
-  const key = grantKey(site, aud);
-  const request = () => ({
-    site, aud, network: challenge.choice.network, amountAtoms: challenge.choice.amountAtoms.toString(), nowUnix: nowUnix(),
-  });
-  let silent = false;
-  if (payer.ready) {
-    await update(local(), K.grants, [], grants => {
-      const live = pruneGrants(grants, nowUnix());
-      const grant = live.find(entry => entry.id === key);
-      if (!checkGrant(grant, request()).ok) return live;
-      silent = true;
-      // Debited before anything is broadcast, so concurrent purchases cannot exceed the cap.
-      return live.map(entry => entry.id === key ? debitGrant(entry, request()) : entry);
-    });
-  }
-  if (!silent) {
-    const approvedAtoms = challenge.choice.amountAtoms;
-    const decision = await askApproval({
-      kind: 'purchase', site, aud, network: challenge.choice.network,
-      priceAtoms: approvedAtoms.toString(), price: xpi(approvedAtoms),
-      units: product.units.toString(), cost: offer.cost.toString(), scope: product.scope,
-      ttlSeconds: Number(product.ttlSeconds), productId: product.id, purchaseOrigin: originOf(product.purchaseUrl),
-      grantDefaults: {
-        maxPerPurchaseXpi: formatAtomsInput(approvedAtoms),
-        maxSpendXpi: formatAtomsInput(approvedAtoms * 5n),
-        ttlSeconds: 24 * 3600,
-      },
-      ...payerReview(payer),
-    });
-    if (!decision.approved || !payer.ready) {
-      await markDeclined(tabId, key);
-      return;
-    }
-    if (!quoteStillPayable(challenge.choice, challenge.receivedAtMs, Date.now())) {
-      challenge = await fetchPurchaseChallenge(offer, product);
-      if (challenge.choice.amountAtoms > approvedAtoms) return;
-    }
-    if (decision.grant) {
-      const grant = countApproved(decision.grant, challenge.choice.amountAtoms);
-      await update(local(), K.grants, [], grants => [...pruneGrants(grants, nowUnix()).filter(entry => entry.id !== key), grant]);
-    }
-  }
+  const challenge = await fetchPurchaseChallenge(offer, product);
+  const { choice } = challenge;
   const record = await preparePurchase({ site, aud, tabId, offer, product, challenge, reloadable: Boolean(navigation) });
-  let outpoint;
+  let paid;
   try {
-    outpoint = await payer.pay({
-      origin: originOf(product.purchaseUrl), accepted: challenge.choice.accepted, payTo: challenge.choice.payTo, quote: challenge.choice.quote,
-      network: challenge.choice.network, amountAtoms: challenge.choice.amountAtoms, commitment: challenge.choice.commitment,
+    paid = await pay({
+      origin: site, network: choice.network, payTo: choice.payTo, amountAtoms: choice.amountAtoms, commitment: choice.commitment,
+      memo: purchaseMemo(product, aud), expiresAtMs: payBy(choice, challenge.receivedAtMs),
+      // The wallet keeps one allowance per site. It is offered only where that is also one per
+      // origin the tokens work for (P-64): on the site's own pages.
+      allowance: site === aud ? {
+        maxPerTxAtoms: choice.amountAtoms, maxTotalAtoms: choice.amountAtoms * ALLOWANCE_PURCHASES,
+        expiresAtMs: Date.now() + ALLOWANCE_LIFETIME_MS, label: `Prepaid access to ${new URL(aud).host}`.slice(0, 64),
+      } : null,
     });
   } catch (error) {
-    // The payer may or may not have broadcast; the record stays for the settings view.
-    await patchPurchase(record.id, { state: 'unknown', error: error.message });
+    if (NOTHING_SIGNED.has(error?.code)) {
+      await updatePurchases(list => list.filter(entry => entry.id !== record.id));
+      if (error.code === 'user_rejected') await markDeclined(tabId, tokenKey(site, aud));
+      return;
+    }
+    // The wallet may or may not have broadcast: the record and its claim secret stay.
+    await patchPurchase(record.id, { state: 'unknown', error: error?.message ?? String(error) });
     return;
   }
-  await patchPurchase(record.id, { state: 'paid', txid: outpoint.txid, vout: outpoint.vout });
+  // The payee is output 0 of a payment with a commitment (docs/lotus/browser-connect.md).
+  await patchPurchase(record.id, { state: 'paid', txid: paid.txid, vout: 0 });
   const outcome = await present(record.id, false);
   if (outcome === 'granted') {
     const token = liveToken(await read(local(), K.tokens, []), { site, aud, cost: offer.cost, nowUnix: nowUnix() });
@@ -557,7 +436,7 @@ async function handlePopOffer({ tabId, site, aud, offer, navigation }) {
     return;
   }
   if (!mayBuyAfter(code)) return;
-  const key = grantKey(site, aud);
+  const key = tokenKey(site, aud);
   // Claimed synchronously, before any await, so concurrent 402s start at most one purchase.
   if (inFlight.has(key)) return;
   inFlight.add(key);
@@ -572,7 +451,7 @@ async function handlePopOffer({ tabId, site, aud, offer, navigation }) {
   }
 }
 
-/** Plain x402: one approved payment, replayed only as the tab's own reload of a GET navigation. */
+/** Without a token offer: one payment, replayed only as the tab's own reload of a GET navigation. */
 async function payPerRequest({ tabId, url, paymentRequired, receivedAtMs, navigation }) {
   const site = originOf(url);
   const key = `request ${url}`;
@@ -580,33 +459,23 @@ async function payPerRequest({ tabId, url, paymentRequired, receivedAtMs, naviga
   inFlight.add(key);
   try {
     const choice = selectLotusAccept(paymentRequired, { res: `GET ${new URL(url).pathname}`, kinds: ['request'] });
-    const payer = await selectPayer(await getSettings(), fetch, extensionWallet());
-    const decision = await askApproval({
-      kind: 'request', site, aud: site, network: choice.network, priceAtoms: choice.amountAtoms.toString(),
-      price: xpi(choice.amountAtoms), units: '1', resource: url, ...payerReview(payer),
-    });
-    if (!decision.approved || !payer.ready) {
-      await markDeclined(tabId, key);
+    let paid;
+    try {
+      paid = await pay({
+        origin: site, network: choice.network, payTo: choice.payTo, amountAtoms: choice.amountAtoms, commitment: choice.commitment,
+        memo: `One visit to ${new URL(url).host}${new URL(url).pathname}`.slice(0, 140), expiresAtMs: payBy(choice, receivedAtMs),
+        allowance: null,
+      });
+    } catch (error) {
+      if (error?.code === 'user_rejected') await markDeclined(tabId, key);
       return;
     }
-    if (!quoteStillPayable(choice, receivedAtMs, Date.now()) || !(await canReload(tabId))) return;
-    const outpoint = await payer.pay({
-      origin: site, accepted: choice.accepted, payTo: choice.payTo, quote: choice.quote, network: choice.network,
-      amountAtoms: choice.amountAtoms, commitment: choice.commitment,
-    });
-    const value = encodePaymentHeader(buildPaymentPayload({ accepted: choice.accepted, ...outpoint }));
+    if (!(await canReload(tabId))) return;
+    const value = encodePaymentHeader(buildPaymentPayload({ accepted: choice.accepted, txid: paid.txid, vout: 0 }));
     await requestReload(tabId, { aud: site, url, header: HEADER_SIGNATURE, value }, navigation);
   } finally {
     inFlight.delete(key);
   }
-}
-
-// ---- presence announcement (optional, off by default) ----
-
-async function maybeAnnounce(tabId, site, origin) {
-  if (!(await getSettings()).announce || site !== origin) return;
-  await update(session(), K.announce, {}, map => ({ ...map, [tabId]: origin }));
-  chrome.tabs.sendMessage(tabId, { type: 'vase-pop-announce', origin }, { frameId: 0 }).catch(() => {});
 }
 
 // ---- 402 observation ----
@@ -615,7 +484,7 @@ async function maybeAnnounce(tabId, site, origin) {
 async function topSite(tabId) {
   const tab = (await read(session(), K.tabs, {}))[tabId];
   if (tab && 'site' in tab) return boundOrigin(tab);
-  return tabOrigin((await chrome.tabs.get(tabId).catch(() => undefined))?.url ?? '');
+  return tabOrigin((await ext.tabs.get(tabId).catch(() => undefined))?.url ?? '');
 }
 
 /** A subresource counts only when the tab's own top-level document started it: same origin, port included. */
@@ -626,12 +495,11 @@ async function on402(details, header) {
   const paymentRequired = decodePaymentRequired(header);
   const origin = originOf(details.url);
   const mainFrame = details.type === 'main_frame';
-  if (!isLabOrigin(origin) || details.frameId !== 0) return;
+  if (!isPayableOrigin(origin) || details.frameId !== 0) return;
   const site = mainFrame ? origin : await topSite(details.tabId);
   // Subresources count only when the page itself started them: the initiator origin, port included
   // (webRequest reports it as an origin), equals the tab's top-level origin.
-  if (!isLabOrigin(site) || (!mainFrame && !fromTopDocument(details, site))) return;
-  if (hasLotusOffer(paymentRequired)) await maybeAnnounce(details.tabId, site, origin);
+  if (!isPayableOrigin(site) || (!mainFrame && !fromTopDocument(details, site))) return;
   const navigation = mainFrame ? { url: details.url, at: details.timeStamp } : null;
   let offer = null;
   try {
@@ -648,8 +516,8 @@ async function on402(details, header) {
   }
   if (hasLotusOffer(paymentRequired)) {
     // A page fetch cannot be replayed by the extension; say so on the toolbar button.
-    chrome.action.setBadgeText({ tabId: details.tabId, text: '402' }).catch(() => {});
-    chrome.action.setTitle({ tabId: details.tabId, title: 'Vase: this page asked for a per-request payment Vase cannot replay.' }).catch(() => {});
+    ext.action?.setBadgeText({ tabId: details.tabId, text: '!' }).catch(() => {});
+    ext.action?.setTitle({ tabId: details.tabId, title: 'This page asked for a payment that Vase cannot make for you here.' }).catch(() => {});
   }
 }
 
@@ -669,7 +537,7 @@ async function noteRemaining(details, value) {
 }
 
 function run(task) {
-  task().catch(error => console.warn('Vase x402:', error?.message ?? error));
+  task().catch(error => console.warn('Vase paid requests:', error?.message ?? error));
 }
 
 function onHeadersReceived(details) {
@@ -680,88 +548,29 @@ function onHeadersReceived(details) {
   if (details.statusCode === 402 && headers[HEADER_REQUIRED]) run(() => on402(details, headers[HEADER_REQUIRED]));
 }
 
-// ---- settings view ----
+/** True when this browser gives the extension what paid requests need (its manifest asks for them). */
+export const popAvailable = api => Boolean(api?.declarativeNetRequest && api?.webRequest && api?.webNavigation && api?.storage?.session);
 
-async function settingsState() {
-  const [grants, tokens, purchases, settings] = await Promise.all([
-    read(local(), K.grants, []), read(local(), K.tokens, []), read(local(), K.purchases, []), getSettings(),
-  ]);
-  const now = nowUnix();
-  return {
-    type: 'state',
-    settings,
-    grants: pruneGrants(grants, now).map(grant => ({
-      id: grant.id, site: grant.site, aud: grant.aud, network: grant.network,
-      maxPerPurchase: xpi(grant.maxPerPurchaseAtoms), maxSpend: xpi(grant.maxSpendAtoms), spent: xpi(grant.spentAtoms),
-      expiresAtUnix: grant.expiresAtUnix,
-    })),
-    // Token values never leave the background.
-    tokens: tokens.map(token => ({
-      id: grantKey(token.site, token.aud), site: token.site, aud: token.aud, scope: token.scope,
-      units: token.units, remaining: token.remaining, exp: token.exp, live: now < token.exp && BigInt(token.remaining) > 0n,
-    })),
-    purchases: purchases.slice(-20).map(record => ({
-      id: record.id, state: record.state, site: record.site, aud: record.aud, price: xpi(record.amountAtoms),
-      error: record.error ?? '', txid: record.txid ?? '', createdAtUnix: record.createdAtUnix,
-    })),
-  };
-}
-
-function bindSettings(port) {
-  const { sender } = port;
-  if (sender.frameId !== 0 || sender.url !== chrome.runtime.getURL(SETTINGS_PAGE)) {
-    port.disconnect();
-    return;
-  }
-  const send = async () => port.postMessage(await settingsState());
-  port.onMessage.addListener(message => run(async () => {
-    if (message?.type === 'revoke-grant') {
-      await update(local(), K.grants, [], grants => grants.filter(grant => grant.id !== message.id));
-    } else if (message?.type === 'forget-token') {
-      await update(local(), K.tokens, [], tokens => tokens.filter(token => grantKey(token.site, token.aud) !== message.id));
-      await applyRules();
-    } else if (message?.type === 'settings') {
-      await update(local(), K.settings, {}, settings => ({
-        ...settings,
-        ...(typeof message.announce === 'boolean' ? { announce: message.announce } : {}),
-        ...(typeof message.demoPayer === 'boolean' ? { demoPayer: message.demoPayer } : {}),
-      }));
-    }
-    await send();
-  }));
-  run(send);
-}
-
-/** Route a runtime port to the POP client. Returns false for ports it does not own. */
-export function bindPopPort(port) {
-  if (port.name === 'vase-pop-approval') run(() => bindApproval(port));
-  else if (port.name === 'vase-pop-settings') bindSettings(port);
-  else return false;
-  return true;
-}
-
-/** Register listeners. Call once, synchronously, at the top level of the service worker. */
-export function installPopClient() {
-  chrome.webRequest.onHeadersReceived.addListener(onHeadersReceived,
-    { urls: URL_FILTER, types: ['main_frame', 'xmlhttprequest', 'other'] }, ['responseHeaders']);
-  chrome.webNavigation.onCommitted.addListener(details => run(() => onCommitted(details)));
-  chrome.webNavigation.onBeforeNavigate.addListener(details => run(() => onBeforeNavigate(details)));
-  chrome.webNavigation.onErrorOccurred.addListener(details => run(() => onNavigationError(details)));
-  chrome.webRequest.onBeforeRedirect.addListener(details => run(() => onBeforeRedirect(details)),
-    { urls: URL_FILTER, types: ['main_frame'] });
-  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => run(() => onTabUpdated(tabId, changeInfo)));
-  chrome.tabs.onRemoved.addListener(tabId => run(() => onTabRemoved(tabId)));
-  chrome.windows.onRemoved.addListener(onWindowRemoved);
-  chrome.alarms.onAlarm.addListener(alarm => run(() => onAlarm(alarm)));
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (message?.type !== 'vase-pop-announce-query' || sender.id !== chrome.runtime.id || !sender.tab) return false;
-    Promise.all([getSettings(), read(session(), K.announce, {})]).then(([settings, map]) => {
-      respond({ announce: settings.announce && sender.frameId === 0 && map[sender.tab.id] === sender.origin });
-    }, () => respond({ announce: false }));
-    return true;
-  });
-  // Bearer tokens and claim secrets stay out of content scripts.
-  chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch?.(() => {});
+/**
+ * Register listeners. Call once, synchronously, at the top level of the service worker.
+ * `pay({ origin, network, payTo, amountAtoms, commitment, memo, expiresAtMs, allowance })` asks the
+ * wallet for one payment and resolves `{ txid }`, or rejects with the wallet's error `code`.
+ */
+export function installPopClient({ api, pay: payWithWallet }) {
+  ext = api;
+  pay = payWithWallet;
+  // webRequest sees what the manifest's host permissions cover, and nothing else.
+  const urls = ext.runtime.getManifest().host_permissions;
+  ext.webRequest.onHeadersReceived.addListener(onHeadersReceived,
+    { urls, types: ['main_frame', 'xmlhttprequest', 'other'] }, ['responseHeaders']);
+  ext.webNavigation.onCommitted.addListener(details => run(() => onCommitted(details)));
+  ext.webNavigation.onBeforeNavigate.addListener(details => run(() => onBeforeNavigate(details)));
+  ext.webNavigation.onErrorOccurred.addListener(details => run(() => onNavigationError(details)));
+  ext.webRequest.onBeforeRedirect.addListener(details => run(() => onBeforeRedirect(details)),
+    { urls, types: ['main_frame'] });
+  ext.tabs.onUpdated.addListener((tabId, changeInfo) => run(() => onTabUpdated(tabId, changeInfo)));
+  ext.tabs.onRemoved.addListener(tabId => run(() => onTabRemoved(tabId)));
+  ext.alarms.onAlarm.addListener(alarm => run(() => onAlarm(alarm)));
   // Session rules and session storage survive a service-worker restart, tab events while it was
   // gone do not: rebuild the bindings from the live tabs, then reapply the rules.
   run(rebuildTabBindings);

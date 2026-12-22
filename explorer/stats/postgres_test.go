@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,7 +126,7 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 `); err != nil {
 		t.Fatal(err)
 	}
-	owner := store{pg.open(t, fixtureOwner), id}
+	owner := store{db: pg.open(t, fixtureOwner), id: id}
 	if err := owner.init(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -183,20 +184,21 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fence_pu
 `); err != nil {
 		t.Fatal(err)
 	}
-	ingest := store{pg.open(t, fixtureIngest), source.id}
+	ingest := store{db: pg.open(t, fixtureIngest), id: source.id, hashOrder: source.nodeHashOrder()}
 	if err := reconcile(ctx, ingest, source); err != nil {
 		t.Fatal(err)
 	}
 
-	reader := store{pg.open(t, fixtureReader), source.id}
+	reader := store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}
 	var permissionErr *pgconn.PgError
 	if _, err := reader.db.Exec(ctx, "UPDATE lotus_stats.state SET revision = revision"); !errors.As(err, &permissionErr) || permissionErr.Code != "42501" {
 		t.Fatalf("expected reader write permission denial: %v", err)
 	}
 	oldDays := []dailyBucket{{"2026-11-28", "3", "7", false}, {"2026-11-29", "1", "8", false}}
 	newDays := []dailyBucket{{"2026-11-28", "2", "3", false}, {"2026-11-29", "1", "7", false}, {"2026-11-30", "1", "9", false}}
-	oldTip, newTip := anchor{digest(4), "3"}, anchor{digest(6), "3"}
-	seriesURL := "/v1/stats/daily?from=2026-11-28&to=2026-12-02"
+	oldTip := anchor{convertNodeHash(digest(4), source.nodeHashOrder()), "3"}
+	newTip := anchor{convertNodeHash(digest(6), source.nodeHashOrder()), "3"}
+	seriesURL := "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 	read := func(handler http.Handler) dailySeries {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -264,7 +266,7 @@ SELECT EXISTS (
 	writer := startStatsWriter(t, ctx, binary, pg.dsn(fixtureIngest), source)
 	awaitCommit(admin)
 	readOld(firstReader)
-	readOld(store{pg.open(t, fixtureReader), source.id}.handler())
+	readOld(store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}.handler())
 	if err := writer.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +291,7 @@ SELECT EXISTS (
 	if err := admin.QueryRow(ctx, startedAt).Scan(&restarted); err != nil || !restarted.After(started) {
 		t.Fatalf("expected a new PostgreSQL postmaster: previous %v, current %v: %v", started, restarted, err)
 	}
-	newReader := store{pg.open(t, fixtureReader), source.id}.handler()
+	newReader := store{db: pg.open(t, fixtureReader), id: source.id, hashOrder: source.nodeHashOrder()}.handler()
 	after := readOld(newReader)
 	if !after.ObservedAt.Equal(before.ObservedAt) || !after.ValidatedAt.Equal(before.ValidatedAt) {
 		t.Fatalf("database restart changed the prior observation: %+v", after)
@@ -344,6 +346,7 @@ func statsCommand(ctx context.Context, binary, mode, dsn string, source source) 
 		"STATS_GENESIS="+source.id.Binding.Genesis,
 		"STATS_INDEX_PROFILE="+source.id.Binding.IndexProfile,
 		"STATS_BLOCK_ONE="+source.id.BlockOne,
+		"STATS_RPC_GENESIS_BYTE_ORDER="+source.nodeHashOrder(),
 		"STATS_CHRONIK_ORIGIN="+source.base.String(),
 		"STATS_DATABASE_URL="+dsn,
 		"STATS_MANAGED_ROLE_SUFFIX=",
@@ -393,7 +396,7 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_owner LOGIN; REVOKE ALL ON DATABASE lotus_stats_test FROM PUBLIC; GRANT CONNECT,CREATE ON DATABASE lotus_stats_test TO lotus_stats_owner; CREATE ROLE lotus_stats_stage_chain LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_stage_chain;`); err != nil {
 		t.Fatal(err)
 	}
-	owner := store{pg.open(t, fixtureOwner), upstream.id}
+	owner := store{db: pg.open(t, fixtureOwner), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	if err := owner.initManaged(ctx, "stage"); err == nil {
 		t.Fatal("missing managed roles should abort init")
 	}
@@ -410,9 +413,9 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if err := owner.initManaged(ctx, "stage"); err != nil {
 		t.Fatal(err)
 	}
-	chain := store{pg.open(t, "lotus_stats_stage_chain"), upstream.id}
-	sources := store{pg.open(t, "lotus_stats_stage_sources"), upstream.id}
-	reader := store{pg.open(t, "lotus_stats_stage_reader"), upstream.id}
+	chain := store{db: pg.open(t, "lotus_stats_stage_chain"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	sources := store{db: pg.open(t, "lotus_stats_stage_sources"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
+	reader := store{db: pg.open(t, "lotus_stats_stage_reader"), id: upstream.id, hashOrder: upstream.nodeHashOrder()}
 	outsider := pg.open(t, "outsider")
 	if err := reconcile(ctx, chain, upstream); err != nil {
 		t.Fatal(err)
@@ -456,4 +459,205 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if err != nil || again.Revision != series.Revision || again.SourceRevision != series.SourceRevision {
 		t.Fatalf("idempotent migration changed revision: %+v %v", again, err)
 	}
+}
+
+// A chain reset needs only the init step with the new identity: it rebinds the
+// database, but only when the native source proves the configured identity.
+func TestPostgresRebindAfterChainReset(t *testing.T) {
+	pg := newTestPostgres(t)
+	admin := pg.open(t, fixtureAdmin)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	old, _ := economicTestSource(t)
+	oldDB := store{db: admin, id: old.id, hashOrder: old.nodeHashOrder()}
+	if err := oldDB.init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcile(ctx, oldDB, old); err != nil {
+		t.Fatal(err)
+	}
+	// Leave rows in the inactive slot too, as an interrupted rebuild would.
+	if _, err := admin.Exec(ctx, `
+INSERT INTO lotus_stats.blocks(slot,height,hash,parent,timestamp_seconds,transactions) SELECT 1,height,hash,parent,timestamp_seconds,transactions FROM lotus_stats.blocks;
+INSERT INTO lotus_stats.daily(slot,utc_day,blocks,transactions) SELECT 1,utc_day,blocks,transactions FROM lotus_stats.daily;
+INSERT INTO lotus_stats.economic_hourly SELECT (jsonb_populate_record(h, '{"slot":1}')).* FROM lotus_stats.economic_hourly h;
+INSERT INTO lotus_stats.economic_totals SELECT (jsonb_populate_record(e, '{"slot":1}')).* FROM lotus_stats.economic_totals e;
+`); err != nil {
+		t.Fatal(err)
+	}
+	type contents struct {
+		state, sources string
+		rows           [4]int64 // blocks, daily, economic_hourly, economic_totals
+	}
+	snapshot := func() (c contents) {
+		t.Helper()
+		if err := admin.QueryRow(ctx, `
+SELECT (SELECT to_jsonb(s)::text FROM lotus_stats.state s),
+       (SELECT jsonb_agg(to_jsonb(o) ORDER BY id)::text FROM lotus_stats.source_observations o) ||
+       (SELECT jsonb_agg(to_jsonb(h) ORDER BY series)::text FROM lotus_stats.source_health h) ||
+       (SELECT to_jsonb(s)::text FROM lotus_stats.source_state s) ||
+       (SELECT count(*)::text FROM lotus_stats.source_poll_events),
+       (SELECT count(*) FROM lotus_stats.blocks), (SELECT count(*) FROM lotus_stats.daily),
+       (SELECT count(*) FROM lotus_stats.economic_hourly), (SELECT count(*) FROM lotus_stats.economic_totals)`).
+			Scan(&c.state, &c.sources, &c.rows[0], &c.rows[1], &c.rows[2], &c.rows[3]); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	load := func(db store) (v state, err error) {
+		err = pgx.BeginTxFunc(ctx, admin, readOnly, func(tx pgx.Tx) error {
+			v, err = db.load(ctx, tx, false)
+			return err
+		})
+		return v, err
+	}
+	want := snapshot()
+	before, err := load(oldDB)
+	if err != nil || before.revision == 0 || before.tipHeight != 3 || want.rows != [4]int64{8, 4, 6, 2} {
+		t.Fatalf("old chain fixture not published: %+v %+v %v", before, want.rows, err)
+	}
+	stalePlan, err := old.prepare(ctx, state{tipHeight: -1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reset := identity{"fixture-reset", binding{digest(199), digest(201), digest(200)}, digest(202)}
+	resetDB := store{db: admin, id: reset}
+	resetNode := &fakeChronik{binding: reset.Binding}
+	resetChain := []block{
+		{0, firstDay + 864000, 1, digest(201), zeroHash},
+		{1, firstDay + 864001, 2, digest(202), digest(201)},
+		{2, firstDay + 864002, 3, digest(203), digest(202)},
+	}
+	resetNode.set(resetChain, "")
+	resetServer := httptest.NewServer(resetNode)
+	t.Cleanup(resetServer.Close)
+	stopped := httptest.NewServer(http.NotFoundHandler())
+	stopped.Close()
+
+	// The real init entry point, as the migration container runs it.
+	initAs := func(id identity, origin string) error {
+		t.Helper()
+		t.Setenv("STATS_PROFILE", id.Profile)
+		t.Setenv("STATS_SIGNING_CHAIN", id.Binding.ChainID)
+		t.Setenv("STATS_GENESIS", id.Binding.Genesis)
+		t.Setenv("STATS_INDEX_PROFILE", id.Binding.IndexProfile)
+		t.Setenv("STATS_BLOCK_ONE", id.BlockOne)
+		t.Setenv("STATS_CHRONIK_ORIGIN", origin)
+		t.Setenv("STATS_DATABASE_URL", pg.dsn(fixtureAdmin))
+		t.Setenv("STATS_MANAGED_ROLE_SUFFIX", "")
+		return run(ctx, []string{"init"})
+	}
+	unchanged := func(subject string) {
+		t.Helper()
+		if got := snapshot(); got != want {
+			t.Fatalf("%s changed the database:\n%+v\n%+v", subject, got, want)
+		}
+	}
+
+	if err := initAs(old.id, stopped.URL); err != nil {
+		t.Fatal("init with the bound identity must not need the native source", err)
+	}
+	unchanged("init with the bound identity")
+
+	for _, refusal := range []struct{ subject, origin, mutation string }{
+		{"an unset native source", "", ""},
+		{"an unreachable native source", stopped.URL, ""},
+		{"a native source serving the old chain", old.base.String(), ""},
+		{"a native source with another block one", resetServer.URL, "checkpoint"},
+		{"a native source without complete coverage", resetServer.URL, "coverage"},
+	} {
+		resetNode.set(resetChain, refusal.mutation)
+		if err := initAs(reset, refusal.origin); !errors.Is(err, errOtherChain) {
+			t.Fatalf("init rebound to %s: %v", refusal.subject, err)
+		}
+		unchanged("init against " + refusal.subject)
+		if err := resetDB.init(ctx); !errors.Is(err, errOtherChain) {
+			t.Fatalf("init without a proof rebound: %v", err)
+		}
+		if _, err := load(oldDB); err != nil {
+			t.Fatal("old identity lost its database", err)
+		}
+	}
+	unchanged("init without a proof")
+
+	resetNode.set(resetChain, "")
+	if err := initAs(reset, resetServer.URL); err != nil {
+		t.Fatal(err)
+	}
+	got := snapshot()
+	if got.rows != [4]int64{} || got.sources != want.sources {
+		t.Fatalf("rebind kept chain rows or changed source observations: %+v", got)
+	}
+	var revision, attempt int64
+	var fresh bool
+	if err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "CREATE TEMP TABLE fresh_state (LIKE lotus_stats.state INCLUDING DEFAULTS) ON COMMIT DROP"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO fresh_state (profile, genesis, signing_chain, index_profile, block_one) VALUES ($1, $2, $3, $4, $5)",
+			reset.Profile, reset.Binding.Genesis, reset.Binding.ChainID, reset.Binding.IndexProfile, reset.BlockOne); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+SELECT s.revision, s.attempt, to_jsonb(s) - 'revision' - 'attempt' = to_jsonb(f) - 'revision' - 'attempt'
+  FROM lotus_stats.state s, fresh_state f`).Scan(&revision, &attempt, &fresh)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !fresh || revision != before.revision+1 || attempt != before.attempt+1 {
+		t.Fatalf("rebound state is not a fresh row with a later revision: fresh=%v revision=%d attempt=%d after %+v\n%s",
+			fresh, revision, attempt, before, got.state)
+	}
+	if v, err := load(resetDB); err != nil || v.tipHeight != -1 || v.revision != revision {
+		t.Fatalf("configured identity cannot load the rebound database: %+v %v", v, err)
+	}
+	response := httptest.NewRecorder()
+	resetDB.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rebound database served a revision before its first publication: %d %s", response.Code, response.Body)
+	}
+
+	// Processes of the previous rollout still hold the old identity and state.
+	want = got
+	if _, err := load(oldDB); !errors.Is(err, errOtherChain) {
+		t.Fatalf("old identity loaded the rebound database: %v", err)
+	}
+	if err := reconcile(ctx, oldDB, old); !errors.Is(err, errOtherChain) {
+		t.Fatalf("old ingester reconciled the rebound database: %v", err)
+	}
+	if err := oldDB.publish(ctx, before, stalePlan); !errors.Is(err, errOtherChain) {
+		t.Fatalf("old ingester published into the rebound database: %v", err)
+	}
+	if err := oldDB.clearInactive(ctx, before.attempt); !errors.Is(err, errOtherChain) {
+		t.Fatalf("old ingester cleared the rebound database: %v", err)
+	}
+	if err := oldDB.resetStaging(ctx, before); !errors.Is(err, errOtherWriter) {
+		t.Fatalf("old ingester reset staging in the rebound database: %v", err)
+	}
+	if err := oldDB.markStale(ctx, before, "identity_mismatch"); err != nil {
+		t.Fatal(err)
+	}
+	unchanged("an old-identity writer")
+
+	if err := initAs(reset, stopped.URL); err != nil {
+		t.Fatal(err)
+	}
+	unchanged("a repeated init")
+	if err := reconcile(ctx, resetDB, source{base: mustParseURL(t, resetServer.URL), http: sourceClient(), id: reset}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := load(resetDB); err != nil || v.tipHeight != 2 || v.tipHash != digest(203) || v.revision != revision+1 || v.freshness != "current" {
+		t.Fatalf("reset chain was not published: %+v %v", v, err)
+	}
+	assertBucketsMatchBlocks(ctx, t, admin)
+}
+
+func mustParseURL(t *testing.T, value string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }

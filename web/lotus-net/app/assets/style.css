@@ -1,15 +1,18 @@
 :root {
-  --paper: #fff;
-  --ink: #221c25;
-  --purple: #6b0080;
-  --line: #d2c8c8;
-  --sans: "Brandon Grotesque", Arial, sans-serif;
+  --paper: var(--lotus-surface-paper, #fff);
+  --ink: var(--lotus-ink, #221c25);
+  --purple: var(--lotus-accent, #6b0080);
+  --line: var(--lotus-border, #d2c8c8);
+  --sans: var(--lotus-font-display, "Brandon Grotesque", Arial, sans-serif);
   font: 100%/1.56 var(--sans);
   color: var(--ink);
   background: var(--paper);
 }
 * {
   box-sizing: border-box;
+}
+[id] {
+  scroll-margin-top: 5.5rem;
 }
 body,
 figure,
@@ -52,31 +55,6 @@ header {
   width: 7rem;
   height: auto;
 }
-nav {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  max-width: 100%;
-  align-items: center;
-  gap: clamp(1rem, 2.5vw, 2.4rem);
-}
-.menu-toggle {
-  display: none;
-}
-nav a {
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 550;
-}
-nav a:hover,
-nav a[aria-current] {
-  text-decoration: underline;
-}
-nav a:last-child {
-  border: 1px solid var(--purple);
-  padding: 0.45rem 1rem;
-  border-radius: 2rem;
-}
 h1,
 h2,
 h3 {
@@ -97,6 +75,15 @@ h2 {
 h3 {
   font-size: 1.72rem;
   letter-spacing: -0.034em;
+}
+:lang(hi) h1,
+:lang(hi) h2,
+:lang(hi) h3,
+h1:lang(hi),
+h2:lang(hi),
+h3:lang(hi) {
+  letter-spacing: 0;
+  line-height: 1.24;
 }
 em {
   color: var(--purple);
@@ -125,6 +112,11 @@ p {
   margin-top: 1.65rem;
 }
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   border-radius: 2rem;
   color: white;
   background: var(--purple);
@@ -293,17 +285,31 @@ footer .brand img {
   white-space: pre;
 }
 .skip {
-  position: absolute;
-  left: 0.6rem;
+  position: fixed;
+  left: 50%;
   top: -8rem;
+  transform: translateX(-50%);
   background: white;
-  padding: 0.6rem;
-  z-index: 5;
+  color: var(--purple);
+  border: 2px solid var(--purple);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.95rem;
+  font-weight: 700;
+  box-shadow: 0 0.35rem 1rem rgba(37, 21, 46, 0.2);
+  z-index: 60;
 }
 .skip:focus {
-  top: 0.4rem;
+  top: 0.5rem;
+}
+@media (max-width: 60rem) {
+  .skip:focus {
+    top: 4.1rem;
+  }
 }
 @media (max-width: 760px) {
+  .skip:focus {
+    top: 6.25rem;
+  }
   .bar {
     flex-wrap: wrap;
     gap: 0.7rem;

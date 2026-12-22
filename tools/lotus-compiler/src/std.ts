@@ -30,7 +30,7 @@ export type StandardContractSpec = {
 
 /** Universal BranchRoot of StandardTransferRules (zero-parameter, zero-freeze, zero-tax). */
 export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
-  '985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc';
+  '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
 export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze<StandardContractSpec[]>([
   // Fungible Tokens
@@ -87,6 +87,63 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     summary: 'Outpoint-bound signed voucher mint token (parallel single-use mint codes).',
     walletBadge: 'Issuer-Authorized Voucher Token',
     actions: { mint_with_voucher: 'Mint tokens using an issuer-signed outpoint-bound voucher' },
+  },
+  {
+    id: 'std/tokens/lrc20',
+    contract: 'MetadataFungibleToken',
+    kind: 'token',
+    category: 'tokens',
+    file: 'tokens/lrc20.lotus',
+    summary: 'Standard LRC-20 fungible token with immutable BLAKE3 metadata commitment.',
+    walletBadge: 'LRC-20 Fungible Token (Verified Metadata)',
+    actions: { issue: 'Mint LRC-20 tokens committed to canonical metadata hash' },
+  },
+  {
+    id: 'std/tokens/stateful-token-rules',
+    contract: 'StatefulTokenRules',
+    kind: 'contract',
+    category: 'tokens',
+    file: 'tokens/stateful-token-merge.lotus',
+    summary: 'Stateful token rules supporting transfer, 1-to-2 split, and 2-to-1 UTXO merge.',
+    walletBadge: 'Stateful Fungible Token (Split & Merge)',
+    actions: {
+      transfer: 'Transfer stateful token preserving state commitment',
+      split: 'Split stateful token conserving value and additive weight',
+      merge: 'Merge two stateful token UTXOs summing weight and preserving max lock',
+    },
+  },
+  {
+    id: 'std/tokens/stateful-token',
+    contract: 'StatefulToken',
+    kind: 'token',
+    category: 'tokens',
+    file: 'tokens/stateful-token-merge.lotus',
+    summary: 'Mint tree for StatefulTokenRules initializing per-UTXO TokenState.',
+    walletBadge: 'Stateful Fungible Token Mint',
+    actions: { issue: 'Mint stateful tokens with initial weight and lock height' },
+  },
+  {
+    id: 'std/tokens/upgradable-rules',
+    contract: 'UpgradableRules',
+    kind: 'contract',
+    category: 'tokens',
+    file: 'tokens/upgradable-token-rules.lotus',
+    summary: 'In-place upgradable token rules migrated asynchronously via governance checkdatasig.',
+    walletBadge: 'Upgradable Token Rules (Governance Migration)',
+    actions: {
+      transfer: 'Transfer token preserving current rules contract',
+      upgrade_contract: 'Migrate token UTXOs in-place to governance-signed new rules root',
+    },
+  },
+  {
+    id: 'std/tokens/upgradable-token',
+    contract: 'UpgradableToken',
+    kind: 'token',
+    category: 'tokens',
+    file: 'tokens/upgradable-token-rules.lotus',
+    summary: 'Mint tree for in-place upgradable tokens bound to initial_rules.',
+    walletBadge: 'Upgradable Token Mint',
+    actions: { issue: 'Mint tokens bound to the initial upgradable rules contract' },
   },
   // NFTs & Collections
   {
@@ -149,7 +206,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'custody',
     file: 'custody/multisig-2of3.lotus',
-    summary: '2-of-3 threshold Schnorr multisig with BIP-340 abstain support.',
+    summary: '2-of-3 threshold Schnorr multisig; a signer may abstain with an empty slot.',
     walletBadge: '2-of-3 Multisig',
     actions: { spend: 'Spend coins with at least 2 of 3 signer signatures' },
   },
@@ -230,6 +287,34 @@ export function readStandardContractSource(id: string): string {
   const spec = getStandardContract(id);
   if (!spec) throw new Error(`unknown standard contract ${id}`);
   return readFileSync(join(STD_ROOT, spec.file), 'utf8');
+}
+
+export type StandardInterfaceSpec = {
+  readonly id: string;
+  readonly name: string;
+  readonly summary: string;
+};
+
+export const STANDARD_INTERFACES: readonly StandardInterfaceSpec[] = Object.freeze<StandardInterfaceSpec[]>([
+  {
+    id: 'lotus/interface/lrc20-transfer-rules/1',
+    name: 'LRC20TransferRules',
+    summary: 'Standard fungible token Send with 0-argument transfer-rules witness.',
+  },
+  {
+    id: 'lotus/interface/inline-stateful-transfer-rules/1',
+    name: 'InlineStatefulTransferRules',
+    summary: 'Stateful token Send auto-populating transfer witness args from decoded inline state via stateBindings.',
+  },
+  {
+    id: 'lotus/interface/royalty-transfer-rules/1',
+    name: 'RoyaltyTransferRules',
+    summary: 'Standard Send surfacing mandatory creator royalty output before signing.',
+  },
+]);
+
+export function readStandardInterfacesSource(): string {
+  return readFileSync(join(STD_ROOT, 'interfaces.lotus'), 'utf8');
 }
 
 export function compileStandardContract(

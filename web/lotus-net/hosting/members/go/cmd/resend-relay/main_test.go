@@ -24,7 +24,7 @@ func TestScopedAccountMail(t *testing.T) {
 	})
 	calls := 0
 	server := relay{
-		token: "internal", key: "provider", sender: sender, origin: "https://lotus.net",
+		token: "internal", key: "provider", sender: sender, origin: "https://lotus.net", walletOrigin: "https://wallet.lotus.net",
 		client: &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 			calls++
 			if req.URL.String() != resendEndpoint || req.Method != http.MethodPost ||
@@ -33,7 +33,7 @@ func TestScopedAccountMail(t *testing.T) {
 				t.Error("Unexpected request to provider", req.Method, req.URL)
 			}
 			got, err := io.ReadAll(req.Body)
-			if err != nil || !bytes.Equal(got, body) {
+			if err != nil || (!bytes.Equal(got, body) && !bytes.Equal(got, bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/")))) {
 				t.Error("Unexpected body")
 			}
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"confirmed"}`))}, nil
@@ -45,6 +45,8 @@ func TestScopedAccountMail(t *testing.T) {
 		want                     int
 	}{
 		{"account mail", "POST", "/emails", "Bearer internal", body, 200},
+		{"wallet enrollment mail", "POST", "/emails", "Bearer internal", bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/")), 200},
+		{"wallet wrong path", "POST", "/emails", "Bearer internal", bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/citizens/")), 400},
 		{"without proof", "POST", "/emails", "Bearer wrong", body, 401},
 		{"other route", "POST", "/newsletter", "Bearer internal", body, 404},
 		{"encoded path", "POST", "/%65mails", "Bearer internal", body, 404},
@@ -64,8 +66,8 @@ func TestScopedAccountMail(t *testing.T) {
 			}
 		})
 	}
-	if calls != 1 {
-		t.Fatalf("forwarded %d requests, expected 1", calls)
+	if calls != 2 {
+		t.Fatalf("forwarded %d requests, expected 2", calls)
 	}
 }
 
@@ -77,5 +79,53 @@ func TestPublicResendAddresses(t *testing.T) {
 	}
 	if !publicIPv4(netip.MustParseAddr("104.18.38.190")) {
 		t.Error("rejected public IPv4 address")
+	}
+}
+
+func TestScopedEmailChangeRelay(t *testing.T) {
+	const sender = "Lotus <accounts@lotus.net>"
+	token := strings.Repeat("A", 43) // canonical all-zero synthetic token
+	key := "citizens/email-change/" + strings.Repeat("b", 64)
+	entry := message{From: sender, To: []string{"fixture@example.test"}, Subject: "Confirm your new Lotus email",
+		Text: "Confirm your email change using this link:\n\nhttps://lotus.net/citizens/#email-change=" + token + "\n\nThe link expires in 15 minutes. If you didn’t request it, you can ignore this email."}
+	calls := 0
+	server := relay{token: "fixture-internal", key: "fixture-provider", sender: sender, origin: "https://lotus.net", client: &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.String() != resendEndpoint || req.Header.Get("Idempotency-Key") != key {
+			t.Fatal("unexpected relay request")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"fixture"}`))}, nil
+	})}}
+	for _, tc := range []struct {
+		name, replaceFrom, replaceTo string
+		status                       int
+	}{
+		{"valid", "", "", 200},
+		{"bad origin", "https://lotus.net", "https://untrusted.invalid", 400},
+		{"wrong fragment", "email-change=", "enroll=", 400},
+		{"wrong token", token, "short", 400},
+		{"extra query", "/citizens/#", "/citizens/?x=1#", 400},
+		{"subject", "Confirm your new Lotus email", "Other mail", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := entry
+			if tc.replaceFrom != "" {
+				payload.Text = strings.ReplaceAll(payload.Text, tc.replaceFrom, tc.replaceTo)
+				payload.Subject = strings.ReplaceAll(payload.Subject, tc.replaceFrom, tc.replaceTo)
+			}
+			raw, _ := json.Marshal(payload)
+			req := httptest.NewRequest("POST", "/emails", bytes.NewReader(raw))
+			req.Header.Set("Authorization", "Bearer fixture-internal")
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", key)
+			res := httptest.NewRecorder()
+			server.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("got %d want %d", res.Code, tc.status)
+			}
+		})
+	}
+	if calls != 1 {
+		t.Fatal("relay forwarded an unqualified request")
 	}
 }

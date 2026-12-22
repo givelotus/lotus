@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import { readFileSync, writeFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
 import { hex, unhex, uint } from '../dist/compiler.js';
-import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } from '../dist/transaction-runtime.js';
+import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, MAX_MONEY } from '../dist/transaction-runtime.js';
 
 // Rebuild the compiler fixture from its original single-owner source. The
 // daemon's immutable fixture header retains the bytes from its original import.
@@ -20,7 +21,7 @@ const witness = (artifact, methodName, args) => ({ artifact, methodName, args })
 const nativeSpend = (prevTxid, prevIndex, coin) => ({ kind: 'spend', prevTxid, prevIndex,
   sequence: 0xffffffff, coin, pathIndex: 0, witnesses: [witness(wallet, 'spend', { signature: null })] });
 const common = { profile: 'P01-P02-P03-candidate-2026-10-14', chainId: '44'.repeat(32),
-  fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n }, rule: 'consensus', maxFeeAtoms: MAX_MONEY } };
+  fee: { parameters: { ...testRates, dustLimitAtoms: 500n }, maxFeeAtoms: MAX_MONEY } };
 const mintIntent = { ...common, inputs: [nativeSpend('11'.repeat(32), 0, native(10000n)),
   { kind: 'mint', artifact: mint, methodName: 'issue', args: { signature: null } }],
 outputs: [token(1000n), native(7000n)] };
@@ -48,7 +49,7 @@ const mergeIntent = { ...common, inputs: [
     coin: token(250n), pathIndex: 0,
     witnesses: [witness(wallet, 'spend', { signature: null }), witness(rules, 'transfer', {})] },
   nativeSpend(transferred.txid, 2, native(4000n))],
-outputs: [token(950n), native(2500n)] };
+outputs: [token(950n), native(2000n)] };
 const mergePlan = prepareTransactionCall(mergeIntent);
 const mergeSigs = signatures(mergePlan);
 const merged = finalizeTransactionCall(mergePlan, mergeSigs);
@@ -89,7 +90,7 @@ const fixture = { schema: 'lotus/fungible-token-fixture/1', source, publicTestKe
   // The fixture predates the artifacts' compiler and source records; it carries the
   // source once at the top instead.
   artifacts: Object.fromEntries(Object.entries({ TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint })
-    .map(([name, { compiler, source, ...artifact }]) => [name, artifact])),
+    .map(([name, { compiler: _compiler, source: _source, ...artifact }]) => [name, artifact])),
   holderPolicy: { branches: [wallet.policy.root, rules.policy.root], paths: [[0, 1]] },
   transactions: { mint: transaction(mintPlan, minted, mintSigs),
     transfer: transaction(transferPlan, transferred, transferSigs),

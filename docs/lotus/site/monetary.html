@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Monetary rules — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/monetary.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="monetary-rules">Monetary rules</h1>
+<p>This page specifies how Lotus issues XPI and what limits its amounts: the denomination, the block subsidy (a bootstrap payment plus a work-responsive tail), the coinbase claim, the per-amount limit, the subsidy index with the dust limit and coin rent it drives, coin expiry, and how block construction divides a coinbase. The 92-byte <code>MonetaryState</code> record that carries the issuance state is specified in <a href="state.html">state</a> and laid out in <a href="serialization.html#monetary-record">serialization</a>.</p>
+<p>Index convention: issuance step <code>n &gt;= 0</code> is block height <code>n + 1</code>. Genesis commits the initial state without advancing any recurrence (<a href="state.html#genesis-state-and-monetary-indexing">genesis and monetary indexing</a>).</p>
+<h2 id="constants">Constants</h2>
+<p>The rules are the same on every network. Only the genesis work differs.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Symbol</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Atoms per XPI</td>
+<td></td>
+<td>1,000,000 (<span class="math-inline">$10^6$</span>)</td>
+</tr>
+<tr>
+<td>Bootstrap shift</td>
+<td><span class="math-inline">$k_{\text{boot}}$</span></td>
+<td>22</td>
+</tr>
+<tr>
+<td>Bootstrap reserve at genesis</td>
+<td><span class="math-inline">$R_0$</span></td>
+<td>42,000,000,000,000 XPI (<span class="math-inline">$4.2 \times 10^{19}$</span> atoms)</td>
+</tr>
+<tr>
+<td>First bootstrap payment</td>
+<td><span class="math-inline">$B_0 = R_0 \gg 22$</span></td>
+<td>10,013,580.322265 XPI (10,013,580,322,265 atoms)</td>
+</tr>
+<tr>
+<td>Base tail</td>
+<td><span class="math-inline">$T_g$</span></td>
+<td>2,400,000 XPI (2,400,000,000,000 atoms)</td>
+</tr>
+<tr>
+<td>Averaging shift for work</td>
+<td><span class="math-inline">$k_{\text{ref}}$</span></td>
+<td>19 (<span class="math-inline">$2^{19}$</span> = 524,288 blocks, about 2.0 years)</td>
+</tr>
+<tr>
+<td>Tail ceiling</td>
+<td><span class="math-inline">$T_g\,2^{k_{\text{ref}}/2}$</span></td>
+<td>724 <span class="math-inline">$T_g$</span>, 1,737,785,625 XPI</td>
+</tr>
+<tr>
+<td>Per-amount limit</td>
+<td><code>MAX_MONEY</code></td>
+<td><span class="math-inline">$2^{62}$</span> atoms, about 4.61 trillion XPI</td>
+</tr>
+<tr>
+<td>Genesis issuance</td>
+<td></td>
+<td>zero</td>
+</tr>
+<tr>
+<td>Index anchor</td>
+<td><span class="math-inline">$T_{\text{idx}}$</span></td>
+<td>7,000 XPI</td>
+</tr>
+<tr>
+<td><code>DUST_LIMIT</code></td>
+<td></td>
+<td>10,000 atoms at launch</td>
+</tr>
+<tr>
+<td>Coin rent</td>
+<td></td>
+<td>1 atom per block per coin at launch</td>
+</tr>
+<tr>
+<td>Genesis work</td>
+<td><span class="math-inline">$W_g$</span></td>
+<td>The per-block work of each network's genesis target (<a href="network-parameters.html#genesis">genesis</a>)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Block 1 has gross entitlement <span class="math-inline">$S_0 = B_0 + T_g = 12{,}413{,}580.322265$</span> XPI.</li>
+<li>The anchors are compiled constants of each network's monetary profile (<code>LaunchMonetaryProfile</code>, fields <code>boot_shift</code>, <code>dust_limit</code>, <code>genesis_tail</code>, <code>genesis_work</code>, <code>ref_shift</code>, <code>index_tail</code>). Changing any of them is a consensus change.</li>
+</ul>
+<p>Node: <code>src/lotus_v2/monetary.cpp:124-147</code> (<code>LaunchMonetaryProfile</code>, per-network profiles), <code>src/lotus_v2/monetary.h:104</code> (<code>LAUNCH_BOOTSTRAP_RESERVE_XPI</code>), <code>src/consensus/amount.h:211</code> (<code>MAX_MONEY</code>).</p>
+<h2 id="denomination">Denomination</h2>
+<ul>
+<li>Consensus amounts (<code>value:u64</code>, <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>) are integer atoms. 1 XPI = 1,000,000 atoms (6 decimal places).</li>
+<li>Standard wallet interfaces display 2 decimal places (<code>1.00 XPI</code>) and hide the lower 4 sub-cent places (<code>0.00_0000</code>) by default.</li>
+<li>Consensus has 10,000 integer ticks per 0.01 XPI for fees and micro-stamps.</li>
+<li>The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, <a href="costs-and-fees.html#the-fee">relay fee</a>), about one displayed unit.</li>
+</ul>
+<p>The values derive from the owner's goals of about 100 billion XPI after 4 years and a miner breaking even at about 2 cents per XPI, using the paper's reference-equilibrium method. The calibration's inputs (discrete-GPU hash rate, power, hardware cost, electricity, launch fleet) are estimates; its one measured input is a hash rate of 2.24 GH/s on an Apple M5 Max GPU.</p>
+<h2 id="block-subsidy">Block subsidy</h2>
+<p>The coinbase is the only native issuance. Each block's subsidy is</p>
+<div class="math-block">$$S_n = B_n + T_n$$</div>
+<p>from block 1, with no halvings and no regime switch.</p>
+<ul>
+<li><span class="math-inline">$B_n$</span> (<code>u64</code> atoms) is the bootstrap payment, drawn from the unissued bootstrap reserve <span class="math-inline">$R_n$</span> (<code>u128</code> atoms).</li>
+<li><span class="math-inline">$T_n$</span> (<code>u64</code> atoms) is the work-responsive tail.</li>
+<li><span class="math-inline">$R_n$</span> and <span class="math-inline">$T_n$</span> are carried in <code>MonetaryState</code> (<code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288</code>) and are known before a miner chooses issuance step <span class="math-inline">$n$</span>'s timestamp or nonce.</li>
+</ul>
+<h3 id="bootstrap-reserve">Bootstrap reserve</h3>
+<div class="math-block">$$B_n = \begin{cases} 0 &amp; \text{if } R_n = 0 \\ \max\!\big(1,\, R_n \gg k_{\text{boot}}\big) &amp; \text{if } R_n &gt; 0 \end{cases}, \qquad R_{n+1} = R_n - B_n$$</div>
+<ul>
+<li><span class="math-inline">$R_0$</span> is 66 bits wide, which is why the field is 128 bits. Every <span class="math-inline">$B_n$</span> fits <code>u64</code>.</li>
+<li>Each payment is a bit shift (at least 1 atom while <span class="math-inline">$R_n &gt; 0$</span>) and a checked <code>u128</code> subtraction. No division and no floating point.</li>
+<li>The sum telescopes exactly: <span class="math-inline">$\sum_{n=0}^{\infty} B_n = \sum (R_n - R_{n+1}) = R_0 = M_{\text{boot}}$</span>. No rounding dust is lost or created. Once <span class="math-inline">$R_n = 0$</span>, <span class="math-inline">$B_n = 0$</span> permanently.</li>
+<li>With <span class="math-inline">$k_{\text{boot}} = 22$</span> (<span class="math-inline">$2^{22} = 4{,}194{,}304$</span> blocks), the exponential mean lifetime τ is about 15.95 years at 2-minute blocks, about twice Bitcoin's <span class="math-inline">$\tau = 21\text{M}/50 = 420{,}000$</span> ten-minute blocks ≈ 7.99 years. The continuous half-life <span class="math-inline">$\tau \ln 2$</span> is about 11.06 years against Bitcoin's 4-year halving interval; <span class="math-inline">$k_{\text{boot}} = 21$</span> would match Bitcoin within 0.3%.</li>
+</ul>
+<p>Node: <code>src/lotus_v2/monetary.cpp</code> <code>BootstrapPayment</code> (line 162), coinbase allowance (line 491).</p>
+<h3 id="tail-against-a-moving-reference-for-work">Tail against a moving reference for work</h3>
+<pre><code class="language-text">acc_(-1) = W_g &lt;&lt; k_ref
+acc_n    = acc_(n-1) + W_n - (acc_(n-1) &gt;&gt; k_ref)
+A_n      = acc_n &gt;&gt; k_ref
+T_0      = T_g
+T_(n+1)  = isqrt((T_g * T_g * W_n) // A_n)
+S_n      = B_n + T_n</code></pre>
+<ul>
+<li><code>acc</code> is the carried average of per-block work scaled by <span class="math-inline">$2^{k_{\text{ref}}}$</span> (<code>ref_work_acc:u288</code>).</li>
+<li>For issuance step <code>n</code> (height <code>n+1</code>) the block pays <code>T_n</code> from its parent state. Its own validated target gives <code>W_n</code>, which first enters the average and then sets the next payment: <code>A_n</code> includes <code>W_n</code>. That order bounds the tail.</li>
+<li>At height 1, <code>T_0 = T_g</code> exactly.</li>
+<li>The tail has no floor and no clip.</li>
+<li>The numerator is a checked <code>u384</code> integer (at most 339 bits at <span class="math-inline">$T_g = 2{,}400{,}000$</span> XPI and work <span class="math-inline">$2^{256} - 1$</span>), divided with floor rounding, then an exact integer square root. <code>acc</code> needs at most <span class="math-inline">$256 + k_{\text{ref}}$</span> bits.</li>
+<li>Profile constraints: <code>0 &lt; W_g &lt; 2^128</code> (so the <a href="#the-subsidy-index">subsidy-index</a> radicands fit <code>u384</code>), positive input work, <code>0 &lt; T_g</code>, <code>1 &lt;= k_ref &lt;= 32</code> (<code>MAX_REF_SHIFT</code>), and <span class="math-inline">$\max(1, R_0 \gg k_{\text{boot}}) + T_g\,2^{k_{\text{ref}}/2} \le$</span> <code>MAX_MONEY</code>, so every block's subsidy is in <code>MoneyRange</code>. Zero work or zero anchors are invalid.</li>
+</ul>
+<p>Node: <code>src/lotus_v2/monetary.cpp</code> <code>NextReference</code>, <code>MovingTail</code>, <code>ValidateProfile</code>; <code>src/lotus_v2/monetary.h:63</code> <code>MAX_REF_SHIFT</code>.</p>
+<h3 id="checked-redundancy-in-the-record">Checked redundancy in the record</h3>
+<ul>
+<li>An accepted parent state has <code>prev_work</code> equal to the authenticated parent work and <code>tail_subsidy == isqrt(T_g^2 * prev_work // (ref_work_acc &gt;&gt; k_ref))</code>. A block rejects a parent state that does not.</li>
+<li><code>ref_work_acc</code> is state, like the reserve. It cannot be recomputed from the parent header; a reorganisation restores it with the branch.</li>
+<li>A node that starts from a snapshot takes it from the <code>MonetaryState</code> the header commits to.</li>
+<li>The tail therefore depends on the carried <code>ref_work_acc</code>, not on the parent header alone.</li>
+</ul>
+<h3 id="properties-of-the-tail">Properties of the tail</h3>
+<p>Each is checked in the reference model.</p>
+<ol>
+<li><strong>Hard ceiling.</strong> <code>acc_n &gt;= W_n</code>, so <code>A_n &gt;= W_n &gt;&gt; k_ref</code> and <span class="math-inline">$T \le T_g\,2^{k_{\text{ref}}/2}$</span>: 724 times the base tail, 1,737,785,625 XPI, at any work. The tail always fits <code>u64</code> and <code>MAX_MONEY</code>.</li>
+<li><strong>Steady work pays the base tail.</strong> If work holds at any level, <code>A_n</code> converges to it and the tail to <span class="math-inline">$T_g$</span>. Work growing at a steady rate <span class="math-inline">$g$</span> per block pays <span class="math-inline">$T_g\sqrt{1 + g\,2^{k_{\text{ref}}}}$</span>.</li>
+<li><strong>A lasting change in work is paid for once.</strong> Work that rises by any factor and stays there adds in total less than <span class="math-inline">$2\ln 2 \cdot 2^{k_{\text{ref}}}$</span> blocks of base tail (1.74 trillion XPI) while work is set from outside the tail, and half that once the tail funds mining.</li>
+<li><strong>Fluctuating work lowers issuance.</strong> The average is arithmetic and the square root is concave, so varying work pays less in total than the same mean work held steady. Switching hash power on and off cannot raise issuance. It moves about 7% of revenue per hash towards hash power that runs only while work is above its average, which pays only for hardware whose running cost exceeds about 93% of its total cost.</li>
+<li><strong>Never zero, never undefined.</strong> With every <span class="math-inline">$W_n \ge 1$</span>, <code>acc_n &gt;= 2^k_ref</code>, so <code>A_n &gt;= 1</code>. Work far below its average pays a small tail until the average follows it down.</li>
+<li><strong>Scale invariance.</strong> While <span class="math-inline">$R_n \ge 2^{k_{\text{boot}}}$</span>, both recurrences are homogeneous of degree 1 in currency units (scaling <span class="math-inline">$R_0, T_0$</span> by λ scales every reward by λ up to floor rounding) and of degree 0 in work units (rescaling every <span class="math-inline">$W_n$</span> and <span class="math-inline">$W_g$</span> by <span class="math-inline">$c$</span> cancels in <span class="math-inline">$W_n / A_n$</span>).</li>
+</ol>
+<p>The tail leans against changes in work over periods shorter than the averaging period and is neutral over longer ones. <span class="math-inline">$T_g$</span> is therefore the long-run tail, chosen for the long-run security budget and inflation rate: 2,400,000 XPI a block is about 0.6% of supply a year at year 100 before burns.</p>
+<p>The reference moves because work counts hashes, and the cost of a hash falls whenever hardware improves. A fixed comparison with genesis work would pay a permanently higher tail after every hardware generation.</p>
+<h3 id="why-issuance-depends-on-height-not-time">Why issuance depends on height, not time</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Choice</th>
+<th>Implementation requirement</th>
+<th>Incentive and conservation behavior</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Height-based telescoping reserve (Lotus)</strong></td>
+<td><code>B_n = max(1, R_n &gt;&gt; k_boot)</code> when <code>R_n &gt; 0</code>, <code>R_{n+1} = R_n - B_n</code> (<code>u128</code> state)</td>
+<td>Exact conservation <span class="math-inline">$\sum B_n = R_0$</span>; no direct reward from manipulating timestamps; a bit shift</td>
+</tr>
+<tr>
+<td>Current-header timestamp decay</td>
+<td>Exact function of time and origin, overflow and large-gap bounds</td>
+<td>A smaller permitted timestamp can raise current reward while moving difficulty costs to later miners; does not telescope without a separate cap</td>
+</tr>
+<tr>
+<td>Parent-derived timestamp decay</td>
+<td>Exact lag and ancestor definition</td>
+<td>Removes the miner's direct control of its own decay input, but does not prove honest timestamps</td>
+</tr>
+</tbody></table></div>
+<p>Chain bytes alone do not reveal physical discovery time: the same valid header history can follow different real-time histories. A deterministic function of those bytes therefore cannot certify exact discovery time.</p>
+<h2 id="coinbase-claim">Coinbase claim</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Symbol</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><span class="math-inline">$F$</span></td>
+<td>Total native fees of issuance step <span class="math-inline">$n$</span>'s ordinary transactions</td>
+</tr>
+<tr>
+<td><span class="math-inline">$T_{\text{tok}}$</span></td>
+<td>Mandatory <a href="costs-and-fees.html#token-output-burn">token-output burn</a></td>
+</tr>
+<tr>
+<td><span class="math-inline">$G = F - T_{\text{tok}}$</span></td>
+<td>Remaining native fees</td>
+</tr>
+<tr>
+<td><span class="math-inline">$B$</span></td>
+<td>Total mandatory <a href="costs-and-fees.html#fee-burn">fee burn</a></td>
+</tr>
+<tr>
+<td><span class="math-inline">$C$</span></td>
+<td>Actual coinbase output sum</td>
+</tr>
+<tr>
+<td><span class="math-inline">$U = S_n + F - B - C \ge 0$</span></td>
+<td>Underclaim</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-text">C &lt;= S + floor(G/2)                    the coinbase entitlement
+U  = S + floor(G/2) - C                the underclaim, burned</code></pre>
+<ul>
+<li>The coinbase entitlement is <span class="math-inline">$S_n + \lfloor G/2 \rfloor$</span>: the subsidy plus the half of the fees that does not burn, the fees counted after each transaction's token burn is taken out of them, and nothing else.</li>
+<li>A coinbase that claims one atom more is invalid (<code>bad-cb-amount</code>).</li>
+<li>The entitlement has one definition, which the block rule, a block template's claim and the coinbase split all use.</li>
+<li>There is no required underclaim: <code>U_required = 0</code>. A miner may claim less than the entitlement, and whatever it leaves is burned.</li>
+<li>The coinbase has no fee-paying inputs and pays nothing for itself. The miner is not billed for the coinbase, the header, the transaction count, the transaction-frame prefixes, the transaction tree, the state root or the header hashes (owner decision 2026-12-05).</li>
+<li>No burn follows the block's cost. The floor is owed by each transaction, never by the block or its coinbase, so a block with no transactions owes nothing.</li>
+<li>Explicit burn outputs are counted separately and are not underclaim. With <code>Burn_explicit</code> the sum of <code>value</code> across all native <code>IS_BURN</code> outputs in the block, the net spendable native supply change is <span class="math-inline">$C - F - \text{Burn}_{\text{explicit}} = S_n - B - U - \text{Burn}_{\text{explicit}}$</span>.</li>
+<li>Coinbase payout distribution, including Avalanche-selected payouts, divides the claim and never increases it (<a href="#coinbase-payouts">coinbase payouts</a>).</li>
+<li>Genesis is a fixed block with zero native issuance and is exempt from the recurring fee rules (<a href="state.html#genesis-state-and-monetary-indexing">state</a>).</li>
+<li>Coinbase output amounts use fixed-width encoding, so changing the claim does not change its serialized length.</li>
+<li>The entitlement is computed in 128-bit integers.</li>
+</ul>
+<h3 id="the-claim-in-the-node">The claim in the node</h3>
+<ul>
+<li>Block connection allows a coinbase the parent state's bootstrap payment and tail plus the unburned half of the block's fees, with no further burn. The miner claims exactly that amount.</li>
+<li>Every network runs this rule with the 92-byte record; regtest runs it at <span class="math-inline">$W_g = 2$</span>.</li>
+<li>The node's arithmetic and record encoding are checked row for row against the reference model (<code>tools/lotus-v2-reference</code>, <code>monetary.py</code>) by <code>src/lotus_v2/monetary_test/check_reference.py</code>. The functional test <code>test/functional/feature_launch_issuance.py</code> replays a mined chain through the reference model block by block.</li>
+</ul>
+<h2 id="long-run-supply">Long-run supply</h2>
+<p>Because <span class="math-inline">$\sum B_n = R_0$</span> is finite, long-run net issuance per block is <span class="math-inline">$\Delta M_n = T_n - \text{Burn}_n$</span>. <span class="math-inline">$\text{Burn}_n$</span> is the sum of the mandatory native fee burns <code>B</code>, any coinbase underclaim <code>U</code>, and explicit <code>IS_BURN</code> outputs. Supply stabilizes where per-block burns match the tail. If burns never catch up, supply keeps growing by <span class="math-inline">$T_n$</span> per block, which is <span class="math-inline">$T_g$</span> at steady work. Nothing in consensus stops issuance, and no parameter bounds total issuance, because the tail is paid forever.</p>
+<h3 id="time-bounds-the-total">Time bounds the total</h3>
+<p>With nothing burned, gross issuance after <span class="math-inline">$Y$</span> years is <span class="math-inline">$R_0 + 262{,}980 \cdot Y \cdot T_g$</span>, plus less than 1.74 trillion XPI for each lasting rise in work; at most <span class="math-inline">$R_0 + 262{,}980 \cdot Y \cdot T(W_{\max})$</span>, where <span class="math-inline">$T(W_{\max})$</span> is the tail at the largest per-block work in that time. At the launch values (about 631 billion XPI of tail a year):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Years</th>
+<th>Gross issuance, steady work</th>
+<th>Share of <span class="math-inline">$2^{64}$</span> atoms</th>
+</tr></thead><tbody>
+<tr>
+<td>10</td>
+<td>48.3 trillion XPI</td>
+<td>262%</td>
+</tr>
+<tr>
+<td>40</td>
+<td>67.2 trillion XPI</td>
+<td>365%</td>
+</tr>
+<tr>
+<td>100</td>
+<td>105.1 trillion XPI</td>
+<td>570%</td>
+</tr>
+<tr>
+<td>500</td>
+<td>357.6 trillion XPI</td>
+<td>1,938%</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>The absolute ceiling, every block at the largest possible tail, is <span class="math-inline">$R_0 + 262{,}980 \cdot Y \cdot 724\,T_g$</span>. No work sequence sustains it, because the tail returns to <span class="math-inline">$T_g$</span> once work stops rising.</li>
+<li>The bootstrap reserve alone, <span class="math-inline">$R_0 = 4.2 \times 10^{19}$</span> atoms, is about 9.1 times <code>MAX_MONEY</code>. <code>MAX_MONEY</code> bounds single amounts, not total issuance (<a href="#per-amount-limit">per-amount limit</a>).</li>
+</ul>
+<h2 id="per-amount-limit">Per-amount limit</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MAX_MONEY</code></td>
+<td><code>2^62</code> atoms (4,611,686,018,427,387,904 atoms, about 4.61 trillion XPI)</td>
+</tr>
+</tbody></table></div>
+<p><code>MAX_MONEY</code> is half the signed 64-bit range. It replaces the <code>MAX_MONEY = 21000000 * COIN</code> inherited from Bitcoin ABC, which with ABC's <code>COIN = 10^8</code> is <span class="math-inline">$2.1 \times 10^{15}$</span> atoms (2.1 billion XPI), less than the first two days of issuance.</p>
+<h3 id="amounts-not-supply">Amounts, not supply</h3>
+<ul>
+<li><code>MoneyRange(v)</code> holds when <code>0 &lt;= v &lt;= MAX_MONEY</code>.</li>
+<li>A native output (spendable or <code>IS_BURN</code>) with <code>value</code> outside <code>MoneyRange</code> is invalid before any input is resolved, because its value counts in the transaction's checked output sum.</li>
+<li>Every native fee and stake amount must also be in <code>MoneyRange</code>.</li>
+<li>Every token amount in an output or mint is limited the same way, and an amount outside <code>MoneyRange</code> is invalid. One limit covers every amount.</li>
+<li>Within one transaction the inputs of an asset, and its outputs, each total at most <code>MAX_MONEY</code>, for native XPI and each token ID separately (<a href="transactions.html">transactions</a>).</li>
+<li>This limits amounts, not supply. <code>MonetaryState</code> keeps no supply total for any asset, and no rule caps or clips the subsidy.</li>
+<li>Every monetary profile satisfies <code>max(1, R_0 &gt;&gt; k_boot) + 724 T_g &lt;= 2^62</code>: the largest bootstrap payment plus the tail's ceiling. A block subsidy therefore always fits <code>MAX_MONEY</code>.</li>
+</ul>
+<h3 id="block-and-chain-totals">Block and chain totals</h3>
+<ul>
+<li>Every sum of native amounts (transaction inputs and outputs, block fees, coinbase entitlement and payouts, stake totals) uses checked arithmetic and rejects on overflow. Two amounts of <code>MAX_MONEY</code> already add to one past the signed 64-bit range.</li>
+<li>The fees of a block's transactions may total more than <span class="math-inline">$2^{62}$</span>, and more than <span class="math-inline">$2^{64}$</span>.</li>
+<li>The coinbase entitlement, the fee burn and every supply total are computed in wider integers (checked 128-bit) and are not compared with <code>MAX_MONEY</code>.</li>
+<li>Every single amount (an output, one transaction's fee, a block's subsidy, at most 1.75 billion XPI) stays inside <code>MAX_MONEY</code>.</li>
+<li>Supply totals pass <span class="math-inline">$2^{63}$</span> atoms (about 9.2 trillion XPI) within the first years. The reserve alone is 9.1 times <span class="math-inline">$2^{62}$</span> and 2.3 times <span class="math-inline">$2^{64}$</span> atoms. The one consensus field that holds an aggregate, <code>bootstrap_reserve</code>, is 128 bits.</li>
+<li>Non-consensus supply totals (coin-set statistics, indexers, explorers, exchange ledgers) must use 128-bit integers or decimals.</li>
+</ul>
+<h2 id="the-subsidy-index">The subsidy index</h2>
+<div class="math-block">$$I_n = \frac{S_n}{S_{\text{ref}}} \cdot \frac{\bar W_{n-1}}{W_{n-1}}$$</div>
+<p>is the subsidy a block pays per unit of parent work, relative to the reference subsidy <span class="math-inline">$S_{\text{ref}}$</span> per unit of <strong>reference work</strong> <span class="math-inline">$\bar W$</span>. Amounts in atoms are scaled by <span class="math-inline">$\sqrt{I_n}$</span>.</p>
+<ul>
+<li>It needs no new <code>MonetaryState</code> field: <span class="math-inline">$S_n$</span>, <span class="math-inline">$W_{n-1}$</span> and <span class="math-inline">$\bar W_{n-1}$</span> are all in the parent record, which for the next block is the state of the chain tip.</li>
+<li>Fees miners keep are not counted: there is no fee average and no clamp.</li>
+</ul>
+<h3 id="the-reference-work-moves">The reference work moves</h3>
+<p><span class="math-inline">$\bar W_{n-1} = \texttt{ref\_work\_acc} \gg k_{\text{ref}}$</span> is the carried average of per-block work over about <span class="math-inline">$2^{k_{\text{ref}}}$</span> blocks (two years), the same number the tail is paid against (owner decision 2026-12-11). The tail is <span class="math-inline">$T = T_g\sqrt{W/\bar W}$</span>; the index contains the inverse ratio, <span class="math-inline">$\sqrt{\bar W/W}$</span>. When work jumps, the tail rises and indexed amounts fall by the same factor, and both return to their resting values as the average catches up.</p>
+<h3 id="the-index-reads-1-at-launch">The index reads 1 at launch</h3>
+<p><span class="math-inline">$S_{\text{ref}}$</span> is the subsidy of a network's first block under launch conditions: the first bootstrap payment <span class="math-inline">$R_0 \gg k_{\text{boot}} = 10{,}013{,}580.322265$</span> XPI plus the genesis tail <span class="math-inline">$T_g = 2{,}400{,}000$</span> XPI, that is <span class="math-inline">$12{,}413{,}580.322265$</span> XPI or 12,413,580,322,265 atoms. It is derived from those constants, not stored. At genesis <span class="math-inline">$\bar W = W_g$</span>, so in block 1 of a chain mined at <span class="math-inline">$W_g$</span> the index is exactly 1. Each network's <span class="math-inline">$W_g$</span> is the work of its own genesis target, and testnet follows the same difficulty rule as mainnet with no exception (<a href="blocks.html">blocks</a>), so its index also reads 1 at its first block.</p>
+<h3 id="one-function">One function</h3>
+<p>With <code>x</code> an amount in atoms at launch:</p>
+<pre><code class="language-text">indexed(x, round) = isqrt or ceil_isqrt( floor( floor(x² · S · W̄ / W) / S_ref ) )      exact, u384</code></pre>
+<p>Three amounts are read through it, each from one named launch constant:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Amount</th>
+<th>Launch value</th>
+<th>Rounding</th>
+<th>Function</th>
+</tr></thead><tbody>
+<tr>
+<td>Base rate of the <a href="costs-and-fees.html#consensus-fee-floor">fee floor</a> (consensus); the relay rate of a quiet chain is 4 times it (policy)</td>
+<td>3,700 atoms per 1,000 <code>cu</code> (<code>FEE_FLOOR_BASE_PER_KCU</code>); relay 14,800</td>
+<td>up, never 0</td>
+<td><code>fee_floor_base_rate</code> / <code>FeeFloorBaseRate</code></td>
+</tr>
+<tr>
+<td><a href="#dust-limit">Dust limit</a> (consensus)</td>
+<td>10,000 atoms (<code>DUST_LIMIT</code>)</td>
+<td>up, never 0</td>
+<td><code>indexed_dust_limit</code> / <code>IndexedDustLimit</code></td>
+</tr>
+<tr>
+<td>Coin rent per block per coin (consensus)</td>
+<td>1 atom (<code>UtxoLifespanParams::rent_atoms_per_block</code>)</td>
+<td>up, never 0</td>
+<td><code>indexed_rent_per_block</code> / <code>IndexedRentPerBlock</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Rent is carried as atoms times <span class="math-inline">$2^{32}$</span> so that it does not round to zero or move in whole-atom steps when the index is below 1.</li>
+<li>The number of blocks an amount pays for is <code>floor(atoms · 2^32 / rent)</code>, rounded down (<code>indexed_rent_lifetime</code> / <code>IndexedRentLifetime</code>).</li>
+<li>All three are read from the committed <code>MonetaryState</code> of the parent of the block they apply to, so every node computes the same integers; that is what lets the fee floor, the dust limit and the rent be consensus rules.</li>
+<li>The fee floor adds a term for how full the block is; the dust limit and the rent do not.</li>
+</ul>
+<h3 id="what-is-indexed">What is indexed</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Item</th>
+<th>Indexed</th>
+</tr></thead><tbody>
+<tr>
+<td>The base rate of the fee floor, and with it the relay fee rate (policy)</td>
+<td>by <span class="math-inline">$\sqrt{I_n}$</span>, from the parent's state; for relay, from the state of the chain tip</td>
+</tr>
+<tr>
+<td>The fullness term of the fee floor</td>
+<td>no: it is two subsidies spread over the block's capacity, so it follows the subsidy itself</td>
+</tr>
+<tr>
+<td>The dust limit, for every native output, coinbase outputs included</td>
+<td>by <span class="math-inline">$\sqrt{I_n}$</span>, from the parent's state</td>
+</tr>
+<tr>
+<td>Coin rent</td>
+<td>by <span class="math-inline">$\sqrt{I_n}$</span>, from the parent's state</td>
+</tr>
+<tr>
+<td>Token burn</td>
+<td>twice the indexed dust limit (<code>TokenOutputBurn</code>, <code>src/lotus_v2/monetary.h</code>)</td>
+</tr>
+<tr>
+<td>The <code>cu</code> schedule, the block's capacity</td>
+<td>no (they measure capacity, not price)</td>
+</tr>
+</tbody></table></div>
+<h3 id="range">Range</h3>
+<p>The carried average includes the tip's own work, so <span class="math-inline">$\bar W / W \ge 2^{-k_{\text{ref}}}$</span> and the tail is at most <span class="math-inline">$T_g \cdot 2^{k_{\text{ref}}/2}$</span>. With the bootstrap spent the index factor is therefore never below about 0.016 on mainnet: the base rate never falls under 61 (a relay rate of 244), the dust limit never under about 164 atoms.</p>
+<h3 id="what-a-change-in-work-does">What a change in work does</h3>
+<p>Mainnet constants, quiet chain; relay fee of the standard payment / rent per coin per year / dust limit, in atoms (<code>docs/lotus/tools/index_sim.py</code> with the 10,000-atom dust limit). The simulation counts a year as 262,800 blocks (365 × 720); the node's year for coin lifetimes is 262,980 blocks:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Work per block from block 1</th>
+<th>At once</th>
+<th>1 month</th>
+<th>6 months</th>
+<th>2 years</th>
+<th>5 years</th>
+</tr></thead><tbody>
+<tr>
+<td>Steady</td>
+<td>13,912 / 262,800 / 10,000</td>
+<td>13,886 / 262,247 / 9,979</td>
+<td>13,740 / 259,510 / 9,875</td>
+<td>13,236 / 250,004 / 9,514</td>
+<td>12,314 / 232,551 / 8,849</td>
+</tr>
+<tr>
+<td>× 100</td>
+<td>2,305 / 43,504 / 1,656</td>
+<td>4,035 / 76,155 / 2,898</td>
+<td>7,257 / 137,062 / 5,216</td>
+<td>10,844 / 204,814 / 7,794</td>
+<td>11,867 / 224,144 / 8,530</td>
+</tr>
+<tr>
+<td>× 10</td>
+<td>5,242 / 98,963 / 3,766</td>
+<td>5,926 / 111,900 / 4,259</td>
+<td>8,115 / 153,230 / 5,831</td>
+<td>11,089 / 209,391 / 7,968</td>
+<td>11,908 / 224,923 / 8,559</td>
+</tr>
+<tr>
+<td>÷ 10</td>
+<td>40,984 / 774,168 / 29,459</td>
+<td>40,154 / 758,449 / 28,861</td>
+<td>36,292 / 685,553 / 26,087</td>
+<td>25,892 / 489,050 / 18,610</td>
+<td>15,725 / 297,004 / 11,302</td>
+</tr>
+</tbody></table></div>
+<p>The slow fall under steady work is the bootstrap decaying.</p>
+<h3 id="the-index-anchor-prices-nothing">The index anchor prices nothing</h3>
+<p>The profile constant <span class="math-inline">$T_{\text{idx}} = 7{,}000$</span> XPI (<code>index_tail</code>) must be positive and its value enters no price.</p>
+<h2 id="dust-limit">Dust limit</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>DUST_LIMIT</code></td>
+<td>10,000 atoms (0.01 XPI)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A spendable native output (<code>flags</code> <code>0x00</code> or <code>0x04</code>) of a version 7 transaction holds at least the dust limit of the block that includes it. A transaction with a smaller one is invalid (<code>bad-txns-vout-dust</code>).</li>
+<li>The dust limit of a block is <code>max(1, indexed(DUST_LIMIT))</code>, rounded up, read through <a href="#the-subsidy-index">the subsidy index</a> from the <code>MonetaryState</code> its parent committed. Under launch conditions it is <code>DUST_LIMIT</code> itself.</li>
+<li>One check is made in two places. Every transaction of a block, the coinbase included, is checked against that block's limit when the block is connected. A transaction entering the mempool is checked against the limit of the next block.</li>
+<li>The limit can rise from one block to the next. When it does, the mempool removes every transaction with an output below the new limit, with its descendants, so a block template is never refused for dust. That is the one re-check a new tip causes.</li>
+<li>A wallet that wants an output to stay valid while it waits gives it more than the published limit.</li>
+<li>A native burn output may carry zero, and a token output pays the <a href="costs-and-fees.html#token-output-burn">token burn</a> instead.</li>
+<li>A coinbase share too small to make an output is not paid as one (<a href="#small-shares">small shares</a>).</li>
+</ul>
+<p>The launch dust limit is 10,000 atoms, 0.01 XPI: <code>dust_limit</code> in <code>LaunchMonetaryProfile</code> (<code>src/lotus_v2/monetary.cpp</code>). The relay fee is not set by it: it is anchored by the reference subsidy, so that a payment costs about 0.014 XPI at launch.</p>
+<h2 id="coin-expiry">Coin expiry</h2>
+<p>Coins expire, and anyone may spend an expired coin. Every coin's record carries a fixed <code>expiration_height</code> (<a href="serialization.html#coin-record">serialization</a>), set when the coin is created and never changed afterwards.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Network</th>
+<th><code>min_blocks</code></th>
+<th><code>max_blocks</code></th>
+</tr></thead><tbody>
+<tr>
+<td>Mainnet and testnet</td>
+<td>262,980 (one year, 365.25 days of 120-second blocks)</td>
+<td>21,024,000 (29,200 days, about 80 years)</td>
+</tr>
+<tr>
+<td>Regtest</td>
+<td>1,000</td>
+<td>21,024,000</td>
+</tr>
+</tbody></table></div>
+<h3 id="lifetime">Lifetime</h3>
+<ul>
+<li>A transaction with fee <span class="math-inline">$F$</span> that creates <span class="math-inline">$k$</span> coins (its outputs that are not burns) gives each of them the fee share <span class="math-inline">$\lfloor F / k \rfloor$</span>.</li>
+<li>A coin created at height <span class="math-inline">$h$</span> expires at <span class="math-inline">$h + \min(\texttt{max\_blocks},\ \texttt{min\_blocks} + \lfloor \text{share} \cdot 2^{32} / \text{rent} \rfloor)$</span>.</li>
+<li><code>rent</code> is the rent of the block that creates the coin: the atoms one coin pays for one block of lifetime, times <span class="math-inline">$2^{32}$</span>, read through <a href="#the-subsidy-index">the subsidy index</a> from the parent's committed state. It is 1 atom per block under launch conditions.</li>
+<li>The lifetime is rounded down, and later rent rates do not move it.</li>
+<li>A coinbase pays no fee and its coins live <code>max_blocks</code>.</li>
+<li><span class="math-inline">$F$</span> excludes burned value, so a burn buys no lifetime.</li>
+</ul>
+<h3 id="who-may-spend">Who may spend</h3>
+<ul>
+<li><strong>The owner.</strong> A spend that satisfies the coin's own paths (input kind <code>01</code>) is valid at any height for as long as the coin is unspent, before and after its expiry.</li>
+<li><strong>Anyone, after expiry.</strong> In a block of height <span class="math-inline">$h \ge$</span> <code>expiration_height</code> the coin may also be spent by an <strong>expired spend</strong>, input kind <code>04</code> (<a href="serialization.html#expired-spend">serialization</a>): 41 bytes, with nothing after the flags byte, no path index, no witness, and no script runs.</li>
+<li>An expired spend of a coin that has not expired is invalid (<code>bad-txns-input-not-expired</code>).</li>
+<li>The coin's native value and token amount enter the transaction as any spent coin's do, so whoever spends it receives its full value.</li>
+<li>The <code>TxID</code> commits to every input's kind, so a signed input cannot be turned into an expired spend or back.</li>
+</ul>
+<h3 id="nothing-else-happens-at-expiry">Nothing else happens at expiry</h3>
+<p>No block removes coins on its own, nothing is burned, and no payment is made for removing a coin. An expired coin stays in <code>UtxoRoot</code> until a transaction spends it.</p>
+<h2 id="coinbase-payouts">Coinbase payouts</h2>
+<p>A coinbase is divided three ways: 50% to the miner, 25% to the staking reward winner and 25% to the treasury. Before the node has an Avalanche quorum and a staking winner, the staking share goes to the miner, so the split is 25% treasury and 75% miner.</p>
+<p>The split is enforced by Avalanche and by block construction, not by consensus validation. A node with a quorum parks a block whose coinbase does not follow it; a node without one enforces nothing. Consensus checks only the coinbase's total against the <a href="#coinbase-claim">entitlement</a>.</p>
+<h3 id="one-split-one-function">One split, one function</h3>
+<ul>
+<li>Every coinbase the node builds is divided by one function wherever it is assembled: the block assembler, <code>getblocktemplate</code> and the built-in pool (<code>SplitCoinbaseClaim</code>).</li>
+<li>The shares are of what the coinbase claims, the entitlement <span class="math-inline">$R = S_n + \lfloor G_n / 2 \rfloor$</span>. The staker and the treasury each get <span class="math-inline">$\lfloor 25 R / 100 \rfloor$</span>; the miner gets the rest, including every rounding remainder.</li>
+<li>Payouts are carved from <span class="math-inline">$R$</span>, never added to it.</li>
+</ul>
+<p>Node: <code>src/node/miner.cpp:164</code> <code>SplitCoinbaseClaim</code>; <code>src/node/mining_pool.cpp:935</code>.</p>
+<h3 id="staking-reward">Staking reward</h3>
+<ul>
+<li><code>StakeContenderCache</code> selects a winner relative to the parent block (<code>StakeContenderId = H(prevblockhash, proofid)</code>, polled as <code>MSG_AVA_STAKE_CONTENDER</code>).</li>
+<li><code>StakingRewardsPolicy</code> (<code>src/policy/block/stakingrewards.cpp</code>) requires the coinbase to pay the winner its share at the native key address named by its proof.</li>
+<li>Until there is a quorum and a winner, the share goes to the miner.</li>
+</ul>
+<h3 id="treasury">Treasury</h3>
+<ul>
+<li>Each staker's proof carries its vote: a weighted list of payout addresses, or empty for the network's default slate.</li>
+<li>Each node tallies the eligible stake behind each slate itself (<code>TreasuryContenderCache</code>, <code>TreasuryPolicy</code>; <code>TreasuryContenderId = H(prevblockhash, CS(count) || outputs)</code>, polled as <code>MSG_AVA_TREASURY_CONTENDER</code>). The slate with the most eligible stake wins.</li>
+<li>The share goes to the voted slate, or to the default slate when there is no quorum or no vote.</li>
+<li>A slate fixes only proportions, because the vote precedes the block's fees. With treasury share <span class="math-inline">$A$</span>, output <span class="math-inline">$i$</span> gets at least <span class="math-inline">$\lfloor v_i A / \sum v \rfloor$</span>; the rounding remainder goes to the first output.</li>
+<li>A slate that is empty or has no positive value never becomes a contender.</li>
+<li>An operator names the slate its node proposes with <code>-avalanchetreasuryaddress</code>. There is no other switch.</li>
+</ul>
+<h3 id="small-shares">Small shares</h3>
+<ul>
+<li>A share or slate output below the block's <a href="#dust-limit">dust limit</a> is not paid as an output.</li>
+<li>A slate output's amount goes to the first output kept. A share that leaves no output stays with the miner.</li>
+</ul>
+<h3 id="default-treasury-address">Default treasury address</h3>
+<p>Each network's default slate is in <a href="network-parameters.html#default-treasury-slate">network parameters</a>.</p>
+<h3 id="built-in-pool-fee">Built-in pool fee</h3>
+<ul>
+<li>The node's <a href="mining-pool.html">built-in pool</a> takes 5% of the miners' share by default (<code>-poolfeepercent</code>), paid to <code>-poolfeeaddress</code>.</li>
+<li>That address defaults to the same key as the default treasury slate but is a separate setting. A treasury vote does not move the pool's fee, and an operator may point either one elsewhere.</li>
+</ul>
+<p>Node: <code>src/kernel/chainparams.cpp</code> <code>FUND_KEY_HASH</code>; <code>src/node/mining_pool.h:56</code> <code>DEFAULT_POOL_FEE_PERCENT</code>.</p>
+<h3 id="relation-to-block-validity">Relation to block validity</h3>
+<ul>
+<li>Winner selection, treasury voting and pre-consensus template enforcement (<code>PreConsensusPolicy</code>) are Avalanche block-parking policies (<code>ParkingPolicy</code>, <code>src/policy/block/parkingpolicy.h</code>) that <code>Chainstate::ConnectTip</code> applies only once the node has a quorum (<code>ParkBlock</code> / <code>UnparkBlock</code>). They never enter deterministic block validation, <code>UtxoRoot</code>, <code>MonetaryState</code> or historical replay.</li>
+<li>All three payouts (<code>Miner</code>, <code>Staker</code>, <code>Treasury</code>) are outputs of the coinbase. A block's coinbase outputs enter the coin set in the next block (<a href="state.html">state</a>), so adding the staker and treasury outputs changes no byte of <code>Subtree A</code> or <code>UtxoRoot</code>.</li>
+<li>Reward and voting weights are linear in admitted stake.</li>
+</ul>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Chancellor 2026]</strong> Shammah Chancellor, <em>"Adaptive PoW Monetary Policy Without Oracles: A Constructive Mechanism for Pseudo-Stability via Work-Coupled Tail Emission and Burn"</em>, Lotus Network Technical Paper, 2026.</li>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

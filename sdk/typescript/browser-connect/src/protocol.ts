@@ -1,0 +1,2622 @@
+// browser-connect/1 Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
+// (docs/lotus/browser-connect.md).
+
+import { sha256 } from '@noble/hashes/sha256.js'
+import {
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+} from './lotus-networks.generated.js'
+
+import {
+  assertExactObject,
+  assertPlainRecord,
+  DEFAULT_MAX_JSON_BYTES,
+  parseStrictJson,
+  StrictJsonError,
+} from './strict-json.js'
+
+export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
+export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
+export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
+export const LOTUS_MESSAGE_SIGNING_SCHEME = 'lotus-chain-bound-compact-ecdsa-v1' as const
+export const SIGN_MESSAGE_METHOD = 'wallet_signMessage' as const
+export const LOTUS_MESSAGE_SIGNING_NETWORKS = Object.freeze([
+  'mainnet',
+  'testnet',
+  'regtest',
+] as const)
+export type WalletSignMessageNetwork = (typeof LOTUS_MESSAGE_SIGNING_NETWORKS)[number]
+export const SIGN_MESSAGE_MAX_BYTES = 65_536
+
+export {
+  LOTUS_MAINNET_CAIP2,
+  LOTUS_MAINNET_RPC_GENESIS_BYTE_ORDER,
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_REGTEST_RPC_GENESIS_BYTE_ORDER,
+  LOTUS_TESTNET_CAIP2,
+  LOTUS_TESTNET_RPC_GENESIS_BYTE_ORDER,
+  type LotusRpcGenesisByteOrder,
+} from './lotus-networks.generated.js'
+
+export const CAIP2_CHAINS = Object.freeze({
+  LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,
+  LOTUS_REGTEST: LOTUS_REGTEST_CAIP2,
+  BITCOIN_MAINNET: 'bip122:000000000019d6689c085ae165831e93',
+  ETHEREUM_MAINNET: 'eip155:1',
+  SOLANA_MAINNET: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+} as const)
+
+export const AUTH_METHODS = Object.freeze([
+  'wallet_authenticate',
+  'wallet_disconnect',
+] as const)
+export type AuthMethod = (typeof AUTH_METHODS)[number]
+
+export const AUTH_ACTIONS = Object.freeze(['login', 'signup', 'link'] as const)
+export type AuthAction = (typeof AUTH_ACTIONS)[number]
+export type WalletAuthenticateAction = AuthAction
+
+export const CUSTOMER_INFO_FIELDS = Object.freeze([
+  'name',
+  'email',
+  'phone',
+  'shippingAddress',
+] as const)
+export type CustomerInfoField = (typeof CUSTOMER_INFO_FIELDS)[number]
+
+export const AUTH_DEFAULT_TTL_MS = 5 * 60 * 1000
+export const AUTH_MAX_LIFETIME_MS = 10 * 60 * 1000
+export const AUTH_FUTURE_SKEW_MS = 60 * 1000
+export const AUTH_STATEMENT_MAX_LENGTH = 280
+export const GRANT_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000
+
+export const AUTH_NONCE_RE = /^[A-Za-z0-9_-]{32,128}$/
+const REQUEST_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
+const RFC3339_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z$/
+const CAIP2_RE = /^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,64}$/
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/
+const DEPRECATED_CAIP2_SHORTHANDS: ReadonlySet<string> = new Set(['bip122:lotus'])
+
+export type WalletConnectProtocolErrorCode =
+  | 'user_rejected'
+  | 'expired'
+  | 'wallet_locked'
+  | 'origin_mismatch'
+  | 'invalid_request'
+  | 'unsupported_method'
+  | 'unauthorized'
+  | 'disconnected'
+  | 'account_unsupported'
+  | 'busy'
+
+export type WalletConnectErrorCode =
+  | WalletConnectProtocolErrorCode
+  | 'unavailable'
+  | 'popup_blocked'
+  | 'window_closed'
+
+/**
+ * Create localized/branded user-facing messages for all `WalletConnectErrorCode`
+ * values without hardcoding any single wallet brand.
+ */
+export function createWalletConnectMessages(
+  walletName = 'your wallet',
+): Readonly<Record<WalletConnectErrorCode, string>> {
+  const brand = walletName.trim() || 'your wallet'
+  return Object.freeze({
+    user_rejected: `The sign-in request was declined in ${brand}.`,
+    expired: 'The sign-in request expired. Please try again.',
+    wallet_locked: `${brand} is locked. Unlock ${brand} and try again.`,
+    origin_mismatch: 'This sign-in request does not belong to this website.',
+    invalid_request: `${brand} could not read this sign-in request.`,
+    unsupported_method: `This version of ${brand} does not support that request.`,
+    unauthorized: `This website is not signed in to ${brand}.`,
+    disconnected: `The connection to ${brand} closed.`,
+    account_unsupported: `This ${brand} account does not support browser sign-in yet. Follow the recovery steps in ${brand} and try again.`,
+    busy: `Another sign-in request is already in progress in ${brand}.`,
+    unavailable: `${brand} was not found. Install or open ${brand} and try again.`,
+    popup_blocked: `Your browser blocked the ${brand} window. Allow pop-ups for this site and try again.`,
+    window_closed: `The ${brand} window was closed before signing in.`,
+  })
+}
+
+export const WALLET_CONNECT_ERROR_MESSAGES: Readonly<Record<WalletConnectErrorCode, string>> =
+  createWalletConnectMessages()
+
+export const WALLET_CONNECT_PROTOCOL_ERROR_CODES: readonly WalletConnectProtocolErrorCode[] =
+  Object.freeze([
+    'user_rejected',
+    'expired',
+    'wallet_locked',
+    'origin_mismatch',
+    'invalid_request',
+    'unsupported_method',
+    'unauthorized',
+    'disconnected',
+    'account_unsupported',
+    'busy',
+  ] as const)
+
+export const WALLET_CONNECT_ERROR_CODES: readonly WalletConnectErrorCode[] = Object.freeze([
+  ...WALLET_CONNECT_PROTOCOL_ERROR_CODES,
+  'unavailable',
+  'popup_blocked',
+  'window_closed',
+] as const)
+
+export class WalletConnectError extends Error {
+  readonly code: WalletConnectProtocolErrorCode
+  constructor(code: WalletConnectProtocolErrorCode, message?: string) {
+    super(message ?? WALLET_CONNECT_ERROR_MESSAGES[code])
+    this.name = 'WalletConnectError'
+    this.code = code
+  }
+  toJSON(): { code: WalletConnectProtocolErrorCode; message: string } {
+    return { code: this.code, message: this.message }
+  }
+}
+
+export function isWalletConnectProtocolErrorCode(
+  code: unknown,
+): code is WalletConnectProtocolErrorCode {
+  return (
+    typeof code === 'string' &&
+    (WALLET_CONNECT_PROTOCOL_ERROR_CODES as readonly string[]).includes(code)
+  )
+}
+
+export function isWalletConnectErrorCode(code: unknown): code is WalletConnectErrorCode {
+  return (
+    typeof code === 'string' &&
+    (WALLET_CONNECT_ERROR_CODES as readonly string[]).includes(code)
+  )
+}
+
+const invalid = (message?: string) => new WalletConnectError('invalid_request', message)
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+export function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin)
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+export function normalizeOrigin(input: unknown): string {
+  if (typeof input !== 'string' || input.length === 0 || input.length > 255) {
+    throw invalid('Invalid origin.')
+  }
+  let url: URL
+  try {
+    url = new URL(input)
+  } catch {
+    throw invalid('Invalid origin.')
+  }
+  const eligible =
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  if (!eligible || url.origin === 'null' || url.origin !== input) {
+    throw invalid('Sign in requires an HTTPS website or a local development address.')
+  }
+  return url.origin
+}
+
+export function originDomain(origin: string): string {
+  return new URL(normalizeOrigin(origin)).host
+}
+
+/**
+ * Validate a canonical CAIP-2 chain identifier (rejecting deprecated shorthands
+ * such as `bip122:lotus`).
+ */
+export function validateCaip2ChainId(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    !CAIP2_RE.test(value) ||
+    DEPRECATED_CAIP2_SHORTHANDS.has(value)
+  ) {
+    throw invalid(`Invalid or deprecated CAIP-2 chain identifier: ${String(value)}`)
+  }
+  return value
+}
+
+/**
+ * Format a Unix millisecond timestamp as a canonical integer-second RFC 3339
+ * UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
+ */
+export function formatUtcTimestamp(ms: number): string {
+  if (!Number.isFinite(ms)) throw invalid('Invalid timestamp.')
+  const wholeSecondsMs = Math.floor(ms / 1000) * 1000
+  const iso = new Date(wholeSecondsMs).toISOString()
+  return iso.replace('.000Z', 'Z')
+}
+
+/**
+ * Parse a strict RFC 3339 UTC timestamp string with 0..6 fractional digits
+ * (e.g. `2026-12-08T00:00:00Z` or `2026-12-08T00:00:00.123456Z`).
+ * Rejects integer timestamps, timezone offsets, and invalid calendar dates.
+ */
+export function parseTimestamp(value: unknown): number {
+  if (typeof value !== 'string') throw invalid('Invalid timestamp.')
+  const match = RFC3339_UTC_RE.exec(value)
+  if (!match) throw invalid('Invalid timestamp.')
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6])
+  const frac = match[7] ?? ''
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    throw invalid('Invalid timestamp.')
+  }
+  const baseMs = Date.UTC(year, month - 1, day, hour, minute, second)
+  const check = new Date(baseMs)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    throw invalid('Invalid calendar timestamp.')
+  }
+  const subMs = frac.length > 0 ? Number(frac.padEnd(3, '0').slice(0, 3)) : 0
+  return baseMs + subMs
+}
+
+export function validateNonce(value: unknown): string {
+  if (typeof value !== 'string' || !AUTH_NONCE_RE.test(value)) {
+    throw invalid('Invalid nonce.')
+  }
+  return value
+}
+
+export function validateStatement(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > AUTH_STATEMENT_MAX_LENGTH ||
+    value.trim() !== value ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid('Invalid statement.')
+  }
+  return value
+}
+
+export interface CustomerShippingAddress {
+  readonly line1: string
+  readonly line2?: string
+  readonly city: string
+  readonly region?: string
+  readonly postalCode: string
+  readonly country: string
+}
+
+export interface CustomerInfoPayload {
+  readonly name?: string
+  readonly email?: string
+  readonly phone?: string
+  readonly shippingAddress?: CustomerShippingAddress
+}
+
+export interface RequestedCustomerInfo {
+  readonly fields: readonly CustomerInfoField[]
+  readonly required?: readonly CustomerInfoField[]
+}
+
+export interface AuthChallengeFields {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action?: AuthAction
+}
+
+export interface WalletAuthenticateRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_authenticate'
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedCustomerInfo?: RequestedCustomerInfo
+}
+
+export interface WalletDisconnectRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_disconnect'
+}
+
+export type BrowserConnectAuthRequest = WalletAuthenticateRequest | WalletDisconnectRequest
+
+export interface WalletAuthenticateResult {
+  readonly scheme: typeof BROWSER_CONNECT_AUTH_SCHEME
+  readonly pubkey: string
+  readonly signature: string
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  /**
+   * Optional UNAUTHENTICATED, wallet-supplied chain addresses (`caip2 -> address`).
+   * Not covered by the 5-field BIP-340 challenge signature.
+   */
+  readonly chainAddresses?: Readonly<Record<string, string>>
+  /**
+   * Optional UNAUTHENTICATED, wallet-supplied customer profile metadata
+   * (`CUSTOMER_INFO_FIELDS` allowlist). Not covered by the 5-field BIP-340 challenge signature.
+   */
+  readonly customerInfo?: Readonly<CustomerInfoPayload>
+}
+
+export type BrowserConnectResponse<R = unknown> =
+  | { readonly protocol: typeof BROWSER_CONNECT_PROTOCOL; readonly id: string; readonly result: R }
+  | {
+      readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+      readonly id: string
+      readonly error: { readonly code: WalletConnectProtocolErrorCode; readonly message: string }
+    }
+
+const encoder = new TextEncoder()
+
+export function taggedHash(tag: string, message: string | Uint8Array): Uint8Array {
+  const tagDigest = sha256(encoder.encode(tag))
+  const payload = typeof message === 'string' ? encoder.encode(message) : message
+  const input = new Uint8Array(tagDigest.length * 2 + payload.length)
+  input.set(tagDigest, 0)
+  input.set(tagDigest, tagDigest.length)
+  input.set(payload, tagDigest.length * 2)
+  return sha256(input)
+}
+
+export function formatAuthChallenge(fields: AuthChallengeFields): string {
+  const origin = normalizeOrigin(fields.origin)
+  const nonce = validateNonce(fields.nonce)
+  const issued = parseTimestamp(fields.issuedAt)
+  const expires = parseTimestamp(fields.expiresAt)
+  if (expires <= issued) throw invalid('Expiration must be after issue time.')
+  if (expires - issued > AUTH_MAX_LIFETIME_MS) {
+    throw invalid('Sign-in requests may last at most 10 minutes.')
+  }
+  const action = fields.action ?? 'login'
+  if (!(AUTH_ACTIONS as readonly string[]).includes(action)) {
+    throw invalid('Invalid authentication action.')
+  }
+  return [
+    BROWSER_CONNECT_AUTH_SCHEME,
+    `origin:${origin}`,
+    `nonce:${nonce}`,
+    `issuedAt:${fields.issuedAt}`,
+    `expiresAt:${fields.expiresAt}`,
+    `action:${action}`,
+  ].join('\n')
+}
+
+export function authChallengeDigest(fields: AuthChallengeFields): Uint8Array {
+  return taggedHash(BROWSER_CONNECT_AUTH_SCHEME, formatAuthChallenge(fields))
+}
+
+function validateTextField(value: unknown, maxLen: number, label: string): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > maxLen ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid(`Invalid ${label}.`)
+  }
+  return value
+}
+
+/**
+ * Validate optional unauthenticated `chainAddresses` (`caip2 -> address`).
+ * Rejects deprecated shorthands (e.g. `bip122:lotus`) and non-plain records.
+ */
+export function validateChainAddresses(
+  input: unknown,
+): Readonly<Record<string, string>> | undefined {
+  if (input === undefined) return undefined
+  let record: Record<string, unknown>
+  try {
+    record = assertPlainRecord(input, 'chainAddresses')
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid chainAddresses.')
+  }
+  const keys = Object.keys(record)
+  if (keys.length === 0 || keys.length > 16) {
+    throw invalid('chainAddresses must contain between 1 and 16 entries.')
+  }
+  const out: Record<string, string> = Object.create(null)
+  for (const chainId of keys) {
+    validateCaip2ChainId(chainId)
+    out[chainId] = validateTextField(record[chainId], 256, `chainAddresses[${chainId}]`)
+  }
+  return Object.freeze(out)
+}
+
+/**
+ * Validate optional unauthenticated `customerInfo` strictly against
+ * `CUSTOMER_INFO_FIELDS` own-key allowlist.
+ */
+export function validateCustomerInfo(
+  input: unknown,
+): Readonly<CustomerInfoPayload> | undefined {
+  if (input === undefined) return undefined
+  let record: Record<string, unknown>
+  try {
+    record = assertExactObject(
+      input,
+      { optional: CUSTOMER_INFO_FIELDS },
+      'customerInfo',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid customerInfo.')
+  }
+  const out: {
+    name?: string
+    email?: string
+    phone?: string
+    shippingAddress?: CustomerShippingAddress
+  } = {}
+  if (record.name !== undefined) out.name = validateTextField(record.name, 256, 'customerInfo.name')
+  if (record.email !== undefined) out.email = validateTextField(record.email, 256, 'customerInfo.email')
+  if (record.phone !== undefined) out.phone = validateTextField(record.phone, 64, 'customerInfo.phone')
+  if (record.shippingAddress !== undefined) {
+    let addr: Record<string, unknown>
+    try {
+      addr = assertExactObject(
+        record.shippingAddress,
+        {
+          required: ['line1', 'city', 'postalCode', 'country'],
+          optional: ['line2', 'region'],
+        },
+        'customerInfo.shippingAddress',
+      )
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : 'Invalid shippingAddress.')
+    }
+    out.shippingAddress = Object.freeze({
+      line1: validateTextField(addr.line1, 256, 'shippingAddress.line1'),
+      ...(addr.line2 !== undefined
+        ? { line2: validateTextField(addr.line2, 256, 'shippingAddress.line2') }
+        : {}),
+      city: validateTextField(addr.city, 128, 'shippingAddress.city'),
+      ...(addr.region !== undefined
+        ? { region: validateTextField(addr.region, 128, 'shippingAddress.region') }
+        : {}),
+      postalCode: validateTextField(addr.postalCode, 32, 'shippingAddress.postalCode'),
+      country: validateTextField(addr.country, 64, 'shippingAddress.country'),
+    })
+  }
+  return Object.freeze(out)
+}
+
+export function validateRequestedCustomerInfo(
+  input: unknown,
+): RequestedCustomerInfo | undefined {
+  if (input === undefined) return undefined
+  let rec: Record<string, unknown>
+  try {
+    rec = assertExactObject(
+      input,
+      { required: ['fields'], optional: ['required'] },
+      'requestedCustomerInfo',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid requestedCustomerInfo.')
+  }
+  if (!Array.isArray(rec.fields) || rec.fields.length === 0) {
+    throw invalid('requestedCustomerInfo.fields must be a non-empty array.')
+  }
+  const fieldSet = new Set<string>()
+  for (const field of rec.fields) {
+    if (typeof field !== 'string' || !(CUSTOMER_INFO_FIELDS as readonly string[]).includes(field)) {
+      throw invalid('Unsupported customer info field.')
+    }
+    if (fieldSet.has(field)) {
+      throw invalid('Duplicate customer info field.')
+    }
+    fieldSet.add(field)
+  }
+  let requiredList: readonly CustomerInfoField[] | undefined
+  if (rec.required !== undefined) {
+    if (!Array.isArray(rec.required)) {
+      throw invalid('Invalid requestedCustomerInfo.required.')
+    }
+    const reqSet = new Set<string>()
+    for (const field of rec.required) {
+      if (typeof field !== 'string' || !fieldSet.has(field)) {
+        throw invalid('Required customer info field must be included in requested fields.')
+      }
+      if (reqSet.has(field)) {
+        throw invalid('Duplicate required customer info field.')
+      }
+      reqSet.add(field)
+    }
+    if (rec.required.length > 0) {
+      requiredList = Object.freeze([...(rec.required as CustomerInfoField[])])
+    }
+  }
+  return Object.freeze({
+    fields: Object.freeze([...(rec.fields as CustomerInfoField[])]),
+    ...(requiredList ? { required: requiredList } : {}),
+  })
+}
+
+export function validateRequestedChains(input: unknown): readonly string[] | undefined {
+  if (input === undefined) return undefined
+  if (!Array.isArray(input) || input.length > 8) {
+    throw invalid('Invalid requestedChains.')
+  }
+  if (input.length === 0) return undefined
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const chain of input) {
+    const valid = validateCaip2ChainId(chain)
+    if (seen.has(valid)) throw invalid('Duplicate chain in requestedChains.')
+    seen.add(valid)
+    out.push(valid)
+  }
+  return Object.freeze(out)
+}
+
+/**
+ * Validate a `browser-connect/1` `wallet_authenticate` or `wallet_disconnect`
+ * request. Accepts a plain object OR raw UTF-8 JSON (`string | Uint8Array`),
+ * parsed via `parseStrictJson` and checked against strict own-key allowlists.
+ */
+export function validateAuthRequest(
+  input: unknown,
+  now: number = Date.now(),
+  maxBytes: number = DEFAULT_MAX_JSON_BYTES,
+): BrowserConnectAuthRequest {
+  let rawObj: unknown = input
+  if (typeof input === 'string' || input instanceof Uint8Array) {
+    try {
+      rawObj = parseStrictJson(input, maxBytes)
+    } catch (err) {
+      throw invalid(err instanceof StrictJsonError ? err.message : 'Malformed JSON request.')
+    }
+  }
+  let base: Record<string, unknown>
+  try {
+    base = assertPlainRecord(rawObj, 'authRequest')
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : undefined)
+  }
+  if (
+    base.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof base.id !== 'string' ||
+    !REQUEST_ID_RE.test(base.id) ||
+    typeof base.method !== 'string'
+  ) {
+    throw invalid()
+  }
+  if (base.method === 'wallet_disconnect') {
+    try {
+      assertExactObject(base, { required: ['protocol', 'id', 'method'] }, 'wallet_disconnect')
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : undefined)
+    }
+    return Object.freeze({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: base.id,
+      method: 'wallet_disconnect',
+    })
+  }
+  if (base.method !== 'wallet_authenticate') {
+    throw new WalletConnectError('unsupported_method')
+  }
+  let rec: Record<string, unknown>
+  try {
+    rec = assertExactObject(
+      base,
+      {
+        required: ['protocol', 'id', 'method', 'nonce', 'issuedAt', 'expiresAt'],
+        optional: ['action', 'statement', 'requestedChains', 'requestedCustomerInfo'],
+      },
+      'wallet_authenticate',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : undefined)
+  }
+  const nonce = validateNonce(rec.nonce)
+  const issued = parseTimestamp(rec.issuedAt)
+  const expires = parseTimestamp(rec.expiresAt)
+  if (expires <= issued || expires - issued > AUTH_MAX_LIFETIME_MS) {
+    throw invalid('Sign-in requests may last at most 10 minutes.')
+  }
+  if (issued > now + AUTH_FUTURE_SKEW_MS) {
+    throw invalid('The sign-in request is dated in the future.')
+  }
+  if (expires <= now) {
+    throw new WalletConnectError('expired')
+  }
+  const action = rec.action === undefined ? 'login' : rec.action
+  if (typeof action !== 'string' || !(AUTH_ACTIONS as readonly string[]).includes(action)) {
+    throw invalid('Invalid authentication action.')
+  }
+  const statement = rec.statement === undefined ? undefined : validateStatement(rec.statement)
+  const requestedChains = validateRequestedChains(rec.requestedChains)
+  const requestedCustomerInfo = validateRequestedCustomerInfo(rec.requestedCustomerInfo)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: rec.id as string,
+    method: 'wallet_authenticate',
+    nonce,
+    issuedAt: rec.issuedAt as string,
+    expiresAt: rec.expiresAt as string,
+    action: action as AuthAction,
+    ...(statement === undefined ? {} : { statement }),
+    ...(requestedChains === undefined ? {} : { requestedChains }),
+    ...(requestedCustomerInfo === undefined ? {} : { requestedCustomerInfo }),
+  })
+}
+
+export function successResponse<R>(id: string, result: R): BrowserConnectResponse<R> {
+  return Object.freeze({ protocol: BROWSER_CONNECT_PROTOCOL, id, result })
+}
+
+export function errorResponse(
+  id: string,
+  error: unknown,
+  walletName?: string,
+): BrowserConnectResponse<never> {
+  const messages = walletName ? createWalletConnectMessages(walletName) : WALLET_CONNECT_ERROR_MESSAGES
+  const failure =
+    error instanceof WalletConnectError
+      ? error
+      : new WalletConnectError('invalid_request', messages.invalid_request)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id,
+    error: Object.freeze({ code: failure.code, message: failure.message }),
+  })
+}
+
+export interface LotusAuthUriParams {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action?: AuthAction
+  readonly callback: string
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+}
+
+function validateCallbackUrl(
+  callback: unknown,
+  origin: string,
+  allowLoopbackHttp: boolean,
+): string {
+  if (typeof callback !== 'string' || callback.length === 0 || callback.length > 1024) {
+    throw invalid('Invalid callback URL.')
+  }
+  let url: URL
+  try {
+    url = new URL(callback)
+  } catch {
+    throw invalid('Invalid callback URL.')
+  }
+  if (url.username || url.password || url.hash) {
+    throw invalid('Callback URL must not include credentials or a fragment.')
+  }
+  const schemeOk = url.protocol === 'https:' || (allowLoopbackHttp && isLoopbackOrigin(url.origin))
+  if (!schemeOk || url.origin !== origin) {
+    throw new WalletConnectError(
+      'origin_mismatch',
+      'The callback URL must match the website origin over HTTPS.',
+    )
+  }
+  return url.href
+}
+
+function validateUriFieldLists(
+  requestedFields: readonly string[] | undefined,
+  requiredFields: readonly string[] | undefined,
+): {
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+} {
+  if (requiredFields && requiredFields.length > 0 && (!requestedFields || requestedFields.length === 0)) {
+    throw invalid('requiredFields requires requestedFields.')
+  }
+  if (!requestedFields || requestedFields.length === 0) {
+    return {}
+  }
+  const validated = validateRequestedCustomerInfo({
+    fields: requestedFields,
+    ...(requiredFields && requiredFields.length > 0 ? { required: requiredFields } : {}),
+  })!
+  return {
+    requestedFields: validated.fields,
+    ...(validated.required ? { requiredFields: validated.required } : {}),
+  }
+}
+
+/** Build a `lotus-auth://auth/v1?...` URI for mobile QR or deep-link auth. */
+export function createLotusAuthUri(params: LotusAuthUriParams): string {
+  const origin = normalizeOrigin(params.origin)
+  const action = params.action ?? 'login'
+  formatAuthChallenge({
+    origin,
+    nonce: params.nonce,
+    issuedAt: params.issuedAt,
+    expiresAt: params.expiresAt,
+    action,
+  })
+  const callback = validateCallbackUrl(params.callback, origin, isLoopbackOrigin(origin))
+  const chains = validateRequestedChains(params.requestedChains)
+  const fields = validateUriFieldLists(params.requestedFields, params.requiredFields)
+  const search = new URLSearchParams()
+  search.set('origin', origin)
+  search.set('nonce', params.nonce)
+  search.set('issuedAt', params.issuedAt)
+  search.set('expiresAt', params.expiresAt)
+  search.set('action', action)
+  search.set('callback', callback)
+  if (params.statement !== undefined) {
+    search.set('statement', validateStatement(params.statement))
+  }
+  if (chains?.length) search.set('requestedChains', chains.join(','))
+  if (fields.requestedFields?.length) search.set('requestedFields', fields.requestedFields.join(','))
+  if (fields.requiredFields?.length) search.set('requiredFields', fields.requiredFields.join(','))
+  return `lotus-auth://auth/v1?${search.toString()}`
+}
+
+export interface ParsedLotusAuthUri {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  readonly callback: string
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+}
+
+/** Parse and validate a `lotus-auth://auth/v1?...` URI. */
+export function parseLotusAuthUri(
+  uri: unknown,
+  options: { readonly allowLoopbackHttp?: boolean; readonly now?: number } = {},
+): ParsedLotusAuthUri {
+  if (typeof uri !== 'string' || uri.length > 4096) throw invalid('Invalid lotus-auth URI.')
+  let parsed: URL
+  try {
+    parsed = new URL(uri)
+  } catch {
+    throw invalid('Invalid lotus-auth URI.')
+  }
+  if (parsed.protocol !== 'lotus-auth:' || parsed.host !== 'auth' || parsed.pathname !== '/v1') {
+    throw invalid('Unsupported lotus-auth URI.')
+  }
+  const origin = normalizeOrigin(parsed.searchParams.get('origin'))
+  const allowLoopback = options.allowLoopbackHttp === true && isLoopbackOrigin(origin)
+  const callback = validateCallbackUrl(parsed.searchParams.get('callback'), origin, allowLoopback)
+  const nonce = parsed.searchParams.get('nonce') ?? ''
+  const issuedAt = parsed.searchParams.get('issuedAt') ?? ''
+  const expiresAt = parsed.searchParams.get('expiresAt') ?? ''
+  const action = (parsed.searchParams.get('action') ?? 'login') as AuthAction
+  const statement = parsed.searchParams.get('statement') ?? undefined
+  const chainsRaw = parsed.searchParams.get('requestedChains')
+  const requestedChains = chainsRaw !== null ? chainsRaw.split(',').filter(Boolean) : undefined
+  if (chainsRaw !== null && (!requestedChains || requestedChains.length === 0)) {
+    throw invalid('Invalid requestedChains.')
+  }
+  const fieldsRaw = parsed.searchParams.get('requestedFields')
+  const requiredRaw = parsed.searchParams.get('requiredFields')
+  const rawRequestedFields = fieldsRaw !== null ? fieldsRaw.split(',').filter(Boolean) : undefined
+  const rawRequiredFields = requiredRaw !== null ? requiredRaw.split(',').filter(Boolean) : undefined
+  if (fieldsRaw !== null && (!rawRequestedFields || rawRequestedFields.length === 0)) {
+    throw invalid('Invalid requestedFields.')
+  }
+  if (requiredRaw !== null && (!rawRequiredFields || rawRequiredFields.length === 0)) {
+    throw invalid('Invalid requiredFields.')
+  }
+  const validatedFields = validateUriFieldLists(rawRequestedFields, rawRequiredFields)
+
+  validateAuthRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'uri',
+      method: 'wallet_authenticate',
+      nonce,
+      issuedAt,
+      expiresAt,
+      action,
+      ...(statement === undefined ? {} : { statement }),
+      ...(requestedChains === undefined ? {} : { requestedChains }),
+      ...(validatedFields.requestedFields
+        ? {
+            requestedCustomerInfo: {
+              fields: validatedFields.requestedFields,
+              ...(validatedFields.requiredFields
+                ? { required: validatedFields.requiredFields }
+                : {}),
+            },
+          }
+        : {}),
+    },
+    options.now ?? Date.now(),
+  )
+
+  return Object.freeze({
+    origin,
+    nonce,
+    issuedAt,
+    expiresAt,
+    action,
+    callback,
+    ...(statement === undefined ? {} : { statement }),
+    ...(requestedChains === undefined ? {} : { requestedChains: Object.freeze(requestedChains) }),
+    ...(validatedFields.requestedFields === undefined
+      ? {}
+      : { requestedFields: validatedFields.requestedFields }),
+    ...(validatedFields.requiredFields === undefined
+      ? {}
+      : { requiredFields: validatedFields.requiredFields }),
+  })
+}
+
+export const LOTUS_TOKEN_CAIP19_NAMESPACE = 'lrc20' as const
+export const LOTUS_TOKEN_ID_RE = /^[0-9a-fA-F]{64}$/
+export const BURN_COMMITMENT_HEX_RE = /^[0-9a-fA-F]{64}$/
+export const ZERO_TOKEN_ID =
+  '0000000000000000000000000000000000000000000000000000000000000000' as const
+
+const CAIP19_NAMESPACE_RE = /^[-a-z0-9]{3,8}$/
+const CAIP19_REFERENCE_RE = /^[-.%a-zA-Z0-9]{1,128}$/
+const LOTUS_TOKEN_CAIP19_NAMESPACES: ReadonlySet<string> = new Set(['lrc20', 'token', 'lotus'])
+const MAX_INTENT_MEMO_LENGTH = 140
+const MAX_INTENT_ORDER_ID_LENGTH = 128
+const CONTRACT_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/
+const HEX_32_RE = /^[0-9a-fA-F]{64}$/
+const MAX_CONTRACT_INPUTS = 16
+const MAX_TOTAL_INPUTS = 256
+const MAX_CONTRACT_OUTPUTS = 64
+const MAX_U32 = 0xffffffff
+const MAX_U64 = (1n << 64n) - 1n
+// The node's output bounds (C09): branches per output, paths per output; a
+// path holds at most MAX_OUTPUT_BRANCHES indices, each below it.
+const MAX_OUTPUT_BRANCHES = 4
+const MAX_OUTPUT_PATHS = 6
+
+export const SESSION_ALLOWANCE_ALLOWED_KINDS = Object.freeze([
+  'payment',
+  'burn',
+  'contractCall',
+] as const)
+export type SessionAllowanceKind = (typeof SESSION_ALLOWANCE_ALLOWED_KINDS)[number]
+export const SESSION_ALLOWANCE_DEFAULT_TTL_MS = 60 * 60 * 1000
+export const SESSION_ALLOWANCE_MAX_TTL_MS = 24 * 60 * 60 * 1000
+export const SESSION_ALLOWANCE_MAX_BRANCH_ROOTS = 32
+export const SESSION_ALLOWANCE_MAX_METHODS = 32
+export const SESSION_ALLOWANCE_MAX_LABEL_LENGTH = 80
+
+export const TRADE_PREVIEW_ROUTE_LABELS = Object.freeze([
+  'AMM',
+  'Limit Book',
+  'Cross-Chain',
+] as const)
+export type TradePreviewRouteLabel = (typeof TRADE_PREVIEW_ROUTE_LABELS)[number]
+
+export const TRADE_PREVIEW_PREDICTION_SIDES = Object.freeze(['YES', 'NO'] as const)
+export type TradePreviewPredictionSide = (typeof TRADE_PREVIEW_PREDICTION_SIDES)[number]
+
+export const TRADE_PREVIEW_PREDICTION_ACTIONS = Object.freeze(['buy', 'sell', 'redeem'] as const)
+export type TradePreviewPredictionAction = (typeof TRADE_PREVIEW_PREDICTION_ACTIONS)[number]
+
+export interface ValidatedSwapTradePreview {
+  readonly kind: 'swap'
+  readonly payAsset: string
+  readonly payAmountAtoms: string
+  readonly payDisplay: string
+  readonly receiveAsset: string
+  readonly receiveAmountAtoms: string
+  readonly receiveMinAtoms: string
+  readonly receiveDisplay: string
+  readonly slippageBps: number
+  readonly poolFeeBps: number
+  readonly routeLabel: TradePreviewRouteLabel
+  readonly verifiedToken?: boolean
+  readonly safetySummary?: string
+}
+
+export interface ValidatedPredictionTradePreview {
+  readonly kind: 'prediction'
+  readonly marketTitle: string
+  readonly side: TradePreviewPredictionSide
+  readonly action: TradePreviewPredictionAction
+  readonly priceCents: number
+  readonly costAtoms: string
+  readonly maxPayoutAtoms: string
+  readonly resolvesAtUnix: number
+  readonly oracleName: string
+  readonly refundAfterUnix: number
+}
+
+export type ValidatedContractCallTradePreview =
+  | ValidatedSwapTradePreview
+  | ValidatedPredictionTradePreview
+
+export interface ValidatedSessionAllowancePayload {
+  readonly caip2?: string
+  readonly maxPerTxAtoms: bigint
+  readonly maxPerCallAtoms?: bigint
+  readonly maxTotalAtoms: bigint
+  readonly allowedKinds: readonly SessionAllowanceKind[]
+  readonly allowedContractRoots?: readonly string[]
+  readonly allowedBranchRoots?: readonly string[]
+  readonly allowedMethods?: readonly string[]
+  readonly expiresAt: number
+  readonly label?: string
+}
+
+export interface ValidatedSessionAllowanceRequest extends ValidatedSessionAllowancePayload {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_requestSessionAllowance'
+}
+
+export interface ValidatedSessionAllowanceControlRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_revokeSessionAllowance' | 'wallet_getSessionAllowanceStatus'
+}
+
+export interface ParsedCaip19Asset {
+  readonly raw: string
+  readonly chainId: string
+  readonly namespace: string
+  readonly reference: string
+}
+
+export interface ParsedLotusTokenAsset {
+  readonly tokenId: string
+  readonly caip19?: string
+  readonly chainId?: string
+  readonly namespace?: string
+}
+
+export interface ValidatedPaymentIntent {
+  readonly kind: 'payment'
+  readonly recipient: string
+  readonly amountAtoms: bigint
+  readonly asset?: string
+  /** 32-byte quote commitment carried by a zero-value `IS_BURN` output of the same transaction. */
+  readonly commitmentHex?: string
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+  readonly acceptedCouponTokenIds?: readonly string[]
+  readonly couponDiscountXpi?: string
+}
+
+export interface ValidatedBurnIntent {
+  readonly kind: 'burn'
+  readonly amountAtoms: bigint
+  readonly asset?: string
+  readonly commitmentHex?: string
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+}
+
+export interface ValidatedContractCallOutput {
+  readonly value: bigint
+  readonly branches?: readonly string[]
+  readonly paths?: readonly (readonly number[])[]
+  readonly recipient?: string
+  readonly asset?: string
+  readonly stateRoot?: string
+  readonly burn?: boolean
+}
+
+export interface ValidatedContractCallInput {
+  readonly prevTxid: string
+  readonly prevIndex: number
+  readonly sequence: number
+  readonly coin?: ValidatedContractCallOutput
+}
+
+export interface ValidatedContractCallRead {
+  readonly prevTxid: string
+  readonly prevIndex: number
+}
+
+export interface ValidatedContractCallIntent {
+  readonly kind: 'contractCall'
+  readonly artifact: Record<string, unknown>
+  readonly method: string
+  readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
+  readonly contractInputs?: readonly ValidatedContractCallInput[]
+  readonly reads?: readonly ValidatedContractCallRead[]
+  readonly outputs?: readonly ValidatedContractCallOutput[]
+  readonly lock?: bigint
+  readonly maxFeeAtoms?: bigint
+  readonly tradePreview?: ValidatedContractCallTradePreview
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+}
+
+export interface ValidatedFulfillIntentRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_fulfillIntent'
+  readonly caip2: string
+  readonly broadcast: boolean
+  readonly intent:
+    | ValidatedPaymentIntent
+    | ValidatedBurnIntent
+    | ValidatedContractCallIntent
+    | Record<string, unknown>
+  readonly requestedCustomerInfo?: RequestedCustomerInfo
+  readonly sessionAllowance?: ValidatedSessionAllowancePayload
+}
+
+/**
+ * Validate a canonical CAIP-19 asset identifier (`<caip2>/<namespace>:<reference>`).
+ * When `expectedCaip2` is provided, rejects cross-chain asset identifiers.
+ */
+export function validateCaip19AssetId(
+  value: unknown,
+  expectedCaip2?: string,
+): ParsedCaip19Asset {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256 || value.trim() !== value) {
+    throw invalid('Invalid CAIP-19 asset identifier.')
+  }
+  const slashIdx = value.indexOf('/')
+  if (slashIdx <= 0 || value.indexOf('/', slashIdx + 1) !== -1) {
+    throw invalid('CAIP-19 asset identifier must have the form <caip2>/<namespace>:<reference>.')
+  }
+  const chainId = validateCaip2ChainId(value.slice(0, slashIdx))
+  if (expectedCaip2 !== undefined && chainId !== expectedCaip2) {
+    throw invalid(`CAIP-19 asset chain "${chainId}" does not match request caip2 "${expectedCaip2}".`)
+  }
+  const assetPart = value.slice(slashIdx + 1)
+  const colonIdx = assetPart.indexOf(':')
+  if (colonIdx <= 0 || assetPart.indexOf(':', colonIdx + 1) !== -1) {
+    throw invalid('CAIP-19 asset part must have the form <namespace>:<reference>.')
+  }
+  const namespace = assetPart.slice(0, colonIdx)
+  const reference = assetPart.slice(colonIdx + 1)
+  if (!CAIP19_NAMESPACE_RE.test(namespace) || !CAIP19_REFERENCE_RE.test(reference)) {
+    throw invalid('Invalid CAIP-19 asset namespace or reference.')
+  }
+  return Object.freeze({ raw: value, chainId, namespace, reference })
+}
+
+/**
+ * Format a canonical CAIP-19 asset URI for a Lotus native LRC-20 token:
+ * `<caip2>/lrc20:<64-hex-tokenId>`.
+ */
+export function formatLotusTokenCaip19(caip2: string, tokenId: string): string {
+  const validChain = validateCaip2ChainId(caip2)
+  if (typeof tokenId !== 'string' || !LOTUS_TOKEN_ID_RE.test(tokenId)) {
+    throw invalid('Lotus tokenId must be a 64-character hex string.')
+  }
+  const normalized = tokenId.toLowerCase()
+  if (normalized === ZERO_TOKEN_ID) {
+    throw invalid('Lotus tokenId must be non-zero.')
+  }
+  return `${validChain}/${LOTUS_TOKEN_CAIP19_NAMESPACE}:${normalized}`
+}
+
+/**
+ * Parse a Lotus native token identifier from either a CAIP-19 URI
+ * (`<caip2>/lrc20:<64-hex>` / `<caip2>/token:<64-hex>` / `<caip2>/lotus:<64-hex>`)
+ * or a raw 64-hex non-zero tokenId. Rejects zero tokenIds and cross-chain mismatches.
+ */
+export function parseLotusTokenAsset(
+  value: unknown,
+  expectedCaip2?: string,
+): ParsedLotusTokenAsset {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) {
+    throw invalid('Invalid Lotus token asset identifier.')
+  }
+  if (value.includes('/')) {
+    const parsed = validateCaip19AssetId(value, expectedCaip2)
+    if (!LOTUS_TOKEN_CAIP19_NAMESPACES.has(parsed.namespace)) {
+      throw invalid(`Unsupported Lotus token CAIP-19 namespace: ${parsed.namespace}`)
+    }
+    if (!LOTUS_TOKEN_ID_RE.test(parsed.reference)) {
+      throw invalid('Lotus token CAIP-19 reference must be a 64-character hex tokenId.')
+    }
+    const tokenId = parsed.reference.toLowerCase()
+    if (tokenId === ZERO_TOKEN_ID) {
+      throw invalid('Lotus tokenId must be non-zero.')
+    }
+    return Object.freeze({
+      tokenId,
+      caip19: `${parsed.chainId}/${parsed.namespace}:${tokenId}`,
+      chainId: parsed.chainId,
+      namespace: parsed.namespace,
+    })
+  }
+  if (!LOTUS_TOKEN_ID_RE.test(value)) {
+    throw invalid('Lotus token asset must be a CAIP-19 URI or a 64-character hex tokenId.')
+  }
+  const tokenId = value.toLowerCase()
+  if (tokenId === ZERO_TOKEN_ID) {
+    throw invalid('Lotus tokenId must be non-zero.')
+  }
+  return Object.freeze({ tokenId })
+}
+
+/**
+ * Validate an optional `asset` field on chain-agnostic `payment` or `burn` intents.
+ * Accepts either a canonical CAIP-19 asset ID (matching `expectedCaip2` when given)
+ * or a raw 64-hex non-zero Lotus tokenId (normalized to lowercase).
+ */
+export function validateAssetIdentifier(value: unknown, expectedCaip2?: string): string {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) {
+    throw invalid('Asset identifier must be a non-empty string without surrounding whitespace.')
+  }
+  if (value.includes('/')) {
+    const parsed = validateCaip19AssetId(value, expectedCaip2)
+    if (LOTUS_TOKEN_CAIP19_NAMESPACES.has(parsed.namespace)) {
+      return parseLotusTokenAsset(value, expectedCaip2).caip19!
+    }
+    return parsed.raw
+  }
+  return parseLotusTokenAsset(value, expectedCaip2).tokenId
+}
+
+/**
+ * Validate a 32-byte (64-character hex) `IS_BURN` content-hash commitment and
+ * normalize it to lowercase hex.
+ */
+export function validateCommitmentHex(value: unknown): string {
+  if (typeof value !== 'string' || !BURN_COMMITMENT_HEX_RE.test(value)) {
+    throw invalid('Burn commitmentHex must be a 64-character hex string (32 bytes).')
+  }
+  return value.toLowerCase()
+}
+
+function parseIntentAmountAtoms(value: unknown, allowZero: boolean, label: string): bigint {
+  let atoms: bigint | null = null
+  if (typeof value === 'bigint') {
+    atoms = value
+  } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    atoms = BigInt(value)
+  } else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    atoms = BigInt(value.trim())
+  }
+  if (atoms === null || (allowZero ? atoms < 0n : atoms <= 0n)) {
+    throw invalid(
+      allowZero
+        ? `${label} amountAtoms must be a non-negative integer in base units.`
+        : `${label} amountAtoms must be a positive integer in base units.`,
+    )
+  }
+  return atoms
+}
+
+function validateIntentCommonMetadata(
+  obj: Record<string, unknown>,
+  label: string,
+  now: number,
+): { memo?: string; orderId?: string; expiresAt?: number } {
+  let memo: string | undefined
+  if (obj.memo !== undefined) {
+    if (
+      typeof obj.memo !== 'string' ||
+      obj.memo.length > MAX_INTENT_MEMO_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.memo)
+    ) {
+      throw invalid(`${label} memo must be a single-line string of at most ${MAX_INTENT_MEMO_LENGTH} characters.`)
+    }
+    memo = obj.memo
+  }
+  let orderId: string | undefined
+  if (obj.orderId !== undefined) {
+    if (
+      typeof obj.orderId !== 'string' ||
+      obj.orderId.length === 0 ||
+      obj.orderId.length > MAX_INTENT_ORDER_ID_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.orderId)
+    ) {
+      throw invalid(`${label} orderId must be a string of 1..${MAX_INTENT_ORDER_ID_LENGTH} characters.`)
+    }
+    orderId = obj.orderId
+  }
+  let expiresAt: number | undefined
+  if (obj.expiresAt !== undefined) {
+    if (typeof obj.expiresAt !== 'number' || !Number.isFinite(obj.expiresAt)) {
+      throw invalid(`Invalid ${label.toLowerCase()} expiresAt.`)
+    }
+    if (obj.expiresAt <= now) {
+      throw new WalletConnectError('expired', `${label} quote has expired.`)
+    }
+    expiresAt = obj.expiresAt
+  }
+  return { memo, orderId, expiresAt }
+}
+
+/**
+ * Validate a `kind: 'payment'` intent payload (native currency or CAIP-19 / tokenId asset).
+ */
+export function validatePaymentIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedPaymentIntent {
+  const obj = assertPlainRecord(intent, 'Invalid payment intent.')
+  if (obj.kind !== 'payment') {
+    throw invalid('Payment intent must have kind: "payment".')
+  }
+  if (typeof obj.recipient !== 'string' || obj.recipient.trim().length === 0) {
+    throw invalid('Missing payment recipient.')
+  }
+  const recipient = obj.recipient.trim()
+  const amountAtoms = parseIntentAmountAtoms(obj.amountAtoms, false, 'Payment')
+  const asset =
+    obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
+  const commitmentHex =
+    obj.commitmentHex !== undefined ? validateCommitmentHex(obj.commitmentHex) : undefined
+  if (commitmentHex !== undefined && asset !== undefined) {
+    throw invalid('Payment commitmentHex is supported for native XPI payments only.')
+  }
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Payment', now)
+  let acceptedCouponTokenIds: readonly string[] | undefined
+  if (obj.acceptedCouponTokenIds !== undefined) {
+    if (
+      !Array.isArray(obj.acceptedCouponTokenIds) ||
+      obj.acceptedCouponTokenIds.length === 0 ||
+      obj.acceptedCouponTokenIds.length > 32
+    ) {
+      throw invalid('Payment acceptedCouponTokenIds must be an array of 1..32 64-hex token IDs.')
+    }
+    const seen = new Set<string>()
+    const normalized: string[] = []
+    for (const rawId of obj.acceptedCouponTokenIds) {
+      if (typeof rawId !== 'string' || !HEX_32_RE.test(rawId.toLowerCase())) {
+        throw invalid('Payment acceptedCouponTokenIds entries must be 64-character hex strings.')
+      }
+      const lower = rawId.toLowerCase()
+      if (!seen.has(lower)) {
+        seen.add(lower)
+        normalized.push(lower)
+      }
+    }
+    acceptedCouponTokenIds = Object.freeze(normalized)
+  }
+  let couponDiscountXpi: string | undefined
+  if (obj.couponDiscountXpi !== undefined) {
+    if (typeof obj.couponDiscountXpi !== 'string') {
+      throw invalid('Payment couponDiscountXpi must be a string.')
+    }
+    const trimmed = obj.couponDiscountXpi.trim()
+    // eslint-disable-next-line no-control-regex
+    if (trimmed.length === 0 || trimmed.length > 32 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+      throw invalid('Payment couponDiscountXpi must be 1..32 printable characters.')
+    }
+    couponDiscountXpi = trimmed
+  }
+  return Object.freeze({
+    kind: 'payment',
+    recipient,
+    amountAtoms,
+    ...(asset !== undefined ? { asset } : {}),
+    ...(commitmentHex !== undefined ? { commitmentHex } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(acceptedCouponTokenIds !== undefined ? { acceptedCouponTokenIds } : {}),
+    ...(couponDiscountXpi !== undefined ? { couponDiscountXpi } : {}),
+  })
+}
+
+/**
+ * Validate a `kind: 'burn'` intent payload (`IS_BURN` native XPI or token burn,
+ * with optional 32-byte `commitmentHex`).
+ * Zero-value (`0n`) burns are permitted only for native currency commitments
+ * (when `commitmentHex` is set and `asset` is omitted).
+ */
+export function validateBurnIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedBurnIntent {
+  const obj = assertPlainRecord(intent, 'Invalid burn intent.')
+  if (obj.kind !== 'burn') {
+    throw invalid('Burn intent must have kind: "burn".')
+  }
+  const asset =
+    obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
+  const commitmentHex =
+    obj.commitmentHex !== undefined ? validateCommitmentHex(obj.commitmentHex) : undefined
+  const allowZero = commitmentHex !== undefined && asset === undefined
+  const rawAmount = obj.amountAtoms !== undefined ? obj.amountAtoms : allowZero ? 0n : undefined
+  const amountAtoms = parseIntentAmountAtoms(rawAmount, allowZero, 'Burn')
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Burn', now)
+  return Object.freeze({
+    kind: 'burn',
+    amountAtoms,
+    ...(asset !== undefined ? { asset } : {}),
+    ...(commitmentHex !== undefined ? { commitmentHex } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  })
+}
+
+function validateHex32(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !HEX_32_RE.test(value)) {
+    throw invalid(`${label} must be a 64-character hex string (32 bytes).`)
+  }
+  return value.toLowerCase()
+}
+
+function validateU32(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > MAX_U32) {
+    throw invalid(`${label} must be a 32-bit unsigned integer.`)
+  }
+  return value
+}
+
+function validateContractCallOutput(
+  raw: unknown,
+  expectedCaip2: string | undefined,
+  label: string,
+): ValidatedContractCallOutput {
+  const obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  const value = parseIntentAmountAtoms(obj.value, true, label)
+  let branches: readonly string[] | undefined
+  if (obj.branches !== undefined) {
+    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > MAX_OUTPUT_BRANCHES) {
+      throw invalid(`${label} branches must be an array of 1..${MAX_OUTPUT_BRANCHES} 32-byte hex roots.`)
+    }
+    branches = Object.freeze(
+      obj.branches.map((entry, idx) => validateHex32(entry, `${label}.branches[${idx}]`)),
+    )
+  }
+  let recipient: string | undefined
+  if (obj.recipient !== undefined) {
+    if (typeof obj.recipient !== 'string' || obj.recipient.trim().length === 0) {
+      throw invalid(`${label} recipient must be a non-empty string.`)
+    }
+    recipient = obj.recipient.trim()
+  }
+  if (!branches && !recipient) {
+    throw invalid(`${label} must specify either branches or recipient.`)
+  }
+  let paths: readonly (readonly number[])[] | undefined
+  if (obj.paths !== undefined) {
+    if (!Array.isArray(obj.paths) || obj.paths.length > MAX_OUTPUT_PATHS) {
+      throw invalid(`${label} paths must be an array of at most ${MAX_OUTPUT_PATHS} branch paths.`)
+    }
+    paths = Object.freeze(
+      obj.paths.map((path, pathIdx) => {
+        if (!Array.isArray(path) || path.length === 0 || path.length > MAX_OUTPUT_BRANCHES) {
+          throw invalid(`${label}.paths[${pathIdx}] must be a non-empty array of branch indices.`)
+        }
+        return Object.freeze(
+          path.map((idx) => {
+            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= MAX_OUTPUT_BRANCHES) {
+              throw invalid(`${label}.paths[${pathIdx}] contains an invalid branch index.`)
+            }
+            return idx
+          }),
+        )
+      }),
+    )
+  }
+  const rawAsset = obj.asset ?? obj.tokenId
+  const asset =
+    rawAsset !== undefined ? validateAssetIdentifier(rawAsset, expectedCaip2) : undefined
+  const stateRoot =
+    obj.stateRoot !== undefined ? validateHex32(obj.stateRoot, `${label}.stateRoot`) : undefined
+  if (obj.burn !== undefined && typeof obj.burn !== 'boolean') {
+    throw invalid(`${label}.burn must be a boolean.`)
+  }
+  return Object.freeze({
+    value,
+    ...(branches !== undefined ? { branches } : {}),
+    ...(paths !== undefined ? { paths } : {}),
+    ...(recipient !== undefined ? { recipient } : {}),
+    ...(asset !== undefined ? { asset } : {}),
+    ...(stateRoot !== undefined ? { stateRoot } : {}),
+    ...(obj.burn !== undefined ? { burn: obj.burn } : {}),
+  })
+}
+
+function validateContractCallInput(
+  raw: unknown,
+  expectedCaip2: string | undefined,
+  index: number,
+): ValidatedContractCallInput {
+  const label = `contractInputs[${index}]`
+  const obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  const prevTxid = validateHex32(obj.prevTxid, `${label}.prevTxid`)
+  const prevIndex = validateU32(obj.prevIndex, `${label}.prevIndex`)
+  const sequence =
+    obj.sequence !== undefined ? validateU32(obj.sequence, `${label}.sequence`) : MAX_U32
+  const coin =
+    obj.coin !== undefined
+      ? validateContractCallOutput(obj.coin, expectedCaip2, `${label}.coin`)
+      : undefined
+  return Object.freeze({
+    prevTxid,
+    prevIndex,
+    sequence,
+    ...(coin !== undefined ? { coin } : {}),
+  })
+}
+
+function validateContractCallRead(raw: unknown, index: number): ValidatedContractCallRead {
+  const label = `reads[${index}]`
+  let obj: Record<string, unknown>
+  try {
+    obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : `Invalid ${label}.`)
+  }
+  const prevTxid = validateHex32(obj.prevTxid, `${label}.prevTxid`)
+  const prevIndex = validateU32(obj.prevIndex, `${label}.prevIndex`)
+  return Object.freeze({ prevTxid, prevIndex })
+}
+
+function validatePreviewText(
+  value: unknown,
+  label: string,
+  maxLength: number,
+): string {
+  if (
+    typeof value !== 'string' ||
+    value.trim().length === 0 ||
+    value.length > maxLength ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid(`${label} must be a single-line string of 1..${maxLength} characters.`)
+  }
+  return value.trim()
+}
+
+function validateBps(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 10_000) {
+    throw invalid(`${label} must be an integer between 0 and 10000 basis points.`)
+  }
+  return value
+}
+
+function validateUnixSeconds(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw invalid(`${label} must be a positive integer Unix timestamp in seconds.`)
+  }
+  return value
+}
+
+/**
+ * Validate structured market trade preview metadata attached to a `contractCall`
+ * intent (`kind: 'swap'` or `kind: 'prediction'`).
+ */
+export function validateContractCallTradePreview(
+  preview: unknown,
+): ValidatedContractCallTradePreview {
+  const obj = assertPlainRecord(preview, 'Invalid contractCall tradePreview.')
+  if (obj.kind === 'swap') {
+    const payAsset = validatePreviewText(obj.payAsset, 'tradePreview.payAsset', 128)
+    const payAmountAtoms = parseIntentAmountAtoms(
+      obj.payAmountAtoms,
+      false,
+      'tradePreview.payAmountAtoms',
+    )
+    const payDisplay = validatePreviewText(obj.payDisplay, 'tradePreview.payDisplay', 80)
+    const receiveAsset = validatePreviewText(obj.receiveAsset, 'tradePreview.receiveAsset', 128)
+    const receiveAmountAtoms = parseIntentAmountAtoms(
+      obj.receiveAmountAtoms,
+      false,
+      'tradePreview.receiveAmountAtoms',
+    )
+    const receiveMinAtoms = parseIntentAmountAtoms(
+      obj.receiveMinAtoms,
+      true,
+      'tradePreview.receiveMinAtoms',
+    )
+    if (receiveMinAtoms > receiveAmountAtoms) {
+      throw invalid('tradePreview.receiveMinAtoms cannot exceed tradePreview.receiveAmountAtoms.')
+    }
+    const receiveDisplay = validatePreviewText(
+      obj.receiveDisplay,
+      'tradePreview.receiveDisplay',
+      80,
+    )
+    const slippageBps = validateBps(obj.slippageBps, 'tradePreview.slippageBps')
+    const poolFeeBps = validateBps(obj.poolFeeBps, 'tradePreview.poolFeeBps')
+    if (
+      typeof obj.routeLabel !== 'string' ||
+      !(TRADE_PREVIEW_ROUTE_LABELS as readonly string[]).includes(obj.routeLabel)
+    ) {
+      throw invalid(
+        `tradePreview.routeLabel must be one of: ${TRADE_PREVIEW_ROUTE_LABELS.join(', ')}.`,
+      )
+    }
+    const routeLabel = obj.routeLabel as TradePreviewRouteLabel
+    if (obj.verifiedToken !== undefined && typeof obj.verifiedToken !== 'boolean') {
+      throw invalid('tradePreview.verifiedToken must be a boolean.')
+    }
+    const safetySummary =
+      obj.safetySummary !== undefined
+        ? validatePreviewText(obj.safetySummary, 'tradePreview.safetySummary', 160)
+        : undefined
+    return Object.freeze({
+      kind: 'swap',
+      payAsset,
+      payAmountAtoms: payAmountAtoms.toString(),
+      payDisplay,
+      receiveAsset,
+      receiveAmountAtoms: receiveAmountAtoms.toString(),
+      receiveMinAtoms: receiveMinAtoms.toString(),
+      receiveDisplay,
+      slippageBps,
+      poolFeeBps,
+      routeLabel,
+      ...(obj.verifiedToken !== undefined ? { verifiedToken: obj.verifiedToken } : {}),
+      ...(safetySummary !== undefined ? { safetySummary } : {}),
+    })
+  }
+
+  if (obj.kind === 'prediction') {
+    const marketTitle = validatePreviewText(obj.marketTitle, 'tradePreview.marketTitle', 160)
+    if (
+      typeof obj.side !== 'string' ||
+      !(TRADE_PREVIEW_PREDICTION_SIDES as readonly string[]).includes(obj.side)
+    ) {
+      throw invalid('tradePreview.side must be "YES" or "NO".')
+    }
+    const side = obj.side as TradePreviewPredictionSide
+    if (
+      typeof obj.action !== 'string' ||
+      !(TRADE_PREVIEW_PREDICTION_ACTIONS as readonly string[]).includes(obj.action)
+    ) {
+      throw invalid('tradePreview.action must be "buy", "sell", or "redeem".')
+    }
+    const action = obj.action as TradePreviewPredictionAction
+    if (
+      typeof obj.priceCents !== 'number' ||
+      !Number.isFinite(obj.priceCents) ||
+      obj.priceCents < 0 ||
+      obj.priceCents > 100
+    ) {
+      throw invalid('tradePreview.priceCents must be a finite number between 0 and 100.')
+    }
+    const costAtoms = parseIntentAmountAtoms(
+      obj.costAtoms,
+      action === 'redeem',
+      'tradePreview.costAtoms',
+    )
+    const maxPayoutAtoms = parseIntentAmountAtoms(
+      obj.maxPayoutAtoms,
+      false,
+      'tradePreview.maxPayoutAtoms',
+    )
+    const resolvesAtUnix = validateUnixSeconds(obj.resolvesAtUnix, 'tradePreview.resolvesAtUnix')
+    const oracleName = validatePreviewText(obj.oracleName, 'tradePreview.oracleName', 80)
+    const refundAfterUnix = validateUnixSeconds(obj.refundAfterUnix, 'tradePreview.refundAfterUnix')
+    if (refundAfterUnix < resolvesAtUnix) {
+      throw invalid('tradePreview.refundAfterUnix must be greater than or equal to resolvesAtUnix.')
+    }
+    return Object.freeze({
+      kind: 'prediction',
+      marketTitle,
+      side,
+      action,
+      priceCents: obj.priceCents,
+      costAtoms: costAtoms.toString(),
+      maxPayoutAtoms: maxPayoutAtoms.toString(),
+      resolvesAtUnix,
+      oracleName,
+      refundAfterUnix,
+    })
+  }
+
+  throw invalid('tradePreview.kind must be "swap" or "prediction".')
+}
+
+/**
+ * Validate a `kind: 'contractCall'` intent payload for invoking a compiled
+ * `lotus/contract-artifact/2` smart contract method.
+ */
+export function validateContractCallIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedContractCallIntent {
+  const obj = assertPlainRecord(intent, 'Invalid contractCall intent.')
+  if (obj.kind !== 'contractCall') {
+    throw invalid('Contract call intent must have kind: "contractCall".')
+  }
+  const rawArtifact = obj.artifact
+  if (
+    rawArtifact === null ||
+    typeof rawArtifact !== 'object' ||
+    Array.isArray(rawArtifact) ||
+    (Object.getPrototypeOf(rawArtifact) !== Object.prototype &&
+      Object.getPrototypeOf(rawArtifact) !== null)
+  ) {
+    throw invalid('Contract call artifact must be a plain object.')
+  }
+  const artifact = rawArtifact as Record<string, unknown>
+  if (Object.prototype.hasOwnProperty.call(artifact, '__proto__') || Object.prototype.hasOwnProperty.call(artifact, 'prototype')) {
+    throw invalid('Forbidden prototype key in contract call artifact.')
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(artifact, 'constructor') &&
+    !Array.isArray(artifact.constructor)
+  ) {
+    throw invalid('Contract call artifact constructor must be an array.')
+  }
+  if (artifact.schema !== 'lotus/contract-artifact/2') {
+    throw invalid('Contract call artifact must have schema "lotus/contract-artifact/2".')
+  }
+  if (typeof artifact.contract !== 'string' || !CONTRACT_IDENTIFIER_RE.test(artifact.contract)) {
+    throw invalid('Contract call artifact has an invalid contract name.')
+  }
+  if (!Array.isArray(artifact.methods) || artifact.methods.length === 0) {
+    throw invalid('Contract call artifact must declare at least one method.')
+  }
+  const policy = assertPlainRecord(artifact.policy, 'Contract call artifact is missing policy.')
+  validateHex32(policy.root, 'artifact.policy.root')
+
+  if (typeof obj.method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(obj.method)) {
+    throw invalid('Contract call method must be a valid identifier.')
+  }
+
+  const args: Record<string, bigint | boolean | number | string | Uint8Array | null> = {}
+  if (obj.args !== undefined) {
+    const rawArgs = assertPlainRecord(obj.args, 'Contract call args must be a plain object.')
+    for (const [key, value] of Object.entries(rawArgs)) {
+      if (!CONTRACT_IDENTIFIER_RE.test(key)) {
+        throw invalid(`Invalid contract call argument name: ${key}`)
+      }
+      if (
+        value === null ||
+        typeof value === 'bigint' ||
+        typeof value === 'boolean' ||
+        typeof value === 'string' ||
+        value instanceof Uint8Array
+      ) {
+        args[key] = value
+      } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+        args[key] = value
+      } else {
+        throw invalid(`Unsupported contract call argument value for "${key}".`)
+      }
+    }
+  }
+
+  let contractInputs: readonly ValidatedContractCallInput[] | undefined
+  if (obj.contractInputs !== undefined) {
+    if (!Array.isArray(obj.contractInputs) || obj.contractInputs.length > MAX_CONTRACT_INPUTS) {
+      throw invalid(`contractInputs must be an array of at most ${MAX_CONTRACT_INPUTS} inputs.`)
+    }
+    contractInputs = Object.freeze(
+      obj.contractInputs.map((entry, idx) => validateContractCallInput(entry, expectedCaip2, idx)),
+    )
+  }
+
+  let reads: readonly ValidatedContractCallRead[] | undefined
+  if (obj.reads !== undefined) {
+    if (!Array.isArray(obj.reads)) {
+      throw invalid('reads must be an array.')
+    }
+    if ((contractInputs?.length ?? 0) + obj.reads.length > MAX_TOTAL_INPUTS) {
+      throw invalid(
+        `contractInputs plus reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
+      )
+    }
+    if (obj.reads.length > 0) {
+      reads = Object.freeze(
+        obj.reads.map((entry, idx) => validateContractCallRead(entry, idx)),
+      )
+    }
+  }
+
+  const seenOutpoints = new Set<string>()
+  for (let idx = 0; idx < (contractInputs?.length ?? 0); idx++) {
+    const input = contractInputs![idx]!
+    const key = `${input.prevTxid}:${input.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(`Duplicate outpoint ${key} in contractInputs[${idx}].`)
+    }
+    seenOutpoints.add(key)
+  }
+  for (let idx = 0; idx < (reads?.length ?? 0); idx++) {
+    const read = reads![idx]!
+    const key = `${read.prevTxid}:${read.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(
+        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs and reads).`,
+      )
+    }
+    seenOutpoints.add(key)
+  }
+
+  let outputs: readonly ValidatedContractCallOutput[] | undefined
+  if (obj.outputs !== undefined) {
+    if (!Array.isArray(obj.outputs) || obj.outputs.length > MAX_CONTRACT_OUTPUTS) {
+      throw invalid(`outputs must be an array of at most ${MAX_CONTRACT_OUTPUTS} outputs.`)
+    }
+    outputs = Object.freeze(
+      obj.outputs.map((entry, idx) =>
+        validateContractCallOutput(entry, expectedCaip2, `outputs[${idx}]`),
+      ),
+    )
+  }
+
+  let lock: bigint | undefined
+  if (obj.lock !== undefined) {
+    lock = parseIntentAmountAtoms(obj.lock, true, 'Contract call lock')
+    if (lock > MAX_U64) {
+      throw invalid('Contract call lock must fit in uint64.')
+    }
+  }
+
+  let maxFeeAtoms: bigint | undefined
+  if (obj.maxFeeAtoms !== undefined) {
+    maxFeeAtoms = parseIntentAmountAtoms(obj.maxFeeAtoms, true, 'Contract call maxFeeAtoms')
+  }
+
+  const tradePreview =
+    obj.tradePreview !== undefined ? validateContractCallTradePreview(obj.tradePreview) : undefined
+
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Contract call', now)
+  return Object.freeze({
+    kind: 'contractCall',
+    artifact,
+    method: obj.method,
+    args,
+    ...(contractInputs !== undefined ? { contractInputs } : {}),
+    ...(reads !== undefined ? { reads } : {}),
+    ...(outputs !== undefined ? { outputs } : {}),
+    ...(lock !== undefined ? { lock } : {}),
+    ...(maxFeeAtoms !== undefined ? { maxFeeAtoms } : {}),
+    ...(tradePreview !== undefined ? { tradePreview } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  })
+}
+
+/**
+ * Validate a `wallet_fulfillIntent` request envelope and standardized intents
+ * (`payment`, `burn`, and `contractCall`).
+ */
+export function validateFulfillIntentRequest(
+  request: unknown,
+  now = Date.now(),
+): ValidatedFulfillIntentRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (obj.method !== 'wallet_fulfillIntent') {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  const caip2 = validateCaip2ChainId(obj.caip2)
+  if (obj.broadcast !== undefined && typeof obj.broadcast !== 'boolean') {
+    throw invalid('broadcast must be a boolean.')
+  }
+  const rawIntent = assertPlainRecord(obj.intent, 'Missing intent payload.')
+  let intent:
+    | ValidatedPaymentIntent
+    | ValidatedBurnIntent
+    | ValidatedContractCallIntent
+    | Record<string, unknown> = rawIntent
+  if (rawIntent.kind === 'payment') {
+    intent = validatePaymentIntent(rawIntent, caip2, now)
+  } else if (rawIntent.kind === 'burn') {
+    intent = validateBurnIntent(rawIntent, caip2, now)
+  } else if (rawIntent.kind === 'contractCall') {
+    intent = validateContractCallIntent(rawIntent, caip2, now)
+  }
+  const requestedCustomerInfo = validateRequestedCustomerInfo(obj.requestedCustomerInfo)
+  let sessionAllowance: ValidatedSessionAllowancePayload | undefined
+  if (obj.sessionAllowance !== undefined) {
+    sessionAllowance = validateSessionAllowancePayload(obj.sessionAllowance, now, {
+      requireScopedContractCall: true,
+    })
+    if (sessionAllowance.caip2 !== undefined && sessionAllowance.caip2 !== caip2) {
+      throw invalid(
+        `Session allowance caip2 "${sessionAllowance.caip2}" does not match request caip2 "${caip2}".`,
+      )
+    }
+  }
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_fulfillIntent',
+    caip2,
+    broadcast: obj.broadcast !== false,
+    intent,
+    ...(requestedCustomerInfo !== undefined ? { requestedCustomerInfo } : {}),
+    ...(sessionAllowance !== undefined ? { sessionAllowance } : {}),
+  })
+}
+
+/**
+ * Validate a scoped session allowance payload (caps, allowed intent kinds,
+ * optional 32-byte MAST branch roots, TTL <= 24h, and optional label).
+ * Caller `origin` is NEVER trusted from payload and must always be bound by the wallet.
+ */
+export function validateSessionAllowancePayload(
+  payload: unknown,
+  now = Date.now(),
+  options: { requireScopedContractCall?: boolean } = {},
+): ValidatedSessionAllowancePayload {
+  const obj = assertPlainRecord(payload, 'Invalid session allowance request.')
+  const caip2 = obj.caip2 !== undefined ? validateCaip2ChainId(obj.caip2) : undefined
+  const maxPerTxAtoms = parseIntentAmountAtoms(obj.maxPerTxAtoms, false, 'Allowance maxPerTxAtoms')
+  const maxTotalAtoms = parseIntentAmountAtoms(obj.maxTotalAtoms, false, 'Allowance maxTotalAtoms')
+  if (maxPerTxAtoms > maxTotalAtoms) {
+    throw invalid('Allowance maxPerTxAtoms cannot exceed maxTotalAtoms.')
+  }
+  let maxPerCallAtoms: bigint | undefined
+  if (obj.maxPerCallAtoms !== undefined) {
+    maxPerCallAtoms = parseIntentAmountAtoms(
+      obj.maxPerCallAtoms,
+      false,
+      'Allowance maxPerCallAtoms',
+    )
+    if (maxPerCallAtoms > maxTotalAtoms) {
+      throw invalid('Allowance maxPerCallAtoms cannot exceed maxTotalAtoms.')
+    }
+  }
+  if (!Array.isArray(obj.allowedKinds) || obj.allowedKinds.length === 0) {
+    throw invalid('Allowance allowedKinds must be a non-empty array.')
+  }
+  const seenKinds = new Set<SessionAllowanceKind>()
+  for (const kind of obj.allowedKinds) {
+    if (
+      typeof kind !== 'string' ||
+      !(SESSION_ALLOWANCE_ALLOWED_KINDS as readonly string[]).includes(kind)
+    ) {
+      throw invalid(`Unsupported session allowance kind: ${String(kind)}`)
+    }
+    seenKinds.add(kind as SessionAllowanceKind)
+  }
+  const allowedKinds = Object.freeze([...seenKinds])
+
+  let allowedContractRoots: readonly string[] | undefined
+  if (obj.allowedContractRoots !== undefined) {
+    if (
+      !Array.isArray(obj.allowedContractRoots) ||
+      obj.allowedContractRoots.length === 0 ||
+      obj.allowedContractRoots.length > SESSION_ALLOWANCE_MAX_BRANCH_ROOTS
+    ) {
+      throw invalid(
+        `allowedContractRoots must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_BRANCH_ROOTS} 32-byte hex roots.`,
+      )
+    }
+    const seenContractRoots = new Set<string>()
+    for (let i = 0; i < obj.allowedContractRoots.length; i++) {
+      seenContractRoots.add(
+        validateHex32(obj.allowedContractRoots[i], `allowedContractRoots[${i}]`),
+      )
+    }
+    allowedContractRoots = Object.freeze([...seenContractRoots])
+  }
+
+  let allowedBranchRoots: readonly string[] | undefined
+  if (obj.allowedBranchRoots !== undefined) {
+    if (
+      !Array.isArray(obj.allowedBranchRoots) ||
+      obj.allowedBranchRoots.length === 0 ||
+      obj.allowedBranchRoots.length > SESSION_ALLOWANCE_MAX_BRANCH_ROOTS
+    ) {
+      throw invalid(
+        `allowedBranchRoots must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_BRANCH_ROOTS} 32-byte hex roots.`,
+      )
+    }
+    const seenRoots = new Set<string>()
+    for (let i = 0; i < obj.allowedBranchRoots.length; i++) {
+      seenRoots.add(validateHex32(obj.allowedBranchRoots[i], `allowedBranchRoots[${i}]`))
+    }
+    allowedBranchRoots = Object.freeze([...seenRoots])
+  }
+
+  let allowedMethods: readonly string[] | undefined
+  if (obj.allowedMethods !== undefined) {
+    if (
+      !Array.isArray(obj.allowedMethods) ||
+      obj.allowedMethods.length === 0 ||
+      obj.allowedMethods.length > SESSION_ALLOWANCE_MAX_METHODS
+    ) {
+      throw invalid(
+        `allowedMethods must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_METHODS} method identifiers.`,
+      )
+    }
+    const seenMethods = new Set<string>()
+    for (let i = 0; i < obj.allowedMethods.length; i++) {
+      const m = obj.allowedMethods[i]
+      if (typeof m !== 'string' || !CONTRACT_IDENTIFIER_RE.test(m)) {
+        throw invalid(`allowedMethods[${i}] must be a valid contract method identifier.`)
+      }
+      seenMethods.add(m)
+    }
+    allowedMethods = Object.freeze([...seenMethods])
+  }
+
+  if (options.requireScopedContractCall && seenKinds.has('contractCall')) {
+    const hasRoots =
+      (allowedContractRoots !== undefined && allowedContractRoots.length > 0) ||
+      (allowedBranchRoots !== undefined && allowedBranchRoots.length > 0)
+    if (!hasRoots) {
+      throw invalid(
+        'Session allowance including contractCall must specify non-empty allowedContractRoots or allowedBranchRoots.',
+      )
+    }
+    if (!allowedMethods || allowedMethods.length === 0) {
+      throw invalid(
+        'Session allowance including contractCall must specify non-empty allowedMethods.',
+      )
+    }
+  }
+
+  let expiresAt: number
+  if (obj.expiresAt !== undefined) {
+    if (typeof obj.expiresAt !== 'number' || !Number.isFinite(obj.expiresAt)) {
+      throw invalid('Invalid session allowance expiresAt.')
+    }
+    if (obj.expiresAt <= now) {
+      throw new WalletConnectError('expired', 'Session allowance expiresAt is in the past.')
+    }
+    if (obj.expiresAt - now > SESSION_ALLOWANCE_MAX_TTL_MS) {
+      throw invalid(
+        `Session allowance expiresAt cannot exceed ${SESSION_ALLOWANCE_MAX_TTL_MS / 3_600_000} hours from now.`,
+      )
+    }
+    expiresAt = Math.floor(obj.expiresAt)
+  } else {
+    expiresAt = Math.floor(now + SESSION_ALLOWANCE_DEFAULT_TTL_MS)
+  }
+
+  let label: string | undefined
+  if (obj.label !== undefined) {
+    if (
+      typeof obj.label !== 'string' ||
+      obj.label.trim().length === 0 ||
+      obj.label.length > SESSION_ALLOWANCE_MAX_LABEL_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.label)
+    ) {
+      throw invalid(
+        `Allowance label must be a single-line string of 1..${SESSION_ALLOWANCE_MAX_LABEL_LENGTH} characters.`,
+      )
+    }
+    label = obj.label.trim()
+  }
+
+  return Object.freeze({
+    ...(caip2 !== undefined ? { caip2 } : {}),
+    maxPerTxAtoms,
+    ...(maxPerCallAtoms !== undefined ? { maxPerCallAtoms } : {}),
+    maxTotalAtoms,
+    allowedKinds,
+    ...(allowedContractRoots !== undefined ? { allowedContractRoots } : {}),
+    ...(allowedBranchRoots !== undefined ? { allowedBranchRoots } : {}),
+    ...(allowedMethods !== undefined ? { allowedMethods } : {}),
+    expiresAt,
+    ...(label !== undefined ? { label } : {}),
+  })
+}
+
+/**
+ * Validate a `wallet_requestSessionAllowance` request envelope (or a raw
+ * `SessionAllowanceRequest` payload when called without envelope fields? No:
+ * enforces the full `browser-connect/1` envelope when `protocol` / `method` is present,
+ * and also validates raw payloads cleanly).
+ */
+export function validateSessionAllowanceRequest(
+  request: unknown,
+  now = Date.now(),
+): ValidatedSessionAllowanceRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (obj.method !== 'wallet_requestSessionAllowance') {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  const validated = validateSessionAllowancePayload(obj, now)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_requestSessionAllowance',
+    ...validated,
+  })
+}
+
+/**
+ * Validate `wallet_revokeSessionAllowance` or `wallet_getSessionAllowanceStatus` envelopes.
+ */
+export function validateSessionAllowanceControlRequest(
+  request: unknown,
+): ValidatedSessionAllowanceControlRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (
+    obj.method !== 'wallet_revokeSessionAllowance' &&
+    obj.method !== 'wallet_getSessionAllowanceStatus'
+  ) {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: obj.method,
+  })
+}
+
+export interface SessionAllowanceGrantLike {
+  readonly origin?: string
+  readonly caip2?: string
+  /** Relayed session binding: sessionTopic / sessionId (required for `unverified-relayed`). */
+  readonly sessionId?: string
+  /** Relayed session binding: 64-hex ephemeral `dappPub` (required for `unverified-relayed`). */
+  readonly dappPub?: string
+  readonly maxPerTxAtoms: bigint | string | number
+  readonly maxPerCallAtoms?: bigint | string | number
+  readonly maxTotalAtoms: bigint | string | number
+  readonly allowedKinds: readonly SessionAllowanceKind[]
+  readonly allowedContractRoots?: readonly string[]
+  readonly allowedBranchRoots?: readonly string[]
+  readonly allowedMethods?: readonly string[]
+  readonly expiresAt: number
+}
+
+export interface SessionAllowanceMatchContext {
+  /** Current wall-clock time in epoch milliseconds (defaults to `Date.now()`). */
+  readonly now?: number
+  /** Cumulative atoms already spent under this grant (defaults to `0n`). */
+  readonly spentTotalAtoms?: bigint | string | number
+  /** Optional remaining budget override (enforced alongside `maxTotalAtoms - spentTotalAtoms`). */
+  readonly remainingAtoms?: bigint | string | number
+  /** Optional CAIP-2 chain ID of the incoming request (must match `grant.caip2` when set). */
+  readonly caip2?: string
+  /** Optional verified caller origin of the incoming request (must match `grant.origin` when set). */
+  readonly origin?: string
+  /** Optional origin attestation trust level for relayed / browser-attested isolation. */
+  readonly originAttestation?:
+    | { readonly kind: 'browser-attested'; readonly origin: string }
+    | { readonly kind: 'domain-attested'; readonly origin: string; readonly keyId: string }
+    | { readonly kind: 'unverified-relayed'; readonly claimedOrigin?: string; readonly sessionId: string }
+  /** Optional active relayed session ID (must match `grant.sessionId`). */
+  readonly sessionId?: string
+  /** Optional active relayed ephemeral `dappPub` (must match `grant.dappPub`). */
+  readonly dappPub?: string
+  /** Optional explicit total spend atoms for this intent (computed from intent if omitted). */
+  readonly spendAtoms?: bigint | string | number
+}
+
+export interface SessionAllowanceMatchResult {
+  readonly allowed: boolean
+  readonly reason?: string
+}
+
+function tryParseNonNegativeAtoms(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value >= 0n ? value : null
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    return BigInt(value.trim())
+  }
+  return null
+}
+
+function normalizeRootAllowlist(roots: readonly string[] | undefined): Set<string> | null {
+  if (!Array.isArray(roots) || roots.length === 0) return null
+  const out = new Set<string>()
+  for (const r of roots) {
+    if (typeof r !== 'string' || !HEX_32_RE.test(r)) return null
+    out.add(r.toLowerCase())
+  }
+  return out
+}
+
+function computeIntentSpendAtoms(
+  intent: Record<string, unknown>,
+  explicitSpendAtoms: unknown,
+): bigint | null {
+  if (explicitSpendAtoms !== undefined) {
+    return tryParseNonNegativeAtoms(explicitSpendAtoms)
+  }
+  if (intent.kind === 'payment' || intent.kind === 'burn') {
+    return tryParseNonNegativeAtoms(intent.amountAtoms)
+  }
+  if (intent.kind === 'contractCall') {
+    let total = 0n
+    if (Array.isArray(intent.outputs)) {
+      for (const out of intent.outputs) {
+        if (typeof out !== 'object' || out === null || Array.isArray(out)) return null
+        const v = tryParseNonNegativeAtoms((out as Record<string, unknown>).value)
+        if (v === null) return null
+        total += v
+      }
+    }
+    if (intent.maxFeeAtoms !== undefined) {
+      const fee = tryParseNonNegativeAtoms(intent.maxFeeAtoms)
+      if (fee === null) return null
+      total += fee
+    }
+    if (
+      intent.tradePreview !== undefined &&
+      typeof intent.tradePreview === 'object' &&
+      intent.tradePreview !== null &&
+      !Array.isArray(intent.tradePreview)
+    ) {
+      const preview = intent.tradePreview as Record<string, unknown>
+      if (preview.kind === 'swap') {
+        const pay = tryParseNonNegativeAtoms(preview.payAmountAtoms)
+        if (pay === null) return null
+        if (pay > total) total = pay
+      } else if (preview.kind === 'prediction') {
+        const cost = tryParseNonNegativeAtoms(preview.costAtoms)
+        if (cost === null) return null
+        if (cost > total) total = cost
+      }
+    }
+    return total
+  }
+  return null
+}
+
+/**
+ * Strictly verify whether an incoming intent is permitted under an active
+ * `SessionAllowanceGrant`, returning `{ allowed, reason }`.
+ *
+ * Security invariants enforced:
+ * - Rejects expired grants (`now >= grant.expiresAt`) and expired intents.
+ * - Rejects origin or CAIP-2 mismatches when provided.
+ * - Rejects any `contractCall` whose artifact is missing/invalid, whose
+ *   `artifact.policy.root` is not in the grant's contract-root allowlist
+ *   (`allowedContractRoots` / `allowedBranchRoots`), or whose `method` is not
+ *   in `allowedMethods`. Unscoped `contractCall` grants are NEVER permitted.
+ * - Enforces `maxPerTxAtoms`, `maxPerCallAtoms`, and remaining `maxTotalAtoms`.
+ */
+export function checkSessionAllowanceScope(
+  grant: SessionAllowanceGrantLike | null | undefined,
+  intent: unknown,
+  context: SessionAllowanceMatchContext = {},
+): SessionAllowanceMatchResult {
+  if (typeof grant !== 'object' || grant === null || Array.isArray(grant)) {
+    return Object.freeze({ allowed: false, reason: 'Missing or invalid session allowance grant.' })
+  }
+  if (typeof intent !== 'object' || intent === null || Array.isArray(intent)) {
+    return Object.freeze({ allowed: false, reason: 'Missing or invalid intent payload.' })
+  }
+  const now = context.now ?? Date.now()
+  if (typeof grant.expiresAt !== 'number' || !Number.isFinite(grant.expiresAt) || now >= grant.expiresAt) {
+    return Object.freeze({ allowed: false, reason: 'Session allowance grant has expired.' })
+  }
+
+  // Hard security invariants for `unverified-relayed` origins (lotus-relay/v1 §6.2):
+  // 1. Never share browser-attested per-origin allowances.
+  // 2. Bind strictly to `(sessionId, dappPub)`.
+  // 3. Forbid silent `payment` or `burn` allowances.
+  if (context.originAttestation?.kind === 'unverified-relayed') {
+    if (!grant.sessionId || !grant.dappPub) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Unverified relayed sessions cannot reuse browser-attested per-origin allowances.',
+      })
+    }
+    if (grant.sessionId !== context.originAttestation.sessionId) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Relayed session allowance sessionId does not match active session.',
+      })
+    }
+    if (!context.dappPub || grant.dappPub.toLowerCase() !== context.dappPub.toLowerCase()) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Relayed session allowance dappPub does not match active session.',
+      })
+    }
+  } else if (grant.sessionId !== undefined) {
+    // A session-bound relayed grant must never be reused by a different or non-relayed session.
+    const activeSessionId =
+      context.sessionId ??
+      (context.originAttestation && 'sessionId' in context.originAttestation
+        ? context.originAttestation.sessionId
+        : undefined)
+    if (!activeSessionId || grant.sessionId !== activeSessionId) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Session-bound allowance does not match active session.',
+      })
+    }
+    if (
+      grant.dappPub !== undefined &&
+      (!context.dappPub || grant.dappPub.toLowerCase() !== context.dappPub.toLowerCase())
+    ) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Session-bound allowance dappPub does not match active session.',
+      })
+    }
+  }
+
+  if (
+    context.origin !== undefined &&
+    grant.origin !== undefined &&
+    context.origin !== grant.origin
+  ) {
+    return Object.freeze({ allowed: false, reason: 'Caller origin does not match grant origin.' })
+  }
+  if (grant.caip2 !== undefined && context.caip2 !== undefined && context.caip2 !== grant.caip2) {
+    return Object.freeze({ allowed: false, reason: 'Request caip2 does not match grant caip2.' })
+  }
+
+  const intentObj = intent as Record<string, unknown>
+  if (
+    intentObj.expiresAt !== undefined &&
+    (typeof intentObj.expiresAt !== 'number' ||
+      !Number.isFinite(intentObj.expiresAt) ||
+      intentObj.expiresAt <= now)
+  ) {
+    return Object.freeze({ allowed: false, reason: 'Intent quote has expired.' })
+  }
+
+  const kind = intentObj.kind
+  if (
+    context.originAttestation?.kind === 'unverified-relayed' &&
+    (kind === 'payment' || kind === 'burn')
+  ) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Silent "${kind}" allowances are forbidden on unverified relayed origins.`,
+    })
+  }
+  if (
+    typeof kind !== 'string' ||
+    !Array.isArray(grant.allowedKinds) ||
+    !(grant.allowedKinds as readonly string[]).includes(kind)
+  ) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent kind "${String(kind)}" is not permitted by this session allowance.`,
+    })
+  }
+
+  if (kind === 'contractCall') {
+    const rawArtifact = intentObj.artifact
+    if (
+      rawArtifact === null ||
+      typeof rawArtifact !== 'object' ||
+      Array.isArray(rawArtifact) ||
+      Object.prototype.hasOwnProperty.call(rawArtifact, '__proto__') ||
+      Object.prototype.hasOwnProperty.call(rawArtifact, 'prototype')
+    ) {
+      return Object.freeze({ allowed: false, reason: 'Invalid contractCall artifact.' })
+    }
+    const artifact = rawArtifact as Record<string, unknown>
+    if (artifact.schema !== 'lotus/contract-artifact/2') {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Unsupported contractCall artifact schema.',
+      })
+    }
+    const policy = artifact.policy
+    if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
+      return Object.freeze({ allowed: false, reason: 'Contract artifact is missing policy.' })
+    }
+    const rawRoot = (policy as Record<string, unknown>).root
+    if (typeof rawRoot !== 'string' || !HEX_32_RE.test(rawRoot)) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract artifact policy.root must be a 32-byte hex root.',
+      })
+    }
+    const artifactRoot = rawRoot.toLowerCase()
+
+    const hasContractRoots = grant.allowedContractRoots !== undefined
+    const hasBranchRoots = grant.allowedBranchRoots !== undefined
+    if (!hasContractRoots && !hasBranchRoots) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract call session allowance must specify allowedContractRoots or allowedBranchRoots.',
+      })
+    }
+    if (hasContractRoots) {
+      const contractRootSet = normalizeRootAllowlist(grant.allowedContractRoots)
+      if (!contractRootSet || !contractRootSet.has(artifactRoot)) {
+        return Object.freeze({
+          allowed: false,
+          reason: `Contract root "${artifactRoot}" is not in allowedContractRoots.`,
+        })
+      }
+    }
+    if (hasBranchRoots) {
+      const branchRootSet = normalizeRootAllowlist(grant.allowedBranchRoots)
+      if (!branchRootSet || !branchRootSet.has(artifactRoot)) {
+        return Object.freeze({
+          allowed: false,
+          reason: `Contract root "${artifactRoot}" is not in allowedBranchRoots.`,
+        })
+      }
+    }
+
+    const method = intentObj.method
+    if (typeof method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(method)) {
+      return Object.freeze({ allowed: false, reason: 'Invalid contractCall method name.' })
+    }
+    if (!Array.isArray(grant.allowedMethods) || grant.allowedMethods.length === 0) {
+      return Object.freeze({
+        allowed: false,
+        reason: 'Contract call session allowance must specify non-empty allowedMethods.',
+      })
+    }
+    if (!grant.allowedMethods.includes(method)) {
+      return Object.freeze({
+        allowed: false,
+        reason: `Contract method "${method}" is not in allowedMethods.`,
+      })
+    }
+  }
+
+  const maxPerTxAtoms = tryParseNonNegativeAtoms(grant.maxPerTxAtoms)
+  const maxTotalAtoms = tryParseNonNegativeAtoms(grant.maxTotalAtoms)
+  if (maxPerTxAtoms === null || maxPerTxAtoms <= 0n || maxTotalAtoms === null || maxTotalAtoms <= 0n) {
+    return Object.freeze({ allowed: false, reason: 'Invalid session allowance caps.' })
+  }
+  if (maxPerTxAtoms > maxTotalAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: 'Grant maxPerTxAtoms exceeds maxTotalAtoms.',
+    })
+  }
+
+  let maxPerCallAtoms: bigint | undefined
+  if (grant.maxPerCallAtoms !== undefined) {
+    const parsed = tryParseNonNegativeAtoms(grant.maxPerCallAtoms)
+    if (parsed === null || parsed <= 0n || parsed > maxTotalAtoms) {
+      return Object.freeze({ allowed: false, reason: 'Invalid grant maxPerCallAtoms.' })
+    }
+    maxPerCallAtoms = parsed
+  }
+
+  const spendAtoms = computeIntentSpendAtoms(intentObj, context.spendAtoms)
+  if (spendAtoms === null) {
+    return Object.freeze({ allowed: false, reason: 'Unable to determine intent spend atoms.' })
+  }
+
+  if (spendAtoms > maxPerTxAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds maxPerTxAtoms (${maxPerTxAtoms.toString()}).`,
+    })
+  }
+  if (maxPerCallAtoms !== undefined && spendAtoms > maxPerCallAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds maxPerCallAtoms (${maxPerCallAtoms.toString()}).`,
+    })
+  }
+
+  const spentTotalAtoms =
+    context.spentTotalAtoms !== undefined
+      ? tryParseNonNegativeAtoms(context.spentTotalAtoms)
+      : 0n
+  if (spentTotalAtoms === null) {
+    return Object.freeze({ allowed: false, reason: 'Invalid spentTotalAtoms.' })
+  }
+  let remainingAtoms = maxTotalAtoms - spentTotalAtoms
+  if (context.remainingAtoms !== undefined) {
+    const explicitRemaining = tryParseNonNegativeAtoms(context.remainingAtoms)
+    if (explicitRemaining === null) {
+      return Object.freeze({ allowed: false, reason: 'Invalid remainingAtoms.' })
+    }
+    if (explicitRemaining < remainingAtoms) {
+      remainingAtoms = explicitRemaining
+    }
+  }
+  if (remainingAtoms < 0n || spendAtoms > remainingAtoms) {
+    return Object.freeze({
+      allowed: false,
+      reason: `Intent spend (${spendAtoms.toString()}) exceeds remaining session allowance (${remainingAtoms < 0n ? '0' : remainingAtoms.toString()}).`,
+    })
+  }
+
+  return Object.freeze({ allowed: true })
+}
+
+/**
+ * Boolean predicate wrapper over {@link checkSessionAllowanceScope}.
+ * Strictly returns `false` for any `contractCall` whose artifact root is not in
+ * `allowedContractRoots` / `allowedBranchRoots`, whose method is not in
+ * `allowedMethods`, or whose spend exceeds `maxPerCallAtoms`, `maxPerTxAtoms`,
+ * remaining allowance cap, or grant `expiresAt`.
+ */
+export function matchesSessionAllowanceScope(
+  grant: SessionAllowanceGrantLike | null | undefined,
+  intent: unknown,
+  context: SessionAllowanceMatchContext = {},
+): boolean {
+  return checkSessionAllowanceScope(grant, intent, context).allowed
+}
+
+// ---------------------------------------------------------------------------
+// Application message signing (`wallet_signMessage`, `lotus-chain-bound-compact-ecdsa-v1`)
+// ---------------------------------------------------------------------------
+
+const SIGN_MESSAGE_BASE64_RE = /^[A-Za-z0-9+/]{87}=$/
+const SIGN_MESSAGE_PUBKEY_HEX_RE = /^[0-9a-f]{64}$/
+const SIGN_MESSAGE_ADDRESS_RE = /^(?:xpi|txpi|rxpi)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{61}$/i
+
+export interface WalletSignMessageParams {
+  readonly address?: string
+  readonly message: string
+  readonly network?: WalletSignMessageNetwork | string
+}
+
+export interface WalletSignMessageRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_MESSAGE_METHOD
+  readonly params: WalletSignMessageParams
+}
+
+export interface ValidatedSignMessageParams {
+  readonly address?: string
+  readonly message: string
+  readonly network?: WalletSignMessageNetwork
+}
+
+export interface ValidatedSignMessageRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_MESSAGE_METHOD
+  readonly params: ValidatedSignMessageParams
+}
+
+export interface WalletSignMessageResult {
+  readonly signature: string
+  readonly address: string
+  readonly pubkey: string
+  readonly scheme: typeof LOTUS_MESSAGE_SIGNING_SCHEME
+}
+
+export function validateSignMessageParams(value: unknown): ValidatedSignMessageParams {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['message'],
+      optional: ['address', 'network'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage params.')
+  }
+
+  // Exact UTF-8 preservation per docs/lotus/message-signing.md:
+  // never trim, normalize, or alter line endings of `message`.
+  if (typeof obj.message !== 'string') {
+    throw invalid('wallet_signMessage params.message must be a string.')
+  }
+  const messageBytes = new TextEncoder().encode(obj.message)
+  if (messageBytes.byteLength > SIGN_MESSAGE_MAX_BYTES) {
+    throw invalid(`wallet_signMessage params.message exceeds ${SIGN_MESSAGE_MAX_BYTES} bytes.`)
+  }
+
+  let address: string | undefined
+  if (obj.address !== undefined) {
+    if (typeof obj.address !== 'string') {
+      throw invalid('wallet_signMessage params.address must be a string.')
+    }
+    const trimmed = obj.address.trim()
+    if (!trimmed || trimmed.length > 128 || !SIGN_MESSAGE_ADDRESS_RE.test(trimmed)) {
+      throw invalid('wallet_signMessage params.address must be a valid Lotus address.')
+    }
+    address = trimmed.toLowerCase()
+  }
+
+  let network: WalletSignMessageNetwork | undefined
+  if (obj.network !== undefined) {
+    if (typeof obj.network !== 'string') {
+      throw invalid('wallet_signMessage params.network must be a string.')
+    }
+    const normalizedNet = obj.network.trim().toLowerCase()
+    if (!(LOTUS_MESSAGE_SIGNING_NETWORKS as readonly string[]).includes(normalizedNet)) {
+      throw invalid('wallet_signMessage params.network must be mainnet, testnet, or regtest.')
+    }
+    network = normalizedNet as WalletSignMessageNetwork
+  }
+
+  return Object.freeze({
+    message: obj.message,
+    ...(address !== undefined ? { address } : {}),
+    ...(network !== undefined ? { network } : {}),
+  })
+}
+
+export function validateSignMessageRequest(request: unknown): ValidatedSignMessageRequest {
+  let envelope: Record<string, unknown>
+  try {
+    envelope = assertExactObject(request, {
+      required: ['protocol', 'id', 'method', 'params'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage request envelope.')
+  }
+  if (envelope.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Invalid protocol.')
+  }
+  if (typeof envelope.id !== 'string' || !REQUEST_ID_RE.test(envelope.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (envelope.method !== SIGN_MESSAGE_METHOD) {
+    throw new WalletConnectError('unsupported_method')
+  }
+  const params = validateSignMessageParams(envelope.params)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: envelope.id,
+    method: SIGN_MESSAGE_METHOD,
+    params,
+  })
+}
+
+export function validateSignMessageResult(value: unknown): WalletSignMessageResult {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['signature', 'address', 'pubkey', 'scheme'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signMessage result.')
+  }
+  if (obj.scheme !== LOTUS_MESSAGE_SIGNING_SCHEME) {
+    throw invalid('Unexpected message signing scheme.')
+  }
+  if (typeof obj.signature !== 'string' || !SIGN_MESSAGE_BASE64_RE.test(obj.signature)) {
+    throw invalid('Invalid compact message signature encoding.')
+  }
+  if (
+    typeof obj.address !== 'string' ||
+    !SIGN_MESSAGE_ADDRESS_RE.test(obj.address.trim())
+  ) {
+    throw invalid('Invalid signing address in result.')
+  }
+  if (typeof obj.pubkey !== 'string' || !SIGN_MESSAGE_PUBKEY_HEX_RE.test(obj.pubkey)) {
+    throw invalid('Invalid x-only pubkey in result.')
+  }
+  return Object.freeze({
+    signature: obj.signature,
+    address: obj.address.trim().toLowerCase(),
+    pubkey: obj.pubkey,
+    scheme: LOTUS_MESSAGE_SIGNING_SCHEME,
+  })
+}

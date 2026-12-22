@@ -8,6 +8,8 @@
 //! - [`psbt`]: Lotus PSBT Profile 1 (`0x4c560001`) codec, validator, and combiner.
 
 pub mod address;
+pub mod block;
+pub mod fees;
 pub mod hash;
 pub mod psbt;
 pub mod schnorr;

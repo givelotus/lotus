@@ -15,9 +15,17 @@ flutter analyze --no-fatal-infos --no-fatal-warnings
 flutter build web --no-wasm-dry-run
 ```
 
-Set `--dart-define=CHRONIK_URL=https://your-chronik-host` when running or building to choose a backend; the existing public endpoint remains the default. Backend availability and real payments are not exercised by the local tests.
+The default preview uses the current Lotus regtest profile and a loopback Chronik instance with an explicit block-one checkpoint. Receive requests use `lotus:<address>?amount=<decimal XPI>`. Android and iOS handoffs prefill the payment. Tap **Review payment** and **Confirm & send** to authorize the displayed address and amount. The wallet verifies the configured chain identity before sending and reconciles an uncertain outcome by transaction ID.
 
-The wallet uses the current SDK Chronik protobufs for UTXOs, single-transaction broadcast, and WebSocket notifications. The embedded client still contains unused historical block/history/token/batch APIs; those have not been migrated or verified.
+The Dart SDK uses the native Chronik index for wallet outputs and the protobuf and WebSocket routes for broadcast and notifications. The SDK primitives and protocol fixtures came from the native current-Lotus review snapshot at `bd31620d56553496a5b555da65eb9eab4ba2d21a`. The existing wallet seed remains available through its secure storage. New imports use a separate current wallet record. Balances come from the verified current chain. Historical keys and balances stay in their original records.
+
+### Public handset build
+
+Build the Android or iOS app without `LOTUS_NETWORK` (`just build-android`, `just build-ios`). The app offers Lotus mainnet and Lotus testnet and picks between them at run time. A new install opens on mainnet. An install that already holds a testnet wallet opens on testnet until the user switches. The choice is stored in secure storage under `vase_network_v1`.
+
+Each network keeps its own seed, contacts and payment history in secure storage, accepts only its own payment links and payment codes (`xpi1…` on mainnet, `txpi1…` on testnet), and backs up to its own chain identity. Switching closes the current wallet and reopens the app on the other network; neither network's data is changed. A switch is refused while a payment is being sent. Testnet payments show **Lotus testnet · Test funds**.
+
+Both networks use the pinned Vase Chronik gateway at `https://wallet.lotus.net`: testnet at `/api/v1/chronik/`, mainnet at `/mainnet/api/v1/chronik/`. Mainnet is pinned to its genesis block only, so the wallet works while the chain tip is height 0; testnet keeps its genesis and block-one pins. Chain identity comes from the generated bindings in `sdk/dart`, built from `docs/lotus/network-profiles/v1.json`. The gateway has no WebSocket notifications, so confirmed balances are read on a timer. `LOTUS_NETWORK=testnet` is still accepted as an alias of the public build until the CI build scripts stop passing it. `LOTUS_NETWORK=regtest` is the developer build: regtest only, no switch. Use it for isolated funded tests.
 
 The application and its primitive tests import `sdk/dart` through the `lotus_dart` path dependency. The historical `lib/lotus` source copy remains for reference, but is not the implementation used by the wallet or these tests.
 
@@ -74,7 +82,7 @@ Dependencies were refreshed against official stable package releases on 2026-10-
 | test 1.31.1 | Installed Flutter pins test_api 0.7.12; later test releases require newer test_api. |
 | build_runner 2.16.1 | Later versions require analyzer 14 or build 5, incompatible with the Flutter test stack/current JSON generator. |
 
-Other remaining transitive updates are bounded by Flutter or upstream package constraints; the inventory lists them explicitly. No overrides force incompatible versions. The latest published slide_to_confirm remains 1.1.0; it still compiles and its confirmation UI is retained.
+Other remaining transitive updates are bounded by Flutter or upstream package constraints; the inventory lists them explicitly. No overrides force incompatible versions.
 
 Secure storage retains the original namespaces and keychain settings, enables backup migration and Windows legacy compatibility, and disables key deletion on storage errors. Failed reads leave the wallet unavailable instead of creating replacement keys. This upgrade must pass native tests with a known dummy wallet installed through the old signed application, upgraded without uninstalling, and checked for identical wallet identity after migration/restart. Android legacy cipher, Apple keychain and Windows legacy storage paths require separate checks. Mock tests cannot establish native migration correctness; downgrading the dependency does not reverse a completed storage-format migration. The [agent notes](AGENTS.md) describe the checks.
 
@@ -95,7 +103,32 @@ show an error instead of silently rounding a payment.
 
 Closing the editor discards its draft. Done commits the amount once; reopening
 starts from that amount. Receive requests can exceed your current balance and
-remain separate from Send. QR codes and copied requests carry base-unit amounts.
+remain separate from Send. QR codes and copied requests carry exact decimal XPI.
+
+### Bundled optional iOS Safari Web Extension
+
+Vase includes an optional iOS Safari Web Extension scaffold in
+`wallets/vase/vase-client/ios/VaseSafariExtension/` (**Vase for Safari**) for
+in-browser **Sign in with Vase** and **Buy with Vase** (`browser-connect/1`):
+
+- `SafariWebExtensionHandler.swift` bridges native messaging with the host Vase
+  app over App Group `group.net.lotus.vase` and its shared Keychain access
+  group, exposing only public wallet metadata and Universal Link approval
+  handoffs (`wallet_authenticate`, `wallet_fulfillIntent`) without ever exposing
+  recovery phrases or private keys to web pages.
+- `Info.plist` registers `com.apple.Safari.web-extension` and
+  `VaseSafariExtension.entitlements` declares `group.net.lotus.vase`.
+- Populate `ios/VaseSafariExtension/Resources/` from `wallets/vase-web` with
+  mining strictly disabled (`VITE_VASE_ENABLE_MINING=0`, verified zero mining
+  code):
+
+```sh
+wallets/vase/tool/bundle-safari-extension.sh
+```
+
+On iOS, users can enable the extension anytime in
+**Settings → Safari → Extensions → Vase** (documented in-app by
+`SafariExtensionCard`).
 
 ### iOS simulator development
 
@@ -128,14 +161,34 @@ local Lotus node (the simulator shares the Mac's loopback network):
 
 ```sh
 tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
-  --dart-define=CHRONIK_URL=http://127.0.0.1:19331
+  --dart-define=LOTUS_NETWORK=regtest \
+  --dart-define=CHRONIK_URL=http://127.0.0.1:42458 \
+  --dart-define=LOTUS_REGTEST_BLOCK_ONE="$lotus_regtest_checkpoint"
 ```
 
-Use the port of your own isolated node. This changes the preview build only;
-it does not provide an automatic fallback or change release defaults. A backend
-balance error is displayed separately from failure to open wallet storage.
+Take the checkpoint from `getblockhash 1` on the isolated Compose regtest node.
+For the funded Dart end-to-end test, pass `LOTUS_CLI` (the isolated Compose CLI wrapper),
+`CHRONIK_URL` and `LOTUS_REGTEST_BLOCK_ONE` as environment variables to
+`flutter test test/e2e`. The test checks RPC and Chronik identity before funding.
+The preview displays a backend balance error separately from a storage error.
 The iOS simulator has no physical camera, so scanner availability must be tested
 on an actual device.
+
+For a reset regtest node on a dedicated simulator, use the `candidate.json`
+written by `sdk/tools/capture_regtest_checkpoint.mjs` for that node. Pass its
+contents as `LOTUS_REGTEST_PROFILE` in place of `LOTUS_REGTEST_BLOCK_ONE`:
+
+```sh
+tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
+  --dart-define=LOTUS_NETWORK=regtest \
+  --dart-define=CHRONIK_URL=http://127.0.0.1:42458 \
+  --dart-define="LOTUS_REGTEST_PROFILE=$(cat "$lotus_regtest_candidate")"
+```
+
+Vase verifies the signing chain, genesis, Chronik index profile and block one
+against the loopback node before opening wallet storage. A malformed or
+mismatched capture stops startup. Use the capture from the same regtest data
+directory as the node serving Chronik.
 
 ### Isolated funded wallet tests
 

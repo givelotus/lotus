@@ -19,15 +19,24 @@ export class RpcError extends Error {
 
 /** HTTP-level failure: 401 (login required), 403 (not permitted), others. */
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, retryAfterMs = 0) {
     super(message);
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+export function retryAfterMs(response) {
+  const value = response.headers.get('retry-after');
+  if (!value) return 0;
+  const wait = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(wait) ? Math.max(0, wait) : 0;
 }
 
 /** The node could not be reached (connection refused, timeout, offline). */
 export class NetworkError extends Error {}
 
+export const RPC_MISC_ERROR = -1;
 export const RPC_IN_WARMUP = -28;
 export const RPC_WALLET_NOT_FOUND = -18;
 export const RPC_WALLET_NOT_SPECIFIED = -19;
@@ -83,6 +92,7 @@ export function createRpc(cfg) {
       throw err;
     }
     cfg.onReachable?.();
+    if (resp.status === 429) throw new HttpError(429, 'Too many requests. Please wait.', retryAfterMs(resp));
     if (resp.status === 401) {
       cfg.auth.onUnauthorized();
       throw new HttpError(401, 'login required');

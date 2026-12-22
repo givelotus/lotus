@@ -113,3 +113,10 @@ test('batch with a missing reply or a whole-batch error object', async () => {
   const out2 = await rpc.batch([['a'], ['b']]);
   assert.ok(out2.every((e) => e instanceof RpcError && e.code === -32600));
 });
+
+test('HTTP 429 remains a transport error even with a JSON pool reply', async () => {
+  const rpc = createRpc({ auth: auth(), fetch: async () =>
+    Response.json({ code: 'retry', error: 'rate-limited' }, { status: 429, headers: { 'Retry-After': '2' } }) });
+  await assert.rejects(rpc.call('getminingjob'), error =>
+    error instanceof HttpError && error.status === 429 && error.retryAfterMs === 2000);
+});

@@ -33,6 +33,7 @@ class Ecies {
   ///
   /// [recipientPublicKey] - Public Key of the party who can decrypt the message
   ///
+  // ignore: non_constant_identifier_names
   List<int> AESEncrypt(List<int> messageBuffer, BCHPrivateKey senderPrivateKey,
       BCHPublicKey recipientPublicKey) {
     // Encryption requires derivation of a cipher using the other party's Public Key
@@ -92,6 +93,7 @@ class Ecies {
   ///
   /// [recipientPrivateKey] - Private Key of the receiving party
   ///
+  // ignore: non_constant_identifier_names
   List<int> AESDecrypt(
       List<int> cipherText, BCHPrivateKey recipientPrivateKey) {
     // AES Cipher is calculated as

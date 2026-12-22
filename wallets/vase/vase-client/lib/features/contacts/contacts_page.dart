@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/payreq/payreq_client.dart';
+import 'package:vase/features/payreq/payreq_sheets.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
 import 'contacts_model.dart';
 import 'device_contacts.dart';
 
@@ -15,11 +19,13 @@ class ContactsPage extends StatefulWidget {
     this.active = true,
     this.model,
     this.deviceContacts = const DeviceContacts(),
+    this.payreqClient,
   });
   final bool active;
   final VoidCallback? onBack;
   final ContactsModel? model;
   final DeviceContacts deviceContacts;
+  final PayreqClient? payreqClient;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
@@ -31,28 +37,55 @@ class _ContactsPageState extends State<ContactsPage>
   bool _deviceBusy = false;
   List<DeviceContactLink> _phoneContacts = [];
   PermissionStatus? _permission;
+  bool _canWritePhoneContacts = false;
   String? _syncError;
-  bool _syncing = false, _syncAgain = false, _permissionAttempted = false;
+  bool _syncing = false,
+      _syncAgain = false,
+      _permissionAttempted = false,
+      _phoneSyncEnabled = false;
   StreamSubscription<void>? _changes;
 
-  Future<void> _sync() async {
-    if (!mounted || !widget.active || !widget.deviceContacts.supported) return;
+  Future<void> _enablePhoneSync() async {
+    if (!mounted || !widget.deviceContacts.supported) return;
+    if (!_phoneSyncEnabled) {
+      setState(() => _phoneSyncEnabled = true);
+      _changes ??= widget.deviceContacts.changes.listen(
+        (_) => _sync(),
+        onError: (Object _) {
+          if (mounted) {
+            setState(() => _syncError = 'Phone contacts could not refresh.');
+          }
+        },
+      );
+    }
+    await _sync(requestPermission: true);
+  }
+
+  Future<void> _sync({bool requestPermission = false}) async {
+    if (!mounted ||
+        !widget.active ||
+        !widget.deviceContacts.supported ||
+        !_phoneSyncEnabled) {
+      return;
+    }
     if (_syncing) {
       _syncAgain = true;
       return;
     }
     setState(() => _syncing = true);
     try {
+      var shouldRequest = requestPermission && !_permissionAttempted;
       do {
         _syncAgain = false;
-        final request = !_permissionAttempted;
-        _permissionAttempted = true;
+        if (shouldRequest) _permissionAttempted = true;
         final snapshot = await widget.deviceContacts.read(
-          requestPermission: request,
+          requestPermission: shouldRequest,
         );
+        shouldRequest = false;
         if (!mounted) return;
         setState(() {
           _permission = snapshot.status;
+          _canWritePhoneContacts = snapshot.canWrite;
           _phoneContacts = snapshot.contacts;
           _syncError = null;
         });
@@ -68,13 +101,13 @@ class _ContactsPageState extends State<ContactsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _sync();
+    if (state == AppLifecycleState.resumed && _phoneSyncEnabled) _sync();
   }
 
   @override
   void didUpdateWidget(ContactsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _sync();
+    if (widget.active && !oldWidget.active && _phoneSyncEnabled) _sync();
   }
 
   @override
@@ -82,17 +115,6 @@ class _ContactsPageState extends State<ContactsPage>
     super.initState();
     _model.load();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.deviceContacts.supported) {
-      _changes = widget.deviceContacts.changes.listen(
-        (_) => _sync(),
-        onError: (Object _) {
-          if (mounted) {
-            setState(() => _syncError = 'Phone contacts could not refresh.');
-          }
-        },
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-    }
   }
 
   @override
@@ -110,16 +132,21 @@ class _ContactsPageState extends State<ContactsPage>
   }
 
   Future<void> _edit({WalletContact? contact, DeviceContactLink? link}) async {
-    final phoneUpdate = await showDialog<WalletContact>(
+    final payAddress = await showModalBottomSheet<String>(
       context: context,
-      builder: (_) => _ContactEditor(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ContactEditorSheet(
         model: _model,
+        deviceContacts: widget.deviceContacts,
         contact: contact,
         link: link,
-        canWritePhone: widget.deviceContacts.supported,
       ),
     );
-    if (phoneUpdate != null && mounted) await _writePhone(phoneUpdate);
+    if (payAddress != null && mounted) {
+      context.read<SendModel>().setPayment(payAddress, BigInt.zero);
+      await context.push('/send');
+    }
   }
 
   Future<void> _pick({WalletContact? contact}) async {
@@ -132,6 +159,235 @@ class _ContactsPageState extends State<ContactsPage>
     } finally {
       if (mounted) setState(() => _deviceBusy = false);
     }
+  }
+
+  WalletModel? _tryReadWalletModel() {
+    try {
+      return Provider.of<WalletModel>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _requestFromContact(WalletContact contact) async {
+    final walletModel = _tryReadWalletModel();
+    final replyDestination =
+        walletModel?.paymentCodeAddress ??
+        walletModel?.wallet?.keys.receiveKey.address.encode();
+    final result = await showRequestFromContactSheet(
+      context: context,
+      contact: contact,
+      network: _model.network,
+      replyDestination: replyDestination,
+      senderPaymentCode: walletModel?.paymentCodeAddress,
+      senderSecretKey: walletModel?.wallet?.keys.paymentCodeKeys?.scanSecret,
+      payreqClient: widget.payreqClient,
+    );
+    if (result == null || !mounted) return;
+    _message(
+      result.bounced
+          ? 'Encrypted payment request sent to ${contact.name}'
+          : 'Shareable payment request link copied',
+    );
+  }
+
+  Future<void> _showDetails(WalletContact contact) async {
+    final isPayCode = contact.isPaymentCode(network: _model.network);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LotusTokens.darkSurfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(LotusTokens.radiusXl),
+        ),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(LotusTokens.space5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: LotusTokens.darkAccentBg,
+                    foregroundColor: LotusTokens.darkAccentPrimary,
+                    child: Icon(
+                      isPayCode ? Icons.qr_code_2 : Icons.person,
+                    ),
+                  ),
+                  const SizedBox(width: LotusTokens.space3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          contact.name,
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkPrimary,
+                            fontSize: LotusTokens.fontSizeLg,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: LotusTokens.space1),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space2,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LotusTokens.darkAccentBg,
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                            border: Border.all(
+                              color: LotusTokens.darkAccentBorder,
+                            ),
+                          ),
+                          child: Text(
+                            isPayCode ? 'Payment code' : 'Lotus address',
+                            style: const TextStyle(
+                              color: LotusTokens.darkAccentText,
+                              fontSize: LotusTokens.fontSizeXs,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: contact.address),
+                      );
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                      _message('Address copied');
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: LotusTokens.darkInkSecondary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          LotusTokens.radiusPill,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: LotusTokens.space4),
+              Container(
+                padding: const EdgeInsets.all(LotusTokens.space3),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSurfacePaper,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                  border: Border.all(color: LotusTokens.darkBorderDefault),
+                ),
+                child: SelectableText(
+                  contact.address,
+                  style: const TextStyle(
+                    color: LotusTokens.darkInkSecondary,
+                    fontSize: LotusTokens.fontSizeXs,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+              if (contact.note != null && contact.note!.trim().isNotEmpty) ...[
+                const SizedBox(height: LotusTokens.space3),
+                Container(
+                  padding: const EdgeInsets.all(LotusTokens.space3),
+                  decoration: BoxDecoration(
+                    color: LotusTokens.darkSurfacePaper,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    border: Border.all(color: LotusTokens.darkBorderDefault),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Notes',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        contact.note!.trim(),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeSm,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: LotusTokens.space4),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: LotusTokens.darkInkPrimary,
+                        side: const BorderSide(
+                          color: LotusTokens.darkBorderStrong,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: LotusTokens.space3,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(sheetCtx);
+                        await _requestFromContact(contact);
+                      },
+                      icon: const Icon(Icons.request_quote_outlined, size: 18),
+                      label: const Text('Request XPI'),
+                    ),
+                  ),
+                  const SizedBox(width: LotusTokens.space3),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LotusTokens.darkAccentPrimary,
+                        foregroundColor: LotusTokens.darkInkOnAccent,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: LotusTokens.space3,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(sheetCtx);
+                        context.read<SendModel>().setPayment(
+                          contact.address,
+                          BigInt.zero,
+                        );
+                        await context.push('/send');
+                      },
+                      icon: const Icon(Icons.send, size: 18),
+                      label: const Text('Send XPI'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _delete(WalletContact contact) async {
@@ -159,40 +415,6 @@ class _ContactsPageState extends State<ContactsPage>
       await _model.remove(contact.id);
     } catch (_) {
       _message('Unable to save contacts');
-    }
-  }
-
-  Future<void> _writePhone(WalletContact contact) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save address to phone contact?'),
-        content: Text(
-          'Save this address in the Lotus XPI website field of the linked phone contact for ${contact.name}? Existing Lotus XPI fields will be replaced. Other fields, including the phone contact name, are kept. Your Vase copy is already saved.\n\nAddress:\n\n${contact.address}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save address'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    setState(() => _deviceBusy = true);
-    try {
-      await widget.deviceContacts.writeAddress(contact);
-      _message('Address saved to phone contact');
-    } catch (_) {
-      _message(
-        'Unable to update phone contact. Check its availability and contacts permission.',
-      );
-    } finally {
-      if (mounted) setState(() => _deviceBusy = false);
     }
   }
 
@@ -268,52 +490,73 @@ class _ContactsPageState extends State<ContactsPage>
             : Column(
                 children: [
                   if (widget.deviceContacts.supported)
-                    ListTile(
-                      dense: true,
-                      title: Text(
-                        _syncError ??
-                            (_permission == PermissionStatus.limited
-                                ? 'Showing selected phone contacts'
-                                : _permission == PermissionStatus.granted
-                                ? 'Phone contacts synced'
-                                : _syncing
-                                ? 'Loading phone contacts…'
-                                : 'Allow Contacts access in Settings to sync your phone contacts'),
-                      ),
-                      trailing: _syncing
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : IconButton(
-                              tooltip:
-                                  _syncError != null ||
-                                      _permission == PermissionStatus.granted
-                                  ? 'Refresh phone contacts'
-                                  : 'Manage contacts access',
-                              icon: Icon(
-                                _syncError != null ||
-                                        _permission == PermissionStatus.granted
-                                    ? Icons.refresh
-                                    : Icons.settings,
-                              ),
-                              onPressed: () async {
-                                if (_syncError != null ||
-                                    _permission == PermissionStatus.granted) {
-                                  await _sync();
-                                } else {
-                                  try {
-                                    await widget.deviceContacts.openSettings();
-                                  } catch (_) {
-                                    _message(
-                                      'Unable to open contacts settings',
-                                    );
-                                  }
-                                }
-                              },
+                    !_phoneSyncEnabled
+                        ? ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.contact_phone_outlined),
+                            title: const Text(
+                              'Import / Sync from phone contacts',
                             ),
-                    ),
+                            subtitle: const Text(
+                              'Sync Lotus addresses and payment codes with phone contacts.',
+                            ),
+                            trailing: const Icon(Icons.sync),
+                            onTap: enabled ? _enablePhoneSync : null,
+                          )
+                        : ListTile(
+                            dense: true,
+                            title: Text(
+                              _syncError ??
+                                  (_permission == PermissionStatus.limited
+                                      ? 'Showing selected phone contacts'
+                                      : _permission == PermissionStatus.granted
+                                      ? (_canWritePhoneContacts
+                                            ? 'Phone contacts synced'
+                                            : 'Phone contacts synced (read-only)')
+                                      : _syncing
+                                      ? 'Loading phone contacts…'
+                                      : 'Allow Contacts access in Settings to sync your phone contacts'),
+                            ),
+                            trailing: _syncing
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : IconButton(
+                                    tooltip:
+                                        _syncError != null ||
+                                            _permission ==
+                                                PermissionStatus.granted
+                                        ? 'Refresh phone contacts'
+                                        : 'Manage contacts access',
+                                    icon: Icon(
+                                      _syncError != null ||
+                                              _permission ==
+                                                  PermissionStatus.granted
+                                          ? Icons.refresh
+                                          : Icons.settings,
+                                    ),
+                                    onPressed: () async {
+                                      if (_syncError != null ||
+                                          _permission ==
+                                              PermissionStatus.granted) {
+                                        await _sync();
+                                      } else {
+                                        try {
+                                          await widget.deviceContacts
+                                              .openSettings();
+                                        } catch (_) {
+                                          _message(
+                                            'Unable to open contacts settings',
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                          ),
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: TextField(
@@ -341,20 +584,22 @@ class _ContactsPageState extends State<ContactsPage>
                                 (phoneRecords.isEmpty ? 0 : 1),
                             itemBuilder: (context, index) {
                               if (records.isNotEmpty) {
-                                if (index == 0)
+                                if (index == 0) {
                                   return const ListTile(
                                     dense: true,
                                     title: Text('Saved in Vase'),
                                   );
+                                }
                                 index--;
                               }
                               if (index >= records.length) {
                                 final phoneIndex = index - records.length;
-                                if (phoneIndex == 0)
+                                if (phoneIndex == 0) {
                                   return const ListTile(
                                     dense: true,
                                     title: Text('Phone contacts'),
                                   );
+                                }
                                 final phone = phoneRecords[phoneIndex - 1];
                                 final saved = savedByPhone[phone.id];
                                 final address = phone.address ?? saved?.address;
@@ -403,15 +648,58 @@ class _ContactsPageState extends State<ContactsPage>
                                 );
                               }
                               final contact = records[index];
+                              final isPayCode = contact.isPaymentCode(
+                                network: _model.network,
+                              );
                               return ListTile(
-                                title: Text(contact.name),
+                                title: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        contact.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (isPayCode) ...[
+                                      const SizedBox(width: LotusTokens.space2),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: LotusTokens.space2,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: LotusTokens.darkAccentBg,
+                                          borderRadius: BorderRadius.circular(
+                                            LotusTokens.radiusPill,
+                                          ),
+                                          border: Border.all(
+                                            color: LotusTokens.darkAccentBorder,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Payment code',
+                                          style: TextStyle(
+                                            color: LotusTokens.darkAccentText,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                                 subtitle: Text(
                                   contact.address,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                leading: const CircleAvatar(
-                                  child: Icon(Icons.person),
+                                leading: CircleAvatar(
+                                  backgroundColor: LotusTokens.darkAccentBg,
+                                  foregroundColor:
+                                      LotusTokens.darkAccentPrimary,
+                                  child: Icon(
+                                    isPayCode ? Icons.qr_code_2 : Icons.person,
+                                  ),
                                 ),
                                 onTap: enabled
                                     ? () async {
@@ -427,6 +715,8 @@ class _ContactsPageState extends State<ContactsPage>
                                   tooltip: 'Contact actions',
                                   onSelected: (action) async {
                                     switch (action) {
+                                      case 'details':
+                                        await _showDetails(contact);
                                       case 'edit':
                                         await _edit(contact: contact);
                                       case 'copy':
@@ -436,13 +726,15 @@ class _ContactsPageState extends State<ContactsPage>
                                         _message('Address copied');
                                       case 'link':
                                         await _pick(contact: contact);
-                                      case 'phone':
-                                        await _writePhone(contact);
                                       case 'delete':
                                         await _delete(contact);
                                     }
                                   },
                                   itemBuilder: (_) => [
+                                    const PopupMenuItem(
+                                      value: 'details',
+                                      child: Text('Details'),
+                                    ),
                                     const PopupMenuItem(
                                       value: 'edit',
                                       child: Text('Edit'),
@@ -455,14 +747,6 @@ class _ContactsPageState extends State<ContactsPage>
                                       const PopupMenuItem(
                                         value: 'link',
                                         child: Text('Link phone contact'),
-                                      ),
-                                    if (widget.deviceContacts.supported &&
-                                        contact.deviceContactId != null)
-                                      const PopupMenuItem(
-                                        value: 'phone',
-                                        child: Text(
-                                          'Save address to phone contact',
-                                        ),
                                       ),
                                     const PopupMenuItem(
                                       value: 'delete',
@@ -481,47 +765,112 @@ class _ContactsPageState extends State<ContactsPage>
   );
 }
 
-class _ContactEditor extends StatefulWidget {
-  const _ContactEditor({
+enum _DestinationKind { paymentCode, address }
+
+String _contactInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '';
+  final first = String.fromCharCode(parts.first.runes.first).toUpperCase();
+  if (parts.length == 1) return first;
+  final last = String.fromCharCode(parts.last.runes.first).toUpperCase();
+  return '$first$last';
+}
+
+class _ContactEditorSheet extends StatefulWidget {
+  const _ContactEditorSheet({
     required this.model,
+    required this.deviceContacts,
     this.contact,
     this.link,
-    required this.canWritePhone,
   });
-  final bool canWritePhone;
   final ContactsModel model;
+  final DeviceContacts deviceContacts;
   final WalletContact? contact;
   final DeviceContactLink? link;
   @override
-  State<_ContactEditor> createState() => _ContactEditorState();
+  State<_ContactEditorSheet> createState() => _ContactEditorSheetState();
 }
 
-class _ContactEditorState extends State<_ContactEditor> {
+class _ContactEditorSheetState extends State<_ContactEditorSheet> {
   late final _name = TextEditingController(
     text: widget.contact?.name ?? widget.link?.name,
   );
   late final _address = TextEditingController(
     text: widget.contact?.address ?? widget.link?.address,
   );
+  late final _note = TextEditingController(
+    text: widget.contact?.note ?? widget.link?.note,
+  );
+  final _nameFocus = FocusNode();
   final _addressFocus = FocusNode();
+  final _noteFocus = FocusNode();
   bool _saving = false;
-  bool _saveToPhone = false;
   String? _error;
+
+  bool get _isLinkedPhoneContact =>
+      widget.link != null || widget.contact?.deviceContactId != null;
+
+  _DestinationKind? _destinationKindFor(String text) {
+    final raw = text.trim();
+    if (raw.isEmpty) return null;
+    try {
+      final normalized = contactAddress(raw, network: widget.model.network);
+      return isPaymentCodeContact(normalized, network: widget.model.network)
+          ? _DestinationKind.paymentCode
+          : _DestinationKind.address;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _clearErrorIfNeeded() {
+    if (_error != null && mounted) {
+      setState(() => _error = null);
+    }
+  }
+
   @override
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _note.dispose();
+    _nameFocus.dispose();
     _addressFocus.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _pasteAddress() async {
     if (_saving) return;
+    HapticFeedback.selectionClick();
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final pasted = data?.text?.trim();
+    if (pasted == null || pasted.isEmpty || !mounted) return;
+    _clearErrorIfNeeded();
+    _address.value = TextEditingValue(
+      text: pasted,
+      selection: TextSelection.collapsed(offset: pasted.length),
+    );
+  }
+
+  Future<void> _save({bool payAfter = false}) async {
+    if (_saving) return;
+    HapticFeedback.lightImpact();
+    final String normalizedAddress;
     try {
       if (_name.text.trim().isEmpty) throw const FormatException();
-      contactAddress(_address.text);
+      normalizedAddress = contactAddress(
+        _address.text,
+        network: widget.model.network,
+      );
     } catch (_) {
-      setState(() => _error = 'Enter a name and valid Lotus mainnet address');
+      setState(
+        () => _error = 'Enter a name and valid payment code or Lotus address',
+      );
       return;
     }
     setState(() {
@@ -529,25 +878,26 @@ class _ContactEditorState extends State<_ContactEditor> {
       _error = null;
     });
     try {
+      final linkedId = widget.link?.id ?? widget.contact?.deviceContactId;
       await widget.model.save(
         id: widget.contact?.id,
         name: _name.text,
-        address: _address.text,
-        deviceContactId: widget.link?.id ?? widget.contact?.deviceContactId,
+        address: normalizedAddress,
+        deviceContactId: linkedId,
+        note: _note.text,
       );
-      if (mounted)
-        Navigator.pop(
-          context,
-          _saveToPhone
-              ? WalletContact(
-                  id: widget.contact?.id ?? 'phone-update',
-                  name: _name.text.trim(),
-                  address: contactAddress(_address.text),
-                  deviceContactId:
-                      widget.link?.id ?? widget.contact?.deviceContactId,
-                )
-              : null,
-        );
+      if (linkedId != null && widget.deviceContacts.supported) {
+        try {
+          await widget.deviceContacts.writeLotusContact(
+            linkedId,
+            normalizedAddress,
+            note: _note.text,
+          );
+        } catch (_) {
+          // Graceful fallback to local-only when OS write permission is denied.
+        }
+      }
+      if (mounted) Navigator.pop(context, payAfter ? normalizedAddress : null);
     } catch (_) {
       if (mounted) {
         setState(
@@ -560,77 +910,418 @@ class _ContactEditorState extends State<_ContactEditor> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.contact == null ? 'Add contact' : 'Edit contact'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _name,
-            enabled: !_saving,
-            autofocus: true,
-            maxLength: 120,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) => _addressFocus.requestFocus(),
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              border: OutlineInputBorder(),
-              counterText: '',
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _address,
-            focusNode: _addressFocus,
-            enabled: !_saving,
-            maxLines: 1,
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _save(),
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(
-              labelText: 'Lotus address',
-              hintText: 'lotus_…',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-          if (widget.canWritePhone &&
-              (widget.link != null || widget.contact?.deviceContactId != null))
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _saveToPhone,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _saveToPhone = value!),
-              title: const Text('Also update phone contact'),
-              subtitle: const Text(
-                'Save the Lotus address after confirmation. The name above is used only in Vase.',
-              ),
-            ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
+  InputDecoration _inputDecoration({
+    required String labelText,
+    String? hintText,
+    Widget? suffixIcon,
+  }) => InputDecoration(
+    labelText: labelText,
+    hintText: hintText,
+    labelStyle: const TextStyle(color: LotusTokens.darkInkSecondary),
+    floatingLabelStyle: const TextStyle(
+      color: LotusTokens.darkAccentText,
+      fontWeight: FontWeight.w600,
+    ),
+    hintStyle: const TextStyle(color: LotusTokens.darkInkMuted),
+    filled: true,
+    fillColor: LotusTokens.darkSurfacePaper,
+    counterText: '',
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(
+      horizontal: LotusTokens.space4,
+      vertical: LotusTokens.space3,
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+      borderSide: const BorderSide(color: LotusTokens.darkBorderDefault),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+      borderSide: const BorderSide(
+        color: LotusTokens.darkAccentPrimary,
+        width: 1.5,
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+      borderSide: const BorderSide(color: LotusTokens.darkSemanticDanger),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+      borderSide: const BorderSide(
+        color: LotusTokens.darkSemanticDanger,
+        width: 1.5,
       ),
-      TextButton(
-        onPressed: _saving ? null : _save,
-        child: Text(_saving ? 'Saving…' : 'Save'),
-      ),
-    ],
+    ),
+    suffixIcon: suffixIcon,
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final sheetTitle = widget.contact != null
+        ? 'Edit contact'
+        : widget.link != null
+        ? 'Add Lotus address'
+        : 'Add contact';
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: LotusTokens.darkSurfaceElevated,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: LotusTokens.darkBorderDefault),
+            left: BorderSide(color: LotusTokens.darkBorderDefault),
+            right: BorderSide(color: LotusTokens.darkBorderDefault),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              LotusTokens.space5,
+              LotusTokens.space3,
+              LotusTokens.space5,
+              LotusTokens.space5,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: LotusTokens.darkBorderStrong,
+                      borderRadius: BorderRadius.circular(
+                        LotusTokens.radiusPill,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: LotusTokens.space4),
+                Row(
+                  children: [
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _name,
+                      builder: (context, value, _) {
+                        final initials = _contactInitials(value.text);
+                        return Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: LotusTokens.darkAccentBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: LotusTokens.darkAccentBorder,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: initials.isNotEmpty
+                              ? Text(
+                                  initials,
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkAccentText,
+                                    fontSize: LotusTokens.fontSizeSm,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                )
+                              : Icon(
+                                  widget.contact == null
+                                      ? Icons.person_add_outlined
+                                      : Icons.person_outline,
+                                  color: LotusTokens.darkAccentPrimary,
+                                  size: 20,
+                                ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: LotusTokens.space3),
+                    Expanded(
+                      child: Text(
+                        sheetTitle,
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkPrimary,
+                          fontSize: LotusTokens.fontSizeLg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _address,
+                      builder: (context, value, _) {
+                        final destinationKind = _destinationKindFor(value.text);
+                        if (destinationKind == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final isPayCode =
+                            destinationKind == _DestinationKind.paymentCode;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space2,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isPayCode
+                                ? LotusTokens.darkAccentBg
+                                : LotusTokens.darkSemanticSuccessBg,
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                            border: Border.all(
+                              color: isPayCode
+                                  ? LotusTokens.darkAccentBorder
+                                  : LotusTokens.darkSemanticSuccessBorder,
+                            ),
+                          ),
+                          child: Text(
+                            isPayCode ? 'Payment code' : 'Lotus address',
+                            style: TextStyle(
+                              color: isPayCode
+                                  ? LotusTokens.darkAccentText
+                                  : LotusTokens.darkSemanticSuccessText,
+                              fontSize: LotusTokens.fontSizeXs,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: LotusTokens.space4),
+                TextField(
+                  controller: _address,
+                  focusNode: _addressFocus,
+                  enabled: !_saving,
+                  autofocus: widget.link != null,
+                  maxLines: 1,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => _clearErrorIfNeeded(),
+                  onSubmitted: (_) => _nameFocus.requestFocus(),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: const TextStyle(
+                    color: LotusTokens.darkInkPrimary,
+                    fontFamily: 'monospace',
+                    fontSize: LotusTokens.fontSizeSm,
+                  ),
+                  decoration: _inputDecoration(
+                    labelText: 'Payment code or address',
+                    hintText: 'xpi1… or payment code',
+                    suffixIcon: Padding(
+                      padding: const EdgeInsets.only(right: LotusTokens.space1),
+                      child: TextButton(
+                        onPressed: _saving ? null : _pasteAddress,
+                        style: TextButton.styleFrom(
+                          foregroundColor: LotusTokens.darkAccentText,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space3,
+                            vertical: LotusTokens.space1,
+                          ),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                          ),
+                        ),
+                        child: const Text(
+                          'Paste',
+                          style: TextStyle(
+                            fontSize: LotusTokens.fontSizeXs,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: LotusTokens.space3),
+                TextField(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  enabled: !_saving,
+                  autofocus: widget.contact == null && widget.link == null,
+                  maxLength: 120,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => _clearErrorIfNeeded(),
+                  onSubmitted: (_) => _noteFocus.requestFocus(),
+                  textCapitalization: TextCapitalization.words,
+                  style: const TextStyle(color: LotusTokens.darkInkPrimary),
+                  decoration: _inputDecoration(
+                    labelText: 'Name',
+                    hintText: 'Alice',
+                  ),
+                ),
+                const SizedBox(height: LotusTokens.space3),
+                TextField(
+                  controller: _note,
+                  focusNode: _noteFocus,
+                  enabled: !_saving,
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: 1000,
+                  textInputAction: TextInputAction.newline,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => _clearErrorIfNeeded(),
+                  style: const TextStyle(
+                    color: LotusTokens.darkInkPrimary,
+                    fontSize: LotusTokens.fontSizeSm,
+                  ),
+                  decoration: _inputDecoration(
+                    labelText: 'Notes',
+                    hintText: 'Met at Lotus meetup, favorite coffee, etc.',
+                  ),
+                ),
+                if (_isLinkedPhoneContact) ...[
+                  const SizedBox(height: LotusTokens.space2),
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.sync_rounded,
+                        size: 14,
+                        color: LotusTokens.darkInkMuted,
+                      ),
+                      SizedBox(width: LotusTokens.space2),
+                      Expanded(
+                        child: Text(
+                          'Saves to Vase and updates this phone contact.',
+                          style: TextStyle(
+                            color: LotusTokens.darkInkMuted,
+                            fontSize: LotusTokens.fontSizeXs,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: LotusTokens.space3),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LotusTokens.space3,
+                      vertical: LotusTokens.space2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: LotusTokens.darkSemanticDangerBg,
+                      borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                      border: Border.all(
+                        color: LotusTokens.darkSemanticDangerBorder,
+                      ),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: LotusTokens.darkSemanticDangerText,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: LotusTokens.space5),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              Navigator.pop(context);
+                            },
+                      style: TextButton.styleFrom(
+                        foregroundColor: LotusTokens.darkInkSecondary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: LotusTokens.space3,
+                          vertical: LotusTokens.space3,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: LotusTokens.space2),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _saving ? null : () => _save(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: LotusTokens.darkInkPrimary,
+                          side: const BorderSide(
+                            color: LotusTokens.darkBorderStrong,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space3,
+                            vertical: LotusTokens.space3,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          _saving ? 'Saving…' : 'Save',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: LotusTokens.space2),
+                    Expanded(
+                      flex: 2,
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _address,
+                        builder: (context, value, _) {
+                          final canSaveAndPay =
+                              !_saving &&
+                              _destinationKindFor(value.text) != null;
+                          return ElevatedButton.icon(
+                            onPressed: canSaveAndPay
+                                ? () => _save(payAfter: true)
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: LotusTokens.darkAccentPrimary,
+                              foregroundColor: LotusTokens.darkInkOnAccent,
+                              disabledBackgroundColor:
+                                  LotusTokens.darkSurfaceMuted,
+                              disabledForegroundColor: LotusTokens.darkInkMuted,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LotusTokens.space4,
+                                vertical: LotusTokens.space3,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LotusTokens.radiusPill,
+                                ),
+                              ),
+                            ),
+                            icon: const Icon(Icons.send_rounded, size: 16),
+                            label: const Text(
+                              'Save & Pay',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

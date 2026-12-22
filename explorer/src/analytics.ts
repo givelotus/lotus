@@ -1,5 +1,6 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
-import { link, node } from './records.js';
+import { networkBase } from './network-base.js';
+import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
@@ -71,6 +72,7 @@ function completeNativeMetric(metric: Metric, totals: ObjectValue | undefined): 
   return typeof expected === 'string' && /^[1-9][0-9]*$/.test(expected) && known === expected;
 }
 function currentValue(env: Envelope, metric: Metric) {
+  if (metric.id === 'blocks' && env.data.window_blocks === '0') return null;
   if (metric.id === 'explicit_burn' || metric.id === 'gross_payout') {
     const accounting = record(env.data.accounting);
     const totals = record(accounting?.totals);
@@ -177,19 +179,19 @@ function statusText(text: string) {
   p.setAttribute('aria-live', 'polite');
   return p;
 }
-function independent(target: HTMLElement, signal: AbortSignal, task: () => Promise<HTMLElement[]>): () => void {
+function independent(target: HTMLElement, signal: AbortSignal, task: () => Promise<HTMLElement[]>): () => Promise<void> {
   let running = false;
   const live = statusText('Loading…');
   const content = node('div');
   target.replaceChildren(live, content);
-  return function load() {
-    if (running || signal.aborted) return;
+  return function load(): Promise<void> {
+    if (running || signal.aborted) return Promise.resolve();
     running = true;
     live.classList.remove('visually-hidden');
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');
     content.replaceChildren();
-    void task().then(elements => {
+    return task().then(elements => {
       if (!signal.aborted) {
         live.classList.add('visually-hidden');
         live.textContent = 'Observation loaded.';
@@ -204,7 +206,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: () => Promi
           : 'Unable to load this observation. No values are assumed.';
       const retry = node('button', 'Retry') as HTMLButtonElement;
       retry.type = 'button';
-      retry.addEventListener('click', load);
+      retry.addEventListener('click', () => { void load(); });
       content.replaceChildren(retry);
     }).finally(() => {
       running = false;
@@ -212,6 +214,21 @@ function independent(target: HTMLElement, signal: AbortSignal, task: () => Promi
     });
   };
 }
+function infoTip(label: string, bodyNodes: (string | HTMLElement)[]) {
+  const wrap = node('details');
+  wrap.className = 'analytics-info-tip';
+  const btn = node('summary', '?');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  const body = node('div');
+  body.className = 'analytics-info-body';
+  for (const item of bodyNodes) {
+    body.append(typeof item === 'string' ? node('p', item) : item);
+  }
+  wrap.append(btn, body);
+  return wrap;
+}
+
 function sourceStatus(env: Envelope): HTMLElement[] {
   const data = env.data;
   const assumptions = record(data.assumptions);
@@ -225,29 +242,49 @@ function sourceStatus(env: Envelope): HTMLElement[] {
     q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
     basis === 'native_coinbase_payout' ? 'Uses gross coinbase payout; miner allocation unavailable.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
   ].filter(Boolean).join(' ');
-  const notes = node('p', networkNotice(env));
-  notes.className = 'analytics-warning';
   const source = node('p', provenance);
   source.className = 'analytics-source-line';
   const rate = assumptions?.rate_source;
   const effective = assumptions?.rate_effective_date;
   if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + (assumptions?.rate_carried_forward===true?' — latest prior reported period.':'.')));
-  return [notes, source, node('p', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.')];
+  const metaRow = node('div');
+  metaRow.className = 'analytics-meta-row';
+  const observed = node('span', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.');
+  observed.className = 'analytics-observed';
+  const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
+  methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
+  metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
+  return [metaRow];
 }
-function currentCards(env: Envelope, area: Area, selection?: Selection) {
+let scrollChartIntoView = false;
+
+function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
   const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['hashrate','difficulty','interval','transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
   for (const metric of selectedMetrics) {
     const value = currentValue(env, metric);
     const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
-    grid.append(card(metric.label, numberWithUnit(value, metric), value === null ? 'Not established by this source' : area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
-      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value));
+    const isActive = selection?.metric.id === metric.id;
+    const item = card(metric.label, numberWithUnit(value, metric), value === null ? 'Not established by this source' : area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
+      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value);
+    if (selection && chartTarget) {
+      if (isActive) item.setAttribute('aria-current', 'true');
+      item.addEventListener('click', event => {
+        if (isActive) {
+          event.preventDefault();
+          chartTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          scrollChartIntoView = true;
+        }
+      });
+    }
+    grid.append(item);
   }
   return grid;
 }
 
-export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[]) {
+export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void) {
   const price = panel('XPI energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
@@ -269,15 +306,22 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
     const env = await new PinnedView(client, signal).get('/price');
     signal.throwIfAborted();
     warning.textContent = networkNotice(env);
-    return [currentCards(env, 'price'), ...sourceStatus(env).slice(1), link('/price', 'View method, assumptions and charts')];
+    return [currentCards(env, 'price'), ...sourceStatus(env), link('/price', 'View method, assumptions and charts')];
   });
   const startStats = independent(stats.content, signal, async () => {
     const env = await new PinnedView(client, signal).get('/stats');
-    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
+    const mempool = parseMempool(env.data.mempool);
+    grid.querySelector('[data-mempool-overview="true"]')?.remove();
+    if (mempool) grid.prepend(mempoolOverviewCard(mempool));
+    onMempool?.(mempool);
+    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
+      ? env.data.window_blocks + '-block window'
+      : 'unpinned explorer (oracle disabled)';
+    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
   const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
   freshness.append(link('/status', 'View index freshness and coverage'));
-  return { elements: [price.section, grid, freshness, stats.section], start: () => { startPrice(); startStats(); } };
+  return { elements: [price.section, grid, freshness, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
 function chartOptions(selection: Selection) {
@@ -305,11 +349,10 @@ function chartOptions(selection: Selection) {
     if (selection.range === range) item.setAttribute('aria-current', 'page');
     ranges.append(item);
   }
-  const dates = node('details');
+  const dates = node('div');
   dates.className = 'analytics-custom-dates';
-  if (selection.range === 'custom') dates.setAttribute('open', '');
   const form = node('form') as HTMLFormElement;
-  form.className = 'history-dates';
+  form.className = 'history-dates analytics-dates-inline';
   const defaultTo = Math.floor(Date.now() / day) * day + day;
   const field = (text: string, value: string) => {
     const dateLabel = node('label', text);
@@ -332,7 +375,7 @@ function chartOptions(selection: Selection) {
     validation.textContent = '';
     location.hash = routeFor(selection.area, selection.metric.id, 'custom', selection.window, chosen);
   });
-  dates.append(node('summary', 'Choose dates'), form);
+  dates.append(form);
   controls.append(metricField, ranges, dates);
   if (selection.note) controls.append(statusText(selection.note));
   return controls;
@@ -491,14 +534,17 @@ function chart(series: Series, metric: Metric) {
   slider.type = 'range';
   slider.min = '0'; slider.max = String(series.points.length - 1); slider.step = '1';
   slider.value = String(series.points.reduce((last, p, i) => p.value === null ? last : i, 0));
-  const selected = node('p');
-  selected.className = 'analytics-selected';
+  const selected = node('div');
+  selected.className = 'analytics-selected analytics-meta-row';
   selected.setAttribute('aria-live', 'polite');
   function update() {
     const i = Number(slider.value);
     const point = series.points[i]!;
     const description = bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : point.value + (metric.unit ? ' ' + metric.unit : '')) + ' · ' + point.status;
-    selected.textContent = description + (point.provenance ? ' · ' + point.provenance : '');
+    const compact = node('span', bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : numberWithUnit(point.value, metric)) + ' · ' + point.status);
+    if (point.value !== null) compact.title = point.value + (metric.unit ? ' ' + metric.unit : '');
+    selected.replaceChildren(compact);
+    if (point.provenance) selected.append(infoTip('Point provenance notes', [point.provenance]));
     slider.setAttribute('aria-valuetext', description);
     cursor.setAttribute('x1', String(x(i)));
     cursor.setAttribute('x2', String(x(i)));
@@ -523,6 +569,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const startCurrent = independent(current.content, signal, async () => {
     const query = selection.window ? '?window_blocks=' + selection.window : '';
     const env = await new PinnedView(client, signal).get('/' + selection.area + query);
+    if (selection.area === 'price') intro.textContent = networkNotice(env);
     const value = currentValue(env, selection.metric);
     const hero = node('strong', numberWithUnit(value, selection.metric));
     hero.className = 'analytics-hero-value';
@@ -531,12 +578,15 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     details.append(node('summary', selection.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
     if (selection.area === 'price') details.append(node('p', 'Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified XPI reward or gross coinbase payout for AVU/XPI. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.'));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
+    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
+      ? env.data.window_blocks + '-block window'
+      : 'unpinned explorer (oracle disabled)';
     const summary = selection.area === 'price' ? sourceStatus(env) :
-      [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window.')];
-    const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection)] : []), details];
+      [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.')];
+    const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection, history.section)] : []), details];
     if (selection.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-      method.href = '/v1/explorer/oracle/methodology';
+      method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
       details.append(method);
     }
     return elements;
@@ -558,10 +608,19 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));
     }
     provenance.append(revisions, technical(series.anchor.snapshot));
-    return [node('p', note + dates), node('p', series.notes + vintage), node('p', 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.'), chart(series, selection.metric), provenance];
+    const metaRow = node('div');
+    metaRow.className = 'analytics-meta-row';
+    const rangeSummary = node('span', note + dates + ' · Block ' + series.anchor.snapshot.height + '.');
+    rangeSummary.className = 'analytics-observed';
+    metaRow.append(rangeSummary, infoTip('Coverage and revision notes', [series.notes + vintage, 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.']));
+    if (scrollChartIntoView) {
+      scrollChartIntoView = false;
+      queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+    return [metaRow, chart(series, selection.metric), provenance];
   });
   const controls = chartOptions(selection);
   history.section.insertBefore(controls, history.content);
   history.section.insertBefore(description, controls);
-  return { elements: [intro, current.section, history.section], start: () => { startCurrent(); startHistory(); } };
+  return { elements: [intro, current.section, history.section], start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}) };
 }

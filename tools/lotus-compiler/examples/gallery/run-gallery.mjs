@@ -8,9 +8,12 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../../dist/generic.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = process.argv[2];
-if (!out) throw new Error('usage: node examples/gallery/run-gallery.mjs OUTPUT_DIR [VM_REFERENCE_PACKAGE]');
-mkdirSync(out, { recursive: true });
+const args = process.argv.slice(2);
+const [out, explicitVmPackage] = args;
+if (!out || args.length > 2 || args.some(arg => arg.startsWith('--'))) {
+  throw new Error('usage: node examples/gallery/run-gallery.mjs OUTPUT_DIR [VM_REFERENCE_PACKAGE]');
+}
+const artifacts = new Map();
 const owner3 = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
 const owner4 = 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13';
 const preimage = Buffer.alloc(32);
@@ -18,7 +21,7 @@ preimage.set(Buffer.from('lotus gallery', 'utf8'));
 const digest = Buffer.from((await import('node:crypto')).createHash('sha256').update(preimage).digest()).toString('hex');
 const read = name => readFileSync(join(here, `${name}.lotus`), 'utf8');
 const hex = data => Buffer.from(data).toString('hex');
-const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`Lotus/v2/${name}\0`), data]));
+const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`Lotus/${name}\0`), data]));
 const compactSize = n => n < 253 ? Buffer.from([n]) : n <= 65535 ? Buffer.from([253, n & 255, n >> 8]) : (() => { throw new Error('gallery script too large'); })();
 function compareLE(a, b) { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }
 function checkMethod(method, root) {
@@ -38,7 +41,7 @@ function compile(name, sourceName, contract, bindings) {
   const artifact = compileContract(read(sourceName), { contract, bindings });
   if (artifact.policy.root !== artifact.policy.branches[0]) throw new Error(`${name}: output branch root mismatch`);
   for (const method of artifact.methods) checkMethod(method, artifact.policy.root);
-  writeFileSync(join(out, `${name}.json`), JSON.stringify(artifact, null, 2) + '\n');
+  artifacts.set(name, artifact);
   return artifact;
 }
 
@@ -65,10 +68,11 @@ if (changedLink.policy.root === results.linked.policy.root) throw new Error('lin
 
 const fixturePath = join(here, '../../fixtures/generic-payment-v2.json');
 let paymentEvidence;
-if (existsSync(fixturePath)) {
+{
   const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
   const method = results.payment.methods[0];
-  if (fixture.artifact.methods[0].scriptHex !== method.scriptHex || fixture.valid.leaf !== method.leaf ||
+  if (fixture.artifact.commitmentProfile !== results.payment.commitmentProfile ||
+      fixture.artifact.methods[0].scriptHex !== method.scriptHex || fixture.valid.leaf !== method.leaf ||
       fixture.context.coin.branches[0] !== results.payment.policy.root) throw new Error('signed generic Payment fixture uses a different compiler artifact');
   const { prepareContractCall, finalizeContractCall } = await import('../../dist/call-runtime.js');
   const coin = o => ({ value: BigInt(o.valueAtoms), branches: o.branches, paths: o.paths });
@@ -87,24 +91,38 @@ if (existsSync(fixturePath)) {
 }
 
 const localVmPackage = join(here, '../../../../tools/lotus-v2-reference');
+const referenceModule = 'lotus_v2_reference';
+const compatibleDefault = process.env.LOTUS_V2_REFERENCE ?? process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ??
+  process.env.LOTUS_V2_REFERENCE_PATH ?? (existsSync(join(localVmPackage, referenceModule, 'vm_runner.py')) ? localVmPackage : undefined);
 const vmPackage = process.env.LOTUS_V2_SKIP_VM === '1' ? undefined :
-  process.argv[3] ?? (existsSync(join(localVmPackage, 'lotus_v2_reference', 'vm_runner.py')) ? localVmPackage : undefined);
+  explicitVmPackage ?? compatibleDefault;
 const vmResults = {};
 if (vmPackage) {
-  if (!existsSync(join(vmPackage, 'lotus_v2_reference', 'vm_runner.py'))) throw new Error('VM_REFERENCE_PACKAGE does not contain vm_runner.py');
+  if (!existsSync(join(vmPackage, referenceModule, 'vm_runner.py'))) throw new Error('VM_REFERENCE_PACKAGE does not contain vm_runner.py');
+  function runVm(args, input) {
+    const run = spawnSync(process.env.LOTUS_V2_PYTHON || 'python3', args, {
+      input, encoding: 'utf8', env: { ...process.env, PYTHONPATH: vmPackage },
+    });
+    // The invocation runner returns 1 for a script rejection and still reports JSON.
+    if ((run.status !== 0 && run.status !== 1) || !run.stdout) {
+      throw new Error(`VM runner failed: ${run.stderr || run.error?.message || run.status}`);
+    }
+    return run.stdout;
+  }
+  const paymentMethod = results.payment.methods[0];
+  const referenceLeaf = runVm(['-c', `import sys
+from lotus_v2_reference.vm import branch_leaf_hash
+print(branch_leaf_hash(bytes.fromhex(sys.argv[1])).hex())`, paymentMethod.scriptHex]).trim();
+  if (referenceLeaf !== paymentMethod.leaf) throw new Error('reference VM does not match the node commitments');
   const assigned = [[0x00,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]];
   const opcodeCosts = {};
   for (const [first,last] of assigned) for (let op = first; op <= last; op++) opcodeCosts[op.toString(16).padStart(2,'0')] = (op === 0xbb || op === 0xbc) ? 1000 : 1;
-  const profile = { max_script_bytes: 8192, max_arguments: 16, max_element_bytes: 8192, max_stack_items: 128,
+  const vmLimits = { max_script_bytes: 8192, max_arguments: 16, max_element_bytes: 8192, max_stack_items: 128,
     max_altstack_items: 64, max_vm_bytes: 65536, max_ast_depth: 32, max_invocation_cost: 1000000,
     structural_byte_cost: 1, opcode_costs: opcodeCosts };
   function invoke(method, args, signing) {
-    const invocation = { script: method.scriptHex, args, input_count: 1, output_count: 1, profile, ...(signing ? { signing } : {}) };
-    const run = spawnSync(process.env.LOTUS_V2_PYTHON || 'python3', ['-m', 'lotus_v2_reference.vm_runner'], {
-      input: JSON.stringify(invocation), encoding: 'utf8', env: { ...process.env, PYTHONPATH: vmPackage },
-    });
-    if (!run.stdout) throw new Error(`VM runner failed: ${run.stderr}`);
-    return JSON.parse(run.stdout);
+    const invocation = { script: method.scriptHex, args, input_count: 1, output_count: 1, profile: vmLimits, ...(signing ? { signing } : {}) };
+    return JSON.parse(runVm(['-m', `${referenceModule}.vm_runner`], JSON.stringify(invocation)));
   }
   for (const name of ['hashlock','helper']) {
     const method = results[name].methods[0];
@@ -142,5 +160,9 @@ const summary = {
   vm: vmResults,
   limitations: ['No state, token mint, relative lock, or complete block validation in this compiler slice.', 'A linked constant comparison commits to known bytes; it does not enforce execution of the referenced contract.', 'VM execution is one invocation with caller-supplied signing digest, not a full transaction or block verdict.'],
 };
+mkdirSync(out, { recursive: true });
+for (const [name, artifact] of artifacts) {
+  writeFileSync(join(out, `${name}.json`), JSON.stringify(artifact, null, 2) + '\n');
+}
 writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
 console.log(JSON.stringify(summary, null, 2));

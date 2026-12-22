@@ -27,15 +27,31 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
-		return errors.New("usage: stats {init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
+	if len(args) > 0 && args[0] == "web" {
+		return runWeb(ctx, args[1:])
 	}
-	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
-		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),
-		IndexProfile: os.Getenv("STATS_INDEX_PROFILE"),
-	}}
+	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
+		return errors.New("usage: stats {web [flags]|init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
+	}
+	id, err := statsIdentityFromEnv(os.Getenv, embeddedWebUI())
+	if err != nil {
+		return err
+	}
+	if id.Binding.IndexProfile == "" && id.checkpointHeight() == 0 && hashPattern.MatchString(id.Binding.Genesis) {
+		base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
+		if err != nil {
+			return err
+		}
+		if id.Binding.IndexProfile, err = awaitNodeIndexProfile(ctx, sourceClient(), base.JoinPath("status"), id.Binding); err != nil {
+			return err
+		}
+	}
 	if !id.valid() {
-		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE")
+		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE (mainnet: STATS_BLOCK_ONE unset, STATS_INDEX_PROFILE optional)")
+	}
+	hashOrder, err := resolveStatsHashOrder(id.Profile, os.Getenv, embeddedWebUI())
+	if err != nil {
+		return err
 	}
 	dsn := os.Getenv("STATS_DATABASE_URL")
 	if dsn == "" {
@@ -48,6 +64,9 @@ func run(ctx context.Context, args []string) error {
 	suffix := os.Getenv("STATS_MANAGED_ROLE_SUFFIX")
 	target, err := managedDatabaseTarget(suffix, args[0])
 	if err != nil {
+		return err
+	}
+	if err := managedChain(suffix, id); err != nil {
 		return err
 	}
 	if err := target.validate(config.ConnConfig.Database, config.ConnConfig.User); err != nil {
@@ -74,12 +93,20 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("managed statistics database identity verification failed")
 		}
 	}
-	db := store{pool, id}
+	db := store{db: pool, id: id, hashOrder: hashOrder}
 	switch args[0] {
 	case "init":
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		// Emptying a database after a chain reset can outlast a plain migration.
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		return db.initManaged(ctx, suffix)
+		return db.initProving(ctx, suffix, func(ctx context.Context) error {
+			base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
+			if err != nil {
+				return err
+			}
+			_, err = source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}.open(ctx)
+			return err
+		})
 	case "sources-poll", "sources-poll-once":
 		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
 	case "sources-import-hardware":
@@ -91,7 +118,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		upstream := source{base, sourceClient(), id}
+		upstream := source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}
 		poll := time.NewTicker(10 * time.Second)
 		defer poll.Stop()
 		for {
@@ -148,7 +175,7 @@ func serve(ctx context.Context, db store) error {
 		return err
 	}
 	server := &http.Server{Handler: db.handler(), ReadHeaderTimeout: 3 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10}
+		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 620 * time.Second, MaxHeaderBytes: 8 << 10}
 	serverErr := make(chan error, 1)
 	go func() { serverErr <- server.Serve(listener) }()
 	log.Printf("statistics API listening at %s", listener.Addr())

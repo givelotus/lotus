@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,7 +36,7 @@ func explorerE2E(t *testing.T) bool {
 	return true
 }
 
-func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, profile, rpcCheckpoint, kind, label string) (*exec.Cmd, string) {
+func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, profile, rpcCheckpoint, kind, label, registry string) (*exec.Cmd, string) {
 	t.Helper()
 	mode := "--pinned"
 	if kind == "captured-testnet" {
@@ -42,6 +44,9 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 	}
 	cmd := exec.CommandContext(ctx, "node", "server.mjs", mode, "--port", "0", "--api", chronik, "--stats-api", stats)
 	cmd.Dir = ".."
+	if kind == "captured-testnet" {
+		cmd.Dir = explorerForCapturedTestnet(t, dir, profile)
+	}
 	// Keep fixture identity independent of caller environment.
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -49,7 +54,10 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
-	cmd.Env = append(cmd.Env, "LOTUS_PROFILE="+profile, "LOTUS_BLOCK_ONE_RPC="+rpcCheckpoint, "CHRONIK_API_PREFIX=/v2/explorer/v1")
+	cmd.Env = append(cmd.Env, "LOTUS_PROFILE="+profile, "LOTUS_BLOCK_ONE_RPC="+rpcCheckpoint)
+	if registry != "" {
+		cmd.Env = append(cmd.Env, "LOTUS_PROFILE_REGISTRY="+registry)
+	}
 	logfile := filepath.Join(dir, label+"-explorer.log")
 	startRegtestProcess(t, cmd, logfile)
 	endpoint := ""
@@ -70,9 +78,96 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 	return cmd, endpoint
 }
 
-func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile, phase string) {
+// The capture is of an earlier testnet, which the registry keeps but no longer
+// names as the active one. The public testnet Explorer reads only the registry
+// packaged beside it, so run a copy of the built Explorer whose packaged
+// registry names the captured chain as the active testnet. Nothing else in the
+// registry changes: the Explorer still checks the capture against the recorded
+// genesis, block one and daemon of that profile.
+func explorerForCapturedTestnet(t *testing.T, dir, profile string) string {
+	t.Helper()
+	root := filepath.Join(dir, "captured-explorer")
+	copyFiles := func(from, to string) {
+		entries, err := os.ReadDir(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(to, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if !entry.Type().IsRegular() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(from, entry.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(to, entry.Name()), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	copyFiles("..", root)
+	copyFiles(filepath.Join("..", "dist"), filepath.Join(root, "dist"))
+	// The Nuxt web UI (npm run build) is a directory tree served by server.mjs.
+	webui := filepath.Join("..", "webui")
+	if err := filepath.WalkDir(webui, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(webui, path)
+		if err != nil {
+			return err
+		}
+		copyFiles(path, filepath.Join(root, "webui", rel))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := os.ReadFile("source-baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "stats"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "stats", "source-baseline.json"), baseline, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if modules, err := filepath.Abs(filepath.Join("..", "node_modules")); err == nil {
+		if _, err := os.Stat(modules); err == nil {
+			if err := os.Symlink(modules, filepath.Join(root, "node_modules")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	packaged := filepath.Join(root, "dist", "network-profiles.json")
+	var registry map[string]any
+	raw, err := os.ReadFile(packaged)
+	if err != nil || json.Unmarshal(raw, &registry) != nil {
+		t.Fatalf("unreadable packaged registry: %v", err)
+	}
+	active, ok := registry["active_profiles"].(map[string]any)
+	if !ok {
+		t.Fatal("packaged registry names no active profiles")
+	}
+	active["testnet"] = profile
+	if raw, err = json.Marshal(registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(packaged, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile, phase string, nativeTotals *nativeForkTotals) {
 	t.Helper()
 	cmd := exec.CommandContext(ctx, "node", "tests/economic-native-e2e.mjs", endpoint, kind, revision, strconv.Itoa(buckets), staleFile, phase)
+	if nativeTotals != nil {
+		cmd.Args = append(cmd.Args, nativeTotals.work.String(), nativeTotals.payout.String())
+	}
 	cmd.Dir = ".."
 	data, err := cmd.CombinedOutput()
 	if err != nil {
@@ -106,7 +201,7 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &captured) != nil {
 		t.Fatalf("unreadable testnet capture: %v", err)
 	}
-	id := identity{"lotus-v2-public-testnet-2", captured.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
+	id := identity{"lotus-public-testnet-2", captured.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
 	snap := snapshot{id.Binding, id.BlockOne, "1", "captured-testnet-fixture", "1"}
 	cover := coverage{"0", "1", true, "canonical_confirmed"}
 	tip := anchor{id.BlockOne, "1"}
@@ -133,19 +228,37 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 		}
 	}
 	upstreamHTTP := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, sourcePrefix)
-		w.Header().Set("Content-Type", "application/json")
 		pin := r.URL.Query().Get("snapshot_token")
 		if pin != "" && pin != token {
 			http.Error(w, "stale", 409)
 			return
 		}
-		write := func(data any) {
-			_ = json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "snapshot": snap, "coverage": cover, "snapshot_token": token, "data": data})
+		gen := uint64(1)
+		pbSnap := toPBSnapshot(snap)
+		pbCov := toPBCoverage(cover)
+		if r.URL.Path == "/status" {
+			writeProto(w, &chronikpb.LotusStatusResponse{
+				Ready:               true,
+				Reason:              "ready",
+				IndexedAnchor:       toPBAnchor(tip),
+				AuthoritativeAnchor: toPBAnchor(tip),
+				Binding:             toPBBinding(id.Binding),
+				Coverage:            pbCov,
+				Generation:          &gen,
+				ServiceEpoch:        epochBytes(snap.Epoch),
+				Capabilities: &chronikpb.LotusCapabilities{
+					Blocks: true, Transactions: true, TransactionWire: true,
+					Outputs: true, Assets: true, AssetEvents: true, Branches: true,
+				},
+				Limits: &chronikpb.LotusLimits{
+					CursorBytes: 2048, ExaminedRecords: 1024, KeyReads: 4096,
+					PageSize: 100, RequestBytes: 32768, ResponseBytes: 262144, WireChunkBytes: 32768,
+				},
+			})
+			return
 		}
+		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
 		switch path {
-		case "status":
-			_ = json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": tip, "authoritative_anchor": tip, "binding": id.Binding, "coverage": cover, "generation": "1", "service_epoch": snap.Epoch, "capabilities": map[string]bool{"blocks": true, "transactions": true, "transaction_wire": true, "outputs": true, "assets": true, "asset_events": true, "branches": true, "accepted_pool": false, "detached_history": false, "finality": false}, "limits": map[string]string{"cursor_bytes": "2048", "examined_records": "1024", "key_reads": "4096", "page_size": "100", "request_bytes": "32768", "response_bytes": "262144", "wire_chunk_bytes": "32768"}})
 		case "blocks":
 			before, _ := strconv.Atoi(r.URL.Query().Get("before_height"))
 			size, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
@@ -154,23 +267,41 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 				return
 			}
 			top := min(1, before-1)
-			items := make([]map[string]any, 0, size)
+			items := make([]*chronikpb.LotusBlockSummary, 0, size)
 			for i := top; i >= 0 && len(items) < size; i-- {
-				items = append(items, captured.Seed.Data.Items[1-i])
+				items = append(items, jsonBlockSummaryToPB(captured.Seed.Data.Items[1-i]))
 			}
 			exhausted := top-len(items)+1 == 0
-			var next any
+			next := ""
 			if !exhausted {
 				next = "more"
 			}
-			write(map[string]any{"items": items, "exhausted": exhausted, "next_cursor": next})
+			writeProto(w, &chronikpb.LotusBlocksResponse{
+				SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
+				Items: items, Exhausted: exhausted, NextCursor: next,
+			})
 		case "blocks/by-height/1":
-			_ = json.NewEncoder(w).Encode(captured.Records["blocks/"+id.BlockOne])
+			rawRec, _ := json.Marshal(captured.Records["blocks/"+id.BlockOne])
+			writeProto(w, capturedRecordToProto("blocks/"+id.BlockOne, rawRec))
 		case "blocks/by-height/0":
-			_ = json.NewEncoder(w).Encode(captured.Records["blocks/"+id.Binding.Genesis])
+			rawRec, _ := json.Marshal(captured.Records["blocks/"+id.Binding.Genesis])
+			writeProto(w, capturedRecordToProto("blocks/"+id.Binding.Genesis, rawRec))
 		default:
 			if record, ok := captured.Records[path]; ok {
-				_ = json.NewEncoder(w).Encode(record)
+				rawRec, _ := json.Marshal(record)
+				msg := capturedRecordToProto(path, rawRec)
+				// Archived pre-reset capture predates Chronik serving coinbase inputs as mined.
+				if resp, ok := msg.(*chronikpb.LotusTxInputsResponse); ok && len(resp.Items) == 1 {
+					switch path {
+					case "transactions/by-id/7884aea8589a013e788d054c1860c9c7287c5abf3c95d4d52f088a425acbfe14/inputs":
+						resp.Items[0].PrevTxid = mustHex(zeroHash)
+						resp.Items[0].PrevIndex = 0
+					case "transactions/by-id/62e1a87b5cbd0f5372fb7783b9af23d2363b86e61fe630822eb731b5cde959e6/inputs":
+						resp.Items[0].PrevTxid = mustHex(id.Binding.Genesis)
+						resp.Items[0].PrevIndex = 1
+					}
+				}
+				writeProto(w, msg)
 			} else {
 				http.NotFound(w, r)
 			}
@@ -178,23 +309,23 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	}))
 	defer upstreamHTTP.Close()
 	base, _ := url.Parse(upstreamHTTP.URL)
-	upstream := source{base, sourceClient(), id}
+	upstream := source{base: base, http: sourceClient(), id: id, hashOrder: "native"}
 	admin := pg.open(t, fixtureAdmin)
 	owner := initStatsRoles(t, ctx, pg, admin, id)
-	chain := store{pg.open(t, fixtureIngest), id}
+	chain := store{db: pg.open(t, fixtureIngest), id: id, hashOrder: "native"}
 	if err := reconcile(ctx, chain, upstream); err != nil {
 		t.Fatal(err)
 	}
 	// Actual Go handler backed by the separate read-only login and PostgreSQL;
 	// no mock durable/source JSON bypasses validation.
-	reader := store{pg.open(t, fixtureReader), id}
+	reader := store{db: pg.open(t, fixtureReader), id: id, hashOrder: "native"}
 	statsHTTP := httptest.NewServer(reader.handler())
 	defer statsHTTP.Close()
-	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet")
+	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet", "")
 	cursorFile := filepath.Join(dir, "source-cursor.json")
-	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline")
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline", nil)
 	pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
-	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "verified-poll")
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "verified-poll", nil)
 	stopRegtestProcess(t, node)
 	t.Logf("captured native facts replayed on isolated profile %s; not live production", id.Profile)
 }
@@ -287,7 +418,7 @@ GRANT UPDATE(last_verified_at) ON lotus_stats.source_observations TO lotus_stats
 GRANT INSERT,UPDATE ON lotus_stats.source_poll_events TO lotus_stats_e2e_sources`); err != nil {
 		t.Fatal(err)
 	}
-	writer := store{pg.open(t, "lotus_stats_e2e_sources"), id}
+	writer := store{db: pg.open(t, "lotus_stats_e2e_sources"), id: id, hashOrder: "native"}
 	now := time.Now().UTC()
 	workbook, metadata := syntheticFreshEIA(t, now)
 	if err := pollSourcesOnce(ctx, writer, sourceMockClient(t, workbook, metadata), func() time.Time { return now }); err != nil {

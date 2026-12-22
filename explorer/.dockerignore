@@ -5,11 +5,13 @@
 !bundle-address.mjs
 !src/
 !src/**
-!index.html
-!favicon.png
-!icon-512.png
-!manifest.webmanifest
-!style.css
+!nuxt.config.ts
+!app/
+!app/**
+!public/
+!public/**
+!scripts/
+!scripts/**
 !server.mjs
 !oracle-api.mjs
 !oracle-source.mjs
@@ -23,3 +25,7 @@
 !stats/*.go
 !stats/schema.sql
 !stats/source-schema.sql
+!stats/webui/
+!stats/webui/index.html
+!stats/chronikpb/
+!stats/chronikpb/**

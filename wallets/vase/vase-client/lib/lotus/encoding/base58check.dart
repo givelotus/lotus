@@ -3,8 +3,10 @@ import 'package:collection/collection.dart';
 import 'utils.dart';
 import '../exceptions.dart';
 
+// ignore: constant_identifier_names
 const BASE58_ALPHABET =
     '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+// ignore: constant_identifier_names
 const MAP_BASE58 = [
   -1,
   -1,

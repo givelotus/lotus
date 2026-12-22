@@ -261,7 +261,9 @@ function algorithmFits(
   if (template.kind === 'p2wpkh') return algorithm === 'bip143'
   if (template.kind === 'p2tr') return algorithm === 'bip341'
   return (
-    algorithm === 'legacy' || algorithm === 'forkid' || algorithm === 'lotus'
+    algorithm === 'legacy' ||
+    algorithm === 'forkid' ||
+    algorithm === 'lotus-legacy'
   )
 }
 
@@ -271,7 +273,7 @@ function isAlgorithm(value: unknown): value is SighashAlgorithm {
     value === 'bip143' ||
     value === 'bip341' ||
     value === 'forkid' ||
-    value === 'lotus'
+    value === 'lotus-legacy'
   )
 }
 
@@ -438,7 +440,7 @@ function hashOptions(
   }
   // lotusd VerifyScript always builds ScriptExecutionData for a plain script,
   // so SignatureHashLotus sets ext_flag. Omitting it signs a digest nodes reject.
-  if (options.algorithm !== 'lotus') return plain
+  if (options.algorithm !== 'lotus-legacy') return plain
   return {
     ...plain,
     executedScriptHash: sha256d(template.scriptCode),

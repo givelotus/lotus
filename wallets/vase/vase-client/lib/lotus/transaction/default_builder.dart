@@ -4,16 +4,17 @@ import 'unlocking_script_builder.dart';
 import '../script/bchscript.dart';
 import '../signature.dart';
 
-mixin DefaultLockMixin on _DefaultLockBuilder implements LockingScriptBuilder {
+mixin DefaultLockMixin on DefaultLockBuilderBase
+    implements LockingScriptBuilder {
   @override
   BCHScript getScriptPubkey() {
     return script;
   }
 }
 
-abstract class _DefaultLockBuilder implements LockingScriptBuilder {
+abstract class DefaultLockBuilderBase implements LockingScriptBuilder {
   BCHScript _script = BCHScript();
-  _DefaultLockBuilder();
+  DefaultLockBuilderBase();
 
   BCHScript get scriptPubkey => getScriptPubkey();
 
@@ -25,11 +26,11 @@ abstract class _DefaultLockBuilder implements LockingScriptBuilder {
   BCHScript get script => _script;
 }
 
-class DefaultLockBuilder extends _DefaultLockBuilder with DefaultLockMixin {
+class DefaultLockBuilder extends DefaultLockBuilderBase with DefaultLockMixin {
   DefaultLockBuilder() : super();
 }
 
-mixin DefaultUnlockMixin on _DefaultUnlockBuilder
+mixin DefaultUnlockMixin on DefaultUnlockBuilderBase
     implements UnlockingScriptBuilder {
   @override
   BCHScript? getScriptSig() {
@@ -37,11 +38,11 @@ mixin DefaultUnlockMixin on _DefaultUnlockBuilder
   }
 }
 
-abstract class _DefaultUnlockBuilder extends SignedUnlockBuilder
+abstract class DefaultUnlockBuilderBase extends SignedUnlockBuilder
     implements UnlockingScriptBuilder {
   BCHScript? _script = BCHScript();
 
-  _DefaultUnlockBuilder();
+  DefaultUnlockBuilderBase();
 
   @override
   List<BCHSignature> signatures = <BCHSignature>[];
@@ -56,7 +57,7 @@ abstract class _DefaultUnlockBuilder extends SignedUnlockBuilder
   BCHScript? get script => _script;
 }
 
-class DefaultUnlockBuilder extends _DefaultUnlockBuilder
+class DefaultUnlockBuilder extends DefaultUnlockBuilderBase
     with DefaultUnlockMixin {
   DefaultUnlockBuilder() : super();
 }

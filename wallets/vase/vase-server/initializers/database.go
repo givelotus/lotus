@@ -9,11 +9,26 @@ import (
 )
 
 func ConnectToDB(ctx context.Context) (*pgxpool.Pool, error) {
-	dsn := os.Getenv("DB_STRING")
+	return connect(ctx, "DB_STRING")
+}
+
+func ConnectToBackupDB(ctx context.Context) (*pgxpool.Pool, error) {
+	return connect(ctx, "VASE_BACKUP_DB_STRING")
+}
+
+func connect(ctx context.Context, variable string) (*pgxpool.Pool, error) {
+	dsn := os.Getenv(variable)
 	if dsn == "" {
-		return nil, errors.New("DB_STRING is required")
+		return nil, errors.New(variable + " is required")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, errors.New("invalid database configuration")
+	}
+	if variable == "VASE_BACKUP_DB_STRING" {
+		config.ConnConfig.RuntimeParams["search_path"] = "pg_catalog,public,pg_temp"
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, errors.New("invalid database configuration")
 	}

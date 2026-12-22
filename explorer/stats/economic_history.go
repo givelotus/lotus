@@ -149,7 +149,9 @@ func parseEconomicQuery(query url.Values) (economicQuery, error) {
 
 func (s store) economicHistory(ctx context.Context, q economicQuery) (economicSeries, error) {
 	now := time.Now().UTC()
-	result := economicSeries{Profile: s.id.Profile, Genesis: s.id.Binding.Genesis, SigningChain: s.id.Binding.ChainID, IndexProfile: s.id.Binding.IndexProfile, BlockOne: s.id.BlockOne,
+	order := s.nodeHashOrder()
+	disp := displayIdentity(s.id, order)
+	result := economicSeries{Profile: disp.Profile, Genesis: disp.Binding.Genesis, SigningChain: disp.Binding.ChainID, IndexProfile: disp.Binding.IndexProfile, BlockOne: disp.BlockOne,
 		From: q.from.Format(economicLayout), To: q.to.Format(economicLayout), Interval: q.interval, DifficultyScale: strconv.FormatInt(difficultyScale, 10), Items: make([]economicBucket, 0),
 		Accounting: "header_timestamp_buckets; genesis_excluded_from_price_work_and_payout; gross_plain_native_coinbase_payout_not_subsidy_or_miner_share; explicit_native_burn_outputs_only; other_supply_burn_issuance_and_allocation_unqualified; empty_time_buckets_omitted"}
 	err := pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
@@ -164,8 +166,8 @@ func (s store) economicHistory(ctx context.Context, q economicQuery) (economicSe
 		if q.revision != "" && q.revision != result.Revision {
 			return errEconomicRevision
 		}
-		result.AsOf = anchor{v.tipHash, strconv.FormatInt(v.tipHeight, 10)}
-		result.SourceTip = anchor{v.sourceHash, strconv.FormatInt(v.sourceHeight, 10)}
+		result.AsOf = anchor{convertNodeHash(v.tipHash, order), strconv.FormatInt(v.tipHeight, 10)}
+		result.SourceTip = anchor{convertNodeHash(v.sourceHash, order), strconv.FormatInt(v.sourceHeight, 10)}
 		result.EconomicVersion = strconv.FormatInt(int64(v.economicVersion), 10)
 		result.ObservedAt, result.ValidatedAt = v.observed.UTC(), v.validated.UTC()
 		result.Availability = v.freshness

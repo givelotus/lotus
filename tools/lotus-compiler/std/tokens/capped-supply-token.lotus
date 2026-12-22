@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Capped-Supply Fungible Token using separate-branch STATEHASH commitment (branch 1)
@@ -12,7 +12,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
     next_issued = prev_issued + delta;
     require(next_issued <= max_supply);
     require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+    require(this.coin.branch(1) == bytes32(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
     let (tin, tout) = tx_token_balance(token_id);
     require(tout - tin == delta);
     seen_in = 0;
@@ -26,7 +26,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
          out.value == this.coin.value &&
          out.continues_branch(this.root) &&
          out.branch_count() == 2 &&
-         out.branch(1) == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) {
+         out.branch(1) == bytes32(state_hash(num2bin(next_issued, 16), num2bin(0, 16))) {
         continued += 1;
       }
     }
@@ -36,7 +36,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
   function lock_mint(sig: Signature, prev_issued: Amount) {
     require(checksig(sig, issuer));
     require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+    require(this.coin.branch(1) == bytes32(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
     let (tin, tout) = tx_token_balance(token_id);
     require(tout <= tin);
     seen_in = 0;
@@ -50,7 +50,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
          out.value == this.coin.value &&
          out.continues_branch(this.root) &&
          out.branch_count() == 2 &&
-         out.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) {
+         out.branch(1) == bytes32(state_hash(num2bin(prev_issued, 16), num2bin(1, 16))) {
         continued += 1;
       }
     }

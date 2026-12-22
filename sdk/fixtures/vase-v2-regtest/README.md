@@ -1,12 +1,16 @@
 # Lotus V2 SDK profile review
 
-The [network registry](../../../docs/lotus-v2/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Browser packages and mobile builds need package-local bindings at compile time. Regenerate them from the repository root after updating the registry.
+The [network registry](../../../docs/lotus/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Capture candidate regtest pins and generate the Dart, Nakamoto, and Browser Connect bindings together using a prebuilt node that supports the coinbase pipeline. Run this command from the repository root with Python 3 installed.
 
 ```sh
-python3 docs/lotus-v2/tools/generate_network_profiles.py --check
-python3 sdk/tools/generate_profile_bindings.py --frank /path/to/frank
-python3 sdk/tools/generate_profile_bindings.py --check --frank /path/to/frank
+node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd --require-digest-order
 ```
+
+Use `--require-digest-order` for C04 nodes. Omit it when capturing a verified earlier regtest node that displays RPC hashes in reverse order.
+
+The command prints the path to `candidate.json` in `.scratch/`. Review it with the adjacent `bindings/` directory. The `block_one.raw_block_hex` field contains the complete serialized block after the capture verifies its coinbase against the header’s transaction commitment. Use those bytes as `block_hex` if a future fast-sync pivot needs the block along with its UTXO roots and shards.
+
+After updating the registry and bindings, use `python3 sdk/tools/generate_profile_bindings.py --check` to verify that the active SDK bindings match the registry.
 
 The private Nakamoto revision and git bundle prerequisite are in the [Vase build instructions](../../../wallets/vase-web/README.md). Future SDK pins should include regenerated bindings. The profile checker exits on a byte mismatch. The standalone Rust core exposes the admitted profile and typed address encoder at `bitcoinsuite_core::lotus_v2`. Dart exposes `V2Network.regtest`. Nakamoto exposes `LOTUS_V2_REGTEST` and `LOTUS_V2_REGTEST_PROFILE`. Operator checkpoints are specific to a running instance.
 

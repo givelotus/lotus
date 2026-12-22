@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { schnorr } from "@noble/curves/secp256k1";
 import { compileContract } from "../dist/generic.js";
 import { hex, unhex } from "../dist/compiler.js";
-import { SPEC_FEE_PARAMETERS, finalizeTransactionCall, prepareTransactionCall } from "../dist/transaction-runtime.js";
+import { finalizeTransactionCall, prepareTransactionCall } from "../dist/transaction-runtime.js";
 import { pythonWith, referencePython } from "./support.mjs";
 
 // P01: CHECKSIG takes a 64-byte signature (mode 00) or 64 bytes and a mode byte 01 or 02.
@@ -30,7 +31,7 @@ const wallet = compileContract(
 const coin = (a, value) => ({ flags: 0, value, branches: [a.policy.root], paths: [[0]] });
 const spend = (a, args, value, prevIndex = 0) => ({ kind: "spend", prevTxid: "11".repeat(32), prevIndex, sequence: 0xffffffff,
   coin: coin(a, value), pathIndex: 0, witnesses: [{ artifact: a, methodName: "spend", args }] });
-const fee = { parameters: SPEC_FEE_PARAMETERS, rule: "consensus", maxFeeAtoms: 1_000_000n };
+const fee = { parameters: testRates, maxFeeAtoms: 1_000_000n };
 const intent = (inputs, outputs) => ({ profile: wallet.target, chainId, fee, inputs, outputs });
 
 function reference(t, final, plan, run) {
@@ -45,15 +46,15 @@ function reference(t, final, plan, run) {
   return JSON.parse(p.stdout);
 }
 
-test("a k-of-n signer can abstain with 64 zero bytes, and the plan asks only the others", (t) => {
+test("a k-of-n signer can abstain with an empty slot, and the plan asks only the others", (t) => {
   const plan = prepareTransactionCall(intent([spend(threshold, { sa: null, sb: "ABSTAIN", sc: null }, 100_000n)],
     [coin(wallet, 90_000n)]));
   assert.deepEqual(plan.requests.map((r) => r.key), ["0:0:sa", "0:0:sc"]);
   assert.ok(plan.requests.every((r) => r.mode === 0 && r.signingMode === "FULL"));
   const final = finalizeTransactionCall(plan, { "0:0:sa": sign(plan.requests[0].digest, 3), "0:0:sc": sign(plan.requests[1].digest, 5) });
   assert.equal(final.wire.length, plan.projectedFullBytes);
-  assert.ok(hex(final.wire).includes("40" + "00".repeat(64)), "the abstaining slot is 64 zero bytes");
-  // A signature for an abstaining slot is refused, and an empty signature is never produced.
+  assert.ok(!hex(final.wire).includes("40" + "00".repeat(64)), "there is no 64-zero abstain value");
+  // A signature for an abstaining slot is refused, and a requested slot is never left empty.
   assert.throws(() => finalizeTransactionCall(plan, { "0:0:sa": new Uint8Array(64), "0:0:sb": new Uint8Array(64), "0:0:sc": new Uint8Array(64) }),
     /signature slots mismatch/);
   assert.throws(() => finalizeTransactionCall(plan, { "0:0:sa": new Uint8Array(), "0:0:sc": new Uint8Array(64) }), /64-byte BIP340 signature/);

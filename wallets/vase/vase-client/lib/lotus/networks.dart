@@ -1,11 +1,15 @@
 import 'exceptions.dart';
 
+// ignore: constant_identifier_names
 enum NetworkType { MAIN, TEST, REGTEST, SCALINGTEST }
 
+// ignore: constant_identifier_names
 enum AddressType { PUBKEY_HASH, SCRIPT_HASH }
 
+// ignore: constant_identifier_names
 enum KeyType { PUBLIC, PRIVATE }
 
+// ignore: constant_identifier_names
 enum NetworkAddressType { MAIN_PKH, MAIN_P2SH, TEST_PKH, TEST_P2SH }
 
 /// Utility class used to inject strong typing into the [Address] class' representation of network and address types.
@@ -80,8 +84,6 @@ class Networks {
         return 196;
       case NetworkAddressType.TEST_PKH:
         return 111;
-      default:
-        return 0;
     }
   }
 

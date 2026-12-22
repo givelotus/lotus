@@ -38,7 +38,7 @@ test('unsigned token-rule invocations in the offline fixture verify', vmTest, ()
 
 test('offline bundle byte, version, script, and proof mutations reject', vmTest, () => {
   const mutations = [
-    [b => { b.schema = 'lotus/offline-bundle/2'; }, /lotus-v2\/offline-bundle\/1/],
+    [b => { b.schema = 'lotus/offline-bundle/2'; }, /'lotus\/offline-bundle\/1' was expected/],
     [b => { b.payload.files[0].utf8 += ' '; seal(b); }, /file digest mismatch/],
     [b => { b.payload.cases[0].input.script = '51'; seal(b); }, /case script mismatch/],
     [b => { b.payload.artifacts.Payment.policy.root = '00'.repeat(32); seal(b); }, /artifact bytes mismatch/],

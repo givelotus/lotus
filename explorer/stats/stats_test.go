@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -43,6 +44,9 @@ type fakeChronik struct {
 	blocks     []block
 	generation int
 	mutation   string
+	// pinsGenesis makes the fixture expect a mainnet reader, whose first
+	// read stops at the genesis; otherwise it must cover block one.
+	pinsGenesis bool
 }
 
 func (f *fakeChronik) set(chain []block, mutation string) {
@@ -73,21 +77,28 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := coverage{"0", height, f.mutation != "coverage", "canonical_confirmed"}
 	snap := snapshot{b, tip.hash, height, "fixture-epoch", generation}
 	token := "fixture-token-" + generation
-	w.Header().Set("Content-Type", "application/json")
+	gen := uint64(f.generation)
 	switch r.URL.Path {
-	case sourcePrefix + "status":
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": anchor,
-			"authoritative_anchor": anchor, "service_epoch": snap.Epoch, "generation": generation,
-			"binding": b, "coverage": c, "capabilities": map[string]bool{"blocks": true},
+	case "/status":
+		writeProto(w, &chronikpb.LotusStatusResponse{
+			Ready:               true,
+			Reason:              "ready",
+			IndexedAnchor:       toPBAnchor(anchor),
+			AuthoritativeAnchor: toPBAnchor(anchor),
+			ServiceEpoch:        epochBytes(snap.Epoch),
+			Generation:          &gen,
+			Binding:             toPBBinding(b),
+			Coverage:            toPBCoverage(c),
+			Capabilities:        &chronikpb.LotusCapabilities{Blocks: true},
 		})
-	case sourcePrefix + "blocks":
+	case "/explorer/blocks":
 		query := r.URL.Query()
 		before, beforeErr := strconv.Atoi(query.Get("before_height"))
 		size, sizeErr := strconv.Atoi(query.Get("page_size"))
 		pin := query.Get("snapshot_token")
 		if beforeErr != nil || sizeErr != nil || before < 1 || size < 1 || size > pageSize ||
-			(pin == "" && (before != 2 || size != 2)) {
+			(pin == "" && !f.pinsGenesis && (before != 2 || size != 2)) ||
+			(pin == "" && f.pinsGenesis && (before != 1 || size != 1)) {
 			http.Error(w, "invalid range or missing pin", http.StatusBadRequest)
 			return
 		}
@@ -99,39 +110,46 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			snap.Epoch = "another-fixture"
 		}
 		top := min(len(f.blocks)-1, before-1)
-		items := make([]map[string]string, 0, size)
+		items := make([]*chronikpb.LotusBlockSummary, 0, size)
 		for i := top; i >= 0 && len(items) < size; i-- {
-			block := f.blocks[i]
+			blk := f.blocks[i]
 			if f.mutation == "checkpoint" && i == 1 {
-				block.hash = digest(30)
+				blk.hash = digest(30)
 			}
 			if f.mutation == "gap" && i == 2 {
-				block.height = 1
+				blk.height = 1
 			}
 			if i == 2 {
 				switch f.mutation {
 				case "empty_block":
-					block.txs = 0
+					blk.txs = 0
 				case "zero_block":
-					block.hash = zeroHash
+					blk.hash = zeroHash
 				case "zero_parent":
-					block.parent = zeroHash
+					blk.parent = zeroHash
 				}
 			}
-			items = append(items, map[string]string{
-				"block_id": block.hash, "prev_id": block.parent, "height": strconv.FormatInt(block.height, 10),
-				"time": strconv.FormatInt(block.timestamp, 10), "tx_count": strconv.FormatInt(block.txs, 10),
-				"status": "confirmed",
+			items = append(items, &chronikpb.LotusBlockSummary{
+				BlockId: mustHex(blk.hash),
+				PrevId:  mustHex(blk.parent),
+				Height:  uint64(blk.height),
+				Time:    uint64(blk.timestamp),
+				TxCount: uint32(blk.txs),
+				Status:  "confirmed",
 			})
 		}
 		exhausted := top-len(items)+1 == 0
-		var next any
+		next := ""
 		if !exhausted {
 			next = "fixture-cursor"
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"api_version": "1", "snapshot_token": token, "snapshot": snap, "coverage": c,
-			"data": map[string]any{"items": items, "next_cursor": next, "exhausted": exhausted},
+		writeProto(w, &chronikpb.LotusBlocksResponse{
+			SnapshotToken: token,
+			Snapshot:      toPBSnapshot(snap),
+			Coverage:      toPBCoverage(c),
+			Items:         items,
+			NextCursor:    next,
+			Exhausted:     exhausted,
 		})
 	default:
 		http.NotFound(w, r)
@@ -149,7 +167,7 @@ func testSource(t *testing.T) (source, *fakeChronik) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return source{base, sourceClient(), id}, fake
+	return source{base: base, http: sourceClient(), id: id, hashOrder: defaultNodeHashOrder}, fake
 }
 
 func TestNativeSourceValidation(t *testing.T) {
@@ -176,17 +194,62 @@ func TestNativeSourceValidation(t *testing.T) {
 	}
 }
 
+// Mainnet is identified by its genesis alone. It is read from the first
+// moment the chain exists, and a replaced block 1 is an ordinary fork.
+func TestMainnetSourcePinsGenesis(t *testing.T) {
+	testnet, fixture := testSource(t)
+	mainnet := testnet
+	mainnet.id.BlockOne = mainnet.id.Binding.Genesis
+	if !mainnet.id.valid() || mainnet.id.checkpointHeight() != 0 || testnet.id.checkpointHeight() != 1 {
+		t.Fatal("mainnet is pinned at height 0 and testnet at height 1")
+	}
+	ctx := t.Context()
+	chain := testChain()
+	prepare := func(reader source, pinsGenesis bool, old state, retained map[int64]block) (plan, error) {
+		fixture.mu.Lock()
+		fixture.pinsGenesis = pinsGenesis
+		fixture.mu.Unlock()
+		return reader.prepare(ctx, old, retained)
+	}
+
+	fixture.set(chain[:1], "")
+	first, err := prepare(mainnet, true, state{tipHeight: -1}, nil)
+	if err != nil || first.source.height != 0 || len(first.suffix) != 1 || first.suffix[0] != chain[0] {
+		t.Fatalf("mainnet with only its genesis = %+v, %v", first, err)
+	}
+	if _, err := prepare(testnet, false, state{tipHeight: -1}, nil); err == nil {
+		t.Fatal("testnet was read before block one existed")
+	}
+
+	retained := map[int64]block{0: chain[0], 1: chain[1]}
+	stored := state{revision: 1, tipHeight: 1, tipHash: chain[1].hash}
+	replaced := []block{chain[0], {1, firstDay + 5, 3, digest(40), chain[0].hash}}
+	fixture.set(replaced, "")
+	fork, err := prepare(mainnet, true, stored, retained)
+	if err != nil || fork.ancestor != 0 || len(fork.suffix) != 1 || fork.suffix[0] != replaced[1] {
+		t.Fatalf("mainnet after block 1 was replaced = %+v, %v", fork, err)
+	}
+	if _, err := prepare(testnet, false, stored, retained); !errors.Is(err, errIdentity) {
+		t.Fatalf("testnet after block 1 was replaced: %v, want %v", err, errIdentity)
+	}
+
+	fixture.set(chain[:1], "genesis")
+	if _, err := prepare(mainnet, true, state{tipHeight: -1}, nil); !errors.Is(err, errIdentity) {
+		t.Fatalf("mainnet on another genesis: %v, want %v", err, errIdentity)
+	}
+}
+
 func TestPostgresReconciliation(t *testing.T) {
 	postgres := newTestPostgres(t)
 	pool := postgres.open(t, fixtureAdmin)
 	source, fixture := testSource(t)
-	db := store{pool, source.id}
+	db := store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := db.init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	seriesURL := "/v1/stats/daily?from=2026-11-28&to=2026-12-02"
+	seriesURL := "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 	response := httptest.NewRecorder()
 	db.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, seriesURL, nil))
 	if response.Code != http.StatusServiceUnavailable {
@@ -207,10 +270,12 @@ func TestPostgresReconciliation(t *testing.T) {
 		for i := range wantBuckets {
 			wantBuckets[i].Provisional = wantBuckets[i].Day == time.Now().UTC().Format(dayLayout)
 		}
-		if result.Revision != wantRevision || result.AsOf.Hash != wantTip || result.Availability != wantFreshness ||
-			result.Fresh != (wantFreshness == "current") || result.Profile != source.id.Profile ||
-			result.Genesis != source.id.Binding.Genesis || result.SigningChain != source.id.Binding.ChainID ||
-			result.IndexProfile != source.id.Binding.IndexProfile || result.BlockOne != source.id.BlockOne ||
+		dispID := displayIdentity(source.id, db.nodeHashOrder())
+		wantTipDisplay := convertNodeHash(wantTip, db.nodeHashOrder())
+		if result.Revision != wantRevision || result.AsOf.Hash != wantTipDisplay || result.Availability != wantFreshness ||
+			result.Fresh != (wantFreshness == "current") || result.Profile != dispID.Profile ||
+			result.Genesis != dispID.Binding.Genesis || result.SigningChain != dispID.Binding.ChainID ||
+			result.IndexProfile != dispID.Binding.IndexProfile || result.BlockOne != dispID.BlockOne ||
 			!result.Coverage.covers(result.AsOf.Height) || result.ObservedAt.IsZero() || result.ValidatedAt.Before(result.ObservedAt) ||
 			!reflect.DeepEqual(result.Buckets, wantBuckets) {
 			t.Fatalf("unexpected API snapshot: %+v", result)
@@ -305,7 +370,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	}
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	read("1", digest(4), "storage_error", oldDays)
 	if _, err := pool.Exec(ctx, "DROP TRIGGER fail_publish ON lotus_stats.state"); err != nil {
 		t.Fatal(err)
@@ -341,7 +406,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	fixture.set(long, "")
 	poll()
 	staged := read("4", long[blockBudget+2].hash, "catching_up", newDays[:2])
-	if staged.SourceTip.Hash != long[len(long)-1].hash {
+	if staged.SourceTip.Hash != convertNodeHash(long[len(long)-1].hash, db.nodeHashOrder()) {
 		t.Fatalf("catchup reports the wrong source target: %+v", staged)
 	}
 	poll()
@@ -359,7 +424,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	poll() // Stage a bounded prefix from genesis.
 	rebuilding := read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
 	deepTip := deep[len(deep)-1]
-	if rebuilding.SourceTip != (anchor{deepTip.hash, strconv.FormatInt(deepTip.height, 10)}) {
+	if rebuilding.SourceTip != (anchor{convertNodeHash(deepTip.hash, db.nodeHashOrder()), strconv.FormatInt(deepTip.height, 10)}) {
 		t.Fatalf("partial rebuild reports the wrong source tip: %+v", rebuilding)
 	}
 	if rebuilding.AsOf != beforeDeep.AsOf || rebuilding.ObservedAt != beforeDeep.ObservedAt ||
@@ -369,7 +434,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	assertInactiveRows(ctx, t, pool, blockBudget)
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	fixture.set(deep, "expired")
 	if err := reconcile(ctx, db, source); !errors.Is(err, errStalePin) {
 		t.Fatalf("expected interrupted rebuild to reject the expired pin, got %v", err)
@@ -419,7 +484,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fail_pub
 	assertInactiveRows(ctx, t, pool, len(deep)-blockBudget)
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)
-	db = store{pool, source.id}
+	db = store{db: pool, id: source.id, hashOrder: source.nodeHashOrder()}
 	poll()
 	afterCleanup := read("7", long[len(long)-1].hash, "current", newDays[:2])
 	assertInactiveRows(ctx, t, pool, 0)
@@ -446,7 +511,7 @@ UPDATE lotus_stats.state SET observed_at = now() - interval '3 minutes', validat
 	fixture.set(todayChain, "")
 	poll()
 	w := httptest.NewRecorder()
-	request := "/v1/stats/daily?from=" + today.Format(dayLayout) + "&to=" + today.AddDate(0, 0, maxDays).Format(dayLayout)
+	request := "/api/v1/stats/daily?from=" + today.Format(dayLayout) + "&to=" + today.AddDate(0, 0, maxDays).Format(dayLayout)
 	db.handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, request, nil))
 	var provisional dailySeries
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &provisional) != nil ||
@@ -542,7 +607,7 @@ func TestAPIBounds(t *testing.T) {
 		"from=2026-11-29&to=2026-11-28", "from=2026-11-01&to=2026-12-03", "from=2026-11-28&to=2026-11-29&x=y", "from=2026-2-01&to=2026-11-29",
 	} {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/stats/daily?"+query, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/stats/daily?"+query, nil))
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("expected bad request for %q, got %d", query, response.Code)
 		}

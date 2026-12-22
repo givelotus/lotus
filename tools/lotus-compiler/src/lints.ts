@@ -2,7 +2,7 @@
  * Advisory lints over a parsed program. Lints never change compilation: a contract
  * with warnings compiles to the same artifact. Each warning has a stable `W` code.
  */
-import type { ContractArtifact, Expr, Method, Program, Stmt } from './generic.js';
+import type { Contract, ContractArtifact, Expr, Method, Program, Stmt } from './generic.js';
 import { at, diagnostic, type Diagnostic } from './diagnostics.js';
 
 function walkExpr(expr: Expr | undefined, visit: (e: Expr) => void): void {
@@ -27,10 +27,15 @@ const COMPARISONS = new Set(['==', '!=', '<', '>', '<=', '>=']);
 
 /**
  * W0701: a loop over the outputs compares an output's value with `this.coin.value`, and
- * no loop over the inputs refers to `this.root`. Each input under this policy runs the
+ * nothing bounds the inputs that share that payout. Each input under this policy runs the
  * method on its own coin, so two such coins can share one payout and the other value
- * becomes fee. Count the inputs that carry `this.root` (and require one), or compare the
- * payout with their sum.
+ * becomes fee. Two bounds are recognized:
+ *
+ * - a loop over the inputs refers to `this.root`: count the inputs that carry it (and
+ *   require one), or compare the payout with their sum;
+ * - a loop over the inputs refers to `this.coin.token_id` and the compared output is one
+ *   the method selected with `<output>.token_id == this.coin.token_id`: the inputs of this
+ *   coin's token are counted, and a coin of another token is paid by a different output.
  */
 function isIndexedOutputValue(expr: Expr | undefined): boolean {
   let found = false;
@@ -42,31 +47,61 @@ function isIndexedOutputValue(expr: Expr | undefined): boolean {
   return found;
 }
 
-function payoutMerge(method: Method, file: string): Diagnostic | undefined {
-  let payout: Expr | undefined, bound = false;
-  walkStmts(method.body, (s, loops) => {
-    const outputLoops = loops.filter(l => l.collection === 'tx.outputs').map(l => l.variable!);
-    const inputLoop = loops.some(l => l.collection === 'tx.inputs');
-    const exprs = [s.expr];
-    for (const e of exprs) {
-      if (inputLoop && mentions(e, 'this.root')) bound = true;
-      walkExpr(e, x => {
+function consensusStatements(contract: Contract, method: Method): Stmt[] {
+  return [
+    ...(contract.invariants ?? []).filter(c => c.enforcement === 'consensus').flatMap(c => c.body),
+    ...(method.inClauses ?? []).filter(c => c.enforcement === 'consensus').flatMap(c => c.body),
+    ...method.body,
+    ...(method.outClauses ?? []).filter(c => c.enforcement === 'consensus').flatMap(c => c.body),
+  ];
+}
+
+/** `<variable>.token_id == this.coin.token_id`, alone or as a conjunct of `&&`. */
+function selectsOwnToken(condition: Expr | undefined, variable: string): boolean {
+  if (!condition || condition.kind !== 'binary') return false;
+  if (condition.value === '&&') return selectsOwnToken(condition.left, variable) || selectsOwnToken(condition.right, variable);
+  if (condition.value !== '==') return false;
+  const is = (e: Expr | undefined, name: string) => e?.kind === 'name' && e.value === name;
+  return (is(condition.left, `${variable}.token_id`) && is(condition.right, 'this.coin.token_id'))
+    || (is(condition.right, `${variable}.token_id`) && is(condition.left, 'this.coin.token_id'));
+}
+
+function payoutMerge(contract: Contract, method: Method, file: string): Diagnostic | undefined {
+  let payout: Expr | undefined, bound = false, tokenCounted = false, payoutOwnToken = false;
+  const visit = (body: Stmt[] | undefined, loops: Stmt[], ownTokenOutputs: ReadonlySet<string>): void => {
+    for (const s of body ?? []) {
+      const outputLoops = loops.filter(l => l.collection === 'tx.outputs').map(l => l.variable!);
+      const inputLoop = loops.some(l => l.collection === 'tx.inputs');
+      if (inputLoop && mentions(s.expr, 'this.root')) bound = true;
+      if (inputLoop && mentions(s.expr, 'this.coin.token_id')) tokenCounted = true;
+      walkExpr(s.expr, x => {
         if (payout || x.kind !== 'binary' || !COMPARISONS.has(x.value!)) return;
-        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`)) || isIndexedOutputValue(side);
+        const loopValue = (side: Expr | undefined) => outputLoops.filter(v => mentions(side, `${v}.value`));
+        const value = (side: Expr | undefined) => loopValue(side).length > 0 || isIndexedOutputValue(side);
         const coin = (side: Expr | undefined) => mentions(side, 'this.coin.value');
-        if ((value(x.left) && coin(x.right)) || (value(x.right) && coin(x.left))) payout = x;
+        const compared = value(x.left) && coin(x.right) ? x.left : value(x.right) && coin(x.left) ? x.right : undefined;
+        if (!compared) return;
+        payout = x;
+        const variables = loopValue(compared);
+        payoutOwnToken = !isIndexedOutputValue(compared) && variables.every(v => ownTokenOutputs.has(v));
       });
+      const inner = s.kind === 'for' ? [...loops, s] : loops;
+      // Only the `then` branch of an `if` runs under its condition.
+      const selected = s.kind === 'if'
+        ? new Set([...ownTokenOutputs, ...outputLoops.filter(v => selectsOwnToken(s.expr, v))]) : ownTokenOutputs;
+      visit(s.then, inner, selected); visit(s.otherwise, inner, ownTokenOutputs);
     }
-  });
-  if (!payout || bound) return undefined;
+  };
+  visit(consensusStatements(contract, method), [], new Set());
+  if (!payout || bound || (tokenCounted && payoutOwnToken)) return undefined;
   return diagnostic('W0701', `method ${method.name} compares an output value with this.coin.value, but no input loop refers to this.root`,
-    at(payout.span, file), { severity: 'warning',
+    at((payout as Expr).span, file), { severity: 'warning',
       notes: ['each input under this policy runs the method against its own coin, so two such coins can share one payout and the rest becomes fee'],
       help: 'count the spend inputs whose coin requires this.root and require exactly one, or compare the payout with their summed value' });
 }
 
 /** W0704: division or modulo by a dynamic identifier without an obvious non-zero guard. */
-function unguardedDivisors(method: Method, file: string): Diagnostic[] {
+function unguardedDivisors(contract: Contract, method: Method, file: string): Diagnostic[] {
   const out: Diagnostic[] = [];
   const extractGuards = (expr: Expr | undefined, target: Set<string>): void => {
     if (!expr || expr.kind !== 'binary') return;
@@ -126,7 +161,7 @@ function unguardedDivisors(method: Method, file: string): Diagnostic[] {
       }
     }
   };
-  walkBlock(method.body, new Set());
+  walkBlock(consensusStatements(contract, method), new Set());
   return out;
 }
 
@@ -148,7 +183,7 @@ function booleanResult(expr: Expr, numericArgs: ReadonlySet<string>): boolean | 
 }
 
 /** W0702: a method has no condition that restricts spending or minting. */
-function alwaysSucceeds(method: Method, mint: boolean, compiled: ContractArtifact | undefined, file: string): Diagnostic | undefined {
+function alwaysSucceeds(contract: Contract, method: Method, mint: boolean, compiled: ContractArtifact | undefined, file: string): Diagnostic | undefined {
   const output = compiled?.methods.find(m => m.name === method.name);
   const ops = output?.sourceMap.map(entry => entry.op);
   // LC-1 checks the invocation kind before the user's code. The guard has
@@ -158,7 +193,7 @@ function alwaysSucceeds(method: Method, mint: boolean, compiled: ContractArtifac
   const body = guarded ? ops?.slice(invocationGuard.length) : ops;
   const cleanupOnly = body?.at(-1) === 'N(1)' && body.slice(0, -1).every(op => op === 'DROP');
   const numericArgs = new Set(method.params.filter(p => p.type === 'Int' || p.type === 'Amount').map(p => p.name));
-  const unconditional = method.body.every(stmt => stmt.kind === 'require' && booleanResult(stmt.expr!, numericArgs) === true);
+  const unconditional = consensusStatements(contract, method).every(stmt => stmt.kind === 'require' && booleanResult(stmt.expr!, numericArgs) === true);
   if (!cleanupOnly && !unconditional) return undefined;
   return diagnostic('W0702', `method ${method.name} always succeeds: anyone can ${mint ? 'mint this token' : 'spend a coin under it'}`,
     at(method.span, file), { severity: 'warning',
@@ -167,15 +202,15 @@ function alwaysSucceeds(method: Method, mint: boolean, compiled: ContractArtifac
 }
 
 /** W0703: a Signature argument that nothing in the method reads. */
-function unusedSignatures(method: Method, file: string): Diagnostic[] {
+function unusedSignatures(contract: Contract, method: Method, file: string): Diagnostic[] {
   const names = new Set<string>();
-  walkStmts(method.body, s => walkExpr(s.expr, e => {
+  walkStmts(consensusStatements(contract, method), s => walkExpr(s.expr, e => {
     if (e.kind === 'name') names.add(e.value!);
   }));
   return method.params.filter(p => p.type === 'Signature' && !names.has(p.name)).map(p =>
     diagnostic('W0703', `method ${method.name} never uses its Signature argument ${p.name}`, at(p.span, file), { severity: 'warning',
       notes: ['the spender must still supply it, and nothing checks what they supply'],
-      help: `check it with checksig(${p.name}, key), or remove the argument` }));
+      help: `check it with checksig(${p.name}, key) or checkmultisig, or remove the argument` }));
 }
 
 /** Lint the methods of contract `name` in an already compiled program. */
@@ -184,10 +219,10 @@ export function lintProgram(program: Program, name: string, file = '<source>', c
   if (!contract) return [];
   const out: Diagnostic[] = [];
   for (const method of contract.methods) {
-    const merge = payoutMerge(method, file); if (merge) out.push(merge);
-    const open = alwaysSucceeds(method, contract.kind === 'token', compiled, file); if (open) out.push(open);
-    out.push(...unusedSignatures(method, file));
-    out.push(...unguardedDivisors(method, file));
+    const merge = payoutMerge(contract, method, file); if (merge) out.push(merge);
+    const open = alwaysSucceeds(contract, method, contract.kind === 'token', compiled, file); if (open) out.push(open);
+    out.push(...unusedSignatures(contract, method, file));
+    out.push(...unguardedDivisors(contract, method, file));
   }
   return out;
 }

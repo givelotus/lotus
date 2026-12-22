@@ -1,1 +1,38 @@
-{"name":"lotus-v2-private-explorer","private":true,"type":"module","scripts":{"build":"tsc -p tsconfig.json && node bundle-address.mjs","build:public-testnet":"npm run build && node package-registry.mjs","test":"npm run build && node --test tests/*.test.mjs","dev":"npm run build && node server.mjs"},"devDependencies":{"@noble/hashes":"1.8.0","esbuild":"0.28.2","happy-dom":"21.0.3","typescript":"7.0.2"}}
+{
+  "name": "lotus-explorer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:modules": "tsc -p tsconfig.json && node bundle-address.mjs",
+    "generate": "npm run build:modules && nuxt generate && node scripts/finalize-webui.mjs",
+    "build": "npm run generate",
+    "build:public-testnet": "npm run build:modules && node package-registry.mjs && nuxt generate && node scripts/finalize-webui.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs && vitest run",
+    "test:unit": "vitest run",
+    "dev": "npm run build && node server.mjs",
+    "dev:ui": "nuxt dev --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@noble/hashes": "1.8.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/test-utils": "^2.6.0",
+    "esbuild": "0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "happy-dom": "21.0.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.0.0",
+    "vue-eslint-parser": "^10.5.1"
+  },
+  "dependencies": {
+    "nuxt": "4.7.0",
+    "reka-ui": "^2.12.0",
+    "vue": "^3.5.0",
+    "vue-router": "^5.0.0"
+  }
+}

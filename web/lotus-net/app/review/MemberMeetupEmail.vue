@@ -53,8 +53,8 @@ onMounted(() => loadEmail())
     <p v-if="emailError" role="alert">{{ emailError }}</p>
     <p v-if="emailMessage" role="status">{{ emailMessage }}</p>
     <template v-if="emailEnabled !== null">
-      <label><input v-model="emailEnabled" type="checkbox" :disabled="emailBusy"> Email me about changes to my meetups</label>
-      <button type="submit" :disabled="emailBusy">Save meetup email preference</button>
+      <LotusSwitch v-model="emailEnabled" :disabled="emailBusy" label="Email me about changes to my meetups" />
+      <LotusButton type="submit" :disabled="emailBusy">Save meetup email preference</LotusButton>
     </template>
     <button v-else-if="emailError" type="button" @click="loadEmail(false, true)">Retry loading your preference</button>
   </form>

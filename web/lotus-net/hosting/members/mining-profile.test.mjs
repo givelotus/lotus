@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import typeOneFixtures from '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json' with { type: 'json' }
 import { createMiningProfileStore, InvalidMiningLink, selectMiningProfile } from './mining-profile.mjs'
 
@@ -68,6 +68,9 @@ test('invalid payloads leave the existing address intact', context => {
   context.after(() => db.close())
   const store = initialize(db)
   store.update('member-a', { profileId, address: first })
+  const vector = vectors.find(vector => vector.hrp === expected.native_address_hrp && vector.address.includes('k'))
+  const nonAscii = vector.address.toUpperCase().replace('K', 'K')
+  assert.throws(() => store.update('member-a', { profileId, address: nonAscii }), InvalidMiningLink)
   const badChecksum = second.slice(0, -1) + (second.endsWith('q') ? 'p' : 'q')
   const replacedHrp = expected.native_address_hrp + wrongNetwork.slice(wrongNetwork.indexOf('1'))
   for (const address of [
@@ -104,4 +107,50 @@ test('an explicitly selected provisional testnet keeps links separate from regte
   } finally {
     db.close()
   }
+})
+
+test('selectMiningProfile derives rpcHashOrder from profile and hosted runtime identity for both orders', () => {
+  const regtest = selectMiningProfile()
+  assert.equal(regtest.rpcHashOrder, 'reverse-native')
+
+  const testnetId = registry.active_profiles.testnet
+  const testnetRow = registry.profiles[testnetId]
+  const nativeHosted = selectMiningProfile(testnetId, { hosted: true, checkpoint: testnetRow.block_1_rpc_hex })
+  assert.equal(nativeHosted.rpcHashOrder, testnetRow.rpc_genesis_byte_order)
+
+  const genesisChronik = '01' + '23'.repeat(31)
+  const genesisReversed = '23'.repeat(31) + '01'
+  const checkpoint = '45' + '67'.repeat(31)
+  const indexProfile = '89'.repeat(32)
+
+  const runtimeNative = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisChronik, genesisChronik, indexProfile, rpcGenesisByteOrder: 'native' },
+  })
+  assert.equal(runtimeNative.rpcHashOrder, 'native')
+  assert.equal(runtimeNative.genesis, genesisChronik)
+  assert.equal(runtimeNative.chronikGenesis, genesisChronik)
+
+  const runtimeReversed = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisReversed, genesisChronik, indexProfile, rpcGenesisByteOrder: 'reverse-native' },
+  })
+  assert.equal(runtimeReversed.rpcHashOrder, 'reverse-native')
+  assert.equal(runtimeReversed.genesis, genesisReversed)
+  assert.equal(runtimeReversed.chronikGenesis, genesisChronik)
+
+  const inferredReversed = selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisReversed, genesisChronik, indexProfile },
+  })
+  assert.equal(inferredReversed.rpcHashOrder, 'reverse-native')
+
+  assert.throws(() => selectMiningProfile(testnetId, {
+    hosted: true,
+    checkpoint,
+    identity: { genesisRpc: genesisChronik, genesisChronik, indexProfile, rpcGenesisByteOrder: 'reverse-native' },
+  }), /missing or malformed/)
 })

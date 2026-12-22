@@ -81,6 +81,37 @@ test('optimized and unoptimized scripts agree in independent P03 VM', { skip: !a
     ['invalid signature', '00' + validSignature.slice(2), 'error'],
     ['invalid signature length', '', 'error'],
   ]) fixtures.push({ name, before: paymentBefore, after: paymentAfter, args: [signature], signing: true, expected });
+  // CHECKDATASIG (P03, owner decision 2026-12-15): a signature that does not verify
+  // gives false, whatever its size; a required result compiles to CHECKDATASIGVERIFY,
+  // which fails the script instead. RFC 6979 A.2.5 P-256 "test".
+  const p256Key = '0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6';
+  const p256Msg = createHash('sha256').update('test').digest('hex');
+  const p256Sig = 'f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367' +
+    '019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083';
+  const dataSigOptions = { contract: 'D', bindings: { D: { pk: p256Key, msg: p256Msg } } };
+  for (const [shape, body, cases] of [
+    ['required', 'require(checkdatasig(sig, msg, pk, 1));',
+      [['valid', p256Sig, 'ok'], ['empty', '', 'error'], ['failing', '00'.repeat(64), 'error']]],
+    // A result used as a value: every signature that does not verify takes the false path.
+    ['negated', 'require(!checkdatasig(sig, msg, pk, 1));',
+      [['valid', p256Sig, 'error'], ['empty', '', 'ok'], ['failing', '00'.repeat(64), 'ok'],
+        ['failing high-S', p256Sig.slice(0, 64) + 'ff'.repeat(32), 'ok']]],
+    ['branch', 'if (checkdatasig(sig, msg, pk, 1)) { require(true); } else { require(true); }',
+      [['valid', p256Sig, 'ok'], ['empty', '', 'ok'], ['failing', p256Sig.slice(0, 126) + '00', 'ok']]],
+  ]) {
+    const source = `contract D<pk: Bytes(33), msg: Bytes32> { function m(sig: Bytes(64)) { ${body} } }`;
+    const before = compileContract(source, { ...dataSigOptions, optimize: false }).methods[0].scriptHex;
+    const optimized = compileContract(source, dataSigOptions).methods[0];
+    const after = optimized.scriptHex;
+    // The frozen v1 keeps CHECKDATASIG; v2 emits the VERIFY form, c6, for a
+    // required result and the plain form, bd, for a value.
+    assert.ok(optimized.sourceMap.some(x => x.op === 'CHECKDATASIG'), shape);
+    const v2 = compileContract(`pragma optimizer "v2";\n${source}`, dataSigOptions).methods[0].sourceMap.map(x => x.op);
+    assert.equal(v2.includes('CHECKDATASIGVERIFY'), shape === 'required', `${shape}: ${v2}`);
+    assert.equal(v2.includes('CHECKDATASIG'), shape !== 'required', `${shape}: ${v2}`);
+    for (const [name, signature, expected] of cases)
+      fixtures.push({ name: `checkdatasig ${shape}: ${name}`, before, after, args: [signature], expected });
+  }
   const run = spawnSync(python, [new URL('./optimizer-vm.py', import.meta.url).pathname], {
     encoding: 'utf8', input: JSON.stringify(fixtures),
     env: { ...process.env, PYTHONPATH: [reference, process.env.PYTHONPATH].filter(Boolean).join(':') },

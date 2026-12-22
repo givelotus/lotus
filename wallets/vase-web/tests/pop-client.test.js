@@ -4,17 +4,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   WireError, assetTransferMethod, base64AnyToBytes, buildPaymentPayload, bytesToHex, claimMatches, decodeClaimsStrict, decodePaymentRequired,
-  decodeQuoteClaims, decodeToken, encodePaymentHeader, hasLotusOffer, hexToBytes, isLabOrigin, makeClaim, mayBuyAfter,
-  parseGrant, parsePopOffer, parsePopPurchase, payToRoot, purchaseOutcome, quoteCommitment, quoteStillPayable,
+  decodeQuoteClaims, decodeToken, encodePaymentHeader, hasLotusOffer, hexToBytes, isPayableOrigin, makeClaim, mayBuyAfter,
+  parseGrant, parsePopOffer, parsePopPurchase, purchaseOutcome, quoteCommitment, quoteStillPayable,
   refusalCode, retryDelaySeconds, selectLotusAccept, selectProduct, tokenAction,
 } from '../extension/pop/wire.js';
-import {
-  GRANT_LIMITS, checkGrant, countApproved, debitGrant, dropToken, liveToken, newGrant, pruneGrants, putToken, setRemaining,
-} from '../extension/pop/grants.js';
+import { dropToken, liveToken, putToken, setRemaining } from '../extension/pop/tokens.js';
 import { PRIORITY, TAB_ID_NONE, audRegexFilter, buildSessionRules, escapeRe2, exactUrlRegexFilter } from '../extension/pop/dnr.js';
-import { demoLoopbackPayer, selectPayer, vasePayer } from '../extension/pop/payer.js';
 import {
-  b64json, keyhashPayTo, keyhashPayToRoot, lotusAccept, makeGrant, makeQuote, makeToken, payTo, payToRoot as payToRootHex,
+  b64json, keyhashPayTo, keyhashPayToRoot, lotusAccept, makeGrant, makeQuote,
   popOffer, popPurchase, purchaseAccept, purchaseQuote, sampleCommitment,
 } from './pop-fixture.js';
 
@@ -38,11 +35,8 @@ test('PAYMENT-REQUIRED decoding accepts x402 v2 base64 JSON only', () => {
   assert.equal(code(() => decodePaymentRequired(Buffer.from('\xff\xfe', 'latin1').toString('base64'))), 'invalid_challenge');
 });
 
-test('quote commitment and payTo branch roots match the x402-lotus SDK', () => {
+test('quote commitment matches the x402-lotus SDK', () => {
   assert.equal(quoteCommitment('q1.abc.def'), sampleCommitment);
-  assert.equal(payToRoot(payTo), payToRootHex);
-  assert.equal(payToRoot(keyhashPayTo), keyhashPayToRoot);
-  assert.equal(code(() => payToRoot('xpi1qtfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqe3d7n6qh')), 'quote_mismatch');
 });
 
 test('quote claims decode strictly', () => {
@@ -70,15 +64,19 @@ test('offer selection picks a cross-checked Lotus exact entry and refuses everyt
   const refuse = (accepts, options = { res }) => code(() => selectLotusAccept({ x402Version: 2, accepts }, options));
   // `exact` is multi-chain: an EVM exact entry is a scheme match on the wrong network.
   assert.equal(refuse([evm]), 'network_mismatch');
-  // Never mainnet: neither an offer for it nor a request to pay on it.
+  // The offer names its network; the choice carries Vase's name for it, and the wallet decides
+  // whether it has that network. The address must belong to the network the offer names.
+  assert.equal(choice.network, 'regtest');
   const mainnetQuote = makeQuote({ res, net: 'lotus:mainnet' });
-  assert.equal(refuse([lotusAccept({ quote: mainnetQuote, network: 'lotus:mainnet' })]), 'network_mismatch');
-  assert.equal(refuse([good], { res, network: 'lotus:mainnet' }), 'network_mismatch');
-  assert.equal(hasLotusOffer({ accepts: [lotusAccept({ quote: mainnetQuote, network: 'lotus:mainnet' })] }), false);
+  const mainnetTo = 'xpi1qtfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqexample';
+  const mainnet = lotusAccept({ quote: mainnetQuote, network: 'lotus:mainnet', to: mainnetTo });
+  assert.equal(selectLotusAccept({ x402Version: 2, accepts: [mainnet] }, { res }).network, 'mainnet');
+  assert.equal(hasLotusOffer({ accepts: [mainnet] }), true);
+  assert.equal(refuse([lotusAccept({ quote: mainnetQuote, network: 'lotus:mainnet' })]), 'quote_mismatch', 'a regtest address on a mainnet offer');
+  assert.equal(refuse([lotusAccept({ quote: makeQuote({ res, net: 'lotus:other' }), network: 'lotus:other' })]), 'network_mismatch');
   assert.equal(refuse([good], { res: 'GET /other' }), 'quote_mismatch');
   assert.equal(refuse([{ ...good, amount: '1499' }]), 'quote_mismatch');
   assert.equal(refuse([lotusAccept({ quote: makeQuote({ res, amt: '1' }) })]), 'quote_mismatch');
-  assert.equal(refuse([lotusAccept({ quote: makeQuote({ res, pay: 'ab'.repeat(32) }) })]), 'quote_mismatch');
   assert.equal(refuse([{ ...good, extra: { ...good.extra, commitment: '00'.repeat(32) } }]), 'quote_mismatch');
   assert.equal(refuse([{ ...good, maxTimeoutSeconds: 3600 }]), 'quote_mismatch');
   assert.equal(refuse([lotusAccept({ quote: makeQuote({ res, kind: 'pop_mint' }) })]), 'quote_mismatch');
@@ -88,7 +86,6 @@ test('offer selection picks a cross-checked Lotus exact entry and refuses everyt
   assert.equal(refuse([{ ...good, extra: { ...good.extra, assetTransferMethod: 'permit2' } }]), 'quote_mismatch');
   assert.equal(refuse([{ ...good, scheme: 'upto' }]), 'no_acceptable_requirement');
   assert.equal(refuse([{ ...good, asset: 'USD' }]), 'network_mismatch');
-  // A keyhash payee is matched by its branch leaf.
   const keyhash = lotusAccept({ quote: makeQuote({ res, pay: keyhashPayToRoot }), to: keyhashPayTo });
   assert.equal(selectLotusAccept({ x402Version: 2, accepts: [keyhash] }, { res }).payTo, keyhashPayTo);
   // A bad first entry does not hide a good second one.
@@ -117,16 +114,20 @@ test('POP offers parse per the draft and products are filtered', () => {
   mixed.pop.info.products.push({ id: '', units: '1', ttlSeconds: '1', scope: 's', purchaseUrl });
   const parsed = parsePopOffer({ extensions: mixed });
   assert.equal(parsed.products.length, 1);
-  // A product cheaper than this request's cost, or on a non-lab origin, is never chosen.
+  // A product cheaper than this request's cost, or sold over plain http elsewhere, is never chosen.
   assert.equal(selectProduct(parsed), null);
-  const remote = parsePopOffer({ extensions: popOffer({ audience: aud, purchaseUrl: 'https://pay.example.net/p' }) });
+  const remote = parsePopOffer({ extensions: popOffer({ audience: aud, purchaseUrl: 'http://pay.example.net/p' }) });
   // pop_not_accepted: cost 0, no products, nothing to buy (ID-4).
   assert.equal(parsePopOffer({ extensions: { pop: { info: { v: 2, audience: aud, cost: '0', products: [], error: 'pop_not_accepted' } } } }), null);
   assert.equal(selectProduct(remote), null);
   assert.equal(parsePopOffer({ extensions: popOffer({ audience: aud, purchaseUrl: 'not a url' }) }), null);
-  assert.equal(isLabOrigin('http://127.0.0.1:8402'), true);
-  assert.equal(isLabOrigin('http://localhost:8402'), false);
-  assert.equal(isLabOrigin('https://api.example.com'), false);
+  assert.equal(selectProduct(parsePopOffer({ extensions: popOffer({ audience: aud, purchaseUrl: 'https://pay.example.net/p' }) })).id, 'p10');
+  assert.equal(isPayableOrigin('http://127.0.0.1:8402'), true);
+  assert.equal(isPayableOrigin('http://localhost:8402'), true);
+  assert.equal(isPayableOrigin('https://api.example.com'), true);
+  assert.equal(isPayableOrigin('https://api.example.com/path'), false);
+  assert.equal(isPayableOrigin('http://api.example.com'), false);
+  assert.equal(isPayableOrigin('http://127.0.0.1.example.com'), false);
 });
 
 test('purchase challenges must match the product and carry a one-day claim window', () => {
@@ -222,36 +223,6 @@ test('refusal codes map to the section 12 client actions', () => {
   assert.equal(mayBuyAfter('pop_exhausted'), true);
   assert.equal(mayBuyAfter('pop_wrong_audience'), false);
   assert.equal(mayBuyAfter('pop_scope_mismatch'), false);
-});
-
-test('grants are per site and audience, capped per purchase and in total, and expire', () => {
-  const nowUnix = 1_000_000;
-  const grant = newGrant({ site, aud, network: 'lotus:regtest', maxPerPurchaseAtoms: 1500n, maxSpendAtoms: 4000n, ttlSeconds: 3600, nowUnix });
-  const request = (amountAtoms, extra = {}) => ({ site, aud, network: 'lotus:regtest', amountAtoms, nowUnix, ...extra });
-  assert.deepEqual(checkGrant(grant, request('1500')), { ok: true });
-  assert.equal(checkGrant(grant, request('1501')).reason, 'over-per-purchase');
-  assert.equal(checkGrant(grant, request('1500', { site: 'http://127.0.0.1:9' })).reason, 'other-site');
-  assert.equal(checkGrant(grant, request('1500', { aud: 'http://127.0.0.1:9' })).reason, 'other-site');
-  assert.equal(checkGrant(grant, request('1500', { network: 'lotus:mainnet' })).reason, 'other-network');
-  assert.equal(checkGrant(grant, request('1500', { nowUnix: nowUnix + 3600 })).reason, 'expired');
-  assert.equal(checkGrant(undefined, request('1')).reason, 'no-grant');
-  let spent = debitGrant(grant, request('1500'));
-  spent = debitGrant(spent, request('1500'));
-  assert.equal(spent.spentAtoms, '3000');
-  assert.equal(checkGrant(spent, request('1500')).reason, 'over-total');
-  assert.throws(() => debitGrant(spent, request('1500')), /over-total/);
-  assert.equal(debitGrant(spent, request('1000')).spentAtoms, '4000');
-  assert.equal(countApproved(grant, '1500').spentAtoms, '1500');
-  assert.throws(() => countApproved(grant, '5000'), /exceeds/);
-  assert.deepEqual(pruneGrants([grant], nowUnix + 3600), []);
-  const bad = extra => assert.throws(() => newGrant({
-    site, aud, network: 'lotus:regtest', maxPerPurchaseAtoms: 10n, maxSpendAtoms: 100n, ttlSeconds: 60, nowUnix, ...extra,
-  }));
-  bad({ maxPerPurchaseAtoms: 0n });
-  bad({ maxSpendAtoms: 5n });
-  bad({ maxSpendAtoms: GRANT_LIMITS.maxSpendAtoms + 1n });
-  bad({ ttlSeconds: GRANT_LIMITS.maxTtlSeconds + 1 });
-  bad({ ttlSeconds: 0 });
 });
 
 test('tokens are one per site and audience and live only with budget', () => {
@@ -356,27 +327,8 @@ test('assetTransferMethod: read first, paymentFlow is its fallback alias', () =>
   assert.equal(selectLotusAccept({ x402Version: 2, accepts: [withMethod] }, { res: 'GET /api/fortune' }).transferMethod, 'commitment');
 });
 
-test('payers: Vase without a vault is unavailable; the demo payer is loopback regtest only', async () => {
-  assert.equal(await selectPayer({}), vasePayer);
-  assert.equal(vasePayer.ready, false);
-  await assert.rejects(vasePayer.pay({}), /Create a Vase vault/);
-  const calls = [];
-  const fake = async (url, init) => {
-    calls.push([url, JSON.parse(init.body)]);
-    return { ok: true, status: 200, json: async () => ({ txid: 'cd'.repeat(32), vout: 0 }) };
-  };
-  const demo = await selectPayer({ demoPayer: true }, fake);
-  assert.equal(demo.id, demoLoopbackPayer().id);
-  const accepted = { extra: { assetTransferMethod: 'commitment' } };
-  assert.deepEqual(await demo.pay({ origin: aud, accepted, payTo, quote: 'q1.a.b', network: 'lotus:regtest' }), { txid: 'cd'.repeat(32), vout: 0 });
-  assert.deepEqual(await demo.pay({ origin: aud, accepted: { extra: { paymentFlow: 'upfront' } }, payTo, quote: 'q1.a.b', network: 'lotus:regtest' }), { txid: 'cd'.repeat(32), vout: 0 });
-  await assert.rejects(demo.pay({ origin: aud, accepted: { extra: { assetTransferMethod: 'permit2' } }, payTo, quote: 'q', network: 'lotus:regtest' }), /settles only by commitment/);
-  await assert.rejects(demo.pay({ origin: aud, payTo, quote: 'q', network: 'lotus:regtest' }), /needs the accepted/);
-  const call = [`${aud}/demo/wallet/pay`, { payTo, quote: 'q1.a.b' }];
-  assert.deepEqual(calls, [call, call], 'refused transfer methods never reach the wallet');
-  await assert.rejects(demo.pay({ origin: aud, payTo, quote: 'q', network: 'lotus:mainnet' }), /loopback regtest/);
-  await assert.rejects(demo.pay({ origin: 'https://api.example.com', payTo, quote: 'q', network: 'lotus:regtest' }), /loopback regtest/);
-  assert.ok(new WireError('x', 'y') instanceof Error);
+test('wire errors carry a code', () => {
+  assert.equal(new WireError('x', 'y').code, 'x');
 });
 
 // ---- x402-lotus reference bytes (docs/pop2/vectors and a captured demo-api exchange) ----
