@@ -602,6 +602,7 @@ const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
+const crossChainRefundError = ref('');
 // What the wallet did, or could not do, about funds that expire. Kept until the next result
 // that has something to say, so a line shown after a refresh does not vanish on the next block.
 const fundsExpiryNotices = ref([]);
@@ -1253,19 +1254,46 @@ async function sync({ background = false } = {}) {
 let crossChainRefundInFlight = false;
 async function checkExpiredCrossChainSwaps(client) {
   if (crossChainRefundInFlight || !mounted || !(props.seed instanceof Uint8Array)) return;
-  const hasResponderLocks = listPendingSwaps().some(
-    (swap) => swap.role === 'responder' && swap.state === 'responder_locked',
+  const hasLockedSwaps = listPendingSwaps().some(
+    (swap) => swap.state === 'initiator_locked' || swap.state === 'responder_locked',
   );
-  if (!hasResponderLocks) return;
+  if (!hasLockedSwaps) {
+    crossChainRefundError.value = '';
+    return;
+  }
   crossChainRefundInFlight = true;
   try {
-    const { refundExpiredResponderSwaps } = await import('./cross-chain-rpc.js');
-    await refundExpiredResponderSwaps({
+    const { refundExpiredSwaps, resolveConfiguredForeignEndpoints } = await import('./cross-chain-rpc.js');
+    const { refunded, errors } = await refundExpiredSwaps({
       seed: props.seed,
       getWallet: async () => client,
+      network: currentNetwork()?.id ?? client?.network,
+      endpoints: resolveConfiguredForeignEndpoints(),
     });
-  } catch {
-    // Best-effort automatic refund of expired responder swaps; retried on next sync tick.
+    if (!mounted) return;
+    if (errors.length > 0) {
+      for (const entry of errors) {
+        console.error(`[vase] cross-chain auto-refund failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
+      }
+      const first = errors[0];
+      crossChainRefundError.value = `Auto-refund failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
+    } else {
+      crossChainRefundError.value = '';
+    }
+    if (refunded.length > 0) {
+      try {
+        balance.value = (await client.balance()).spendable;
+        await updateHistory();
+      } catch (refreshErr) {
+        console.error('[vase] failed to refresh balance after cross-chain auto-refund:', refreshErr);
+      }
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[vase] cross-chain auto-refund check failed:', err);
+    if (mounted) {
+      crossChainRefundError.value = `Auto-refund check failed: ${message}`;
+    }
   } finally {
     crossChainRefundInFlight = false;
   }
@@ -2555,6 +2583,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-if="crossChainRefundError" role="alert" class="error" data-testid="cross-chain-refund-error">{{ crossChainRefundError }}</p>
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
           :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>

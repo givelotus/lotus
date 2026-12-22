@@ -879,13 +879,34 @@ async function executeHtlcRefund(
 }
 
 /**
- * Check all pending responder swaps in the wallet's swap ledger and immediately
- * broadcast refunds back to the wallet's own derived address for any whose
- * `T_B` timeout has passed on their lock chain while still unclaimed.
+ * Resolve optional wallet-configured foreign-chain endpoints from build/runtime
+ * environment (`VITE_VASE_FOREIGN_ENDPOINTS` JSON map), falling back cleanly to
+ * `DEFAULT_FOREIGN_ENDPOINTS` inside `createForeignChainClient` when unset.
+ */
+export function resolveConfiguredForeignEndpoints(env = import.meta?.env ?? globalThis.process?.env ?? {}) {
+  const raw = env?.VITE_VASE_FOREIGN_ENDPOINTS;
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (err) {
+    console.error('[vase] Invalid VITE_VASE_FOREIGN_ENDPOINTS JSON:', err);
+    return {};
+  }
+}
+
+/**
+ * Check all pending locked swaps (BOTH `initiator_locked` and `responder_locked`)
+ * in the wallet's swap ledger and broadcast refunds back to the wallet's own
+ * derived address for any whose refund timeout has passed on their lock chain
+ * while still unclaimed.
+ *
+ * Returns `{ refunded, errors }` and invokes `onError` for every failed attempt
+ * instead of silently swallowing errors.
  *
  * Called automatically from Vase's live periodic sync lifecycle (`LiveWallet.vue`).
  */
-export async function refundExpiredResponderSwaps({
+export async function refundExpiredSwaps({
   seed,
   getWallet,
   storage,
@@ -897,14 +918,15 @@ export async function refundExpiredResponderSwaps({
   lotusChronik,
   lotusHtlcHandler,
   broadcast = true,
+  onError,
 } = {}) {
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
     throw new WalletConnectError('wallet_locked');
   }
-  const pendingResponders = listPendingSwaps({ storage }).filter(
-    (swap) => swap.role === 'responder' && swap.state === 'responder_locked',
+  const pendingLocked = listPendingSwaps({ storage }).filter(
+    (swap) => swap.state === 'initiator_locked' || swap.state === 'responder_locked',
   );
-  if (pendingResponders.length === 0) return [];
+  if (pendingLocked.length === 0) return { refunded: [], errors: [] };
 
   const wallet = typeof getWallet === 'function' ? await getWallet() : null;
   const walletNetwork =
@@ -922,10 +944,26 @@ export async function refundExpiredResponderSwaps({
     });
 
   const refunded = [];
-  for (const swap of pendingResponders) {
+  const errors = [];
+  for (const swap of pendingLocked) {
+    const isResponder = swap.state === 'responder_locked' || swap.role === 'responder';
+    const role = isResponder ? 'responder' : 'initiator';
     const lockChain = swap.lockChain ?? swap.foreignChain;
-    const refundTimeUnix = swap.responderRefundUnix ?? swap.locktime;
-    if (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix)) continue;
+    const refundTimeUnix = isResponder
+      ? (swap.responderRefundUnix ?? swap.locktime)
+      : (swap.initiatorRefundUnix ?? swap.locktime);
+    if (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix)) {
+      const entry = {
+        swapId: swap.swapId,
+        chain: String(lockChain ?? ''),
+        role,
+        code: 'invalid_swap_record',
+        message: `Pending ${role} swap ${swap.swapId} is missing a valid lock chain or refund timelock.`,
+      };
+      errors.push(entry);
+      if (typeof onError === 'function') onError(entry);
+      continue;
+    }
     try {
       const tip = await readChainLockClock({
         chain: lockChain,
@@ -945,7 +983,9 @@ export async function refundExpiredResponderSwaps({
               responderRefundTimeUnix: swap.responderRefundUnix,
             })
           : null;
-      const refundWindow = deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix };
+      const refundWindow = isResponder
+        ? (deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix })
+        : (deadlines?.initiatorRefund ?? { chain: lockChain, opensAt: refundTimeUnix });
       if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) continue;
 
       const prepared = await prepareHtlcRefund({
@@ -973,8 +1013,30 @@ export async function refundExpiredResponderSwaps({
         lotusHtlcHandler,
       });
       refunded.push(result);
-    } catch {
-      // Skip already-claimed or transiently unreachable swaps; retry on next sync tick.
+    } catch (err) {
+      const entry = {
+        swapId: swap.swapId,
+        chain: lockChain,
+        role,
+        code: err?.code ?? 'refund_failed',
+        message: err instanceof Error ? err.message : String(err),
+      };
+      errors.push(entry);
+      if (typeof onError === 'function') onError(entry);
+    }
+  }
+  return { refunded, errors };
+}
+
+/**
+ * Backwards-compatible helper that refunds expired swaps and returns the
+ * array of successful refund receipts while logging any errors (never silent).
+ */
+export async function refundExpiredResponderSwaps(options = {}) {
+  const { refunded, errors } = await refundExpiredSwaps(options);
+  if (errors.length > 0) {
+    for (const entry of errors) {
+      console.error(`[vase] cross-chain auto-refund failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
     }
   }
   return refunded;
@@ -1005,7 +1067,7 @@ export async function handleCrossChainRpcRequest(
     network: configuredNetwork,
     getNetwork,
     fetchImpl,
-    endpoints = {},
+    endpoints = resolveConfiguredForeignEndpoints(),
     createClient = createForeignChainClient,
     lotusChronik: configuredLotusChronik,
     adaptorHandler,
@@ -1772,7 +1834,9 @@ export async function handleCrossChainRpcRequest(
       const responderRefundTimeUnix = isInitiatorClaim
         ? targetTerms.refundTimeUnix
         : normalizeRefundTime(
-            existing?.responderRefundUnix ?? existing?.locktime ?? params.responderRefundTimeUnix,
+            existing
+              ? (existing.responderRefundUnix ?? existing.locktime)
+              : params.responderRefundTimeUnix,
             'responderRefundTimeUnix',
           );
 

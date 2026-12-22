@@ -33,6 +33,7 @@ import {
   SWAP_LEDGER_STORAGE_KEY,
   deriveForeignSwapKey,
   deriveSwapSecret,
+  getSwapRecord,
   listAllSwaps,
   listPendingSwaps,
   savePendingSwap,
@@ -1226,7 +1227,7 @@ test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpir
 
   const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
   assert.match(liveSrc, /checkExpiredCrossChainSwaps\(client\)/);
-  assert.match(liveSrc, /refundExpiredResponderSwaps/);
+  assert.match(liveSrc, /refundExpiredSwaps/);
 
   const server = await createServer({
     configFile: 'vite.live.config.js',
@@ -1278,4 +1279,389 @@ test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpir
   } finally {
     await server.close();
   }
+});
+
+test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked swaps, uses configured endpoints, and surfaces errors', async () => {
+  const rpcMod = await import('../src/cross-chain-rpc.js');
+  assert.equal(typeof rpcMod.refundExpiredSwaps, 'function', 'refundExpiredSwaps must be exported');
+
+  const storage = memoryStorage();
+  const customEndpoint = 'http://127.0.0.1:49999/custom-esplora';
+  const requestedUrls = [];
+  const broadcasts = new Map();
+
+  const initSwapId = 'swap_b3_initiator_only';
+  const respSwapId = 'swap_b3_responder_only';
+  const failingSwapId = 'swap_b3_failing_endpoint';
+
+  const aliceInitKey = deriveForeignSwapKey(seedAlice, 'bitcoin', initSwapId, 'regtest');
+  const bobInitCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', initSwapId, 'regtest');
+  const initSecret = deriveSwapSecret(seedAlice, initSwapId);
+  const initHtlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: initSecret.hashLockHex,
+    recipientPubkeyHex: bobInitCounterparty.publicKeyHex,
+    senderPubkeyHex: aliceInitKey.publicKeyHex,
+    refundTimeUnix: T_A,
+  });
+
+  const aliceRespKey = deriveForeignSwapKey(seedAlice, 'bitcoin', respSwapId, 'regtest');
+  const bobRespCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', respSwapId, 'regtest');
+  const respSecret = deriveSwapSecret(seedBob, respSwapId);
+  const respHtlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: respSecret.hashLockHex,
+    recipientPubkeyHex: bobRespCounterparty.publicKeyHex,
+    senderPubkeyHex: aliceRespKey.publicKeyHex,
+    refundTimeUnix: T_B,
+  });
+
+  const aliceFailKey = deriveForeignSwapKey(seedAlice, 'bitcoin', failingSwapId, 'regtest');
+  const bobFailCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', failingSwapId, 'regtest');
+  const failSecret = deriveSwapSecret(seedAlice, failingSwapId);
+  const failHtlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: failSecret.hashLockHex,
+    recipientPubkeyHex: bobFailCounterparty.publicKeyHex,
+    senderPubkeyHex: aliceFailKey.publicKeyHex,
+    refundTimeUnix: T_A,
+  });
+
+  // Initiator locked first, counterparty NEVER locked (no responderRefundUnix stored!)
+  savePendingSwap(
+    {
+      swapId: initSwapId,
+      role: 'initiator',
+      foreignChain: 'bitcoin',
+      lockChain: 'bitcoin',
+      initiatorChain: 'bitcoin',
+      responderChain: 'lotus',
+      network: 'regtest',
+      protocol: 'htlc',
+      hashLockHex: initSecret.hashLockHex,
+      amountAtoms: '100000',
+      senderPubkeyHex: aliceInitKey.publicKeyHex,
+      recipientPubkeyHex: bobInitCounterparty.publicKeyHex,
+      htlcAddress: initHtlc.address,
+      redeemScriptHex: initHtlc.redeemScriptHex,
+      locktime: T_A,
+      initiatorRefundUnix: T_A,
+      lockTxid: 'a1'.repeat(32),
+      lockVout: 0,
+      lockId: `${'a1'.repeat(32)}:0`,
+      state: 'initiator_locked',
+    },
+    { storage },
+  );
+
+  // Responder locked
+  savePendingSwap(
+    {
+      swapId: respSwapId,
+      role: 'responder',
+      foreignChain: 'bitcoin',
+      lockChain: 'bitcoin',
+      initiatorChain: 'lotus',
+      responderChain: 'bitcoin',
+      network: 'regtest',
+      protocol: 'htlc',
+      hashLockHex: respSecret.hashLockHex,
+      amountAtoms: '100000',
+      senderPubkeyHex: aliceRespKey.publicKeyHex,
+      recipientPubkeyHex: bobRespCounterparty.publicKeyHex,
+      htlcAddress: respHtlc.address,
+      redeemScriptHex: respHtlc.redeemScriptHex,
+      locktime: T_B,
+      initiatorRefundUnix: T_A,
+      responderRefundUnix: T_B,
+      lockTxid: 'b2'.repeat(32),
+      lockVout: 0,
+      lockId: `${'b2'.repeat(32)}:0`,
+      state: 'responder_locked',
+    },
+    { storage },
+  );
+
+  // Another expired initiator swap whose Esplora UTXO lookup fails with 503
+  savePendingSwap(
+    {
+      swapId: failingSwapId,
+      role: 'initiator',
+      foreignChain: 'bitcoin',
+      lockChain: 'bitcoin',
+      initiatorChain: 'bitcoin',
+      responderChain: 'lotus',
+      network: 'regtest',
+      protocol: 'htlc',
+      hashLockHex: failSecret.hashLockHex,
+      amountAtoms: '100000',
+      senderPubkeyHex: aliceFailKey.publicKeyHex,
+      recipientPubkeyHex: bobFailCounterparty.publicKeyHex,
+      htlcAddress: failHtlc.address,
+      redeemScriptHex: failHtlc.redeemScriptHex,
+      locktime: T_A,
+      initiatorRefundUnix: T_A,
+      lockTxid: 'c3'.repeat(32),
+      lockVout: 0,
+      lockId: `${'c3'.repeat(32)}:0`,
+      state: 'initiator_locked',
+    },
+    { storage },
+  );
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    requestedUrls.push(u);
+    if (u.endsWith('/blocks/tip/height')) return new Response('200', { status: 200 });
+    if (u.endsWith('/blocks/tip/hash')) return new Response('99'.repeat(32), { status: 200 });
+    if (u.includes(`/block/${'99'.repeat(32)}`)) {
+      return new Response(JSON.stringify({ height: 200, mediantime: T_A + 600, timestamp: T_A + 600 }), { status: 200 });
+    }
+    if (u.endsWith('/blocks')) {
+      return new Response(JSON.stringify([{ height: 200, mediantime: T_A + 600, timestamp: T_A + 600 }]), { status: 200 });
+    }
+    if (u.endsWith('/fee-estimates')) return new Response(JSON.stringify({ 2: 2 }), { status: 200 });
+    if (u.includes(`/address/${initHtlc.address}/utxo`)) {
+      return new Response(
+        JSON.stringify([{ txid: 'a1'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
+        { status: 200 },
+      );
+    }
+    if (u.includes(`/address/${respHtlc.address}/utxo`)) {
+      return new Response(
+        JSON.stringify([{ txid: 'b2'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
+        { status: 200 },
+      );
+    }
+    if (u.includes(`/address/${failHtlc.address}/utxo`)) {
+      return new Response('upstream esplora unavailable', { status: 503 });
+    }
+    if (u.endsWith('/tx') && init.method === 'POST') {
+      const rawHex = String(init.body);
+      const parsed = parseTransaction(hexToBytes(rawHex), BTC_REGTEST);
+      assert.equal(parsed.ok, true);
+      const txid = bytesToHex(sha256(hexToBytes(rawHex)));
+      broadcasts.set(txid, rawHex);
+      return new Response(txid, { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const reportedErrors = [];
+  const result = await rpcMod.refundExpiredSwaps({
+    seed: seedAlice,
+    network: 'regtest',
+    storage,
+    endpoints: { bitcoin: { regtest: customEndpoint } },
+    fetchImpl,
+    onError: (entry) => reportedErrors.push(entry),
+  });
+
+  // Both initiator_locked and responder_locked swaps refunded!
+  assert.equal(result.refunded.length, 2, `Expected 2 refunded swaps, got ${JSON.stringify(result)}`);
+  assert.deepEqual(
+    result.refunded.map((r) => r.swapId).sort(),
+    [initSwapId, respSwapId].sort(),
+  );
+  assert.ok(result.refunded.every((r) => r.broadcasted === true));
+
+  // Configured custom endpoint was used (NOT DEFAULT_FOREIGN_ENDPOINTS)
+  assert.ok(requestedUrls.length > 0);
+  assert.ok(
+    requestedUrls.every((u) => u.startsWith(customEndpoint)),
+    `All requests must use configured endpoint ${customEndpoint}, saw: ${requestedUrls.join(', ')}`,
+  );
+
+  // Failing swap error was surfaced (NEVER swallowed), and failing swap stays pending for retry
+  assert.equal(result.errors.length, 1);
+  assert.equal(result.errors[0].swapId, failingSwapId);
+  assert.equal(result.errors[0].role, 'initiator');
+  assert.match(result.errors[0].message, /503|HTTP/i);
+  assert.equal(reportedErrors.length, 1);
+  assert.equal(getSwapRecord(failingSwapId, { storage }).state, 'initiator_locked');
+  assert.equal(getSwapRecord(initSwapId, { storage }).state, 'refunded');
+  assert.equal(getSwapRecord(respSwapId, { storage }).state, 'refunded');
+});
+
+test('B3: LiveWallet.vue auto-refund covers initiator_locked & responder_locked, passes endpoints, and surfaces errors without silent catch {}', () => {
+  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  assert.match(liveSrc, /initiator_locked/);
+  assert.match(liveSrc, /responder_locked/);
+  assert.match(liveSrc, /refundExpiredSwaps/);
+  assert.match(liveSrc, /endpoints:/);
+  assert.match(liveSrc, /crossChainRefundError/);
+  // Must NOT silently swallow errors in checkExpiredCrossChainSwaps
+  const fnMatch = liveSrc.match(/async function checkExpiredCrossChainSwaps[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'checkExpiredCrossChainSwaps function must exist in LiveWallet.vue');
+  assert.doesNotMatch(fnMatch[0], /\}\s*catch\s*\{/, 'checkExpiredCrossChainSwaps must not use silent catch {}');
+  assert.match(fnMatch[0], /console\.error/);
+});
+
+test('B3: Vite configs share ONE std-sources plugin module (no duplicate virtual-module plugin)', () => {
+  const viteSrc = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
+  const liveViteSrc = readFileSync(new URL('../vite.live.config.js', import.meta.url), 'utf8');
+  const pluginPath = new URL('../scripts/vite-std-sources-plugin.mjs', import.meta.url);
+  const pluginSrc = readFileSync(pluginPath, 'utf8');
+
+  assert.match(pluginSrc, /export function lotusStdSourcesPlugin/);
+  assert.match(pluginSrc, /std\/custody\/htlc\.lotus/);
+  assert.match(viteSrc, /lotusStdSourcesPlugin/);
+  assert.match(liveViteSrc, /lotusStdSourcesPlugin/);
+  assert.doesNotMatch(viteSrc, /name:\s*'lotus-compiler-std-sources'/);
+  assert.doesNotMatch(liveViteSrc, /name:\s*'lotus-compiler-std-sources'/);
+  assert.doesNotMatch(viteSrc, /htlc\.lotus/);
+  assert.doesNotMatch(liveViteSrc, /htlc\.lotus/);
+});
+
+test('B3: responder claim uses stored responder timelock and refuses page-supplied fallback when responder record exists', async () => {
+  const storage = memoryStorage();
+  const origin = 'https://padmaswap.com';
+  const swapId = 'swap_b3_resp_timelock';
+  const secret = deriveSwapSecret(seedAlice, swapId);
+  const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', swapId, 'regtest');
+  const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', swapId, 'regtest');
+  const aliceHtlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: secret.hashLockHex,
+    recipientPubkeyHex: bobBtc.publicKeyHex,
+    senderPubkeyHex: aliceBtc.publicKeyHex,
+    refundTimeUnix: T_A,
+  });
+
+  // Store a responder record with stored responderRefundUnix = T_B
+  savePendingSwap(
+    {
+      swapId,
+      role: 'responder',
+      foreignChain: 'bitcoin',
+      lockChain: 'lotus',
+      initiatorChain: 'bitcoin',
+      responderChain: 'lotus',
+      network: 'regtest',
+      protocol: 'htlc',
+      hashLockHex: secret.hashLockHex,
+      locktime: T_B,
+      initiatorRefundUnix: T_A,
+      responderRefundUnix: T_B,
+      state: 'responder_locked',
+    },
+    { storage },
+  );
+
+  const claimMtp = T_B - 7_200;
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/blocks/tip/height')) return new Response('200', { status: 200 });
+    if (u.endsWith('/blocks/tip/hash')) return new Response('88'.repeat(32), { status: 200 });
+    if (u.includes(`/block/${'88'.repeat(32)}`)) {
+      return new Response(JSON.stringify({ height: 200, mediantime: claimMtp, timestamp: claimMtp }), { status: 200 });
+    }
+    if (u.endsWith('/blocks')) {
+      return new Response(JSON.stringify([{ height: 200, mediantime: claimMtp, timestamp: claimMtp }]), { status: 200 });
+    }
+    if (u.endsWith('/fee-estimates')) return new Response(JSON.stringify({ 2: 2 }), { status: 200 });
+    if (u.includes(`/address/${aliceHtlc.address}/utxo`)) {
+      return new Response(
+        JSON.stringify([{ txid: 'd4'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
+        { status: 200 },
+      );
+    }
+    if (u.endsWith('/tx') && init.method === 'POST') {
+      const parsed = parseTransaction(hexToBytes(String(init.body)), BTC_REGTEST);
+      assert.equal(parsed.ok, true);
+      return new Response(bytesToHex(sha256(hexToBytes(String(init.body)))), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  // Even if the page passes a bogus responderRefundTimeUnix (T_A - 60, breaking the 4h margin),
+  // Bob's stored responderRefundUnix (T_B) is used, so the claim succeeds!
+  const claimRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_b3_resp_claim',
+      method: 'lotus_htlcClaim',
+      params: {
+        swapId,
+        chain: 'bitcoin',
+        hashLockHex: secret.hashLockHex,
+        preimageHex: secret.preimageHex,
+        responderRefundTimeUnix: T_A - 60, // forged by page!
+        counterparty: {
+          chain: 'bitcoin',
+          hashLockHex: secret.hashLockHex,
+          amountAtoms: '100000',
+          senderPubkeyHex: aliceBtc.publicKeyHex,
+          recipientPubkeyHex: bobBtc.publicKeyHex,
+          refundTimeUnix: T_A,
+          lockId: `${'d4'.repeat(32)}:0`,
+        },
+        broadcast: true,
+      },
+    },
+    { verifiedOrigin: origin },
+    {
+      getSeed: () => seedBob,
+      network: 'regtest',
+      storage,
+      fetchImpl,
+      approve: async () => ({ approved: true }),
+    },
+  );
+  assert.ok('result' in claimRes, `Responder claim with stored timelock should succeed: ${JSON.stringify(claimRes)}`);
+
+  // If a stored responder record exists WITHOUT a stored timelock, it MUST NOT fall back to page-supplied params.responderRefundTimeUnix
+  const corruptSwapId = 'swap_b3_resp_corrupt';
+  savePendingSwap(
+    {
+      swapId: corruptSwapId,
+      role: 'responder',
+      foreignChain: 'bitcoin',
+      lockChain: 'lotus',
+      initiatorChain: 'bitcoin',
+      responderChain: 'lotus',
+      network: 'regtest',
+      protocol: 'htlc',
+      hashLockHex: secret.hashLockHex,
+      state: 'responder_locked',
+    },
+    { storage },
+  );
+  const corruptRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_b3_resp_corrupt',
+      method: 'lotus_htlcClaim',
+      params: {
+        swapId: corruptSwapId,
+        chain: 'bitcoin',
+        hashLockHex: secret.hashLockHex,
+        preimageHex: secret.preimageHex,
+        responderRefundTimeUnix: T_B, // page tries to inject timelock for an existing responder record
+        counterparty: {
+          chain: 'bitcoin',
+          hashLockHex: secret.hashLockHex,
+          amountAtoms: '100000',
+          senderPubkeyHex: aliceBtc.publicKeyHex,
+          recipientPubkeyHex: bobBtc.publicKeyHex,
+          refundTimeUnix: T_A,
+          lockId: `${'d4'.repeat(32)}:0`,
+        },
+        broadcast: false,
+      },
+    },
+    { verifiedOrigin: origin },
+    {
+      getSeed: () => seedBob,
+      network: 'regtest',
+      storage,
+      fetchImpl,
+      approve: async () => ({ approved: true }),
+    },
+  );
+  assert.ok('error' in corruptRes, 'Must refuse page-supplied responderRefundTimeUnix when stored responder record lacks timelock');
 });

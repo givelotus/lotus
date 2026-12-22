@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import { sharedAccountBuildMarker } from './scripts/shared-account-proxy.mjs';
+import { lotusStdSourcesPlugin } from './scripts/vite-std-sources-plugin.mjs';
 import { selectWalletAccountRealm } from './src/account-realm.js';
 import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
@@ -45,18 +45,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  plugins: [vue(), {
-    name: 'lotus-compiler-std-sources',
-    resolveId(id) {
-      if (id === '@givelotus/compiler/std-sources') return '\0lotus-compiler-std-sources';
-      return null;
-    },
-    load(id) {
-      if (id !== '\0lotus-compiler-std-sources') return null;
-      const htlcSource = readFileSync(resolve('../../tools/lotus-compiler/std/custody/htlc.lotus'), 'utf8');
-      return `export const HTLC_CONTRACT_SOURCE = ${JSON.stringify(htlcSource)};\nexport const STD_CONTRACT_SOURCES = Object.freeze({ 'std/custody/htlc': HTLC_CONTRACT_SOURCE });\n`;
-    },
-  }, ...(!(extensionBuild || desktopBuild) ? [{
+  plugins: [vue(), lotusStdSourcesPlugin(), ...(!(extensionBuild || desktopBuild) ? [{
     name: 'vase-root-relative-shell-links',
     transformIndexHtml(html) {
       return html

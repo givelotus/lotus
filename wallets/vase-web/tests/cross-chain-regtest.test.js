@@ -27,8 +27,8 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
@@ -45,15 +45,32 @@ import {
 import { startExtensionApprovalSession } from '../src/connect-session.js';
 import {
   handleCrossChainRpcRequest,
-  refundExpiredResponderSwaps,
+  refundExpiredSwaps,
 } from '../src/cross-chain-rpc.js';
 import { DEFAULT_FOREIGN_ENDPOINTS } from '../src/cross-chain-utxo.js';
 
+function resolveCommonRepoRoot() {
+  try {
+    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: dirname(new URL(import.meta.url).pathname),
+      encoding: 'utf8',
+      timeout: 5_000,
+    }).trim();
+    if (commonDir) return resolve(dirname(new URL(import.meta.url).pathname), commonDir, '..');
+  } catch {
+    // ignore outside git worktree
+  }
+  return null;
+}
+
+const COMMON_REPO_ROOT = resolveCommonRepoRoot();
 const DEFAULT_LOTUSD_CANDIDATES = [
   process.env.LOTUS_REGTEST_BIN,
   process.env.LOTUS_V2_REGTEST_BIN,
   process.env.LOTUS_BIN,
+  join(homedir(), '.agents/cache/lotus-qa/lotusd'),
   new URL('../../../daemon/.build/v2/src/lotusd', import.meta.url).pathname,
+  COMMON_REPO_ROOT ? join(COMMON_REPO_ROOT, 'daemon/.build/v2/src/lotusd') : null,
 ].filter(Boolean);
 const LOTUSD_BIN = DEFAULT_LOTUSD_CANDIDATES.find((p) => existsSync(p)) || '';
 const BITCOIND_IMAGE = process.env.BITCOIND_IMAGE || 'lncm/bitcoind:v27.0';
@@ -61,7 +78,7 @@ const ESPLORA_PORT = 3002; // Vase's exact regtest Esplora port (`DEFAULT_FOREIG
 
 function hasDocker() {
   try {
-    execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 10_000 });
+    execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 5_000, killSignal: 'SIGKILL' });
     return true;
   } catch {
     return false;
@@ -471,16 +488,21 @@ async function startRegtestBitcoindAndEsplora() {
   }
 }
 
-const SKIP_REASON = !existsSync(LOTUSD_BIN)
-  ? `lotusd binary not found at ${LOTUSD_BIN}`
+const REQUIRE_REGTEST = process.env.LOTUS_REGTEST_REQUIRED === '1';
+const MISSING_REGTEST_REASON = !existsSync(LOTUSD_BIN)
+  ? `lotusd binary not found (checked: ${DEFAULT_LOTUSD_CANDIDATES.join(', ')})`
   : !hasDocker()
     ? 'Docker daemon not available for regtest bitcoind'
     : false;
+const SKIP_REASON = REQUIRE_REGTEST ? false : MISSING_REGTEST_REASON;
 
 test(
   'regtest lotusd + bitcoind/Esplora(:3002): XPI<->BTC swaps both ways, refund path, and all security refusals through live Vase session',
   { skip: SKIP_REASON, timeout: 240_000 },
   async () => {
+    if (MISSING_REGTEST_REASON) {
+      throw new Error(`LOTUS_REGTEST_REQUIRED=1 but regtest prerequisites are unavailable: ${MISSING_REGTEST_REASON}`);
+    }
     const lotus = await startRegtestLotusd();
     const btc = await startRegtestBitcoindAndEsplora();
     const vite = await createViteServer({
@@ -1064,28 +1086,31 @@ test(
       await btc.rpc('setmocktime', [tB3 + 120]);
       await btc.mine(11);
       assert.ok((await getBtcMtp()) >= tB3, 'BTC MTP passed T_B');
-      const autoRefunds = await refundExpiredResponderSwaps({
+      const bobAutoRefund = await refundExpiredSwaps({
         seed: seedBob,
         getWallet: async () => bobWallet,
         storage: storageBob,
       });
-      assert.equal(autoRefunds.length, 1);
-      assert.equal(autoRefunds[0].swapId, prep3.swapId);
-      assert.equal(autoRefunds[0].broadcasted, true);
+      assert.deepEqual(bobAutoRefund.errors, []);
+      assert.equal(bobAutoRefund.refunded.length, 1);
+      assert.equal(bobAutoRefund.refunded[0].swapId, prep3.swapId);
+      assert.equal(bobAutoRefund.refunded[0].broadcasted, true);
       await btc.mine(1);
       assert.equal(await btc.rpc('gettxout', [bobBtcLock3.txid, 0]), null, 'BTC HTLC refunded and spent on bitcoind');
 
-      // Advance lotusd MTP past T_A -> Alice refunds her XPI lock!
+      // Advance lotusd MTP past T_A -> Alice's initiator wallet automatically refunds her XPI lock!
       await lotus.rpc('setmocktime', [tA3 + 120]);
       await mineLotus(12);
       assert.ok((await getLotusMtp()) >= tA3, 'Lotus MTP passed T_A');
-      const aliceXpiRefund3 = await htlcRefund(aliceSession, {
-        swapId: prep3.swapId,
-        chain: 'lotus',
-        caip2: aliceXpi.caip2,
-        lockId: aliceXpiLock3.lockId,
+      const aliceAutoRefund = await refundExpiredSwaps({
+        seed: seedAlice,
+        getWallet: async () => aliceWallet,
+        storage: storageAlice,
       });
-      assert.equal(aliceXpiRefund3.broadcasted, true);
+      assert.deepEqual(aliceAutoRefund.errors, []);
+      assert.equal(aliceAutoRefund.refunded.length, 1);
+      assert.equal(aliceAutoRefund.refunded[0].swapId, prep3.swapId);
+      assert.equal(aliceAutoRefund.refunded[0].broadcasted, true);
       await mineLotus(1);
 
       const aliceXpiStatus3 = await htlcGetStatus(aliceSession, {
