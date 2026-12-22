@@ -573,3 +573,13 @@ export function qualifiedAccountWalletChain(checkpoint, record = null) {
   const chainBound = chainBoundBackupChain(profileId, verifiedProfile);
   return record && matchWalletChain(record.scope, chainBound) ? chainBound : networkBackupChain(verifiedProfile);
 }
+
+export function extensionAccountWalletChain(checkpoint, record = null) {
+  if (!isExtensionOrigin || !hostedPayments || import.meta.env.VITE_VASE_SHARED_ACCOUNT !== '1'
+      || !verifiedProfile || !activeNetworkState?.features.accountBackups || checkpoint !== checkpointHash(verifiedProfile)
+      || !walletOrigin) {
+    throw new Error('This wallet network is not qualified for extension account backups.');
+  }
+  const chainBound = chainBoundBackupChain(profileId, verifiedProfile);
+  return record && matchWalletChain(record.scope, chainBound) ? chainBound : networkBackupChain(verifiedProfile);
+}
