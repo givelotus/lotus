@@ -763,6 +763,19 @@
       "note": "Gunakan kunci uji baru—rantai testnet dapat direset sewaktu-waktu. Untuk melakukan kueri JSON-RPC lokal dan Chronik, lihat {apiGuide}.",
       "apiGuideLink": "panduan API pengembang"
     },
+    "nodeWallet": {
+      "link": "Dompet node",
+      "heading": "Buka dompet bawaan node Anda",
+      "intro": "Node Lotus sudah dilengkapi dompet sendiri: sebuah aplikasi web yang ditampilkan node di peramban Anda, di komputer yang sama. Tidak ada lagi yang perlu dipasang. Di Linux atau macOS, biarkan node tetap berjalan, buka terminal kedua di dalam {dir}, lalu minta tautan dari node.",
+      "mainnetLabel": "Jika Anda menjalankan node di mainnet, yaitu pilihan bawaan:",
+      "mainnetAria": "Dapatkan tautan ke dompet node di mainnet",
+      "testnetLabel": "Jika Anda menjalankan node testnet dengan langkah-langkah di atas:",
+      "testnetAria": "Dapatkan tautan ke dompet node di testnet",
+      "open": "Perintah itu menampilkan sebuah tautan setelah kata {field}. Tautan diawali {mainnetUrl} di mainnet dan {testnetUrl} di testnet. Buka tautan itu di peramban pada komputer yang sama, dan dompet akan terbuka dalam keadaan sudah masuk. Di sana Anda dapat membuat dompet baru atau membuka dompet yang sudah ada.",
+      "expiry": "Tautan hanya bisa dipakai satu kali dan tidak berlaku lagi setelah dua menit. Jalankan lagi perintahnya setiap kali Anda butuh tautan baru, dan jangan bagikan tautan itu.",
+      "keys": "Kunci dompet Anda tetap berada di node, di komputer Anda sendiri. Jika Anda lebih suka dompet yang lebih ringan untuk pembayaran sehari-hari, gunakan {vase}.",
+      "testnetNote": "XPI testnet tidak memiliki nilai uang."
+    },
     "compilerInstall": {
       "heading": "Instal Kompiler Lotus ({pkg} {version})",
       "npmIntro": "Instal CLI {pkg} ({version}) dari npm (Node.js 20+), yang menyediakan {compileCmd}, {shortCmd}, CLI {tokenCmd}, serta paket bawaan Edition 2026.3 {stdPkg}. Telusuri contoh lengkap di {gallery}:",

@@ -763,6 +763,19 @@
       "note": "Usa claves de prueba nuevas: la cadena de testnet puede reiniciarse. Para consultar JSON-RPC local y Chronik, consulta {apiGuide}.",
       "apiGuideLink": "la guía de API para desarrolladores"
     },
+    "nodeWallet": {
+      "link": "Cartera del nodo",
+      "heading": "Abre la cartera integrada en tu nodo",
+      "intro": "El nodo de Lotus trae su propia cartera: una aplicación web que el nodo muestra en tu navegador, en el mismo equipo. No hay que instalar nada más. En Linux o macOS, deja el nodo en marcha, abre una segunda terminal dentro de {dir} y pídele un enlace al nodo.",
+      "mainnetLabel": "Si iniciaste el nodo en la red principal, que es la opción por defecto:",
+      "mainnetAria": "Obtener un enlace a la cartera del nodo en la red principal",
+      "testnetLabel": "Si iniciaste el nodo de testnet con los pasos anteriores:",
+      "testnetAria": "Obtener un enlace a la cartera del nodo en la testnet",
+      "open": "El comando muestra un enlace después de la palabra {field}. Empieza por {mainnetUrl} en la red principal y por {testnetUrl} en la testnet. Ábrelo en un navegador del mismo equipo y la cartera se abrirá con la sesión ya iniciada. Ahí puedes crear una cartera o abrir una que ya tengas.",
+      "expiry": "El enlace sirve una sola vez y deja de funcionar a los dos minutos. Vuelve a ejecutar el comando cada vez que necesites uno nuevo, y no lo compartas.",
+      "keys": "Las claves de tu cartera se quedan en el nodo, en tu propio equipo. Si prefieres una cartera más ligera para los pagos del día a día, usa {vase}.",
+      "testnetNote": "Los XPI de testnet no tienen valor monetario."
+    },
     "compilerInstall": {
       "heading": "Instalar el compilador de Lotus ({pkg} {version})",
       "npmIntro": "Instala la CLI publicada {pkg} ({version}) desde npm (Node.js 20+), que incluye {compileCmd}, {shortCmd}, la CLI {tokenCmd} y el paquete integrado {stdPkg} de la edición 2026.3. Explora ejemplos completos en la {gallery}:",

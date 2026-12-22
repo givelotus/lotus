@@ -763,6 +763,19 @@
       "note": "Utilisez des clés de test dédiées : la chaîne testnet peut être réinitialisée. Pour interroger JSON-RPC et Chronik en local, consultez {apiGuide}.",
       "apiGuideLink": "le guide API développeur"
     },
+    "nodeWallet": {
+      "link": "Portefeuille du nœud",
+      "heading": "Ouvrir le portefeuille intégré à votre nœud",
+      "intro": "Le nœud Lotus est livré avec son propre portefeuille : une application web que le nœud affiche dans votre navigateur, sur le même ordinateur. Il n’y a rien d’autre à installer. Sous Linux ou macOS, laissez le nœud tourner, ouvrez un second terminal dans {dir} et demandez un lien au nœud.",
+      "mainnetLabel": "Si vous avez démarré le nœud sur le mainnet, le choix par défaut :",
+      "mainnetAria": "Obtenir un lien vers le portefeuille du nœud sur le mainnet",
+      "testnetLabel": "Si vous avez démarré le nœud testnet avec les étapes ci-dessus :",
+      "testnetAria": "Obtenir un lien vers le portefeuille du nœud sur le testnet",
+      "open": "La commande affiche un lien après le mot {field}. Il commence par {mainnetUrl} sur le mainnet et par {testnetUrl} sur le testnet. Ouvrez-le dans un navigateur sur le même ordinateur : le portefeuille s’ouvre, déjà connecté. Vous pouvez alors créer un portefeuille ou en ouvrir un que vous avez déjà.",
+      "expiry": "Le lien ne fonctionne qu’une fois et cesse d’être valable au bout de deux minutes. Relancez la commande chaque fois qu’il vous en faut un nouveau, et ne le partagez pas.",
+      "keys": "Les clés de votre portefeuille restent dans le nœud, sur votre propre ordinateur. Si vous préférez un portefeuille plus léger pour vos paiements de tous les jours, utilisez {vase}.",
+      "testnetNote": "Les XPI du testnet n’ont aucune valeur monétaire."
+    },
     "compilerInstall": {
       "heading": "Installer le compilateur Lotus ({pkg} {version})",
       "npmIntro": "Installez l’interface en ligne de commande {pkg} ({version}) depuis npm (Node.js 20+), qui fournit {compileCmd}, {shortCmd}, l’outil {tokenCmd} et le paquet intégré {stdPkg} de l’édition 2026.3. Parcourez des exemples complets dans la {gallery} :",
