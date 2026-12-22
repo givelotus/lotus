@@ -358,7 +358,11 @@ export async function walletCheckpoint({
         },
         timeoutMs,
       );
-      if (!response.ok) throw new Error('Vase could not verify the network.');
+      if (!response.ok) {
+        const err = new Error('Vase could not verify the network.');
+        err.httpStatus = response.status;
+        throw err;
+      }
       const identity = await response.json();
       const checkpoint = await verifiedCheckpoint(
         new Response(JSON.stringify(identity), {
@@ -500,7 +504,11 @@ function localRegtestProfileFromIdentity(identity) {
 }
 
 async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) {
-  if (!response.ok) throw new Error('Vase could not verify the network.');
+  if (!response.ok) {
+    const err = new Error('Vase could not verify the network.');
+    err.httpStatus = response.status;
+    throw err;
+  }
   const identity = await response.json();
   const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
   if (!profile) {

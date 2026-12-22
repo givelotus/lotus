@@ -92,3 +92,11 @@ test('Browser miner requests high-performance WebGPU adapter and WalletMining di
   assert.match(soloMiner, /if \(data\.type === 'adapter'\) return;/);
   assert.match(ui, /data-testid="mining-gpu-adapter"/);
 });
+
+test('WalletAccess surfaces specific startup failure reason and wallet-profile preserves HTTP status', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const profile = readFileSync(resolve(APP_DIR, 'src/wallet-profile.js'), 'utf8');
+  assert.match(profile, /err\.httpStatus = response\.status;/);
+  assert.match(access, /function describeInitFailure\(failure\)/);
+  assert.match(access, /data-testid="init-error-detail"/);
+});
