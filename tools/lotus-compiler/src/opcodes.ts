@@ -1,6 +1,6 @@
 /**
  * Canonical P03 VM opcode registry for Lotus V2, aligned with
- * `docs/lotus-v2/tools/opcodes.json` and `daemon/lotusd/src/lotus_v2/vm.cpp`.
+ * `docs/lotus/tools/opcodes.json` and `daemon/lotusd/src/lotus_v2/vm.cpp`.
  *
  * Single source of truth for bytecode values, static stack effects, and
  * symbolic-optimizer eligibility.
@@ -52,9 +52,9 @@ export const P03_OPCODES = {
   RETURN: op(0x66, 'control', 0, 0),
   ENUMERATE: op(0x69, 'control', 1, 1),
   ENDENUMERATE: op(0x6a, 'control', 0, 0),
-  BREAK: op(0x6b, 'control', 2, 0),
+  BREAK: op(0x6b, 'control', 1, 0),
   EMITLOG: op(0x6c, 'control', null, 0),
-  COND_BREAK: op(0x6d, 'control', 1, 0),
+  COND_BREAK: op(0x6d, 'control', 2, 0),
 
   // Stack
   TOALTSTACK: op(0x70, 'stack', 1, 0),
@@ -76,6 +76,10 @@ export const P03_OPCODES = {
   SWAP: op(0x80, 'stack', 2, 2),
   TUCK: op(0x81, 'stack', 2, 3),
 
+  // Read inputs (input kind 05)
+  TXREADCOUNT: op(0x85, 'input', 0, 1),
+  READCOIN: op(0x86, 'input', 2, 1),
+
   // Bytes & bitwise
   CAT: op(0x88, 'bytes', 2, 1),
   SPLIT: op(0x89, 'bytes', 2, 2),
@@ -90,6 +94,9 @@ export const P03_OPCODES = {
   EQUALVERIFY: op(0x92, 'bytes', 2, 0),
   LESSSWAP: op(0x93, 'bytes', 2, 2),
   RAWLEFTBITSHIFT: op(0x94, 'bytes', 2, 1),
+  SLICE: op(0x95, 'bytes', 3, 1),
+  SPLICE: op(0x96, 'bytes', 4, 1),
+  POPCOUNT: op(0x97, 'bytes', 1, 1),
 
   // Arithmetic
   '1ADD': op(0x98, 'arithmetic', 1, 1),
@@ -121,8 +128,15 @@ export const P03_OPCODES = {
   MUL128_WIDE: op(0xb2, 'arithmetic', 2, 2),
   LOG: op(0xb3, 'arithmetic', 1, 1),
   SQRT: op(0xb4, 'arithmetic', 1, 1),
+  MULMOD: op(0x83, 'arithmetic', 3, 1),
+  MODEXP: op(0xf9, 'arithmetic', 3, 1),
+  MODINV: op(0xfa, 'arithmetic', 2, 1),
 
   // Cryptography & state hashing
+  SHA3_256: op(0x84, 'cryptography', 1, 1),
+  WOTS_PK: op(0xb5, 'cryptography', 5, 1),
+  TWEAK_MERKLE: op(0xb6, 'cryptography', 5, 1),
+  KECCAK256: op(0xb7, 'cryptography', 1, 1),
   SHA256: op(0xb8, 'cryptography', 1, 1),
   HASH256: op(0xb9, 'cryptography', 1, 1),
   BLAKE3: op(0xba, 'cryptography', 1, 1),
@@ -135,6 +149,12 @@ export const P03_OPCODES = {
   MERKLEROOT_INDEXED: op(0xc1, 'cryptography', 4, 1),
   SIGHASH: op(0xc2, 'cryptography', 1, 1),
   STATEHASH: op(0xc3, 'cryptography', null, 1),
+  CHECKMULTISIG: op(0xc4, 'cryptography', null, 1),
+  CHECKMULTISIGVERIFY: op(0xc5, 'cryptography', null, 0),
+  CHECKDATASIGVERIFY: op(0xc6, 'cryptography', 4, 0),
+  CHECKDATAMULTISIG: op(0xfd, 'cryptography', null, 1),
+  CHECKDATAMULTISIGVERIFY: op(0xfe, 'cryptography', null, 0),
+  SMT_ROOT: op(0xc7, 'cryptography', 4, 1),
 
   // Transaction introspection
   TXVERSION: op(0xc8, 'transaction', 0, 1),
@@ -190,6 +210,10 @@ export const P03_OPCODES = {
   CHECKSEQUENCEVERIFY: op(0xf4, 'invocation_and_locks', 2, 0),
   ACTIVEBRANCHINDEX: op(0xf5, 'invocation_and_locks', 0, 1),
   ACTIVEWITNESSINDEX: op(0xf6, 'invocation_and_locks', 0, 1),
+
+  // BLS12-381: the count on top fixes how many operands are taken
+  BLS_G1_MSM: op(0xf7, 'cryptography', null, 1),
+  BLS_PAIRING_CHECK: op(0xf8, 'cryptography', null, 1),
 } as const satisfies Record<string, OpcodeSpec>;
 
 export type P03OpcodeName = keyof typeof P03_OPCODES;

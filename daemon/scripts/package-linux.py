@@ -62,7 +62,7 @@ def package(archive, manifest_path, notes_path, output, build_info_path):
         control.mkdir()
         (control / 'control').write_text(
             f'Package: lotusd\nVersion: {version}\nArchitecture: amd64\n'
-            'Maintainer: Lotus Project <support@givelotus.org>\n'
+            'Maintainer: Lotus Project <support@lotus.net>\n'
             'Depends: libc6 (>= 2.31), libgcc-s1, libstdc++6, '
             'libevent-2.1-7t64 | libevent-2.1-7, '
             'libdb5.3++t64 | libdb5.3++\n'

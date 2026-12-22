@@ -15,7 +15,7 @@ import {
 } from '../src/constructors.js'
 import {
   BITCOIN_HEADER_BYTES,
-  LOTUS_HEADER_BYTES,
+  LOTUS_LEGACY_HEADER_BYTES,
   headerHash,
   merkleRoot,
   parseHeader,
@@ -24,7 +24,7 @@ import {
   serializeHeader,
   serializeMerkleBlock,
   type BitcoinHeader,
-  type LotusHeader,
+  type LotusLegacyHeader,
 } from '../src/block.js'
 
 function fromHex(hex: string): Uint8Array {
@@ -82,9 +82,9 @@ const XPI_EXTENDED =
 const XPI_MERKLE_BLOCK_15290 =
   '4f0bfafc3e3ab70f3e8741c7b74d068298f0ed33c86d9b7dd0b039000000000020223e1b2218dc6000000000183422810c648bcb01a5030000000000ba3b000063a3214bb079b14a6a30e47febaa0ecbe4ee557aa8992980ee370100000000007bc0e12a069b62f53acc37c9b911dddfb0860cf8af11fe0aa7c859e1fd05d88f1406e05881e299367766d313e26c05564ec91bf721d31726bd6e46e60689539a0400000003b155767806e59532bee1ae8fb9adb75111fdcec65fb53dfcd8483e338b519df3677eeabc444b75903ec8660097e4b17d3020a9ac6c9915192a565da41f102f0d9d45b8c1e16f2afad449ce0ad3bbf36c04e0eec9ecfb8d9d788fcc5f8c95ac8e010b'
 
-function lotusGenesis(): LotusHeader {
+function lotusGenesis(): LotusLegacyHeader {
   return {
-    kind: 'lotus',
+    kind: 'lotus-legacy',
     prevBlock: hashOf('00'.repeat(32)),
     bits: 0x1c100000,
     time: 1624246260n,
@@ -233,7 +233,7 @@ describe('block headers and merkle roots', () => {
     const encoded = serializeHeader(lotusGenesis())
     expect(encoded.ok).toBe(true)
     if (!encoded.ok) return
-    expect(encoded.value.length).toBe(LOTUS_HEADER_BYTES)
+    expect(encoded.value.length).toBe(LOTUS_LEGACY_HEADER_BYTES)
     expect(toHex(encoded.value)).toBe(XPI_GENESIS_HEADER)
     const parsed = parseHeader(encoded.value, XPI_MAINNET)
     expect(parsed.ok).toBe(true)
@@ -294,8 +294,8 @@ describe('block headers and merkle roots', () => {
   })
 
   test('ported lotus merkle block 22003 matches the header root', () => {
-    const header: LotusHeader = {
-      kind: 'lotus',
+    const header: LotusLegacyHeader = {
+      kind: 'lotus-legacy',
       prevBlock: hashOf(
         display(
           fromHex(
@@ -354,7 +354,7 @@ describe('block headers and merkle roots', () => {
 
   test('a non-minimal compact size in a merkle block is rejected', () => {
     const bytes = fromHex(XPI_MERKLE_BLOCK_15290)
-    const countAt = LOTUS_HEADER_BYTES + 4
+    const countAt = LOTUS_LEGACY_HEADER_BYTES + 4
     expect(bytes[countAt]).toBe(0x03)
     const inflated = concatBytes([
       bytes.subarray(0, countAt),

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Vase Wallet Preview",
   "description": "Test fixture approvals and check Lotus regtest chain identity on the private loopback lab.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "icons": { "192": "icon-192.png" },
   "action": { "default_title": "Vase", "default_popup": "index.html" },
   "background": { "service_worker": "background.js", "type": "module" },

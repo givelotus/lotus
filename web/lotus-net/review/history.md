@@ -448,7 +448,7 @@ borrowing next year. A protocol rule can respond to mining work without
 giving an official the power to change it for a target level of spending.
 The current Lotus design uses a declining bootstrap component and a
 work-responsive tail. Its price and effects on saving remain open.
-[Lotus issuance design](../../../docs/lotus-v2/decisions/issuance-and-time.md)
+[Lotus issuance design](../../../docs/lotus/decisions/issuance-and-time.md)
 
 - In 1752, David Hume separated the temporary effects of new money
   arriving from the effects once prices had adjusted. In 1898, Knut

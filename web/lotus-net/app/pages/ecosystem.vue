@@ -1,167 +1,174 @@
 <script setup>
+const lp = useLocalizedHref()
+import { useI18n } from "vue-i18n"
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
+
+const { t } = useI18n({ useScope: "global" })
+
 useHead({
-  title: "Ecosystem",
+  title: () => t("ecosystemPage.metaTitle"),
   meta: [{
     name: "description",
-    content: "Applications, exchanges, markets, auctions, wallets, and social platforms building on Lotus (XPI).",
+    content: () => t("ecosystemPage.metaDescription"),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article ecosystem-page">
-    <p class="eyebrow">Built on Lotus</p>
-    <h1>The Lotus Ecosystem</h1>
+    <p class="eyebrow">{{ t("ecosystemPage.eyebrow") }}</p>
+    <h1>{{ t("ecosystemPage.heading") }}</h1>
     <p class="lead">
-      Money becomes real when people have places to earn it, spend it, trade it, and build with it.
-      These are the wallets, non-custodial markets, commerce platforms, and messaging apps growing
-      around Lotus (XPI).
+      {{ t("ecosystemPage.lead") }}
     </p>
 
     <section aria-labelledby="cat-core" class="eco-section">
-      <h2 id="cat-core">Wallets &amp; Core Tools</h2>
+      <h2 id="cat-core">{{ t("ecosystemPage.sections.core") }}</h2>
       <div class="eco-grid eco-grid-three">
-        <article class="eco-card">
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>Vase</h3>
-            <p class="card-subtitle">Everyday payments · Browser &amp; mobile wallet</p>
+            <h3>{{ t("ecosystemPage.cards.vase.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.vase.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public
-            social feeds. Non-custodial, verifying exact inputs, outputs, and maximum fees before you
-            sign—zero install required on Vase Web.
+            {{ t("ecosystemPage.cards.vase.body") }}
           </p>
           <div class="card-links">
-            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
-            <NuxtLink class="secondary-link" to="/wallets/">Compare wallets →</NuxtLink>
+            <a href="https://wallet.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.vase.primaryLink") }}</a>
+            <NuxtLink class="secondary-link" :to="lp('/wallets/')">{{ t("ecosystemPage.cards.vase.secondaryLink") }}</NuxtLink>
           </div>
-        </article>
-        <article class="eco-card">
+        </LotusCard>
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>Lotus Explorer</h3>
-            <p class="card-subtitle">Transactions, blocks &amp; receipts</p>
+            <h3>{{ t("ecosystemPage.cards.explorer.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.explorer.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Inspect live payments, MAST spending paths, native token transfers, and block confirmations
-            backed by Chronik.
+            {{ t("ecosystemPage.cards.explorer.body") }}
           </p>
-          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Open explorer.lotus.net ↗</a>
-        </article>
-        <article class="eco-card">
+          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.explorer.link") }}</a>
+        </LotusCard>
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>Lotus Compiler</h3>
-            <p class="card-subtitle">@givelotus/compiler v0.1.0 · Language &amp; VM</p>
+            <h3>{{ t("ecosystemPage.cards.compiler.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.compiler.subtitle", { version: COMPILER_VERSION_TAG }) }}</p>
           </div>
           <p class="card-body">
-            Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute
-            bounds, and audited standard templates.
+            {{ t("ecosystemPage.cards.compiler.body") }}
           </p>
           <div class="card-links">
-            <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">Install on npm ↗</a>
-            <a class="secondary-link" href="/developers/specs/lotus-language/">Language reference</a>
+            <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.compiler.primaryLink") }}</a>
+            <a class="secondary-link" href="/developers/specs/lotus-language/">{{ t("ecosystemPage.cards.compiler.secondaryLink") }}</a>
           </div>
-        </article>
+        </LotusCard>
       </div>
     </section>
 
     <section aria-labelledby="cat-markets" class="eco-section">
-      <h2 id="cat-markets">Markets &amp; Covenants</h2>
+      <h2 id="cat-markets">{{ t("ecosystemPage.sections.markets") }}</h2>
       <div class="eco-grid">
-        <article class="eco-card">
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>PadmaSwap</h3>
-            <p class="card-subtitle">Tokens &amp; spot exchange · Staging preview</p>
+            <h3>{{ t("ecosystemPage.cards.padmaswap.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.padmaswap.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Launch native Lotus tokens and trade on non-custodial constant-product pools and partial-fill
-            limit orders enforced directly by Lotus covenants.
+            {{ t("ecosystemPage.cards.padmaswap.body") }}
           </p>
-          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">Open staging.padmaswap.com ↗</a>
-        </article>
-        <article class="eco-card">
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.padmaswap.link") }}</a>
+        </LotusCard>
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>ClearForecasts</h3>
-            <p class="card-subtitle">Prediction markets &amp; futures · Staging preview</p>
+            <h3>{{ t("ecosystemPage.cards.clearforecasts.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.clearforecasts.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Open-source, non-custodial binary forecasts and bounded futures settled with Schnorr adaptor
-            signatures and Lotus covenants—zero operator keys and zero custody.
+            {{ t("ecosystemPage.cards.clearforecasts.body") }}
           </p>
-          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">Open staging.clearforecasts.com ↗</a>
-        </article>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.clearforecasts.link") }}</a>
+        </LotusCard>
       </div>
     </section>
 
     <section aria-labelledby="cat-commerce" class="eco-section">
-      <h2 id="cat-commerce">Everyday Commerce &amp; Learning</h2>
+      <h2 id="cat-commerce">{{ t("ecosystemPage.sections.commerce") }}</h2>
       <div class="eco-grid">
-        <article class="eco-card">
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>LearnGains</h3>
-            <p class="card-subtitle">Learn &amp; earn XPI</p>
+            <h3>{{ t("ecosystemPage.cards.learngains.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.learngains.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Free adaptive learning powered by spaced repetition and procedural math—with an optional
-            Earn XPI mode that rewards learners directly in Lotus as they study.
+            {{ t("ecosystemPage.cards.learngains.body") }}
           </p>
-          <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">Visit learngains.com ↗</a>
-        </article>
-        <article class="eco-card">
+          <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.learngains.link") }}</a>
+        </LotusCard>
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>Lotus Top Up</h3>
-            <p class="card-subtitle">Airtime, data &amp; gift cards · Coming soon</p>
+            <h3>{{ t("ecosystemPage.cards.topup.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.topup.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Account-free storefront for prepaid mobile airtime, mobile data, utilities, travel eSIMs,
-            and closed-loop gift cards—paid directly in XPI via Vase or any Lotus wallet.
+            {{ t("ecosystemPage.cards.topup.body") }}
           </p>
-          <span class="card-status">Coming soon</span>
-        </article>
-        <article class="eco-card">
+          <span class="card-status">{{ t("ecosystemPage.cards.topup.status") }}</span>
+        </LotusCard>
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>FairClassifieds</h3>
-            <p class="card-subtitle">Local &amp; community marketplace · Staging preview</p>
+            <h3>{{ t("ecosystemPage.cards.fairclassifieds.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.fairclassifieds.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Built for direct local buying, selling, and community trade with built-in Lotus wallet
-            connection and reputation.
+            {{ t("ecosystemPage.cards.fairclassifieds.body") }}
           </p>
-          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging.fairclassifieds.com ↗</a>
-        </article>
+          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.fairclassifieds.link") }}</a>
+        </LotusCard>
       </div>
     </section>
 
     <section aria-labelledby="cat-social" class="eco-section">
-      <h2 id="cat-social">Messaging &amp; Social</h2>
+      <h2 id="cat-social">{{ t("ecosystemPage.sections.social") }}</h2>
       <div class="eco-grid">
-        <article class="eco-card">
+        <LotusCard class="eco-card">
           <div class="card-head">
-            <h3>Rapture</h3>
-            <p class="card-subtitle">Private messaging with built-in money</p>
+            <h3>{{ t("ecosystemPage.cards.rapture.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.rapture.subtitle") }}</p>
           </div>
           <p class="card-body">
-            Signal/Telegram-style private encrypted messaging and community forums with native XPI
-            payments and anti-spam stamps—keeping your inbox clean without ads or algorithms.
+            {{ t("ecosystemPage.cards.rapture.body") }}
           </p>
           <div class="card-links">
-            <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit rapture.im ↗</a>
-            <NuxtLink class="secondary-link" to="/rapture/">How it works</NuxtLink>
+            <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.rapture.primaryLink") }}</a>
+            <NuxtLink class="secondary-link" :to="lp('/rapture/')">{{ t("ecosystemPage.cards.rapture.secondaryLink") }}</NuxtLink>
           </div>
-        </article>
+        </LotusCard>
+        <LotusCard class="eco-card">
+          <div class="card-head">
+            <h3>{{ t("ecosystemPage.cards.samples.title") }}</h3>
+            <p class="card-subtitle">{{ t("ecosystemPage.cards.samples.subtitle") }}</p>
+          </div>
+          <p class="card-body">
+            {{ t("ecosystemPage.cards.samples.body") }}
+          </p>
+          <div class="card-links">
+            <a href="https://samples.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.samples.primaryLink") }}</a>
+            <a class="secondary-link" href="https://samples.lotus.net/games/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.samples.secondaryLink") }}</a>
+          </div>
+        </LotusCard>
       </div>
     </section>
 
-    <section aria-labelledby="build-cta" class="cta-band">
-      <h2 id="build-cta">Building on Lotus?</h2>
+    <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="build-cta" class="cta-band">
+      <h2 id="build-cta">{{ t("ecosystemPage.cta.heading") }}</h2>
       <p>
-        Start with the Lotus Compiler, standard contracts, and multi-chain wallet connection—everything
-        you need to ship a wallet, marketplace, or financial protocol without asking permission.
+        {{ t("ecosystemPage.cta.body") }}
       </p>
       <div class="cta-actions">
-        <NuxtLink class="btn-primary" to="/developers/">Open Developer Portal</NuxtLink>
-        <NuxtLink class="btn-secondary" to="/community/">Join the Community</NuxtLink>
+        <LotusButton to="/developers/" variant="primary">{{ t("ecosystemPage.cta.devPortal") }}</LotusButton>
+        <LotusButton to="/community/" variant="secondary">{{ t("ecosystemPage.cta.community") }}</LotusButton>
       </div>
-    </section>
+    </LotusCard>
   </main>
 </template>
 
@@ -210,13 +217,7 @@ useHead({
 }
 
 .eco-card {
-  display: grid;
   grid-template-rows: auto 1fr auto;
-  padding: 1.3rem 1.45rem;
-  border: 1px solid #e4d7e7;
-  border-radius: 1rem;
-  background: linear-gradient(160deg, #fff 32%, #faf6fb);
-  box-shadow: 0 0.45rem 1rem -0.75rem #54244e38;
 }
 
 .card-head {
@@ -271,15 +272,13 @@ useHead({
 
 .cta-band {
   margin: 3rem 0 1rem;
-  padding: clamp(1.3rem, 3.5vw, 2rem);
-  border-radius: 1rem;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
 }
 
 .cta-band h2 {
   color: var(--purple);
-  margin-bottom: 0.55rem;
+  border-top: 0;
+  padding-top: 0;
+  margin: 0 0 0.55rem;
 }
 
 .cta-actions {
@@ -287,33 +286,5 @@ useHead({
   flex-wrap: wrap;
   gap: 0.85rem 1.15rem;
   margin-top: 1.2rem;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.7rem 1.35rem;
-  border-radius: 2rem;
-  font-weight: 700;
-  text-decoration: none;
-  line-height: 1.2;
-}
-
-.btn-primary {
-  background: var(--purple);
-  color: #fff;
-  border: 1px solid var(--purple);
-}
-
-.btn-secondary {
-  background: transparent;
-  color: var(--purple);
-  border: 1px solid var(--purple);
-}
-
-.btn-secondary:hover {
-  background: #fff;
 }
 </style>

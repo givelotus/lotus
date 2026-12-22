@@ -12,8 +12,8 @@
 !web/lotus-net/hosting/members/server.mjs
 !web/lotus-net/hosting/members/sponsorship.mjs
 !web/lotus-net/hosting/members/trade-circles.mjs
-!docs/lotus-v2/network-profiles/v1.json
-!docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json
+!docs/lotus/network-profiles/v1.json
+!docs/lotus/network-profiles/release-testnet-review/profiles-v1.json
 !sdk/fixtures/vase-v2-regtest/1.json
 !wallets/node-pwa/package.json
 !wallets/node-pwa/src/lib/

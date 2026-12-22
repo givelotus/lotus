@@ -1,121 +1,199 @@
 # Lotus GPU Miner
 
-A solo miner for Lotus (XPI) using OpenCL and a local `lotusd` JSON-RPC server.
-The CLI and optional desktop GUI share the same mining library. They use Lotus's
-160-byte block headers and `getrawunsolvedblock`/`submitblock` RPCs.
+A GPU miner for Lotus (XPI). `lotus-miner-cli` and the optional desktop app
+`lotus-miner-gui` share one mining library. The miner gets its work over HTTP
+from the mining pool that is built into every `lotusd` node: either a public
+pool, or your own node. It builds no blocks itself and changes nothing in a job
+but the nonce.
+
+For a shorter guide to the packaged binaries, see
+[RELEASE-README.md](RELEASE-README.md). For the header layout, hashes and byte
+orders, see the [mining guide](../docs/lotus/guides/mining.md).
 
 ## Build
 
 Install [Rust with rustup](https://rustup.rs/) and your platform's native C/C++
-build tools. Run commands from `miner/`. The scoped `rust-toolchain.toml` selects
-Rust **1.99.0**, the current stable release on October 14, 2026; it does not change
-the daemon's toolchain. `Cargo.lock` pins dependency versions.
+build tools. Run commands from `miner/`. `rust-toolchain.toml` selects the Rust
+version for this directory only, and `Cargo.lock` pins dependency versions.
 
-- **macOS:** install Xcode Command Line Tools (`xcode-select --install`). Linking
-  uses Apple's system OpenCL framework. OpenCL is deprecated on macOS; supported
-  devices depend on the installed OS/hardware.
+- **macOS:** install the Xcode Command Line Tools (`xcode-select --install`).
+  Linking uses Apple's system OpenCL framework.
 - **Linux (Debian/Ubuntu):** install `build-essential pkg-config
-  ocl-icd-opencl-dev libssl-dev`, plus your GPU vendor's OpenCL ICD/runtime. The
-  optional GUI also needs `libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev
-  libxkbcommon-dev libwayland-dev libgl1-mesa-dev`.
-- **Windows:** install the MSVC Rust toolchain, Visual Studio C++ build tools,
-  and your GPU vendor's OpenCL SDK/runtime. Windows packaging is not implemented.
+  ocl-icd-opencl-dev`. The GUI also needs `libx11-dev libxcb-shape0-dev
+  libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev`.
+- **Windows:** install a Rust toolchain with its C/C++ build tools and an
+  OpenCL library to link against. Set `OPENCL_LIB_DIR` if the linker does not
+  find it.
 
 ```sh
 cargo build --locked --release -p lotus-miner-cli
-cargo build --locked --release -p lotus-miner-gui   # optional desktop GUI
+cargo build --locked --release -p lotus-miner-gui   # optional desktop app
 cargo test --locked --workspace
 ```
 
 The binaries are `target/release/lotus-miner-cli` and
-`target/release/lotus-miner-gui` (with `.exe` on Windows). The mining kernel is
-embedded in the library, so the executable works from any directory.
+`target/release/lotus-miner-gui` (with `.exe` on Windows). The mining kernels
+are embedded, so the executables work from any directory.
 
-## Configure and run
+## GPU requirements and backends
 
-Run a synced mainnet `lotusd` with JSON-RPC enabled. Its default RPC port is
-**10604** (10605 is the peer-to-peer port). Copy `config.example.toml` to
-`~/.lotus-miner/config.toml`, set your own `lotus_` payout address and the RPC
-credentials configured on your node, then run:
+The miner has three backends and picks the first that passes a self-check:
+
+1. `opencl`: the fastest. It needs your GPU vendor's OpenCL driver at run time.
+2. `wgpu`: a GPU fallback over Vulkan, DirectX 12 or Metal.
+3. `cpu`: far slower than either GPU backend.
+
+The `Chose backend:` line at start-up names the backend and the device. Force a
+backend with `--device opencl`, `--device wgpu` or `--device cpu`; a forced
+backend that cannot start is an error, and only the default `--device auto`
+falls back. `--gpu-index` selects a GPU, counting from zero. `--cpu-threads`
+sets the CPU thread count (`0` uses all cores).
+
+Measure a device without a node or an address:
 
 ```sh
-./target/release/lotus-miner-cli --config "$HOME/.lotus-miner/config.toml"
-./target/release/lotus-miner-cli --help
+./target/release/lotus-miner-cli --bench 10
 ```
 
-Command-line settings override the TOML file. The miner supports HTTP Basic
-RPC credentials; it does not currently read the node's cookie file. GPU indices
-count devices across all OpenCL platforms, starting at zero. `kernel_size` is
-a base-two exponent for the OpenCL work size; lower it if your driver cannot
-allocate or run the default workload.
+## Mine on a public pool
 
-## Package the CLI and desktop GUI
+The miner defaults to **testnet**. Pass `--network mainnet` to mine mainnet.
 
-On native macOS or GNU/Linux, Python 3 and the build prerequisites above are
-sufficient:
+| `--network` | Pool |
+| --- | --- |
+| `testnet` (default) | `https://testnet.lotus.net` |
+| `mainnet` | `https://mainnet.lotus.net` |
+
+```sh
+# Mainnet
+./target/release/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+
+# Testnet
+./target/release/lotus-miner-cli --mine-to-address YOUR_TESTNET_ADDRESS
+```
+
+### Payout address
+
+The payout address must be an ordinary receive address for the network you
+mine: it starts with `xpi1p` on mainnet and `txpi1p` on testnet. The pool
+refuses a payment code (`xpi1z...`) and an address for another network.
+
+### Worker name
+
+The miner identifies itself to the pool as `<address>.<label>`. The label
+defaults to `miner`; set it with `--worker-id rig1`. A label is 1 to 32
+letters, digits, `_` or `-`. `--worker-id` also accepts a full
+`<address>.<label>`, in which case `--mine-to-address` is not needed.
+
+## Mine on your own node
+
+Every `lotusd` node with its RPC server enabled serves the same pool on its RPC
+port, and the pool routes need no RPC username or password. This is how to
+mine solo. The node must have a payout address of its own in `lotusd.conf`:
+
+```ini
+server=1
+pooladdress=YOUR_XPI_ADDRESS
+```
+
+The node's pool takes a 5% fee by default and pays it to the network's fund
+address; `poolfeeaddress` and `poolfeepercent` change that. The node hands out
+no work until it has finished syncing.
+
+Point the miner at the node with `--pool-url`, which overrides `--network`:
+
+```sh
+./target/release/lotus-miner-cli --pool-url http://127.0.0.1:10604 --mine-to-address YOUR_XPI_ADDRESS
+```
+
+The node's RPC port is 10604 on mainnet, 11604 on testnet and 12604 on regtest.
+`--pool-url` accepts a URL, a DNS name or an `IP:port`. Without a scheme, an IP
+address, `localhost` or a host with a port other than 443 is reached over
+`http`, and a bare DNS name over `https`. A node accepts pool requests on its
+RPC port only from addresses allowed by its `rpcallowip` setting (localhost is
+always allowed).
+
+The miner fixes the chain it is mining from the first job it receives and
+refuses jobs for another chain until it is restarted.
+
+## Configuration file
+
+Without `--config`, the miner reads `~/.lotus-miner/config.toml` and writes a
+default one on first run. Command-line options override the file. See
+[config.example.toml](config.example.toml).
+
+```toml
+mine_to_address = "YOUR_XPI_ADDRESS"
+network = "mainnet"
+# pool_url = "http://127.0.0.1:10604"
+rpc_poll_interval = 3
+gpu_index = 0
+```
+
+The miner asks the pool to hold each job request until the next block. If the
+pool or a proxy in front of it does not support that, it asks every
+`rpc_poll_interval` seconds instead.
+
+Run `lotus-miner-cli --help` for every option. `--max-blocks N` stops after N
+accepted blocks, which is useful in tests.
+
+## Package the CLI and desktop app
+
+On macOS or GNU/Linux, with Python 3 and the build prerequisites above:
 
 ```sh
 python3 scripts/package.py
 ```
 
-This builds with `--locked --release` and creates
-`dist/lotus-miner-0.3.0-<host>.tar.gz` plus a SHA-256 checksum. macOS
-includes an ad-hoc signed `Lotus GPU Miner.app`; Linux includes
-`bin/lotus-miner-gui`. Use `python3 scripts/package.py --cli-only` to omit
-the desktop GUI. The archive also contains `bin/lotus-miner-cli`,
-configuration/documentation, the miner license,
-dependency license texts and author metadata, `DEPENDENCIES.json`, and
-toolchain build information. Crates that omit dedicated license files include
-their declared standard license and complete published source to preserve
-notices. Extract it and run `bin/lotus-miner-cli --help` from any directory.
-No source-tree or external kernel files are required. The archive remains
-native to its build host; Linux glibc/OpenSSL and the OpenCL loader/driver are
-system dependencies, and macOS uses system frameworks. Build on the oldest
-Linux distribution you intend to support. GPU vendor runtimes are not bundled.
-Unknown licenses without supplied texts stop packaging. The macOS app is not
-notarized; downloaded builds require the normal macOS approval for unsigned
-software. Only system frameworks are linked on macOS; no private dynamic
-libraries are required. Python 3.12+ can verify extraction, signatures, checksums
-and both binaries from a separate directory without starting mining:
+This builds with `--locked --release` and writes
+`dist/lotus-miner-<version>-<target>.tar.gz` (a `.zip` for Windows targets).
+The archive contains `bin/lotus-miner-cli`, the desktop app
+(`bin/lotus-miner-gui`, or `Lotus GPU Miner.app` on macOS),
+`RELEASE-README.md` as its `README.md`, the license, dependency license texts
+and `DEPENDENCIES.json`. `--cli-only` omits the desktop app and names the
+archive `lotus-miner-cli-<version>-<target>`. `--target` builds another Rust
+target. Packaging stops if a dependency's license text is missing. GPU vendor
+runtimes are not bundled.
+
+Check an archive without starting mining:
 
 ```sh
 python3 scripts/check-package.py
 ```
 
-`.github/workflows/build-miner.yml` provides manual/PR checks and native archive
-artifacts for Linux x86_64 and macOS arm64/x86_64. It does not publish a release.
+Released archives are listed on the
+[Downloads page](https://lotus.net/downloads/).
 
-## Validation and provenance
-
-This subtree was imported from `givelotus/lotus-gpu-miner`, upstream commit
-`fe049e72ee8481625f72533f7b45727b7a97ba9f` (June 7, 2023), still upstream's
-latest `master` at review on October 14, 2026. Local changes update the scoped
-Rust toolchain, refresh compatible dependencies, fix a current-Rust compilation
-error in the old CLI author macro, and repair packaging. The GUI framework
-remains on its existing API; a major UI framework migration is separate work.
-
-Tests cover Lotus hashing (including the live mainnet genesis header), preserving
-header/body metadata boundaries, target byte order, and malformed RPC jobs. To
-check OpenCL kernel compilation without mining or contacting a node, use:
+## Tests
 
 ```sh
-cargo test --locked -p lotus-miner-lib compile_embedded_kernel -- --ignored --nocapture
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
 ```
 
-This optional test needs an OpenCL device. On October 14, 2026, the CLI and GUI
-release builds, five CPU tests, Clippy
-with warnings denied, OpenCL kernel compilation on Apple M5 Max, and extracted
-macOS arm64 archive checks passed. Linux and macOS Intel builds await CI.
-Passing compilation and CPU tests alone does not establish GPU hashrate,
-successful live block submission, or
-support for every vendor driver. No live mining is performed by the tests.
+The default tests need no GPU and contact no node: they run against an
+in-process mock pool. Tests marked `#[ignore]` need an OpenCL device; run one by
+name with `-- --ignored`. No test mines on a live network.
+
+## Other modes
+
+- **Genesis grind.** `--genesis-header` and `--genesis-body-hash` search a nonce
+  range offline for the lowest block id of a genesis header. See the
+  [genesis grind guide](../docs/lotus/guides/genesis-grind.md).
+- **Lotus Legacy.** `--protocol v1` mines the old chain's 160-byte SHA-256
+  headers through a Lotus Legacy node's `getrawunsolvedblock` and `submitblock`
+  RPCs, with `--rpc-user`, `--rpc-password` and `--kernel-size`. It does not
+  work against a current Lotus node's pool. The default, `--protocol v2`, is
+  the current chain.
+- **Dogecoin.** See below.
 
 ## Dogecoin direct Scrypt mining
 
 Select the chain explicitly with `--chain dogecoin` or `chain = "dogecoin"`
 in a separate configuration file. The default remains Lotus. Dogecoin uses
 an 80-byte header, a 32-bit little-endian nonce at byte 76, and
-Scrypt(N=1024,r=1,p=1); Lotus retains its 160-byte layered SHA-256 format.
+Scrypt(N=1024,r=1,p=1). Lotus mining is unchanged by this option.
 Both CLI and GUI use the selected backend; restart to change the chain.
 
 ```toml

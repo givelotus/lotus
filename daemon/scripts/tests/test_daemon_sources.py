@@ -26,9 +26,15 @@ class SourceRoutingTests(unittest.TestCase):
             git(p, 'init', '-b', 'test')
             git(p, 'config', 'user.name', 'Test Author')
             git(p, 'config', 'user.email', 'test@example.invalid')
-            (p / 'base').write_text('upstream\n')
-            git(p, 'add', 'base')
-            git(p, 'commit', '-m', 'upstream')
+            if name == 'ecash':
+                (p / 'base').write_text('upstream\n')
+                git(p, 'add', 'base')
+                git(p, 'commit', '-m', 'upstream')
+            else:
+                # Share the exact upstream commit. Two separately made commits
+                # only match when both land in the same second.
+                git(p, 'fetch', '--quiet', str(self.root / 'daemon/ecashd'), 'test')
+                git(p, 'reset', '--quiet', '--hard', 'FETCH_HEAD')
             sha = git(p, 'rev-parse', 'HEAD')
             url = 'git@github.com:example/' + directory + '.git'
             git(p, 'remote', 'add', 'origin', url)

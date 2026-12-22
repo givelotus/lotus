@@ -22,7 +22,7 @@ import {
 import {
   SIGHASH_ALL,
   SIGHASH_FORKID,
-  SIGHASH_LOTUS,
+  SIGHASH_LOTUS_LEGACY,
   SIGHASH_NONE,
   SIGHASH_SINGLE,
   SIGHASH_UTXOS,
@@ -80,7 +80,7 @@ function hashed(
   index: number,
   chain: typeof BTC_MAINNET,
   hashType: number,
-  algorithm: 'legacy' | 'bip143' | 'bip341' | 'forkid' | 'lotus',
+  algorithm: 'legacy' | 'bip143' | 'bip341' | 'forkid' | 'lotus-legacy',
   extra: {
     scriptCode?: Uint8Array
     amount?: bigint
@@ -104,7 +104,7 @@ function digest(
   index: number,
   chain: typeof BTC_MAINNET,
   hashType: number,
-  algorithm: 'legacy' | 'bip143' | 'bip341' | 'forkid' | 'lotus',
+  algorithm: 'legacy' | 'bip143' | 'bip341' | 'forkid' | 'lotus-legacy',
   extra: {
     scriptCode?: Uint8Array
     amount?: bigint
@@ -588,9 +588,9 @@ describe('sighash', () => {
       parsedId,
       0,
       XPI_MAINNET,
-      SIGHASH_LOTUS | SIGHASH_ALL,
+      SIGHASH_LOTUS_LEGACY | SIGHASH_ALL,
       {
-        algorithm: 'lotus',
+        algorithm: 'lotus-legacy',
         spent,
       },
     )
@@ -706,13 +706,19 @@ function twoInputLotus(): Uint8Array {
     }),
     XPI_MAINNET,
   )
-  const result = sighash(tx, 1, XPI_MAINNET, SIGHASH_LOTUS | SIGHASH_ALL, {
-    algorithm: 'lotus',
-    spent: [
-      { value: 2000n, scriptPubKey: fromHex('51') },
-      { value: 3000n, scriptPubKey: fromHex('52') },
-    ],
-  })
+  const result = sighash(
+    tx,
+    1,
+    XPI_MAINNET,
+    SIGHASH_LOTUS_LEGACY | SIGHASH_ALL,
+    {
+      algorithm: 'lotus-legacy',
+      spent: [
+        { value: 2000n, scriptPubKey: fromHex('51') },
+        { value: 3000n, scriptPubKey: fromHex('52') },
+      ],
+    },
+  )
   if (!result.ok) throw new Error(result.error.code)
   return result.value
 }

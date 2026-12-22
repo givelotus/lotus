@@ -23,10 +23,17 @@ import 'default_builder.dart';
 /// in February 2020.
 ///
 class TransactionOutput {
-  BigInt _satoshis = BigInt.zero;
-  String? _transactionId;
-  int? _outputIndex;
-  bool _isChangeOutput = false;
+  /// The number of satoshis the output is sending.
+  BigInt satoshis = BigInt.zero;
+
+  /// The transactionId of the transaction this output belongs to.
+  String? transactionId;
+
+  /// The index of the (UTXO) in the transaction this output belongs to.
+  int? outputIndex;
+
+  /// True if this output is meant to generate change back to the creator.
+  bool isChangeOutput = false;
 
   LockingScriptBuilder? _scriptBuilder;
 
@@ -44,8 +51,10 @@ class TransactionOutput {
   /// This method is useful when iteratively reading the transaction
   /// outputs in a raw transaction, which is also how it is currently
   /// being used.
-  TransactionOutput.fromReader(ByteDataReader reader,
-      {LockingScriptBuilder? scriptBuilder}) {
+  TransactionOutput.fromReader(
+    ByteDataReader reader, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     _scriptBuilder = scriptBuilder ??= DefaultLockBuilder();
 
     satoshis = BigInt.from(reader.readUint64(Endian.little));
@@ -63,11 +72,11 @@ class TransactionOutput {
   ///
   /// See [MAX_MONEY]
   bool invalidSatoshis() {
-    if (_satoshis < BigInt.zero) {
+    if (satoshis < BigInt.zero) {
       return true;
     }
 
-    if (_satoshis > MAX_MONEY) {
+    if (satoshis > MAX_MONEY) {
       return true;
     }
 
@@ -80,7 +89,7 @@ class TransactionOutput {
 
     // add value in satoshis - 8 bytes BigInt
     // lazy way to get to 8 byte padding
-    var satArr = sprintf('%016s', [_satoshis.abs().toRadixString(16)]);
+    var satArr = sprintf('%016s', [satoshis.abs().toRadixString(16)]);
     // hack around sprintf not padding zeros
     satArr = satArr.replaceAll(' ', '0');
     buffer.addAll(HEX.decode(satArr).reversed.toList());
@@ -100,8 +109,8 @@ class TransactionOutput {
   /// working with JSON serializers easier.
   Map<String, dynamic> toObject() {
     return {
-      'satoshis': _satoshis.toInt(),
-      'script': _scriptBuilder!.getScriptPubkey().toHex()
+      'satoshis': satoshis.toInt(),
+      'script': _scriptBuilder!.getScriptPubkey().toHex(),
     };
   }
 
@@ -116,30 +125,6 @@ class TransactionOutput {
   /// Sets the output script to the provided value
   set script(BCHScript script) {
     _scriptBuilder!.fromScript(script);
-  }
-
-  /// Returns the number of satoshis the output is sending
-  BigInt get satoshis => _satoshis;
-
-  /// Sets the number of satoshis the output is sending
-  set satoshis(BigInt value) {
-    _satoshis = value;
-  }
-
-  /// Returns the transactionId of the transaction this output belongs to
-  String? get transactionId => _transactionId;
-
-  /// Sets the transactionId of the transaction this output belongs to
-  set transactionId(String? value) {
-    _transactionId = value;
-  }
-
-  /// Returns the index of the (UTXO) in the transaction this output belongs to
-  int? get outputIndex => _outputIndex;
-
-  /// sets the index of the (UTXO) in the transaction this output belongs to
-  set outputIndex(int? value) {
-    _outputIndex = value;
   }
 
   /// Convenience property to check if this output has been made unspendable
@@ -160,16 +145,6 @@ class TransactionOutput {
     }
 
     return false;
-  }
-
-  /// Returns true if this output is meant to generate change back
-  /// the person creating the transaction this output will belong to.
-  bool get isChangeOutput => _isChangeOutput;
-
-  /// Set to true if this output is meant to generate change back
-  /// the person creating the transaction this output will belong to.
-  set isChangeOutput(bool value) {
-    _isChangeOutput = value;
   }
 
   /// Returns the current instance of LockingScriptBuilder in use by this instance

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from .encoding import Reader, encode_compact_size
 from .block_seal import Header, HEADER_SIZE, parse_header, serialize_header
 from .signing import Transaction, TxProfile, decode_transaction, encode_transaction, identity_digests
-from .block import transaction_root
+from .block import check_transaction_order, transaction_root
 
 @dataclass(frozen=True)
 class FramedBlock:
@@ -14,6 +14,9 @@ class FramedBlock:
 
 
 def complete_transaction_root(txs, profile, chain_id):
+    """The transaction root of a coinbase and a set of ordinary transactions.
+    The root commits to the set and not to its order, so the order of a
+    block's body is checked where the body is read (`decode_block_wire`)."""
     if not txs or len(txs) > 0xffffffff:
         raise ValueError("missing coinbase or count")
     ids, pairs = set(), []
@@ -29,6 +32,7 @@ def complete_transaction_root(txs, profile, chain_id):
 
 
 def decode_block_wire(wire: bytes, profile: TxProfile, chain_id: bytes) -> FramedBlock:
+    """Decode ordinary blocks at height 1 and above. Mainnet genesis has a symbolic version 1 transaction outside this profile."""
     reader = Reader(wire)
     header = parse_header(reader.take(HEADER_SIZE))
     if header.size != len(wire):
@@ -47,6 +51,9 @@ def decode_block_wire(wire: bytes, profile: TxProfile, chain_id: bytes) -> Frame
     reader.finish()
     if complete_transaction_root(txs, profile, chain_id) != header.tx_root:
         raise ValueError("block transaction root")
+    # C07: after the coinbase, ascending ids. The root above is the same for
+    # every order of the same transactions, so this is a separate check.
+    check_transaction_order(identity_digests(tx, profile, chain_id).txid for tx in txs[1:])
     return FramedBlock(header, tuple(txs), tuple(prefixes), len(wire))
 
 

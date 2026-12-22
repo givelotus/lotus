@@ -467,7 +467,7 @@ function isP2sh(script: Uint8Array): boolean {
 function witnessKind(script: Uint8Array): ScriptCode | null {
   if (script.length < 4 || script.length > 42) return null
   const versionByte = script[0] ?? 0xff
-  let version = -1
+  let version: number
   if (versionByte === 0) version = 0
   else if (versionByte >= OP_1 && versionByte <= OP_16) {
     version = versionByte - (OP_1 - 1)
@@ -981,7 +981,7 @@ function binary(
   if (!left.ok) return left.error
   const right = readNum(rightBytes, rules, opcode)
   if (!right.ok) return right.error
-  let value = 0n
+  let value: bigint
   if (opcode === OP_ADD) value = left.value + right.value
   else if (opcode === OP_SUB) value = left.value - right.value
   else if (opcode === OP_DIV || opcode === OP_MOD) {
@@ -1598,7 +1598,7 @@ function digestFor(
   const spentOutput = machine.context.spent?.[inputIndex]
   if (algorithm !== 'legacy' && spentOutput === undefined) return null
   if (
-    algorithm === 'lotus' &&
+    algorithm === 'lotus-legacy' &&
     (machine.context.spent === undefined ||
       machine.context.spent.length !== tx.inputs.length)
   ) {
@@ -1608,18 +1608,19 @@ function digestFor(
   // of the whole script being executed (scriptPubKey, or the P2SH redeem
   // script) and the opcode index of the last CODESEPARATOR, defaulting to
   // 0xffffffff. The legacy subscript stays in scriptCode for other algorithms.
-  const lotus = algorithm === 'lotus'
+  const lotusLegacy = algorithm === 'lotus-legacy'
   const hashed = sighash(tx, inputIndex, chain, hashType, {
     algorithm,
     scriptCode,
     amount: spentOutput?.value,
     spent: machine.context.spent,
     commitUtxos: false,
-    executedScriptHash: lotus
+    executedScriptHash: lotusLegacy
       ? new Uint8Array(cryptoBackend.sha256d(machine.script))
       : undefined,
-    codeSeparatorPosition: lotus ? machine.codeSepOpcode : undefined,
-    replayProtection: chain.sighash.kind === 'lotus' && algorithm === 'forkid',
+    codeSeparatorPosition: lotusLegacy ? machine.codeSepOpcode : undefined,
+    replayProtection:
+      chain.sighash.kind === 'lotus-legacy' && algorithm === 'forkid',
   })
   if (!hashed.ok) return failure('script-signature', opcode)
   return hashed.value

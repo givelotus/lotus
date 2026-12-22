@@ -22,6 +22,7 @@ export function compileTargetContract(source: string, options: TargetCompileOpti
     if (options.method !== undefined) fail('E1202', 'Lotus compilation commits the complete contract policy; method selection is available only for the eCash script target.');
     return compileContract(source, { ...options, target: 'lotus-v2' }, file);
   }
+  if (options.commitmentProfile !== undefined) fail('E1203', 'Commitment profiles apply only to Lotus artifacts.');
   if (options.optimize === true || (options.optimizerVersion !== undefined && options.optimizerVersion !== 'none'))
     fail('E1203', 'The eCash backend has no optimizer; omit optimize or set optimize:false. Lotus optimizations are not applied to eCash bytecode.');
   const program = parseModuleSource(source, true, file, sources);

@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { connect, setNotice, useExplorer } from '~/composables/useExplorer';
+
+const explorer = useExplorer();
+const route = useRoute();
+const router = useRouter();
+const config = computed(() => explorer.state.config);
+const notice = computed(() => explorer.state.notice);
+const base = ref(explorer.state.apiBase);
+
+const nav = computed(() => [
+  { to: '/', label: 'Network', match: ['/', '/stats', '/history'] },
+  ...(config.value.liveTraffic ? [{ to: '/live', label: 'Live', match: ['/live'] }] : []),
+  { to: '/economics', label: 'Economics', match: ['/economics'] },
+  { to: '/blocks', label: 'Blocks', match: ['/blocks', '/block'] },
+  { to: '/transactions', label: 'Transactions', match: ['/transactions', '/tx', '/output'] },
+  { to: '/tokens', label: 'Tokens', match: ['/tokens', '/token'] },
+  { to: '/mining', label: 'Mining', match: ['/mining'] },
+  { to: '/watches', label: 'Watches', match: ['/watches'] },
+  { to: '/branches', label: 'Branches', match: ['/branches'] },
+  { to: '/status', label: 'Index status', match: ['/status'] },
+]);
+
+const isLiveRoute = computed(() => (route.path.replace(/\/+$/, '') || '/') === '/live');
+
+function isActive(match: string[]): boolean {
+  const path = route.path.replace(/\/+$/, '') || '/';
+  return match.some(prefix => prefix === '/' ? path === '/' : path === prefix || path.startsWith(prefix + '/'));
+}
+
+function submitConnect() {
+  try {
+    connect(base.value);
+    setNotice(null);
+    void router.push('/blocks');
+  } catch (error) {
+    setNotice({ message: error instanceof Error ? error.message : String(error), error: true });
+  }
+}
+</script>
+
+<template>
+  <div class="explorer-app" :class="{ 'is-stale': explorer.state.stale }">
+    <a class="explorer-skip" href="#explorer-main">Skip to records</a>
+    <LotusTestnetBanner v-if="config.testnetReference" />
+    <UiHeader class="explorer-header" bordered>
+      <div class="explorer-header__bar">
+        <NuxtLink to="/" class="explorer-brand" aria-label="Lotus Explorer home">
+          <img src="/favicon.png" alt="" width="28" height="28">
+          <span>Lotus Explorer</span>
+        </NuxtLink>
+        <UiBadge class="explorer-network" :label="config.networkLabel" outline rounded data-testid="network-label" />
+        <NetworkSelector />
+        <ExplorerSearch />
+      </div>
+      <nav class="explorer-nav" aria-label="Primary">
+        <NuxtLink
+          v-for="item in nav"
+          :key="item.to"
+          :to="item.to"
+          class="explorer-nav__link"
+          :aria-current="isActive(item.match) ? 'page' : undefined"
+        >
+          {{ item.label }}
+        </NuxtLink>
+      </nav>
+      <form v-if="!config.pinned" class="explorer-connect" @submit.prevent="submitConnect">
+        <UiInput v-model="base" type="url" label="Configured Chronik API origin" dense hide-bottom-space />
+        <UiButton type="submit" outline rounded no-caps label="Connect" />
+      </form>
+    </UiHeader>
+
+    <main id="explorer-main" class="explorer-main" tabindex="-1" :aria-busy="explorer.state.busy ? 'true' : undefined">
+      <UiBanner
+        v-if="notice"
+        :key="`${notice.error}-${Boolean(notice.retry)}-${notice.action?.label ?? ''}`"
+        class="explorer-notice"
+        :tone="notice.error ? 'error' : 'neutral'"
+        rounded
+        dense
+        inline-actions
+        role="status"
+        data-testid="explorer-notice"
+      >
+        {{ notice.message }}
+        <template v-if="notice.retry || notice.action" #action>
+          <UiButton v-if="notice.retry" flat dense no-caps label="Retry" @click="notice.retry()" />
+          <UiButton v-if="notice.action" flat dense no-caps :label="notice.action.label" @click="notice.action.run()" />
+        </template>
+      </UiBanner>
+      <NuxtPage />
+    </main>
+
+    <footer class="explorer-footer">
+      <p v-if="isLiveRoute">Live view includes ephemeral mempool and Snowstorm pre-consensus activity. Block confirmation shows inclusion; finality is unknown.</p>
+      <p v-else>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
+      <div class="explorer-footer__links">
+        <a href="https://lotus.net/">Back to Lotus.net</a>
+        <a href="https://wallet.lotus.net/live.html">Vase wallet</a>
+      </div>
+    </footer>
+  </div>
+</template>

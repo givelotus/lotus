@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -5,13 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { referencePython } from './support.mjs';
 
 test('fungible token gallery compiles separate mint/rules trees and a mandatory holder path', () => {
   const out = mkdtempSync(join(tmpdir(), 'lotus-v2-token-gallery-'));
   try {
-    const run = spawnSync(process.execPath, ['examples/gallery/run-fungible-token.mjs', out], {
+    const vm = referencePython(['blake3', 'coincurve']);
+    const args = ['examples/gallery/run-fungible-token.mjs', out];
+    if (vm) args.push(vm.reference);
+    const run = spawnSync(process.execPath, args, {
       cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8',
-      env: { ...process.env, LOTUS_V2_SKIP_VM: '1' },
+      env: { ...process.env, LOTUS_V2_SKIP_VM: vm ? '0' : '1' },
     });
     assert.equal(run.status, 0, run.stderr);
     const summary = JSON.parse(readFileSync(join(out, 'fungible-token-summary.json'), 'utf8'));
@@ -22,6 +27,7 @@ test('fungible token gallery compiles separate mint/rules trees and a mandatory 
     assert.equal(summary.examples.implicitBurnAtoms, '50');
     assert.equal(summary.stages.transactionFraming, 'passed');
     assert.equal(summary.stages.signature, 'passed-schnorr');
+    assert.equal(summary.stages.vm, vm ? 'passed-invocation-only' : 'unavailable');
     assert.equal(summary.stages.accounting, 'passed-candidate-profile');
     assert.equal(summary.stages.block, 'unavailable');
     assert.equal(summary.transactions.mint.feeAtoms, '3000');
@@ -47,8 +53,7 @@ test('fungible token gallery compiles separate mint/rules trees and a mandatory 
 import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
 import { hex, unhex } from '../dist/compiler.js';
-import { SPEC_FEE_PARAMETERS, finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
-import { referencePython } from './support.mjs';
+import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const gallerySource = readFileSync(new URL('../examples/gallery/fungible-token.lotus', import.meta.url), 'utf8');
@@ -64,7 +69,7 @@ function tokenScenario() {
   const id = token.policy.root, keyOf = { [alice.policy.root]: 3, [bob.policy.root]: 4, [funding.policy.root]: 5, [token.policy.root]: 2 };
   const held = (holder, value, extra = {}) => ({ flags: 1, value, tokenId: id, branches: [rules.policy.root, holder.policy.root], paths: [[0, 1]], ...extra });
   const native = value => ({ flags: 0, value, branches: [funding.policy.root], paths: [[0]] });
-  const fee = { parameters: SPEC_FEE_PARAMETERS, rule: 'consensus', maxFeeAtoms: 1_000_000n };
+  const fee = { parameters: testRates, maxFeeAtoms: 1_000_000n };
   const fundingSpend = (prevTxid, prevIndex, value) => ({ kind: 'spend', prevTxid, prevIndex, sequence: 0xffffffff, coin: native(value), pathIndex: 0,
     witnesses: [{ artifact: funding, methodName: 'spend', args: { signature: null } }] });
   const sign = plan => finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(r =>

@@ -14,8 +14,8 @@ if (regtestWallet) {
   assert.ok(!expectedProfile && Number.isInteger(regtestPort) && regtestPort >= 1024 && regtestPort <= 65535);
 }
 const vase = hosted
-  ? new URL('https://wallet.lotus.net/live.html')
-  : regtestWallet ? new URL('http://127.0.0.1:' + regtestPort + '/live.html')
+  ? new URL('https://wallet.lotus.net/')
+  : regtestWallet ? new URL('http://127.0.0.1:' + regtestPort + '/')
     : new URL(testnetStatusEntry(expectedProfile, checkpoint),
     process.env.VASE_TESTNET_STATUS_ORIGIN ?? 'http://127.0.0.1:5091');
 const explorer = new URL(process.env.VASE_TESTNET_EXPLORER_ORIGIN ?? 'http://127.0.0.1:5092');
@@ -127,14 +127,15 @@ async function checkRegtestWallet() {
   assert.ok((await node.rpc('getrawmempool')).includes(rpcId));
   const [mined] = await node.rpc('generatetoaddress', [1, recipient]);
   assert.ok((await node.rpc('getblock', [mined])).tx.includes(rpcId));
-  await press('Refresh receipt');
+  await press('Refresh payment status');
   await waitText('Confirmed');
-  const native = await fetch(node.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid).then(response => response.json());
-  assert.equal(native.data.location.block_id, reverse(mined));
-  const indexed = await fetch(node.chronikUrl + '/v2/explorer/v1/outputs/' + txid + '/0').then(response => response.json());
-  assert.equal(indexed.data.value, '1234567');
+  const b64ToHex = (value) => Buffer.from(value, 'base64').toString('hex');
+  const native = await fetch(node.chronikUrl + '/explorer/transactions/by-id/' + txid, { headers: { Accept: 'application/json' } }).then(response => response.json());
+  assert.equal(b64ToHex(native.tx.summary.location.block_id), reverse(mined));
+  const indexed = await fetch(node.chronikUrl + '/outputs/' + txid + '/0', { headers: { Accept: 'application/json' } }).then(response => response.json());
+  assert.equal(indexed.output.value, '1234567');
   const validated = await node.rpc('validateaddress', [recipient]);
-  assert.deepEqual(indexed.data.branches, [validated.scriptPubKey.slice(20, 84)]);
+  assert.deepEqual(indexed.output.branches.map(b64ToHex), [validated.scriptPubKey.slice(20, 84)]);
   const transactionUrl = new URL('#/transactions/by-id/' + txid, explorer).href;
   const link = await locate('link text', 'Open in private explorer');
   assert.equal(await command(session + '/element/' + link + '/attribute/href'), transactionUrl);

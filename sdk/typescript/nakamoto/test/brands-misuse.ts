@@ -54,11 +54,11 @@ wantsCompressed(xOnly)
 addressVersionBytes()
 
 // @ts-expect-error the invented Message class is not part of this API
-api.Message
+void api.Message
 
 const found = getChain('btc', 'mainnet')
 // @ts-expect-error a missing chain is UnknownChainError, not a Network
-found.pubkeyHashVersion
+void found.pubkeyHashVersion
 
 // @ts-expect-error compressed is required; there is no uncompressed default
 privateKeyFromBytes(keyBytes)

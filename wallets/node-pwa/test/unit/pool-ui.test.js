@@ -5,6 +5,7 @@ import { createDevServer } from '../../tools/devserver.mjs';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 import { encodeTyped } from '../../src/lib/xpiaddr.js';
 import { bytesToHex, setHeaderNonce } from '../../src/lib/mining-hashes.js';
+import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 
 test('pool UI gates native wallets, reviews terms, starts explicitly and cancels on wallet change', { skip: process.env.MINING_UI !== '1' }, async () => {
@@ -16,11 +17,14 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
     const page = await browser.newPage();
     await page.route('**/wallet/test.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }));
     await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
-    const discovery = chainDiscovery({ native: true });
+    const discovery = chainDiscovery({ native: true, reset: true });
     const address = encodeTyped('rxpi', new Uint8Array(32).fill(3), 1);
-    let header = new Uint8Array(134); new DataView(header.buffer).setUint32(32, 0x207fffff, true); header = setHeaderNonce(header, 1n << 40n);
-    const job = { protocol: 'v2', worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: '00'.repeat(32), nonce_prefix: 1,
-      share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address };
+    const parent = Uint8Array.from({ length: 32 }, (_, index) => index);
+    let header = new Uint8Array(134); header.set(parent); new DataView(header.buffer).setUint32(32, 0x207fffff, true); header = setHeaderNonce(header, 1n << 40n);
+    const job = { protocol: 1, worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: encodeLotusRpcHash(parent, discovery.mining.pow.algorithm), nonce_prefix: 1,
+      share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
+      worker_reward_sats: '25000000', operator_commission_sats: '1000000',
+      coinbase_outputs: [{ value_sats: '26000000', script_hex: '', branch_root: '12'.repeat(32) }] };
     await page.evaluate(async ({ discovery, address, job }) => {
       const { html, render } = await import('/wallet/vendor/htm-preact-standalone.mjs');
       const { MiningView } = await import('/wallet/views/mining.js');
@@ -32,9 +36,9 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
       const app = { refresh() {}, selectWallet(wallet) { state = { ...state, wallet }; draw(); },
         rpc: { async call(method, params = [], options) {
           calls.push({ method, params, wallet: options?.wallet });
-          if (method === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, pplns_window_max: 1000 };
+          if (method === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
           if (method === 'getnewaddress') return address;
-          if (method === 'getaddressinfo') return { native: true, type: 1, ismine: true, spendable: false };
+          if (method === 'getaddressinfo') return { native: true, type: 1, ismine: true, spendable: true };
           if (method === 'getminingjob') return job;
           if (method === 'getpoolworker') return { accepted_shares: 0, rejected_shares: 0 };
           throw new Error(method);
@@ -55,6 +59,8 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
     assert.equal(await page.evaluate(() => calls.filter((c) => c.method === 'getminingjob').length), 0);
     await page.getByRole('button', { name: 'Start GPU mining', exact: true }).click();
     await page.waitForFunction(() => window.fakeWorkers.length === 1);
+    assert.equal(await page.getByText('Total miner rewards in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), '25.00 XPI');
+    assert.equal(await page.getByText('Pool fee in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), '1.00 XPI');
     const proof = await page.evaluate(() => ({ calls, work: fakeWorkers[0].work }));
     assert.ok(proof.calls.some((c) => c.method === 'getnewaddress' && c.params[1] === 'native' && c.wallet === 'first'));
     assert.equal(proof.work.work.nonceStart, (1n << 40n).toString());

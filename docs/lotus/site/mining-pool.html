@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus built-in mining pool protocol — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link active" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/mining-pool.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Let a node hand out mining work and pay many small miners directly in the blocks it finds.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Point a miner at a node&#x27;s pool; shares are kept and paid once, in later pool blocks.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: JSON-RPC and HTTP/SSE job and share routes, unpaid-share settlement in the coinbase, and real-time-target block holding.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="lotus-built-in-mining-pool-protocol">Lotus built-in mining pool protocol</h1>
+<p>The node has a mining pool built in. It hands out jobs over JSON-RPC and HTTP, accepts shares, and pays its workers directly in the coinbase of each block it finds, from the shares it has kept and not yet paid. It holds no funds. Block proof of work and validity follow the <a href="blocks.html">block rules</a>; see also the <a href="guides/mining.html">GPU mining guide</a>.</p>
+<p>The node implements the pool in <code>src/node/mining_pool.cpp</code>, <code>src/node/pool_payout.cpp</code>, <code>src/rpc/mining.cpp</code> and <code>src/httprpc.cpp</code>.</p>
+<h2 id="hash-display-order">Hash display order</h2>
+<ul>
+<li>Standalone hashes in text forms — <code>prev_block_hash</code>, <code>block_hash</code>, <code>share_hash</code>, and <code>coinbase_outputs[].branch_root</code> — follow the node's standalone text hash order: byte-reversed (<code>reverse-native</code>) on mainnet, regtest, and nodes from <code>d77e93ddce</code> onward, and raw digest order (<code>native</code>) on <code>preview.7</code> live testnet until upgraded via <code>rpc_genesis_byte_order</code>. The two targets remain most-significant-digit-first numbers.</li>
+<li>Binary structures and domain constants — <code>header_hex</code>, <code>coinbase_tx_hex</code>, <code>script_hex</code>, <code>body_hash</code>, and <code>chain_id</code> — stay in raw bytes.</li>
+</ul>
+<h2 id="transport">Transport</h2>
+<p>The authenticated node JSON-RPC interface exposes these methods. The table gives positional parameters in order.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Method</th>
+<th>Parameters</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr>
+<td><code>getminingjob</code></td>
+<td><code>worker_id</code> defaults to <code>&quot;default&quot;</code>. Optional <code>longpoll</code> is a boolean and defaults to false.</td>
+<td>Job object. Long poll waits for a change of the active tip or shutdown, up to 15 seconds, before requesting a job.</td>
+</tr>
+<tr>
+<td><code>submitminingshare</code></td>
+<td><code>job_id</code>, <code>worker_id</code>, <code>nonce</code>, optional <code>ntime</code>.</td>
+<td>Share result. Omitted or null <code>ntime</code> keeps the job time.</td>
+</tr>
+<tr>
+<td><code>getpoolinfo</code></td>
+<td>None.</td>
+<td>Pool status and configuration.</td>
+</tr>
+<tr>
+<td><code>getpoolworker</code></td>
+<td><code>worker_id</code>.</td>
+<td>Worker status and an observation of pool activity.</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>The daemon also serves three routes on its RPC HTTP listener.</li>
+<li>The listener's IP access policy applies to them.</li>
+<li>The route handlers do not run the JSON-RPC authentication check.</li>
+<li>They send wildcard CORS response headers.</li>
+<li>Treat access to this listener as operator-controlled.</li>
+<li>The pool registers the three routes below on <code>-publicbind</code>. Check routing separately if the listener also uses a fallback.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and path</th>
+<th>Request</th>
+<th>Response</th>
+</tr></thead><tbody>
+<tr>
+<td><code>GET /pool/jobs</code></td>
+<td>Optional query parameters, below. Send <code>Accept: text/event-stream</code> to request SSE.</td>
+<td>Job object. SSE returns one <code>event: job</code> frame with the same JSON object on the <code>data:</code> line, then ends the response.</td>
+</tr>
+<tr>
+<td><code>POST /pool/submit</code></td>
+<td>JSON object with <code>job_id</code> and <code>nonce</code>. Use <code>worker</code> or <code>worker_id</code> to identify the worker. The first string value wins, otherwise <code>default</code>. Optional <code>time</code> takes precedence over <code>ntime</code>. The handler tries <code>ntime</code> only when parsing <code>time</code> returns false and keeps the job time when both return false.</td>
+<td>Same share result as RPC. HTTP 200 means the request reached share validation. Read <code>accepted</code> and <code>block_found</code> separately.</td>
+</tr>
+<tr>
+<td><code>GET /pool/stats</code></td>
+<td>Optional <code>worker</code> or <code>worker_id</code> query parameter.</td>
+<td>Without a worker, pool-wide status, as in <code>getpoolinfo</code>. With one, that worker's status, as in <code>getpoolworker</code>.</td>
+</tr>
+</tbody></table></div>
+<p>The node matches the path exactly and passes a query string to the handler. <code>/pool/jobs</code> reads these parameters:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>worker</code>, <code>worker_id</code></td>
+<td>Worker string. <code>worker</code> wins. An empty value means <code>default</code>.</td>
+</tr>
+<tr>
+<td><code>longpoll</code></td>
+<td><code>1</code> or <code>true</code> waits for a change of the active tip before building the job.</td>
+</tr>
+<tr>
+<td><code>timeout_ms</code></td>
+<td>Long-poll wait in milliseconds, clamped to 10 through 30,000. Default 15,000. The server adds up to 10% jitter in either direction and clamps again.</td>
+</tr>
+<tr>
+<td><code>sse</code>, <code>format</code></td>
+<td><code>sse=1</code>, <code>sse=true</code> or <code>format=sse</code> selects SSE as <code>Accept: text/event-stream</code> does.</td>
+</tr>
+</tbody></table></div>
+<h3 id="errors">Errors</h3>
+<ul>
+<li>The routes accept <code>OPTIONS</code>. An unsupported method receives HTTP 405.</li>
+<li>A disabled or unavailable pool returns HTTP 503 with a JSON body <code>error</code> of <code>mining-pool-disabled</code> or <code>mining-pool-unavailable</code> and a <code>code</code> of <code>disabled</code> or <code>unavailable</code>. The named RPCs return an RPC error in those cases.</li>
+<li>While the node is in initial block download, <code>/pool/jobs</code> returns HTTP 503 with <code>Retry-After: 10</code> and a <code>code</code> of <code>initial_sync</code>; <code>getminingjob</code> returns <code>RPC_CLIENT_IN_INITIAL_DOWNLOAD</code>.</li>
+<li>When the chain moves while a job is being built, the request is to be retried: <code>getminingjob</code> returns error code -28 (<code>RPC_IN_WARMUP</code>), and <code>/pool/jobs</code> returns HTTP 503 with <code>Retry-After: 1</code> and a <code>code</code> of <code>retry</code>. Ask again.</li>
+<li>Each peer address may make 240 requests to the pool routes in a sliding 60-second window. Beyond that the node returns HTTP 429 with <code>Retry-After</code>, an <code>error</code> of <code>rate-limited</code> and a <code>code</code> of <code>retry</code>.</li>
+<li><code>POST /pool/submit</code> refuses a body larger than 4,096 bytes (<code>POOL_MAX_SUBMIT_BODY</code>) with HTTP 413 and a <code>reason</code> of <code>body-too-large</code>.</li>
+<li>Invalid submit JSON, job ID or nonce return HTTP 400 with <code>accepted: false</code> and a <code>reason</code> of <code>invalid-json</code>, <code>invalid-job-id</code> or <code>invalid-nonce</code>.</li>
+<li>Other exceptions return HTTP 500. RPC parse failures return an RPC error. A share rejection is a normal result object.</li>
+</ul>
+<h3 id="enabling-the-pool">Enabling the pool</h3>
+<ul>
+<li>The pool exists only on a node that runs with <code>-server=1</code>. It is on by default there, and <code>-miningpool=0</code> turns it off.</li>
+<li>The Lotus Node browser wallet uses these JSON-RPC methods through its application RPC client (<a href="../../wallets/node-pwa/src/lib/browser-pool-miner.js">browser pool client</a>).</li>
+</ul>
+<h2 id="worker-and-job-identity">Worker and job identity</h2>
+<ul>
+<li>A worker ID is a string. The full string identifies its share target, counters and nonce prefix. The empty string resolves to <code>default</code>.</li>
+<li>An address worker supplies a native address for the active network, optionally followed by <code>.rig</code> or another suffix. The part before the first dot selects the native output policy. Distinct full IDs may pay the same policy.</li>
+<li>Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.</li>
+<li>The reserved <code>default</code>, <code>sub:&lt;label&gt;</code>, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's <code>IsHex</code> check.</li>
+<li>Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.</li>
+<li>A job slot holds the frozen block template and coinbase.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Job fields</th>
+<th>Representation and meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>protocol</code>, <code>worker_id</code>, <code>height</code></td>
+<td>The integer <code>1</code>, resolved worker string, candidate block height as an integer.</td>
+</tr>
+<tr>
+<td><code>job_id</code>, <code>job_id_num</code></td>
+<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes and can be evicted earlier.</td>
+</tr>
+<tr>
+<td><code>header_hex</code>, <code>header</code></td>
+<td>Identical lowercase hex encodings of the serialized 134-byte header.</td>
+</tr>
+<tr>
+<td><code>prev_block_hash</code>, <code>body_hash</code>, <code>chain_id</code></td>
+<td>Parent in RPC display order, raw body commitment bytes, and raw chain-ID bytes, respectively, all as hex. Use header bytes 0-31 as the raw parent input to proof of work.</td>
+</tr>
+<tr>
+<td><code>bits</code>, <code>time</code></td>
+<td>Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian.</td>
+</tr>
+<tr>
+<td><code>nonce_prefix</code>, <code>nonce_prefix_hex</code></td>
+<td>24-bit prefix as an integer and six hex digits. The issued header nonce is the prefix shifted left by 40 bits.</td>
+</tr>
+<tr>
+<td><code>share_target</code>, <code>network_target</code>, <code>target</code></td>
+<td>32-byte targets in integer display order, as 64 hex digits. <code>target</code> aliases <code>share_target</code>. The network target is decoded from compact <code>bits</code>.</td>
+</tr>
+<tr>
+<td><code>coinbase_tx_hex</code>, <code>coinbase_outputs</code></td>
+<td>Version-7 coinbase serialization and ordered output descriptions. Each description has integer <code>value_sats</code> in atomic units, <code>script_hex</code> containing the native wire output bytes for the amount and branch/path policy, and <code>branch_root</code> in standalone text hash order (byte-reversed on <code>reverse-native</code> nodes; raw digest order on <code>preview.7</code>).</td>
+</tr>
+<tr>
+<td><code>operator_fee_bps</code>, <code>operator_address</code>, <code>operator_commission_sats</code>, <code>worker_reward_sats</code></td>
+<td>Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job.</td>
+</tr>
+</tbody></table></div>
+<p>A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by up to 75% on mainnet and testnet (15% on regtest) when the average interval is under 80% of <code>-pooltargetspacing</code>, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).</p>
+<h2 id="work-and-submission">Work and submission</h2>
+<ul>
+<li>Check the chain and proof-of-work descriptor from <code>getchainconfig</code> before mining.</li>
+<li>Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in the <a href="blocks.html#headers">header rules</a> and <a href="serialization.html">Serialization formats</a>.</li>
+<li>The job lets the miner keep the template body unchanged and search the low 40 nonce bits under its assigned prefix.</li>
+<li>In the serialized header, the compact target occupies bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49, all little-endian.</li>
+<li>The numeric proof-of-work digest is the block ID interpreted as an unsigned little-endian 256-bit integer, with an inclusive target comparison.</li>
+<li>RPC display order reverses the raw digest bytes.</li>
+</ul>
+<ul>
+<li>Submit the issued decimal job string and the same worker ID.</li>
+<li>Send the nonce (and <code>ntime</code>, and <code>job_id</code>) as an unsigned decimal string, as <code>0x</code> followed by hex digits, or as a JSON integer where the caller can preserve all bits.</li>
+<li>A string without <code>0x</code> that holds only digits is decimal; a string without <code>0x</code> that holds any of the letters a to f is read as hex.</li>
+<li>Always prefix hex with <code>0x</code>.</li>
+<li>Keep the original time unless rolling it deliberately.</li>
+<li>If rolling time, hash and submit the same unsigned 48-bit timestamp.</li>
+<li>Time must be between the job time and 60 seconds later, inclusive.</li>
+<li>Candidate blocks must pass ordinary block time validation, and the job's compact target remains fixed.</li>
+</ul>
+<ul>
+<li>The daemon checks the share target issued with the job. A job target is never harder than its network target.</li>
+<li>An intervening accepted share can change the target for later jobs.</li>
+<li>Fetch fresh work after a share or a tip change.</li>
+<li>Each job accepts the submitting worker's assigned prefix or an all-zero high 24-bit prefix.</li>
+<li>Each job tracks accepted shares by time and nonce.</li>
+<li>Job IDs and nonce records live in memory: they restart from 1 with the node, so fetch a new job after reconnecting.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Result field</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>accepted</code>, <code>reason</code></td>
+<td>Share acceptance and a reason string: <code>accepted</code> on success. Rejections are <code>job-not-found</code> for an absent, stale, full or differently owned job, <code>time-out-of-range</code>, <code>duplicate-share</code>, <code>nonce-prefix-mismatch</code> and <code>high-hash</code>.</td>
+</tr>
+<tr>
+<td><code>block_found</code>, <code>block_hash</code></td>
+<td><code>block_found</code> is true only if this share's block joined the active chain during the same call; <code>block_hash</code> is then its hash and otherwise null. A share block may be held (see real-time targeting) or lose to another block. Check the chain separately for confirmation.</td>
+</tr>
+<tr>
+<td><code>share_hash</code>, <code>share_target</code></td>
+<td>Computed digest, when available, and target in integer display order. On an accepted share, <code>share_target</code> reflects the worker target after any vardiff adjustment.</td>
+</tr>
+<tr>
+<td><code>accepted_shares</code>, <code>rejected_shares</code></td>
+<td>Per-worker counters.</td>
+</tr>
+<tr>
+<td><code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code></td>
+<td>Daemon-local subscriber work telemetry and an eligibility flag. The fields convey no account settlement.</td>
+</tr>
+</tbody></table></div>
+<p><code>accepted: true, block_found: false</code> can mean a share met only the share target, that its block is held for the real-time target, or that its block did not join the chain. An accepted share is unpaid work either way.</p>
+<h2 id="payout-calculation">Payout calculation</h2>
+<p>The node creates a version-7 coinbase and computes its transaction and state commitments before issuing work. The outputs and values are visible in the issued coinbase, and the coinbase of a block the pool finds is the coinbase of the job that found it.</p>
+<ul>
+<li>The pool pays workers directly in the coinbase of each block it finds, and that is all it does with money.</li>
+<li>It holds no funds and owes none.</li>
+<li>What it keeps is work: the shares it has not paid.</li>
+<li>A share is kept until a block pays for it, and it is paid once.</li>
+<li>A share's weight is its difficulty: the proof-of-work limit divided by the share target, in units of 1/65536 (at least one unit, at most 2^48).</li>
+<li>A recipient is a payout address; all workers of one address are one recipient.</li>
+<li>A round is the work between two blocks of the pool.</li>
+</ul>
+<ul>
+<li><code>-server</code> enables the RPC service. The built-in pool defaults to enabled with it and can be disabled with <code>-miningpool=0</code>. Job generation requires a valid native <code>-pooladdress</code> for the active network, including for address workers. The address receives fallback payouts. The target adapts from recent share intervals toward <code>-pooltargetspacing</code> seconds, default five.</li>
+<li>Commission is set by the operator with <code>-poolfeepercent</code> from 0 to 100, at most two decimal places, default 5. It is <code>floor(miner_atoms * fee_bps / 10,000)</code> of the miners' part of the coinbase, which is what is left after the staking reward winner and the treasury slate take their shares. A commission under the block's dust limit is not taken. It is paid to <code>-poolfeeaddress</code>, or, without one, to the network's fund address; a treasury vote never moves it. The rest is the worker reward <code>R</code>. A pool with a nonzero fee and no usable fee address creates no jobs.</li>
+<li>Configuration freezes on the first worker or job; a change needs a node restart, and jobs already issued keep their outputs and fee terms.</li>
+</ul>
+<p>A coinbase is limited to 10,000 bytes and 256 outputs, which leaves room for about 217 worker outputs beside the fee, the staking reward and the treasury. For a job with worker reward <code>R</code> and room for <code>N</code> worker outputs:</p>
+<ol>
+<li><strong>Target.</strong> The block pays for one eighth of all the unpaid weight, the oldest first. A share is therefore paid some seven pool blocks after it is found, at a price set by how much work is unpaid then, not by the luck of the round it was found in.</li>
+<li><strong>Candidates.</strong> A recipient is a candidate if all its unpaid work, at <code>R</code> for the target weight, is worth the dust limit. The others keep their work and wait for more.</li>
+<li><strong>Recipients.</strong> The candidates with the most unpaid weight, until they have the target weight unpaid between them; then, in every output that is left, the candidates whose unpaid work is oldest. At least an eighth of the outputs go to the longest waiting, however much the heaviest have.</li>
+<li><strong>Work paid.</strong> The recipients' unpaid work, oldest round first, up to the target weight. The round that would pass the target is paid in part, every recipient the same part of its work in that round (all of it when the rest would be worth less than the dust limit).</li>
+<li><strong>Payment.</strong> Each recipient gets <code>floor(R * weight / total)</code> by the weight of its work paid. A recipient that would get less than the dust limit is left out, keeps its work, and the others' payments are worked out without it.</li>
+<li><strong>Remainder.</strong> The few atoms the division leaves go to the recipient with the most work paid (of equals, the lowest address root).</li>
+</ol>
+<p>The worker outputs sum to exactly <code>R</code>, each is at least the dust limit, and the coinbase is never over its size or output limit. A job is always created, however many workers there are. When the pool has no unpaid work that can be paid, the job pays the worker asking for it. When <code>R</code> itself is below the dust limit no worker is paid and the coinbase does not claim it.</p>
+<ul>
+<li>An accepted share adds its weight to the unpaid work of its recipient, to be paid by <strong>later jobs</strong>; the share that seals a job cannot change that job's outputs.</li>
+<li>The work a block pays for is taken from the unpaid shares when the block is on the chain, and not before.</li>
+<li>A block that is reorganised out gives its work back; jobs that found no block, and blocks found by others, change nothing.</li>
+<li>After 100 blocks (when its coinbase matures) a pool block is final.</li>
+<li>Subscriber work (<code>sub:</code> workers) adds 25 telemetry cents per unit of accepted weight and pays the pool address like any symbolic worker.</li>
+</ul>
+<h3 id="what-is-kept-and-what-can-be-lost">What is kept, and what can be lost</h3>
+<ul>
+<li>Unpaid shares are kept by recipient and round, as weights.</li>
+<li>They are written to <code>pool_unpaid_shares.dat</code> in the node's data directory when the pool finds a block, when the chain changes under one of its blocks, on shutdown, and otherwise at most every 30 seconds; a crash can lose the shares of the last 30 seconds.</li>
+<li>The file has a version and a checksum and is replaced whole.</li>
+<li>A node does not start its pool on a file it cannot read: restore the file, or move it away to start with no unpaid shares.</li>
+<li>Jobs, workers, counters and nonce records are not kept and start again after a restart.</li>
+</ul>
+<p>What is kept is bounded:</p>
+<ul>
+<li>A recipient's work is kept by round for 16 rounds; later shares join its newest round.</li>
+<li>At most 16,384 recipients have unpaid work. When they do, a share of a new recipient takes the place of the recipient with the least unpaid work if it weighs more than that work, and is not recorded if it does not.</li>
+<li>Work older than 128 pool blocks is dropped if all its recipient has unpaid is still worth less than the dust limit.</li>
+<li>Total unpaid weight stays below 2^62.</li>
+</ul>
+<p>Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. A miner that leaves a pool that goes on is paid; the miners of a pool that ends lose its unpaid work.</p>
+<h2 id="real-time-targeting">Real-time targeting</h2>
+<p>A node with a finalized tip holds every new block to a real-time target as well as to the network target: the block's hash must not exceed a target that starts far below the network's and grows with the seconds since the node received the block's parent. A block that arrives too soon for its hash is parked.</p>
+<ul>
+<li>The pool asks the node's own rule before it submits a block.</li>
+<li>A share that meets the network target and the real-time target is submitted at once.</li>
+<li>A share that meets the network target only is held: the pool keeps the block with the lowest hash found on the current tip (for blocks on different parents, the one from the newer job) and submits it in the second the real-time target reaches that hash, which it checks every second and on every share.</li>
+<li>If another block becomes the tip first, the held block is dropped; its shares stay unpaid for later pool blocks.</li>
+<li>A held block is not kept across a restart.</li>
+<li><code>-enablertt=0</code> turns the rule off for the node and the pool together.</li>
+</ul>
+<p>The share is accepted and counted whether or not its block is held. The reply says <code>block_found</code> only if that share's block joined the chain in the same call. A held block shows as <code>block_held</code> in pool status; when the chain has the block, <code>blocks_found</code> and the finder's <code>worker_blocks_found</code> go up.</p>
+<h2 id="statistics">Statistics</h2>
+<p>Pool status (<code>getpoolinfo</code>, <code>GET /pool/stats</code>) includes <code>enabled</code>, <code>payout_ready</code>, <code>payout_error</code>, <code>pool_address</code>, <code>operator_fee_bps</code>, <code>operator_address</code>, <code>active_operations</code>, <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code>, <code>block_held</code>, <code>total_accepted_shares</code>, <code>total_rejected_shares</code>, <code>total_work</code>, <code>unpaid_recipients</code>, <code>unpaid_weight</code>, <code>payout_round</code> and <code>target_spacing_sec</code>. <code>unpaid_recipients</code> is how many addresses have unpaid work; <code>unpaid_weight</code> is its total weight, a decimal string because it can be too large for a client that reads JSON numbers as doubles; <code>payout_round</code> is how many of the pool's blocks have paid. <code>active_workers</code> counts worker records, and hashrates estimate work from targets and observed share intervals.</p>
+<ul>
+<li>Worker status (<code>getpoolworker</code>, <code>GET /pool/stats?worker=</code>) includes <code>worker_id</code>, <code>nonce_prefix</code>, <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>, plus the pool-wide observations <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code> and <code>unpaid_recipients</code>.</li>
+<li>Known workers also return <code>nonce_prefix_hex</code>.</li>
+<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job.</li>
+<li>These change with every share the pool accepts.</li>
+<li>An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.</li>
+<li>Reading its stats leaves it unregistered.</li>
+</ul>
+<h2 id="implementation-references">Implementation references</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Path</th>
+<th>Scope</th>
+</tr></thead><tbody>
+<tr>
+<td><code>src/rpc/mining.cpp</code>, <code>src/httprpc.cpp</code>, <code>src/httpserver.cpp</code></td>
+<td>Pool RPC methods and HTTP handlers, exact path dispatch, listener access policy.</td>
+</tr>
+<tr>
+<td><code>src/node/mining_pool.cpp</code>, <code>src/node/mining_pool.h</code></td>
+<td>Job and share validation, pool configuration, fee, held block, statistics.</td>
+</tr>
+<tr>
+<td><code>src/node/pool_payout.cpp</code>, <code>src/node/pool_payout.h</code></td>
+<td>The payout rule, unpaid work, reorganisation handling and the unpaid shares file.</td>
+</tr>
+<tr>
+<td><code>src/node/miner.cpp</code></td>
+<td><code>SplitCoinbaseClaim</code> and <code>SetCoinbaseOutputs</code>, which build the coinbase outputs.</td>
+</tr>
+<tr>
+<td><code>doc/mining-pool.md</code></td>
+<td>The node's own description of the pool, with simulations of the payout rule.</td>
+</tr>
+</tbody></table></div>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

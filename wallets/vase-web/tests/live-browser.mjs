@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ChronikClient } from 'chronik-client';
 import {
-  LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress,
-  lotusV2Keyhash, lotusV2TransactionIdentities,
-} from '@frank/nakamoto/lotus-v2';
+  LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress,
+  lotusKeyhash, lotusTransactionIdentities,
+} from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { chromium, devices } from 'playwright';
@@ -15,7 +15,8 @@ import QRCode from 'qrcode';
 import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
 
-await checkIdentity();
+const identity = await checkIdentity();
+const rpcOrder = identity.rpcGenesis === identity.chronikGenesis ? 'native' : 'reverse-native';
 const site = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const password = 'Disposable browser test password';
 const chronik = new ChronikClient([chronikUrl]);
@@ -35,7 +36,7 @@ async function openWallet() {
     context.waitForEvent('page'),
     popup.getByRole('link', { name: 'Open Vase network wallet' }).click(),
   ]);
-  await tab.waitForURL(new URL('/live.html', site).href);
+  await tab.waitForURL(new URL('/', site).href);
   await popup.close();
   return tab;
 }
@@ -43,8 +44,8 @@ async function openWallet() {
 function destination(scalar) {
   const key = new Uint8Array(32);
   key[31] = scalar;
-  const keyhash = lotusV2Keyhash(schnorr.getPublicKey(key));
-  return { address: encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, keyhash) };
+  const keyhash = lotusKeyhash(schnorr.getPublicKey(key));
+  return { address: encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash) };
 }
 
 try {
@@ -57,15 +58,15 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const waitText = (selector, text) => page.locator(selector).filter({ hasText: text }).waitFor({ timeout: 30_000 });
 
-  assert.equal((await fetch(`${site}/chronik/blockchain-info`)).status, 404);
-  assert.equal((await fetch(`${site}/chronik/broadcast-tx`, { method: 'POST', body: 'invalid' })).status, 403);
-  assert.equal((await fetch(`${site}/chronik/v2/status`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await fetch(`${site}/api/v1/chronik/blockchain-info`)).status, 404);
+  assert.equal((await fetch(`${site}/api/v1/chronik/broadcast-tx`, { method: 'POST', body: 'invalid' })).status, 403);
+  assert.equal((await fetch(`${site}/api/v1/chronik/status`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
 
   if (!launcher) await page.goto(site);
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button('Create wallet').click();
-  await waitText('#live-balance', '0.00 XPI');
+  await waitText('#live-balance', '0 XPI');
   await page.getByRole('heading', { name: 'Recent payments' }).waitFor();
   await page.getByText('No payments yet.', { exact: true }).waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -90,6 +91,16 @@ try {
   await button('Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^rxpi1p/);
+  const receiveGeometry = async () => {
+    const actionButtons = await page.locator('.receive-address .actions button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value));
+      }));
+    const qr = await page.locator('.qr-frame').boundingBox();
+    return { actionButtons, qr: qr && [qr.x, qr.y, qr.width, qr.height].map((value) => Math.round(value)) };
+  };
+  const beforeCopy = await receiveGeometry();
   assert.deepEqual(compactLayout, {
     middleClipped: true, ellipsis: 'ellipsis', suffixVisible: true, suffix: address.slice(-8),
   });
@@ -97,6 +108,11 @@ try {
   assert.equal(await button('Show QR code').count(), 0);
   await button('Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address);
+  await page.getByRole('status').filter({ hasText: 'Address copied.' }).waitFor();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'copy feedback must not move Receive controls or QR');
+  await button('Show shortened address').click();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'address disclosure must keep controls and QR in place');
+  await button('Show full address').click();
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address], { stdio: 'inherit' });
   await button('Back to balance').click();
   await button('Refresh balance').click();
@@ -121,7 +137,7 @@ try {
   await button('Cancel').click();
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
 
-  // An uppercase nonfixture address passes through the same real browser QR pipeline.
+  // A bare Lotus receive URI passes through the real browser QR pipeline.
   await page.evaluate(async (dataUrl) => {
     const image = new Image();
     image.src = dataUrl;
@@ -138,29 +154,31 @@ try {
       }, 80);
       return stream;
     };
-  }, await QRCode.toDataURL(first.address.toUpperCase(), { width: 320 }));
+  }, await QRCode.toDataURL(`lotus:${first.address.toUpperCase()}`, { width: 320 }));
   await button('Scan a QR code').click();
   await page.getByRole('heading', { name: 'Send', exact: true }).waitFor();
   assert.equal(await page.getByLabel('Recipient address').inputValue(), first.address);
+  assert.equal(await page.getByLabel('Amount in XPI').inputValue(), '');
 
   async function sendAndMine(destination, amountXpi, value) {
     await page.getByLabel('Recipient address').fill(destination.address);
     await page.getByLabel('Amount in XPI').fill(amountXpi);
     await button('Review payment').click();
     await page.getByRole('heading', { name: 'Review payment' }).waitFor();
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus regtest');
     assert.equal(await page.getByRole('definition').nth(1).textContent(), destination.address);
     const quotedFee = await page.getByRole('definition').nth(3).textContent();
     await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
     await waitText('[role="status"]', 'Sent · Waiting for confirmation');
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[0-9a-f]{64}$/);
-    const rpcTxid = bytesToHex(hexToBytes(txid).reverse());
+    const rpcTxid = txid;
     const raw = hexToBytes(await rpc('getrawtransaction', [rpcTxid]));
-    const transaction = decodeLotusV2Transaction(LOTUS_V2_REGTEST, raw);
-    assert.equal(bytesToHex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, transaction).txid), txid);
+    const transaction = decodeLotusTransaction(LOTUS_REGTEST, raw);
+    const digest = lotusTransactionIdentities(LOTUS_REGTEST, transaction).txid;
+    assert.equal(bytesToHex(rpcOrder === 'native' ? digest : digest.slice().reverse()), txid);
     assert.equal(transaction.outputs[0].value, value);
-    const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, destination.address);
+    const decoded = decodeLotusAddress(LOTUS_REGTEST, destination.address);
     assert.deepEqual(transaction.outputs[0].branches[0], decoded.value.root);
     const pending = await chronik.tx(rpcTxid);
     assert.equal(pending.block, undefined);
@@ -172,9 +190,9 @@ try {
     await waitText('dd', formatXpi(fee));
 
     await rpc('generatetoaddress', [1, address]);
-    await button('Refresh receipt').click();
+    await button('Refresh payment status').click();
     await waitText('[role="status"]', 'Confirmed');
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus regtest');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
       `http://127.0.0.1:${Number(process.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/#/transactions/by-id/${txid}`);
     await button('Copy explorer link').click();
@@ -195,22 +213,32 @@ try {
   await page.reload();
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
-  await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
-  await button('Payments').click();
-  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
+  await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1 XPI/ }).waitFor();
+  await button('All payments').click();
+  await page.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
+  await page.getByRole('button', { name: /^Sent 1 XPI/ }).click();
   await waitText('[role="status"]', 'Confirmed');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
   assert.equal(await page.getByRole('definition').nth(2).textContent(), '1.234567 XPI');
   await button('Back to payments').click();
-  const blockReads = route => route.abort();
-  await page.route('**/chronik/**', blockReads);
+  const heldReads = [];
+  const holdReads = route => { heldReads.push(route); };
+  await page.route('**/api/v1/chronik/**', holdReads);
   await button('Refresh payments').click();
+  await waitText('[role="status"]', 'Refreshing payments… Showing the last loaded history.');
+  const savedRow = page.getByRole('button', { name: /^Sent 1 XPI/ });
+  assert.equal(await savedRow.isEnabled(), true);
+  await savedRow.click();
+  await page.getByRole('heading', { name: 'Payment details' }).waitFor();
+  await button('Back to payments').click();
+  await button('Back to balance').click();
+  await button('Settings').click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await Promise.all(heldReads.map(route => route.abort().catch(() => {})));
+  await page.unroute('**/api/v1/chronik/**', holdReads);
+  await button('Back to balance').click();
   await waitText('[role="status"]', 'Showing the last loaded payments.');
-  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
-  await page.unroute('**/chronik/**', blockReads);
-  await button('Refresh payments').click();
-  await waitText('[role="status"]', 'Payment history is up to date.');
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
   console.log(JSON.stringify([receiptOne, receiptTwo]));
 } finally {

@@ -268,9 +268,8 @@ class WsEndpoint {
   Timer? _reconnectTimer;
   final List<Subscription> _subs = [];
 
-  WsEndpoint({required String wsUrl, required WsConfig config})
-    : _wsUrl = wsUrl,
-      autoReconnect = config.autoReconnect ?? true {
+  WsEndpoint({required this._wsUrl, required WsConfig config})
+    : autoReconnect = config.autoReconnect ?? true {
     onMessage = config.onMessage;
     onConnect = config.onConnect;
     onReconnect = config.onReconnect;

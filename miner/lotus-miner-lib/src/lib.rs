@@ -1,4 +1,6 @@
+pub mod backend;
 mod block;
+pub mod genesis;
 mod miner;
 mod scrypt;
 pub mod settings;
@@ -6,7 +8,12 @@ mod sha256;
 pub mod v2_gpu;
 pub mod v2_header;
 pub mod v2_job;
+pub mod v2_mine;
+pub mod v2_rpc;
+pub mod v2_search;
+pub mod wgpu_search;
 
+pub use chrono;
 use eyre::Result;
 pub use miner::Miner;
 pub use settings::ConfigSettings;
@@ -482,7 +489,9 @@ mod dogecoin_rpc_tests {
     async fn dogecoin_regtest_gpu_submit() {
         let config = ConfigSettings {
             chain: settings::Chain::Dogecoin,
+            network: settings::Network::default(),
             scrypt_work_size: 1024,
+            pool_url: String::new(),
             rpc_url: std::env::var("DOGE_REGTEST_RPC_URL").unwrap(),
             rpc_user: std::env::var("DOGE_REGTEST_RPC_USER").unwrap(),
             rpc_password: std::env::var("DOGE_REGTEST_RPC_PASSWORD").unwrap(),
@@ -490,6 +499,9 @@ mod dogecoin_rpc_tests {
             rpc_poll_interval: 3,
             kernel_size: 8,
             gpu_index: 0,
+            protocol: settings::Protocol::V1,
+            v2: settings::V2Settings::default(),
+            genesis: settings::GenesisSettings::default(),
         };
         let server = Arc::new(Server::from_config(config, Duration::from_secs(10)));
         let info = rpc(&server, "getblockchaininfo").await;

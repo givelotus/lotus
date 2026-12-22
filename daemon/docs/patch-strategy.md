@@ -1,6 +1,6 @@
-# Lotus Mainnet Patch Strategy
+# Historical Lotus Legacy Patch Strategy
 
-The executable manifest in `daemon/patches/v1/series` and the base pin in `daemon/bitcoin-abc-v1-version` define the Lotus mainnet source that setup applies. See the [build guide](../README.md) and [validation report](v1-8c67fe1e85-validation.md).
+This document records the earlier mailbox workflow. The manifest in `daemon/patches/v1/series` and the base pin in `daemon/bitcoin-abc-v1-version` identify the source in the [historical Lotus Legacy validation report](../../docs/archive/lotus-legacy/v1-8c67fe1e85-validation.md). For current submodule setup and builds, see the [daemon guide](../README.md).
 
 ## Patch Quality Standard
 

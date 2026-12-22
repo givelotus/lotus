@@ -1,0 +1,50 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// EthKeyVault: an Ethereum-address Lotus covenant using EIP-712
+// (eth_signTypedData_v4), KECCAK256, SIGHASH, and CHECKDATASIGVERIFY profile 3
+// (secp256k1 ECDSA).
+//
+// Binding to an Ethereum 0x... address without curve arithmetic:
+//   - Spender supplies the 64-byte uncompressed public key (x || y, big-endian,
+//     without the 0x04 prefix) as witness.
+//   - Script checks keccak256(uncompressed_xy)[12:32] == eth_address.
+//   - Script derives the 33-byte SEC1 compressed public key:
+//       (0x02 | (y[31] & 1)) || uncompressed_xy[0:32]
+//
+// Binding to the Lotus spend via EIP-712 (eth_signTypedData_v4):
+//   tx_sighash    = sighash(0)
+//   struct_hash   = keccak256(typehash || tx_sighash)
+//   eip712_digest = keccak256(0x1901 || domain_separator || struct_hash)
+//   checkdatasigverify(sig64, eip712_digest, compressed_pubkey, 3)
+//
+// Signature format: 64 bytes r || s (big-endian, low-s: s <= n/2), produced by
+// dropping MetaMask's 65th recovery byte (v) and normalizing s if needed.
+
+function eth_address_of(uncompressed_xy: Bytes(64)): Bytes(8192) {
+    let (head, address) = split(keccak256(uncompressed_xy), 12);
+    return address;
+}
+
+// SEC1 compressed key: (0x02 if (y[31] & 1) == 0 else 0x03) || x.
+function compress_secp256k1(uncompressed_xy: Bytes(64)): Bytes(8192) {
+    let (x, y) = split(uncompressed_xy, 32);
+    let (rest, last) = split(y, 31);
+    return cat(bit_or(bit_and(last, num2bin(1, 1)), num2bin(2, 1)), x);
+}
+
+// EIP-712 digest: keccak256(0x1901 || domain_separator || keccak256(typehash || tx_sighash)).
+// 0x1901 in 2-byte little-endian num2bin is 0x0119 = 281.
+function eip712_spend_digest(domain_separator: Bytes32, typehash: Bytes32, tx_sighash: Bytes32): Bytes32 {
+    let struct_hash: Bytes32 = keccak256(cat(typehash, tx_sighash));
+    return keccak256(cat(cat(num2bin(281, 2), domain_separator), struct_hash));
+}
+
+contract EthKeyVault<eth_address: Bytes(8192), domain_separator: Bytes32, typehash: Bytes32> {
+    function spend(uncompressed_xy: Bytes(64), sig64: Bytes(64)) {
+        require(eth_address_of(uncompressed_xy) == eth_address);
+        let tx_sighash: Bytes32 = bytes32(sighash(0));
+        let digest: Bytes32 = eip712_spend_digest(domain_separator, typehash, tx_sighash);
+        require(checkdatasig(sig64, digest, compress_secp256k1(uncompressed_xy), 3));
+    }
+}

@@ -127,7 +127,6 @@ class MerkleBlock {
     if (hashes!.length == 1) {
       return [];
     }
-    ;
 
     var height = _calcTreeHeight();
     var hashesUsed = 0, flagBitsUsed = 0;

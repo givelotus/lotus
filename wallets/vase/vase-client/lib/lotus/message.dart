@@ -20,6 +20,7 @@ import 'address.dart';
 /// Reference (section 4.1.6) : http:// www.secg.org/sec1-v2.pdf
 class Message {
   List<int>? _message;
+  // ignore: non_constant_identifier_names
   final MAGIC_BYTES = 'Bitcoin Signed Message:\n';
 
   /// A double-sha256 digest unique to Bitcoin Signed Messages

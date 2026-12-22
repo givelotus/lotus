@@ -1,0 +1,97 @@
+pragma edition "2026.4";
+pragma optimizer "v2";
+
+enum Role {
+  Member,
+  Moderator,
+  Admin,
+}
+
+struct User {
+  name: String(64),
+  age: Int,
+  active: Bool,
+  role: Role,
+}
+
+state inline RegistryState {
+  users: SmallMap<PublicKey, User, 16>,
+}
+
+function state_tpl(val: Int, next_state: StateRoot, self_root: BranchRoot): Bytes(8192) {
+  return cat(
+    cat(
+      cat(cat(num2bin(21, 1), num2bin(val, 8)), num2bin(1, 1)),
+      cat(cat(num2bin(1, 2), num2bin(0, 2)), cat(num2bin(1, 1), num2bin(1, 1)))
+    ),
+    cat(
+      bytes32(next_state),
+      cat(cat(num2bin(0, 2), bytes32(self_root)), cat(num2bin(1, 1), cat(num2bin(1, 1), num2bin(0, 1))))
+    )
+  );
+}
+
+contract SmallMapUserRegistry<admin_pk: PublicKey, deposit: Int> {
+  function register(
+    admin_sig: Signature,
+    users: SmallMap<PublicKey, User, 16>,
+    user_pk: PublicKey,
+    user: User
+  ) {
+    require(RegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    require(!users.has(user_pk));
+    let next_users: SmallMap<PublicKey, User, 16> = users.set(user_pk, user);
+    require(enforce_output(state_tpl(deposit, RegistryState.hash(next_users), this.root), deposit));
+  }
+
+  function increment_age(
+    admin_sig: Signature,
+    users: SmallMap<PublicKey, User, 16>,
+    user_pk: PublicKey
+  ) {
+    require(RegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    let u: User = users.get(user_pk);
+    let updated: User = User { ..u, age: u.age + 1 };
+    let next_users: SmallMap<PublicKey, User, 16> = users.set(user_pk, updated);
+    require(enforce_output(state_tpl(deposit, RegistryState.hash(next_users), this.root), deposit));
+  }
+
+  function remove(
+    admin_sig: Signature,
+    users: SmallMap<PublicKey, User, 16>,
+    user_pk: PublicKey
+  ) {
+    require(RegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    require(users.has(user_pk));
+    let next_users: SmallMap<PublicKey, User, 16> = users.delete(user_pk);
+    require(enforce_output(state_tpl(deposit, RegistryState.hash(next_users), this.root), deposit));
+  }
+
+  function audit_admins(
+    admin_sig: Signature,
+    users: SmallMap<PublicKey, User, 16>,
+    expected_total: Int,
+    expected_active_admins: Int
+  ) {
+    require(RegistryState.verify(users));
+    require(checksig(admin_sig, admin_pk));
+    total_keys = 0;
+    for k in users.keys() {
+      total_keys += 1;
+    }
+    require(total_keys == expected_total);
+    require(total_keys == users.len());
+
+    active_admins = 0;
+    for (k, v) in users {
+      if v.active && v.role == Role.Admin {
+        active_admins += 1;
+      }
+    }
+    require(active_admins == expected_active_admins);
+    require(enforce_output(state_tpl(deposit, RegistryState.hash(users), this.root), deposit));
+  }
+}

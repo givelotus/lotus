@@ -1,24 +1,85 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
+import { assertContractArtifact } from '../dist/call-runtime.js';
+import { hex, unhex } from '../dist/compiler.js';
 import { COMPILER_VERSION, compilePackage, generateLock, updateLock } from '../dist/packages.js';
+import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 
 const fixture = fileURLToPath(new URL('../examples/packages/diamond/', import.meta.url));
 const options = JSON.parse(readFileSync(join(fixture, 'options.json'), 'utf8'));
 const python = process.env.LOTUS_V2_PYTHON ?? 'python3';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 
-function copy() {
+test('contract CLI compiles with the node commitments and rejects a retired profile', t => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-cli-profile-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const expected = JSON.parse(readFileSync(new URL('../fixtures/generic-payment-v2.json', import.meta.url), 'utf8')).artifact;
+  const source = join(base, 'Payment.lotus');
+  const optionsFile = join(base, 'options.json');
+  const output = join(base, 'out');
+  const compileOptions = { contract: expected.contract, bindings: expected.source.bindings };
+  writeFileSync(source, expected.source.text);
+  writeFileSync(optionsFile, JSON.stringify(compileOptions));
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'generic-cli.js'), source, optionsFile, output, ...args], { encoding: 'utf8' },
+  );
+  const artifact = () => readFileSync(join(output, 'artifact.json'), 'utf8');
+  assert.equal(run().status, 0);
+  const compiled = artifact();
+  assert.equal(JSON.parse(compiled).commitmentProfile, 'reset');
+  assert.equal(JSON.parse(compiled).policy.root, expected.policy.root);
+
+  writeFileSync(optionsFile, JSON.stringify({ ...compileOptions, commitmentProfile: 'reset' }));
+  assert.equal(run().status, 0);
+  assert.equal(artifact(), compiled);
+  writeFileSync(optionsFile, JSON.stringify({ ...compileOptions, commitmentProfile: 'commissioned' }));
+  const retired = run();
+  assert.equal(retired.status, 1);
+  assert.match(retired.stderr, /unsupported commitment profile/);
+  writeFileSync(optionsFile, JSON.stringify(compileOptions));
+  for (const args of [['--unknown-flag'], ['--commitment-profile', 'reset']]) {
+    const failed = run(...args);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /unknown option/);
+    assert.equal(artifact(), compiled);
+  }
+});
+
+function copy(source = fixture) {
   const base = mkdtempSync(join(tmpdir(), 'lotus-pkg-'));
   const dir = join(base, 'project');
-  cpSync(fixture, dir, { recursive: true });
+  cpSync(source, dir, { recursive: true });
   return { base, dir };
 }
+
+test('local package lock CLI writes and checks the lock', t => {
+  const { base, dir } = copy();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const lockFile = join(dir, 'lotus.lock');
+  const lock = () => readFileSync(lockFile, 'utf8');
+  const current = lock();
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'package-lock-cli.js'), dir, ...args], { encoding: 'utf8' },
+  );
+  assert.equal(run('--check').status, 0);
+  assert.equal(current, generateLock(dir));
+  assert.equal(run('--unknown-flag').status, 1);
+  assert.equal(run('--commitment-profile', 'reset').status, 1);
+  assert.equal(lock(), current);
+  edit(dir, 'packages/core/src/amounts.lotus', source => source.replace('the diamond', 'The diamond'));
+  const stale = run('--check');
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /stale/);
+  assert.equal(run().status, 0);
+  assert.equal(run('--check').status, 0);
+});
 function edit(dir, rel, change, relock = false) {
   const path = join(dir, rel);
   writeFileSync(path, change(readFileSync(path, 'utf8')));
@@ -95,6 +156,86 @@ test('package artifacts are byte-identical across runs and checkouts, match the 
   assert.equal(first, again); assert.equal(first, moved);
   assert.equal(first, readFileSync(join(fixture, 'expected-artifact.json'), 'utf8'));
   assert.equal(generateLock(fixture), readFileSync(join(fixture, 'lotus.lock'), 'utf8'));
+});
+
+function spendPackage(artifact, commitmentProfile) {
+  const coin = { flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] };
+  const plan = prepareTransactionCall({
+    profile: artifact.target,
+    ...(commitmentProfile ? { commitmentProfile } : {}),
+    chainId: '44'.repeat(32),
+    fee: { parameters: { relayAtomsPerKcu: 900n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
+    inputs: [{
+      kind: 'spend', prevTxid: '11'.repeat(32), prevIndex: 0, sequence: 0xffffffff,
+      coin, pathIndex: 0, witnesses: [{ artifact, methodName: 'spend', args: { sig: 'FULL', spent: 1n, extra: 2n } }],
+    }],
+    outputs: [{ ...coin, value: 49_000n }],
+  });
+  const { key, digest } = plan.requests[0];
+  const signature = schnorr.sign(unhex(digest), unhex('00'.repeat(31) + '01'), new Uint8Array(32));
+  const { txid, txhash, wire } = finalizeTransactionCall(plan, { [key]: signature });
+  return { txid, txhash, digest, wire: hex(wire) };
+}
+
+test('one compiler builds and spends local path packages with the node commitments', async () => {
+  const expected = JSON.parse(readFileSync(new URL('./fixtures/package-profile-commitments.json', import.meta.url), 'utf8'));
+  const { base, dir } = copy();
+  try {
+    const original = readFileSync(join(dir, 'expected-artifact.json'), 'utf8');
+    const artifact = (await compilePackage(dir, options)).artifact;
+    assert.equal(JSON.stringify(artifact, null, 2) + '\n', original);
+    assert.equal(artifact.commitmentProfile, 'reset');
+    assert.deepEqual({
+      policyRoot: artifact.policy.root,
+      lockDigest: artifact.build.lockDigest,
+      buildDigest: artifact.build.digest,
+      methods: artifact.methods.map(({ name, leaf, proof }) => ({ name, leaf, proof })),
+    }, expected.reset);
+    assertContractArtifact(JSON.parse(JSON.stringify(artifact)));
+    assert.deepEqual(spendPackage(artifact), expected.resetWire);
+    assert.deepEqual(spendPackage(artifact, 'reset'), expected.resetWire);
+    assert.throws(() => spendPackage(artifact, 'commissioned'), /unsupported commitment profile/);
+    const badGraph = structuredClone(artifact);
+    badGraph.build.modules[0].sourceDigest = '11'.repeat(32);
+    assert.throws(() => assertContractArtifact(badGraph), /build graph digest/);
+    await assert.rejects(compilePackage(dir, { ...options, commitmentProfile: 'commissioned' }), /unsupported commitment profile/);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('linked artifacts verify the package identity and imported contract roots', async () => {
+  const linked = fileURLToPath(new URL('../examples/packages/linked/', import.meta.url));
+  const { base, dir } = copy(linked);
+  try {
+    const localOptions = JSON.parse(readFileSync(join(dir, 'options.json'), 'utf8'));
+    const { artifact: escrow } = await compilePackage(dir, localOptions);
+    const { owner } = localOptions.bindings.Escrow;
+    const { artifact } = await compilePackage(dir, {
+      ...localOptions,
+      contract: 'Payer',
+      bindings: {
+        ...localOptions.bindings,
+        Payer: { owner, escrowRoot: escrow.policy.root, escrowLeaf: escrow.methods.find(method => method.name === 'spend').leaf },
+      },
+    });
+    assert.ok(artifact.links.length > 0);
+    assertContractArtifact(artifact);
+    const badPackage = structuredClone(artifact);
+    badPackage.links[0].packageDigest = '12'.repeat(32);
+    assert.throws(() => assertContractArtifact(badPackage), /links and package identities/);
+    const badRoot = structuredClone(artifact);
+    badRoot.links[0].root = '34'.repeat(32);
+    assert.throws(() => assertContractArtifact(badRoot), /links/);
+    const { links: _links, ...missingLinks } = artifact;
+    assert.throws(() => assertContractArtifact(missingLinks), /links/);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('lock generation rejects unused distributed replacements', () => {
+  const { base, dir } = copy();
+  try {
+    edit(dir, 'lotus.toml', source => source + '\n[replace]\n"example.com/library" = "packages/core"\n');
+    assert.throws(() => generateLock(dir), { code: 'manifest', message: /replace.*is not used/ });
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 test('package artifact validates against the schema-2 artifact schema', t => {
@@ -203,7 +344,8 @@ test('import cycles report every hop with file spans', async () => {
 });
 
 test('paths: traversal, absolute, symlink escapes, case/Unicode collisions and undeclared files reject', async () => {
-  let { base, dir } = copy();
+  let { dir } = copy();
+  let base;
   edit(dir, 'lotus.toml', s => s.replace('core = "packages/core"', 'core = "../outside"'));
   await rejects(dir, 'path-escape');
   assert.throws(() => generateLock(dir), e => e.code === 'path-escape');
@@ -240,12 +382,16 @@ test('paths: traversal, absolute, symlink escapes, case/Unicode collisions and u
   renameSync(join(dir, 'packages/core/src/internal.lotus'), join(dir, 'packages/core/src/tmp.lotus'));
   renameSync(join(dir, 'packages/core/src/tmp.lotus'), join(dir, 'packages/core/src/Internal.lotus'));
   await rejects(dir, 'undeclared-file', e => e.file === 'packages/core/src/Internal.lotus');
-  // Unicode normalization: NFC and NFD spellings of one name.
+  // Both spellings are undeclared, even on filesystems that store them separately.
   ({ dir } = copy());
   writeFileSync(join(dir, 'packages/core/src/caf\u00e9.lotus'), '');
   writeFileSync(join(dir, 'packages/core/src/cafe\u0301.lotus'), '');
-  const distinct = readdirSync(join(dir, 'packages/core/src')).filter(name => name.startsWith('caf')).length;
-  await rejects(dir, distinct === 2 ? 'path-collision' : 'undeclared-file');
+  await rejects(dir, 'undeclared-file', e => e.file.normalize('NFC') === 'packages/core/src/caf\u00e9.lotus');
+  // A folded alias of a declared ASCII path collides with the declared path.
+  ({ dir } = copy());
+  const alias = '\uff41mounts.lotus';
+  writeFileSync(join(dir, 'packages/core/src', alias), '');
+  await rejects(dir, 'path-collision', e => e.file === `packages/core/src/${alias}`);
   // Undeclared file inside a source root.
   ({ dir } = copy());
   writeFileSync(join(dir, 'packages/core/src/extra.lotus'), 'export function x(a: Amount): Amount { return a; }\n');

@@ -32,20 +32,21 @@ void runFakeElectrum(FakeElectrumParams params) async {
             socket.add(jsonEncode(response));
           }
         }, onDone: () {
-          print('Client disconnected');
+          stdout.writeln('Client disconnected');
         });
       });
     } else {
-      print('Regular ${request.method} request for: ${request.uri.path}');
+      stdout
+          .writeln('Regular ${request.method} request for: ${request.uri.path}');
       request.response.statusCode = HttpStatus.forbidden;
       request.response.reasonPhrase = 'WebSocket connections only';
       request.response.close();
     }
   }, onError: (error) {
-    print('some error');
-    print(error);
+    stdout.writeln('some error');
+    stdout.writeln(error);
   }, onDone: () {
-    print('done');
+    stdout.writeln('done');
   });
 
   params.sendPort!.send(url);

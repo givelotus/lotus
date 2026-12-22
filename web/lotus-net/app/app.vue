@@ -1,6 +1,17 @@
 <script setup>
 import { useI18n } from "vue-i18n"
-import { SUPPORTED_LOCALES } from "./utils/locales"
+import LotusShareButton from "./components/ui/LotusShareButton.vue"
+import {
+  SUPPORTED_LOCALES,
+  extractLocaleFromPath,
+  isLocalizedPath,
+  localizePath,
+} from "./utils/locales"
+
+const localeOptions = SUPPORTED_LOCALES.map((item) => ({
+  value: item.code,
+  label: item.label,
+}))
 
 const { locale, t } = useI18n({ useScope: "global" })
 useHead({ htmlAttrs: { lang: locale } })
@@ -8,20 +19,141 @@ useHead({ htmlAttrs: { lang: locale } })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
-const menuOpen = ref(false)
-const menuReady = ref(false)
-const menuButton = ref(null)
+const vaseMineUrl = computed(() => config.publicWallet ? `${config.publicWallet}#mine` : "")
 const route = useRoute()
+const router = useRouter()
 const routePath = computed(() => route.path.endsWith("/") ? route.path : route.path + "/")
-const privatePage = computed(() => routePath.value.startsWith("/citizens/") || routePath.value.startsWith("/review/"))
+const basePath = computed(() => extractLocaleFromPath(routePath.value).basePath)
+const privatePage = computed(() => basePath.value.startsWith("/citizens/") || basePath.value.startsWith("/review/"))
 const canonicalUrl = computed(() => `https://lotus.net${routePath.value}`)
+const hreflangLinks = computed(() => {
+  if (privatePage.value || !isLocalizedPath(basePath.value)) return []
+  return [
+    ...SUPPORTED_LOCALES.map((item) => ({
+      rel: "alternate",
+      hreflang: item.code,
+      href: `https://lotus.net${localizePath(basePath.value, item.code)}`,
+    })),
+    {
+      rel: "alternate",
+      hreflang: "x-default",
+      href: `https://lotus.net${basePath.value}`,
+    },
+  ]
+})
+const breadcrumbStructuredData = computed(() => {
+  if (privatePage.value || basePath.value === "/") return null
+  const segments = basePath.value.split("/").filter(Boolean)
+  const items = [
+    {
+      "@type": "ListItem",
+      position: 1,
+      name: "Lotus",
+      item: `https://lotus.net${localizePath("/", locale.value)}`,
+    },
+  ]
+  let acc = ""
+  segments.forEach((seg, idx) => {
+    acc += `/${seg}`
+    const path = `${acc}/`
+    const label = seg.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
+    items.push({
+      "@type": "ListItem",
+      position: idx + 2,
+      name: label,
+      item: `https://lotus.net${localizePath(path, locale.value)}`,
+    })
+  })
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items,
+  }
+})
+
+function toLocale(path) {
+  return localizePath(path, locale.value)
+}
+
+function onSelectLocale(next) {
+  locale.value = next
+  if (isLocalizedPath(basePath.value)) {
+    const target = localizePath(basePath.value, next)
+    if (target !== routePath.value) {
+      void router.push({ path: target, hash: route.hash })
+    }
+  }
+}
 const shareImage = "https://lotus.net/assets/lotus-share-card.png"
-const shareImageAlt = "Lotus flower mark beside the words ‘Money is what we make it.’"
+const shareImageAlt = "Lotus flower mark beside the words “Money is what we make it.”"
+const defaultTitle = computed(() => t("home.metaTitle"))
+const defaultDescription = computed(() => t("home.metaDescription"))
+const siteStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://lotus.net/#organization",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Give Lotus", "GiveLotus", "Lotusia"],
+      url: "https://lotus.net/",
+      logo: "https://lotus.net/assets/lotus-icon.png",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      sameAs: [
+        "https://github.com/givelotus",
+        "https://github.com/givelotus/lotus",
+        "https://www.npmjs.com/package/@givelotus/compiler",
+        "https://explorer.lotus.net/",
+        "https://wallet.lotus.net/",
+        "https://rapture.im/",
+        "https://discord.gg/lotusia",
+        "https://t.me/TheLotusNetwork",
+        "https://x.com/givelotus",
+        "https://www.reddit.com/r/lotusproject/",
+        "https://www.patreon.com/c/lotusnet",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://lotus.net/#website",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Give Lotus", "GiveLotus", "Lotusia"],
+      url: "https://lotus.net/",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with Snowstorm agreement between two-minute blocks, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      publisher: { "@id": "https://lotus.net/#organization" },
+    },
+  ],
+}
 useHead(() => ({
-  link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
-  meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
+  link: privatePage.value
+    ? []
+    : [{ rel: "canonical", href: canonicalUrl.value }, ...hreflangLinks.value],
+  meta: privatePage.value
+    ? [{ name: "robots", content: "noindex,nofollow" }]
+    : [{
+        name: "keywords",
+        content: "Lotus, XPI, Lotus crypto, Lotus cryptocurrency, XPI coin, peer-to-peer digital cash, Proof-of-Work, Snowstorm finality, Vase wallet, Lotusia",
+      }],
+  script: privatePage.value
+    ? []
+    : [
+        {
+          key: "lotus-site-jsonld",
+          type: "application/ld+json",
+          innerHTML: JSON.stringify(siteStructuredData),
+        },
+        ...(breadcrumbStructuredData.value
+          ? [{
+              key: "lotus-breadcrumb-jsonld",
+              type: "application/ld+json",
+              innerHTML: JSON.stringify(breadcrumbStructuredData.value),
+            }]
+          : []),
+      ],
 }))
 useSeoMeta({
+  ogTitle: defaultTitle,
+  ogDescription: defaultDescription,
   ogSiteName: "Lotus",
   ogType: "website",
   ogUrl: canonicalUrl,
@@ -31,6 +163,8 @@ useSeoMeta({
   ogImageType: "image/png",
   ogImageAlt: shareImageAlt,
   twitterCard: "summary_large_image",
+  twitterTitle: defaultTitle,
+  twitterDescription: defaultDescription,
   twitterImage: shareImage,
   twitterImageAlt: shareImageAlt,
 })
@@ -45,81 +179,173 @@ useHead(() => citizensApp.value && (route.path === "/citizens" || route.path.sta
   meta: [{ name: "theme-color", content: "#faf6fb" }],
 } : {})
 
-onNuxtReady(() => { menuReady.value = true })
-
-watch(() => route.fullPath, () => { menuOpen.value = false })
-
-function closeMenu(event) {
-  if (!menuOpen.value) return
-  event?.preventDefault()
-  menuOpen.value = false
-  menuButton.value?.focus()
+const citizensLink = { to: "/citizens/", label: "citizens" }
+const patreonUrl = "https://www.patreon.com/c/lotusnet"
+const socialLinks = [
+  { href: patreonUrl, labelKey: "navigation.supportPatreon" },
+  { href: "https://discord.gg/KECbh3JEmm", text: "Discord", handle: "(Lotusia)" },
+  { href: "https://t.me/TheLotusNetwork", text: "Telegram", handle: "(@TheLotusNetwork)" },
+  { href: "https://x.com/givelotus", text: "X / Twitter", handle: "(@givelotus)" },
+  { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit", handle: "(r/lotusproject)" },
+  { href: "https://github.com/givelotus", text: "GitHub", handle: "(givelotus)" },
+]
+function onShellClick(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+  if (!anchor || !anchor.closest('.lotus-header, .lotus-mobile-drawer__content, .lotus-footer')) return
+  if ((anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return
+  const url = new URL(anchor.href, window.location.href)
+  if (url.origin !== window.location.origin) return
+  const resolved = router.resolve(url.pathname + url.search + url.hash)
+  if (!resolved.matched.length) return
+  event.preventDefault()
+  void router.push(resolved.fullPath)
 }
-function resetWideMenu() {
-  if (menuOpen.value && !menuButton.value?.getClientRects().length) menuOpen.value = false
-}
-onMounted(() => window.addEventListener('resize', resetWideMenu))
-onBeforeUnmount(() => window.removeEventListener('resize', resetWideMenu))
-
-function toggleMenu() {
-  menuOpen.value = !menuOpen.value
-  menuButton.value?.focus()
-}
-
-function trapDrawerFocus(event) {
-  if (!menuOpen.value || !menuButton.value?.getClientRects().length) return
-  const links = document.querySelectorAll('#main-navigation a[href], #main-navigation select:not(:disabled)')
-  const last = links[links.length - 1]
-  if (!last) return
-  if (event.shiftKey && document.activeElement === menuButton.value) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    menuButton.value.focus()
-  }
-}
-const destinationLinks = computed(() => {
+onMounted(() => document.addEventListener('click', onShellClick))
+onBeforeUnmount(() => document.removeEventListener('click', onShellClick))
+const explorerMenuItems = computed(() => {
   const explorerUrl = config.publicExplorer ||
     (localReview.value && !config.reviewPeerExplorer && (config.reviewGcpExplorer || config.reviewExplorer))
-  const explorer = explorerUrl
-    ? [{ to: explorerUrl, label: "explorer", external: true }]
-    : localReview.value ? [{ to: "/developers/explorer/", label: "explorerStatus" }] : []
-  return [
-    { to: "/why-lotus/", label: "whyLotus" },
-    { to: "/wallets/", label: "wallets" },
-    { to: "/learn/", label: "learn" },
-    { to: "/developers/", label: "developers" },
-    ...explorer,
-    { to: "/downloads/", label: "downloads" },
-    { to: "/get-started/", label: "getStarted" },
-    { to: "/shop/", label: "shop" },
-    ...(!canJoin.value ? [{ to: "/community/", label: "community" }] : []),
-  ]
+  return explorerUrl
+    ? [{ label: t('navigation.explorer'), href: explorerUrl, external: true }]
+    : localReview.value
+      ? [{ label: t('navigation.explorerStatus'), href: toLocale('/developers/explorer/'), active: basePath.value === '/developers/explorer/' }]
+      : []
 })
-const citizensLink = { to: "/citizens/", label: "citizens" }
-const siteLinks = computed(() => canJoin.value ? [...destinationLinks.value, citizensLink] : destinationLinks.value)
-const activeSection = computed(() => destinationLinks.value.reduce((active, link) => {
-  if (link.external || !routePath.value.startsWith(link.to)) return active
-  return !active || link.to.length > active.length ? link.to : active
-}, ""))
-
-function currentDestination(link) {
-  if (activeSection.value === link.to) return routePath.value === link.to ? "page" : "location"
-}
-
-const moreLinks = [
-  { to: "/rapture/", label: "rapture" },
-  { to: "/gameplan/", label: "gameplan" },
-  { to: "/community/", label: "community" },
-  { to: "/updates/", label: "updates" },
-  { to: "/research/", label: "research" },
-  { to: "/writing/", label: "writing" },
-  { to: "/history/", label: "history" },
-  { to: "/legacy/", label: "legacy" },
-]
-const footerMoreLinks = computed(() => moreLinks.filter(link =>
-  !siteLinks.value.some(siteLink => siteLink.to === link.to)))
+const isSection = (prefix) => basePath.value === prefix || basePath.value.startsWith(prefix)
+const navGroups = computed(() => [
+  {
+    label: t('navigation.learn'),
+    items: [
+      { label: t('navigation.learnQuick'), href: toLocale('/learn/'), active: isSection('/learn/') },
+      { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/'), active: isSection('/what-is-cryptocurrency/') },
+      { label: t('navigation.vision'), href: toLocale('/vision/'), active: isSection('/vision/') },
+      { label: t('navigation.history'), href: toLocale('/history/'), active: isSection('/history/') },
+      { label: t('navigation.writing'), href: toLocale('/writing/'), active: isSection('/writing/') },
+      { label: t('navigation.faq'), href: toLocale('/faq/'), active: isSection('/faq/') },
+      { label: t('navigation.updates'), href: toLocale('/updates/'), active: isSection('/updates/') },
+    ],
+  },
+  {
+    label: t('navigation.useGroup'),
+    items: [
+      { label: t('navigation.getStarted'), href: toLocale('/get-started/'), active: isSection('/get-started/') },
+      { label: t('navigation.vase'), href: toLocale('/software/vase/'), active: isSection('/software/vase/') },
+      { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: isSection('/rapture/') },
+      { label: t('navigation.otherSoftware'), href: toLocale('/software/'), active: basePath.value === '/software/' },
+      { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/'), active: isSection('/ecosystem/') },
+      ...explorerMenuItems.value,
+    ],
+  },
+  {
+    label: t('navigation.shareGroup'),
+    items: [
+      { label: t('navigation.economicTour'), href: toLocale('/tour/'), active: isSection('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/'), active: isSection('/why-lotus/') },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: isSection('/gameplan/') },
+      { label: t('flyersPage.flyersCta'), href: toLocale('/community/flyers/'), active: isSection('/community/flyers/') },
+      { label: t('navigation.stickers'), href: toLocale('/community/stickers/'), active: isSection('/community/stickers/') },
+      { label: t('navigation.brand'), href: toLocale('/brand/'), active: isSection('/brand/') },
+      { label: t('navigation.community'), href: toLocale('/community/'), active: basePath.value === '/community/' },
+    ],
+  },
+  {
+    label: t('navigation.simulationsGroup'),
+    items: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: isSection('/economic-rapture/') },
+      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/'), active: isSection('/credit-money/') },
+      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/'), active: isSection('/bitcoin-economics/') },
+      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/'), active: isSection('/currency-competition/') },
+      { label: t('navigation.research'), href: toLocale('/research/'), active: isSection('/research/') },
+    ],
+  },
+  {
+    label: t('navigation.buildGroup'),
+    items: [
+      { label: t('navigation.developers'), href: toLocale('/developers/'), active: basePath.value === '/developers/' || isSection('/developers/specs/') },
+      { label: t('navigation.playground'), href: toLocale('/developers/playground/'), active: isSection('/developers/playground/') },
+      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
+      { label: t('navigation.guides'), href: toLocale('/guides/'), active: isSection('/guides/') },
+      { label: t('navigation.downloads'), href: toLocale('/downloads/'), active: isSection('/downloads/') },
+      { label: t('navigation.exchanges'), href: toLocale('/developers/exchanges/'), active: isSection('/developers/exchanges/') },
+    ],
+  },
+])
+const footerColumns = computed(() => [
+  {
+    title: t('navigation.learn'),
+    links: [
+      { label: t('navigation.learnQuick'), href: toLocale('/learn/') },
+      { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/') },
+      { label: t('navigation.vision'), href: toLocale('/vision/') },
+      { label: t('navigation.history'), href: toLocale('/history/') },
+      { label: t('navigation.writing'), href: toLocale('/writing/') },
+      { label: t('navigation.faq'), href: toLocale('/faq/') },
+      { label: t('navigation.updates'), href: toLocale('/updates/') },
+    ],
+  },
+  {
+    title: t('navigation.useGroup'),
+    links: [
+      { label: t('navigation.getStarted'), href: toLocale('/get-started/') },
+      { label: t('navigation.vase'), href: toLocale('/software/vase/') },
+      { label: t('navigation.rapture'), href: toLocale('/rapture/') },
+      { label: t('navigation.otherSoftware'), href: toLocale('/software/') },
+      { label: t('navigation.wallets'), href: toLocale('/wallets/') },
+      { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/') },
+      ...explorerMenuItems.value.map(item => ({ label: item.label, href: item.href, external: item.external })),
+      { label: t('help.heading'), href: toLocale('/help/') },
+      ...(canJoin.value ? [{ label: t('navigation.citizens'), href: citizensLink.to }] : []),
+    ],
+  },
+  {
+    title: t('navigation.shareGroup'),
+    links: [
+      { label: t('navigation.economicTour'), href: toLocale('/tour/') },
+      { label: t('navigation.featuresTour'), href: toLocale('/why-lotus/') },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/') },
+      { label: t('flyersPage.flyersCta'), href: toLocale('/community/flyers/') },
+      { label: t('navigation.stickers'), href: toLocale('/community/stickers/') },
+      { label: t('navigation.brand'), href: toLocale('/brand/') },
+      { label: t('navigation.community'), href: toLocale('/community/') },
+    ],
+  },
+  {
+    title: t('navigation.simulationsGroup'),
+    links: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/') },
+      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/') },
+      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/') },
+      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/') },
+      { label: t('navigation.research'), href: toLocale('/research/') },
+    ],
+  },
+  {
+    title: t('navigation.buildGroup'),
+    links: [
+      { label: t('navigation.developers'), href: toLocale('/developers/') },
+      { label: t('navigation.playground'), href: toLocale('/developers/playground/') },
+      { label: t('navigation.samples'), href: 'https://samples.lotus.net/', external: true },
+      { label: t('navigation.guides'), href: toLocale('/guides/') },
+      { label: t('navigation.downloads'), href: toLocale('/downloads/') },
+      { label: t('navigation.exchanges'), href: toLocale('/developers/exchanges/') },
+      { label: t('navigation.legacy'), href: toLocale('/legacy/') },
+    ],
+  },
+  {
+    title: t('navigation.socialLinks'),
+    links: [
+      { label: t('navigation.support'), href: toLocale('/support/') },
+      { label: t('navigation.domainNotice'), href: toLocale('/domain-notice/') },
+      { label: t('navigation.privacy'), href: toLocale('/privacy/') },
+      ...socialLinks.map(item => ({
+        label: item.labelKey ? t(item.labelKey) : `${item.text}${item.handle ? ' ' + item.handle : ''}`,
+        href: item.href,
+        external: true,
+      })),
+    ],
+  },
+])
 </script>
 
 <template>
@@ -129,440 +355,147 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     <div :class="{ 'citizens-app-frame': citizensApp }">
       <header v-if="citizensApp" id="site-masthead" class="citizens-masthead">
         <div class="bar">
-          <span class="citizens-brand">
+          <NuxtLink class="citizens-brand" to="/" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
             <span>{{ t('navigation.citizensTitle') }}</span>
-          </span>
+          </NuxtLink>
           <NuxtLink class="citizens-back" to="/">{{ t('navigation.backToLotus') }}</NuxtLink>
         </div>
       </header>
-      <header v-else id="site-masthead" class="public-masthead">
-        <div class="bar" @keydown.esc="closeMenu" @keydown.tab="trapDrawerFocus">
-          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+      <LotusHeader
+        v-else
+        id="site-masthead"
+        class="public-masthead"
+        :nav-groups="navGroups"
+        :nav-label="t('navigation.main')"
+        :menu-label="t('navigation.menu')"
+        :close-menu-label="t('navigation.closeMenu')"
+        :mobile-title="t('navigation.main')"
+      >
+        <template #brand>
+          <NuxtLink class="brand" :to="toLocale('/')" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
           </NuxtLink>
-          <button
-            ref="menuButton"
-            type="button"
-            class="menu-toggle"
-            aria-controls="main-navigation"
-            :aria-expanded="menuOpen"
-            :aria-label="t(menuOpen ? 'navigation.closeMenu' : 'navigation.menu')"
-            :disabled="!menuReady"
-            @click="toggleMenu"
-          >
-            <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
-          </button>
-          <div v-if="menuOpen" class="drawer-backdrop" aria-hidden="true" @click="closeMenu" />
-          <nav id="main-navigation" :class="{ 'menu-open': menuOpen }" :aria-label="t('navigation.main')">
-            <div class="destination-links">
-              <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.to"
-                :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
-            </div>
-            <div v-if="canJoin" class="account-links">
-              <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
-            </div>
-            <div class="nav-locale">
-              <select
-                v-model="locale"
-                class="locale-select"
-                :aria-label="t('language.select')"
-              >
-                <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                  {{ item.label }}
-                </option>
-              </select>
-            </div>
-          </nav>
-        </div>
-      </header>
+        </template>
+        <template #mobile-actions="{ close }">
+          <div class="account-links account-links--drawer">
+            <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link" @click="close">{{ t('navigation.citizens') }}</NuxtLink>
+            <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer" @click="close">{{ t('navigation.mineFree') }}</a>
+            <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link" @click="close">{{ t('navigation.mineFree') }}</NuxtLink>
+          </div>
+          <LotusSelect
+            :model-value="locale"
+            :options="localeOptions"
+            :aria-label="t('language.select')"
+            @update:model-value="onSelectLocale"
+          />
+        </template>
+        <template #actions>
+          <div class="account-links">
+            <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+            <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.mineFree') }}</a>
+            <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link">{{ t('navigation.mineFree') }}</NuxtLink>
+          </div>
+          <LotusShareButton />
+          <LotusSelect
+            :model-value="locale"
+            :options="localeOptions"
+            :aria-label="t('language.select')"
+            @update:model-value="onSelectLocale"
+          />
+        </template>
+      </LotusHeader>
       <NuxtPage />
     </div>
-    <footer v-if="!citizensApp" class="site-footer">
-      <div class="bar">
-        <div class="footer-brand">
-          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
-            <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
-          </NuxtLink>
-          <div class="footer-locale">
-            <label for="footer-locale-select" class="footer-locale-label">{{ t('language.label') }}</label>
-            <select
-              id="footer-locale-select"
-              v-model="locale"
-              class="locale-select locale-select-footer"
-              :aria-label="t('language.select')"
-            >
-              <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                {{ item.label }}
-              </option>
-            </select>
-          </div>
-        </div>
-        <div class="footer-group">
-          <p id="footer-site-links">{{ t('navigation.siteLinks') }}</p>
-          <nav aria-labelledby="footer-site-links">
-            <NuxtLink v-for="link in siteLinks" :key="link.to" :to="link.to"
-              :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
-          </nav>
-        </div>
-        <div class="footer-group">
-          <p id="footer-more-links">{{ t('navigation.moreLinks') }}</p>
-          <nav aria-labelledby="footer-more-links">
-            <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
-              :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
-            <NuxtLink to="/ecosystem/">{{ t('navigation.ecosystem') }}</NuxtLink>
-          </nav>
-        </div>
+    <LotusFooter v-if="!citizensApp" class="site-footer" :columns="footerColumns" :tagline="t('home.closing.line')">
+      <template #brand>
+        <NuxtLink class="brand" :to="toLocale('/')" :aria-label="t('navigation.home')">
+          <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
+        </NuxtLink>
+      </template>
+      <div class="footer-locale">
+        <span class="footer-locale-label">{{ t('language.label') }}</span>
+        <LotusSelect
+          :model-value="locale"
+          :options="localeOptions"
+          :aria-label="t('language.select')"
+          @update:model-value="onSelectLocale"
+        />
       </div>
-    </footer>
+    </LotusFooter>
   </div>
 </template>
 
 <style scoped>
-.public-masthead {
-  --nav-surface: #faf6fb;
-  --nav-tint: #f1e5f2;
-  --nav-line: #e4d7e7;
-  container: lotus-masthead / inline-size;
-  background: var(--nav-surface);
-  border-color: var(--nav-line);
-}
-
-.public-masthead .bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: .5rem .75rem;
-  min-block-size: 0;
-  padding-block: .65rem;
-}
-
-.public-masthead .brand {
-  justify-self: start;
-  min-block-size: 44px;
-  padding: 0;
-}
-
-.public-masthead .brand img {
+.public-masthead .brand img,
+.site-footer .brand img {
   inline-size: min(7rem, 34vw);
+  block-size: auto;
 }
 
-.public-masthead .menu-toggle {
+.public-masthead .brand,
+.site-footer .brand {
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
-  justify-content: center;
-  inline-size: 44px;
-  padding: 0;
-  position: relative;
-  z-index: 32;
-  border: 1px solid var(--purple);
-  border-radius: .65rem;
-  background: var(--paper);
-  color: var(--purple);
-  font: inherit;
-  font-weight: 700;
 }
 
-.public-masthead .menu-toggle:is(:hover, [aria-expanded="true"]) {
-  background: var(--nav-tint);
-}
-
-.public-masthead .menu-toggle:focus-visible {
-  outline: 3px solid #1768a1;
-  outline-offset: 3px;
-}
-
-.public-masthead .menu-toggle:disabled {
-  color: var(--ink);
-  border-color: var(--nav-line);
-}
-
-.menu-icon {
-  display: grid;
-  gap: 5px;
-  inline-size: 20px;
-}
-.menu-icon span {
-  display: block;
-  block-size: 2px;
-  border-radius: 2px;
-  background: currentColor;
-}
-.menu-toggle[aria-expanded="true"] .menu-icon span:first-child { transform: translateY(7px) rotate(45deg); }
-.menu-toggle[aria-expanded="true"] .menu-icon span:nth-child(2) { opacity: 0; }
-.menu-toggle[aria-expanded="true"] .menu-icon span:last-child { transform: translateY(-7px) rotate(-45deg); }
-:global(html:has(.drawer-backdrop)) { overflow: hidden; }
-.drawer-backdrop {
-  touch-action: none;
-  position: fixed;
-  inset: 0;
-  background: rgb(37 21 46 / .45);
-  z-index: 30;
-}
-#main-navigation {
-  display: none;
-  position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  inline-size: min(24rem, 92vw);
-  box-sizing: border-box;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  align-content: start;
-  z-index: 31;
-  gap: .65rem;
-  margin: 0;
-  padding: 4.5rem 1rem 1.25rem;
-  background: var(--nav-surface);
-  box-shadow: 0 0 2rem rgb(37 21 46 / .2);
-}
-
-#main-navigation.menu-open {
-  display: grid;
-}
-
-.destination-links,
-.account-links {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .35rem;
+.public-masthead .brand {
+  padding: 0.25rem 0;
 }
 
 .account-links {
-  padding-block-start: .65rem;
-  border-block-start: 1px solid var(--nav-line);
-}
-
-#main-navigation a {
-  display: flex;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: .25rem;
+  white-space: nowrap;
+}
+
+.account-links--drawer {
+  display: flex;
+  white-space: normal;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.account-links a {
   min-block-size: 44px;
-  padding: .35em .55em;
-  border: 0;
-  border-radius: .65rem;
-  color: var(--ink);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  text-underline-offset: .24em;
-}
-
-#main-navigation a:hover {
-  background: var(--nav-tint);
-  color: var(--purple);
-}
-
-#main-navigation a[aria-current] {
-  background: var(--nav-tint);
-  color: var(--purple);
-  font-weight: 750;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-}
-
-#main-navigation .account-links a {
-  justify-content: center;
-  padding-inline: .85em;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  padding-inline: .6rem;
   font-weight: 700;
-  text-align: center;
+  color: var(--purple, #6a2c7a);
+  text-decoration: none;
 }
 
-#main-navigation .citizens-link {
-  background: var(--purple);
-  color: #fff;
-}
-
-#main-navigation .citizens-link:hover {
-  background: #4c005d;
-  color: #fff;
-}
-
-.nav-locale {
-  display: flex;
-  align-items: center;
-  padding-block-start: .5rem;
-  border-block-start: 1px solid var(--nav-line);
-}
-
-.locale-select {
-  min-block-size: 44px;
-  max-inline-size: 100%;
-  padding: .4em .75em;
-  border: 1px solid var(--nav-line);
-  border-radius: .65rem;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: .92rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.locale-select:hover {
-  border-color: var(--purple);
-  background: var(--nav-tint);
-}
-
-.locale-select:focus-visible {
-  outline: 3px solid #1768a1;
-  outline-offset: 2px;
-}
-
-@container lotus-masthead (min-width: 60rem) {
-  .public-masthead .bar {
-    width: min(96%, 78rem);
-    gap: 0 .65rem;
-    grid-template-columns: max-content minmax(0, 1fr);
-    padding-block: .75rem;
-  }
-
-  .public-masthead .menu-toggle, .drawer-backdrop {
-    display: none;
-  }
-
-  #main-navigation,
-  #main-navigation.menu-open {
-    display: flex;
-    position: static;
-    inline-size: auto;
-    overflow: visible;
-    box-shadow: none;
-    grid-column: auto;
-    justify-content: flex-end;
-    align-items: center;
-    gap: .8rem;
-    padding: 0;
-    border: 0;
-  }
-
-  #main-navigation a { font-size: .9rem; padding-inline: .4em; }
-
-  .destination-links,
-  .account-links {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .2rem;
+@media (max-width: 1360px) {
+  .public-masthead .brand img {
+    inline-size: min(6.25rem, 30vw);
   }
 
   .account-links {
-    flex: none;
-    gap: .45rem;
-    padding: 0 0 0 .8rem;
-    border: 0;
-    border-inline-start: 1px solid var(--nav-line);
+    gap: .15rem;
   }
 
-  .nav-locale {
-    flex: none;
-    padding: 0 0 0 .6rem;
-    border: 0;
-    border-inline-start: 1px solid var(--nav-line);
+  .account-links a {
+    padding-inline: .45rem;
+    font-size: .875rem;
   }
-}
-
-.site-footer {
-  --footer-text: #f8edf9;
-  --footer-muted: #e2c7ea;
-  --footer-line: #674775;
-  background: #25152e;
-  border-block-start: 1px solid var(--footer-line);
-}
-
-.site-footer .bar {
-  display: grid;
-  grid-template-columns: max-content repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 1.45rem clamp(1.5rem, 4vw, 3.5rem);
-  padding-block: clamp(1.75rem, 4vw, 3rem);
-}
-
-.footer-brand {
-  display: grid;
-  justify-items: start;
-  gap: 1rem;
-  min-inline-size: 0;
-}
-
-.site-footer .brand {
-  justify-self: start;
-  padding: 0;
 }
 
 .footer-locale {
   display: grid;
   gap: .35rem;
-  min-inline-size: 0;
+  margin-block-start: 1rem;
   max-inline-size: 100%;
 }
 
 .footer-locale-label {
-  color: var(--footer-muted);
   font-size: .85rem;
   font-weight: 700;
-}
-
-.locale-select-footer {
-  background: #331e40;
-  border-color: var(--footer-line);
-  color: var(--footer-text);
-}
-
-.locale-select-footer:hover {
-  background: #422752;
-  border-color: var(--footer-muted);
-}
-
-.locale-select-footer:focus-visible {
-  outline-color: #f2aefa;
-}
-
-.footer-group p {
-  margin: 0 0 .35rem;
-  padding-block-end: .55rem;
-  border-block-end: 1px solid var(--footer-line);
-  color: var(--footer-muted);
-  font-weight: 750;
-}
-
-.footer-group nav {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
-  align-items: start;
-  gap: .1rem 1rem;
-  margin: 0;
-}
-
-.footer-group nav a {
-  display: flex;
-  align-items: center;
-  min-block-size: 44px;
-  border: 0;
-  padding: 0;
-  color: var(--footer-text);
-  overflow-wrap: anywhere;
-}
-
-.footer-group nav a[aria-current] {
-  color: #fff;
-  font-weight: 750;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-}
-
-.footer-group nav a:hover {
-  color: var(--footer-muted);
-  text-decoration: underline;
-}
-
-.footer-group nav a:focus-visible {
-  outline-color: #f2aefa;
-}
-
-@media (max-width: 42rem) {
-  .site-footer .bar {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.15rem;
-  }
 }
 
 .citizens-masthead {
@@ -601,13 +534,20 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   align-items: center;
   gap: .55em;
   min-inline-size: 0;
+  min-block-size: 44px;
   color: #54244e;
   font-family: var(--sans);
   font-size: .92rem;
   font-weight: 900;
   letter-spacing: .14em;
   text-transform: uppercase;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.citizens-brand:hover {
+  text-decoration: none;
+  opacity: .88;
 }
 
 .citizens-masthead img {

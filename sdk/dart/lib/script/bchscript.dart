@@ -12,49 +12,24 @@ import 'opcodes.dart';
 
 /// Utility class to represent a parsed 'token' in the encoded script.
 class ScriptChunk {
-  List<int> _buf;
-  int _len;
-  int? _opcodenum;
+  /// The byte array containing the data from a PUSHDATAx instruction.
+  List<int> buf;
 
-  /// Construct a  ScriptChunk
-  ///
-  /// [_buf] - Buffer containing data in case of OP_PUSHDATA
-  ///
-  /// [_len] - length of _buf
-  ///
-  /// [_opcodenum] - Bitcoin script OpCode. See [OpCodes].
-  ///
-  ScriptChunk(this._buf, this._len, this._opcodenum);
+  /// The length of the buffer in case of PUSHDATAx instruction. Zero otherwise.
+  int len;
 
-  /// Returns this script chunk's numeric opcode
-  ///
-  int? get opcodenum => _opcodenum;
+  /// This script chunk's numeric opcode. See [OpCodes].
+  int? opcodenum;
 
-  /// Sets this script chunk's numeric opcode
+  ///Constructs a ScriptChunk from it's constituent parts
   ///
-  set opcodenum(int? value) {
-    _opcodenum = value;
-  }
-
-  /// Returns the length of the buffer in case of PUSHDATAx instruction. Zero otherwise.
+  /// [buf] - Buffer containing data in case of OP_PUSHDATA
   ///
-  int get len => _len;
-
-  /// Sets the length of data contained in PUSHDATAx instruction. Zero otherwise.
+  /// [len] - length of buf
   ///
-  set len(int value) {
-    _len = value;
-  }
-
-  /// Returns the byte array containing the data from a PUSHDATAx instruction.
+  /// [opcodenum] - Bitcoin script OpCode. See [OpCodes].
   ///
-  List<int> get buf => _buf;
-
-  /// Sets the byte array of representing PUSHDATAx instruction.
-  ///
-  set buf(List<int> value) {
-    _buf = value;
-  }
+  ScriptChunk(this.buf, this.len, this.opcodenum);
 }
 
 mixin ScriptSig {}
@@ -136,9 +111,9 @@ class BCHScript with ScriptBuilder {
         continue;
       }
 
-      var opstr;
+      String opstr;
       int? opcodenum;
-      var tbuf;
+      Uint8List tbuf;
       if (token.startsWith('0x')) {
         var hex = token.substring(2).replaceAll(',', '');
         bw.write(HEX.decode(hex));
@@ -147,7 +122,7 @@ class BCHScript with ScriptBuilder {
         tbuf = BCHScript().add(utf8.encode(tstr)).buffer;
         bw.write(tbuf);
       } else if (OpCodes.opcodeMap.containsKey('OP_${token.toUpperCase()}')) {
-        opstr = 'OP_' + token;
+        opstr = 'OP_$token';
         opcodenum = OpCodes.opcodeMap[opstr];
         bw.writeUint8(opcodenum!);
       } else if (OpCodes.opcodeMap[token] is num) {
@@ -187,7 +162,7 @@ class BCHScript with ScriptBuilder {
         opcodenum = OpCodes.OP_1NEGATE;
         _chunks.add(ScriptChunk([], 0, opcodenum));
       } else if (opcodenum == null) {
-//          var buf = Buffer.from(tokens[i], 'hex')
+        //          var buf = Buffer.from(tokens[i], 'hex')
         var buf = Uint8List.fromList(HEX.decode(tokens[i]));
         if (HEX.encode(buf) != tokens[i]) {
           throw ScriptException('invalid hex string in script');
@@ -211,8 +186,8 @@ class BCHScript with ScriptBuilder {
   }
 
   void _convertChunksToByteArray() {
-//        String chunkString = _chunks.fold('', (prev, elem) => prev + _chunkToString(elem, type: 'asm'));
-//        _byteArray = Uint8List.fromList(HEX.decode(chunkString.replaceAll(' ', '')));
+    //        String chunkString = _chunks.fold('', (prev, elem) => prev + _chunkToString(elem, type: 'asm'));
+    //        _byteArray = Uint8List.fromList(HEX.decode(chunkString.replaceAll(' ', '')));
 
     var bw = ByteDataWriter();
 
@@ -281,7 +256,6 @@ class BCHScript with ScriptBuilder {
         throw ScriptException(HEX.encode(buffer));
       }
     }
-    ;
 
     _convertChunksToByteArray();
   }
@@ -302,11 +276,16 @@ class BCHScript with ScriptBuilder {
       if (opcodenum == null) {
         opcodenum = int.parse(token);
         if (opcodenum > 0 && opcodenum < OpCodes.OP_PUSHDATA1) {
-          _chunks.add(ScriptChunk(HEX.decode(tokenList[index + 1].substring(2)),
-              opcodenum, opcodenum));
+          _chunks.add(
+            ScriptChunk(
+              HEX.decode(tokenList[index + 1].substring(2)),
+              opcodenum,
+              opcodenum,
+            ),
+          );
           index = index + 2; // step by two
         } else {
-          throw ScriptException('Invalid script: ' + script);
+          throw ScriptException('Invalid script: $script');
         }
       } else if (opcodenum == OpCodes.OP_PUSHDATA1 ||
           opcodenum == OpCodes.OP_PUSHDATA2 ||
@@ -331,13 +310,14 @@ class BCHScript with ScriptBuilder {
   /// [type] - options are either 'hex' or 'asm'
   ///
   @override
-  String toString({type = 'hex'}) {
+  String toString({String type = 'hex'}) {
     if (_chunks.isNotEmpty) {
       return _chunks
           .fold(
-              '',
-              (String prev, ScriptChunk chunk) =>
-                  prev + _chunkToString(chunk, type: type))
+            '',
+            (String prev, ScriptChunk chunk) =>
+                prev + _chunkToString(chunk, type: type),
+          )
           .trim();
     }
 
@@ -417,7 +397,11 @@ class BCHScript with ScriptBuilder {
   /// `howMany` - the number of items to be removed.
   ///
   /// `values`  - an optional List of  items to insert; null if no items need insertion
-  List<ScriptChunk> splice(int index, int howMany, {List<ScriptChunk>? values}) {
+  List<ScriptChunk> splice(
+    int index,
+    int howMany, {
+    List<ScriptChunk>? values,
+  }) {
     var buffer = List<ScriptChunk>.from(_chunks);
 
     var removedItems = buffer.getRange(index, index + howMany).toList();
@@ -475,12 +459,12 @@ class BCHScript with ScriptBuilder {
   /// }
   /// ```
   ///
-  BCHScript add(obj) {
+  BCHScript add(dynamic obj) {
     _addByType(obj, false);
     return this;
   }
 
-  String _chunkToString(ScriptChunk chunk, {type = 'hex'}) {
+  String _chunkToString(ScriptChunk chunk, {String type = 'hex'}) {
     var opcodenum = chunk.opcodenum;
     var asm = (type == 'asm');
     var str = '';
@@ -496,25 +480,25 @@ class BCHScript with ScriptBuilder {
           // aside from 1 to 16 data pushes.
           if (opcodenum == 0) {
             // OP_0 -> 0
-            str = str + ' 0';
+            str = '$str 0';
           } else if (opcodenum == 79) {
             // OP_1NEGATE -> 1
-            str = str + ' -1';
+            str = '$str -1';
           } else {
-            str = str + ' ' + OpCodes.fromNum(opcodenum);
+            str = '$str ${OpCodes.fromNum(opcodenum)}';
           }
         } else {
-          str = str + ' ' + OpCodes.fromNum(opcodenum);
+          str = '$str ${OpCodes.fromNum(opcodenum)}';
         }
       } else {
         var numstr = opcodenum!.toRadixString(16);
         if (numstr.length % 2 != 0) {
-          numstr = '0' + numstr;
+          numstr = '0$numstr';
         }
         if (asm) {
-          str = str + ' ' + numstr;
+          str = '$str $numstr';
         } else {
-          str = str + ' ' + '0x' + numstr;
+          str = '$str 0x$numstr';
         }
       }
     } else {
@@ -523,25 +507,20 @@ class BCHScript with ScriptBuilder {
           (opcodenum == OpCodes.OP_PUSHDATA1 ||
               opcodenum == OpCodes.OP_PUSHDATA2 ||
               opcodenum == OpCodes.OP_PUSHDATA4)) {
-        str = str + ' ' + OpCodes.fromNum(opcodenum);
+        str = '$str ${OpCodes.fromNum(opcodenum)}';
       }
       if (chunk.len > 0) {
         if (asm) {
-          str = str + ' ' + HEX.encode(chunk.buf);
+          str = '$str ${HEX.encode(chunk.buf)}';
         } else {
-          str = str +
-              ' ' +
-              chunk.len.toString() +
-              ' ' +
-              '0x' +
-              HEX.encode(chunk.buf);
+          str = '$str ${chunk.len} 0x${HEX.encode(chunk.buf)}';
         }
       }
     }
     return str;
   }
 
-  void _addByType(obj, prepend) {
+  void _addByType(dynamic obj, bool prepend) {
     if (obj is String) {
       _addOpcode(obj, prepend);
     } else if (obj is num) {
@@ -554,7 +533,7 @@ class BCHScript with ScriptBuilder {
   }
 
   void _addBuffer(List<int> buf, prepend) {
-    var opcodenum;
+    int opcodenum;
     var len = buf.length;
     if (len >= 0 && len < OpCodes.OP_PUSHDATA1) {
       opcodenum = len;
@@ -579,7 +558,7 @@ class BCHScript with ScriptBuilder {
     }
   }
 
-  void _addOpcode(opcode, prepend) {
+  void _addOpcode(dynamic opcode, bool prepend) {
     int? op;
     if (opcode is num) {
       op = opcode as int?;

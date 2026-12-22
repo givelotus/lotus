@@ -9,18 +9,16 @@ import { compileContract } from "../dist/generic.js";
 import { generateContractTypeScript, generateContractPython } from "../dist/bindings.js";
 import { hex, unhex } from "../dist/compiler.js";
 import {
-  SPEC_FEE_PARAMETERS,
-  byteFee,
-  cuShareAtoms,
-  feeRequirement,
-  indexedByteFee,
+  feeFloor,
+  relayFee,
   transactionCost,
   staticInvocationCu,
   finalizeTransactionCall,
   prepareTransactionCall,
 } from "../dist/transaction-runtime.js";
-import { tokenOutputBurn } from "../dist/fees.js";
-import { pythonWith, referencePath, referencePython } from "./support.mjs";
+import { DEFAULT_MAX_FEE_MULTIPLE, feeRequirement } from "../dist/fees.js";
+import { checkTransactionWireSize, MAX_TRANSACTION_BYTES } from "../dist/limits.js";
+import { pythonWith, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const secret = unhex("00".repeat(31) + "05");
@@ -54,128 +52,158 @@ const required = (fee) => {
 };
 const sign = (plan) => Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret, new Uint8Array(32))]));
 
-const sharedFees = JSON.parse(readFileSync(new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url)));
+const vectorFile = new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url);
+const vectors = JSON.parse(readFileSync(vectorFile));
+assert.equal(vectors.schema, "lotus/fee-vectors/11");
+const rates = (row) => ({
+  relayAtomsPerKcu: BigInt(row.rate_per_kcu),
+  floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+  dustLimitAtoms: BigInt(row.dust_limit_atoms),
+});
+const launchRates = rates(vectors.rate_vectors.find((row) => row.name === "mainnet-block-1"));
 
-test("fee schedule matches the shared reference profile", () => {
-  const p = SPEC_FEE_PARAMETERS, profile = sharedFees.profile;
-  assert.equal(p.wireByteCu, BigInt(profile.wire_byte_cu));
-  assert.equal(p.txKneeShift, BigInt(profile.tx_knee_shift));
-  assert.equal(p.emaMin, BigInt(profile.ema_min));
-  assert.equal(p.linearShift, BigInt(profile.linear_shift));
-  assert.equal(p.quadShift, BigInt(profile.quad_shift));
-  assert.equal(p.minFeePerKb, BigInt(profile.min_fee_per_kb));
-  assert.equal(p.dustLimitAtoms, BigInt(profile.dust_limit));
-  assert.ok(sharedFees.vectors.length > 0);
+test("the planner's wire parts cannot exceed the transaction size limit", () => {
+  const payload = new Uint8Array(MAX_TRANSACTION_BYTES);
+  assert.doesNotThrow(() => checkTransactionWireSize([payload]));
+  assert.throws(() => checkTransactionWireSize([payload, Uint8Array.of(0)]), /maximum wire size/);
 });
 
-for (const vector of sharedFees.vectors) {
-  test(`reference fee vector: ${vector.name}`, () => {
-    const { byte_fee_index: byteIndex, cu_index: cuIndex } = vector.inputs;
-    const parameters = {
-      ...SPEC_FEE_PARAMETERS,
-      genesisTail: BigInt(sharedFees.profile.genesis_tail),
-      genesisWork: BigInt(sharedFees.profile.genesis_work),
-      ema: BigInt(vector.inputs.ema_block_cost),
-      byteIndexSubsidy: BigInt(byteIndex.subsidy),
-      byteIndexWork: BigInt(byteIndex.parent_work),
-      blockSubsidy: BigInt(cuIndex.subsidy),
-      parentWork: BigInt(cuIndex.parent_work),
-      blockCostCu: BigInt(vector.base_cost_cu),
-    };
-    const cost = transactionCost(BigInt(vector.cost.linear_cost_cu), parameters);
-    const byte = indexedByteFee(vector.size_bytes, parameters);
-    const share = cuShareAtoms(cost, parameters);
-    const burn = tokenOutputBurn(vector.token_outputs, parameters);
-    assert.equal(cost, BigInt(vector.cost.transaction_cost_cu));
-    assert.equal(byte, BigInt(vector.byte_fee.byte_fee_atoms));
-    assert.equal(share, BigInt(vector.cu_share.cu_share_atoms));
-    assert.equal(burn, BigInt(vector.token_burn_atoms));
-    const recommended = byte > burn + share ? byte : burn + share;
-    assert.equal(recommended, BigInt(vector.recommended_fee_atoms));
-    assert.equal(recommended, BigInt(vector.fee_paid_atoms));
+test("shared relay fee vectors", () => {
+  assert.ok(vectors.fee_rule_vectors.length > 0);
+  for (const row of vectors.fee_rule_vectors) {
+    const fee = relayFee(BigInt(row.transaction_cost_cu), row.token_outputs, row.coins_spent, row.coins_created, rates(row));
+    assert.equal(fee.minimumFeeAtoms, BigInt(row.fee_atoms));
+    assert.equal(fee.tokenOutputBurnAtoms, BigInt(row.token_burn_atoms));
+    assert.equal(fee.floorFeeAtoms, BigInt(row.floor_fee_atoms));
+    assert.equal(fee.removalDiscountAtoms, BigInt(row.removal_discount_atoms));
+  }
+});
+
+test("shared transaction cost and relay fee vectors", () => {
+  assert.ok(vectors.vectors.length > 0);
+  for (const row of vectors.vectors) {
+    const wireBytes = unhex(row.transaction_hex).length;
+    assert.equal(wireBytes, row.size_bytes, row.name);
+    const cost = transactionCost(wireBytes, row.cost.invocation_charges_cu.map(BigInt));
+    assert.equal(cost, BigInt(row.cost.transaction_cost_cu), row.name);
+    const fee = relayFee(cost, row.token_outputs, row.coins_spent, row.coins_created, rates(row.inputs));
+    assert.equal(fee.minimumFeeAtoms, BigInt(row.relay_fee_atoms), row.name);
+  }
+});
+
+test("the Python fee helpers match the shared fee rules and serialized transaction vectors", (t) => {
+  const python = pythonWith();
+  if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python interpreter");
+  const code = `
+import json, sys
+from pathlib import Path
+from lotus_v2_fees import fee_policy, fee_requirement
+
+vectors = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+
+def equal(actual, expected, label):
+    if actual != int(expected):
+        raise AssertionError(f"{label}: expected {expected}, got {actual}")
+
+def check(row, rates, wire_bytes, charges, cost_cu, fee_atoms, label):
+    policy = fee_policy({"parameters": {
+        "relayAtomsPerKcu": rates["rate_per_kcu"],
+        "floorAtomsPerKcu": rates["floor_rate_per_kcu"],
+        "dustLimitAtoms": rates["dust_limit_atoms"],
+    }})
+    # Feed the vector's charges independently from its spent and created coin counts.
+    shape = {
+        "wireBytes": wire_bytes,
+        "inputs": [{"kind": "spend", "scriptCosts": []}] * row["coins_spent"]
+                  + [{"kind": "mint", "scriptCosts": list(map(int, charges))}],
+        "outputs": [{"burn": False}] * row["coins_created"] + [{"burn": True}],
+    }
+    fee = fee_requirement(shape, row["token_outputs"], policy)
+    equal(fee["transactionCostCu"], cost_cu, f"{label} transaction cost")
+    equal(fee["minimumFeeAtoms"], fee_atoms, f"{label} minimum fee")
+    equal(fee["tokenOutputBurnAtoms"], row["token_burn_atoms"], f"{label} token burn")
+    equal(fee["floorFeeAtoms"], row["floor_fee_atoms"], f"{label} floor fee")
+    equal(fee["removalDiscountAtoms"], row["removal_discount_atoms"], f"{label} removal discount")
+    return fee
+
+for index, row in enumerate(vectors["fee_rule_vectors"]):
+    label = f"fee rule {index} ({row['rate_vector']})"
+    cost = row["transaction_cost_cu"]
+    check(row, row, 0, [cost], cost, row["fee_atoms"], label)
+
+for row in vectors["vectors"]:
+    label = row["name"]
+    wire_bytes, cost = len(bytes.fromhex(row["transaction_hex"])), row["cost"]
+    equal(wire_bytes, row["size_bytes"], f"{label} wire width")
+    fee = check(row, row["inputs"], wire_bytes, cost["invocation_charges_cu"], cost["transaction_cost_cu"],
+                row["relay_fee_atoms"], label)
+    equal(fee["costFeeAtoms"], row["cost_fee_atoms"], f"{label} cost fee")
+
+print(f"Checked {len(vectors['fee_rule_vectors'])} fee rules and {len(vectors['vectors'])} serialized transactions")
+`;
+  const result = spawnSync(python, ["-B", "-c", code, fileURLToPath(vectorFile)], {
+    cwd: join(here, "..", "python"), encoding: "utf8",
   });
-}
-
-test("C14b byte fee is indexed and uses MIN_FEE_PER_KB from the parameters", () => {
-  const p = SPEC_FEE_PARAMETERS;
-  assert.equal(byteFee(250, p), 250n);
-  assert.equal(byteFee(1, { ...p, minFeePerKb: 1500n }), 2n); // ceil(1.5)
-  assert.equal(indexedByteFee(250, p), 250n);
-  // I_sub = 4: sqrt(4) = 2.
-  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 4n }), 500n);
-  // I_sub = 2: ceil(250 * sqrt 2) = ceil(353.55) = 354.
-  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 2n }), 354n);
-  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 1n, byteIndexWork: 4n }), 125n);
-  // The byte fee does not read the block's own index.
-  assert.equal(indexedByteFee(250, { ...p, blockSubsidy: 4n }), 250n);
+  assert.equal(result.status, 0, result.stderr);
+  t.diagnostic(result.stdout.trim());
 });
 
-test("P05 knee 18 and the cu share at E_min", () => {
-  const p = SPEC_FEE_PARAMETERS;
-  assert.equal(transactionCost(1n << 18n, p), (1n << 18n) + (1n << 18n));
-  assert.equal(transactionCost(1000n, p), 1003n); // 1000 + floor(10^6 / 2^18)
-  // M = E_min = 2^34, so the burn is 4 atoms per cu, and the fee is twice the burn.
-  // Q's share, ceil(1000^2 / 2^32) = 1, is rounded up to one atom of burn.
-  assert.equal(cuShareAtoms(1000n, p), 2n * (4000n + 1n));
-  assert.equal(cuShareAtoms(1000n, { ...p, ema: 1n << 36n }), 2n * (16000n + 1n));
-  assert.equal(cuShareAtoms(1000n, { ...p, blockSubsidy: 4n }), 2n * (8000n + 1n));
-  // The cu share does not read the byte-fee index.
-  assert.equal(cuShareAtoms(1000n, { ...p, byteIndexSubsidy: 4n }), 2n * (4000n + 1n));
-  // Q's counted branch uses the block subsidy: 2^35 cu at E_min = 2^34 is one E_min over, S_n * 1.
-  assert.equal(cuShareAtoms(1n << 34n, { ...p, blockSubsidy: 1n << 40n }) > cuShareAtoms(1n << 34n, p), true);
-  // Q grows with the rest of the block: (2^20 + 1000)^2 >> 32 - (2^20)^2 >> 32.
-  const block = 1n << 20n, q = ((block + 1000n) ** 2n + (1n << 32n) - 1n) / (1n << 32n) - block ** 2n / (1n << 32n);
-  assert.equal(cuShareAtoms(1000n, { ...p, blockCostCu: block }), 2n * (4000n + q));
+test("shared fee floor and published rate vectors", () => {
+  assert.ok(vectors.fee_floor_vectors.length > 0);
+  assert.ok(vectors.rate_vectors.length > 0);
+  for (const row of vectors.fee_floor_vectors) {
+    const floor = feeFloor(BigInt(row.block_size_limit), BigInt(row.subsidy), BigInt(row.floor_base_per_kcu), BigInt(row.block_cost_cu));
+    assert.equal(floor.numerator, BigInt(row.numerator));
+    assert.equal(floor.denominator, BigInt(row.denominator));
+    assert.equal(floor.ratePerKcu, BigInt(row.floor_rate_per_kcu));
+    for (const tx of row.transactions) {
+      assert.equal(floor.fee(BigInt(tx.transaction_cost_cu)), BigInt(tx.floor_fee_atoms));
+    }
+  }
+  for (const row of vectors.rate_vectors) {
+    const floor = feeFloor(BigInt(row.block_size_limit), BigInt(row.subsidy), BigInt(row.floor_base_per_kcu), BigInt(row.recent_block_cost));
+    assert.equal(floor.ratePerKcu, BigInt(row.floor_rate_per_kcu));
+    assert.equal(4000n * floor.numerator / floor.denominator, BigInt(row.rate_per_kcu));
+  }
 });
 
-test("the planner requires the cu share by default and the consensus rule on request", () => {
-  const share = required({ parameters: SPEC_FEE_PARAMETERS });
-  const consensus = required({ parameters: SPEC_FEE_PARAMETERS, rule: "consensus" });
-  assert.ok(share > 4n * consensus, `${share} vs ${consensus}`);
-  const plan = prepareTransactionCall(base({ parameters: SPEC_FEE_PARAMETERS }, [out(wallet, 1_000_000n - share)]));
-  assert.equal(plan.requiredFeeAtoms, share);
-  assert.equal(plan.feeRequirement.rule, "cu-share");
+test("adds token dust headroom only to the wallet fee", () => {
+  const shape = { wireBytes: 102, inputs: [{kind: "expired-spend", scriptCosts: []}], outputs: [{burn: false}] };
+  const fee = feeRequirement(shape, 1, { parameters: launchRates });
+  assert.equal(fee.requiredFeeAtoms, fee.minimumFeeAtoms + 200n);
+  assert.equal(fee.maxFeeAtoms, BigInt(vectors.broadcast_fee_cap_multiple) * fee.minimumFeeAtoms);
+  const native = feeRequirement(shape, 0, { parameters: launchRates });
+  assert.equal(native.requiredFeeAtoms, native.minimumFeeAtoms);
+});
+
+test("the planner enforces the required fee and signs at that quote", () => {
+  const fee = { parameters: launchRates };
+  const needed = required(fee);
+  const plan = prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - needed)]));
+  assert.equal(plan.requiredFeeAtoms, needed);
   assert.ok(plan.feeRequirement.transactionCostCu > 2n * BigInt(plan.projectedFullBytes));
-  // The byte floor follows MIN_FEE_PER_KB.
-  assert.equal(required({ parameters: { ...SPEC_FEE_PARAMETERS, minFeePerKb: 3000n }, rule: "consensus" }), 3n * consensus);
-  const final = finalizeTransactionCall(plan, sign(plan));
-  assert.equal(final.wire.length, plan.projectedFullBytes);
+  assert.equal(finalizeTransactionCall(plan, sign(plan)).wire.length, plan.projectedFullBytes);
 });
 
-test("the planner rejects a fee above the ceiling unless the wallet raises it", () => {
-  const fee = { parameters: SPEC_FEE_PARAMETERS };
+test("the planner rejects fees above the ceiling unless the wallet raises it", () => {
+  const fee = { parameters: launchRates };
   const need = required(fee);
-  prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - 10n * need)]));
-  assert.throws(() => prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - 10n * need - 1n)])),
-    /exceeds the ceiling of \d+ atoms; check the change output, or set fee.maxFeeAtoms/);
-  assert.throws(() => prepareTransactionCall(base(fee, [out(wallet, 900n)])), /exceeds the ceiling/);
-  prepareTransactionCall(base({ ...fee, maxFeeAtoms: 1_000_000n }, [out(wallet, 900n)]));
+  assert.equal(DEFAULT_MAX_FEE_MULTIPLE, BigInt(vectors.broadcast_fee_cap_multiple));
+  const bigCoin = 2_000_000n;
+  const funded = (f, outputs) => ({ ...base(f, outputs), inputs: [spend(wallet, "spend", { signature: null }, bigCoin)] });
+  prepareTransactionCall(funded(fee, [out(wallet, bigCoin - DEFAULT_MAX_FEE_MULTIPLE * need)]));
+  assert.throws(() => prepareTransactionCall(funded(fee, [out(wallet, bigCoin - DEFAULT_MAX_FEE_MULTIPLE * need - 1n)])),
+    /exceeds the ceiling of \d+ atoms/);
+  prepareTransactionCall(base({ ...fee, maxFeeAtoms: 1_000_000n }, [out(wallet, 10_000n)]));
 });
 
-test("dust comes from the fee parameters", () => {
-  const fee = (dust) => ({ parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: dust }, maxFeeAtoms: 1_000_000n });
-  assert.throws(() => prepareTransactionCall(base(fee(546n), [out(wallet, 545n)])), /below the dust limit of 546 \(C14c\)/);
-  prepareTransactionCall(base(fee(546n), [out(wallet, 546n)]));
+test("the planner enforces the published dust limit", () => {
+  const fee = (dustLimitAtoms) => ({ parameters: { ...launchRates, dustLimitAtoms }, maxFeeAtoms: 1_000_000n });
+  assert.throws(() => prepareTransactionCall(base(fee(10_000n), [out(wallet, 9999n)])), /below the dust limit of 10000/);
+  prepareTransactionCall(base(fee(10_000n), [out(wallet, 10_000n)]));
   prepareTransactionCall(base(fee(100n), [out(wallet, 545n)]));
-  // Burn outputs are exempt.
-  prepareTransactionCall(base(fee(546n), [out(wallet, 900n), { ...out(wallet, 1n), flags: 2, paths: [] }]));
+  prepareTransactionCall(base(fee(10_000n), [out(wallet, 10_000n), { ...out(wallet, 1n), flags: 2, paths: [] }]));
   assert.throws(() => prepareTransactionCall({ ...base(undefined), fee: undefined }), /fee policy required/);
-  assert.throws(() => prepareTransactionCall(base({ parameters: { ...SPEC_FEE_PARAMETERS, minFeePerKb: 1000 } })), /minFeePerKb must be a nonnegative bigint/);
-});
-
-test("the cu share counts script work", () => {
-  const p = SPEC_FEE_PARAMETERS;
-  const pair = compileContract(
-    "contract Pair<a: PublicKey, b: PublicKey> { function spend(x: Signature, y: Signature) { require(checksig(x, a)); require(checksig(y, b)); } }",
-    { contract: "Pair", bindings: { Pair: { a: owner, b: owner } } });
-  const planFor = (input) => prepareTransactionCall({ ...base({ parameters: p, maxFeeAtoms: 1_000_000n }), inputs: [input], outputs: [out(wallet, 600_000n)] });
-  const w = planFor(spend(wallet, "spend", { signature: null }, 1_000_000n)).feeRequirement;
-  const h = planFor(spend(htlc, "claim", { signature: null, preimage: new Uint8Array(32) }, 1_000_000n)).feeRequirement;
-  const two = planFor(spend(pair, "spend", { x: null, y: null }, 1_000_000n)).feeRequirement;
-  assert.ok(h.linearCostCu > w.linearCostCu);
-  // A second BIP340 check is 210 cu, and its 64 signature bytes are 128 more.
-  assert.ok(two.linearCostCu >= w.linearCostCu + 210n + 128n, `${two.linearCostCu} vs ${w.linearCostCu}`);
-  assert.ok(two.cuShareAtoms > w.cuShareAtoms);
 });
 
 async function loadBinding(artifact) {
@@ -200,7 +228,7 @@ test("generated TypeScript bindings plan through the transaction planner, with o
   assert.doesNotMatch(text, /prepareContractCall/);
   const { Htlc } = await loadBinding(htlc);
   const contract = new Htlc(htlc);
-  const fee = { parameters: SPEC_FEE_PARAMETERS };
+  const fee = { parameters: launchRates };
   const context = {
     chainId: "44".repeat(32), prevTxid: "31".repeat(32), prevIndex: 1, coin: out(htlc, 20_000n),
     otherInputs: [spend(wallet, "spend", { signature: null }, 900_000n)],
@@ -229,18 +257,18 @@ test("generated Python bindings plan through the Python transaction planner", (t
 import json, sys
 sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))}); sys.path.insert(0, ${JSON.stringify(dir)})
 from htlc_binding import Htlc
-from lotus_v2_fees import SPEC_FEE_PARAMETERS
+launch_rates = {"relayAtomsPerKcu": 14800, "floorAtomsPerKcu": 3700, "dustLimitAtoms": 10000}
 artifact, wallet = json.loads(sys.stdin.read())
 out = lambda a, v: {"flags": 0, "value": v, "branches": [a["policy"]["root"]], "paths": [[0]]}
 c = Htlc(artifact)
 plan = c.prepareClaim({"chainId": "44" * 32, "prevTxid": "31" * 32, "prevIndex": 1, "coin": out(artifact, 20000),
   "otherInputs": [{"kind": "spend", "prevTxid": "21" * 32, "prevIndex": 0, "sequence": 0xffffffff, "coin": out(wallet, 900000),
      "pathIndex": 0, "witnesses": [{"artifact": wallet, "methodName": "spend", "args": {"signature": None}}]}],
-  "outputs": [out(wallet, 800000)], "fee": {"parameters": SPEC_FEE_PARAMETERS}}, {"signature": None, "preimage": bytes(32)})
+  "outputs": [out(wallet, 800000)], "fee": {"parameters": launch_rates}}, {"signature": None, "preimage": bytes(32)})
 print(json.dumps([r["key"] for r in plan.requests]))
 try:
     c.prepareClaim({"chainId": "44" * 32, "prevTxid": "31" * 32, "prevIndex": 1, "coin": out(artifact, 20000),
-      "outputs": [out(wallet, 19999)], "fee": {"parameters": SPEC_FEE_PARAMETERS}}, {"signature": None, "preimage": bytes(32)})
+      "outputs": [out(wallet, 19999)], "fee": {"parameters": launch_rates}}, {"signature": None, "preimage": bytes(32)})
 except ValueError as e:
     print(str(e))
 `;
@@ -254,71 +282,13 @@ except ValueError as e:
   }
 });
 
-test("TypeScript and Python planners compute the same fee requirement", (t) => {
-  const python = pythonWith(["blake3"]);
-  if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python with python/requirements.txt");
-  const intent = { ...base({ parameters: { ...SPEC_FEE_PARAMETERS, ema: 1n << 35n, byteIndexSubsidy: 5n, blockSubsidy: 3n, parentWork: 2n, blockCostCu: 1n << 30n }, maxFeeAtoms: 1_000_000n }),
-    inputs: [spend(htlc, "claim", { signature: null, preimage: new Uint8Array(32) }, 1_000_000n), spend(wallet, "spend", { signature: null }, 5_000n, 1)],
-    outputs: [out(wallet, 10_000n)] };
-  const plan = prepareTransactionCall(intent);
-  const script = `
-import json, sys
-sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))})
-from lotus_v2_transaction_runtime import prepare_transaction_call
-intent = json.loads(sys.stdin.read())
-def ints(o):
-    for item in [*o["outputs"], *[i["coin"] for i in o["inputs"]]]:
-        item["value"] = int(item["value"])
-    for w in o["inputs"][0]["witnesses"]:
-        if "preimage" in w["args"]: w["args"]["preimage"] = bytes(32)
-ints(intent)
-need = prepare_transaction_call(intent).fee_requirement
-print(json.dumps({k: str(v) for k, v in need.items()}))
-`;
-  const run = spawnSync(python, ["-c", script], { input: JSON.stringify(intent, (_, v) => typeof v === "bigint" ? v.toString() : v instanceof Uint8Array ? hex(v) : v), encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(JSON.parse(run.stdout), Object.fromEntries(Object.entries(plan.feeRequirement).map(([k, v]) => [k, String(v)])));
-});
-
-test("L(tx) and the burn parameters match the reference's approved schedule", (t) => {
-  const reference = referencePath();
-  const python = reference && pythonWith([], reference);
-  if (!python) return t.skip("set LOTUS_V2_REFERENCE (and LOTUS_V2_PYTHON) to check against the reference");
-  const script = `
-import json, sys
-from lotus_v2_reference import resources as r
-from lotus_v2_reference import calibration as c
-rows = []
-for tx in (r.payment(1, 2), r.payment(3, 1), r.token_transfer()):
-    shape = {"wireBytes": tx.wire, "outputs": [{"bytes": o.length, "burn": o.burn} for o in tx.outputs],
-             "inputs": [{"kind": "spend", "coreBytes": i.core, "fullBytes": i.full, "coinOutputBytes": i.coin.length,
-                         "witnesses": [{"scriptBytes": w.script, "siblings": w.siblings, "vmCu": str(w.invocation)} for w in i.witnesses]}
-                        for i in tx.inputs]}
-    rows.append({"shape": shape, "linear": str(r.linear_cost(tx, r.APPROVED)), "invocation": str(r.type1_invocation())})
-b = r.APPROVED_BURN
-print(json.dumps({"rows": rows, "burn": [b.knee, b.e_min, b.s_lin, b.s_quad], "wire": r.APPROVED.wire_byte,
-                  "fee": [c.SPEC_MIN_FEE_PER_KB, c.SPEC_DUST_LIMIT]}))
-`;
-  const run = spawnSync(python, ["-c", script], { cwd: reference, encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  const data = JSON.parse(run.stdout);
-  const p = SPEC_FEE_PARAMETERS;
-  assert.deepEqual(data.burn.map(BigInt), [p.txKneeShift, p.emaMin, p.linearShift, p.quadShift]);
-  assert.equal(BigInt(data.wire), p.wireByteCu);
-  assert.deepEqual(data.fee.map(BigInt), [p.minFeePerKb, p.dustLimitAtoms]);
-  for (const row of data.rows) {
-    const shape = { ...row.shape, inputs: row.shape.inputs.map((i) => ({ ...i, witnesses: i.witnesses.map((w) => ({ ...w, vmCu: BigInt(w.vmCu) })) })) };
-    assert.equal(feeRequirement(shape, 0, { parameters: p }).linearCostCu, BigInt(row.linear));
-  }
-});
-
 test("the static VM charge follows P05's size pass", () => {
-  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + BIP340 210 + ONE 2.
-  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 210n + 2n);
+  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + deferred BIP340 320 + ONE 2.
+  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 320n + 2n);
   // Key-hash spend DUP BLAKE3 PUSH32 EQUALVERIFY CHECKSIG with arguments [64, 32]:
-  // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 210 = 256.
+  // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 320 = 366.
   const keyhash = unhex("7aba20" + "11".repeat(32) + "92bb");
-  assert.equal(staticInvocationCu(keyhash, [64, 32], 1, 1), 256n);
+  assert.equal(staticInvocationCu(keyhash, [64, 32], 1, 1), 366n);
   // A loop over the outputs is charged once per output.
   const loop = compileContract(
     "contract L { function s() { for output in tx.outputs { require(output.value > 0); } } }", { contract: "L", bindings: {} });
@@ -344,13 +314,9 @@ test("the static VM charge matches the reference size pass", (t) => {
   const rows = scripts.flatMap(([script, sizes]) => [[script, sizes, 2, 3], [script, sizes, 5, 1]]);
   const code = `
 import json, sys
-from lotus_v2_reference.vm import ASSIGNED, VMProfile, decode, static_cost
-from lotus_v2_reference.resources import DEFAULT_OP, recommended_opcodes
-ops = recommended_opcodes()
-costs = {op: 210 if op in (0xbb, 0xbc) else 49400 if op == 0xbd else (lambda c: lambda o, r: c.charge(o, r))(ops.get(op, DEFAULT_OP)) for op in ASSIGNED}
-profile = VMProfile(max_script_bytes=8192, max_arguments=64, max_element_bytes=8192, max_stack_items=1000, max_altstack_items=1000,
-                    max_vm_bytes=1 << 30, max_ast_depth=64, max_invocation_cost=1 << 60, structural_byte_cost=1,
-                    opcode_costs=costs, per_tx_output_cost=1)
+from lotus_v2_reference.approved_cost import approved_vm_profile
+from lotus_v2_reference.vm import decode, static_cost
+profile = approved_vm_profile(max_vm_bytes=1 << 30, max_invocation_cost=1 << 60)
 data = json.loads(sys.stdin.read())
 fields = {int(k): tuple(v) for k, v in data["fields"].items()}
 out = []
@@ -394,7 +360,7 @@ print(json.dumps([str(static_invocation_cu(bytes.fromhex(s), z, i, o, fields)) f
 
 // The planner computes the fee from the final shape and fills a change output.
 const change = { flags: 0, branches: [wallet.policy.root], paths: [[0]] };
-const changeIntent = (coin, outputs, fee = { parameters: SPEC_FEE_PARAMETERS }, index) => ({
+const changeIntent = (coin, outputs, fee = { parameters: launchRates }, index) => ({
   ...base(fee, outputs), inputs: [spend(wallet, "spend", { signature: null }, coin)],
   change: index === undefined ? { output: change } : { output: change, index },
 });
@@ -414,18 +380,14 @@ test("the planner pays exactly the required fee and puts the rest in change", ()
   assert.equal(final.wire.length, plan.projectedFullBytes);
   // Change can be placed anywhere.
   assert.equal(prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], undefined, 0)).changeIndex, 0);
-  // The consensus rule needs less.
-  const cheap = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, rule: "consensus" }));
-  assert.ok(cheap.feeAtoms < plan.feeAtoms);
-  assert.equal(cheap.feeAtoms, cheap.requiredFeeAtoms);
 });
 
 test("change below the dust limit is dropped and paid as fee", () => {
   const probe = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)]));
-  const without = prepareTransactionCall({ ...base({ parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: 1_000_000n }, [out(htlc, 300_000n)]),
+  const without = prepareTransactionCall({ ...base({ parameters: launchRates, maxFeeAtoms: 1_000_000n }, [out(htlc, 300_000n)]),
     inputs: [spend(wallet, "spend", { signature: null }, 1_000_000n)] }).requiredFeeAtoms;
-  // Leave the change 545 atoms (one below dust): it is dropped and the fee absorbs it.
-  const coin = 300_000n + probe.feeAtoms + 545n;
+  // Leave the change one atom below the published dust limit: it is dropped and the fee absorbs it.
+  const coin = 300_000n + probe.feeAtoms + launchRates.dustLimitAtoms - 1n;
   const plan = prepareTransactionCall(changeIntent(coin, [out(htlc, 300_000n)]));
   assert.equal(plan.changeIndex, null);
   assert.equal(plan.intent.outputs.length, 1);
@@ -433,7 +395,7 @@ test("change below the dust limit is dropped and paid as fee", () => {
   assert.ok(plan.feeAtoms >= without);
   // Exactly the dust limit is kept.
   const kept = prepareTransactionCall(changeIntent(coin + 1n, [out(htlc, 300_000n)]));
-  assert.equal(kept.intent.outputs[kept.changeIndex].value, 546n);
+  assert.equal(kept.intent.outputs[kept.changeIndex].value, launchRates.dustLimitAtoms);
   // Not enough for the fee even without change.
   assert.throws(() => prepareTransactionCall(changeIntent(300_000n + without - 1n, [out(htlc, 300_000n)])),
     /native inputs leave \d+ atoms after the outputs, but the fee needs \d+/);
@@ -443,16 +405,16 @@ test("change below the dust limit is dropped and paid as fee", () => {
 
 test("a caller fee ceiling below the required fee rejects", () => {
   const need = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)])).feeAtoms;
-  prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: need }));
-  assert.throws(() => prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: need - 1n })),
+  prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: launchRates, maxFeeAtoms: need }));
+  assert.throws(() => prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: launchRates, maxFeeAtoms: need - 1n })),
     /exceeds the ceiling/);
 });
 
 test("measured invocation costs replace the static estimate", () => {
-  const fee = { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: 1_000_000n };
+  const fee = { parameters: launchRates, maxFeeAtoms: 1_000_000n };
   const estimated = prepareTransactionCall(base(fee)).feeRequirement;
-  const measured = prepareTransactionCall(base({ ...fee, invocationCu: { "0:0": 246n } })).feeRequirement;
-  assert.ok(measured.linearCostCu < estimated.linearCostCu);
+  const measured = prepareTransactionCall(base({ ...fee, invocationCu: { "0:0": 100n } })).feeRequirement;
+  assert.ok(measured.transactionCostCu < estimated.transactionCostCu);
   assert.throws(() => prepareTransactionCall(base({ ...fee, invocationCu: { "0-0": 1n } })), /not input:witness/);
 });
 
@@ -460,7 +422,7 @@ test("generated bindings compute the fee and the change", async () => {
   const { Htlc } = await loadBinding(htlc);
   const contract = new Htlc(htlc);
   const plan = contract.prepareClaim({ chainId: "44".repeat(32), prevTxid: "31".repeat(32), prevIndex: 1, coin: out(htlc, 500_000n),
-    outputs: [out(wallet, 100_000n)], change: { output: change }, fee: { parameters: SPEC_FEE_PARAMETERS } },
+    outputs: [out(wallet, 100_000n)], change: { output: change }, fee: { parameters: launchRates } },
   { signature: null, preimage: new Uint8Array(32) });
   assert.equal(plan.feeAtoms, plan.requiredFeeAtoms);
   assert.equal(plan.intent.outputs[1].value, 400_000n - plan.feeAtoms);
@@ -471,7 +433,7 @@ test("the Python planner fills change identically", (t) => {
   if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python with python/requirements.txt");
   const cases = [changeIntent(1_000_000n, [out(htlc, 300_000n)]), changeIntent(1_000_000n, [out(htlc, 300_000n)], undefined, 0)];
   const probe = prepareTransactionCall(cases[0]);
-  cases.push(changeIntent(300_000n + probe.feeAtoms + 545n, [out(htlc, 300_000n)]));
+  cases.push(changeIntent(300_000n + probe.feeAtoms + launchRates.dustLimitAtoms - 1n, [out(htlc, 300_000n)]));
   const script = `
 import json, sys
 sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))})

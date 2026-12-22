@@ -43,6 +43,39 @@ class TokenStatus extends $pb.ProtobufEnum {
   const TokenStatus._(super.value, super.name);
 }
 
+/// Where a transaction stands at the node answering, read when the response is
+/// built. A freeze changes it without the tx entering or leaving the mempool,
+/// so it is never stored. The Avalanche flag `is_final` is separate and keeps
+/// its meaning.
+class TxStatus extends $pb.ProtobufEnum {
+  /// In the mempool, not frozen. Also what a reader sees from a server that
+  /// does not report the status.
+  static const TxStatus TX_STATUS_UNCONFIRMED =
+      TxStatus._(0, _omitEnumNames ? '' : 'TX_STATUS_UNCONFIRMED');
+
+  /// In the mempool and a member of a complete frozen Snowstorm layer on this
+  /// node's current tip. Never set while Snowstorm is off for the tip.
+  static const TxStatus TX_STATUS_FROZEN =
+      TxStatus._(1, _omitEnumNames ? '' : 'TX_STATUS_FROZEN');
+
+  /// In a block of the chain this node indexes.
+  static const TxStatus TX_STATUS_CONFIRMED =
+      TxStatus._(2, _omitEnumNames ? '' : 'TX_STATUS_CONFIRMED');
+
+  static const $core.List<TxStatus> values = <TxStatus>[
+    TX_STATUS_UNCONFIRMED,
+    TX_STATUS_FROZEN,
+    TX_STATUS_CONFIRMED,
+  ];
+
+  static final $core.List<TxStatus?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static TxStatus? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TxStatus._(super.value, super.name);
+}
+
 /// ALP token type
 class AlpTokenType extends $pb.ProtobufEnum {
   /// Standard ALP token type
@@ -222,16 +255,25 @@ class TxMsgType extends $pb.ProtobufEnum {
   static const TxMsgType TX_INVALIDATED =
       TxMsgType._(4, _omitEnumNames ? '' : 'TX_INVALIDATED');
 
+  /// Tx still in the mempool became frozen by Snowstorm, or stopped being
+  /// frozen when a new tip dropped its layer; `tx_status` says which. A tx
+  /// mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+  /// it can be missed (a dropped connection, a full send queue): a client
+  /// that reconnects reloads `tx_status` over HTTP.
+  static const TxMsgType TX_STATUS_CHANGED =
+      TxMsgType._(5, _omitEnumNames ? '' : 'TX_STATUS_CHANGED');
+
   static const $core.List<TxMsgType> values = <TxMsgType>[
     TX_ADDED_TO_MEMPOOL,
     TX_REMOVED_FROM_MEMPOOL,
     TX_CONFIRMED,
     TX_FINALIZED,
     TX_INVALIDATED,
+    TX_STATUS_CHANGED,
   ];
 
   static final $core.List<TxMsgType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static TxMsgType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

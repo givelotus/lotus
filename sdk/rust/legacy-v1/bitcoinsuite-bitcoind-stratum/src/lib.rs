@@ -29,45 +29,62 @@ pub fn lotus_merkle_leaf(tx: &Tx) -> Sha256d {
     Sha256d::digest(leaf_raw.freeze())
 }
 
+/// Parameters for [`build_stratum_header`].
+#[derive(Debug, Clone, Copy)]
+pub struct StratumHeaderParams<'a> {
+    /// First part of coinbase transaction (hex).
+    pub coinbase1: &'a str,
+    /// Pool-provided extranonce (hex).
+    pub extranonce1: &'a str,
+    /// Miner-provided extranonce (hex).
+    pub extranonce2: &'a str,
+    /// Second part of coinbase transaction (hex).
+    pub coinbase2: &'a str,
+    /// Merkle tree branches for the coinbase (hex strings).
+    pub merkle_branches: &'a [String],
+    /// Previous block hash (hex, from mining.notify).
+    pub prevhash_hex: &'a str,
+    /// Block version (hex, from mining.notify).
+    pub version_hex: &'a str,
+    /// Compact difficulty bits (hex).
+    pub nbits_hex: &'a str,
+    /// Timestamp (6-byte hex, little-endian).
+    pub ntime_hex_6b: &'a str,
+    /// Nonce (8-byte hex, little-endian).
+    pub nonce_hex_8b: &'a str,
+    /// Block height (optional, defaults to 0).
+    pub height: Option<i32>,
+    /// Epoch hash in big-endian hex (optional, defaults to zero hash).
+    pub epoch_hash_hex: Option<&'a str>,
+    /// Extended metadata hash in big-endian hex (optional, defaults to zero hash).
+    pub extended_metadata_hash_hex: Option<&'a str>,
+    /// Block size (optional, defaults to 0).
+    pub size: Option<u64>,
+}
+
 /// Build a Lotus header from Stratum V1 components.
 ///
 /// This function assembles a complete 160-byte Lotus header from the parts
 /// provided in the Stratum V1 mining.notify message, combined with the
 /// miner's extranonce1 and submitted extranonce2/ntime/nonce.
 /// No precomputed template header is used - everything is built from scratch.
-///
-/// # Arguments
-///
-/// * `coinbase1` - First part of coinbase transaction (hex)
-/// * `extranonce1` - Pool-provided extranonce (hex)
-/// * `extranonce2` - Miner-provided extranonce (hex)
-/// * `coinbase2` - Second part of coinbase transaction (hex)
-/// * `merkle_branches` - Merkle tree branches for the coinbase (hex strings)
-/// * `prevhash` - Previous block hash (hex, from mining.notify)
-/// * `version` - Block version (hex, from mining.notify)
-/// * `nbits_hex` - Compact difficulty bits (hex)
-/// * `ntime_hex_6b` - Timestamp (6-byte hex, little-endian)
-/// * `nonce_hex_8b` - Nonce (8-byte hex, little-endian)
-/// * `height` - Block height (optional, defaults to 0)
-/// * `epoch_hash_hex` - Epoch hash in big-endian hex (optional, defaults to zero hash)
-/// * `extended_metadata_hash_hex` - Extended metadata hash in big-endian hex (optional, defaults to zero hash)
-/// * `size` - Block size (optional, defaults to 0)
-pub fn build_stratum_header(
-    coinbase1: &str,
-    extranonce1: &str,
-    extranonce2: &str,
-    coinbase2: &str,
-    merkle_branches: &[String],
-    prevhash_hex: &str,
-    version_hex: &str,
-    nbits_hex: &str,
-    ntime_hex_6b: &str,
-    nonce_hex_8b: &str,
-    height: Option<i32>,
-    epoch_hash_hex: Option<&str>,
-    extended_metadata_hash_hex: Option<&str>,
-    size: Option<u64>,
-) -> Result<Vec<u8>> {
+pub fn build_stratum_header(params: &StratumHeaderParams<'_>) -> Result<Vec<u8>> {
+    let StratumHeaderParams {
+        coinbase1,
+        extranonce1,
+        extranonce2,
+        coinbase2,
+        merkle_branches,
+        prevhash_hex,
+        version_hex,
+        nbits_hex,
+        ntime_hex_6b,
+        nonce_hex_8b,
+        height,
+        epoch_hash_hex,
+        extended_metadata_hash_hex,
+        size,
+    } = *params;
     // Build coinbase transaction
     let coinbase_hex = format!("{}{}{}{}", coinbase1, extranonce1, extranonce2, coinbase2);
     let coinbase_bytes = hex::decode(coinbase_hex)?;

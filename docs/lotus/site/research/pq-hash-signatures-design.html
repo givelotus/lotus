@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Hash-Based Post-Quantum Signatures in Lotus Script: Design Specification — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/research/pq-hash-signatures-design.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="hash-based-post-quantum-signatures-in-lotus-script-design-specification">Hash-Based Post-Quantum Signatures in Lotus Script: Design Specification</h1>
+<p><strong>Status:</strong> IMPCD v3 Converged (<code>Converged</code> Stop Rule — Iteration 2 Verified) <strong>Date:</strong> 2026-12-16 <strong>Scope:</strong></p>
+<ul>
+<li><strong>Part A (pre-genesis, merge before 2026-12-21):</strong> Two generic hash-based signature primitives (<code>WOTS_PK</code> at <code>0xb5</code>, <code>TWEAK_MERKLE</code> at <code>0xb6</code>) that make hash-based signatures—including both stateful and stateless BIP 363 (SHRINCS) paths and plain WOTS—affordable in Lotus Script without freezing an unstandardised scheme.</li>
+<li><strong>Part B (active at genesis; owner decision 2026-12-15):</strong> Two native BIP 363 verification opcodes, <code>CHECKSHRINCS</code> at <code>0xfb</code> and <code>CHECKSHRINCSVERIFY</code> at <code>0xfc</code>, assigned at genesis. They were first designed as reserved <code>OP_SUCCESS_N</code> bytes for a later height-gated soft fork; that plan is superseded (§6).</li>
+<li><strong>Out of scope:</strong> Standalone NIST SLH-DSA (FIPS-205) parameter sets are explicitly out of scope and are neither designed, implemented, nor vendored.</li>
+</ul>
+<hr/>
+<h2 id="1-pinned-bip-363-shrincs-specification-amp-primary-sources">1. Pinned BIP 363 (SHRINCS) Specification &amp; Primary Sources</h2>
+<h3 id="1-1-exact-pinned-revisions">1.1 Exact Pinned Revisions</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Source</th>
+<th>Repository / Identifier</th>
+<th>Pinned Commit / Version</th>
+<th>Date</th>
+<th>Role</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>BIP 363 PR</strong> (normative pin)</td>
+<td><code>bitcoin/bips</code> PR #2407 (<code>bip-0363.md</code>, <code>bip-0363/impl/shrincs.py</code>, <code>bip-0363/docs/state.md</code>)</td>
+<td><code>0e04c857ad30c1fd26f7875e1981f64cf35f0c91</code> (Version <code>0.2.0</code>)</td>
+<td>2026-12-15</td>
+<td>Normative algorithms and Python executable spec</td>
+</tr>
+<tr>
+<td><strong>SHRINCS staging repo</strong></td>
+<td><code>github.com/SHRINCS/shrincs-bip</code></td>
+<td><code>c0cccc61c02ab0973f7e33aa88db2a12091b5439</code></td>
+<td>2026-12-15</td>
+<td>Upstream staging repo (PR #180 assigned BIP 363; PR #167 set 32-bit FXMSS leaf index)</td>
+</tr>
+<tr>
+<td><strong>Formal C reference</strong></td>
+<td><code>github.com/SHRINCS/libshrincs</code></td>
+<td><code>e33b4a62a686330f68b043e1c75ff70deeb8db71</code></td>
+<td>2026-12-08</td>
+<td>Formally verified C WOTS+C reference (note: predates 32-bit <code>FXMSS_INDEX_BITS</code>; <code>shrincs.py</code> at <code>0e04c857ad30</code> is normative)</td>
+</tr>
+<tr>
+<td><strong>Original paper</strong></td>
+<td>IACR ePrint <code>2025/2203</code> ("Hash-based Signature Schemes for Bitcoin", Kudinov &amp; Nick)</td>
+<td>Published 2025</td>
+<td>2025</td>
+<td>Composite stateful/stateless construction origin</td>
+</tr>
+<tr>
+<td><strong>Parameter search</strong></td>
+<td>Blockstream Research ("Searching for SHRINCS Parameters") &amp; <code>conduition/slh-experiments</code></td>
+<td><code>d0c56b173a2b1ecacaf9222aafa6868b1b7df504</code></td>
+<td>2026</td>
+<td>Sweep of 25,935 stateless parameter sets for <span class="math-inline">$2^{40}$</span> budget</td>
+</tr>
+<tr>
+<td><strong>Elements / Liquid prototype</strong></td>
+<td>Blockstream Simplicity contract on Liquid mainnet</td>
+<td>Prototype (pre-BIP-363)</td>
+<td>2026</td>
+<td>Demonstrated earlier 324-byte stateful prototype; superseded by BIP 363 v0.2.0</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why BIP 363 v0.2.0 (<code>0e04c857ad30</code>) is pinned:</strong> It is the current numbered BIP draft submitted to <code>bitcoin/bips</code> (PR #2407) by the SHRINCS authors (<code>conduition</code>, Ethan Heilman, Mikhail Kudinov, Oleksandr Kurbatov, Jonas Nick, <code>remix7531</code>) and includes an executable Python specification (<code>bip-0363/impl/shrincs.py</code>).</p>
+<h3 id="1-2-parameter-movement-early-prototype-vs-bip-363-v0-2-0">1.2 Parameter Movement (Early Prototype vs. BIP 363 v0.2.0)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Property</th>
+<th>Early ePrint / Blog / Liquid Prototype</th>
+<th>BIP 363 v0.2.0 (<code>0e04c857ad30</code>)</th>
+<th>Reason for Change</th>
+</tr></thead><tbody>
+<tr>
+<td>Public key size</td>
+<td>32 bytes</td>
+<td><strong>48 bytes</strong> (<code>pk_seed(16) || sl_root(16) || sf_root(16)</code>)</td>
+<td>Slicing off the last 16 bytes yields a standard 32-byte SLH-DSA public key; avoids extra hash/witness overhead to reveal the unused root.</td>
+</tr>
+<tr>
+<td>Stateful min signature</td>
+<td>324 bytes</td>
+<td><strong>548 bytes</strong> (max <strong>4,615 bytes</strong> at depth 255)</td>
+<td><code>WOTS_C_CHAIN_BITS</code> set to <code>4</code> (32 chains × 16 B = 512 B) so worst-case stateful verify work per byte (<code>0.465</code> C/B) stays below stateless (<code>0.483</code> C/B) and keygen/signing stay practical on hardware wallets.</td>
+</tr>
+<tr>
+<td>Stateless signature</td>
+<td>~4.4–5.8 KB</td>
+<td><strong>5,777 bytes</strong> (<code>1 + 16 + 2,240 + 3,520</code>)</td>
+<td>Uses FIPS-205 SLH-DSA algorithms with custom parameter set (<code>d=5, h&#x27;=9, a=13, k=10</code>) for a <span class="math-inline">$2^{40}$</span> budget, reusing SLH-DSA security analysis and code.</td>
+</tr>
+<tr>
+<td>FXMSS leaf index width</td>
+<td>64-bit</td>
+<td><strong>32-bit</strong> (<code>FXMSS_INDEX_BITS = 32</code>, encoded in 1–4 B in sig, 8 B in ADRS)</td>
+<td>Bounds maximum indexable leaf surface (<span class="math-inline">$\approx 2^{38.81}$</span>) to tighten the stateful security proof (PR #167, 2026-12-15).</td>
+</tr>
+</tbody></table></div>
+<h3 id="1-3-bip-363-v0-2-0-parameter-table">1.3 BIP 363 v0.2.0 Parameter Table</h3>
+<h4 id="stateful-component-fxmss-wots-c">Stateful Component (FXMSS + WOTS+C)</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter / Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>Hash function / output width <code>n</code></td>
+<td>SHA-256 truncated to <code>16</code> bytes</td>
+<td>NIST Category 1 (128-bit classical / 64-bit quantum)</td>
+</tr>
+<tr>
+<td><code>WOTS_C_CHAIN_BITS</code> (<span class="math-inline">$b$</span>)</td>
+<td><code>4</code> (<span class="math-inline">$w = 16$</span>, chain indices <span class="math-inline">$0..15$</span>)</td>
+<td>Bits per Winternitz chain</td>
+</tr>
+<tr>
+<td><code>WOTS_C_CHAIN_COUNT</code> (<span class="math-inline">$L$</span>)</td>
+<td><code>32</code></td>
+<td>Number of WOTS+C chains (<code>WOTS_C_CHAINS_SIZE = 512</code> B)</td>
+</tr>
+<tr>
+<td><code>WOTS_C_CONSTANT_SUM</code> (<span class="math-inline">$S$</span>)</td>
+<td><code>240</code></td>
+<td>Required sum of the 32 4-bit chain indices (<code>32*15 - 240 = 240</code> verify steps)</td>
+</tr>
+<tr>
+<td><code>FXMSS_HEIGHT</code></td>
+<td><code>255</code></td>
+<td>Fixed root height; maximum leaf depth (<code>leaf_height</code> <span class="math-inline">$\in [0, 254]$</span>)</td>
+</tr>
+<tr>
+<td><code>BXMSS_MAX_DEPTH</code></td>
+<td><code>32</code></td>
+<td>Maximum balanced tree depth</td>
+</tr>
+<tr>
+<td><code>FXMSS_INDEX_BITS</code></td>
+<td><code>32</code></td>
+<td>Max width of <code>leaf_index</code> in signature (<code>1..4</code> bytes = <code>ceil(min(depth, 32)/8)</code>)</td>
+</tr>
+<tr>
+<td><code>SHRINCS_SF_SIGNATURE_SIZE</code></td>
+<td><code>548</code> – <code>4,615</code> bytes</td>
+<td><code>indicator(1) + R(16) + leaf_index(1..4) + counter(2) + chains(512) + auth(16*depth)</code></td>
+</tr>
+<tr>
+<td>Verify SHA-256 compressions</td>
+<td><code>255</code> – <code>509</code> (32 B msg, empty ctx)</td>
+<td><code>240</code> (<code>F</code>) + <code>1</code> (<code>H_grind</code>) + <code>9</code> (<code>T_sf</code>, with cached midstate; 10 uncached) + <code>&gt;= 4</code> (<code>H_msg_sf</code>: <code>75+m+c</code> B inner <span class="math-inline">$\ge 2$</span> blocks + <code>73</code> B outer <span class="math-inline">$= 2$</span> blocks) + <code>1..255</code> (<code>H</code>)</td>
+</tr>
+</tbody></table></div>
+<h4 id="stateless-component-custom-parameter-slh-dsa-fors-hypertree-xmss-wots-tw">Stateless Component (Custom-Parameter SLH-DSA: FORS + Hypertree XMSS + WOTS-TW)</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter / Constant</th>
+<th>FIPS-205 Name</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>Security parameter</td>
+<td><code>n</code></td>
+<td><code>16</code></td>
+<td>Hash output length in bytes</td>
+</tr>
+<tr>
+<td><code>WOTS_TW_CHAIN_BITS</code></td>
+<td><code>lg_w</code></td>
+<td><code>4</code></td>
+<td>Bits per Winternitz chain (<span class="math-inline">$w = 16$</span>)</td>
+</tr>
+<tr>
+<td><code>WOTS_TW_CHAIN_COUNT1</code> / <code>COUNT2</code> / <code>COUNT</code></td>
+<td><code>len1</code> / <code>len2</code> / <code>len</code></td>
+<td><code>32</code> / <code>3</code> / <code>35</code></td>
+<td>32 message chains + 3 checksum chains (<code>560</code> B)</td>
+</tr>
+<tr>
+<td><code>SPHX_LAYER_COUNT</code></td>
+<td><code>d</code></td>
+<td><code>5</code></td>
+<td>Hypertree XMSS layers</td>
+</tr>
+<tr>
+<td><code>SPHX_XMSS_HEIGHT</code></td>
+<td><code>h&#x27;</code></td>
+<td><code>9</code></td>
+<td>Height per XMSS layer (<span class="math-inline">$h = 45$</span>, <code>704</code> B/layer, <code>3,520</code> B hypertree)</td>
+</tr>
+<tr>
+<td><code>SPHX_FORS_HEIGHT</code></td>
+<td><code>a</code></td>
+<td><code>13</code></td>
+<td>Height per FORS tree</td>
+</tr>
+<tr>
+<td><code>SPHX_FORS_COUNT</code></td>
+<td><code>k</code></td>
+<td><code>10</code></td>
+<td>Number of FORS trees (<code>17</code> B digest, <code>2,240</code> B FORS sig)</td>
+</tr>
+<tr>
+<td><code>SHRINCS_SL_SIGNATURE_SIZE</code></td>
+<td>—</td>
+<td><code>5,777</code> bytes</td>
+<td><code>indicator=0xff(1) + R(16) + FORS(2,240) + Hypertree(3,520)</code></td>
+</tr>
+<tr>
+<td>Verify SHA-256 compressions</td>
+<td>—</td>
+<td><code>467</code> – <code>2,792</code></td>
+<td>Worst-case <code>0.483</code> compressions/byte</td>
+</tr>
+</tbody></table></div>
+<h3 id="1-4-tweakable-hash-functions-adrs-layout-and-domain-separation">1.4 Tweakable Hash Functions, ADRS Layout, and Domain Separation</h3>
+<p>All verification hashes in BIP 363 are built on SHA-256. The 22-byte <code>ADRS</code> is: <code>byte[0] = layer / node_height</code>, <code>bytes[1..8] = big-endian u64 tree_address / node_index</code>, <code>byte[9] = type</code>, <code>bytes[10..13] = word1</code>, <code>bytes[14..17] = word2</code>, <code>bytes[18..21] = word3</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Function</th>
+<th>Exact Definition</th>
+<th>ADRS Type(s)</th>
+</tr></thead><tbody>
+<tr>
+<td><code>F(pk_seed, ADRS, M_1)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS(22) || M_1(16))[:16]</code></td>
+<td><code>0</code> (<code>SL_WOTS_TW_HASH</code>), <code>16</code> (<code>SF_WOTS_C_HASH</code>), <code>3</code> (<code>SL_FORS_TREE</code> leaf)</td>
+</tr>
+<tr>
+<td><code>H(pk_seed, ADRS, M_2)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS(22) || M_2(32))[:16]</code></td>
+<td><code>2</code> (<code>SL_XMSS_TREE</code>), <code>3</code> (<code>SL_FORS_TREE</code>), <code>18</code> (<code>SF_FXMSS_TREE</code>)</td>
+</tr>
+<tr>
+<td><code>T_sl(pk_seed, ADRS, M_l)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS(22) || M_l(560))[:16]</code></td>
+<td><code>1</code> (<code>SL_WOTS_TW_PK</code>)</td>
+</tr>
+<tr>
+<td><code>T_sf(pk_seed, ADRS, M_l)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS(22) || M_l(512))[:16]</code></td>
+<td><code>17</code> (<code>SF_WOTS_C_PK</code>)</td>
+</tr>
+<tr>
+<td><code>T_k(pk_seed, ADRS, M_k)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS(22) || M_k(160))[:16]</code></td>
+<td><code>4</code> (<code>SL_FORS_ROOTS</code>)</td>
+</tr>
+<tr>
+<td><code>H_grind(pk_seed, ADRS, digest, ctr)</code></td>
+<td><code>sha256(pk_seed || 0^48 || ADRS[:10] || digest(32) || 0^8 || be16(ctr))[:16]</code></td>
+<td><code>22</code> (<code>SF_WOTS_C_GRIND</code>)</td>
+</tr>
+<tr>
+<td><code>H_msg_sl(R, pk_seed, sl_root, M)</code></td>
+<td><code>sha256(R || pk_seed || sha256(R || pk_seed || sl_root || M) || 0^4)</code></td>
+<td>Stateless message digest (<code>24</code> B prefix used)</td>
+</tr>
+<tr>
+<td><code>H_msg_sf(R, pk_seed, sf_root, h, i, M)</code></td>
+<td><code>sha256(R || pk_seed || sha256(R || pk_seed || sf_root || leaf || M) || leaf)</code> where <code>leaf = u8(h) || be64(i)</code></td>
+<td>Stateful message digest (<code>32</code> B)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Cross-path binding:</strong></p>
+<ul>
+<li>Stateless path passes <code>sf_root \|\| message</code> into <code>slh_dsa_verify</code> with <code>contextualized_msg = 0x00 \|\| u8(len(ctx)) \|\| ctx \|\| sf_root \|\| message</code>.</li>
+<li>Stateful path computes <code>bound_message = 0x00 \|\| u8(len(ctx)) \|\| ctx \|\| sl_root \|\| message</code> before <code>H_msg_sf</code>.</li>
+</ul>
+<p><strong>Lotus Transaction Signing Convention:</strong> For Lotus transaction spends, SHRINCS wallet scripts (Part A Scripts (a)–(c) and Part B <code>CHECKSHRINCS</code>/<code>CHECKSHRINCSVERIFY</code> spends) sign <code>msg = SIGHASH(sighash_mode)</code> (32 B, which already commits to <code>ChainID</code>, <code>sighash_mode</code>, <code>input_index</code>, <code>branch_index</code>, and <code>Leaf(script)</code>) with default <code>ctx = b&quot;&quot;</code>. Part B's explicit <code>ctx</code> stack operand also verifies arbitrary Bitcoin BIP 363 <code>ctx</code> strings and off-chain data signatures.</p>
+<h3 id="1-5-what-is-still-unsettled-in-bip-363">1.5 What Is Still Unsettled in BIP 363</h3>
+<ol>
+<li><strong>Draft 0.2.0 status:</strong> Major version <code>0</code> explicitly permits breaking changes before <code>1.0.0</code>.</li>
+<li><strong>Test vectors incomplete:</strong> BIP 363 §Reference Implementation marks comprehensive test vectors as <code>TODO</code> (required to advance from Draft to Complete).</li>
+<li><strong>Security proof WIP:</strong> <code>SHRINCS/Security-Analysis</code> is still in progress; <code>FXMSS_INDEX_BITS</code> was tightened from 64 to 32 bits on 2026-12-15.</li>
+<li><strong>No consensus BIP / context string:</strong> BIP 363 defines only the standalone cryptographic primitive; Bitcoin's consensus integration and transaction <code>ctx</code> string are not yet specified.</li>
+<li><strong>Custom FXMSS shapes (<code>2..255</code>)</strong> remain reserved.</li>
+</ol>
+<p>Because BIP 363 is still moving, Lotus MUST NOT freeze BIP 363 into genesis consensus. Instead, <strong>Part A</strong> ships two generic, scheme-agnostic hash-based primitives before genesis so that BIP 363 (and any revision of it) can be verified cheaply in Lotus Script with zero future consensus changes, while <strong>Part B</strong> reserves two <code>OP_SUCCESS_N</code> bytes for an eventual native soft fork once BIP 363 reaches Complete status.</p>
+<hr/>
+<h2 id="2-opcode-allocation-amp-conflict-check">2. Opcode Allocation &amp; Conflict Check</h2>
+<p>Checked against:</p>
+<ul>
+<li><code>docs/lotus/tools/opcodes.json</code> (<code>origin/main</code>)</li>
+<li><code>givelotus/lotus</code> PR #774 (<code>SLICE</code> <code>0x95</code>, <code>SPLICE</code> <code>0x96</code>, <code>SMT_ROOT</code> <code>0xc7</code> — <strong>pre-genesis dependency</strong> for Part A wallet scripts (a)–(c))</li>
+<li><code>givelotus/lotusd</code> <code>origin/feat/crypto-opcodes</code> (<code>POPCOUNT</code> <code>0x97</code>, <code>KECCAK256</code> <code>0xb7</code>, <code>RevealsReservedOpcode</code> relay-policy fix — <strong>pre-genesis prerequisite</strong> for Part B)</li>
+<li><code>givelotus/lotusd</code> <code>origin/feat/bls-opcodes</code> (<code>BLS_G1_MSM</code> <code>0xf7</code>, <code>BLS_PAIRING_CHECK</code> <code>0xf8</code>)</li>
+<li><code>givelotus/lotusd</code> <code>origin/feat/pq-selectors</code> (<code>CHECKDATASIG</code> profiles 4–5 on <code>0xbd</code>/<code>0xc6</code>)</li>
+</ul>
+<p>Remaining unassigned single-byte <code>OP_SUCCESS_N</code> slots: <strong>20</strong> before Part A (<code>0x5e–0x5f</code>, <code>0x67–0x68</code>, <code>0x6e–0x6f</code>, <code>0x82–0x87</code>, <code>0xb5–0xb6</code>, <code>0xf9–0xfe</code>), <strong>18</strong> after Part A (<code>0xf9–0xfa</code> free for introspection, <code>0xfb–0xfc</code> reserved for Part B, <code>0xfd–0xfe</code> free before <code>0xff</code>).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Byte</th>
+<th>Name</th>
+<th>Part</th>
+<th>Genesis Status</th>
+<th>Group / Rationale</th>
+</tr></thead><tbody>
+<tr>
+<td><strong><code>0xb5</code></strong></td>
+<td><code>WOTS_PK</code></td>
+<td><strong>Part A</strong></td>
+<td>Assigned at genesis</td>
+<td>Adjacent to cryptography block (<code>0xb7</code>–<code>0xc7</code>)</td>
+</tr>
+<tr>
+<td><strong><code>0xb6</code></strong></td>
+<td><code>TWEAK_MERKLE</code></td>
+<td><strong>Part A</strong></td>
+<td>Assigned at genesis</td>
+<td>Adjacent to cryptography block (<code>0xb7</code>–<code>0xc7</code>)</td>
+</tr>
+<tr>
+<td><strong><code>0xfb</code></strong></td>
+<td><code>CHECKSHRINCS</code></td>
+<td><strong>Part B</strong></td>
+<td><strong>Assigned at genesis</strong> (formerly reserved as <code>OP_SUCCESS_251</code>)</td>
+<td>High unassigned block (<code>0xf9–0xfe</code>), leaving <code>0xf9–0xfa</code> free</td>
+</tr>
+<tr>
+<td><strong><code>0xfc</code></strong></td>
+<td><code>CHECKSHRINCSVERIFY</code></td>
+<td><strong>Part B</strong></td>
+<td><strong>Assigned at genesis</strong> (formerly reserved as <code>OP_SUCCESS_252</code>)</td>
+<td>Paired with <code>0xfb</code> for plain + VERIFY convention</td>
+</tr>
+</tbody></table></div>
+<p><strong><code>opcodes.json</code> reservation rule:</strong> <code>lotusd/src/lotus_v2/vm_test/check_opcode_coverage.py</code>, <code>docs-reference.mjs</code>, the Python reference model, and compiler tests treat <code>opcodes.json[&quot;opcodes&quot;]</code> as the exact <code>GenesisAssigned</code> set. Therefore, Part A adds <code>0xb5</code> and <code>0xb6</code> to <code>opcodes.json[&quot;opcodes&quot;]</code>, and records <code>0xfb</code> and <code>0xfc</code> ONLY in a separate top-level <code>&quot;reserved&quot;</code> array in <code>opcodes.json</code> (and in <code>docs/lotus/scripts.md</code> §Unassigned bytes)—<strong>never</strong> inside <code>opcodes.json[&quot;opcodes&quot;]</code> at genesis.</p>
+<hr/>
+<h2 id="3-part-a-generic-hash-based-signature-primitives-pre-genesis">3. Part A: Generic Hash-Based Signature Primitives (Pre-Genesis)</h2>
+<h3 id="3-1-minimalism-justification-why-exactly-two-opcodes-and-no-fors-pk">3.1 Minimalism Justification: Why Exactly Two Opcodes (and No <code>FORS_PK</code>)</h3>
+<ol>
+<li><strong>Why <code>WOTS_PK</code> (<code>0xb5</code>) is required:</strong> Emulating one 67-chain WOTS verification in Lotus Script via nested <code>ENUMERATE</code> loops costs <strong>86,734 cu</strong> (<code>docs/lotus/research/contract-gap-review-2026-12-15.md</code>, <code>raw-pq.mjs</code>). Five WOTS-TW layers in a stateless SHRINCS signature would cost ~226,000 cu in WOTS alone. A single generic WOTS public-key recovery opcode reduces BIP 363 WOTS+C to <strong>504 cu</strong> and WOTS-TW to <strong>1,074 cu</strong> (~100–170× cheaper).</li>
+<li><strong>Why <code>TWEAK_MERKLE</code> (<code>0xb6</code>) is required:</strong> Existing Merkle opcodes (<code>MERKLEROOT_SORTED</code> <code>0xc0</code>, <code>MERKLEROOT_INDEXED</code> <code>0xc1</code>, <code>SMT_ROOT</code> <code>0xc7</code>) cannot match BIP 363's node hash <code>H(pk_seed, ADRS, left \|\| right)[:16]</code>: they enforce 32-byte nodes, have no <code>pk_seed</code> midstate, and have no 22-byte advancing <code>ADRS</code>. Without <code>TWEAK_MERKLE</code>, a variable-depth FXMSS authentication path in script requires an <code>ENUMERATE</code> loop whose non-constant bound charges <strong>256 iterations (~16,640 cu)</strong> even for a 1-step UXMSS signature. With <code>TWEAK_MERKLE</code>, the static size pass bounds steps directly from the <code>auth_path</code> argument's byte length (<code>proof_bound / n</code>), charging <strong>5 cu</strong> for a 1-step UXMSS proof.</li>
+<li><strong>Why NO <code>FORS_PK</code> opcode is needed:</strong> With <code>TWEAK_MERKLE</code> (supporting optional leaf preimage hashing <code>hash_leaf = 1</code>) together with PR #774's <code>SLICE</code> (<code>0x95</code>) and <code>SPLICE</code> (<code>0x96</code>), BIP 363's FORS verification (10 trees of height 13) executes in a single depth-1 <code>10 ENUMERATE</code> loop for <strong>~1,400–1,600 cu</strong> total (including inline 4-byte little-to-big-endian reversal for <code>be32(tree_index)</code> in <code>ADRS</code> and one final <code>SHA256</code> for <code>T_k</code>). Omitting <code>FORS_PK</code> keeps Part A minimal and avoids freezing FORS when alternatives like FORS+C or PORS+FP exist.</li>
+</ol>
+<h3 id="3-2-wots-pk-0xb5-specification">3.2 <code>WOTS_PK</code> (<code>0xb5</code>) Specification</h3>
+<p><strong>Stack (bottom to top, <code>N(params)</code> on top so <code>SizePass</code> reads <code>LiteralValue(previous)</code>):</strong></p>
+<pre><code class="language-text">sig  msg  pk_seed  adrs_base  N(params)  →  pk_out</code></pre>
+<p><em>Encoding note:</em> Because <code>LiteralValue(previous)</code> (<code>vm_cost.inc</code>) recognizes single-byte literals (<code>0x00</code>, <code>0x4d..0x5d</code>) and exact 16-byte pushes (<code>VM_MIN_NUMERIC_BYTES = 16</code>), any <code>N(params) &gt; 16</code> MUST be emitted as a 16-byte literal push (<code>PUSH_16</code>) to receive exact static pricing.</p>
+<p><strong>Parameter bitfield <code>N(params)</code>:</strong> Decoded via canonical Lotus VM <code>Numeric(params)</code> (<code>16..1,024</code> B little-endian two's complement, non-negative, bits <code>25..127</code> MUST be <code>0</code>; any violation is a script error):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Bits</th>
+<th>Field</th>
+<th>Values</th>
+<th>Justification</th>
+</tr></thead><tbody>
+<tr>
+<td><code>0..1</code></td>
+<td><code>hash_alg</code></td>
+<td><code>0</code> = SHA-256, <code>1</code> = BLAKE3, <code>2..3</code> = reserved (error)</td>
+<td>Covers BIP 363 (SHA-256) and Lotus-native BLAKE3</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>n_code</code></td>
+<td><code>0</code> = <code>16</code> bytes, <code>1</code> = <code>32</code> bytes</td>
+<td>Covers NIST Cat 1 (BIP 363, <code>n=16</code>) and 256-bit WOTS (<code>n=32</code>)</td>
+</tr>
+<tr>
+<td><code>3..4</code></td>
+<td><code>w_code</code></td>
+<td><code>0</code> = <code>b=2</code> (<span class="math-inline">$w=4$</span>), <code>1</code> = <code>b=4</code> (<span class="math-inline">$w=16$</span>), <code>2</code> = <code>b=8</code> (<span class="math-inline">$w=256$</span>), <code>3</code> = reserved (error)</td>
+<td><code>b | 8</code> always holds (<code>(8*n) % b == 0</code>), eliminating fractional <code>base_2b</code> padding and unspendable <code>target_sum</code> values</td>
+</tr>
+<tr>
+<td><code>5..6</code></td>
+<td><code>mode</code></td>
+<td><code>0</code> = WOTS-TW (checksum), <code>1</code> = WOTS+C (constant-sum), <code>2</code> = Plain untweaked WOTS (checksum; requires <code>n_code == 1</code>), <code>3</code> = reserved (error)</td>
+<td>Covers BIP 363 stateless, BIP 363 stateful, and standalone 256-bit WOTS; forbids insecure 16 B untweaked WOTS (<span class="math-inline">$2^{64}$</span> classical collision break)</td>
+</tr>
+<tr>
+<td><code>7..8</code></td>
+<td><code>adrs_mode</code></td>
+<td><code>0</code> = untweaked (valid iff <code>mode == 2</code>), <code>1</code> = BIP 363 tweaked (<code>pk_type = hash_type + 1</code>, <code>grind_type = hash_type + 6</code>), <code>2..3</code> = reserved (error)</td>
+<td>Covers <code>SL_WOTS_TW</code> (<code>0</code>/<code>1</code>), <code>SF_WOTS_C</code> (<code>16</code>/<code>17</code>/<code>22</code>), and future domain-separated ADRS types</td>
+</tr>
+<tr>
+<td><code>9..24</code></td>
+<td><code>target_sum</code></td>
+<td>If <code>mode == 1</code>: unsigned integer in <code>[1, L*(w-1) - 1]</code>; otherwise MUST be <code>0</code></td>
+<td>Allows exact static step count <code>L*(w-1) - target_sum</code> and survives future <code>WOTS_C_CONSTANT_SUM</code> changes</td>
+</tr>
+</tbody></table></div>
+<p><strong>Derived chain counts:</strong></p>
+<ul>
+<li><code>len1 = (8 * n) / b</code> (always exact since <code>b ∈ {2, 4, 8}</code>).</li>
+<li>If <code>mode == 1</code> (WOTS+C): <code>L = len1</code>.</li>
+<li>If <code>mode == 0</code> or <code>mode == 2</code> (WOTS-TW / Plain WOTS): <code>max_cs = len1 * (w - 1)</code>, <code>len2 = ceil(bit_length(max_cs) / b)</code>, <code>L = len1 + len2</code>.</li>
+</ul>
+<p><strong><code>base_2b(x, b, out_len)</code> definition (matching BIP 363 <code>shrincs.py</code>):</strong> Decomposes byte string <code>x</code> MSB-first into <code>out_len</code> unsigned <code>b</code>-bit integers in <code>[0, 2^b)</code>: for <code>b = 2</code> (4 digits/byte, shifts <code>6, 4, 2, 0</code>), <code>b = 4</code> (2 digits/byte, high nibble then low nibble), <code>b = 8</code> (1 digit/byte). Since <code>out_len * b == 8 * len(x)</code> for all valid <code>WOTS_PK</code> parameters, every input bit is consumed with zero padding ambiguity.</p>
+<p><strong>Canonical input validation (any violation is a consensus script error):</strong></p>
+<ol>
+<li><code>params</code> is a valid canonical VM numeric value in <code>[0, 2^25 - 1]</code> with <code>hash_alg ∈ {0, 1}</code>, <code>w_code ∈ {0, 1, 2}</code>, <code>mode ∈ {0, 1, 2}</code>, <code>adrs_mode ∈ {0, 1}</code>.</li>
+<li><code>adrs_mode == 0</code> iff <code>mode == 2</code>; if <code>mode == 2</code>, <code>n_code</code> MUST be <code>1</code> (<code>n = 32</code>); <code>target_sum == 0</code> if <code>mode != 1</code>; <code>1 &lt;= target_sum &lt;= L*(w-1) - 1</code> if <code>mode == 1</code>.</li>
+<li><strong>Untweaked (<code>mode == 2</code>)</strong>: <code>pk_seed</code> MUST be empty (<code>0</code> B), <code>adrs_base</code> MUST be empty (<code>0</code> B), <code>len(msg) == 32</code>, <code>len(sig) == L * 32</code>.</li>
+<li><strong>Tweaked WOTS-TW (<code>mode == 0</code>)</strong>: <code>len(pk_seed) == n</code>, <code>len(adrs_base) == 22</code>, <code>adrs_base[14..21]</code> MUST be <code>0^8</code>, <code>adrs_base[9] &lt;= 254</code>, <code>len(msg) == n</code>, <code>len(sig) == L * n</code>.</li>
+<li><strong>Tweaked WOTS+C (<code>mode == 1</code>)</strong>: <code>len(pk_seed) == n</code>, <code>len(adrs_base) == 22</code>, <code>adrs_base[14..21]</code> MUST be <code>0^8</code>, <code>adrs_base[9] &lt;= 249</code>, <code>len(msg) == 32</code>, <code>len(sig) == 2 + L * n</code>.</li>
+</ol>
+<p><strong>Execution:</strong></p>
+<ul>
+<li>Let <code>H_n(x)</code> be <code>sha256(x)[:n]</code> (<code>hash_alg == 0</code>) or <code>blake3(x)[:n]</code> (<code>hash_alg == 1</code>), and <code>seed_pad = pk_seed \|\| 0^(64 - n)</code> (identical 64-byte prefix for both SHA-256 and BLAKE3).</li>
+<li><em>Implementation requirement:</em> For SHA-256, absorb <code>seed_pad</code> (64 B) into a cached midstate once. For BLAKE3, <code>blake3.c:135</code> only compresses a 64-byte block when <code>input_len &gt; 64</code>; implementations MUST pre-compress Block 0 (e.g., compressing <code>seed_pad</code> directly into <code>cv</code> or absorbing <code>&gt;= 65</code> bytes including the fixed <code>adrs_base[0..9]</code> prefix) so Block 0 is never re-compressed per step.</li>
+<li><strong>Index derivation:</strong></li>
+<li><code>mode == 0</code> or <code>2</code>: <code>msg_idx = base_2b(msg, b, len1)</code>, <code>cs = max_cs - sum(msg_idx)</code>, <code>cs_idx[len2 - 1 - i] = (cs &gt;&gt; (b * i)) &amp; (w - 1)</code>, <code>indexes = msg_idx + cs_idx</code> (identical to BIP 363 <code>wots_tw_message_to_indexes</code>).</li>
+<li><code>mode == 1</code>: <code>counter = be16(sig[0:2])</code>; <code>grind_adrs_prefix = adrs_base[0..8] \|\| u8(adrs_base[9] + 6)</code> (<code>adrs_base[10..13]</code> omitted, matching BIP 363 <code>H_grind</code>); <code>hashed = H_n(seed_pad \|\| grind_adrs_prefix \|\| msg \|\| 0^8 \|\| sig[0:2])</code>; <code>indexes = base_2b(hashed, b, L)</code>. If <code>sum(indexes) != target_sum</code>, <strong>fail with consensus script error</strong>.</li>
+<li><strong>Chain iteration</strong> (for <code>i in 0..L-1</code>, starting from <code>sig_chunk_i</code>; <code>adrs_base[10..13]</code> (<code>word1</code>) preserved verbatim):</li>
+<li>For <code>j in indexes[i] .. (w - 1) - 1</code>:</li>
+<li>Untweaked: <code>node = H_n(node)</code>.</li>
+<li>Tweaked: set <code>adrs[14..17] = be32(i)</code>, <code>adrs[18..21] = be32(j)</code>, <code>node = H_n(seed_pad \|\| adrs \|\| node)</code>.</li>
+<li><strong>Public key compression</strong> (<code>adrs_base[10..13]</code> preserved verbatim):</li>
+<li>Untweaked: <code>pk_out = H_n(tip_0 \|\| ... \|\| tip_{L-1})</code>.</li>
+<li>Tweaked: set <code>adrs[9] = adrs_base[9] + 1</code>, <code>adrs[14..21] = 0^8</code>, <code>pk_out = H_n(seed_pad \|\| adrs \|\| tip_0 \|\| ... \|\| tip_{L-1})</code>.</li>
+<li>Push <code>pk_out</code> (<code>n</code> bytes).</li>
+</ul>
+<p><strong>Exact Static Cost Formula &amp; <code>SizePass</code> Transfer Rule (<code>WOTS_PK</code>):</strong></p>
+<ul>
+<li><strong>SizePass transfer:</strong> Pop 5 items (<code>params</code>, <code>adrs_base</code>, <code>pk_seed</code>, <code>msg</code>, <code>sig</code>). Validate <code>LiteralValue(previous)</code> against all <code>params</code> validity rules above.</li>
+<li>If <code>LiteralValue(previous)</code> is a <strong>valid</strong> <code>WOTS_PK</code> <code>params</code>: push <code>16</code> (<code>n_code == 0</code>) or <code>32</code> (<code>n_code == 1</code>) and charge the exact constant-<code>params</code> formula below. Per <code>costs-and-fees.md:112</code> and <code>vm_cost.inc:296</code>, a valid preceding constant <code>params</code> applies even when <code>SizeState</code> is <code>Unknown</code> (because <code>WOTS_PK</code> work depends solely on <code>params</code>).</li>
+<li>If <code>LiteralValue(previous)</code> is <strong>absent or invalid</strong> (e.g., an invalid literal inside an unexecuted <code>IF</code> arm): push <code>32</code> and charge the global fallback <code>17,380</code> cu (preventing unsigned underflow on bad <code>target_sum</code>).</li>
+<li><code>SizeState</code> stays <code>Known</code> whenever entry state is <code>Known</code>.</li>
+<li><strong>Static cu formula (approved pricing):</strong></li>
+<li><code>c_T = ceil((22 + L * n + 9) / 64)</code> (SHA-256 midstate compression count; for BLAKE3's largest <code>T</code> at <code>4,342</code> B, <code>2 * c_T = 134</code> cu soundly upper-bounds BLAKE3's <code>11 cu/KiB</code> rate of <code>49</code> cu).</li>
+<li><code>S_max = L * (w - 1) - target_sum</code> if <code>mode == 1</code>, else <code>L * (w - 1)</code>.</li>
+<li><strong>Charge:</strong> <code>4 + 2 * (S_max + c_T + (mode == 1 ? 1 : 0))</code> cu (both <code>n = 16</code> and <code>n = 32</code> fit in 1 compression per <code>F</code> step after the 64 B <code>seed_pad</code> midstate: <code>22 + 32 = 54 &lt;= 55</code> B).</li>
+<li><strong>Fallback (absent/invalid <code>params</code>):</strong> <code>4 + 2 * (34 * 255 + 18) = 17,380</code> cu (strict upper bound over all valid parameter combinations; max <code>len(sig) = 4,256</code> B <span class="math-inline">$\le$</span> <code>MAX_ELEMENT_BYTES</code>).</li>
+<li><strong>Key values:</strong> BIP 363 WOTS+C = <strong>504 cu</strong>; BIP 363 WOTS-TW = <strong>1,074 cu</strong>; 67-chain plain WOTS (<code>n=32, b=4</code>) = <strong>2,082 cu</strong>.</li>
+<li><strong><code>CheckCostProfile</code> &amp; <code>Machine::Execute</code>:</strong> <code>ApprovedVmCostProfile</code> registers <code>c.opcode[0xb5] = {4, 0, 0}</code> (base 4). Under <code>approved_pricing == false</code> (draft/differential profiles), <code>WOTS_PK</code> charges <code>OpCost(0xb5, ...)</code> plus <code>(S_max + c_T + grind) * hash_step_cost</code> where <code>hash_step_cost</code> is derived from <code>OpCost(0xb8/0xba, {64}, {32}, schedule)</code>, preserving <code>executed_cost &lt;= charged_cost</code> across all <code>VmCostProfile</code>s.</li>
+</ul>
+<h3 id="3-3-tweak-merkle-0xb6-specification">3.3 <code>TWEAK_MERKLE</code> (<code>0xb6</code>) Specification</h3>
+<p><strong>Stack (bottom to top, <code>N(params)</code> on top):</strong></p>
+<pre><code class="language-text">leaf  auth_path  pk_seed  adrs_base  N(params)  →  root</code></pre>
+<p><strong>Parameter bitfield <code>N(params)</code>:</strong> Canonical VM <code>Numeric(params)</code> in <code>[0, 31]</code> (bits <code>5..127</code> MUST be <code>0</code>; values <code>&gt; 16</code> pushed via <code>PUSH_16</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Bits</th>
+<th>Field</th>
+<th>Values</th>
+<th>Justification</th>
+</tr></thead><tbody>
+<tr>
+<td><code>0..1</code></td>
+<td><code>hash_alg</code></td>
+<td><code>0</code> = SHA-256, <code>1</code> = BLAKE3, <code>2..3</code> = reserved (error)</td>
+<td>Matches <code>WOTS_PK</code></td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>n_code</code></td>
+<td><code>0</code> = <code>16</code> bytes, <code>1</code> = <code>32</code> bytes</td>
+<td>Matches <code>WOTS_PK</code></td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><code>adrs_mode</code></td>
+<td><code>0</code> = prefix-update (FXMSS), <code>1</code> = payload-update (XMSS &amp; FORS)</td>
+<td>Covers all 3 BIP 363 Merkle trees in one bit</td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td><code>hash_leaf</code></td>
+<td><code>0</code> = <code>leaf</code> is already a node hash (XMSS, FXMSS), <code>1</code> = first compute <code>F(pk_seed, adrs_base, leaf)</code> (FORS leaf preimage)</td>
+<td>Eliminates per-tree leaf-hashing glue in FORS</td>
+</tr>
+</tbody></table></div>
+<p><strong><code>start_height</code> and <code>start_index</code> extraction from <code>adrs_base</code> (22 B):</strong></p>
+<ul>
+<li><code>adrs_mode == 0</code> (FXMSS): <code>start_height = u8(adrs_base[0])</code>, <code>start_index = be64(adrs_base[1..8])</code>.</li>
+<li><code>adrs_mode == 1</code> (XMSS / FORS): <code>start_height = be32(adrs_base[14..17])</code>, <code>start_index = be32(adrs_base[18..21])</code>.</li>
+</ul>
+<p><strong>Canonical input validation (any violation is a consensus script error):</strong></p>
+<ol>
+<li><code>params</code> in <code>[0, 31]</code> with <code>hash_alg ∈ {0, 1}</code>.</li>
+<li><code>len(leaf) == n</code>, <code>len(pk_seed) == n</code>, <code>len(adrs_base) == 22</code>.</li>
+<li><code>len(auth_path) % n == 0</code>, and <code>k = len(auth_path) / n &lt;= 255</code>.</li>
+<li>Height overflow check: <code>start_height + k &lt;= 255</code> (<code>adrs_mode == 0</code>) or <code>start_height + k &lt;= UINT32_MAX</code> (<code>adrs_mode == 1</code>).</li>
+</ol>
+<p><strong>Execution:</strong></p>
+<ul>
+<li>Let <code>seed_pad = pk_seed \|\| 0^(64 - n)</code> (cached midstate / pre-compressed BLAKE3 Block 0), <code>node = leaf</code>, <code>adrs = adrs_base</code>.</li>
+<li>If <code>hash_leaf == 1</code>: <code>node = H_n(seed_pad \|\| adrs \|\| node)</code>.</li>
+<li>If <code>k == 0</code> (<code>auth_path</code> empty): the loop executes zero iterations and pushes <code>node</code> (<code>leaf</code> if <code>hash_leaf == 0</code>, or <code>F(pk_seed, adrs_base, leaf)</code> if <code>hash_leaf == 1</code>).</li>
+<li>For <code>j in 0..k-1</code>:</li>
+<li><code>sibling = auth_path[j*n : (j+1)*n]</code>.</li>
+<li><code>right = ((start_index &gt;&gt; j) &amp; 1) == 1</code>.</li>
+<li>If <code>adrs_mode == 0</code>: <code>adrs[0] = start_height + j + 1</code>; <code>adrs[1..8] = be64(start_index &gt;&gt; (j + 1))</code>.</li>
+<li>If <code>adrs_mode == 1</code>: <code>adrs[14..17] = be32(start_height + j + 1)</code>; <code>adrs[18..21] = be32(start_index &gt;&gt; (j + 1))</code>.</li>
+<li><code>node = H_n(seed_pad \|\| adrs \|\| (right ? sibling \|\| node : node \|\| sibling))</code>.</li>
+<li>Push <code>node</code> (<code>n</code> bytes).</li>
+</ul>
+<p><strong>Exact Static Cost Formula &amp; <code>SizePass</code> Transfer Rule (<code>TWEAK_MERKLE</code>):</strong></p>
+<ul>
+<li><strong>SizePass transfer:</strong> Pop 5 items (<code>params</code>, <code>adrs_base</code>, <code>pk_seed</code>, <code>auth_path</code>, <code>leaf</code>), capturing <code>proof_bound = bound(auth_path)</code>. Validate <code>LiteralValue(previous)</code>.</li>
+<li>If <code>LiteralValue(previous)</code> is a <strong>valid</strong> <code>TWEAK_MERKLE</code> <code>params</code>: push <code>16</code> (<code>n_code == 0</code>) or <code>32</code> (<code>n_code == 1</code>); <code>step_cost = (n == 32 ? 4 : 2)</code> (<code>22 + 32 = 54 B</code> is 1 compression = <code>2 cu</code>; <code>22 + 64 = 86 B</code> is 2 compressions = <code>4 cu</code>), <code>steps = min(255, proof_bound / n) + hash_leaf</code>, charge <strong><code>3 + step_cost * steps</code> cu</strong> (in <code>Unknown</code> state, <code>proof_bound = MAX_ELEMENT_BYTES</code>, so <code>steps = 255 + hash_leaf</code>).</li>
+<li>If <code>LiteralValue(previous)</code> is <strong>absent or invalid</strong>: push <code>32</code> and charge <strong><code>3 + 4 * (min(255, proof_bound / 16) + 1)</code> cu</strong> (<code>1,027</code> cu in <code>Unknown</code> state).</li>
+<li><code>SizeState</code> stays <code>Known</code> whenever entry state is <code>Known</code>.</li>
+<li><strong><code>CheckCostProfile</code> &amp; <code>Machine::Execute</code>:</strong> <code>ApprovedVmCostProfile</code> registers <code>c.opcode[0xb6] = {3, 0, 0}</code>, and <code>Machine::Execute</code> charges <code>RawMul(step_cost, k + hash_leaf)</code> mirroring <code>0xc0</code>/<code>0xc1</code> (<code>vm.cpp:2029</code>). Under <code>approved_pricing == false</code>, <code>step_cost</code> uses <code>OpCost(0xb8/0xba, {64 or 128}, {32}, schedule)</code>.</li>
+<li><strong>Key values:</strong> UXMSS 1-step = <strong>5 cu</strong>; UXMSS 255-step = <strong>513 cu</strong>; XMSS 9-step = <strong>21 cu</strong>; FORS 13-step (<code>hash_leaf=1</code>) = <strong>31 cu</strong>.</li>
+</ul>
+<hr/>
+<h2 id="4-proof-of-sufficiency-four-wallet-scripts-built-from-part-a">4. Proof-of-Sufficiency: Four Wallet Scripts Built from Part A</h2>
+<p>All four scripts fit comfortably inside Lotus VM limits (<code>10,000</code> B script, <code>8,192</code> B element, <code>1,000,000</code> cu invocation cap) and rely on PR #774's <code>SLICE</code> (<code>0x95</code>) / <code>SPLICE</code> (<code>0x96</code>) to keep <code>SizePass</code> bounds exact:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Wallet Script</th>
+<th>Description</th>
+<th>Script Bytes</th>
+<th>Witness Bytes</th>
+<th>Static Script Cost (<code>cu</code>)</th>
+<th>% of 1M Cap</th>
+<th>Speedup vs. 86,734 cu Baseline</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>(a) Stateful SHRINCS + on-chain counter</strong></td>
+<td>Self-initialized single-lineage stateful vault/anchor UTXO. <code>STATEVERIFY</code> enforces monotone floor <code>ord &gt;= on_chain_ord</code>; <code>ENFORCEOUTPUT</code> advances <code>next_on_chain_ord = ord + 1</code> on continuation. Separate MAST branch holds (c).</td>
+<td>~280 B</td>
+<td>564 B (UXMSS #0) – 4,631 B (depth 255)</td>
+<td><strong>~890 cu</strong> (#0) – <strong>~1,400 cu</strong> (depth 255)</td>
+<td>0.09% – 0.14%</td>
+<td><strong>97×</strong> (#0)</td>
+</tr>
+<tr>
+<td><strong>(b) Stateful SHRINCS without on-chain counter</strong></td>
+<td>Stateless UTXO script; wallet tracks <code>next_ctr</code> locally and consults indexer (<code>max(local_next_ctr, indexer_max_used_ctr + 1)</code>). Uses constant-length <code>SPLICE</code> (<code>514 SPLICE</code>, <code>18 SPLICE</code>) for tight <code>auth_path</code> bound. Separate MAST branch holds (c).</td>
+<td>~210 B</td>
+<td>548 B (#0) – 4,615 B (depth 255)</td>
+<td><strong>~785 cu</strong> (#0) – <strong>~1,295 cu</strong> (depth 255)</td>
+<td>0.08% – 0.13%</td>
+<td><strong>110×</strong> (#0)</td>
+</tr>
+<tr>
+<td><strong>(c) Stateless BIP 363 fallback in script</strong></td>
+<td>Full <code>slh_dsa_verify</code> (<code>H_msg_sl</code> + <code>10 ENUMERATE</code> FORS via <code>TWEAK_MERKLE</code> + <code>T_k</code> + <code>5 ENUMERATE</code> Hypertree via <code>WOTS_PK</code> + <code>TWEAK_MERKLE</code>), byte-for-byte compatible with BIP 363 v0.2.0 (<code>L(tx)</code> incl. 2× wire bytes ~21.5k cu).</td>
+<td>~560 B</td>
+<td>5,777 B</td>
+<td><strong>~8,500–9,500 cu</strong></td>
+<td>0.90%</td>
+<td><strong>9–10×</strong></td>
+</tr>
+<tr>
+<td><strong>(d) Bare one-time-key address</strong></td>
+<td>Single-use WOTS+C (<code>n=16, L=32</code>), tweaked WOTS-TW (<code>n=32, L=67</code>, 256-bit classical / 128-bit quantum), or plain WOTS (<code>n=32, L=67</code>).</td>
+<td>~70 B (WOTS+C) / ~45 B (plain)</td>
+<td>514 B (WOTS+C) / 2,144 B (32 B)</td>
+<td><strong>~595 cu</strong> (WOTS+C) / <strong>~2,140–2,150 cu</strong> (32 B)</td>
+<td>0.06% / 0.21%</td>
+<td><strong>146×</strong> / <strong>40×</strong></td>
+</tr>
+</tbody></table></div>
+<h3 id="4-1-critical-consensus-amp-tree-shape-rules-for-script-a">4.1 Critical Consensus &amp; Tree-Shape Rules for Script (a)</h3>
+<ol>
+<li><strong>Self-initialized single-lineage stateful vault/anchor UTXO:</strong> External senders using standard <code>CHECKSIG</code> wallets do NOT execute <code>ENFORCEOUTPUT</code> and therefore cannot attach <code>HAS_STATE</code> to outputs (<code>state-output-unauthorized</code>, <code>scripts.md:881</code>), while unconditional <code>STATEVERIFY</code> fails on coins lacking <code>HAS_STATE</code> (<code>vm.cpp:2639</code>). Moreover, per-UTXO <code>state_root</code> orders spends only along <strong>one continuing UTXO lineage</strong>. Accordingly, Script (a) is initialized by the owner's own covenant transaction (or branches on <code>INPUTINDEX UTXOFLAGS 4 AND</code> for initial <code>on_chain_ord = 0</code> entry into a single continuing lineage) and MUST NOT share its SHRINCS key across multiple independent UTXOs unless also backed by a shared durable local counter.</li>
+<li><strong>Exact tree-shape-specific leaf ordinal <code>ord</code>:</strong> BIP 363 signatures encode <code>(leaf_height, leaf_index)</code>, not <code>state_ctr</code>. In UXMSS (<code>shrincs_sf_leaf_select</code>), <code>leaf_index == 1</code> for spends <code>0..d-1</code> and <code>leaf_index == 0</code> for spend <code>d</code>! Script (a) commits to the key's tree shape <code>(UXMSS depth d)</code> or <code>(BXMSS depth d)</code> and computes a strictly-increasing ordinal <code>ord</code>:</li>
+<li><strong>UXMSS (depth <code>d</code>):</strong> require <code>leaf_index &lt;= 1</code>, <code>1 &lt;= 255 - leaf_height &lt;= d</code>, and <code>ord = ((255 - leaf_height) &lt;&lt; 1) - leaf_index</code> (yielding <code>1, 3, ..., 2d-1</code> for <code>leaf_index = 1</code> and <code>2d</code> for <code>leaf_index = 0</code>).</li>
+<li><strong>BXMSS (depth <code>d</code>):</strong> require <code>leaf_height == 255 - d</code>, <code>leaf_index &lt; 2^d</code>, and <code>ord = leaf_index</code>.</li>
+<li><strong>Monotone floor &amp; terminal drain:</strong> Script (a) enforces <strong><code>ord &gt;= on_chain_ord</code></strong> (NOT <code>==</code>), writing <code>next_on_chain_ord = ord + 1</code> into the successor output via <code>ENFORCEOUTPUT</code>. This lets a wallet that tracked an unconfirmed tx at <code>ord</code> safely bump to <code>ord + 1</code> (or <code>ord + 2</code> for UXMSS) on retry without trapping the coin. On terminal full drain, the owner either keeps a dust state-anchor continuation output or permanently retires the key.</li>
+<li><strong>Tight <code>SizePass</code> extraction:</strong> Script (a) and (b) strip the fixed header and 514 B WOTS+C body using constant-length <code>SPLICE</code> (<code>514 SPLICE</code>, <code>18 SPLICE</code>), NOT <code>SPLIT</code>, so <code>SizePass</code> preserves the exact <code>bound(auth_path) = 16 * leaf_depth</code> (5 cu at UXMSS #0 instead of 71 cu).</li>
+<li><strong>MAST branch separation:</strong> Placing Script (a)/(b) in Branch 0 and Script (c) in Branch 1 means normal stateful spends reveal only ~210–280 B of script.</li>
+</ol>
+<hr/>
+<h2 id="5-concrete-hazard-analysis-lotus-specific">5. Concrete Hazard Analysis (Lotus-Specific)</h2>
+<ol>
+<li><strong>Key reuse leak (WOTS+C exact security bound):</strong> Signing two distinct messages <span class="math-inline">$m_1 \neq m_2$</span> with the same WOTS+C leaf (<code>w=16, L=32, S=240</code>) reveals chain values at <span class="math-inline">$\min(d_1[i], d_2[i])$</span> for all 32 chains. Exact dynamic programming over constant-sum-240 vectors shows <span class="math-inline">$\mathbb{E}[\sum \min(d_1, d_2)] \approx 155.5$</span>, and the attacker's <code>H_grind</code> forgery cost (searching for a third message/counter with <span class="math-inline">$z_i \ge \min(d_1[i], d_2[i])$</span> and <span class="math-inline">$\sum z_i = 240$</span>) has <strong>median <span class="math-inline">$2^{38.6}$</span> SHA-256 hashes (5th percentile <span class="math-inline">$2^{31.7}$</span>, 1-in-500 <span class="math-inline">$2^{26.9}$</span>)</strong>—requiring only <strong>0.15 to 18.5 seconds on a single RTX 4090 GPU (~1.1 s on 16 GPUs)</strong>. This is <strong>6–800× faster than Lotus's 2-minute PoW block interval</strong>. <strong>Any single leaf reuse on an unspent UTXO must be treated as immediately exploitable.</strong></li>
+<li><strong>The only protocol-level reuse case on Lotus (unconfirmed tx + Snowstorm conflict):</strong></li>
+<li>Lotus has <strong>no RBF and no fee bumping</strong>. A single well-behaved device never signs a replacement for a live tx.</li>
+<li>The only reuse case is an <strong>unconfirmed tx that never confirms</strong> (mempool eviction, network partition, or conflicting spend). Wallets MUST persist <code>next_ctr → next_ctr + 1</code> (<code>fsync</code>/durable rollback-resistant storage) <strong>before</strong> signing (store-then-sign; note VM/disk snapshot rollback remains a single-device hazard per BIP 363 <code>state.md</code>).</li>
+<li><strong>Re-broadcast rule:</strong> Re-broadcasting an unconfirmed tx MUST re-send the <strong>persisted raw signed transaction bytes</strong>—NEVER rebuild and re-sign at an already-committed counter (e.g., an updated anti-fee-sniping <code>tx.lock</code> changes <code>SIGHASH</code> and leaks the leaf!).</li>
+<li><strong>Snowstorm conflict:</strong> If two conflicting transactions signed with the <em>same</em> leaf hit the P2P network, the cryptographic leak occurs <strong>immediately on the wire regardless of which transaction wins a Snowstorm vote</strong> (and Snowstorm is pre-consensus agreement, not PoW finality). Because a single GPU can forge in seconds, even a single-use-per-UTXO key is exposed to a pre-confirmation theft race until a PoW block confirms and drains the coin; reused keys remain permanently compromised.</li>
+<li><strong>Two devices on one seed:</strong> Concurrent stateful signing from two devices without synchronized durable state guarantees leaf reuse. Mitigation: derive disjoint per-device keys/accounts, or restrict secondary/restored devices to the stateless path (BIP 363 <code>state.md</code>).</li>
+<li><strong>Wallet trusting a remote indexer (Chronik):</strong> A malicious or lagging remote indexer can omit recent confirmed or unconfirmed spends and report a stale counter, tricking a wallet into reusing a leaf. Note that even in Script (a), <code>STATEVERIFY</code> rejects a stale counter <em>at node validation</em>, <strong>after</strong> the tricked wallet has already broadcast the reused-leaf signature! Mitigation:</li>
+<li>Script (a) wallets reading <code>on_chain_ord</code> from a remote indexer MUST verify the UTXO Merkle inclusion proof against PoW header <code>utxo_root</code> (<code>StateRoot</code>) (or use local durable state / stateless sweep).</li>
+<li>Script (b) wallets MUST compute <code>next_ctr = max(local_next_ctr, indexer_max_used_ctr + 1)</code> and never rely solely on an unauthenticated remote indexer.</li>
+<li><strong>Restore with an unconfirmed spend (skip-ahead margin):</strong> Neither the chain nor an indexer observes a locally signed, unbroadcast tx (and an indexer may miss an unconfirmed mempool tx). Mitigation:</li>
+<li><strong>Default (recommended):</strong> On any seed restore, sign with the <strong>stateless fallback path</strong> and sweep to freshly generated keys.</li>
+<li><strong>Continuation fallback (long-lived covenant):</strong> Apply a skip-ahead margin <span class="math-inline">$M \ge 16$</span> (<code>ord = on_chain_ord + M</code> for BXMSS; <code>ord = on_chain_ord + 2*M</code> for UXMSS, noting UXMSS skip-ahead permanently adds <code>16*M</code> B to future signatures whereas BXMSS adds <code>0</code> B).</li>
+</ol>
+<hr/>
+<h2 id="6-part-b-native-bip-363-opcodes">6. Part B: Native BIP 363 Opcodes</h2>
+<p><strong>Status (owner decision 2026-12-15):</strong> active at genesis. <code>0xfb</code> and <code>0xfc</code> are assigned in <code>docs/lotus/tools/opcodes.json</code>; there is no activation height and no pre-activation <code>OP_SUCCESS</code> behaviour. The normative rule is <a href="../scripts.html#checkshrincs">CHECKSHRINCS</a> and the price is the <a href="../costs-and-fees.html#cost-schedule">cost schedule</a>: <code>CHECKSHRINCS</code> is checked inline and <code>CHECKSHRINCSVERIFY</code> is deferred to the block's signature batch (one item per check, verified in parallel), priced as a batch of one. The static formula there (stateless 8,000, stateful 800 + 2 per level, 5 per KiB of message and context; calibrated by lotusd <code>test_vm_cost_work</code>, group <code>shrincs</code>) replaces §6.2. §6.3 and §6.4 describe the abandoned soft-fork plan and are kept as history.</p>
+<h3 id="6-1-opcode-pair-amp-semantics">6.1 Opcode Pair &amp; Semantics</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Byte</th>
+<th>Name</th>
+<th>Before the 2026-12-15 decision</th>
+<th>Stack</th>
+<th>Behavior on Non-Verifying Sig</th>
+<th>Behavior on Malformed Non-Sig Operand</th>
+</tr></thead><tbody>
+<tr>
+<td><strong><code>0xfb</code></strong></td>
+<td><code>CHECKSHRINCS</code></td>
+<td><code>OP_SUCCESS_251</code></td>
+<td><code>sig msg ctx pubkey N(mode) → Boolean</code></td>
+<td>Pushes <code>N(0)</code> (false), inline</td>
+<td>Script error</td>
+</tr>
+<tr>
+<td><strong><code>0xfc</code></strong></td>
+<td><code>CHECKSHRINCSVERIFY</code></td>
+<td><code>OP_SUCCESS_252</code></td>
+<td><code>sig msg ctx pubkey N(mode) → empty</code></td>
+<td>Fails script; deferred/parallel eligible</td>
+<td>Script error</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>No dependency on following instruction</strong> (<code>scripts.md</code> §Signature results).</li>
+<li><strong>Exact validation order (matching <code>CHECKDATASIG</code>):</strong></li>
+<li>Check non-signature operands first (script error in both <code>0xfb</code> and <code>0xfc</code>): <code>mode ∈ {0, 1, 2}</code> (canonical VM numeric), <code>len(pubkey) == 48</code>, <code>len(ctx) &lt;= 255</code>.</li>
+<li>Check signature operand (non-verifying -&gt; push <code>N(0)</code> in <code>0xfb</code>, fail script in <code>0xfc</code>, matching <code>scripts.md:760</code>): empty <code>sig</code>, wrong length, mode-vs-indicator mismatch (<code>mode == 1 &amp;&amp; indicator == 0xff</code>, or <code>mode == 2 &amp;&amp; indicator &lt; 0xff</code>), or <code>shrincs_verify(msg, sig, ctx, pubkey) == False</code>.</li>
+<li><strong>Simulation:</strong> Under <code>EvaluateVmSimulated</code> with <code>AssumeSignatures()</code>, both opcodes still enforce step 1 (non-sig operand checks) and accept simulated signatures, matching <code>CHECKSIG</code>/<code>CHECKDATASIG</code>.</li>
+</ul>
+<h3 id="6-2-exact-static-cost-formula-amp-sizepass-transfer-rule-part-b">6.2 Exact Static Cost Formula &amp; <code>SizePass</code> Transfer Rule (Part B)</h3>
+<ul>
+<li><strong>SizePass transfer:</strong> Pop 5 items (<code>mode</code>, <code>pubkey</code>, <code>ctx</code>, <code>msg</code>, <code>sig</code>), capturing <code>sig_bound = bound(sig)</code>, <code>msg_bound = bound(msg)</code>, <code>ctx_bound = bound(ctx)</code>. Push <code>16</code> for <code>0xfb</code>, nothing for <code>0xfc</code>. <code>SizeState</code> stays <code>Known</code>.</li>
+<li><strong>Static cu formula (<code>C_enforce</code>):</strong></li>
+<li>Message-hash surcharge: <code>h_msg_cu = ceil(5 * (msg_bound + ctx_bound) / 1024)</code> (matches <code>SHA256</code> per-KiB rate of <code>5 cu/KiB</code>).</li>
+<li>Core verification cost <code>v_cu</code> (at <code>2 cu</code> per SHA-256 compression, matching <code>APPROVED_MERKLE_STEP[2]</code>):</li>
+<li>Let <code>m = LiteralValue(previous)</code> if it is a valid mode in <code>{0, 1, 2}</code>, else absent.</li>
+<li>If <code>m == 1</code> (even in <code>Unknown</code> state, per <code>costs-and-fees.md:112</code>, using <code>sig_bound = 8,192 -&gt; depth_bound = 255</code>) OR (<code>m == 0</code> and <code>sig_bound &lt; 5,777</code>):</li>
+<li>Stateful path only: <code>depth_bound = min(255, sig_bound &gt; 532 ? (sig_bound - 532) / 16 : 0)</code>.</li>
+<li><code>v_cu = 10 + 2 * (254 + depth_bound)</code> (explicitly including the 4 fixed <code>H_msg_sf</code> compressions -&gt; <code>255..509</code> compressions, <strong>520 cu</strong> at UXMSS #0 to <strong>1,028 cu</strong> at depth 255).</li>
+<li>Otherwise (<code>m == 2</code>, absent/invalid <code>mode</code>, or <code>m == 0</code> with <code>sig_bound &gt;= 5,777</code> / <code>Unknown</code> state):</li>
+<li>Stateless worst case: <code>v_cu = 10 + 2 * 2,792 = 5,594</code> cu.</li>
+<li><strong>Total:</strong> <code>v_cu + h_msg_cu</code> cu (covers a batch of one for <code>CHECKSHRINCSVERIFY</code> as required by <code>costs-and-fees.md</code>).</li>
+</ul>
+<h3 id="6-3-soft-fork-tightening-proof-amp-required-lotusd-plumbing">6.3 Soft-Fork Tightening Proof &amp; Required <code>lotusd</code> Plumbing</h3>
+<ol>
+<li><strong>Pre-activation (<code>height &lt; shrincsActivationHeight</code> or unset):</strong></li>
+<li><code>0xfb</code> and <code>0xfc</code> are NOT in <code>GenesisAssigned(op)</code>. <code>Scan</code> returns <code>true</code> -&gt; <code>VmStatus::AutomaticSuccess</code> (<code>validation.cpp:6450-6452, 6496-6498</code>), charging <code>C_account = structural = script.size() * 1 cu</code>.</li>
+<li>Relay policy (<code>RevealsReservedOpcode</code>, <code>origin/feat/crypto-opcodes</code> <code>80dbe5e5ba</code>, <strong>prerequisite</strong>) refuses mempool/relay of txs revealing <code>0xfb</code>/<code>0xfc</code> when <code>require_standard</code> is true.</li>
+<li><strong>Required <code>lotusd</code> Part B separation (not yet present in <code>staging/testnet-reset</code>):</strong></li>
+<li><code>TransactionStaticInvocationCost</code> (<code>vm.cpp:3270</code>) and <code>V2TransactionLinearCost</code> (<code>primitives/block.cpp:740</code>, <code>g_v2_tx_cost_cache</code>) MUST be pinned to <code>Scan(..., /*genesis=*/true, false)</code> so <code>C_account</code>, <code>L(tx)</code>, <code>FeeFloorFor</code>, mandatory fee burn, coinbase claim, and <code>StateRoot</code> remain <strong>permanently frozen</strong> on genesis rules.</li>
+<li>Active fork flags (<code>SCRIPT_VERIFY_SHRINCS</code>, set by <code>GetNextBlockScriptFlags</code> when <code>height &gt;= shrincsActivationHeight</code>) MUST be threaded into <code>EvaluateVmCharged</code> (enforcing <code>MAX_INVOCATION_COST</code> on <code>C_enforce</code>), into a separate post-activation <code>C_enforce</code> block script-cost budget check (<code>sum C_enforce &lt;= 2 * max_block_size</code>) in <code>V2BlockScriptCostWithinBudget</code> (without polluting <code>g_v2_tx_cost_cache</code>), into <code>ScriptCacheKey</code> (guaranteeing reorg-safe cache isolation across <code>shrincsActivationHeight</code>), and into <code>VmScriptRevealsReservedOpcode</code> (refusing <code>0xfb</code>/<code>0xfc</code> before activation and relaying them after).</li>
+<li><strong>Tightening invariant (<code>Valid_post ⊆ Valid_pre</code>):</strong></li>
+<li>For any witness <span class="math-inline">$W$</span> accepted post-activation:</li>
+<li>If <span class="math-inline">$W$</span> contains neither <code>0xfb</code> nor <code>0xfc</code> (or has an earlier unassigned success byte), pre- and post-activation behavior and costs are identical.</li>
+<li>If <span class="math-inline">$W$</span>'s first unassigned-at-genesis byte is <code>0xfb</code> or <code>0xfc</code>, post-activation <code>Scan</code> proved no preceding <code>EMITLOG</code> or malformed push exists, so pre-activation <code>Scan</code> returns <code>AutomaticSuccess</code>.</li>
+<li>Because every assigned opcode has strictly positive cost (<span class="math-inline">$\ge 1$</span> cu), <span class="math-inline">$C_{\text{enforce}}(W) = \text{structural}(W) + \text{instructions}(W) \ge \text{structural}(W) = C_{\text{account}}(W)$</span>. Thus <span class="math-inline">$C_{\text{enforce}}(W) \le 1{,}000{,}000 \implies C_{\text{account}}(W) \le 1{,}000{,}000$</span>, and <span class="math-inline">$\sum C_{\text{enforce}} \le 2 \cdot \text{block\_size\_limit} \implies \sum C_{\text{account}} \le 2 \cdot \text{block\_size\_limit}$</span>.</li>
+<li>Because monetary accounting (<code>L(tx)</code>, <code>C_block</code>, <code>FeeFloorFor</code>, burns, coinbase claim, <code>StateRoot</code>) uses frozen <code>C_account</code>, every post-activation valid block is accepted by pre-activation nodes with the <strong>exact same</strong> <code>StateRoot</code>. <strong>Q.E.D.</strong></li>
+</ol>
+<h3 id="6-4-activation-parameters-amp-upgrade-hygiene">6.4 Activation Parameters &amp; Upgrade Hygiene</h3>
+<ul>
+<li><code>Consensus::Params::shrincsActivationHeight</code> (<code>std::optional&lt;int&gt;</code>):</li>
+<li><strong>Mainnet:</strong> <code>std::nullopt</code> (UNSET — requires a future release with <span class="math-inline">$\ge$</span> 6 months' notice per <code>scripts.md:1026</code>).</li>
+<li><strong>Testnet:</strong> <code>std::nullopt</code> (UNSET until BIP 363 reaches Complete status and activation is scheduled; note testnet has <code>fRequireStandard = false</code> in <code>chainparams.cpp:410</code>, so wallets MUST never create unguarded <code>0xfb</code>/<code>0xfc</code> outputs on testnet before testnet activation).</li>
+<li><strong>Regtest:</strong> <code>0</code> (active by default for automated test suites, overridable via <code>-shrincsactivationheight</code>; standalone pre-activation <code>test_vm.cpp</code> <code>OP_SUCCESS</code> vectors keep passing when <code>SCRIPT_VERIFY_SHRINCS</code> is unset).</li>
+<li><strong>Part B prerequisite:</strong> Depends on <code>RevealsReservedOpcode</code> relay-policy enforcement (<code>origin/feat/crypto-opcodes</code>) being merged before genesis.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

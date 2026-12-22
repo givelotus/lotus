@@ -19,6 +19,79 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func TestEnrollmentLinkURL(t *testing.T) {
+	siteOrigin, err := url.Parse("https://lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	walletOrigin, err := url.Parse("https://wallet.lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &signup{
+		origin: siteOrigin,
+		edge:   &hostedEdge{browserOrigin: siteOrigin, walletOrigin: walletOrigin},
+	}
+	const tok = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	if got, want := svc.enrollmentLinkURL("https://wallet.lotus.net", tok), "https://wallet.lotus.net/#enroll="+tok; got != want {
+		t.Fatalf("wallet origin link = %q, want %q", got, want)
+	}
+	if got, want := svc.enrollmentLinkURL("https://lotus.net", tok), "https://lotus.net/citizens/#enroll="+tok; got != want {
+		t.Fatalf("site origin link = %q, want %q", got, want)
+	}
+	if got, want := svc.enrollmentLinkURL("https://evil.example", tok), "https://lotus.net/citizens/#enroll="+tok; got != want {
+		t.Fatalf("untrusted origin link = %q, want %q", got, want)
+	}
+}
+
+func TestExistingAccountLinkURLAndIssuance(t *testing.T) {
+	siteOrigin, err := url.Parse("https://lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	walletOrigin, err := url.Parse("https://wallet.lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &signup{
+		origin: siteOrigin,
+		edge:   &hostedEdge{browserOrigin: siteOrigin, walletOrigin: walletOrigin},
+	}
+	tok := tokenEncoding.EncodeToString(make([]byte, 32))
+
+	if got, want := svc.existingAccountLinkURL("https://wallet.lotus.net", tok), "https://wallet.lotus.net/#signin="+tok; got != want {
+		t.Fatalf("wallet origin existing-account link = %q, want %q", got, want)
+	}
+	if got, want := svc.existingAccountLinkURL("https://lotus.net", tok), "https://lotus.net/citizens/#signin="+tok; got != want {
+		t.Fatalf("site origin existing-account link = %q, want %q", got, want)
+	}
+	if got, want := svc.existingAccountLinkURL("https://evil.example", tok), "https://lotus.net/citizens/#signin="+tok; got != want {
+		t.Fatalf("untrusted origin existing-account link = %q, want %q", got, want)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://wallet.lotus.net/#signin=" + tok,
+	}); err != nil {
+		t.Fatalf("expected valid wallet existing-account issuance, got %v", err)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://lotus.net/citizens/#signin=" + tok,
+	}); err != nil {
+		t.Fatalf("expected valid site existing-account issuance, got %v", err)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://wallet.lotus.net/#signin=not-valid",
+	}); err == nil {
+		t.Fatal("expected invalid token to be rejected")
+	}
+}
+
 func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 	dsn := os.Getenv("LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -126,6 +199,14 @@ func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 	queued := func(email string) int {
 		return count("SELECT count(*) FROM citizens.enrollment_delivery_fixture WHERE email = $1", email)
 	}
+	queuedKind := func(email, kind string) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM citizens.enrollment_delivery_fixture WHERE email = $1 AND kind = $2", email, kind).Scan(&n); err != nil {
+			t.Fatal("check fixture kind count:", err)
+		}
+		return n
+	}
 	accounts := func(email string) int {
 		return count("SELECT count(*) FROM citizens.accounts WHERE email = $1", email)
 	}
@@ -157,6 +238,41 @@ func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 		if err := pool.QueryRow(ctx, "SELECT token_digest = $2 FROM citizens.mailbox_enrollments WHERE email = $1",
 			email, digest[:]).Scan(&matches); err != nil || !matches {
 			t.Fatal("enrollment digest mismatch")
+		}
+		return token
+	}
+	latestExistingAccountToken := func(email string) string {
+		t.Helper()
+		var kind, href string
+		if err := pool.QueryRow(ctx, `
+			SELECT kind, href FROM citizens.enrollment_delivery_fixture
+			WHERE email = $1 ORDER BY ordinal DESC LIMIT 1
+		`, email).Scan(&kind, &href); err != nil {
+			t.Fatal("read queued existing-account fixture:", err)
+		}
+		link, err := url.Parse(href)
+		if err != nil || kind != existingAccountMailKind || link.Host != browserOrigin.Host ||
+			link.Scheme != browserOrigin.Scheme || link.Path != "/citizens/" || link.RawQuery != "" {
+			t.Fatal("unexpected existing-account link structure")
+		}
+		values, err := url.ParseQuery(link.Fragment)
+		if err != nil || len(values) != 1 || len(values["signin"]) != 1 {
+			t.Fatal("expected a single signin fragment parameter")
+		}
+		token := values.Get("signin")
+		raw, err := tokenEncoding.DecodeString(token)
+		if err != nil || len(raw) != 32 {
+			t.Fatal("invalid existing-account token representation")
+		}
+		digest := sha256.Sum256(raw)
+		var matches bool
+		if err := pool.QueryRow(ctx, `
+			SELECT n.token_digest = $2
+			FROM citizens.existing_account_notices AS n
+			JOIN citizens.accounts AS a ON a.id = n.account_id
+			WHERE a.email = $1
+		`, email, digest[:]).Scan(&matches); err != nil || !matches {
+			t.Fatal("existing-account digest mismatch")
 		}
 		return token
 	}
@@ -230,8 +346,18 @@ func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 	if res := complete(one, token, legacy); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "INVALID_ENROLLMENT_TOKEN") {
 		t.Fatal("completion accepted a consumed token:", res.Code)
 	}
-	if res := start(one, clean); res.Code != http.StatusOK || res.Body.String() != generic || queued(clean) != 1 {
-		t.Fatal("existing email changed response or queued mail")
+	if res := start(one, clean); res.Code != http.StatusOK || res.Body.String() != generic ||
+		res.Header().Get("Cache-Control") != "no-store" || len(res.Result().Cookies()) != 0 {
+		t.Fatal("existing email changed response")
+	}
+	if queuedKind(clean, enrollmentMailKind) != 1 || queuedKind(clean, existingAccountMailKind) != 1 || queued(clean) != 2 {
+		t.Fatalf("existing email did not queue 1 existing-account reminder (enrollment=%d, existing-account=%d, total=%d)",
+			queuedKind(clean, enrollmentMailKind), queuedKind(clean, existingAccountMailKind), queued(clean))
+	}
+	_ = latestExistingAccountToken(clean)
+	if res := start(two, clean); res.Code != http.StatusOK || res.Body.String() != generic ||
+		queuedKind(clean, enrollmentMailKind) != 1 || queuedKind(clean, existingAccountMailKind) != 1 || queued(clean) != 2 {
+		t.Fatal("repeat request within 2-minute cooldown changed response or queued additional mail")
 	}
 
 	old, oldToken, err := first.createAccount(ctx, email, "Unverified legacy name", passwordHash(legacy))

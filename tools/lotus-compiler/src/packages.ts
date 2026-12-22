@@ -12,11 +12,13 @@
  * clock, VM call (`OP_DEFINE` / `OP_INVOKE`) or environment input.
  */
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import { bytes, concat, cs, hex, tagged, type Span } from './compiler.js';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, type CommitmentProfile, type Span } from './compiler.js';
 import { CompileError, SourceManager, diagnostic } from './diagnostics.js';
 import {
   DEFAULT_COMPILER_EDITION,
+  builtinInEdition,
   DEFAULT_OPTIMIZER_VERSION,
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
@@ -38,6 +40,8 @@ import {
   type Helper,
   type HelperStmt,
   type ImportDecl,
+  type InterfaceDecl,
+  type InterfaceRef,
   type LanguageVersion,
   type LinkedContract,
   type Method,
@@ -61,11 +65,11 @@ export const LOCK_SCHEMA = 'lotus/package-lock/1';
 export const BUILD_GRAPH_SCHEMA = 'lotus/build-graph/1';
 const TARGET = 'P01-P02-P03-candidate-2026-10-14';
 const BUILTINS = new Set([
-  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
+  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'checkmultisig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
   'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
   'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
-  'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'merkle_root_sorted', 'merkle_root_indexed',
+  'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'bit_shr', 'popcount', 'keccak256', 'sha3_256', 'bls_g1_msm', 'bls_pairing_check', 'mul_mod', 'mod_exp', 'mod_inv', 'checksig_with', 'checkmultisig_with', 'checkdatamultisig', 'merkle_root_sorted', 'merkle_root_indexed', 'wots_pk', 'tweak_merkle',
   'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
 ]);
 const COMMITMENT_BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root']);
@@ -285,7 +289,7 @@ export function parseManifest(text: string, file: string): Manifest {
 // ---------------------------------------------------------------------------
 // Package scanning: one immutable snapshot of each package's declared files.
 
-export function scanPackage(project: string, locator: string, isRoot: boolean, budget: { bytes: number; limit: number }): PackageInfo {
+export function scanPackage(project: string, locator: string, isRoot: boolean, budget: { bytes: number; limit: number }, hash = tagged): PackageInfo {
   const dir = locator === '.' ? project : join(project, ...locator.split('/'));
   let real: string;
   try { real = realpathSync(dir); } catch { throw new PackageError('manifest', `package directory ${locator} does not exist`, locator); }
@@ -340,16 +344,16 @@ export function scanPackage(project: string, locator: string, isRoot: boolean, b
     }
   };
   walk(srcReal, '');
-  const files: PackageFile[] = [{ path: MANIFEST_FILE, content: manifestBytes, digest: tagged('package/file', bytes(manifestBytes)) }];
+  const files: PackageFile[] = [{ path: MANIFEST_FILE, content: manifestBytes, digest: hash('package/file', bytes(manifestBytes)) }];
   for (const [rel, module] of declared) {
     const abs = found.get(rel), display = posix(root, manifest.source, rel);
     if (!abs) throw new PackageError('missing-module', `declared module ${module} has no file (names are case-sensitive)`, display);
     const content = readContained(abs, display);
     decode(content, display);
-    files.push({ path: posix(manifest.source, rel), content, digest: tagged('package/file', bytes(content)) });
+    files.push({ path: posix(manifest.source, rel), content, digest: hash('package/file', bytes(content)) });
   }
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  const treeDigest = tagged('package/tree', concat(str(manifest.name), str(manifest.version), cs(files.length), ...files.map(f => concat(str(f.path), f.digest))));
+  const treeDigest = hash('package/tree', concat(str(manifest.name), str(manifest.version), cs(files.length), ...files.map(f => concat(str(f.path), f.digest))));
   return { id: `${manifest.name}@${manifest.version}`, manifest, root, manifestFile, files, treeDigest, isRoot };
 }
 
@@ -367,23 +371,30 @@ function needsDistributed(info: PackageInfo): boolean {
   return false;
 }
 
-function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, online?: FetchOptions): Workspace {
-  const resolved = resolveDistributedSources(project, root, limits, budget, online);
+function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, hash: typeof tagged, online?: FetchOptions): Workspace {
+  const resolved = resolveDistributedSources(project, root, limits, budget, hash, online);
   return { project, root, packages: resolved.packages, lockText: resolved.lockText, modules: resolved.modules };
 }
 
-export function resolveWorkspace(projectDir: string, limits: PackageLimits, online?: FetchOptions): Workspace {
+const BUILTIN_STD_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'std-pkg');
+const BUILTIN_STD_LOCATOR = 'builtin:std';
+
+export function resolveWorkspace(projectDir: string, limits: PackageLimits, online?: FetchOptions, commitmentProfile?: CommitmentProfile): Workspace {
+  const profile = resolveCommitmentProfile(commitmentProfile);
+  const hash = commitmentHasher(profile);
   let project: string;
   try { project = realpathSync(projectDir); } catch { throw new PackageError('manifest', 'root project directory does not exist'); }
   const budget = { bytes: 0, limit: limits.maxSourceBytes };
-  const root = scanPackage(project, '.', true, budget);
+  const root = scanPackage(project, '.', true, budget, hash);
   const fresh = (): { bytes: number; limit: number } => ({ bytes: root.files.reduce((sum, file) => sum + file.content.length, 0), limit: limits.maxSourceBytes });
-  if (needsDistributed(root)) return finishDistributed(project, root, limits, budget, online);
+  const distributed = (remaining: typeof budget): Workspace =>
+    finishDistributed(project, root, limits, remaining, hash, online);
+  if (needsDistributed(root)) return distributed(budget);
   const packages = new Map<string, PackageInfo>();
   const queue: { id: string; from: PackageInfo }[] = [...root.manifest.dependencies.values()].map(id => ({ id, from: root }));
   while (queue.length) {
     const { id, from } = queue.shift()!;
-    if (id.includes('/')) return finishDistributed(project, root, limits, fresh(), online);
+    if (id.includes('/')) return distributed(fresh());
     const [name, version] = id.split('@') as [string, string];
     if (name === root.manifest.name) throw new PackageError('package-cycle', `${from.id} depends on the root package ${root.id}`, from.manifestFile);
     const prior = packages.get(name);
@@ -392,10 +403,22 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
       continue;
     }
     // Locators come only from the root manifest; dependency [sources] are never inherited.
+    // Built-in `std` resolves directly from the bundled compiler `std-pkg/` when no override is given.
     const locator = root.manifest.sources.get(name);
-    if (locator === undefined) throw new PackageError('manifest', `no [sources] locator for ${name} in the root manifest`, root.manifestFile);
-    if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
-    const info = scanPackage(project, locator, false, budget);
+    let info: PackageInfo;
+    if (locator === undefined) {
+      if (name === 'std') {
+        if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
+        const stdParent = realpathSync(dirname(BUILTIN_STD_DIR));
+        const scanned = scanPackage(stdParent, 'std-pkg', false, budget, hash);
+        info = { ...scanned, root: BUILTIN_STD_LOCATOR };
+      } else {
+        throw new PackageError('manifest', `no [sources] locator for ${name} in the root manifest`, root.manifestFile);
+      }
+    } else {
+      if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
+      info = scanPackage(project, locator, false, budget, hash);
+    }
     if (info.id !== id) throw new PackageError('version-conflict', `locator ${locator} contains ${info.id}, expected ${id}`, info.manifestFile);
     if (info.manifest.kind !== 'library') throw new PackageError('declaration-only', `dependency ${id} must be a library package`, info.manifestFile);
     packages.set(name, info);
@@ -412,7 +435,7 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
     state.set(pkg.id, 'done');
   };
   for (const pkg of packages.values()) visit(pkg, []);
-  if ([root, ...packages.values()].some(needsDistributed)) return finishDistributed(project, root, limits, fresh(), online);
+  if ([root, ...packages.values()].some(needsDistributed)) return distributed(fresh());
   return { project, root, packages, lockText: renderLock(root, packages) };
 }
 
@@ -427,24 +450,27 @@ function renderLock(root: PackageInfo, packages: Map<string, PackageInfo>): stri
       dependencies: sorted(root.manifest.dependencies),
     },
     packages: [...packages.values()].map(pkg => ({ name: pkg.manifest.name, version: pkg.manifest.version,
-      locator: { kind: 'path' as const, path: root.manifest.sources.get(pkg.manifest.name)! }, root: pkg.root,
+      locator: { kind: 'path' as const, path: root.manifest.sources.get(pkg.manifest.name) ?? BUILTIN_STD_LOCATOR }, root: pkg.root,
       dependencies: sorted(pkg.manifest.dependencies), files: pkg.files.map(f => ({ path: f.path, digest: hex(f.digest) })), treeDigest: hex(pkg.treeDigest) })).sort(byName),
   };
   return JSON.stringify(lock, null, 2) + '\n';
 }
 
 /** Compute the canonical lock text from local files only (no network). */
-export function generateLock(projectDir: string, limits: Partial<PackageLimits> = {}): string {
-  return resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...limits }).lockText;
+export type PackageLockOptions = Partial<PackageLimits> & { commitmentProfile?: CommitmentProfile };
+
+export function generateLock(projectDir: string, options: PackageLockOptions = {}): string {
+  const { commitmentProfile, ...limits } = options;
+  return resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...limits }, undefined, commitmentProfile).lockText;
 }
 /** Rewrite `lotus.lock` from local files. Returns the written text. */
-export function updateLock(projectDir: string, limits: Partial<PackageLimits> = {}): string {
-  const text = generateLock(projectDir, limits);
+export function updateLock(projectDir: string, options: PackageLockOptions = {}): string {
+  const text = generateLock(projectDir, options);
   writeFileSync(join(projectDir, LOCK_FILE), text);
   return text;
 }
 
-function verifyLock(ws: Workspace): Uint8Array {
+function verifyLock(ws: Workspace, hash: typeof tagged): Uint8Array {
   let actual: Uint8Array;
   try { actual = Uint8Array.from(readFileSync(join(ws.project, LOCK_FILE))); }
   catch { throw new PackageError('lock-missing', `missing ${LOCK_FILE}; run lotus-package-lock`, LOCK_FILE); }
@@ -473,7 +499,7 @@ function verifyLock(ws: Workspace): Uint8Array {
     }
     throw new PackageError('lock-stale', `${LOCK_FILE} does not match the manifests and local package files; run lotus-package-lock`, LOCK_FILE);
   }
-  return tagged('package/lock', bytes(actual));
+  return hash('package/lock', bytes(actual));
 }
 
 // ---------------------------------------------------------------------------
@@ -496,6 +522,9 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
   const statements = (body: Stmt[], from: string, to: string): Stmt[] => body.map(s => ({ ...s,
     ...(s.expr ? { expr: rewrite(s.expr, from, to) } : {}), ...(s.then ? { then: statements(s.then, from, to) } : {}),
     ...(s.otherwise ? { otherwise: statements(s.otherwise, from, to) } : {}) }));
+  // Helper statements have the same expr/then/otherwise shape.
+  const views = (c: Contract, from: string, to: string) => c.views
+    ? { views: c.views.map(v => ({ ...v, body: statements(v.body as unknown as Stmt[], from, to) as unknown as HelperStmt[] })) } : {};
   for (const [name, instance] of Object.entries(instances)) {
     try { assertPortableName(name); } catch { fail(`invalid instance name ${name}`); }
     if (contracts.has(name) || Object.hasOwn(options.bindings, name)) fail(`duplicate instance binding ${name}`);
@@ -504,7 +533,7 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
     if (!template) fail(`unresolved template ${instance.template}`);
     const c = template!.contract;
     templateNames.set(name, c.name);
-    contracts.set(name, { ...c, name, methods: c.methods.map(m => ({ ...m, body: statements(m.body, c.name, name) })) });
+    contracts.set(name, { ...c, name, methods: c.methods.map(m => ({ ...m, body: statements(m.body, c.name, name) })), ...views(c, c.name, name) });
     owners.set(name, { pkg: template!.owner.pkg, moduleId: template!.owner.id, kind: c.kind });
     inputs[name] = instance.bindings;
   }
@@ -513,7 +542,7 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
     const owner = owners.get(name)!;
     const canonical = `${owner.moduleId}::${name}`;
     if (!templateNames.has(name)) templateNames.set(name, canonical);
-    if (!Object.hasOwn(instances, name)) contracts.set(name, { ...c, methods: c.methods.map(m => ({ ...m, body: statements(m.body, canonical, name) })) });
+    if (!Object.hasOwn(instances, name)) contracts.set(name, { ...c, methods: c.methods.map(m => ({ ...m, body: statements(m.body, canonical, name) })), ...views(c, canonical, name) });
   }
   const references = new Map<string, [string, { name: string; method?: string }][]>();
   const bindings: CompileOptions['bindings'] = {};
@@ -580,13 +609,16 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
 }
 
 export async function compilePackage(projectDir: string, options: PackageCompileOptions): Promise<PackageBuild> {
+  const commitmentProfile = resolveCommitmentProfile(options?.commitmentProfile);
+  const hash = commitmentHasher(commitmentProfile);
   if (typeof options?.contract !== 'string' || !options.bindings || typeof options.bindings !== 'object') throw new Error('compile options require contract and bindings');
+  if (options.includeTemplateSlots) throw new Error('linked templates are not supported');
   if (options.instances !== undefined && options.languageVersion !== 1) throw new PackageError('instance', 'explicit instances require languageVersion 1');
   const limits = { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) };
-  const ws = resolveWorkspace(projectDir, limits);
+  const ws = resolveWorkspace(projectDir, limits, undefined, commitmentProfile);
   const { root } = ws;
   if (root.manifest.kind !== 'contract' || !root.manifest.entry) throw new PackageError('declaration-only', 'the root package must be a contract package with an entry module', root.manifestFile);
-  const lockDigest = verifyLock(ws);
+  const lockDigest = verifyLock(ws, hash);
   const byId = new Map<string, PackageInfo>([[root.id, root], ...[...ws.packages.values()].map(pkg => [pkg.id, pkg] as const)]);
   const modules = new Map<string, ModuleNode>(); const parses: Record<string, number> = {};
   const sources = new SourceManager();
@@ -652,44 +684,60 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   const trace: SchedulerEvent[] = [];
   const scheduler = new PromiseScheduler<void>(event => trace.push(event), { maxJobs: limits.maxModules });
   const states = new Map<string, StateDecl>();
+  const interfaceDecls = new Map<string, InterfaceDecl>();
   const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>();
   const owners = new Map<string, { pkg: PackageInfo; moduleId: string; kind: Contract['kind'] }>();
   const templates = new Map<string, { contract: Contract; owner: ModuleNode }>();
   let resolveTemplate: ((name: string) => string) | undefined;
   const lc1 = options.languageVersion === 1;
   const interfaces = new Map<string, { digest: Uint8Array; exports: { name: string; signature: string; digest: string }[] }>();
+  // The edition decides which names are builtins (BUILTIN_EDITIONS), so it is
+  // read before linking; conflicts between its sources are reported below.
+  const linkEdition = options.edition ?? root.manifest.edition ??
+    [...modules.values()].find(node => node.program.edition !== undefined)?.program.edition;
+  const isBuiltin = (name: string): boolean => BUILTINS.has(name) && builtinInEdition(name, linkEdition);
   for (const node of modules.values())
     scheduler.register(`module:${node.id}`, [...new Set(node.imports.map(x => `module:${x.target.id}`))], () => link(node));
   const link = (node: ModuleNode): void => {
-    type Entry = { kind: 'helper'; canonical: string } | { kind: 'module'; target: ModuleNode } | { kind: 'contract'; programName: string; owner: ModuleNode };
+    type Entry =
+      | { kind: 'helper'; canonical: string }
+      | { kind: 'module'; target: ModuleNode }
+      | { kind: 'contract'; programName: string; owner: ModuleNode }
+      | { kind: 'interface'; canonical: string; owner: ModuleNode };
     const scope = new Map<string, Entry>();
     const declare = (name: string, entryValue: Entry, span: Span): void => {
-      if (BUILTINS.has(name)) throw new PackageError('duplicate-name', `${name} shadows a builtin`, node.file, span);
+      if (isBuiltin(name)) throw new PackageError('duplicate-name', `${name} shadows a builtin`, node.file, span);
       if (scope.has(name)) throw new PackageError('duplicate-name', `ambiguous local name ${name} (already declared or imported in this module)`, node.file, span);
       scope.set(name, entryValue);
     };
     const canonical = (owner: ModuleNode, name: string): string => `${owner.id}::${name}`;
-    // Helpers and contracts share a module namespace. Visibility matches helpers: private to the module,
+    // Helpers, contracts, and interfaces share a module namespace. Visibility matches helpers: private to the module,
     // package within the package, export only from another package (and only via an exported module).
-    const lookup = (owner: ModuleNode, name: string, span: Span): { kind: 'helper'; canonical: string } | { kind: 'contract'; programName: string } => {
+    const lookup = (owner: ModuleNode, name: string, span: Span): { kind: 'helper'; canonical: string } | { kind: 'contract'; programName: string } | { kind: 'interface'; canonical: string } => {
       const helper = owner.program.helpers.get(name);
       const contract = owner.program.contracts.get(name);
-      if (helper && contract) throw new PackageError('duplicate-name', `${owner.id} declares both a function and a contract named ${name}`, node.file, span);
-      if (!helper && !contract) throw new PackageError('missing-symbol', `${owner.id} has no function or contract ${name}`, node.file, span);
-      const visibility = helper ? helper.visibility : contract!.visibility;
+      const iface = owner.program.interfaces?.get(name);
+      const matches = (helper ? 1 : 0) + (contract ? 1 : 0) + (iface ? 1 : 0);
+      if (matches > 1) throw new PackageError('duplicate-name', `${owner.id} declares multiple symbols named ${name}`, node.file, span);
+      if (!matches) throw new PackageError('missing-symbol', `${owner.id} has no function, contract or interface ${name}`, node.file, span);
+      const visibility = helper ? helper.visibility : contract ? contract.visibility : iface!.visibility;
       if (owner !== node) {
         if (visibility === 'private') throw new PackageError('visibility', `${name} is private to module ${owner.id}`, node.file, span);
         if (owner.pkg !== node.pkg && visibility !== 'export') throw new PackageError('visibility', `${name} is package-scoped in ${owner.pkg.id}`, node.file, span);
       }
-      return helper ? { kind: 'helper', canonical: canonical(owner, helper.name) } : { kind: 'contract', programName: contract!.name };
+      if (helper) return { kind: 'helper', canonical: canonical(owner, helper.name) };
+      if (contract) return { kind: 'contract', programName: contract.name };
+      return { kind: 'interface', canonical: canonical(owner, iface!.name) };
     };
     for (const helper of node.program.helpers.values()) declare(helper.name, { kind: 'helper', canonical: canonical(node, helper.name) }, helper.span);
     for (const contract of node.program.contracts.values()) declare(contract.name, { kind: 'contract', programName: contract.name, owner: node }, contract.span);
+    for (const iface of node.program.interfaces?.values() ?? []) declare(iface.name, { kind: 'interface', canonical: canonical(node, iface.name), owner: node }, iface.span);
     for (const { decl, target } of node.imports) {
       if (decl.moduleAlias) declare(decl.moduleAlias.name, { kind: 'module', target }, decl.moduleAlias.span);
       for (const item of decl.items ?? []) {
         const symbol = lookup(target, item.name, item.span);
         if (symbol.kind === 'helper') declare(item.local, { kind: 'helper', canonical: symbol.canonical }, item.span);
+        else if (symbol.kind === 'interface') declare(item.local, { kind: 'interface', canonical: symbol.canonical, owner: target }, item.span);
         else declare(item.local, { kind: 'contract', programName: symbol.programName, owner: target }, item.span);
       }
     }
@@ -737,7 +785,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
         if (args?.length === 1 && arg?.kind === 'name' && arg.value !== undefined)
           args = [{ ...arg, span: span(arg.span), value: rewriteContractRef(arg.value, arg.span, value === 'leaf_hash') }];
         else if (args) args = args.map(expr);
-      } else if (e.kind === 'call' && value !== undefined && !BUILTINS.has(value) && !value.includes('.')) {
+      } else if (e.kind === 'call' && value !== undefined && !isBuiltin(value) && !value.includes('.')) {
         if (value.includes('::')) {
           const [alias, member] = value.split('::') as [string, string];
           const bound = scope.get(alias);
@@ -771,9 +819,35 @@ export async function compilePackage(projectDir: string, options: PackageCompile
           ? { ...s, span: span(s.span), expr: expr(s.expr), then: s.then.map(helperStmt), otherwise: s.otherwise.map(helperStmt) }
           : { ...s, span: span(s.span), expr: expr(s.expr) };
     const param = (p: Param): Param => ({ ...p, span: span(p.span) });
+    const rewriteInterfaceRef = (ref: InterfaceRef): InterfaceRef => {
+      if (ref.name.includes('::')) {
+        const parts = ref.name.split('::');
+        if (parts.length !== 2) throw new PackageError('missing-symbol', `invalid interface reference ${ref.name}`, node.file, ref.span);
+        const [alias, member] = parts as [string, string];
+        const bound = scope.get(alias);
+        if (bound?.kind !== 'module') throw new PackageError('missing-symbol', `${alias} is not an imported module alias`, node.file, ref.span);
+        const symbol = lookup(bound.target, member, ref.span);
+        if (symbol.kind !== 'interface') throw new PackageError('missing-symbol', `${member} is not an interface`, node.file, ref.span);
+        return { name: symbol.canonical, span: span(ref.span) };
+      }
+      const bound = scope.get(ref.name);
+      if (bound?.kind === 'interface') {
+        return { name: bound.canonical, span: span(ref.span) };
+      }
+      return { name: ref.name, span: span(ref.span) };
+    };
     for (const st of node.program.states?.values() ?? []) {
       if (states.has(st.name)) throw new PackageError('duplicate-name', `state ${st.name} is already declared`, node.file, st.span);
       states.set(st.name, { ...st, fields: st.fields.map(param), span: span(st.span) });
+    }
+    for (const iface of node.program.interfaces?.values() ?? []) {
+      const key = canonical(node, iface.name);
+      interfaceDecls.set(key, {
+        ...iface,
+        canonicalKey: key,
+        methods: iface.methods.map(m => ({ ...m, params: m.params.map(param), span: span(m.span) })),
+        span: span(iface.span),
+      });
     }
     for (const helper of node.program.helpers.values()) {
       const name = canonical(node, helper.name);
@@ -781,8 +855,14 @@ export async function compilePackage(projectDir: string, options: PackageCompile
     }
     for (const contract of node.program.contracts.values()) {
       if (!lc1 && contracts.has(contract.name)) throw new PackageError('duplicate-name', `contract ${contract.name} is already declared in ${owners.get(contract.name)!.moduleId}`, node.file, contract.span);
-      const linked = { ...contract, params: contract.params.map(param), span: span(contract.span),
-        methods: contract.methods.map((m: Method) => ({ ...m, params: m.params.map(param), body: m.body.map(stmt), span: span(m.span) })) };
+      const linked = {
+        ...contract,
+        params: contract.params.map(param),
+        ...(contract.implements?.length ? { implements: contract.implements.map(rewriteInterfaceRef) } : {}),
+        span: span(contract.span),
+        methods: contract.methods.map((m: Method) => ({ ...m, params: m.params.map(param), body: m.body.map(stmt), span: span(m.span) })),
+        ...(contract.views ? { views: contract.views.map(v => ({ ...v, params: v.params.map(param), body: v.body.map(helperStmt), span: span(v.span) })) } : {}),
+      };
       const name = lc1 ? canonical(node, contract.name) : contract.name;
       templates.set(canonical(node, contract.name), { contract: { ...linked, name }, owner: node });
       if (!lc1 || (node.isEntry && contract.name === options.contract && !Object.hasOwn(options.instances ?? {}, contract.name))) {
@@ -795,18 +875,24 @@ export async function compilePackage(projectDir: string, options: PackageCompile
     // Stable interface: exported helper signatures, then exported contract/token signatures.
     // Helper declaration bytes stay exactly as before so helper-only modules keep their digest.
     const helperExports = [...node.program.helpers.values()].filter(h => h.visibility === 'export').sort(byName).map(h => {
-      const digest = tagged('package/declaration', concat(str(h.name), cs(h.params.length), ...h.params.map(p => concat(str(p.name), str(p.type))), str(h.result)));
+      const digest = hash('package/declaration', concat(str(h.name), cs(h.params.length), ...h.params.map(p => concat(str(p.name), str(p.type))), str(h.result)));
       return { name: h.name, signature: signature(h), digest };
     });
     const contractExports = [...node.program.contracts.values()].filter(c => c.visibility === 'export').sort(byName).map(c => {
       const head = c.params.length ? `${c.kind} ${c.name}<${c.params.map(p => `${p.name}: ${p.type}`).join(', ')}>` : `${c.kind} ${c.name}`;
       const methods = c.methods.map(m => `${lc1 ? m.invocation + ' ' : ''}${m.name}(${m.params.map(p => `${p.name}: ${p.type}`).join(', ')})`).join('; ');
-      const digest = tagged(lc1 ? 'package/contract/lc1' : 'package/contract', concat(str(c.kind), str(c.name), cs(c.params.length), ...c.params.map(p => concat(str(p.name), str(p.type))),
+      const digest = hash(lc1 ? 'package/contract/lc1' : 'package/contract', concat(str(c.kind), str(c.name), cs(c.params.length), ...c.params.map(p => concat(str(p.name), str(p.type))),
         cs(c.methods.length), ...c.methods.flatMap(m => [...(lc1 ? [str(m.invocation!)] : []), str(m.name), cs(m.params.length), ...m.params.map(p => concat(str(p.name), str(p.type)))])));
       return { name: c.name, signature: `${head} { ${methods} }`, digest };
     });
-    const exported = [...helperExports, ...contractExports];
-    interfaces.set(node.id, { digest: tagged(lc1 ? 'package/interface/lc1' : 'package/interface', concat(str(node.pkg.manifest.name), str(node.path), cs(exported.length), ...exported.map(x => x.digest))),
+    const interfaceExports = [...(node.program.interfaces?.values() ?? [])].filter(i => i.visibility === 'export').sort(byName).map(i => {
+      const methods = i.methods.map(m => m.stateInlineParams ? `${m.name}(state inline)` : `${m.name}(${m.params.map(p => `${p.name}: ${p.type}`).join(', ')})`).join('; ');
+      const digest = hash('package/interface-decl', concat(str(i.id ?? ''), str(i.name), cs(i.methods.length),
+        ...i.methods.flatMap(m => [str(m.name), Uint8Array.of(m.stateInlineParams ? 1 : 0), cs(m.params.length), ...m.params.map(p => concat(str(p.name), str(p.type)))])));
+      return { name: i.name, signature: `interface ${i.name} { ${methods} }`, digest };
+    });
+    const exported = [...helperExports, ...contractExports, ...interfaceExports];
+    interfaces.set(node.id, { digest: hash(lc1 ? 'package/interface/lc1' : 'package/interface', concat(str(node.pkg.manifest.name), str(node.path), cs(exported.length), ...exported.map(x => x.digest))),
       exports: exported.map(x => ({ name: x.name, signature: x.signature, digest: hex(x.digest) })) });
   };
   await scheduler.run(`module:${entry.id}`);
@@ -867,6 +953,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   const effectiveOptimize = explicitOptimizer !== undefined ? explicitOptimizer !== 'none' : options.optimize;
   let effectiveOptions: CompileOptions = {
     ...(options as CompileOptions),
+    commitmentProfile,
     ...(explicitEdition !== undefined ? { edition: explicitEdition } : {}),
     ...(explicitOptimizer !== undefined ? { optimizerVersion: explicitOptimizer } : {}),
     ...(effectiveOptimize !== undefined ? { optimize: effectiveOptimize } : {}),
@@ -876,7 +963,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
     if (Object.keys(options.instances ?? {}).length > limits.maxImportBindings) throw new PackageError('limit', `instances exceed ${limits.maxImportBindings}`);
     const bound = bindInstances(contracts, templates, owners, resolveTemplate!, options, helpers);
     effectiveOptions = { ...effectiveOptions, bindings: bound.bindings };
-    const program: Program = { languageVersion: 1, ...(states.size ? { states } : {}), helpers, contracts, imports: [] };
+    const program: Program = { languageVersion: 1, ...(states.size ? { states } : {}), ...(interfaceDecls.size ? { interfaces: interfaceDecls } : {}), helpers, contracts, imports: [] };
     // Resolve constructor references in topological order. Every explicitly requested binding is checked.
     const completed = instanceArtifacts;
     for (const name of bound.order) {
@@ -888,7 +975,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       completed.set(name, result.artifact);
     }
   }
-  const { artifact, roots } = await compileLinkedProgramAsync({ ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), ...(states.size ? { states } : {}), helpers, contracts, imports: [] }, effectiveOptions, event => trace.push(event), sources);
+  const { artifact, roots } = await compileLinkedProgramAsync({ ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), ...(states.size ? { states } : {}), ...(interfaceDecls.size ? { interfaces: interfaceDecls } : {}), helpers, contracts, imports: [] }, effectiveOptions, event => trace.push(event), sources);
   const allRoots = new Map(roots.map(item => [item.name, item]));
   for (const [name, item] of instanceArtifacts) allRoots.set(name, { name, root: item.policy.root, methods: item.methods.map(m => ({ name: m.name, leaf: m.leaf })) });
   const links: LinkedContract[] = [...allRoots.values()].filter(item => item.name !== artifact.contract && owners.get(item.name)?.pkg.id !== root.id).map(item => {
@@ -915,8 +1002,8 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       interfaceDigest: hex(interfaces.get(node.id)!.digest), exports: interfaces.get(node.id)!.exports,
       imports: [...new Set(node.imports.map(x => x.target.id))].sort() })).sort((a, b) => a.id < b.id ? -1 : 1),
   };
-  const build: BuildGraph = { ...graph, digest: hex(tagged('build-graph', utf8(JSON.stringify(graph)))) };
-  const linked = { ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), helpers, contracts, imports: [] };
+  const build: BuildGraph = { ...graph, digest: hex(hash('build-graph', utf8(JSON.stringify(graph)))) };
+  const linked = { ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), ...(states.size ? { states } : {}), ...(interfaceDecls.size ? { interfaces: interfaceDecls } : {}), helpers, contracts, imports: [] };
   const source = { program: linkedProgramSource(linked), bindings: sourceBindings(effectiveOptions.bindings) };
   return { artifact: links.length ? { ...artifact, links, build, source } : { ...artifact, build, source }, trace, parses };
 }

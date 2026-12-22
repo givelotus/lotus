@@ -1,4 +1,8 @@
 <script setup>
+import { useI18n } from "vue-i18n"
+
+const { t } = useI18n({ useScope: "global" })
+
 useHead({
   title: 'Research',
   meta: [{
@@ -7,7 +11,7 @@ useHead({
   }],
 })
 
-const papers = [
+const papers = computed(() => [
   {
     category: 'Pre-Consensus & Scaling',
     title: 'Snowball to Snowstorm (v0.2)',
@@ -17,7 +21,7 @@ const papers = [
     primaryHref: '/research/papers/snowstorm-0.2.pdf',
     primaryLabel: 'Read PDF (v0.2)',
     links: [
-      { href: '/developers/specs/snowstorm/#8-benchmark-summary', label: 'Protocol benchmark table' },
+      { href: 'https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary', label: 'Protocol benchmark table' },
       { href: 'https://beige-worrying-unicorn-969.mypinata.cloud/ipfs/bafybeigsbdid4znwtmoqh55yid2etxkujci33dzqt3ia6bt5vwsnllfqym', label: 'Earlier edition (IPFS PDF)' },
       { href: 'https://delvingbitcoin.org/t/snowball-to-snowstorm/3014', label: 'Delving Bitcoin thread' },
     ],
@@ -35,15 +39,24 @@ const papers = [
     ],
   },
   {
-    category: 'Monetary Policy',
-    title: 'Adaptive Proof-of-Work & Monetary Policy',
-    authors: 'Give Lotus · February 2026',
-    thesis: 'Models issuance that responds directly to on-chain mining difficulty and fee burning—dampening supply shocks without relying on external price oracles.',
-    result: 'Formalizes equilibrium dynamics between hash-rate response, fee burn, and long-run purchasing-power stability.',
+    id: 'adaptive-pow',
+    category: t('research.adaptivePow.category'),
+    title: t('research.adaptivePow.title'),
+    authors: t('research.adaptivePow.authors'),
+    thesisLabel: t('research.adaptivePow.thesisLabel'),
+    thesis: t('research.adaptivePow.thesis'),
+    resultLabel: t('research.adaptivePow.resultLabel'),
+    result: t('research.adaptivePow.result'),
     primaryHref: '/research/papers/adaptive-pow-en.pdf',
-    primaryLabel: 'Read PDF (EN)',
+    primaryLabel: t('research.adaptivePow.readPdf'),
     links: [
-      { href: 'https://givelotus.github.io/', label: '5-language translations' },
+      // Language names are endonyms and stay as written.
+      ...[['zh', '简体中文'], ['ar', 'العربية'], ['hi', 'हिन्दी'], ['vi', 'Tiếng Việt']].map(([code, language]) => ({
+        href: `/research/papers/adaptive-pow-${code}.pdf`,
+        label: t('research.adaptivePow.translation', { language }),
+        lang: code,
+      })),
+      { to: '/economic-rapture/', label: t('research.adaptivePow.infographic') },
     ],
   },
   {
@@ -59,7 +72,7 @@ const papers = [
       { to: '/rapture/#message-stamps', label: 'Message stamps in Rapture' },
     ],
   },
-]
+])
 </script>
 
 <template>
@@ -126,7 +139,7 @@ const papers = [
         most peers starting with incoming transactions already delivered (raw transaction propagation
         bandwidth is excluded). Reconciliation figures measure the pre-block diff exchange across
         four peers; measuring sustained public-network capacity requires multi-host deployment under
-        live load. <a href="/developers/specs/snowstorm/#8-benchmark-summary">View the full benchmark setup in the Snowstorm protocol reference</a>.
+        live load. <a href="https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary">View the full benchmark setup in the Snowstorm protocol reference</a>.
       </p>
     </details>
 
@@ -136,17 +149,17 @@ const papers = [
       <a href="https://givelotus.github.io/">givelotus.github.io</a>.
     </p>
     <div class="paper-grid" id="money">
-      <article v-for="paper in papers" :key="paper.title" class="paper-card" :id="paper.category === 'Protocol Applications' ? 'applications' : undefined">
+      <article v-for="paper in papers" :key="paper.primaryHref" class="paper-card" :id="paper.category === 'Protocol Applications' ? 'applications' : paper.id">
         <p class="paper-cat">{{ paper.category }}</p>
         <h3>{{ paper.title }}</h3>
         <p class="paper-authors">{{ paper.authors }}</p>
-        <p><strong>Core thesis:</strong> {{ paper.thesis }}</p>
-        <p><strong>Key result:</strong> {{ paper.result }}</p>
+        <p><strong>{{ paper.thesisLabel ?? 'Core thesis:' }}</strong> {{ paper.thesis }}</p>
+        <p><strong>{{ paper.resultLabel ?? 'Key result:' }}</strong> {{ paper.result }}</p>
         <div class="paper-actions">
           <a class="button-secondary" :href="paper.primaryHref">{{ paper.primaryLabel }}</a>
           <template v-for="link in paper.links" :key="link.label">
             <NuxtLink v-if="link.to" :to="link.to">{{ link.label }}</NuxtLink>
-            <a v-else :href="link.href">{{ link.label }}</a>
+            <a v-else :href="link.href" :hreflang="link.lang">{{ link.label }}</a>
           </template>
         </div>
       </article>
@@ -156,14 +169,14 @@ const papers = [
       <p class="paper-cat">Protocol Architecture</p>
       <h2 id="vm-arch-heading">Lotus VM &amp; Language Architecture</h2>
       <p>
-        Lotus pairs a deterministic UTXO virtual machine (<strong>P03</strong>) with a statically
+        Lotus pairs a deterministic UTXO virtual machine with a statically
         typed contract language (<strong>edition &quot;2026.2&quot;</strong>). Coins commit to up to
         16 independent MAST spending branches, validity is monotone so mempool validation scales in
         parallel with Snowstorm, nominal 32-byte hash types prevent domain mix-ups at zero runtime
         cost, and bounded loops yield exact worst-case <code>cu</code> costs at compile time.
       </p>
       <div class="arch-actions">
-        <a class="button" href="/developers/specs/lotus-vm/">Read Lotus VM Spec</a>
+        <a class="button" href="/developers/specs/scripts/">Read Lotus VM Spec</a>
         <a class="button-secondary" href="/developers/specs/lotus-language/">Read Lotus Language Reference</a>
       </div>
     </section>

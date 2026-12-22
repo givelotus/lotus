@@ -183,7 +183,7 @@ test('unassigned syntax, oversized bytes, invalid argument types and duplicate l
 });
 
 test('emitted builtins use the pinned assigned P03 opcode bytes', () => {
-  const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus-v2/tools/opcodes.json', import.meta.url)));
+  const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus/tools/opcodes.json', import.meta.url)));
   const assigned = new Map(registry.opcodes.map(x => [x.name, x.byte]));
   assert.equal(assigned.get('SHA256'), 'b8');
   assert.equal(assigned.get('HASH256'), 'b9');

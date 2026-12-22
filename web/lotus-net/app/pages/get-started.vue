@@ -1,32 +1,38 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
+import PaymentWalkthrough from '../components/PaymentWalkthrough.vue'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('getStarted.pageTitle')} · Lotus`)
+const metaDescription = computed(() => t('getStarted.metaDescription'))
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
+const walletMineUrl = computed(() => `${walletUrl.value}#mine`)
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
-const route = useRoute()
-const fundsHeading = ref(null)
 
 useHead({
   title: () => t('getStarted.pageTitle'),
   meta: [{
     name: 'description',
-    content: () => t('getStarted.metaDescription'),
+    content: metaDescription,
   }],
 })
-
-async function focusFundsHeading() {
-  await nextTick()
-  const heading = fundsHeading.value
-  if (route.hash === '#get-xpi' && heading && !heading.parentElement.contains(document.activeElement)) {
-    heading.focus({ preventScroll: true })
-  }
-}
-
-onNuxtReady(focusFundsHeading)
-watch(() => route.hash, focusFundsHeading, { flush: 'post' })
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
+})
 </script>
 
 <template>
@@ -37,8 +43,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 
     <PrivateTestnetLinks />
 
+    <PaymentWalkthrough />
+
     <ol class="steps">
-      <li class="step-card">
+      <LotusCard as="li" tone="tinted" padding="spacious" class="step-card">
         <span class="step-num" aria-hidden="true">1</span>
         <div class="step-body">
           <h2>{{ t('getStarted.step1.title') }}</h2>
@@ -46,8 +54,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
             <strong>{{ t('getStarted.step1.bodyStrong') }}</strong>{{ t('getStarted.step1.bodyAfter') }}
           </p>
           <div class="step-actions">
-            <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">{{ t('getStarted.step1.ctaOpen') }}</a>
-            <NuxtLink class="btn-secondary" to="/wallets/#vase">{{ t('getStarted.step1.ctaCompare') }}</NuxtLink>
+            <LotusButton :href="walletUrl" external variant="primary">{{ t('getStarted.step1.ctaOpen') }}</LotusButton>
+            <LotusButton :to="lp('/wallets/#vase')" variant="secondary">{{ t('getStarted.step1.ctaCompare') }}</LotusButton>
           </div>
           <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
             <a :href="config.reviewGcpWallet">{{ t('getStarted.step1.previewCloud') }}</a>
@@ -56,90 +64,51 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
             <a :href="config.reviewWallet">{{ t('getStarted.step1.previewLocal') }}</a>
           </p>
         </div>
-      </li>
+      </LotusCard>
 
-      <li class="step-card">
+      <LotusCard as="li" padding="spacious" class="step-card">
         <span class="step-num" aria-hidden="true">2</span>
         <div class="step-body">
           <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">{{ t('getStarted.step2.title') }}</h2>
-          <p>
-            {{ t('getStarted.step2.bodyBefore') }}<strong>{{ t('getStarted.step2.bodyCitizens') }}</strong>{{ t('getStarted.step2.bodyMiddle') }}<strong>{{ t('getStarted.step2.bodyVase') }}</strong>{{ t('getStarted.step2.bodyAfter') }}
-          </p>
           <div class="step-actions">
-            <NuxtLink class="btn-primary" to="/citizens/#member-mining-heading">{{ t('getStarted.step2.ctaSignUp') }}</NuxtLink>
-            <NuxtLink class="btn-secondary" to="/citizens/#vase-address">{{ t('getStarted.step2.ctaConnect') }}</NuxtLink>
+            <LotusButton :href="walletMineUrl" external variant="primary">{{ t('memberMining.openVase') }}</LotusButton>
           </div>
+          <p class="mine-hint">{{ t('getStarted.step2.vaseMineNote') }}</p>
           <ul class="funding-options">
             <li>
               <strong>{{ t('getStarted.step2.friendLabel') }}</strong> {{ t('getStarted.step2.friendBody') }}
             </li>
             <li>
-              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink to="/downloads/#linux-testnet">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
+              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink :to="lp('/downloads/')">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
             </li>
           </ul>
           <p v-if="canTryPayment">
-            <NuxtLink to="/review/account/#distribution-heading">{{ t('getStarted.step2.requestReview') }}</NuxtLink>
+            <NuxtLink to="/review/account/#distribution-heading" external>{{ t('getStarted.step2.requestReview') }}</NuxtLink>
           </p>
           <p v-if="localReview && config.localMemberPilot">
-            <NuxtLink to="/review/trade/">{{ t('getStarted.step2.tradeLink') }}</NuxtLink>{{ t('getStarted.step2.tradeAfter') }}
+            <NuxtLink to="/review/trade/" external>{{ t('getStarted.step2.tradeLink') }}</NuxtLink>{{ t('getStarted.step2.tradeAfter') }}
           </p>
         </div>
-      </li>
+      </LotusCard>
 
-      <li class="step-card">
+      <LotusCard as="li" padding="spacious" class="step-card">
         <span class="step-num" aria-hidden="true">3</span>
         <div class="step-body">
           <h2>{{ t('getStarted.step3.title') }}</h2>
           <p>
             {{ t('getStarted.step3.bodyBefore') }}<strong>{{ t('getStarted.step3.bodySend') }}</strong>{{ t('getStarted.step3.bodyAfter') }}
           </p>
-          <div class="step-actions">
-            <a v-if="config.publicExplorer" class="btn-secondary" :href="config.publicExplorer">{{ t('getStarted.step3.ctaExplorer') }}</a>
-            <NuxtLink v-else class="btn-secondary" to="/learn/payment/">{{ t('getStarted.step3.ctaLearn') }}</NuxtLink>
+          <div v-if="config.publicExplorer" class="step-actions">
+            <LotusButton :href="config.publicExplorer" variant="secondary">{{ t('getStarted.step3.ctaExplorer') }}</LotusButton>
           </div>
         </div>
-      </li>
+      </LotusCard>
     </ol>
 
-    <section class="faq" aria-labelledby="faq-heading">
+    <section class="faq-cta" aria-labelledby="faq-heading">
       <h2 id="faq-heading">{{ t('getStarted.faq.heading') }}</h2>
-
-      <article class="faq-item">
-        <h3 id="cash-out">Can I turn Lotus into cash?</h3>
-        <p>
-          The public testnet is for trying wallets, payments, and apps—there is no cash redemption for
-          test XPI. When trading real goods or services with neighbors, agree up front on what part of
-          the job is paid in Lotus and what needs local currency for parts or supplies.
-        </p>
-      </article>
-
-      <article class="faq-item">
-        <h3 id="lotus-legacy">What if I already hold XPI on Lotus Legacy?</h3>
-        <p>
-          Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs
-          its own independent ledger, so always check that both wallets are on the same network before
-          sharing a receiving address.
-        </p>
-      </article>
-
-      <article class="faq-item">
-        <h3 id="try-with-someone">How do I start a local circle with people I know?</h3>
-        <p>
-          Start with a payment you already make together—say a neighbor fixes your bike or shares fresh
-          produce. Ask if they would take Lotus and what they could spend it on next.
-          <NuxtLink to="/gameplan/">Read the Lotus Gameplan</NuxtLink> for practical ways a local group
-          can build a circle of trade.
-        </p>
-      </article>
-
-      <article class="faq-item">
-        <h3 id="community-help">Where can I meet others or follow progress?</h3>
-        <p>
-          <NuxtLink to="/community/">Visit the Lotus community</NuxtLink> to connect with contributors
-          and other testers, or <NuxtLink to="/updates/">read Lotus Updates</NuxtLink> for the latest
-          release notes.
-        </p>
-      </article>
+      <p>{{ t('getStarted.faq.lead') }}</p>
+      <LotusButton :to="lp('/faq/')" variant="secondary">{{ t('getStarted.faq.readFaq') }}</LotusButton>
     </section>
   </main>
 </template>
@@ -160,21 +129,9 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 }
 
 .step-card {
-  display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 1rem 1.25rem;
   align-items: start;
-  padding: clamp(1.15rem, 2.5vw, 1.65rem);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: #fcf9fd;
-  margin: 0;
-  max-width: none;
-}
-
-.step-card:first-child {
-  border-color: #d9c0e0;
-  background: #f6edf8;
 }
 
 .step-num {
@@ -210,39 +167,6 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
   margin-top: 1.1rem;
 }
 
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 44px;
-  padding: 0.65rem 1.3rem;
-  border-radius: 2rem;
-  font-weight: 700;
-  text-decoration: none;
-  line-height: 1.2;
-}
-
-.btn-primary {
-  background: var(--purple);
-  color: #fff;
-  border: 1px solid var(--purple);
-}
-
-.btn-primary:hover {
-  filter: brightness(1.12);
-}
-
-.btn-secondary {
-  background: #fff;
-  color: var(--purple);
-  border: 1px solid var(--purple);
-}
-
-.btn-secondary:hover {
-  background: #f6edf8;
-}
-
 .preview-link {
   margin: 0.75rem 0 0;
   font-size: 0.94rem;
@@ -265,23 +189,14 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
   margin-top: 3rem;
 }
 
-.faq-item {
-  padding: 1.15rem 0;
-  border-bottom: 1px solid var(--line);
+.faq-points {
+  margin: 0.6rem 0 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
 }
 
-.faq-item:last-child {
-  border-bottom: 0;
-}
-
-.faq-item h3 {
-  margin: 0 0 0.45rem;
-  font-size: 1.22rem;
-  color: var(--purple);
-}
-
-.faq-item p {
-  margin: 0;
+.faq-points li + li {
+  margin-block-start: 0.45rem;
 }
 
 @media (max-width: 560px) {

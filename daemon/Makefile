@@ -51,6 +51,10 @@ autosquash:
 sync:
 	python3 $(SCRIPTS)/daemon_sources.py sync $(SERIES) $(if $(filter 1,$(BRIDGE_OURS)),--bridge-ours) $(if $(filter 1,$(PATCHES)),--export-patches) $(if $(filter 1,$(VERIFY)),--verify-replay) $(if $(filter 1,$(PUSH)),--push)
 
+# Refuse to push lotusd main or a tag without a unit-test pass on that tree.
+install-hooks:
+	ln -sf "$(abspath $(SCRIPTS))/pre-push-unit-tests.sh" "$$(git -C lotusd rev-parse --absolute-git-dir)/hooks/pre-push"
+
 bridge-ours:
 	python3 $(SCRIPTS)/daemon_sources.py bridge-ours $(SERIES) $(if $(REF),--ref "$(REF)")
 
@@ -143,7 +147,7 @@ clean:
 	else echo "No submodule build to clean for $$series; legacy workspaces preserved."; fi
 
 # Historical replay/export entrypoints cannot run against the base-only scaffold.
-.PHONY: source-plan source-verify source-path reviewed-source
+.PHONY: source-plan source-verify source-path reviewed-source install-hooks
 reviewed-source:
 	python3 $(SCRIPTS)/daemon_sources.py release-check all
 

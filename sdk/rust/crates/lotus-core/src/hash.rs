@@ -1,31 +1,98 @@
 //! BLAKE3 domain-tagged hashing, branch MAST commitments, and indexed Merkle trees.
 //!
-//! Specification: `docs/lotus-v2/decisions/commitments-and-state.md` (P02) and
-//! `docs/lotus-v2/addresses.md`.
+//! Specification: `docs/lotus/decisions/commitments-and-state.md` (P02) and
+//! `docs/lotus/addresses.md`.
 
 use std::cmp::Ordering;
 
 /// 32-byte digest / commitment.
 pub type Hash32 = [u8; 32];
 
+/// Byte order of hexadecimal standalone hashes in node RPC and Chronik text routes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeHashTextOrder {
+    /// Byte-reversed hex (`"reverse-native"`), the default on current Lotus nodes.
+    Reversed,
+    /// Raw digest-order hex (`"native"`), used by `preview.7` / `"native"` network profiles.
+    Digest,
+}
+
+/// Default standalone hash text convention for current Lotus nodes (`"reverse-native"`).
+///
+/// Use [`NodeHashTextOrder::Digest`] for `preview.7` / `"native"` network profiles.
+/// Binary Protobuf, wire, and on-disk hashes remain raw digest bytes.
+pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Reversed;
+
+impl NodeHashTextOrder {
+    /// Map a network profile's `rpc_genesis_byte_order` string to a [`NodeHashTextOrder`].
+    ///
+    /// - `"reverse-native"` -> `Some(NodeHashTextOrder::Reversed)`
+    /// - `"native"` -> `Some(NodeHashTextOrder::Digest)`
+    pub fn from_rpc_genesis_byte_order(value: &str) -> Option<Self> {
+        match value {
+            "reverse-native" => Some(Self::Reversed),
+            "native" => Some(Self::Digest),
+            _ => None,
+        }
+    }
+
+    /// Return the network profile `rpc_genesis_byte_order` string for this order.
+    pub const fn as_rpc_genesis_byte_order(self) -> &'static str {
+        match self {
+            Self::Reversed => "reverse-native",
+            Self::Digest => "native",
+        }
+    }
+
+    /// Format a digest as lowercase node hash text.
+    pub fn format(self, digest: &Hash32) -> String {
+        hex::encode(self.convert(*digest))
+    }
+
+    /// Parse a node hash into its 32 digest bytes.
+    pub fn parse(self, text: &str) -> Result<Hash32, hex::FromHexError> {
+        let mut bytes = [0; 32];
+        hex::decode_to_slice(text, &mut bytes)?;
+        Ok(self.convert(bytes))
+    }
+
+    fn convert(self, mut bytes: Hash32) -> Hash32 {
+        if self == Self::Reversed {
+            bytes.reverse();
+        }
+        bytes
+    }
+}
+
 /// Zero 32-byte value used for odd-layer padding in [`indexed_tree_root`].
 pub const ZERO32: Hash32 = [0u8; 32];
 
+/// Derive the signing identity from the node's exact network name.
+pub fn chain_id_from_name(network_name: &str) -> Hash32 {
+    tagged_hash("Lotus/chain", network_name.as_bytes())
+}
+
 /// Exact P02 domain-separation tags (wire-frozen ASCII strings).
-pub const TAG_BRANCH: &str = "Lotus/v2/branch";
-pub const TAG_TXID: &str = "Lotus/v2/txid";
-pub const TAG_TXHASH: &str = "Lotus/v2/txhash";
-pub const TAG_SIGHASH: &str = "Lotus/v2/sighash";
-pub const TAG_INPUTCORE: &str = "Lotus/v2/inputcore";
-pub const TAG_INPUTFULL: &str = "Lotus/v2/inputfull";
-pub const TAG_COINENTRY: &str = "Lotus/v2/coinentry";
-pub const TAG_OWNINPUT: &str = "Lotus/v2/owninput";
-pub const TAG_OUTPUT: &str = "Lotus/v2/output";
-pub const TAG_TXROOT: &str = "Lotus/v2/txroot";
-pub const TAG_UTXO: &str = "Lotus/v2/utxo";
-pub const TAG_STATE: &str = "Lotus/v2/state";
-pub const TAG_CONTRACTSTATE: &str = "Lotus/v2/contractstate";
-pub const TAG_MERKLEIDX: &str = "Lotus/v2/merkleidx";
+macro_rules! lotus_domain {
+    ($name:literal) => {
+        concat!("Lotus/", $name)
+    };
+}
+
+pub const TAG_BRANCH: &str = lotus_domain!("branch");
+pub const TAG_TXID: &str = lotus_domain!("txid");
+pub const TAG_TXHASH: &str = lotus_domain!("txhash");
+pub const TAG_SIGHASH: &str = lotus_domain!("sighash");
+pub const TAG_INPUTCORE: &str = lotus_domain!("inputcore");
+pub const TAG_INPUTFULL: &str = lotus_domain!("inputfull");
+pub const TAG_COINENTRY: &str = lotus_domain!("coinentry");
+pub const TAG_OWNINPUT: &str = lotus_domain!("owninput");
+pub const TAG_OUTPUT: &str = lotus_domain!("output");
+pub const TAG_TXROOT: &str = lotus_domain!("txroot");
+pub const TAG_UTXO: &str = lotus_domain!("utxo");
+pub const TAG_STATE: &str = lotus_domain!("state");
+pub const TAG_CONTRACTSTATE: &str = lotus_domain!("contractstate");
+pub const TAG_MERKLEIDX: &str = lotus_domain!("merkleidx");
 
 /// Unkeyed 32-byte BLAKE3 hash.
 #[inline]
@@ -129,8 +196,8 @@ pub fn branch_node(a: &Hash32, b: &Hash32) -> Hash32 {
 /// Fold a MAST membership proof bottom-up. With no siblings, returns `leaf`.
 pub fn branch_proof_root(leaf: &Hash32, siblings: &[Hash32]) -> Hash32 {
     let mut root = *leaf;
-    for sib in siblings {
-        root = branch_node(&root, sib);
+    for sibling in siblings {
+        root = branch_node(&root, sibling);
     }
     root
 }
@@ -220,8 +287,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hash_text_maps_both_orders_to_the_same_digest() {
+        assert_eq!(NODE_HASH_TEXT_ORDER, NodeHashTextOrder::Reversed);
+        let digest = std::array::from_fn(|index| index as u8);
+        for (order, profile_value, expected) in [
+            (
+                NodeHashTextOrder::Reversed,
+                "reverse-native",
+                "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+            ),
+            (
+                NodeHashTextOrder::Digest,
+                "native",
+                "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            ),
+        ] {
+            assert_eq!(
+                NodeHashTextOrder::from_rpc_genesis_byte_order(profile_value),
+                Some(order)
+            );
+            assert_eq!(order.as_rpc_genesis_byte_order(), profile_value);
+            assert_eq!(order.format(&digest), expected);
+            assert_eq!(order.parse(expected).unwrap(), digest);
+            assert_eq!(order.parse(&expected.to_ascii_uppercase()).unwrap(), digest);
+            assert!(order.parse(&expected[2..]).is_err());
+            assert!(order.parse(&format!("zz{}", &expected[2..])).is_err());
+        }
+        for unknown in ["", "reversed", "digest", "REVERSE-NATIVE", "Native"] {
+            assert_eq!(
+                NodeHashTextOrder::from_rpc_genesis_byte_order(unknown),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn keyhash_and_branch_leaf_scalar_1_vector() {
-        // docs/lotus-v2/addresses.md lines 77-79
+        // docs/lotus/addresses.md lines 77-79
         let xonly: [u8; 32] =
             hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
                 .unwrap()
@@ -237,9 +339,16 @@ mod tests {
         assert_eq!(&prog[..3], &[0x7a, 0xba, 0x20]);
         assert_eq!(&prog[35..], &[0x92, 0xbb]);
         let leaf = branch_leaf(&prog);
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json"
+        ))
+        .unwrap();
+        let payload = hex::encode(kh);
         assert_eq!(
             hex::encode(leaf),
-            "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+            fixture["reset_branch_roots"][payload.as_str()]
+                .as_str()
+                .unwrap()
         );
     }
 

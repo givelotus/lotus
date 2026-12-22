@@ -16,3 +16,7 @@ __pycache__/
 /default.profraw
 /headerstime.test.*.dat
 .lotus/
+
+# Per-task checkouts and local Cloudflare state
+/.worktrees/
+/.wrangler/

@@ -1,178 +1,247 @@
 <script setup>
+const lp = useLocalizedHref()
+import { useI18n } from 'vue-i18n'
 import developerSections from '../../data/developer-sections.json'
 import catalog from '../../data/tooling.json'
+import releaseData from '../../data/releases.json'
+
+const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const canonicalUrl = computed(() => {
+  const path = route.path.endsWith('/') ? route.path : `${route.path}/`
+  return `https://lotus.net${path}`
+})
+const fullPageTitle = computed(() => `${t('developersPage.metaTitle')} · Lotus`)
+const metaDescription = computed(() => t('developersPage.metaDescription'))
 
 useHead({
-  title: 'Developers',
+  title: () => t('developersPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Build on Lotus: statically typed smart contracts with deterministic cu bounds, multi-branch MAST, native tokens, and the embedded Chronik indexer.',
+    content: metaDescription,
   }],
   link: [{ rel: 'stylesheet', href: '/developer-sections.css' }],
 })
+useSeoMeta({
+  ogTitle: fullPageTitle,
+  ogDescription: metaDescription,
+  ogUrl: canonicalUrl,
+  twitterTitle: fullPageTitle,
+  twitterDescription: metaDescription,
+})
+
+// The node release the quick start names: the one the Downloads page lists.
+const nodeReleaseTag = releaseData.products.node.tag
 
 const config = useRuntimeConfig().public
 const integratedReview = config.integratedReview
 const specs = '/developers/specs/'
-const chapters = [
-  ['consensus', 'Consensus rules'],
-  ['development-profile', 'Development network profile'],
-  ['lotus-vm', 'Lotus VM specification'],
-  ['lotus-language', 'Lotus language and compiler'],
-  ['decisions/vm-semantics', 'VM semantics and opcodes'],
-  ['script-abi', 'Script and wallet ABI'],
-  ['addresses', 'Addresses'],
-  ['psbt', 'Transaction signing format'],
-  ['browser-connect', 'Multi-chain wallet connection'],
-  ['message-signing', 'Sign a message'],
-  ['decisions', 'Protocol decisions'],
-]
 
-const sampleContract = `pragma edition "2026.2";
-pragma optimizer "v2";
+const sectionKeyByHref = {
+  '/developers/': 'developersPage.sections.overview',
+  '/developers/specs/': 'developersPage.sections.spec',
+  '/developers/docs/': 'developersPage.sections.search',
+}
+const localizedSections = computed(() =>
+  developerSections.map((section) => ({
+    ...section,
+    label: sectionKeyByHref[section.href] ? t(sectionKeyByHref[section.href]) : section.label,
+  })),
+)
 
-state separate VaultState {
-    nonce: Int,
-    recovery_root: BranchRoot,
+const toolNoteKeyByName = {
+  'Lotus Compiler': 'developersPage.tools.items.lotusCompiler',
+  Chronik: 'developersPage.tools.items.chronik',
+  Rust: 'developersPage.tools.items.rust',
+  TypeScript: 'developersPage.tools.items.typescript',
+  Dart: 'developersPage.tools.items.dart',
+}
+const localizedTools = computed(() =>
+  catalog.records.map((tool) => ({
+    ...tool,
+    note: toolNoteKeyByName[tool.name] ? t(toolNoteKeyByName[tool.name]) : tool.note,
+  })),
+)
+
+const chapters = computed(() => [
+  ['/developers/specs/', t('developersPage.specs.chapters.consensus')],
+  ['/developers/specs/scripts/', t('developersPage.specs.chapters.lotusVm')],
+  ['/developers/specs/lotus-language/', t('developersPage.specs.chapters.lotusLanguage')],
+  ['/developers/specs/scripts/#opcode-tables', t('developersPage.specs.chapters.vmSemantics')],
+  ['/developers/specs/script-abi/', t('developersPage.specs.chapters.scriptAbi')],
+  ['/developers/specs/addresses/', t('developersPage.specs.chapters.addresses')],
+  ['/developers/specs/psbt/', t('developersPage.specs.chapters.psbt')],
+  ['/developers/specs/browser-connect/', t('developersPage.specs.chapters.browserConnect')],
+  ['/developers/specs/message-signing/', t('developersPage.specs.chapters.messageSigning')],
+])
+
+const sampleContract = `pragma edition "2026.3";
+
+/// @interface lotus/interface/inline-stateful-transfer-rules/1
+interface InlineStatefulTransferRules {
+    function transfer(state inline);
 }
 
-contract RateLimitedVault<owner: PublicKey, cap: Amount> {
-    function withdraw(sig: Signature, nonce: Int, recovery_root: BranchRoot) {
-        require(checksig(sig, owner));
-        require(VaultState.verify(nonce, recovery_root));
-        require(tx.outputs[0].value <= cap);
-        require(tx.outputs[1].continues_branch(this.root));
-        require(VaultState.matches(tx.outputs[1], nonce + 1, recovery_root));
+state inline TokenState { unlock_height: Int }
+
+contract TokenRules implements InlineStatefulTransferRules {
+    function transfer(unlock_height: Int) {
+        require(check_lock(1, unlock_height));
+        require(TokenState.verify(unlock_height));
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, unlock_height));
+            }
+        }
+    }
+}
+
+token StatefulToken<issuer: PublicKey> {
+    function issue(amount: Amount, unlock_height: Int, sig: Signature) {
+        require(checksig(sig, issuer));
+        minted = 0;
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                minted += output.value;
+                require(output.requires_branch(contract_root(TokenRules)));
+                require(!output.exclusive_branch(contract_root(TokenRules)));
+                require(TokenState.matches(output, unlock_height));
+            }
+        }
+        require(minted == amount);
     }
 }`
 
-const stack = [
+const stack = computed(() => [
   {
-    title: 'Lotus Compiler & Standard Contracts',
-    meta: '@givelotus/compiler v0.1.0 · edition "2026.2"',
-    body: 'Statically typed contract language compiling to P03 bytecode, MAST policy trees, and typed ABI bindings. Install via npm or standalone tarball, including audited std/ templates with compile-time staticInvocationCu bounds.',
+    key: 'compiler',
+    title: t('developersPage.stack.compiler.title'),
+    meta: t('developersPage.stack.compiler.meta', { version: COMPILER_VERSION_TAG }),
+    body: t('developersPage.stack.compiler.body'),
     href: '/developers/specs/lotus-language/',
-    linkLabel: 'Language reference',
+    linkLabel: t('developersPage.stack.compiler.linkLabel'),
   },
   {
-    title: 'Lotus VM & cu Pricing',
-    meta: 'P03 bytecode · P05 fee model',
-    body: 'Deterministic UTXO virtual machine with 16-branch MAST spending paths, monotone validity, and bounded loops. Every execution path has a known worst-case cu cost before broadcast.',
-    href: '/developers/specs/lotus-vm/',
-    linkLabel: 'VM specification',
+    key: 'vm',
+    title: t('developersPage.stack.vm.title'),
+    meta: t('developersPage.stack.vm.meta'),
+    body: t('developersPage.stack.vm.body'),
+    href: '/developers/specs/scripts/',
+    linkLabel: t('developersPage.stack.vm.linkLabel'),
   },
   {
-    title: 'Chronik Indexer',
-    meta: 'Embedded in lotusd · HTTP & WebSocket',
-    body: 'First-class Protocol Buffers indexer running inside the node. Query blocks, UTXOs, native token balances, and transaction streams with zero external database sync.',
+    key: 'chronik',
+    title: t('developersPage.stack.chronik.title'),
+    meta: t('developersPage.stack.chronik.meta'),
+    body: t('developersPage.stack.chronik.body'),
     href: '#testnet-api',
-    linkLabel: 'Query Chronik locally',
+    linkLabel: t('developersPage.stack.chronik.linkLabel'),
   },
   {
-    title: 'Multi-Chain Wallet Connect',
-    meta: 'lotus-connect/1',
-    body: 'Unified browser connection envelope spanning Lotus, Bitcoin-family, Ethereum, and Solana signing flows over a user-initiated private channel.',
+    key: 'walletConnect',
+    title: t('developersPage.stack.walletConnect.title'),
+    meta: t('developersPage.stack.walletConnect.meta'),
+    body: t('developersPage.stack.walletConnect.body'),
     href: '/developers/specs/browser-connect/',
-    linkLabel: 'Connection spec',
+    linkLabel: t('developersPage.stack.walletConnect.linkLabel'),
   },
   {
-    title: 'SDKs',
-    meta: 'Rust · TypeScript · Dart',
-    body: 'Native transaction builders, address codecs, PSBT helpers, and Chronik clients across backend services, web apps, and Vase mobile wallets.',
+    key: 'sdks',
+    title: t('developersPage.stack.sdks.title'),
+    meta: t('developersPage.stack.sdks.meta'),
+    body: t('developersPage.stack.sdks.body'),
     href: '#tools',
-    linkLabel: 'Browse SDK sources',
+    linkLabel: t('developersPage.stack.sdks.linkLabel'),
   },
-]
+])
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article dev-page">
-    <h1>Developers</h1>
-    <nav class="developer-sections" aria-label="Developers sections">
-      <a v-for="section in developerSections" :key="section.href" :href="section.href"
+    <h1>{{ t('developersPage.heading') }}</h1>
+    <nav class="developer-sections" :aria-label="t('developersPage.sectionsAria')">
+      <a v-for="section in localizedSections" :key="section.href" :href="lp(section.href)"
         :aria-current="section.href === '/developers/' ? 'page' : undefined">{{ section.label }}</a>
     </nav>
 
     <p class="lead">
-      Write UTXO-native smart contracts with strict nominal hash typing, declarative state,
-      and compile-time <code>cu</code> bounds—backed by an embedded Chronik indexer and
-      native consensus-enforced tokens.
+      {{ t('developersPage.leadBefore') }} <code>cu</code> {{ t('developersPage.leadAfter') }}
     </p>
 
     <div class="hero-actions">
-      <a class="button" :href="specs + 'lotus-language/'">Lotus Language Reference</a>
-      <a class="button-secondary" :href="specs + 'lotus-vm/'">Lotus VM Spec</a>
-      <NuxtLink class="text-link" to="/developers/exchanges/">Exchange integration &rarr;</NuxtLink>
+      <NuxtLink class="button" :to="lp('/developers/playground/')">{{ t('developersPage.hero.playground') }}</NuxtLink>
+      <a class="button-secondary" :href="specs">{{ t('developersPage.sections.spec') }}</a>
+      <a class="button-secondary" :href="specs + 'lotus-language/'">{{ t('developersPage.hero.languageRef') }}</a>
     </div>
 
-    <section class="code-showcase" aria-label="Lotus Language edition 2026.2 example">
+    <section class="code-showcase" :aria-label="t('developersPage.showcase.aria')">
       <div class="code-header">
-        <span class="code-title">vault.lotus</span>
+        <span class="code-title">stateful-token.lotus</span>
         <span class="code-badges">
-          <span>edition &quot;2026.2&quot;</span>
-          <span>nominal BranchRoot</span>
-          <span>static cu bound</span>
+          <span>{{ t('developersPage.showcase.badgeEdition') }}</span>
+          <span>{{ t('developersPage.showcase.badgeState') }}</span>
+          <span>{{ t('developersPage.showcase.badgeStaticCu') }}</span>
         </span>
       </div>
-      <pre tabindex="0"><code>{{ sampleContract }}</code></pre>
+      <pre tabindex="0" :aria-label="t('developersPage.showcase.preAria')"><code>{{ sampleContract }}</code></pre>
       <p class="code-caption">
-        Nominal 32-byte hash domains (<code>TxId</code>, <code>BranchRoot</code>, <code>TokenId</code>,
-        <code>StateRoot</code>) prevent cross-domain substitution at compile time with
-        <strong>0 VM instructions</strong> and <strong>0 <code>cu</code></strong> overhead.
+        {{ t('developersPage.showcase.caption') }}
       </p>
     </section>
 
-    <h2 id="quickstart">Quickstart</h2>
-    <p>Install the published Lotus Compiler in seconds, inspect deterministic <code>cu</code> costs, and query Chronik locally.</p>
+    <h2 id="quickstart">{{ t('developersPage.quickstart.heading') }}</h2>
+    <p>{{ t('developersPage.quickstart.introBefore') }} <code>cu</code> {{ t('developersPage.quickstart.introAfter') }}</p>
 
-    <h3>1. Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h3>
+    <h3>{{ t('developersPage.quickstart.step1.headingBefore') }} (<code>@givelotus/compiler</code> {{ COMPILER_VERSION_TAG }})</h3>
     <p>
-      Install <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      globally from npm (Node.js 20+), or run it directly with <code>npx</code>. Prefer a checksum-verified offline tarball?
-      Grab <a href="https://github.com/givelotus/lotus/releases/tag/lotus-compiler-v0.1.0" target="_blank" rel="noopener noreferrer"><code>lotus-compiler-v0.1.0</code></a>
-      and its <code>SHA256SUMS</code> on <NuxtLink to="/downloads/#compiler">Downloads</NuxtLink>.
+      {{ t('developersPage.quickstart.step1.p1') }} <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
+      (<code>{{ COMPILER_VERSION_TAG }}</code>) {{ t('developersPage.quickstart.step1.p2') }} <code>npx</code>{{ t('developersPage.quickstart.step1.p3') }}
+      <code>lotus-contract-compile</code>{{ t('developersPage.quickstart.step1.p4') }} <code>lotus-token</code> {{ t('developersPage.quickstart.step1.p5') }} <code>lotus-token init</code>{{ t('developersPage.quickstart.step1.p6') }}
+      <code>std@0.2.0</code> {{ t('developersPage.quickstart.step1.p7') }}
+      <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('developersPage.quickstart.step1.galleryLink') }}</a>
+      {{ t('developersPage.quickstart.step1.p8') }} <NuxtLink :to="lp('/downloads/#compiler')">{{ t('developersPage.quickstart.step1.downloadsLink') }}</NuxtLink>.
     </p>
-    <pre tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>npm install -g @givelotus/compiler
+    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step1.preAria')"><code>npm install -g @givelotus/compiler
 lotus-contract-compile --explain W0701
+lotus-token init --name "My Token" --symbol MYT --decimals 2 --issuer "Example" --out my-token.json
 
 # Or run without a global install:
 npx -p @givelotus/compiler lotus-contract-compile --explain W0701</code></pre>
 
-    <h3>2. Inspect Standard Contracts &amp; static <code>cu</code> costs</h3>
+    <h3>{{ t('developersPage.quickstart.step2.headingBefore') }} <code>cu</code> {{ t('developersPage.quickstart.step2.headingAfter') }}</h3>
     <p>
-      Every contract compiles deterministically to P03 bytecode, MAST roots, and typed ABI schemas with exact worst-case
-      <code>staticInvocationCu</code> bounds. Clone the repo to run the full test suite and inspect the audited <code>std/</code> contract library:
+      {{ t('developersPage.quickstart.step2.p1') }}
+      <code>staticInvocationCu</code> {{ t('developersPage.quickstart.step2.p2') }} <code>std/</code> {{ t('developersPage.quickstart.step2.p3') }}
     </p>
-    <pre tabindex="0" aria-label="Clone, test, and inspect standard contracts"><code>git clone https://github.com/givelotus/lotus.git
+    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step2.preAria')"><code>git clone https://github.com/givelotus/lotus.git
 cd lotus/tools/lotus-compiler
 npm ci &amp;&amp; npm test
 ls std/</code></pre>
 
-    <h3 id="testnet-api" tabindex="-1">3. Query Chronik &amp; daemon RPC</h3>
+    <h3 id="testnet-api" tabindex="-1">{{ t('developersPage.quickstart.step3.heading') }}</h3>
     <p>
-      Start an isolated local testnet node from the Linux x86-64 <code>0.34.1-testnet.1</code>
-      release (<NuxtLink to="/downloads/#linux-testnet">download &amp; verify</NuxtLink>).
-      With networking disabled, the node exposes both JSON-RPC and the embedded Chronik
-      Protocol Buffers API immediately.
+      {{ t('developersPage.quickstart.step3.p1') }} <code>{{ nodeReleaseTag }}</code>
+      {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
     </p>
-    <pre tabindex="0" aria-label="Start an isolated testnet node with local Chronik"><code>mkdir -p api-testnet-data
-./lotusd -testnet -datadir="$PWD/api-testnet-data" -listen=0 -networkactive=0 \
+    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria1')"><code>mkdir -p api-testnet-data
+./bin/lotusd -testnet -datadir="$PWD/api-testnet-data" \
   -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 \
   -chronik=1 -chronikbind=127.0.0.1:18331 -chronikpubliconrpcport=0</code></pre>
-    <p>From a second terminal in the extracted folder, read chain state via RPC and Chronik:</p>
-    <pre tabindex="0" aria-label="Read testnet state through RPC and Chronik"><code>./lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockchaininfo
-./lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockhash 0
+    <p>{{ t('developersPage.quickstart.step3.secondTerminal') }}</p>
+    <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria2')"><code>./bin/lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockchaininfo
+./bin/lotus-cli -testnet -datadir="$PWD/api-testnet-data" getblockhash 0
 curl -fsS http://127.0.0.1:18331/blockchain-info -o chain-tip.pb
 curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <p class="note">
-      RPC returns JSON (<code>chain: test</code>); Chronik serves Protocol Buffers. Note that RPC
-      displays block hashes in reverse byte order relative to Chronik. Ready to join peers?
-      Follow the <NuxtLink to="/downloads/#linux-testnet">testnet peering steps</NuxtLink>.
+      {{ t('developersPage.quickstart.step3.noteBefore') }}<code>chain: test</code>{{ t('developersPage.quickstart.step3.noteMid') }}
+      <NuxtLink :to="lp('/downloads/')">{{ t('developersPage.quickstart.step3.peeringLink') }}</NuxtLink>.
     </p>
 
-    <h2 id="stack">Protocol stack</h2>
+    <h2 id="stack">{{ t('developersPage.stack.heading') }}</h2>
     <div class="stack-grid">
-      <article v-for="item in stack" :key="item.title" class="stack-card">
+      <article v-for="item in stack" :key="item.key" class="stack-card">
         <p class="stack-meta">{{ item.meta }}</p>
         <h3>{{ item.title }}</h3>
         <p>{{ item.body }}</p>
@@ -182,65 +251,58 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
       </article>
     </div>
 
-    <h2 id="wallet-connection">Multi-chain wallet connection</h2>
+    <h2 id="wallet-connection">{{ t('developersPage.walletConnection.heading') }}</h2>
     <p>
-      The <a :href="specs + 'browser-connect/'">browser connection specification</a> defines
-      <code>lotus-connect/1</code>: an app declares requested capabilities and target network,
-      then opens a private message channel after an explicit user gesture. Lotus, Bitcoin-family,
-      Ethereum, and Solana requests share one typed envelope while preserving each chain’s
-      native signing rules.
+      {{ t('developersPage.walletConnection.p1Before') }} <a :href="specs + 'browser-connect/'">{{ t('developersPage.walletConnection.specLink') }}</a> {{ t('developersPage.walletConnection.p1Mid') }}
+      <code>browser-connect/1</code>{{ t('developersPage.walletConnection.p1After') }}
     </p>
     <p>
-      Try direct payments with <NuxtLink to="/wallets/#vase">Vase Web</NuxtLink>
-      <template v-if="config.publicWallet"> on the public Lotus testnet</template>, or
-      <NuxtLink to="/learn/payment/#check-the-receipt" no-prefetch>inspect a recorded Vase transaction receipt</NuxtLink>.
+      {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink :to="lp('/wallets/#vase')">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>.
     </p>
 
-    <h2 id="tools">Compiler, indexer &amp; SDK sources</h2>
-    <p>Pin these source directories for local builds and integration testing. Machine-readable metadata is published in the <a href="/developers/tooling-v1.json">tooling directory (JSON)</a>.</p>
+    <h2 id="tools">{{ t('developersPage.tools.heading') }}</h2>
+    <p>{{ t('developersPage.tools.introBefore') }} <a href="/developers/tooling-v1.json">{{ t('developersPage.tools.directoryLink') }}</a>.</p>
     <div class="tool-list">
-      <section v-for="tool in catalog.records" :key="tool.name" class="tool-item">
+      <section v-for="tool in localizedTools" :key="tool.name" class="tool-item">
         <div class="tool-head">
           <h3>{{ tool.name }}</h3>
-          <a class="rev-pill" :href="tool.source">source @ {{ tool.revision.slice(0, 8) }}</a>
+          <a class="rev-pill" :href="tool.source">{{ t('developersPage.tools.sourceAt', { rev: tool.revision.slice(0, 8) }) }}</a>
         </div>
         <p>{{ tool.note }}</p>
       </section>
     </div>
 
-    <h2 id="specifications">Protocol specifications</h2>
+    <h2 id="specifications">{{ t('developersPage.specs.heading') }}</h2>
     <ul class="spec-grid">
-      <li v-for="[slug, label] in chapters" :key="slug">
-        <a :href="specs + slug + '/'">{{ label }}</a>
+      <li v-for="[href, label] in chapters" :key="href">
+        <a :href="href">{{ label }}</a>
       </li>
     </ul>
     <p>
-      Conformance assets:
-      <a :href="specs + 'addresses/#test-vectors'">address test vectors</a> ·
-      <a :href="specs + 'library/opcodes.html'">Lotus VM opcode index</a> ·
-      <a :href="specs + 'vectors/index.json'">conformance vector directory (JSON)</a>.
+      {{ t('developersPage.specs.conformanceLabel') }}
+      <a :href="specs + 'addresses/#test-vectors'">{{ t('developersPage.specs.addressVectors') }}</a> ·
+      <a href="/developers/docs/opcodes/">{{ t('developersPage.specs.opcodeIndex') }}</a> ·
+      <a :href="specs + 'vectors/index.json'">{{ t('developersPage.specs.vectorDirectory') }}</a>.
     </p>
 
     <section v-if="integratedReview" class="review-box">
-      <h2>Private network profiles</h2>
+      <h2>{{ t('developersPage.review.heading') }}</h2>
       <p>
-        Use the <a href="/review/network-profiles/v1.json">generated network registry</a> and
-        <a href="/review/network-profiles/v1-vectors.json">network identity test vectors</a> to verify
-        which network your wallet or explorer is reading. Each private regtest instance carries its own
-        block-one checkpoint.
+        {{ t('developersPage.review.p1') }} <a href="/review/network-profiles/v1.json">{{ t('developersPage.review.registryLink') }}</a> {{ t('developersPage.review.p2') }}
+        <a href="/review/network-profiles/v1-vectors.json">{{ t('developersPage.review.vectorsLink') }}</a> {{ t('developersPage.review.p3') }}
       </p>
     </section>
 
     <section class="explore-strip">
       <div>
-        <h2>Explore &amp; download</h2>
+        <h2>{{ t('developersPage.explore.heading') }}</h2>
         <p>
-          Inspect transactions in the <NuxtLink to="/developers/explorer/">Lotus Explorer</NuxtLink>,
-          scope listing requirements in <NuxtLink to="/developers/exchanges/">Exchange integration</NuxtLink>,
-          or grab binaries on <NuxtLink to="/downloads/">Downloads</NuxtLink>.
+          {{ t('developersPage.explore.p1') }} <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t('developersPage.explore.explorerLink') }}</a>{{ t('developersPage.explore.p2') }}
+          <NuxtLink :to="lp('/developers/exchanges/')">{{ t('developersPage.explore.exchangesLink') }}</NuxtLink>{{ t('developersPage.explore.p3') }}
+          <NuxtLink :to="lp('/downloads/')">{{ t('developersPage.explore.downloadsLink') }}</NuxtLink>.
         </p>
       </div>
-      <p class="source-rev">Protocol reference tracks source revision <code>8d4359de</code>.</p>
+      <p class="source-rev">{{ t('developersPage.explore.sourceRev') }} <code>8d4359de</code>.</p>
     </section>
   </main>
 </template>
@@ -263,6 +325,9 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 .button-secondary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   border-radius: 2rem;
   border: 1.5px solid var(--purple);
   color: var(--purple);
@@ -270,6 +335,14 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
   padding: .68rem 1.4rem;
   text-decoration: none;
   font-weight: 650;
+}
+
+.developer-sections a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
 }
 
 .button-secondary:hover {
@@ -407,7 +480,7 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: .4rem 1rem;
   margin-bottom: .35rem;
 }
@@ -418,6 +491,10 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 }
 
 .rev-pill {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: .84rem;
   font-weight: 600;

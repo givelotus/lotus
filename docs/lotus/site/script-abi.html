@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Script and wallet ABI — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link active" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/script-abi.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="script-and-wallet-abi">Script and wallet ABI</h1>
+<p>This page specifies the interface between contracts, the VM and wallets: how an invocation receives its arguments, how values are represented, what a signing API shows, how compiler artifacts describe a contract, and what a wallet must check before it signs. Opcode bytes and semantics are in <a href="scripts.html">Scripts and opcodes</a>; signing bytes are in <a href="scripts.html#signature-messages">signature messages</a>. This is not a promise of CashScript bytecode compatibility.</p>
+<h2 id="invocation-boundary">Invocation boundary</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Item</th>
+<th>Rule</th>
+</tr></thead><tbody>
+<tr>
+<td>Script selection</td>
+<td>Spending input selects one committed path; witnesses correspond exactly to its branch indices</td>
+</tr>
+<tr>
+<td>Method selection</td>
+<td>Revealed script plus unordered membership proof selects a leaf; no numeric method index in consensus</td>
+</tr>
+<tr>
+<td>Arguments</td>
+<td>Count followed by length-prefixed byte strings; wire order is bottom-to-top, last argument on top (<a href="serialization.html">serialization formats</a>)</td>
+</tr>
+<tr>
+<td>Initial machine</td>
+<td>Fresh main stack, empty alternate stack, no shared mutable branch state. In a mint, the node pushes the mint delta above the arguments</td>
+</tr>
+<tr>
+<td>Numeric operand</td>
+<td>16..1,024 bytes (16-byte int128 baseline up to 8,192-bit big-int; wide products up to 2,048 bytes), signed two's complement, little-endian; no implicit Bitcoin ScriptNum conversion</td>
+</tr>
+<tr>
+<td>Boolean</td>
+<td>Exactly 16-byte int128 zero or one; Boolean consumers reject other values</td>
+</tr>
+<tr>
+<td>Bytes</td>
+<td>Remain bytes until an explicit opcode interprets them; hashes, keys and signatures are not int128 values</td>
+</tr>
+<tr>
+<td>Success</td>
+<td>Ordinary execution: exactly one Boolean true on main stack, empty alternate stack. An unassigned OP_SUCCESS_N instead succeeds for the whole invocation during the VM's success scan, after outer witness/proof checks</td>
+</tr>
+<tr>
+<td>Failure</td>
+<td>Invalid encoding/type/range/index, overflow, division by zero, unmatched structure, resource excess, or false result rejects under ordinary execution; <a href="scripts.html">Scripts and opcodes</a> defines the success-scan exception</td>
+</tr>
+</tbody></table></div>
+<h3 id="state">State</h3>
+<p>State is not a separate output field apart from the optional <code>state_root</code> of a <code>HAS_STATE</code> output. Data or Merkle roots are stored in <code>branches</code> in three ways (<a href="transactions.html#carrying-data-on-outputs">carrying data on outputs</a>):</p>
+<ol>
+<li>A data leaf inside the executing branch tree (<code>BranchNode(DataLeaf, M)</code>), enforced with <code>OUTPUTCONTINUESBRANCH</code> or <code>OUTPUTEXCLUSIVEBRANCH</code>.</li>
+<li>A dedicated unexecuted data branch on a spendable coin (<code>branches=[CodeRoot, StateMerkleRoot]</code>, <code>paths=[[0]]</code>), read with <code>UTXOBRANCH</code>/<code>OUTPUTBRANCH</code>.</li>
+<li>A pruneable <code>IS_BURN</code> (<code>0x02</code>/<code>0x03</code>) output with <code>paths=[]</code> and 1 to 4 32-byte commitment words/roots (the output branch limit; a burn output cannot also set <code>HAS_STATE</code>).</li>
+</ol>
+<p>Internal sets and maps use <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>, and <code>SMT_ROOT</code> (<code>0xc7</code>).</p>
+<h3 id="opcode-ownership">Opcode ownership</h3>
+<ul>
+<li><a href="scripts.html">Scripts and opcodes</a> owns exact opcode bytes, stack effects, integer/limb conversions, shifts, LOG/SQRT algorithms, structured control flow, Merkle-root opcodes and crypto profiles.</li>
+<li>CHECKSIG is BIP340 over the exact transaction message of <a href="scripts.html#signature-messages">signature messages</a>.</li>
+<li>Post-quantum hash-based signatures (including stateful and stateless BIP 363 SHRINCS and bare Winternitz one-time keys) are verified in script via <code>WOTS_PK</code> (<code>0xb5</code>) and <code>TWEAK_MERKLE</code> (<code>0xb6</code>) over <code>SIGHASH(mode)</code> (default <code>ctx = &quot;&quot;</code>), or natively via <code>CHECKDATASIG</code> / <code>CHECKDATAMULTISIG</code> algorithms 7–9 (empty BIP 363 context), assigned at genesis.</li>
+<li>CHECKDATASIG has selectors 0..9, fixed at genesis; unknown selectors error.</li>
+<li>Every otherwise unassigned opcode byte is a generic OP_SUCCESS_N, not an algorithm-specific fallback.</li>
+<li>Do not infer 33-byte keys for BIP340 or silently substitute a library's Ed25519 acceptance rules.</li>
+</ul>
+<h2 id="introspection-and-context">Introspection and context</h2>
+<ul>
+<li>The VM defines field and complete-output/path reads, active invocation kind, branch continuation (<code>OUTPUTCONTINUESBRANCH</code>) and spend-only operations.</li>
+<li>A mint's delta arrives as a node-pushed stack item above the arguments, and its token ID is read with BRANCHROOT.</li>
+<li>Every coin a script reads is one the transaction spends. Out-of-range or undefined-context reads reject.</li>
+<li>No operation reads block height, block time, block hashes, or the global UTXO root (<code>OP_BLOCKHEIGHT</code>, <code>OP_BLOCKTIME</code>, <code>OP_BLOCKHASH</code> and <code>OP_UTXOPROOFVERIFY</code> are rejected). The <a href="rationale.html#rejected-opcodes-and-consensus-features-and-how-to-build-those-contracts-instead">rationale</a> says why, and how limit orders, Dutch auctions, linear vesting, expiring offers and in-contract Merkle collections are built instead. A script's result therefore does not change as blocks arrive.</li>
+<li><code>SIGHASH</code> takes a signing mode (<code>0</code>, <code>1</code> or <code>2</code>; mode <code>2</code> errors if <code>INPUTINDEX &gt;= TXOUTPUTCOUNT</code>) and exposes that mode's invocation digest in <span class="math-inline">$O(1)$</span> time for application signature policies.</li>
+<li>Other invocations' successful execution and <code>TxHash</code> are unavailable to a script; the field accessors do not provide the old Master/Companion optimization.</li>
+</ul>
+<h2 id="signing-and-addresses">Signing and addresses</h2>
+<h3 id="signing-api">Signing API</h3>
+<ul>
+<li>The signing API returns the exact digest and a decoded display of the committed intent: chain, inputs and resolved assets (<code>InputsRoot</code> and <code>CoinsRoot</code>), paths, outputs (<code>OutputsRoot</code>), native fee, positive mint deltas and invocation (<code>input_index</code>, <code>branch_index</code>, and <code>Leaf(script)</code> in a spend).</li>
+<li>In partial modes <code>01</code> and <code>02</code>, the preimage commits to the 32-byte per-input digest <code>OwnInputHash(i)</code> and either <code>OutputsRoot</code> or <code>OutputLeaf(i)</code>, so every signature check hashes at most 4 BLAKE3 blocks in <span class="math-inline">$O(1)$</span> time.</li>
+<li><a href="serialization.html#preimages">Serialization formats</a> defines the preimage bytes.</li>
+<li>Hardware wallets refuse unsupported context; they do not silently sign a hash they display as an ordinary native payment.</li>
+</ul>
+<h3 id="addresses">Addresses</h3>
+<p>An address (<a href="addresses.html">addresses</a>) is:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Part</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Network prefix</td>
+<td><code>xpi</code> mainnet, <code>txpi</code> testnet, <code>rxpi</code> regtest</td>
+</tr>
+<tr>
+<td>Separator</td>
+<td><code>&quot;1&quot;</code>; there is no <code>:</code> separator, so one double-click selects the entire address</td>
+</tr>
+<tr>
+<td>Type selector</td>
+<td>5 bits: <code>0</code> = <code>q</code> for an explicit 32-byte MAST branch root with <code>flags=0, branches=[root], paths=[[0]]</code>; <code>1</code> = <code>p</code> for the standard 37-byte x-only keyhash template <code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code></td>
+</tr>
+<tr>
+<td>Payload</td>
+<td>52 symbols</td>
+</tr>
+<tr>
+<td>Checksum</td>
+<td>8-symbol BCH <code>PolyMod</code> checksum XORed against a network-specific constant <code>K[hrp]</code></td>
+</tr>
+</tbody></table></div>
+<p>A single-root Type-0 or Type-1 address represents a single-branch, single-path output policy (<code>paths=[[0]]</code>). Multi-branch or multi-path covenant policies are exchanged via <code>lotus/policy-artifact/1</code> or complete <code>Output</code> descriptors rather than a bare 32-byte root.</p>
+<h3 id="amounts">Amounts</h3>
+<ul>
+<li>Native XPI uses a 6-decimal-place base unit (<strong><code>1 XPI = 10^6 atoms</code></strong>; <a href="monetary.html#denomination">denomination</a>).</li>
+<li>Standard wallet UIs and signing displays format native amounts to <strong>2 decimal places (<code>1.00 XPI</code>, like dollars and cents)</strong> and hide the lower 4 sub-cent decimal places (<code>0.00_0000</code>) by default, exposing full 6-decimal atom precision on hover/detail inspection or hardware-wallet exact-atom screens.</li>
+<li>The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, <a href="costs-and-fees.html#worked-prices">costs and fees</a>), about one displayed unit.</li>
+<li>Consensus has <span class="math-inline">$10{,}000$</span> integer ticks per <code>0.01 XPI</code> for fees and micro-stamps.</li>
+</ul>
+<h3 id="application-state">Application state</h3>
+<p>Application state is committed in a data leaf with a documented, versioned layout with explicit lengths and units. A covenant must verify successor asset identity, value constraints, state and authorization paths (<code>OUTPUTCONTINUESBRANCH</code> or <code>OUTPUTEXCLUSIVEBRANCH</code>). A balance equality check alone does not preserve a vault's restrictions.</p>
+<h2 id="compiler-and-artifacts">Compiler and artifacts</h2>
+<ul>
+<li>The <a href="../../tools/lotus-compiler/README.html">compiler</a> implements a bounded typed source language, schema-2 artifacts, TypeScript/Python call runtimes, local packages (CABI-07), and linked library contracts (CABI-08).</li>
+<li>The <a href="../../tools/lotus-compiler/examples/gallery/README.html">executable gallery</a> records its actual coverage. The older <a href="examples/README.html">semantic examples</a> include state and output syntax the compiler does not accept. The <a href="examples/evm-porting/README.html">EVM porting suite</a> distinguishes executable slices, unimplemented source, and irreducible semantic differences.</li>
+<li>Every artifact pins the compiler, evaluator, target profile and optimizer mode.</li>
+<li>A method argument that goes straight into a signature or curve operand carries <code>encoding</code> (its exact byte format) and, for a signature over <code>sighash(N)</code>, <code>signs</code> (what a wallet signs to fill it). For BIP 363 SHRINCS (algorithms 7–9, empty BIP 363 context) the encodings are <code>shrincs-signature</code> (548 to 4,615 bytes stateful, 5,777 stateless, framing checked by the client) and <code>shrincs-public-key</code> (48 bytes); <code>signs</code> is present only for <code>sighash(N)</code> with algorithm 7 (<a href="scripts.html#shrincs-wallets">SHRINCS wallets</a>). The compiler README lists every encoding.</li>
+<li>Each generated artifact records compiler/evaluator revisions, consensus/parameter digests, argument order, selected policy, leaf/proof bytes, core/complete transaction bytes, TxID/TxHash, signature digest, final stack, resulting state and static charges. A pretty source listing is not a conformance vector.</li>
+<li>The client targets are <strong>Python and TypeScript</strong>, generated from the same versioned interface model with matching runtime libraries and exact-byte cross-language tests. The compiler is written in TypeScript as a small Finch-spec-inspired typed stack pipeline; Python is an independent reference and generated-client target. Finch implementation code is not conformance evidence.</li>
+<li>The <a href="browser-connect.html">browser connect protocol (<code>browser-connect/1</code>)</a> specifies how web applications and browser extensions transport <code>lotus/contract-artifact/2</code>, <code>lotus/policy-artifact/1</code>, and partial <code>TransactionIntent</code>s over W3C <code>MessagePort</code> channels for connectless intent fulfillment.</li>
+</ul>
+<h2 id="interface-metadata-and-wallet-execution-rules">Interface metadata and wallet execution rules</h2>
+<p>Contracts and tokens may declare compile-time interface conformance via <code>interface</code> / <code>implements</code> (see <a href="lotus-language.html#68-interfaces-interface--implements">Lotus language</a>). Interface declarations have <strong>zero consensus representation</strong>: they never alter method scripts, MAST leaves, <code>policy.root</code> (<code>BranchRoot</code> / <code>TokenId</code>), or static/runtime <code>cu</code>. Instead, the compiler emits an optional top-level <code>implements</code> array on <code>lotus/contract-artifact/2</code>.</p>
+<h3 id="implements-schema-in-lotus-contract-artifact-2"><code>implements</code> schema in <code>lotus/contract-artifact/2</code></h3>
+<p>When a <code>contract</code> or <code>token</code> declares one or more interfaces, <code>lotus/contract-artifact/2</code> includes an optional <code>implements</code> array sorted deterministically by <code>(id, digest)</code>. Artifacts with no <code>implements</code> clause omit the field for full backwards compatibility.</p>
+<p>Each entry has the following shape:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;lotus/interface/inline-stateful-transfer-rules/1&quot;,
+  &quot;name&quot;: &quot;InlineStatefulTransferRules&quot;,
+  &quot;digest&quot;: &quot;&lt;64-lowercase-hex-blake3&gt;&quot;,
+  &quot;methods&quot;: [
+    {
+      &quot;name&quot;: &quot;transfer&quot;,
+      &quot;params&quot;: [
+        { &quot;name&quot;: &quot;unlock_height&quot;, &quot;type&quot;: &quot;Int&quot; }
+      ]
+    }
+  ],
+  &quot;stateBindings&quot;: {
+    &quot;transfer&quot;: [
+      {
+        &quot;param&quot;: &quot;unlock_height&quot;,
+        &quot;state&quot;: &quot;TokenState&quot;,
+        &quot;field&quot;: &quot;unlock_height&quot;,
+        &quot;fieldIndex&quot;: 0,
+        &quot;type&quot;: &quot;Int&quot;
+      }
+    ]
+  }
+}</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>id</code></td>
+<td>Yes</td>
+<td>Canonical interface identifier (e.g., <code>lotus/interface/lrc20-transfer-rules/1</code>, or empty string <code>&quot;&quot;</code> for local unnamed interfaces).</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Yes</td>
+<td>Declared interface identifier in source (e.g., <code>InlineStatefulTransferRules</code>).</td>
+</tr>
+<tr>
+<td><code>digest</code></td>
+<td>Yes</td>
+<td>64-character lowercase hex deterministic BLAKE3 interface fingerprint (defined below).</td>
+</tr>
+<tr>
+<td><code>methods</code></td>
+<td>Yes</td>
+<td>Array of conforming method descriptors <code>{ name, params: [{ name, type }] }</code>, sorted lexicographically by UTF-8 <code>name</code>. Parameter <code>type</code> strings use canonical nominal Lotus types (<code>Int</code>, <code>Amount</code>, <code>PublicKey</code>, <code>Bytes32</code>, <code>Bytes(N)</code>, <code>TokenId</code>, <code>ContractRootHash</code>, etc.).</td>
+</tr>
+<tr>
+<td><code>stateBindings</code></td>
+<td>No</td>
+<td>Optional map from method name to an ordered array of <code>{ param, state, field, fieldIndex, type }</code> entries linking witness parameters to fields of a declared <code>state inline</code> schema verified via <code>&lt;State&gt;.verify(...)</code>.</td>
+</tr>
+</tbody></table></div>
+<p><code>verifyArtifactSource</code> deterministically recompiles <code>artifact.source</code> and verifies that every <code>implements</code> entry—including <code>id</code>, <code>name</code>, <code>digest</code>, <code>methods</code>, and <code>stateBindings</code>—matches the recompiled result byte-for-byte.</p>
+<h3 id="deterministic-interface-digest">Deterministic interface digest</h3>
+<p>The interface <code>digest</code> is computed with the tagged BLAKE3 domain-separation convention:</p>
+<pre><code class="language-text">interface_digest = BLAKE3(
+    &quot;Lotus/interface\0&quot;
+    || len_u32_le(utf8(id)) || utf8(id)
+    || u8(kind)                                   // 0x00 = contract (spend), 0x01 = token (mint)
+    || u32_le(methods.length)
+    || concat over m in sort_utf8_asc(methods, by = m.name): (
+           len_u32_le(utf8(m.name)) || utf8(m.name)
+           || u32_le(m.params.length)
+           || concat over p in m.params (declared order): (
+                  len_u32_le(utf8(p.type)) || utf8(p.type)
+              )
+       )
+)</code></pre>
+<ul>
+<li>All length prefixes and counts are unsigned 32-bit little-endian integers (<code>u32_le</code>).</li>
+<li>Methods are sorted lexicographically by UTF-8 byte order of <code>m.name</code> so source declaration order does not alter <code>digest</code>.</li>
+<li>Parameters are hashed by their canonical nominal <code>type</code> string in declared position order—not by local parameter name—so renaming a local parameter preserves ABI compatibility while nominal type differences (<code>Bytes32</code> vs. <code>TokenId</code>, <code>Int</code> vs. <code>Amount</code>) produce distinct digests.</li>
+<li><code>interface_digest</code> is strictly an off-chain ABI and dispatch fingerprint; it is never committed in consensus scripts or <code>policy.root</code>.</li>
+</ul>
+<h3 id="fail-closed-wallet-security-invariant">Fail-closed wallet security invariant</h3>
+<blockquote><p><strong>Security invariant:</strong> An <code>implements</code> declaration or interface <code>digest</code> is a <strong>UX and witness-dispatch hint, never a security attestation</strong>.</p></blockquote>
+<p>A contract can truthfully satisfy an interface's method signatures—passing compile-time checks and producing a valid <code>digest</code>—while still imposing arbitrary spending conditions, diverting outputs, or burning value inside its method body. Before signing any transaction dispatched via <code>artifact.implements</code>, wallets <strong>must</strong> enforce all of the following fail-closed checks:</p>
+<ol>
+<li><strong>Verify consensus root and source provenance:</strong> Recompute and verify <code>policy.root</code> (<code>BranchRoot</code> / <code>TokenId</code>) and <code>verifyArtifactSource(artifact)</code> against the actual on-chain UTXO policy (<code>coin.branches</code> / <code>coin.token_id</code>). Never trust an unverified registry or dApp artifact.</li>
+<li><strong>Execute all <code>walletChecks</code> locally:</strong> Run every compiled <code>wallet invariant</code>, <code>wallet in</code>, and <code>wallet out</code> script from <code>artifact.semantics</code> in the local wallet VM against the exact planned transaction and witness stack, and abort if any check fails.</li>
+<li><strong>Authenticate <code>stateBindings</code> preimages:</strong> When populating witness arguments from <code>stateBindings</code>, decode the UTXO's inline <code>state_data</code> and verify <code>STATEHASH(decoded_fields) == coin.state_root</code> locally. If <code>state_data</code> is missing, malformed, or does not hash to <code>coin.state_root</code>, fail closed—never guess or substitute default witness values.</li>
+<li><strong>Display exact asset deltas and maximum fee:</strong> Compute and present exact native XPI and token deltas across all inputs and outputs (including any royalty, change, or burn outputs) together with the exact maximum transaction fee for explicit user approval before signing.</li>
+</ol>
+<h3 id="views-in-lotus-contract-artifact-2"><code>views</code> in <code>lotus/contract-artifact/2</code></h3>
+<p>A contract's view functions (<a href="lotus-language.html#69-view-functions-view">Lotus language</a>) are published in an optional top-level <code>views</code> array. A view guards nothing: no spend is ever checked by it, and its script is not in the policy. Artifacts without views omit the field, so their bytes are unchanged; the schema stays <code>lotus/contract-artifact/2</code>.</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;quote&quot;,
+  &quot;params&quot;: [{ &quot;name&quot;: &quot;tokens&quot;, &quot;type&quot;: &quot;Amount&quot; }],
+  &quot;returns&quot;: &quot;Amount&quot;,
+  &quot;scriptHex&quot;: &quot;7a10…&quot;,
+  &quot;sourceMap&quot;: [ … ]
+}</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>name</code></td>
+<td>Yes</td>
+<td>View name, unique case-insensitively among the contract's views and methods.</td>
+</tr>
+<tr>
+<td><code>params</code></td>
+<td>Yes</td>
+<td>Ordered <code>{ name, type }</code> parameters, encoded like method arguments; the first is deepest on the stack.</td>
+</tr>
+<tr>
+<td><code>returns</code></td>
+<td>Yes</td>
+<td>Canonical type of the result (<code>Int</code>, <code>Amount</code>, <code>Bool</code>, <code>Bytes32</code>, <code>StateRoot</code>, <code>Bytes(N)</code>, ...).</td>
+</tr>
+<tr>
+<td><code>scriptHex</code></td>
+<td>Yes</td>
+<td>The view's script, with constructor values bound. It contains only push, stack, conditional, arithmetic, byte, hash and <code>STATEHASH</code> opcodes and leaves exactly its result.</td>
+</tr>
+<tr>
+<td><code>sourceMap</code></td>
+<td>Yes</td>
+<td>UTF-8 source spans per instruction, as for methods.</td>
+</tr>
+<tr>
+<td><code>templateSlots</code></td>
+<td>No</td>
+<td>Constructor slots, present on template artifacts; instantiation rebinds them as it does in methods.</td>
+</tr>
+</tbody></table></div>
+<p>Rules for a reader:</p>
+<ul>
+<li>A view's result is input to a spend the script then checks. A wallet signs on the strength of the spend it built and the script's checks, never on a view's result alone.</li>
+<li>Outside data, such as an oracle's signed price, is a view parameter, as it is a method parameter. The artifact gives the parameter's name and type; fetching it is the application's job.</li>
+<li><code>verifyArtifactSource</code> recompiles the source and compares <code>views</code> with every other field, so a changed view script rejects the artifact. A runtime from another compiler version rejects any artifact, as before. A reader that does not know <code>views</code> can ignore it: it changes no script, leaf or root. The Dart artifact parsers read only the fields they know and accept artifacts with views.</li>
+</ul>
+<h3 id="types-layout-table-in-lotus-contract-artifact-2"><code>types</code> layout table in <code>lotus/contract-artifact/2</code></h3>
+<p>When a contract compiled under Edition <code>&quot;2026.4&quot;</code> declares or references user-defined <code>enum</code> or <code>struct</code> types, <code>SmallMap&lt;K, V, MAX_N&gt;</code>, or <code>MerkleMap&lt;K, V&gt;</code> (<a href="lotus-language.html#33-stringn--runtime-string-literals-edition-20264">Lotus language</a>), <code>lotus/contract-artifact/2</code> includes an optional top-level <code>types</code> map (<code>Record&lt;string, ArtifactTypeDescriptor&gt;</code>). Artifacts that do not use these types—including all <code>&quot;2026.2&quot;</code> and <code>&quot;2026.3&quot;</code> artifacts—omit <code>types</code> completely so their serialized JSON remains byte-identical.</p>
+<p>Entries are keyed by type name (for <code>enum</code> and <code>struct</code>) or canonical type string (<code>SmallMap&lt;K, V, MAX_N&gt;</code>, <code>MerkleMap&lt;K, V&gt;</code>):</p>
+<pre><code class="language-json">{
+  &quot;types&quot;: {
+    &quot;Role&quot;: {
+      &quot;kind&quot;: &quot;enum&quot;,
+      &quot;variants&quot;: [&quot;Member&quot;, &quot;Moderator&quot;, &quot;Admin&quot;]
+    },
+    &quot;MemberRecord&quot;: {
+      &quot;kind&quot;: &quot;struct&quot;,
+      &quot;fixedSize&quot;: 18,
+      &quot;maxSize&quot;: 52,
+      &quot;fields&quot;: [
+        { &quot;name&quot;: &quot;role&quot;, &quot;type&quot;: &quot;Role&quot;, &quot;section&quot;: &quot;fixed&quot;, &quot;offset&quot;: 0, &quot;size&quot;: 1 },
+        { &quot;name&quot;: &quot;active&quot;, &quot;type&quot;: &quot;Bool&quot;, &quot;section&quot;: &quot;fixed&quot;, &quot;offset&quot;: 1, &quot;size&quot;: 1 },
+        { &quot;name&quot;: &quot;deposit&quot;, &quot;type&quot;: &quot;Amount&quot;, &quot;section&quot;: &quot;fixed&quot;, &quot;offset&quot;: 2, &quot;size&quot;: 16 },
+        { &quot;name&quot;: &quot;handle&quot;, &quot;type&quot;: &quot;String(32)&quot;, &quot;section&quot;: &quot;var&quot;, &quot;maxSize&quot;: 32 }
+      ]
+    },
+    &quot;SmallMap&lt;PublicKey, Role, 32&gt;&quot;: {
+      &quot;kind&quot;: &quot;small_map&quot;,
+      &quot;keyType&quot;: &quot;PublicKey&quot;,
+      &quot;valueType&quot;: &quot;Role&quot;,
+      &quot;maxEntries&quot;: 32,
+      &quot;maxSize&quot;: 1057
+    },
+    &quot;MerkleMap&lt;PublicKey, Amount&gt;&quot;: {
+      &quot;kind&quot;: &quot;merkle_map&quot;,
+      &quot;keyType&quot;: &quot;PublicKey&quot;,
+      &quot;valueType&quot;: &quot;Amount&quot;
+    }
+  }
+}</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th><code>kind</code></th>
+<th>Fields</th>
+<th>Wire &amp; ABI Rules</th>
+</tr></thead><tbody>
+<tr>
+<td><code>&quot;enum&quot;</code></td>
+<td><code>variants: string[]</code></td>
+<td><code>1..256</code> unit variants; tag is the 0-based index (<code>0 .. K - 1</code>), encoded as 1 byte (<code>u8</code>) when packed. Unpacking rejects any tag <code>&gt;= K</code>.</td>
+</tr>
+<tr>
+<td><code>&quot;struct&quot;</code></td>
+<td><code>fixedSize: number</code>, <code>maxSize: number</code>, <code>fields[]</code></td>
+<td><code>fields</code> lists every field in declaration order as either <code>{ name, type, section: &quot;fixed&quot;, offset, size }</code> or <code>{ name, type, section: &quot;var&quot;, maxSize }</code>. Packed bytes are <code>[fixed_fields (declaration order)] || [var_fields (declaration order)]</code>, where fixed widths are <code>Bool</code> = <code>1</code> B (<code>0x00</code>/<code>0x01</code>, reject <code>&gt;= 2</code>), <code>enum</code> = <code>1</code> B, <code>Int</code>/<code>Amount</code> = <code>16</code> B signed LE, <code>Bytes32</code>/<code>PublicKey</code>/tagged hashes = <code>32</code> B, and each variable field (<code>String(N)</code>/<code>Bytes(N)</code>) is <code>u16</code> LE length + raw bytes (<code>len &lt;= N</code>), ending with <code>SIZE == 0</code> to reject trailing bytes.</td>
+</tr>
+<tr>
+<td><code>&quot;small_map&quot;</code></td>
+<td><code>keyType</code>, <code>valueType</code>, <code>maxEntries</code>, <code>maxSize</code></td>
+<td>Canonical <code>Bytes</code> blob: <code>count: u8</code> (<code>0 .. maxEntries</code>, <code>1 &lt;= maxEntries &lt;= 64</code>) at byte <code>0</code> followed by <code>count</code> entries strictly sorted ascending by unsigned LE <code>LESSSWAP</code> order; worst-case <code>maxSize &lt;= 8,192</code> bytes.</td>
+</tr>
+<tr>
+<td><code>&quot;merkle_map&quot;</code></td>
+<td><code>keyType</code>, <code>valueType</code></td>
+<td>32-byte SMT root (<code>SMT_ROOT</code> <code>0xc7</code>). Keys hash with <code>TaggedHash(&quot;Lotus/smt-key&quot;, encode(k))</code>, present leaves with <code>TaggedHash(&quot;Lotus/smt-leaf&quot;, encode(v))</code>, absent leaves are <code>0x00..00</code>. Methods accept explicit <code>(mask: Bytes32, siblings: Bytes(8192))</code> witness parameters that SDKs populate from this metadata.</td>
+</tr>
+</tbody></table></div>
+<p><code>verifyArtifactSource</code> deterministically recompiles <code>artifact.source</code> and verifies <code>artifact.types</code> byte-for-byte alongside <code>methods</code>, <code>policy</code>, <code>implements</code>, <code>semantics</code>, and <code>views</code>.</p>
+<h3 id="state-recovery-and-merklemap-reconstruction">State recovery and <code>MerkleMap</code> reconstruction</h3>
+<p>SDKs (<code>@givelotus/compiler/vm</code>, re-exported from <code>@givelotus/compiler</code>) use <code>artifact.types</code> to decode on-chain state and build witness proofs without custom per-contract parsers:</p>
+<ul>
+<li><strong><code>recoverOutputState</code>:</strong> Re-executes the creating transaction's verified <code>STATEHASH</code> preimage tuple against <code>output.stateRoot</code> and decodes every declared <code>state</code> field using <code>artifact.types</code>:</li>
+<li>Packed <code>struct</code>s are decoded via <code>decodePackedStruct</code> (validating fixed bounds, <code>u16</code> LE variable lengths, and zero trailing bytes).</li>
+<li><code>String(N)</code> values are encoded as valid UTF-8 on write and decoded <strong>non-fatally</strong> (with a lossless fallback on invalid UTF-8 byte sequences) so malformed witness bytes committed by an untrusted spender can never DoS state recovery or wallet display.</li>
+<li><code>SmallMap&lt;K, V, MAX_N&gt;</code> blobs are decoded via <code>decodeSmallMap</code> into ordered key-value entries.</li>
+<li><code>MerkleMap&lt;K, V&gt;</code> fields recover their authenticated 32-byte SMT root directly from the state commitment.</li>
+<li><strong><code>reconstructMerkleMap</code>:</strong> Because a <code>MerkleMap&lt;K, V&gt;</code> stores only a 32-byte SMT root on-chain, off-chain key enumeration and proof generation replay the contract UTXO's Chronik spend lineage from genesis/creation (<code>EMPTY_SMT_ROOT</code> or initial root) to the current unspent tip. For each transaction in the lineage, <code>reconstructMerkleMap</code> extracts the witness arguments for <code>insert</code>, <code>update</code>, and <code>delete</code> transitions, applies them to the local sparse Merkle tree using <code>smtKeyHash</code> and <code>smtLeafHash</code>, asserts that every step's computed root equals the corresponding output's committed <code>state_root</code> (failing closed on any lineage gap or root mismatch), and returns the reconstructed key-value map together with its SMT structure for <code>buildSmtProof</code>.</li>
+<li><strong>Encoding &amp; proof helpers:</strong> <code>encodePackedStruct</code>, <code>decodePackedStruct</code>, <code>encodeSmallMap</code>, <code>decodeSmallMap</code>, <code>buildSmtProof</code>, <code>smtKeyHash</code>, <code>smtLeafHash</code>, and <code>EMPTY_SMT_ROOT</code> mirror the exact consensus byte layouts and <code>SMT_ROOT</code> (<code>0xc7</code>) hashing rules so off-chain witnesses and on-chain verification agree byte-for-byte.</li>
+</ul>
+<h2 id="language-version-1-entries-and-policies">Language version 1: entries and policies</h2>
+<p>Language version 1 (<code>languageVersion: 1</code>) adds explicit entrypoints and a companion policy artifact. Language version 0 source keeps precisely its existing meaning, and so does the explicit eCash target. No <code>OP_DEFINE</code> or <code>OP_INVOKE</code> exists: bytes <code>89</code> and <code>8a</code> mean SPLIT and NUM2BIN.</p>
+<h3 id="four-different-objects">Four different objects</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Object</th>
+<th>Creation</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>Template</td>
+<td><code>contract Wallet&lt;owner: PublicKey&gt;</code></td>
+<td>Source plus typed parameters; it has no committed root until fully bound and compiled</td>
+</tr>
+<tr>
+<td>Bound program</td>
+<td>the template compiled with its parameters bound</td>
+<td>Concrete method scripts and their tree; binding it creates no UTXO</td>
+</tr>
+<tr>
+<td>Output policy</td>
+<td>Explicit branch slots plus named paths</td>
+<td>Complete authorization structure for a coin, including AND requirements and OR alternatives</td>
+</tr>
+<tr>
+<td>Instance</td>
+<td>A created outpoint carrying that policy and asset/value</td>
+<td>Spendable state; authenticity comes from funding/issuance lineage, not from a source name</td>
+</tr>
+</tbody></table></div>
+<p>A root is not a deployment address for all these objects. A method leaf is not a branch root, a branch root is not a complete policy, and a <code>TokenId</code> identifies a mint tree independently of the output's branch order. Two outputs may share a program but have different policies and owners. Two instances may share every output byte and still have distinct outpoints.</p>
+<h3 id="entrypoints-and-visibility">Entrypoints and visibility</h3>
+<pre><code class="language-text">export function authorized(sig: Signature, key: PublicKey): Bool {
+    return checksig(sig, key);
+}
+
+export contract Wallet&lt;owner: PublicKey, guardian: PublicKey, delay: Int&gt; {
+    entry spend(sig: Signature) {
+        require(authorized(sig, owner));
+    }
+    entry recover(sig: Signature) {
+        require(check_sequence(1, delay));
+        require(authorized(sig, guardian));
+    }
+}
+
+export token Issuer&lt;issuer: PublicKey&gt; {
+    mint issue(delta: Amount, sig: Signature) {
+        require(checksig(sig, issuer));
+    }
+}</code></pre>
+<ul>
+<li><code>entry</code> is permitted only in a spend <code>contract</code>; <code>mint</code> only in a <code>token</code>. Both return authorization success, never a value to another invocation.</li>
+<li>Language version 1 emits an <code>INVOCATIONKIND</code> equality guard for the declared kind in every entry, so an untyped caller cannot reuse a mint leaf as a spend authorization.</li>
+<li>Every declared entry is included in the method tree. Choosing an entry for a witness does not recompile a smaller tree.</li>
+<li>An empty tree, duplicate entry name, case-folded collision, or entry without an invocation kind rejects. Identical scripts under two names reject as duplicate leaves, rather than imply two consensus identities.</li>
+<li>Top-level <code>function</code> is an inline helper with an explicit result type. An unmarked <code>function</code> in a contract is not allowed: the diagnostic requests <code>entry</code> or a free helper, so a utility never silently becomes a public spend leaf.</li>
+<li><code>private</code>, <code>package</code> and <code>export</code> are module/package visibility only; none makes a revealed entry secret or inaccessible on chain. Private helpers produce no leaf.</li>
+<li>Helpers are acyclic, with expansion depth at most 16 and existing size/work limits. They may use only the context effects admitted at their call site. No inheritance, runtime method lookup, delegatecall, dynamic evaluation, or virtual overrides exist.</li>
+<li>Language version 0 <code>function</code> methods and their roots are unchanged. An entry name is an SDK selector, never a consensus method number. One-method programs still require explicit <code>methodName</code> in the multi-input planner; an optional UI default cannot alter the witness plan.</li>
+</ul>
+<h3 id="policy-artifact">Policy artifact</h3>
+<p>A policy is given as named branches in explicit slots and named paths. For example, branches <code>owner</code> at 0, <code>recovery</code> at 1 and <code>rules</code> at 2 with paths <code>spend = all(owner, rules)</code> and <code>recover = all(recovery, rules)</code> give <code>branches=[owner,recovery,rules]</code>, <code>paths=[[0,2],[1,2]]</code>. A spender chooses one path (OR); all named branches in it execute (AND). A branch's own entries are alternative leaves, so a recovery program must itself enforce its delay.</p>
+<p>Rules the compiler enforces when it builds a policy:</p>
+<ul>
+<li>Slots are distinct contiguous integers <code>0..n-1</code>, explicitly assigned, never inferred from declaration/import order or alphabetical/hash sorting. Names are local labels; branch and path names are unique case-insensitively.</li>
+<li>Branch roots must be distinct after binding; aliasing two names to the same root rejects without deduplication.</li>
+<li>A branch kind is <code>spend</code> or <code>data</code>. A data slot may not occur in a path.</li>
+<li>Inside each path the compiler sorts slot numbers; it then sorts complete paths lexicographically and records each name's resulting <code>pathIndex</code>. Duplicate paths reject, including two names for the same path.</li>
+<li>Redundant supersets are not removed: a caller may intentionally select one and signatures bind its choice.</li>
+<li>Branch and path counts stay within the output limits (<a href="transactions.html#output-size-bounds">output size bounds</a>). Each path is one explicit conjunction.</li>
+</ul>
+<p>What changes a policy:</p>
+<ul>
+<li>Adding a branch, reassigning a slot, or adding a path changes policy bytes and may change authorization.</li>
+<li>Renaming a label without changing slots, roots or path sets changes only ABI metadata.</li>
+<li>Reordering declarations, imports, constructor object keys, or entry source order does not change wire policy.</li>
+<li>Adding or changing a method generally changes its program root. Root equality is always recomputed from emitted script bytes and proofs.</li>
+<li>A mint program is never placed in an executable policy slot by the builder. A caller can construct arbitrary bytes outside the builder, so contracts must still enforce invocation kind and all contextual checks.</li>
+<li><code>TokenId</code> is not implicitly convertible to <code>ContractRootHash</code>. Burn outputs use <code>paths=[]</code>; they are never represented by an empty spend policy.</li>
+</ul>
+<p><code>lotus/policy-artifact/1</code> is a companion artifact; <code>lotus/contract-artifact/2</code> is unchanged by it. Its fields:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>languageVersion</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>target and profile digests, compiler revision, optimizer mode</td>
+<td>build provenance</td>
+</tr>
+<tr>
+<td><code>name</code>, constructor types and bindings</td>
+<td>the policy and its parameters</td>
+</tr>
+<tr>
+<td><code>branches</code></td>
+<td>slot-ordered, each with name, index, kind (<code>spend</code>/<code>data</code>), root and linked artifact digest</td>
+</tr>
+<tr>
+<td><code>paths</code></td>
+<td>names, canonical indices (<code>pathIndex</code>) and slot lists</td>
+</tr>
+<tr>
+<td><code>policyEncoding</code></td>
+<td>exact policy encoding `Vec(h32)</td>
+<td></td>
+<td>Vec(Vec(CS(index)))`</td>
+</tr>
+<tr>
+<td><code>policyDigest</code></td>
+<td><code>H_app/policy/1(policyEncoding)</code> with the usual <code>Lotus/</code> domain prefix; an application diagnostic, not a consensus field. Output flags, asset and value are outside that digest</td>
+</tr>
+<tr>
+<td>provenance</td>
+<td>build/lock/link provenance</td>
+</tr>
+</tbody></table></div>
+<p>Full output bytes remain authoritative for signing. <code>assertPolicyArtifact</code> rebuilds the artifact from its branches and paths and rejects any difference.</p>
+<h3 id="binding-and-linking">Binding and linking</h3>
+<ul>
+<li>The CABI-07 package lock and CABI-08 link graph apply. <code>compilePackage</code> selects an explicit entry contract and fully typed binding map.</li>
+<li>Bindings are validated by parameter name and type, and serialized in declaration parameter order. Missing, surplus, duplicate or unresolved bindings reject.</li>
+<li>Reachable compile-time root dependencies form a DAG. Self/mutual root dependencies reject, including those through aliases; source order cannot break the cycle.</li>
+<li>Importing an exported template does not instantiate or deploy it. A lock update is an explicit build operation.</li>
+<li><code>contract_root(boundProgram)</code> and <code>leaf_hash(boundProgram.entry)</code> insert constants, with no authorization, invocation or state read. A policy reference must not collapse to the first branch root.</li>
+<li>There is no implicit constructor execution, registry deployment transaction, globally reserved contract name or CREATE address. Outputs are created in a normal transaction, or by spending an explicit unique seed for a one-time issuance. Initialization restrictions must be checked by an existing input/mint program; simply compiling an initial state does not authenticate it.</li>
+</ul>
+<h2 id="contract-design-rules">Contract design rules</h2>
+<p>These rules follow from the VM and transaction semantics; they hold whatever language produces the script.</p>
+<h3 id="state">State</h3>
+<ul>
+<li>A state layout fixes a version, field order, types, lengths, units and hash domain. State fields are witnesses verified against the consumed coin, never trusted SDK values.</li>
+<li>Numeric state uses exact 16-byte VM integers unless the layout explicitly chooses a narrower encoding with range checks.</li>
+<li>Merkle map libraries bind key width, key derivation, leaf/presence tags, depth, default nodes and proof size; a root alone does not specify a map or prove absence.</li>
+<li><strong>Inline state</strong> (<code>BranchNode(Leaf(data_script), methodsRoot)</code>): reconstruct the old root from state and the supplied methods root, check BRANCHROOT, prove the active method belongs to that methods root, and derive the new root. Checking only <code>Node(data,M)==BRANCHROOT</code> without relating the active method to <code>M</code> is insufficient for arbitrary supplied trees. Continuation uses <code>OUTPUTCONTINUESBRANCH</code> (<code>ea</code>), plus asset/value checks.</li>
+<li><strong>Separate state</strong> (immutable code slot plus unexecuted state slot): check the complete successor branch/path structure, allowing only declared data-slot substitutions. <code>OUTPUTCONTINUESBRANCH</code> replaces the active code slot only, so it cannot by itself update a separate data slot; use bounded field/path comparisons or exact serialized-output comparison, with their resource charges.</li>
+<li>An authenticated singleton asset or equally explicit lineage establishes uniqueness. No script runs merely because somebody creates an output with a familiar root, so a fabricated zero-value coin with plausible state cannot count as a genuine controller. Every transition checks identity and positive authority quantity as well as code/state.</li>
+</ul>
+<h3 id="outputs-a-contract-requires">Outputs a contract requires</h3>
+<ul>
+<li><code>preserves</code> in the sense of a successor means exact untouched roots/paths, not just presence.</li>
+<li>Output slots are explicit transaction indices calculated with checked bounded arithmetic. The script independently enforces positions, amounts and policy; off-chain role metadata has no authority.</li>
+<li>Fresh payouts use exact policy equality or <code>OUTPUTEXCLUSIVEBRANCH</code> when a sole-root policy is intended. Presence alone can leave a recipient unable to spend.</li>
+<li>For one-to-many payouts use an explicit bounded group of slots, or an injective index rule such as <code>2*i,2*i+1</code>, and require those outputs to exist.</li>
+<li>For many-to-one merges the program specifies one coordinator, participant membership, distinct outpoints, exact aggregate amounts and one output; each participant independently checks the same transition. A shared singleton coordinator serializes state updates.</li>
+<li>Static cost includes every branch execution and every scan; transaction planners cannot waive duplicate work.</li>
+</ul>
+<h3 id="mint-authority-and-supply">Mint authority and supply</h3>
+<ul>
+<li>A mint <code>delta</code> is consensus-derived <code>O_token-I_token&gt;0</code>, node-pushed above witness arguments. It is not a user amount or a lifetime cap: a check <code>delta&lt;=cap</code> allows repeated mint transactions.</li>
+<li>Authority rotation/revocation requires consumed state; old signed certificates remain valid unless tied to a spent coin or an explicit nonce state.</li>
+<li>A token output's holder policy and mint tree are separate, and transfer rules must appear on every allowed path if they are to govern burns or later transfers.</li>
+<li>A capped token uses an independently seeded singleton authority asset with immutable generic controller code and a separate state commitment. Compile controller code from issuer/cap/layout <strong>without its own authority TokenId</strong>. The authority mint then binds that code root, the exact Unassigned state and a unique seed outpoint; its initial output uses the mint invocation's BRANCHROOT as asset. Controller code reads the consumed coin's nonnative asset ID and value 1 and preserves them in its successor.</li>
+<li>That establishes only local transition consistency, not external authenticity: the target mint and transfer rules bind the expected authority TokenId/code root and independently verify that exact asset, amount, policy and authenticated state on their consumed controller input.</li>
+<li>A one-time authorized enrollment stores the future target TokenId in controller state after target compilation. Neither it nor the authority ID is a controller constructor parameter or part of the initial Unassigned state. Transfer rules read their tracked token from the consumed holding; the target mint binds their root after they compile. Minting checks the enrolled target equals BRANCHROOT. Controller transitions enforce cap/nonce/key changes and preserve the one-unit authority asset. Every public controller entry is independently safe even when a caller chooses a different entry. <a href="examples/evm-porting/bootstrap.html">Bootstrap graphs and negative counterexamples</a> give the acyclic order for fungible tokens and pools; an enrollment field does not erase a dependency already embedded in code.</li>
+<li>Choose supply semantics explicitly: a lifetime-issued cap decrements issuance budget and never refunds burns; circulating supply is indexed from consensus accounting. An ERC20Capped-style outstanding-supply cap with reusable burned capacity must authenticate burn updates too. One conservative construction requires the controller on every token transfer/burn/mint via mandatory transfer rules, tracks transaction net supply including explicit burn outputs, and updates once per transaction; this serializes activity. It must also reject hidden supply-changing paths, zero-value counterfeit controllers, arbitrary token destruction of the singleton, and simultaneous untracked mint/burn tricks. The <a href="examples/evm-porting/erc20.html">ERC20 conversion</a> spells out the accounting limits.</li>
+<li>Library contracts link through CABI-08; helpers inline. A library name or interface digest does not attest security. Artifacts retain source/tree digests and target capabilities. Targets reject unavailable features rather than substitute a different integer width, signature algorithm, or transaction model.</li>
+</ul>
+<h2 id="vm-features-contracts-use">VM features contracts use</h2>
+<p>These are specified in <a href="scripts.html">Scripts and opcodes</a>.</p>
+<ul>
+<li><strong>Loops.</strong> Input and output iteration use <code>TXINPUTCOUNT ENUMERATE ... ENDENUMERATE</code> and <code>TXOUTPUTCOUNT ENUMERATE ... ENDENUMERATE</code>; there are no fused <code>ENUMERATE_INPUTS</code>/<code>ENUMERATE_OUTPUTS</code> opcodes.</li>
+<li><strong><code>BREAK</code> and <code>COND_BREAK</code>.</strong> <code>BREAK</code> (<code>0x6b</code>) takes <code>N(depth)</code> and always unwinds <code>depth</code> enclosing <code>ENUMERATE</code> loops (<code>1 &lt;= depth &lt;= active_loop_depth</code>). <code>COND_BREAK</code> (<code>0x6d</code>) takes <code>Boolean(cond) N(depth)</code>, checks the depth the same way, and unwinds only when <code>cond == N(1)</code>; when <code>cond == N(0)</code>, execution continues. This gives bounded loops <code>DO/WHILE</code> and <code>LOOP/UNTIL</code> ergonomics (<code>&lt;until_cond&gt; ONE COND_BREAK</code>) without wrapping each early exit in <code>IF ... ENDIF</code>.</li>
+<li><strong>Introspection.</strong> <code>UTXOFLAGS</code> (<code>0xde</code>, symmetric with <code>OUTPUTFLAGS</code> <code>0xe0</code>); <code>INPUTWITNESSARG</code> (<code>0xdf</code>, reading argument <code>a</code> of witness <code>w</code> of input <code>i</code>, so N-to-1 stateful merges can inspect sibling inputs' state preimages without <span class="math-inline">$O(N^2)$</span> witness duplication); <code>STATEHASH</code> (<code>0xc3</code>, canonical tuple state commitment <code>item_1 ... item_k N(k) → Hash32</code>, compared with <code>UTXOSTATEROOT</code>/<code>OUTPUTSTATEROOT</code>, alongside <code>CAT</code>/<code>SPLIT</code>/<code>NUM2BIN</code>/<code>BIN2NUM</code>); <code>TXTOKENBALANCE</code> (<code>0xec</code>, returning <code>N(total_in) N(total_out)</code> in <span class="math-inline">$O(1)$</span> for any <code>AssetId</code>); <code>ACTIVEBRANCHINDEX</code> (<code>0xf5</code>, returning <code>0..3</code> in a spend or <code>-1</code> in a mint); and <code>ACTIVEWITNESSINDEX</code> (<code>0xf6</code>).</li>
+<li><strong><code>ENFORCEOUTPUT</code> (<code>0xeb</code>).</strong> Contracts express output requirements through one transition function that calls <code>enforce_output(template, claim_amount)</code>. <code>OutputTemplate</code> supports omitting, pinning, or popping from the stack at runtime <code>value</code> (<code>OMIT</code>, <code>EXACT</code>, <code>MIN</code>, <code>FROM_STACK</code>), <code>token_id</code> (<code>OMIT</code>, <code>NATIVE_XPI</code>, <code>EXACT</code>, <code>SELF_BRANCH_ROOT</code>), <code>paths</code> (<code>OMIT</code>, <code>EXPLICIT</code>, <code>INHERIT_INPUT_PATHS</code>), and individual <code>branches[0..3]</code> via <code>branch_mask</code> (static 32-byte roots) and <code>branch_stack_mask</code> (runtime-computed 32-byte roots popped from the stack, e.g., from <code>STATEHASH</code>), where <code>0</code> bits in <code>branch_mask | branch_stack_mask</code> represent omitted/wildcard branch slots filled by the wallet.</li>
+<li><strong>On-chain enforcement.</strong> <code>ENFORCEOUTPUT</code> records the claim and the set of outputs matching the template, and pushes nothing. After all inputs run, the <a href="scripts.html#deferred-checks">deferred checks</a> require the claims to be jointly satisfiable within each output's value, which prevents double-claiming across inputs and still lets several inputs claim shares of one consolidated output. A script that needs a particular output's fields pins it with the template's <code>output_mode</code>.</li>
+<li><strong>State outputs.</strong> When <code>HAS_STATE</code> (<code>0x04</code>) is set on an <code>Output</code>, a single 32-byte <code>state_root</code> is stored in the <code>Output</code>, leaving all four branch slots for executable contracts. <code>&lt;state_hash&gt; STATEVERIFY</code> (<code>0xed</code>) checks <code>(coin[INPUTINDEX].flags &amp; 0x04) != 0</code> and <code>state_hash == coin[INPUTINDEX].state_root</code> in <span class="math-inline">$O(1)$</span>. <code>ENFORCEOUTPUT</code> with <code>state_mode != 0</code> (<code>EXACT_STATE</code> or <code>FROM_STACK</code>) checks <code>output[j].state_root == expected_state</code> and authorizes output <code>j</code>; the validator rejects any <code>HAS_STATE</code> output that was not authorized by an executing script in the transaction, preventing forged initial state.</li>
+<li><strong>Simulation.</strong> Because <code>.simulate()</code> runs <em>before</em> the transaction's outputs exist in order to discover them, strict <code>ENFORCEOUTPUT</code> would fail during it. During <code>.simulate()</code>, <code>enforce_output(role, template, claim_amount)</code> <strong>implicitly emits a <code>&quot;lotus.output.draft&quot;</code> <code>EMITLOG</code> (<code>0x6c</code>)</strong> with the role metadata, and the simulator appends a matching draft output to the simulated transaction and records the claim against it. When <code>.sign()</code> is called after the wallet materializes the outputs, it compiles the original contract source in production mode (eliding all <code>emit</code> / <code>wallet::*</code> statements) through the <strong>pinned versioned optimizer (<code>edition</code>, <code>optimizer_version</code>)</strong>—the exact pipeline that generated the Merkle roots—and runs strict <code>ENFORCEOUTPUT</code> verification before signing.</li>
+<li><strong><code>EMITLOG</code> (<code>0x6c</code>).</strong> Contracts may declare structured events (<code>emit(&quot;required_output_template&quot;, x, y, z)</code>). In simulation mode, the compiler lowers the <code>emit</code> statement to standard stack instructions—e.g. <code>PICK(x) PICK(y) PICK(z) PUSH(&quot;required_output_template&quot;) 4 EMITLOG</code>—where arguments can be stack element references (<code>PICK</code>), constants (<code>PUSH</code>), or expressions pushed in the canonical order expected by wallet event handlers, and <code>EMITLOG</code> pops <code>N(k)</code> (<code>4</code>) and those <code>k</code> items (<code>+(k+1) - (k+1) = 0</code> net stack effect for the statement). In production mode (used to generate the on-chain <code>BranchRoot</code> / <code>token_id</code> Merkle roots and witness scripts during <code>.sign()</code>), the compiler omits the entire <code>emit</code> statement before running the versioned optimizer, so <code>PICK</code>/<code>PUSH</code> operands for <code>EMITLOG</code> never block peephole/stack optimizations and add zero wire overhead. In the node validator <code>0x6c</code> is permanently <strong><code>OP_INVALID</code></strong> (never <code>OP_SUCCESS_N</code>), so any attempt to broadcast simulation bytecode is deterministically rejected.</li>
+<li><strong>Byte slicing and sparse Merkle trees.</strong> <code>SLICE</code> (<code>0x95</code>) extracts <code>bytes[off : off+len]</code> in <span class="math-inline">$O(1)$</span> without destructive <code>SPLIT</code> chains, and <code>SPLICE</code> (<code>0x96</code>) replaces a sub-range <code>bytes[0:off] || repl || bytes[off+len:]</code> with constant static size bounds on fixed-width updates inside loops. <code>SMT_ROOT</code> (<code>0xc7</code>) computes a 256-level tagged BLAKE3 (<code>Lotus/smt-node</code>) sparse Merkle tree root from <code>(leaf32, key32, mask32, siblings)</code> in a fixed <code>515 cu</code> with bitmask-compressed empty subtrees. Edition <code>&quot;2026.4&quot;</code> packed <code>struct</code>s, <code>SmallMap&lt;K, V, MAX_N&gt;</code>, and <code>MerkleMap&lt;K, V&gt;</code> lower directly to these three opcodes.</li>
+<li><strong>Bits, Ethereum hashes, and SHA3-256.</strong> <code>POPCOUNT</code> (<code>0x97</code>) counts the set bits of a byte string, for bitmap votes and bitfield quorums. <code>KECCAK256</code> (<code>0xb7</code>) is Ethereum's Keccak-256 (<code>0x01..0x80</code> padding), so a contract can derive an Ethereum address from a public key or rebuild a <code>personal_sign</code> digest and check its signature with <code>CHECKDATASIG</code> algorithm 3 (secp256k1 ECDSA). <code>SHA3_256</code> (<code>0x84</code>) is FIPS 202 SHA3-256 (<code>0x06..0x80</code> padding), priced identically to <code>KECCAK256</code>. A right shift is <code>RAWLEFTBITSHIFT</code> with a negative count, which the compiler's <code>bit_shr</code> emits.</li>
+<li><strong>Compiler edition.</strong> The compiler exposes the opcodes assigned for genesis (<code>popcount</code>, <code>keccak256</code>, <code>sha3_256</code>, <code>bit_shr</code>, <code>wots_pk</code>, <code>tweak_merkle</code>, <code>bls_g1_msm</code>, <code>bls_pairing_check</code>, and <code>checkdatasig</code> algorithms 4–9) only under <code>pragma edition &quot;2026.5&quot;</code>, which includes everything in <code>&quot;2026.4&quot;</code>. Contracts on <code>&quot;2026.2&quot;</code>, <code>&quot;2026.3&quot;</code> and <code>&quot;2026.4&quot;</code> keep byte-identical roots and artifacts.</li>
+<li><strong>Pairing-based proofs.</strong> <code>BLS_G1_MSM</code> (<code>0xf7</code>) and <code>BLS_PAIRING_CHECK</code> (<code>0xf8</code>) check Groth16 proofs, KZG openings and other BLS12-381 pairing equations in one invocation: a Groth16 verifier with one public input costs about 17,000 <code>cu</code> (<a href="scripts.html#bls12-381">BLS12-381</a>). Points are compressed, scalars 32 little-endian bytes; a point is negated by flipping its sign flag (<code>XOR</code> with <code>0x20</code>).</li>
+<li><strong>Modular arithmetic.</strong> <code>MULMOD</code> (<code>0x83</code>, <code>a b m</code>), <code>MODEXP</code> (<code>0xf9</code>, <code>base m e</code>, exponent on top) and <code>MODINV</code> (<code>0xfa</code>, <code>a m</code>) take signed numbers of up to 1,024 bytes and push the residue in <code>[0, m)</code> at the modulus's width. A wallet passing wide numbers encodes them as the VM's little-endian signed numbers, with a high zero byte when the top bit is set. A constant MODEXP exponent is charged at its bit length; a witness exponent at every bit its size allows.</li>
+<li><strong>Relay of unassigned opcodes.</strong> A transaction whose revealed script reaches an unassigned opcode in the success scan is valid in a block but refused by relay and mining policy with <code>reserved-opcode</code>, so wallets must not build one. A coin locked to such a script could otherwise be spent by anyone today and would change meaning when the opcode is assigned.</li>
+<li><strong>Two-byte opcodes.</strong> The compiler IR, assembler, disassembler, and cost tables represent all opcodes as 16-bit unsigned integers (<code>uint16_t</code>). On chain, the escape prefix byte <code>EXT2</code> <code>0xff</code> followed by a selector forms the 256 two-byte instructions <code>0xff00</code>–<code>0xffff</code>; the single-byte table is <code>0x00</code>–<code>0xfe</code>. Unassigned two-byte opcodes follow the same <code>OP_SUCCESS</code> scan and upgrade contract as single-byte unassigned opcodes, while <code>EMITLOG</code> remains permanently <code>OP_INVALID</code> on-chain.</li>
+</ul>
+<h3 id="patterns-built-from-these-features">Patterns built from these features</h3>
+<ul>
+<li><strong>Off-chain signed oracles.</strong> An oracle signs <code>(price, timestamp)</code> off-chain, and the spending contract verifies the signature in <span class="math-inline">$O(1)$</span> via <code>CHECKDATASIG</code> (<code>0xbd</code>) and bounds staleness via <code>CHECKLOCKTIMEVERIFY</code> (<code>0xf3</code>). The oracle needs no on-chain UTXO, so there is no contention.</li>
+<li><strong>Flash loans without callbacks.</strong> All inputs and outputs of a transaction are validated atomically against token conservation, so a vault supports a flash loan with one stateless entry that verifies its state (<code>STATEVERIFY</code>) and requires its own UTXO to be recreated in the outputs with the same branches, paths, token and state, holding at least <code>old_value + fee</code>. Inside that transaction the borrowed funds can be used by any other inputs.</li>
+<li><strong>Atomic multi-hop pipelines.</strong> Tokens are native UTXO values, so a wallet chains several contract calls in one transaction without cross-contract <code>CALL</code> opcodes: for example a user's XPI input, an AMM pool input swapping it to a token, and a mint input that issues a receipt token and uses <code>ENFORCEOUTPUT</code> to require that the swapped tokens are locked into a new vault output.</li>
+</ul>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Lau &amp; Wuille 2016a]</strong> Johnson Lau and Pieter Wuille, <em>"BIP 114: Merkelized Abstract Syntax Tree"</em>, Bitcoin Improvement Proposals, April 2016.</li>
+<li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Wuille, Nick, &amp; Towns 2020a]</strong> Pieter Wuille, Jonas Nick, and Anthony Towns, <em>"BIP 341: Taproot: SegWit version 1 spending rules"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Wuille, Nick, &amp; Towns 2020b]</strong> Pieter Wuille, Jonas Nick, and Anthony Towns, <em>"BIP 342: Validation of Taproot Scripts"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[O'Connor &amp; Piekarska 2017]</strong> Russell O'Connor and Marta Piekarska, <em>"Enhancing Bitcoin Transactions with Covenants"</em>, in <em>Financial Cryptography and Data Security (FC 2017)</em>, LNCS vol. 10323, pp. 191–198, 2017.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

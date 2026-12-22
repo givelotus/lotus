@@ -11,10 +11,10 @@ accounting/enforcement charges and exact-cap boundary observations. The test
 compares the complete record exactly. No regeneration mode is supplied; changed
 observations require investigation. Initial observations were captured 2026-10-15.
 
-The explicit development profile uses script/element bounds 8192, 8 arguments,
+The test corpus uses script and element bounds of 8192 bytes, 8 arguments,
 128 main-stack items, 16 alternate-stack items, 16384 VM bytes, AST depth 32,
 invocation cap 1000000, structural byte weight 1 and weight 1 for every assigned
-opcode. These are caller inputs, not launch parameters or calibrated costs.
+opcode. The test supplies these limits and costs explicitly.
 Accounting and enforcement coincide for this unchanged assigned-opcode schedule;
 future extension repricing is untested. Failure charges are independently computed
 before execution; malformed arguments can reject before a charge is admitted.

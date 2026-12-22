@@ -3,7 +3,22 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, hex, tagged, unhex } from '../dist/compiler.js';
-import { encodeCallValue, finalizeContractCall, methodRoot, prepareContractCall } from '../dist/call-runtime.js';
+import {
+  READ_INPUT_WIRE_BYTES,
+  callSigningMessage,
+  encodeCallReadInput,
+  encodeCallValue,
+  estimateCallFee,
+  finalizeContractCall,
+  methodRoot,
+  prepareContractCall,
+} from '../dist/call-runtime.js';
+import {
+  estimateTransactionCuAndFee,
+  finalizeTransactionCall,
+  prepareTransactionCall,
+} from '../dist/transaction-runtime.js';
+import { decodeTransaction, identityDigests, readsRoot, signingMessage } from '../dist/vm.js';
 import { compileContract } from '../dist/generic.js';
 
 const key3 = schnorr.getPublicKey(unhex('00'.repeat(31) + '03'));
@@ -80,4 +95,126 @@ test('maintained Python runtime reproduces both method wires, IDs and selectors'
     assert.deepEqual(actual, { wire: hex(final.wire), txid: final.txid, txhash: final.txhash,
       digest: plan.requests[0].digest, leaf: plan.requests[0].leaf });
   }
+});
+
+test('call-runtime with reads matches transaction-runtime and vm wire, TxID, TxHash, ReadsRoot, sighash modes 00/01/02, and fees', () => {
+  const reads = [
+    { prevTxid: '22'.repeat(32), prevIndex: 1 },
+    { prevTxid: '33'.repeat(32), prevIndex: 2 },
+  ];
+  const feePolicy = {
+    parameters: { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 1000n, dustLimitAtoms: 546n },
+  };
+  const baseCtx = {
+    ...context,
+    coin: { ...output, value: 100_000n },
+    outputs: [{ ...output, value: 90_000n }],
+  };
+  const readCtx = { ...baseCtx, reads };
+
+  // Each encoded read is 41 bytes: prevTxid(32) + prevIndex(4) + sequence(ffffffff) + flags(05).
+  assert.equal(READ_INPUT_WIRE_BYTES, 41);
+  const enc0 = encodeCallReadInput(reads[0]);
+  assert.equal(enc0.length, 41);
+  assert.equal(hex(enc0), `${'22'.repeat(32)}01000000ffffffff05`);
+
+  // Empty reads array matches omitted reads byte-for-byte.
+  const planPlain = prepareContractCall(artifact, 'spend0', baseCtx, { signature: null });
+  const planEmpty = prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: [] }, { signature: null });
+  assert.equal(planEmpty.txid, planPlain.txid);
+  assert.equal(hex(planEmpty.unsignedWire), hex(planPlain.unsignedWire));
+  assert.equal(planPlain.readsRoot, undefined);
+  assert.equal(planEmpty.readsRoot, undefined);
+
+  // Plan & finalize via call-runtime and compare with transaction-runtime.
+  const planWithReads = prepareContractCall(artifact, 'spend0', { ...readCtx, fee: feePolicy }, { signature: null });
+  const sig = schnorr.sign(unhex(planWithReads.requests[0].digest), unhex('00'.repeat(31) + '03'), new Uint8Array(32));
+  const finalWithReads = finalizeContractCall(planWithReads, { signature: sig });
+
+  const txIntent = (sigMode = null, intentReads = reads) => ({
+    profile: artifact.target,
+    chainId: baseCtx.chainId,
+    fee: feePolicy,
+    inputs: [{
+      kind: 'spend',
+      prevTxid: baseCtx.prevTxid,
+      prevIndex: baseCtx.prevIndex,
+      sequence: baseCtx.sequence,
+      coin: { flags: 0, ...baseCtx.coin },
+      pathIndex: 0,
+      witnesses: [{ artifact, methodName: 'spend0', args: { signature: sigMode } }],
+    }],
+    ...(intentReads?.length ? { reads: intentReads } : {}),
+    outputs: baseCtx.outputs.map(o => ({ flags: 0, ...o })),
+  });
+
+  const txPlan0 = prepareTransactionCall(txIntent(null));
+  const txFinal0 = finalizeTransactionCall(txPlan0, { '0:0:signature': sig });
+  assert.equal(planWithReads.txid, txPlan0.txid);
+  assert.equal(hex(planWithReads.unsignedWire), hex(txPlan0.unsignedWire));
+  assert.equal(finalWithReads.txid, txFinal0.txid);
+  assert.equal(finalWithReads.txhash, txFinal0.txhash);
+  assert.equal(hex(finalWithReads.wire), hex(txFinal0.wire));
+
+  // Verify decoded wire via vm.ts: header input count is 1 + 2 = 3, readsRoot and mode 00/01/02 sighashes match.
+  const decoded = decodeTransaction(finalWithReads.wire);
+  assert.equal(decoded.inputs.length, 1);
+  assert.deepEqual(
+    decoded.reads.map(r => [hex(r.prevTxid), r.prevIndex]),
+    reads.map(r => [r.prevTxid, r.prevIndex]),
+  );
+  const vmIds = identityDigests(decoded, unhex(baseCtx.chainId));
+  assert.equal(planWithReads.readsRoot, hex(readsRoot(decoded)));
+  assert.equal(planWithReads.readsRoot, hex(vmIds.readsRoot));
+
+  const vmCoin = { flags: 0, value: baseCtx.coin.value, branches: baseCtx.coin.branches.map(b => unhex(b, 32)), paths: baseCtx.coin.paths };
+  for (const [mode, label] of [[0, null], [1, 'OWN_INPUT_ALL_OUTPUTS'], [2, 'OWN_INPUT_ONE_OUTPUT']]) {
+    const fromCall = callSigningMessage(artifact, 'spend0', readCtx, mode);
+    const fromTx = prepareTransactionCall(txIntent(label)).requests[0].digest;
+    const fromVm = hex(signingMessage(decoded, unhex(baseCtx.chainId), [vmCoin], 0, 0, mode));
+    assert.equal(fromCall, fromTx, `mode ${mode} parity with transaction-runtime`);
+    assert.equal(fromCall, fromVm, `mode ${mode} parity with vm`);
+    // Without reads, mode 01/02 digests differ because ReadsRoot is omitted when empty.
+    const plainDigest = callSigningMessage(artifact, 'spend0', baseCtx, mode);
+    assert.notEqual(fromCall, plainDigest, `mode ${mode} must commit to reads`);
+    assert.equal(plainDigest, prepareTransactionCall(txIntent(label, null)).requests[0].digest);
+  }
+
+  // Fee calculation matches transaction-runtime (+41 wire bytes / +82 CU per read, no dust credit).
+  const feePlain = estimateCallFee(artifact, 'spend0', baseCtx, { signature: null }, feePolicy);
+  const feeReads = estimateCallFee(artifact, 'spend0', readCtx, { signature: null }, feePolicy);
+  const txFeeReads = estimateTransactionCuAndFee(txIntent(null));
+  assert.deepEqual(feeReads, txFeeReads);
+  assert.deepEqual(planWithReads.feeRequirement, txFeeReads);
+  assert.equal(feeReads.wireBytes - feePlain.wireBytes, 2 * 41);
+  assert.equal(feeReads.transactionCostCu - feePlain.transactionCostCu, 164n);
+  assert.equal(feeReads.removalDiscountAtoms, feePlain.removalDiscountAtoms);
+
+  // Stale reads mutation before finalizeContractCall rejects.
+  const mutableReads = [{ prevTxid: '22'.repeat(32), prevIndex: 1 }];
+  const mutablePlan = prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: mutableReads }, { signature: null });
+  mutableReads.push({ prevTxid: '33'.repeat(32), prevIndex: 2 });
+  assert.throws(() => finalizeContractCall(mutablePlan, { signature: new Uint8Array(64) }), /stale signing plan/);
+
+  // Rejects duplicate outpoints (spent coin or repeated read), non-lowercase hex, and > 256 total inputs.
+  assert.throws(
+    () => prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: [{ prevTxid: baseCtx.prevTxid, prevIndex: 0 }] }, { signature: null }),
+    /duplicate input outpoint/,
+  );
+  assert.throws(
+    () => prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: [reads[0], { prevTxid: '22'.repeat(32), prevIndex: 1 }] }, { signature: null }),
+    /duplicate input outpoint/,
+  );
+  assert.throws(
+    () => prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: [{ prevTxid: 'AA'.repeat(32), prevIndex: 0 }] }, { signature: null }),
+    /expected lowercase hex of 32 bytes/,
+  );
+  const reads255 = Array.from({ length: 255 }, (_, i) => ({ prevTxid: '55'.repeat(32), prevIndex: i }));
+  const plan256 = prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: reads255 }, { signature: null });
+  assert.equal(decodeTransaction(plan256.unsignedWire).reads.length, 255);
+  const reads256 = Array.from({ length: 256 }, (_, i) => ({ prevTxid: '55'.repeat(32), prevIndex: i }));
+  assert.throws(
+    () => prepareContractCall(artifact, 'spend0', { ...baseCtx, reads: reads256 }, { signature: null }),
+    /C06 caps inputs at 256/,
+  );
 });

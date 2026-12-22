@@ -1,7 +1,7 @@
 /// Support for doing something awesome.
 ///
 /// More dartdocs go here.
-library dartsv;
+library;
 
 export 'address.dart';
 export 'hdpublickey.dart';
@@ -36,3 +36,4 @@ export 'constants.dart';
 
 export 'block/lotus_block_header.dart';
 export 'transaction/lotus_txid.dart';
+export 'contract_runtime.dart';

@@ -1,8 +1,5 @@
 import '../exceptions.dart';
 import 'package:hex/hex.dart';
-import 'package:meta/meta.dart';
-import 'package:pointycastle/digests/ripemd160.dart';
-import 'package:pointycastle/digests/sha256.dart';
 import 'dart:typed_data';
 import 'package:buffer/buffer.dart';
 
@@ -56,25 +53,23 @@ BigInt hexToUint64(List<int> hexBuffer) {
 List<int> varintBufNum(int n) {
   var writer = ByteDataWriter();
 
-  if (n != null) {
-    if (n.isNegative) {
-      throw BadParameterException(
-        'varintBufNum:The provided length can not be a negative value:\t$n',
-      );
-    }
+  if (n.isNegative) {
+    throw BadParameterException(
+      'varintBufNum:The provided length can not be a negative value:\t$n',
+    );
+  }
 
-    if (n < 253) {
-      writer.writeUint8(n);
-    } else if (n < 0x10000) {
-      writer.writeUint8(253);
-      writer.writeUint16(n, Endian.little);
-    } else if (n < 0x100000000) {
-      writer.writeUint8(254);
-      writer.writeUint32(n, Endian.little);
-    } else {
-      writer.writeUint8(255);
-      writer.writeInt64(n, Endian.little);
-    }
+  if (n < 253) {
+    writer.writeUint8(n);
+  } else if (n < 0x10000) {
+    writer.writeUint8(253);
+    writer.writeUint16(n, Endian.little);
+  } else if (n < 0x100000000) {
+    writer.writeUint8(254);
+    writer.writeUint32(n, Endian.little);
+  } else {
+    writer.writeUint8(255);
+    writer.writeInt64(n, Endian.little);
   }
 
   return writer.toBytes().toList();
@@ -83,25 +78,23 @@ List<int> varintBufNum(int n) {
 Uint8List varIntWriter(int length) {
   var writer = ByteDataWriter();
 
-  if (length != null) {
-    if (length.isNegative) {
-      throw BadParameterException(
-        'varIntWriter:The provided length can not be a negative value:\t$length',
-      );
-    }
+  if (length.isNegative) {
+    throw BadParameterException(
+      'varIntWriter:The provided length can not be a negative value:\t$length',
+    );
+  }
 
-    if (length < 0xFD) {
-      writer.writeUint8(length);
-    } else if (length < 0x10000) {
-      writer.writeUint8(253);
-      writer.writeUint16(length, Endian.little);
-    } else if (length < 0x100000000) {
-      writer.writeUint8(254);
-      writer.writeUint32(length, Endian.little);
-    } else {
-      writer.writeUint8(255);
-      writer.writeInt64(length, Endian.little);
-    }
+  if (length < 0xFD) {
+    writer.writeUint8(length);
+  } else if (length < 0x10000) {
+    writer.writeUint8(253);
+    writer.writeUint16(length, Endian.little);
+  } else if (length < 0x100000000) {
+    writer.writeUint8(254);
+    writer.writeUint32(length, Endian.little);
+  } else {
+    writer.writeUint8(255);
+    writer.writeInt64(length, Endian.little);
   }
 
   return writer.toBytes();
@@ -113,10 +106,8 @@ int readVarIntNum(ByteDataReader reader) {
   switch (first) {
     case 0xFD:
       return reader.readUint16(Endian.little);
-      break;
     case 0xFE:
       return reader.readUint32(Endian.little);
-      break;
     case 0xFF:
       final bytes = reader.read(8);
       var value = BigInt.zero;
@@ -130,7 +121,6 @@ int readVarIntNum(ByteDataReader reader) {
       throw FormatException(
         'CompactSize exceeds exact cross-platform int range',
       );
-      break;
     default:
       return first;
   }

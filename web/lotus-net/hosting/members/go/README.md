@@ -120,19 +120,27 @@ Campaign delivery is a separate workflow.
 ## Receiving address
 
 Migration 012 adds the optional authenticated `GET` and `PUT`
-`/api/member/wallet-address` route. Enable it only with the active
-owner-approved registry selected for the wallet and Explorer. Set
-`LOTUS_CITIZENS_WALLET_REGISTRY` to the mounted registry path,
-`LOTUS_CITIZENS_WALLET_REGISTRY_SHA256` to its lowercase checksum, and
-`LOTUS_CITIZENS_WALLET_CHECKPOINT` to the exact block-one RPC hash.
-Without all three settings the hosted API cannot enable the route.
+`/api/member/wallet-address` route. It is on when two settings are
+present: `LOTUS_CITIZENS_NETWORK`, which names the network (`testnet`;
+`mainnet` is accepted and leaves wallet linking off until it exists
+there), and `LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN`, the Chronik index of
+the node Citizens uses on that network.
 
-A GET returns the pinned profile, current public receiving address or
-null, and an opaque session scope. PUT accepts only `address` and
-`scope`. Use a native testnet key-hash address to save, or JSON null to
-unlink. A stale scope returns 409 and requires a fresh GET. The scope is
-specific to the session, verified email, receiving-address revision and
-checkpoint. Changing email verification retires any previous links.
+Citizens holds no genesis hash, block-one hash or index profile. It asks
+the node's index for block one and takes the answer: the testnet is reset
+from time to time, and a reset needs no new setting, registry or image.
+The answer is re-read every 30 seconds. Until the node has answered once,
+the wallet, mining and test funds routes return 503; start-up and
+`/readyz` do not wait for the node. Wallet links, mining payouts and test
+funds are recorded per block one, so they start empty on a reset chain.
+
+A GET returns the network profile with the node's block one, the current
+public receiving address or null, and an opaque session scope. PUT
+accepts only `address` and `scope`. Use a native testnet key-hash address
+to save, or JSON null to unlink. A stale scope returns 409 and requires a
+fresh GET. The scope is specific to the session, verified email,
+receiving-address revision and block one. Changing email verification
+retires any previous links.
 
 The staging API role needs SELECT, INSERT and UPDATE on
 `citizens.wallet_links` and SELECT on `accounts.wallet_link_generation`.
@@ -145,12 +153,13 @@ node and wallet profile, checkpoint and account eligibility before use.
 
 ## Container
 
-Build with this directory as the context. The image runs as a non-root
-UID and listens on port 8080. Inject `DATABASE_URL` at runtime. Use
-`/healthz` for liveness and `/readyz` for readiness.
+Build from the repository root context so `sdk/go/browserconnect` is copied
+alongside `web/lotus-net/hosting/members/go`. The image runs as a non-root UID
+and listens on port 8080. Inject `DATABASE_URL` at runtime. Use `/healthz` for
+liveness and `/readyz` for readiness.
 
 ```sh
-docker buildx build --platform linux/amd64 --load -t citizens-go:local .
+docker buildx build --platform linux/amd64 --load -f web/lotus-net/hosting/members/go/Dockerfile -t citizens-go:local .
 ```
 
 ## Replacement order
@@ -234,3 +243,37 @@ request ID for repeat reconciliation. A lost submit response requires
 reconciliation before retry. Prepared bytes and their input reservations stay
 fixed across retries. Campaign amounts and remaining capacity count only
 testnet coins, and fee funding comes from the isolated campaign wallet.
+
+## Unified Vase & Citizens Single-Binary Architecture
+
+Both **Web Vase** (`wallets/vase-web`) and **Dart Mobile Vase**
+(`wallets/vase/vase-client`, configured via `VaseServerConfig` /
+`UnifiedBackendEndpoints`) talk to a single unified backend stack:
+`lotusd -chronik=1` (plus the Explorer API) for chain data, and this single Go
+`citizens` binary (`web/lotus-net/hosting/members/go/`) for all off-chain wallet
+and account services:
+
+- **Embedded Blind WebSocket Relay (`internal/relay/`, `wallet_relay_wire.go`)**:
+  Mounted at `/api/v1/relay/ws`, `/relay`, `/ws/relay`, and root `/` on
+  WebSocket upgrades (e.g. `relay.lotus.net`). Uses `PostgresBroker`
+  (`relay_messages` UNLOGGED table + 64-shard `LISTEN/NOTIFY`) when
+  `DATABASE_URL` is configured, or `MemoryBroker` in `public` / DB-free mode,
+  enforcing 64 KiB max frames, 32 messages / 256 KiB per-topic quotas, 5–300s
+  clamped TTLs, 16 subscriptions per connection, and per-topic publish rate
+  limits (`PUBLISH_RATE_LIMIT`, `PUBLISH_BURST`).
+- **SSRF-Hardened Domain Attestation Proxy (`well_known_connect.go`)**:
+  `GET /api/v1/well-known-connect?origin=<https-origin>` fetches
+  `/.well-known/lotus-connect.json` with strict `https://` origin validation,
+  `net.DefaultResolver.LookupIPAddr` + dial-time IP checks blocking loopback,
+  RFC1918, CGNAT (`100.64.0.0/10`), link-local/metadata (`169.254.0.0/16`),
+  multicast, and IPv6 ULA/link-local addresses, no redirects (`CheckRedirect`),
+  5s timeout, 8192-byte cap, Ed25519 key schema sanitization, and
+  `Cache-Control: no-store`.
+- **Pairing Bouncer (`pair_bouncer.go`)**: Ephemeral in-memory QR pairing
+  rendezvous at `/api/v1/pair/sessions` and `/api/v1/pair/{sessionId}`.
+- **Encrypted Backups (`vase_backup_service.go`)**: `/api/v1/backups`,
+  `/api/v1/backup-profiles`, and `/api/v1/backups/{profile}/{wallet}`.
+- **Handles, Push, Payreq, Oracle, Claims & Universal Links**:
+  `/api/v1/handles`, `/api/v1/push/*`, `/api/v1/payreq/*`, `/api/v1/oracle/*`,
+  `/api/v1/claims/*`, and `xpi.cash` short links (`/{s,a,p,c,w}`).
+

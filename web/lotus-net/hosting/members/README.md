@@ -347,7 +347,9 @@ transaction in a separate test funding wallet. Specify its native change
 address during funding. Use the normal Vase Web SDK preparation so the
 pinned Nakamoto decoder is available. Configure the same
 `VASE_REGTEST_CHECKPOINT`, `VASE_REGTEST_COOKIE`, `VASE_RPC_PORT`, and
-`VASE_CHRONIK_PORT` as the isolated payout node. Then run:
+`VASE_CHRONIK_PORT` as the isolated payout node. If the gateway uses a captured
+regtest profile, supply the same `VASE_REGTEST_PROFILE` to the operator commands.
+Then run:
 
 ```sh
 node hosting/members/distribution-preview.mjs a-gameplan-for-the-first-meetup --prepare /private/path/payout.hex "$change_address"
@@ -366,7 +368,9 @@ The operator signs externally and explicitly invokes submission and reconciliati
 
 Run `node hosting/members/distribution-preview.mjs <issue-id> --reconcile`
 to check the prepared transaction on the same isolated node. Use the same
-Vase RPC and Chronik settings as preparation. The command returns:
+Vase RPC and Chronik settings as preparation. Reconciliation and submission
+require Chronik to confirm genesis and block one in the same snapshot before
+checking the transaction. The command returns:
 
 - `unseen` if the checked canonical history and mempool contain no match.
 - `pending` if the exact bytes are in the local node's mempool.

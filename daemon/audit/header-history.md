@@ -1,6 +1,6 @@
 # Header history audit
 
-Audit of seven Lotus V2 commits against `docs/lotus-v2/header-history-tree.md`.
+Audit of seven Lotus V2 commits against `docs/lotus/header-history-tree.md`.
 
 This was a read-only audit of git objects. Nothing was built or run, so no finding has been reproduced. Each finding is marked **Confirmed** (traced through the code by hand) or **Suspected** (inferred, and the gap is stated).
 

@@ -36,7 +36,7 @@
     "payments": {
       "repo": "wallet",
       "path": "sdk/dart/test/fixtures/v2/v2_transactions.json",
-      "sha256": "54480cb299e69514d844f1e199b18d5fcd24ec1ee8e53f3ed18f046f3cca8765"
+      "sha256": "d0c871f9af094d4ffce8fb52ee773ba6bf1c29926e51bd9c9cf399c71e1b352a"
     },
     "fees": {
       "repo": "wallet",

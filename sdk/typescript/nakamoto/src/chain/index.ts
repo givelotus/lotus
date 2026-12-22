@@ -35,7 +35,7 @@ export type {
   ChainFamily,
   DisplayUnit,
   HeaderShape,
-  LotusNetChar,
+  LotusLegacyNetChar,
   MerkleOddRule,
   MessageMagic,
   NetworkKind,

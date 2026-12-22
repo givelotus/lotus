@@ -55,13 +55,14 @@ class HDPublicKey extends CKDSerializer {
 
   /// Constructs a public key from it's matching HD private key parameters
   HDPublicKey(
-      BCHPublicKey publicKey,
-      NetworkType? networkType,
-      int? nodeDepth,
-      List<int> parentFingerprint,
-      List<int> childNumber,
-      List<int> chainCode,
-      List<int> versionBytes) {
+    BCHPublicKey publicKey,
+    NetworkType? networkType,
+    int? nodeDepth,
+    List<int> parentFingerprint,
+    List<int> childNumber,
+    List<int> chainCode,
+    List<int> versionBytes,
+  ) {
     this.nodeDepth = nodeDepth;
     this.parentFingerprint = parentFingerprint;
     this.childNumber = childNumber;
@@ -112,13 +113,11 @@ class HDPublicKey extends CKDSerializer {
     for (var elem in children) {
       if (elem.isHardened()) {
         throw DerivationException(
-            "Can't derived hardened public keys without private keys");
+          "Can't derived hardened public keys without private keys",
+        );
       }
 
-      lastChild = lastChild._deriveChildPublicKey(
-        nd!,
-        elem,
-      );
+      lastChild = lastChild._deriveChildPublicKey(nd!, elem);
       nd++;
     }
 
@@ -129,23 +128,24 @@ class HDPublicKey extends CKDSerializer {
     return hash160(publicKey.point!.getEncoded(true)).sublist(0, 4);
   }
 
-  HDPublicKey _deriveChildPublicKey(
-    int nd,
-    ChildNumber cn,
-  ) {
+  HDPublicKey _deriveChildPublicKey(int nd, ChildNumber cn) {
     var seriList = Uint8List(4);
     seriList.buffer.asByteData(0, 4).setUint32(0, cn.i);
     final publicKeyPoint = publicKey.point!;
     var dataConcat = publicKeyPoint.getEncoded(true) + seriList;
     var I = HDUtils.hmacSha512WithKey(
-        chainCode as Uint8List, Uint8List.fromList(dataConcat));
+      chainCode as Uint8List,
+      Uint8List.fromList(dataConcat),
+    );
 
-// Ensure value is interpreted as positive by padding.
+    // Ensure value is interpreted as positive by padding.
     var lhs = I.sublist(0, 32);
     var childChainCode = I.sublist(32, 64);
 
-    var privateKey =
-        BCHPrivateKey.fromBigInt(decodeUInt256(lhs), networkType: networkType);
+    var privateKey = BCHPrivateKey.fromBigInt(
+      decodeUInt256(lhs),
+      networkType: networkType,
+    );
     var derivedPoint = (privateKey.publicKey!.point! + publicKeyPoint)!;
 
     // TODO: Validate that the point is on the curve !

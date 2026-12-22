@@ -1,0 +1,71 @@
+{
+  "schema": "lotus/wallet-derivation-vectors/1",
+  "description": "A 32-byte wallet root, as created by Vase Web and carried by its Recovery Code, backup file and pairing, is the BIP32 seed itself: master = HMAC-SHA512(\"Bitcoin seed\", root), with no intermediate transform. Receive keys are account_path/0/i and change keys account_path/1/i. Payment-code keys are m/44'/10605'/0'/2'/0' (scan) and m/44'/10605'/0'/2'/1' (spend) from the same master, as in docs/payment-codes.md. Addresses are type-1 keyhash addresses of the x-only key. Every SDK and wallet that restores a 32-byte root must reproduce these values.",
+  "account_path": "m/44'/10605'/0'",
+  "vectors": [
+    {
+      "name": "root 00..1f (browser-connect root32 vector seed)",
+      "root": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "master": {
+        "private_key": "cd99dfddcc661bd850c11c510a05e52e2327aa662bc97772ba0e46c2e074f5db",
+        "chain_code": "76b421d62999fb62022cc8f01200bb31a169daf72673eba7e58442b8b67cbfc9"
+      },
+      "receive_0": {
+        "path": "m/44'/10605'/0'/0/0",
+        "secret": "4e4516548d74b0222257e2b9dd60c8520448957047c2e73064796c67a7aa5b44",
+        "xonly": "e9493b76c6b8a863bba2009593c4ebdf28db53762997f0557c6e7c4f1102cd7b",
+        "address": {
+          "testnet": "txpi1pzeauth8tu6jqntwj585fyms8yvzun3rr457ge9mvph56pwylhl5qhh6vry7l",
+          "regtest": "rxpi1pzeauth8tu6jqntwj585fyms8yvzun3rr457ge9mvph56pwylhl5qj9w84kyf"
+        }
+      },
+      "change_0": {
+        "path": "m/44'/10605'/0'/1/0",
+        "address": {
+          "testnet": "txpi1pp50hl47p95z88pm2sa7ptcl0hp0rqtn9nj8dydc326376jvdl6lqp37gga6z",
+          "regtest": "rxpi1pp50hl47p95z88pm2sa7ptcl0hp0rqtn9nj8dydc326376jvdl6lqyr2r70q5"
+        }
+      },
+      "payment_code": {
+        "scan_xonly": "180e21cffaf135387585a818030e12e63c365054f99c8ca607d9b99eda1221ab",
+        "spend_xonly": "140202ab0b4fd5405cd8f597e10d76755ea26f101b22d0b625305225da4c3d65",
+        "address": {
+          "testnet": "txpi1zrq8zrnl67y6nsav94qvqxrsjuc7rv5z5lxwgefs8mxueaksjyx43gqsz4v95l42qtnv0t9lpp4m82h4zdugpkgkskcjnq539mfxr6ege0yxl7lv",
+          "regtest": "rxpi1zrq8zrnl67y6nsav94qvqxrsjuc7rv5z5lxwgefs8mxueaksjyx43gqsz4v95l42qtnv0t9lpp4m82h4zdugpkgkskcjnq539mfxr6eguasdfv96"
+        }
+      }
+    },
+    {
+      "name": "root 00..0029 (docs/payment-codes.md derivation vector seed)",
+      "root": "0000000000000000000000000000000000000000000000000000000000000029",
+      "master": {
+        "private_key": "fd8bcdcf4e6773703ef2bd4df18f2c7b7ebf1d5c0d522c122f5146f299124196",
+        "chain_code": "cf9a201aa18aca97e0212540aa3e00fa23bfa686bdc46bac6f56e55bb5b04c15"
+      },
+      "receive_0": {
+        "path": "m/44'/10605'/0'/0/0",
+        "secret": "d41a1434192e9845e923fffe8b291567099fd60de915df0ccd3908aed73a937b",
+        "xonly": "2ebcb2201c4f86128c5eb4b2702953a8210c20559e99d15b3f16b9d4165adf20",
+        "address": {
+          "testnet": "txpi1ppf2aez4xusxfcwdpy0mudrqj84uuywwgxty85h737skdlxgv9m0ssgzydrag",
+          "regtest": "rxpi1ppf2aez4xusxfcwdpy0mudrqj84uuywwgxty85h737skdlxgv9m0s46k0m387"
+        }
+      },
+      "change_0": {
+        "path": "m/44'/10605'/0'/1/0",
+        "address": {
+          "testnet": "txpi1plawh7cnl93wuc6u93yqks3zqmk9m6t9ehzrkj2v6tjwlurwptxhspn5pc7dz",
+          "regtest": "rxpi1plawh7cnl93wuc6u93yqks3zqmk9m6t9ehzrkj2v6tjwlurwptxhsypq2wvh5"
+        }
+      },
+      "payment_code": {
+        "scan_xonly": "3ed7ed9b6c0be727d2cb89ac730e1321cb4245f76c2ee137ef105928667386e1",
+        "spend_xonly": "91effef81f471ddc8bcc4235899dc725f33279027fd45f4d4ad83adb66ace573",
+        "address": {
+          "testnet": "txpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2ucsxr5kcr6",
+          "regtest": "rxpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2uc45hlq2ev"
+        }
+      }
+    }
+  ]
+}

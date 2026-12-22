@@ -1,6 +1,6 @@
-# @frank/nakamoto
+# @givelotus/nakamoto
 
-Typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2 (regtest and the commissioned temporary testnet).
+Typed chain library for BTC, BCH, XEC, Lotus Legacy (XPI), DOGE, LTC, and Lotus regtest and testnet.
 Consensus bytes follow those chains. The public API does not follow bitcore-lib. Lotus owns this SDK. Browser-safe: the public modules do not use Node
 built-ins.
 
@@ -18,21 +18,23 @@ is driven by explicit capability fields on `ChainDescriptor` (`lotusNetChar`,
 `header`, and `script`) rather than `chain.family` switches.
 
 Every descriptor has a `format`. `'bitcoin'` descriptors (`ChainDescriptor`,
-the chains above) use those fields. `'lotus-v2'` descriptors
-(`LotusV2ChainDescriptor`) are a different object model: native version-7
+the chains above) use those fields. `'lotus'` descriptors
+(`LotusChainDescriptor`) are a different object model: native version-7
 transactions, BLAKE3-tagged identities committed to a ChainID, the P02 indexed
 Merkle tree, typed `xpi1`/`txpi1`/`rxpi1` addresses, and BIP340 x-only
 signatures with three signing modes. Their capability fields (`chainId`,
 `transactionVersion`, `hash`, `merkle`, `address`, `signature`) drive
-`src/lotus-v2/`; nothing switches on a chain name. `LOTUS_V2_REGTEST` and
-`LOTUS_V2_TESTNET` define the supported native networks. The temporary testnet
-descriptor is scoped to the commissioned digest-order profile. The address
-codec reports well-formed mainnet addresses as `network-not-defined`. Its
+`src/lotus/`; nothing switches on a chain name. `LOTUS_REGTEST` and
+`LOTUS_TESTNET` define the profiles for native signing. The signing IDs come
+from the consensus network names in the shared network profile.
+`lotusPublicTestnetDescriptor()` requires verified block-one and index
+checkpoints before admitting a public node. The address codec reports
+well-formed mainnet addresses as `network-not-defined` pending genesis. Its
 optional `known` list defaults to the caller’s descriptor. Pass
-`LOTUS_V2_CHAINS` to distinguish a supported network from an undefined one
+`LOTUS_CHAINS` to distinguish a supported network from an undefined one
 when decoding an address for another network. The
-spec is the Lotus repository's `docs/lotus-v2/` (P01, P02, `addresses.md`);
-the test vectors in `test/fixtures/lotus-v2/` come from lotusd and the Lotus
+spec is the Lotus repository's `docs/lotus/` (P01, P02, `addresses.md`);
+the test vectors in `test/fixtures/lotus/` come from lotusd and the Lotus
 reference tool. Legacy coins (P01 "Spending a legacy coin") are parsed and
 their P2PKH and P2SH bridge signing messages computed; P2PKH bridge spends are
 built and verified, P2SH script evaluation is an explicit unsupported error.
@@ -52,13 +54,18 @@ checksum verification.
 
 ## Public entry points
 
-`package.json` `exports` is the surface. Import `@frank/nakamoto` (which
+`package.json` `exports` is the surface. Import `@givelotus/nakamoto` (which
 exports `BTC_*`, `BCH_*`, `XEC_*`, `XPI_*`, `DOGE_MAINNET`, `DOGE_TESTNET`,
 `LTC_MAINNET`, `LTC_TESTNET`, `CHAINS`, and `getChain`) or a dedicated chain
 entry (`./btc`, `./bch`, `./xec`, `./xpi`). Feature entries include `./keys`,
 `./hd`, `./sign`, `./transaction`, `./script`, `./address`, `./block`,
-`./curve`, and `./lotus-v2` (`LOTUS_V2_REGTEST`, `LOTUS_V2_TESTNET` and the Lotus v2 objects).
-`src/index.ts` re-exports that surface. Built files live under `dist/`.
+`./curve`, and `./lotus` (`LOTUS_REGTEST`, `LOTUS_TESTNET`,
+`lotusTestnetDescriptor`, Lotus typed/raw HRP address codecs,
+`lotus-chain-bound-compact-ecdsa-v1` message signing, payment codes,
+`lotus:`/`xpi:` BIP-21 payment URI parsing and formatting, and the Lotus
+transaction/commitment objects).
+`src/index.ts` re-exports that surface. Built files live under `dist/` (ESM)
+and `dist/cjs/` (CommonJS).
 
 ## Callers
 

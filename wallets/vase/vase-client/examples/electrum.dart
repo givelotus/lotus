@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:vase/electrum/client.dart';
 import 'package:vase/lotus/lotus.dart';
 import 'package:hex/hex.dart';
@@ -19,13 +21,13 @@ void main() async {
 
   List<Object> unspent = await electrumClient
       .blockchainScripthashListunspent(toElectrumScriptHash(bitcoinABCAddress));
-  print(unspent[0]);
+  stdout.writeln(unspent[0]);
 
   final res = await electrumClient.blockchainScripthashSubscribe(
       toElectrumScriptHash(bitcoinABCAddress), (params) {
-    print(params.toString());
+    stdout.writeln(params.toString());
   });
-  print(res.toString());
+  stdout.writeln(res.toString());
 
 // Wait 120 seconds before quitting.
   await Future.delayed(Duration(seconds: 120));

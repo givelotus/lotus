@@ -1,10 +1,10 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Unique 1-of-1 NFT: singleton value == 1 genesis mint bound to a unique creator seed outpoint
 // and an immutable metadata commitment hash (anchored alongside an IS_BURN metadata output).
 token UniqueNFT<
-  seed_txid: Bytes32,
+  seed_txid: TxId,
   seed_vout: Int,
   metadata_hash: Bytes32,
   transfer_rules: ContractRootHash

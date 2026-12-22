@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ChronikClient } from 'chronik-client';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, lotusTransactionIdentities } from '@givelotus/nakamoto/lotus';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import { parseLiveAmount } from '../src/live-payment.js';
 import { formatXpi } from '../src/profile.js';
@@ -27,9 +27,9 @@ export async function openTradePaymentProof() {
   const binaryHash = createHash('sha256').update(await readFile(binary)).digest('hex');
   assert.equal(binaryHash, profile.observed_lotusd_sha256, 'Expected the retained regtest daemon binary');
   const { checkIdentity, chronikUrl, rpc } = await import('../scripts/lab-node.mjs');
-  const { Client } = await import('../../../explorer/v2/dist/client.js');
+  const { Client } = await import('../../../explorer/dist/client.js');
   const [, , vasePort, explorerPort] = ports;
-  const vase = `http://127.0.0.1:${vasePort}/live.html`;
+  const vase = `http://127.0.0.1:${vasePort}/`;
   const explorerOrigin = `http://127.0.0.1:${explorerPort}`;
   const explorer = new Client(explorerOrigin);
   const chronik = new ChronikClient([chronikUrl]);
@@ -79,7 +79,7 @@ export async function openTradePaymentProof() {
     await button(page, 'Receive').click();
     await button(page, 'Show full address').click();
     const address = await page.getByLabel('Full receiving address').inputValue();
-    const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+    const decoded = decodeLotusAddress(LOTUS_REGTEST, address);
     assert.equal(decoded.ok && decoded.value.type, 1);
     await button(page, 'Back to balance').click();
     return { page, password, address, root: decoded.value.root };
@@ -123,8 +123,8 @@ export async function openTradePaymentProof() {
     const rpcTxid = reversed(txid);
     const wire = await rpc('getrawtransaction', [rpcTxid]);
     const bytes = Uint8Array.from(Buffer.from(wire, 'hex'));
-    const decoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, bytes);
-    assert.equal(hex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, decoded).txid), txid);
+    const decoded = decodeLotusTransaction(LOTUS_REGTEST, bytes);
+    assert.equal(hex(lotusTransactionIdentities(LOTUS_REGTEST, decoded).txid), txid);
     const outputs = decoded.outputs.flatMap((out, index) =>
       out.value === amountAtoms && hex(out.branches[0]) === hex(seller.root) ? [index] : []);
     assert.equal(outputs.length, 1, 'Expected one output with the seller’s native commitment and board amount');
@@ -159,7 +159,7 @@ export async function openTradePaymentProof() {
     assert.equal(confirmed.hex, wire);
     assert.ok(confirmed.confirmations >= 1);
     assert.deepEqual(await rpc('getrawmempool'), []);
-    await button(buyerPage, 'Refresh receipt').click();
+    await button(buyerPage, 'Refresh payment status').click();
     await status(buyerPage, /^Confirmed$/).waitFor();
     await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
 
@@ -171,14 +171,14 @@ export async function openTradePaymentProof() {
     assert.equal(await filter.inputValue(), txid);
 
     const release = Promise.withResolvers();
-    await sellerPage.route('**/chronik/**', async route => {
+    await sellerPage.route('**/api/v1/chronik/**', async route => {
       await release.promise;
       await route.continue();
     }, { times: 1 });
     try {
       await refresh.focus();
       await Promise.all([
-        sellerPage.waitForRequest('**/chronik/**', { timeout: 5000 }),
+        sellerPage.waitForRequest('**/api/v1/chronik/**', { timeout: 5000 }),
         sellerPage.keyboard.press('Enter'),
       ]);
       await status(sellerPage, 'Checking for payments…').waitFor();
@@ -227,7 +227,7 @@ export async function openTradePaymentProof() {
       const otherRecord = await chronik.tx(reversed(otherTxid));
       assert.equal(otherRecord.block?.hash, otherBlock);
       const otherWire = await rpc('getrawtransaction', [reversed(otherTxid), false, otherBlock]);
-      const otherDecoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, Uint8Array.from(Buffer.from(otherWire, 'hex')));
+      const otherDecoded = decodeLotusTransaction(LOTUS_REGTEST, Uint8Array.from(Buffer.from(otherWire, 'hex')));
       const otherIndex = otherDecoded.outputs.findIndex(({ value, branches }) =>
         value === amountAtoms && hex(branches[0]) === hex(seller.root));
       assert.notEqual(otherIndex, -1);
@@ -238,7 +238,7 @@ export async function openTradePaymentProof() {
 
     await button(sellerPage, 'Back to balance').click();
     await button(sellerPage, 'Refresh balance').click();
-    await button(sellerPage, 'Payments').click();
+    await button(sellerPage, 'All payments').click();
     await filter.fill('');
     await incoming.nth(1).waitFor();
     assert.equal(await incoming.count(), 2);
@@ -297,7 +297,7 @@ export async function openTradePaymentProof() {
     await status(sellerPage, /^Confirmed$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), suppliedId);
     await button(sellerPage, 'Back to balance').click();
-    await button(sellerPage, 'Payments').click();
+    await button(sellerPage, 'All payments').click();
     await filter.fill('');
     await status(sellerPage, 'Showing all payments.').waitFor();
     assert.equal(await incoming.count(), 2);

@@ -18,18 +18,27 @@ import (
 //go:embed migrations/007_mailbox_enrollments.sql
 var hostedEnrollmentMigration string
 
+//go:embed migrations/018_existing_account_mail.sql
+var existingAccountMailMigration string
+
 const hostedEnrollmentSchemaProbe = `
 	SELECT email, token_digest, expires_at, window_started_at, sends_in_window, next_send_at
 	FROM citizens.mailbox_enrollments LIMIT 0
 `
 
+const existingAccountNoticeSchemaProbe = `
+	SELECT account_id, token_digest, expires_at, window_started_at, sends_in_window, next_send_at
+	FROM citizens.existing_account_notices LIMIT 0
+`
+
 type enrollmentEnqueue func(context.Context, pgx.Tx, outboxEntry) (bool, error)
 
 const (
-	startEnrollmentPath    = "/api/auth/start-enrollment"
-	completeEnrollmentPath = "/api/auth/complete-enrollment"
-	enrollmentDetailsPath  = "/api/auth/enrollment-details"
-	enrollmentMailKind     = "enrollment"
+	startEnrollmentPath     = "/api/auth/start-enrollment"
+	completeEnrollmentPath  = "/api/auth/complete-enrollment"
+	enrollmentDetailsPath   = "/api/auth/enrollment-details"
+	enrollmentMailKind      = "enrollment"
+	existingAccountMailKind = "existing-account"
 )
 
 var (
@@ -50,7 +59,7 @@ func (s *signup) registerHostedEnrollment(mux *http.ServeMux, enqueue enrollment
 			authError(w, http.StatusBadRequest, "Enter a valid email address.")
 			return
 		}
-		if err := s.issueHostedEnrollment(r.Context(), email, enqueue); err != nil {
+		if err := s.issueHostedEnrollment(r.Context(), email, r.Header.Get("Origin"), enqueue); err != nil {
 			// A queue outage must not identify which addresses are eligible.
 			log.Print("Citizens enrollment mail could not be queued")
 		}
@@ -60,7 +69,95 @@ func (s *signup) registerHostedEnrollment(mux *http.ServeMux, enqueue enrollment
 	mux.HandleFunc("POST "+enrollmentDetailsPath, s.protect("POST", s.hostedEnrollmentDetails))
 }
 
-func (s *signup) issueHostedEnrollment(ctx context.Context, email string, enqueue enrollmentEnqueue) error {
+func (s *signup) enrollmentLinkURL(requestOrigin, rawToken string) string {
+	walletOrigin := s.walletOrigin
+	if s.edge != nil && s.edge.walletOrigin != nil {
+		walletOrigin = s.edge.walletOrigin
+	}
+	var link url.URL
+	if walletOrigin != nil && requestOrigin == walletOrigin.String() {
+		link = *walletOrigin
+		link.Path = "/"
+	} else {
+		link = *s.origin
+		link.Path = "/citizens/"
+	}
+	link.Fragment = url.Values{"enroll": {rawToken}}.Encode()
+	return link.String()
+}
+
+func (s *signup) existingAccountLinkURL(requestOrigin, rawToken string) string {
+	walletOrigin := s.walletOrigin
+	if s.edge != nil && s.edge.walletOrigin != nil {
+		walletOrigin = s.edge.walletOrigin
+	}
+	var link url.URL
+	if walletOrigin != nil && requestOrigin == walletOrigin.String() {
+		link = *walletOrigin
+		link.Path = "/"
+	} else {
+		link = *s.origin
+		link.Path = "/citizens/"
+	}
+	link.Fragment = url.Values{"signin": {rawToken}}.Encode()
+	return link.String()
+}
+
+func (s *signup) issueExistingAccountNoticeTx(ctx context.Context, tx pgx.Tx, email, requestOrigin string, enqueue enrollmentEnqueue) error {
+	var accountID pgtype.UUID
+	err := tx.QueryRow(ctx, `
+		SELECT id FROM citizens.accounts WHERE email = $1 AND email_verified_at IS NOT NULL FOR SHARE
+	`, email).Scan(&accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO citizens.existing_account_notices (account_id)
+		VALUES ($1)
+		ON CONFLICT (account_id) DO NOTHING
+	`, accountID); err != nil {
+		return err
+	}
+	var lockedID pgtype.UUID
+	if err := tx.QueryRow(ctx, `
+		SELECT account_id FROM citizens.existing_account_notices WHERE account_id = $1 FOR UPDATE
+	`, accountID).Scan(&lockedID); err != nil {
+		return err
+	}
+	var token [32]byte
+	rand.Read(token[:])
+	digest := sha256.Sum256(token[:])
+	result, err := tx.Exec(ctx, `
+		UPDATE citizens.existing_account_notices
+		SET token_digest = $2,
+		    expires_at = statement_timestamp() + interval '15 minutes',
+		    next_send_at = statement_timestamp() + interval '2 minutes',
+		    sends_in_window = CASE
+		        WHEN window_started_at + interval '1 hour' <= statement_timestamp() THEN 1
+		        ELSE sends_in_window + 1
+		    END,
+		    window_started_at = CASE
+		        WHEN window_started_at + interval '1 hour' <= statement_timestamp() THEN statement_timestamp()
+		        ELSE window_started_at
+		    END
+		WHERE account_id = $1 AND next_send_at <= statement_timestamp()
+		  AND (sends_in_window < 5 OR window_started_at + interval '1 hour' <= statement_timestamp())
+	`, lockedID, digest[:])
+	if err != nil || result.RowsAffected() == 0 {
+		return err
+	}
+	href := s.existingAccountLinkURL(requestOrigin, tokenEncoding.EncodeToString(token[:]))
+	queued, err := enqueue(ctx, tx, outboxEntry{To: email, URL: href, Kind: existingAccountMailKind})
+	if err == nil && !queued {
+		return errEnrollmentMailUnavailable
+	}
+	return err
+}
+
+func (s *signup) issueHostedEnrollment(ctx context.Context, email, requestOrigin string, enqueue enrollmentEnqueue) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO citizens.mailbox_enrollments (email)
@@ -107,14 +204,15 @@ func (s *signup) issueHostedEnrollment(ctx context.Context, email string, enqueu
 			      SELECT 1 FROM citizens.accounts WHERE email = $1 AND email_verified_at IS NOT NULL
 			  )
 		`, lockedEmail, digest[:])
-		if err != nil || result.RowsAffected() == 0 {
+		if err != nil {
 			return err
 		}
+		if result.RowsAffected() == 0 {
+			return s.issueExistingAccountNoticeTx(ctx, tx, email, requestOrigin, enqueue)
+		}
 
-		link := *s.origin
-		link.Path = "/citizens/"
-		link.Fragment = url.Values{"enroll": {tokenEncoding.EncodeToString(token[:])}}.Encode()
-		queued, err := enqueue(ctx, tx, outboxEntry{To: lockedEmail, URL: link.String(), Kind: enrollmentMailKind})
+		href := s.enrollmentLinkURL(requestOrigin, tokenEncoding.EncodeToString(token[:]))
+		queued, err := enqueue(ctx, tx, outboxEntry{To: lockedEmail, URL: href, Kind: enrollmentMailKind})
 		if err == nil && !queued {
 			return errEnrollmentMailUnavailable
 		}
@@ -161,6 +259,10 @@ func (s *signup) activeEnrollmentEmail(ctx context.Context, digest [32]byte) (st
 }
 
 func (s *signup) completeHostedEnrollment(w http.ResponseWriter, r *http.Request) {
+	if s.sharedAuthEnabled {
+		authError(w, http.StatusConflict, "Refresh the account page to finish using secure registration.")
+		return
+	}
 	var body struct {
 		Token        string `json:"token"`
 		Password     string `json:"password"`

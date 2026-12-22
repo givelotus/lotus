@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Networking and sync — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/networking.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="networking-and-sync">Networking and sync</h1>
+<p>This page specifies how Lotus nodes connect and carry P2P messages, the messages for headers, blocks, compact blocks, snapshot sync and Avalanche, the message size limits, relay timing and the network-size estimate. Byte layouts are in <a href="serialization.html">Serialization formats</a>; per-network ports, magic and seeds are in <a href="network-parameters.html">Network parameters</a>. Mempool reconciliation is in <a href="snowstorm.html">Snowstorm</a>.</p>
+<h2 id="transports">Transports</h2>
+<p>A Lotus node accepts P2P connections only over WebSocket and WebTransport.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Transport</th>
+<th>Path</th>
+<th>What frames a message</th>
+</tr></thead><tbody>
+<tr>
+<td>WebSocket over HTTP/1.1 upgrade (<code>ws</code>, <code>wss</code>)</td>
+<td><code>/p2p/ws</code></td>
+<td>One WebSocket binary message is one P2P message, in the <code>p2p-lotus</code> subprotocol. A WebSocket frame's own length is up to 64-bit.</td>
+</tr>
+<tr>
+<td>WebSocket over HTTP/2 (extended CONNECT)</td>
+<td><code>/p2p/ws</code></td>
+<td>The same WebSocket framing inside one HTTP/2 stream. An HTTP/2 DATA frame holds at most 16 MiB, and a stream any number of them.</td>
+</tr>
+<tr>
+<td>WebTransport over HTTP/3 (QUIC)</td>
+<td><code>/p2p/wt</code></td>
+<td><code>length:u64 || flags:u8 || body</code> on a QUIC stream, the body being the 28-byte header and the payload.</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>-p2prawlisten=1</code> is refused: "Lotus does not accept raw P2P". Lotus nodes do not speak the protocol over a bare TCP socket.</li>
+<li>With <code>-listen=1</code> (the default), <code>-p2pwslisten</code> must be on (the default); peers can only connect over WebSocket.</li>
+<li>A WebSocket upgrade that does not offer the <code>p2p-lotus</code> subprotocol is refused with HTTP 400 ("Sec-WebSocket-Protocol p2p-lotus required").</li>
+<li>TLS or Tor protects the bytes. Nothing in the P2P framing authenticates a peer.</li>
+<li>The <code>p2p-lotus</code> message framing, its compression bits and the message id table are in <a href="serialization.html#websocket-message-framing">Serialization formats</a>. The 28-byte message header used by WebTransport is in <a href="serialization.html#p2p-message-header">Serialization formats</a>; it carries the network magic (<a href="network-parameters.html">Network parameters</a>) and a checksum.</li>
+<li>In that header, a <code>command</code> with nonzero bytes after its first zero byte, or with a non-printable byte, rejects the message.</li>
+<li>The header checksum detects corruption only. Its SHA256 is a transport checksum, outside consensus hashing.</li>
+</ul>
+<h2 id="handshake">Handshake</h2>
+<ul>
+<li>Each side sends <code>version</code>, then <code>verack</code> after accepting the peer's <code>version</code>.</li>
+<li>The node's protocol version and minimum accepted peer version are both <strong>70018</strong> (<code>PROTOCOL_VERSION = MIN_PEER_PROTO_VERSION = 70018</code>).</li>
+<li>In protocol 70018, every <code>version</code> payload carries all fields through <code>extra_entropy</code> followed by a mandatory trailing 32-byte <code>genesis_hash</code> (the active chain's genesis BlockID in digest order; <a href="serialization.html#version-message">Serialization formats</a>).</li>
+<li><code>genesis_hash</code> travels strictly inside the encrypted TLS or Tor P2P stream; zero bytes outside TLS (ClientHello/ServerHello, SNI, ALPN, HTTP upgrade headers, or transport framing) are changed.</li>
+<li>A peer that advertises a version below 70018, omits or truncates <code>genesis_hash</code>, or sends a <code>genesis_hash</code> that does not match the local chain's genesis block is disconnected cleanly before sending <code>version</code>, sending <code>verack</code>, or updating <code>addrman</code>. Mismatches log a structured <code>peer_genesis_mismatch</code> event.</li>
+<li>User agent and starting height are untrusted diagnostics.</li>
+<li>After the handshake the node uses <code>sendheaders</code>, <code>sendcmpct</code>, <code>ping</code>/<code>pong</code>, <code>getaddr</code>, <code>addr</code>/<code>addrv2</code>, <code>inv</code>, <code>getdata</code>, <code>notfound</code> and <code>getheaders</code>/<code>headers</code> with the payload meanings below.</li>
+<li>Unknown inventory types are ignored, never read as another known type. Unknown consensus versions and flags still reject; network negotiation cannot change that.</li>
+</ul>
+<h3 id="service-bits">Service bits</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Bit</th>
+<th>Name</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>1 &lt;&lt; 25</code></td>
+<td><code>NODE_UTXO_SHARD</code></td>
+<td>Serves SnapSync UTXO shards (below)</td>
+</tr>
+<tr>
+<td><code>1 &lt;&lt; 29</code></td>
+<td><code>NODE_NETWORK_SIZE</code></td>
+<td>Understands <code>netsize</code> claims (below)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Advertise <code>NODE_NETWORK</code> or <code>NODE_NETWORK_LIMITED</code> only when the node provides the corresponding validated history; headers alone do not qualify.</li>
+<li><code>NODE_BLOOM</code> is advertised only with <code>-peerbloomfilters</code>.</li>
+<li>With <code>-defersnapsynctree</code> (the default), <code>NODE_UTXO_SHARD</code> is withheld until the node can serve snapshots.</li>
+</ul>
+<h2 id="headers-and-blocks">Headers and blocks</h2>
+<ul>
+<li>A <code>block</code> payload is exactly one complete block: the 134-byte header, <code>transaction_count:u32</code>, then each transaction as its shortest CompactSize byte length followed by its bytes (<a href="serialization.html#block-body">Serialization formats</a>).</li>
+<li><code>transaction_count</code> is at most <code>MAX_BLOCK_TRANSACTIONS</code> (<a href="blocks.html">Blocks, headers and proof of work</a>). A transaction frame longer than <code>MAX_TX_SIZE</code> rejects. Each transaction must fill its frame exactly; trailing bytes reject.</li>
+<li>A <code>tx</code> payload is exactly one complete transaction.</li>
+<li>No legacy metadata vector, 80/160-byte header, Bitcoin input/output encoding, witness marker or trailing extension is present.</li>
+<li><code>headers</code> is <code>CS(count)</code> followed by <code>count</code> bare 134-byte headers, at most 2000 (<code>MAX_HEADERS_RESULTS</code>). No transaction count follows a header. 2000 headers take 268,003 bytes.</li>
+<li><code>getheaders</code> keeps the inherited locator format (protocol version, CompactSize vector of locator hashes, stop hash); every hash is a BlockID. <code>getblocks</code> uses the same locators.</li>
+<li>A header's size, transaction root and state root are unverified claims until the body is validated. Header work does not make an unvalidated state root trusted.</li>
+</ul>
+<h2 id="inventory">Inventory</h2>
+<p><code>inv</code>, <code>getdata</code> and <code>notfound</code> are <code>CS(count) || (type:u32 || hash:h32)[count]</code>, at most 50,000 entries (<code>MAX_INV_SZ</code>). Inventory types:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Inventory type</th>
+<th>Value</th>
+<th>Hash</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MSG_TX</code></td>
+<td><code>1</code></td>
+<td>TxHash, committing to complete arguments and signatures</td>
+</tr>
+<tr>
+<td><code>MSG_BLOCK</code></td>
+<td><code>2</code></td>
+<td>BlockID</td>
+</tr>
+<tr>
+<td><code>MSG_CMPCT_BLOCK</code></td>
+<td><code>4</code></td>
+<td>BlockID (answered with <code>cmpctblock</code>, or a full block)</td>
+</tr>
+<tr>
+<td><code>MSG_MINED_HEADER</code></td>
+<td><code>5</code></td>
+<td>BlockID (also <code>MSG_SEALED_HEADER</code>, <code>MSG_SEALED_BLOCK</code>)</td>
+</tr>
+<tr>
+<td><code>MSG_AVA_PROOF</code></td>
+<td><code>0x1f000001</code></td>
+<td>Avalanche <code>ProofId</code></td>
+</tr>
+<tr>
+<td><code>MSG_AVA_STAKE_CONTENDER</code></td>
+<td><code>0x1f000002</code></td>
+<td><code>StakeContenderId = H(prevblockhash, proofid)</code></td>
+</tr>
+<tr>
+<td><code>MSG_AVA_TREASURY_CONTENDER</code></td>
+<td><code>0x20000005</code></td>
+<td><code>TreasuryContenderId</code>, one per treasury slate</td>
+</tr>
+<tr>
+<td><code>MSG_AVA_MEMPOOL_BATCH</code></td>
+<td><code>0x20000006</code></td>
+<td><code>MempoolBatchId</code>, a pre-consensus batch root</td>
+</tr>
+</tbody></table></div>
+<h3 id="txid-and-txhash-in-relay">TxID and TxHash in relay</h3>
+<ul>
+<li><strong>TxID</strong> is used for outpoints, dependency edges and the rule of at most one core transaction per block.</li>
+<li><strong>TxHash</strong> is used for wire requests, recently received objects, compact matching, in-flight suppression and argument- or signature-specific rejection caching.</li>
+<li>Distinct valid argument vectors can share a TxID and have different TxHashes. An invalid signature for one variant must not poison another variant's acceptance.</li>
+<li>Only a proved core-invalid result is cached by TxID. Unavailable inputs, temporary locks, insufficient local fees and policy refusal are not permanent.</li>
+<li>The mempool holds one variant per <code>TxID</code> (<a href="transactions.html">Transactions</a>). A bounded full-TxHash recent-object cache supports reconstruction.</li>
+<li>A <code>getdata</code> by TxHash is never read as a parent-TxID query. An orphan's unknown parent arrives by normal relay or chain sync.</li>
+<li>Every relayed transaction carries all witnesses and arguments. Stripped data is a commitment projection, not a relayable transaction. No transport session or short id substitutes for full validation.</li>
+</ul>
+<h2 id="compact-blocks">Compact blocks</h2>
+<p>Compact blocks follow BIP152 with Lotus headers and TxHash short ids. <code>sendcmpct</code> is <code>announce:u8 || version:u64</code>, <code>announce</code> 0 or 1. The node uses compact-block version 1 (<code>CMPCTBLOCKS_VERSION</code>). High-bandwidth compact blocks are sent only to a peer that asked for them; older history uses full blocks.</p>
+<pre><code class="language-text">cmpctblock  = Header || nonce:u64
+              || CS(short_count) || short_id:u48[short_count]
+              || CS(prefilled_count) || Prefilled[prefilled_count]
+Prefilled   = CS(delta_index) || Bytes(Tx)
+getblocktxn = BlockID:h32 || CS(count) || CS(delta_index)[count]
+blocktxn    = BlockID:h32 || CS(count) || Bytes(Tx)[count]</code></pre>
+<h3 id="short-ids">Short ids</h3>
+<ul>
+<li>The compact nonce is fresh relay entropy, separate from the header's mining nonce.</li>
+<li><code>key_material = SHA256(serialize(Header) || LE64(nonce))</code>; <code>k0 = LE64(key_material[0:8])</code>, <code>k1 = LE64(key_material[8:16])</code>.</li>
+<li><code>short_id = SipHash-2-4(k0, k1, TxHash) &amp; 0xffffffffffff</code>, sent as six little-endian bytes.</li>
+<li>The input is the full <strong>TxHash</strong>, never TxID or a signature digest. SHA256 and SipHash here are non-consensus; all commitments stay BLAKE3.</li>
+</ul>
+<h3 id="indices-and-reconstruction">Indices and reconstruction</h3>
+<ul>
+<li><code>delta_index[0]</code> is the first absolute index; each later index is <code>previous + delta + 1</code>, with checked arithmetic.</li>
+<li><code>N = short_count + prefilled_count</code> must be positive, fit the u32 transaction count, and fit the byte bounds implied by <code>Header.size</code> before any N-sized allocation.</li>
+<li>Prefilled indices are strictly increasing and below N. The coinbase is prefilled at index 0; other transactions may be prefilled. Short ids fill the other positions in ascending order.</li>
+<li><code>getblocktxn</code> needs a nonempty, bounded count of strictly increasing in-range indices. The server answers only for a known, available block, with the requested transactions in request order. One missing-index request is outstanding per peer and BlockID.</li>
+<li>Unsolicited, late or mismatched <code>blocktxn</code> cannot modify another reconstruction. A response too large for the receiver ends that reconstruction; the requester falls back to the full block, or the server answers <code>notfound(MSG_BLOCK, BlockID)</code>.</li>
+</ul>
+<p>Reconstruction:</p>
+<ol>
+<li>Check header structure, parent, target and PoW, and compact framing. An unavailable parent triggers header download, not a bad-block record.</li>
+<li>Index validated mempool and recent transactions by TxHash and short id. Request every ambiguous or missing position; never choose by TxID or attach local signatures. Duplicate short ids may trigger an immediate full-block request.</li>
+<li>After the missing transactions arrive, recompute each TxID and TxHash, reject duplicate TxIDs, recompute the transaction root and exact block size, and compare both with the header.</li>
+<li>If locally matched transactions fail the root or size, discard the reconstruction and request the full block once. A short-id collision or mempool variant is not proof that the header or peer is malicious.</li>
+<li>Validate the block through the same block-validation path as a full block. Only a completely retrieved and invalid body is consensus-invalid.</li>
+</ol>
+<h2 id="mined-headers-and-snapblock">Mined headers and SnapBlock™</h2>
+<p><code>minedheader</code>, <code>sealedheader</code> and <code>sealedblock</code> (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. A SnapBlock™ is the <code>sealedheader</code> announcement of a new block. The coinbase is at most <code>MAX_COINBASE_BYTES</code> (<a href="transactions.html">Transactions</a>). <a href="snowstorm.html">Snowstorm</a> specifies how they are used.</p>
+<h2 id="message-size-limits">Message size limits</h2>
+<p>No message's limit follows the block size limit or a node setting.</p>
+<ul>
+<li><strong>Unsolicited messages: 2 MiB.</strong> A message a node did not ask for may carry at most 2 MiB (<code>MAX_PROTOCOL_MESSAGE_LENGTH</code>), whatever its type. A larger one is refused once its type and length are known, before its payload is read, and the peer is disconnected.</li>
+<li><strong>Solicited replies.</strong> Each request grants the peer one larger reply, bounded by what that reply can need: a <code>getdata</code> for a block or compact block and a <code>getblocktxn</code> by the size the block's header declares; a <code>getutxoshard</code> by the shard's structure; a <code>getblockundo</code> by the coins the block spends.</li>
+<li>A reply uses up its grant, <code>notfound</code> releases it, and a grant expires after the block download timeout. Other requests grant nothing: a <code>shorttx</code> reply is never above 2 MiB, and its sender leaves out what does not fit.</li>
+<li><strong>Per peer.</strong> A grant raises the limit of the peer that was asked and of no other. WebSocket and QUIC transports bound the bytes they read and decompress by the same per-peer figure.</li>
+</ul>
+<h3 id="64-bit-framing">64-bit framing</h3>
+<p>The block size limit has no ceiling (<a href="blocks.html">Blocks, headers and proof of work</a>), so no transport may have one: a valid block that cannot be carried would split the network. Every length that frames a message is 64-bit.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Transport</th>
+<th>Largest message</th>
+</tr></thead><tbody>
+<tr>
+<td>WebSocket (HTTP/1.1 or HTTP/2)</td>
+<td><span class="math-inline">$2^{63} - 1$</span> bytes per WebSocket frame</td>
+</tr>
+<tr>
+<td>WebTransport</td>
+<td><span class="math-inline">$2^{62} - 1$</span> bytes on one QUIC stream</td>
+</tr>
+<tr>
+<td>28-byte header</td>
+<td><span class="math-inline">$2^{64} - 1$</span> bytes of payload</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A message is one whole object; nothing is split into pieces.</li>
+<li>A size within 28 bytes of <span class="math-inline">$2^{64}$</span> cannot be framed. Such a block is never requested, and a peer asked for one answers <code>notfound</code>, which is not penalised.</li>
+<li>Unavailable, pruned or unservable objects are answered with <code>notfound</code>. Size refusal is logged separately from absence and from consensus invalidity, and never enters a permanent-invalid cache.</li>
+</ul>
+<h3 id="memory-while-receiving">Memory while receiving</h3>
+<ul>
+<li>A receiver never reserves memory by a declared length: every buffer grows with the bytes that arrive.</li>
+<li>The WebSocket decoder holds the frame as read, the unmasked message and the decoded (decompressed) message at once, then hands the decoded message to the message buffer. The WebTransport decoder holds the frame and the decoded message likewise.</li>
+<li>So receiving a block of <span class="math-inline">$n$</span> bytes can hold about <span class="math-inline">$3n$</span> at the peak, and <span class="math-inline">$2n$</span> for most of the transfer, before the block itself. The buffers are released when the message is handed on.</li>
+</ul>
+<h3 id="http">HTTP</h3>
+<p>A request body is at most 32 MiB without credentials and has no limit with them, so <code>submitblock</code> carries any block. The body is reserved as it arrives.</p>
+<h3 id="block-files">Block files</h3>
+<ul>
+<li>A block record in the block files is the 4-byte block-file magic, a little-endian <code>u64</code> length, then the block. An undo record is framed the same way.</li>
+<li>File positions, record lengths, the transaction offsets of the transaction index, and Chronik's positions and size bounds are 64-bit, so a block of 4 GiB or more is stored and indexed like any other.</li>
+<li>A peer's declared block size never authorizes allocating that many bytes.</li>
+</ul>
+<h2 id="validation-boundary">Validation boundary</h2>
+<ul>
+<li>Every path that delivers a block (full block, compact block, mined header, disk import) enters the same block validation.</li>
+<li>Transport may reject malformed messages or refuse local resources. It cannot skip signatures, relax an opcode rule, choose an ASERT anchor or reinterpret a state-root mismatch.</li>
+<li>Chain selection, parking and finality are in <a href="blocks.html">Blocks, headers and proof of work</a>.</li>
+</ul>
+<h2 id="snapshot-sync-and-reverse-peeling">Snapshot sync and reverse peeling</h2>
+<p>A node joins from a UTXO snapshot by default (<code>-snapsync=1</code>), then checks history backwards (<code>-reversesync=1</code>). With <code>-snapsync=0</code> it syncs from genesis, validating every block forward.</p>
+<h3 id="pivot">Pivot</h3>
+<p>A snapshot is taken at a pivot block. The pivot is eligible only if:</p>
+<ul>
+<li>the best header chain has the minimum chain work;</li>
+<li>the pivot is not above the best header;</li>
+<li>unless Avalanche has finalized it, the pivot is buried by at least 100 blocks (<code>kFastSyncMinBuriedBlocks</code>) confirmed across at least 3 distinct netgroups (<code>kFastSyncMinNetgroupConfirmations</code>), and lies at least 10 blocks (<code>kFastSyncPivotSafetyCushion</code>) below the best header.</li>
+</ul>
+<h3 id="messages">Messages</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Message</th>
+<th>Content</th>
+</tr></thead><tbody>
+<tr>
+<td><code>getutxoroots</code></td>
+<td><code>pivot_block_id</code></td>
+</tr>
+<tr>
+<td><code>utxoroots</code></td>
+<td><code>pivot_block_id</code>, <code>height</code>, the 92-byte monetary state record, 256 shard root entries, <code>history_root</code></td>
+</tr>
+<tr>
+<td><code>getutxoshard</code></td>
+<td><code>pivot_block_id</code>, <code>prefix_depth</code> (8 to 16), <code>prefix_bits</code></td>
+</tr>
+<tr>
+<td><code>utxoshard</code></td>
+<td><code>pivot_block_id</code>, <code>prefix_depth</code>, <code>prefix_bits</code>, boundary siblings from depth <code>prefix_depth − 1</code> down to 8, and the shard's coins sorted by <code>OutpointKey</code>, at most 4,096</td>
+</tr>
+<tr>
+<td><code>getblockundo</code></td>
+<td>A historical block's id</td>
+</tr>
+<tr>
+<td><code>blockundo</code></td>
+<td>The coins the block spent and the parent's core monetary record</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>A shard root entry is a cardinality tag (0 empty, 1 one coin, 2 two or more) and the subtree root. Only whether a subtree is empty is authenticated by the state root; a shard's coins are checked against its root.</li>
+<li><code>utxoroots</code> must name the authenticated pivot header and its height, and its 256 shard roots, folded with the monetary record and history root, must give the pivot header's <code>state_root</code>. Otherwise it rejects.</li>
+<li>A shard over 4,096 coins is fetched as sub-shards, down to depth 16.</li>
+</ul>
+<h3 id="reverse-peeling">Reverse peeling</h3>
+<ul>
+<li>From the pivot, the node walks back one block at a time. For each block it takes the block's spent coins (<code>blockundo</code>), derives the parent's coin tree from the block, and requires the parent header's state root.</li>
+<li>A block's coinbase outputs enter the coin tree at the next height, so peeling height <code>h</code> removes block <code>h − 1</code>'s coinbase coins from <code>UTXO_h</code>, and none of block <code>h</code>'s own coinbase coins may be in <code>UTXO_h</code>.</li>
+<li><code>blockundo</code> carries the core monetary record only; the parent's history root comes from local headers, and the header comparison authenticates it.</li>
+<li>Each read input of the peeled block is checked against the parent's coin tree, the one just authenticated by the parent's state root: one lookup per read. Reads need no undo data, because they change no coin. A read coin the block also spends is in that tree, put back from <code>blockundo</code> like any coin the block spends.</li>
+<li>Receiving a block body never certifies historical coin or script validity.</li>
+<li>Forward validation of every new block is unchanged by snapshot sync.</li>
+</ul>
+<h2 id="avalanche">Avalanche</h2>
+<ul>
+<li><code>avapoll</code> and <code>avaresponse</code> carry votes on <code>MSG_AVA_PROOF</code> (proofs), <code>MSG_BLOCK</code> (block finality and parking), <code>MSG_AVA_STAKE_CONTENDER</code> (staking reward), <code>MSG_AVA_TREASURY_CONTENDER</code> (treasury slate) and <code>MSG_AVA_MEMPOOL_BATCH</code> (pre-consensus batches, announced with <code>avabatch</code>).</li>
+<li>Treasury contenders are derived locally in the treasury contender cache by tallying the treasury votes in the stakers' proofs. The node sends no treasury announcement. It still accepts an <code>avatreasury</code> message (<code>prevblockhash</code>, <code>outputs</code>, <code>totalReward</code>) for a known parent block and valid treasury outputs, and adds that slate as a contender.</li>
+<li>How the coinbase is split between miner, stakers and treasury is in <a href="monetary.html">Monetary rules</a>.</li>
+<li>When parking policies apply, and the quorum conditions, are in <a href="blocks.html">Blocks, headers and proof of work</a>; the per-network values are in <a href="network-parameters.html#avalanche-stakes-and-quorum">Network parameters</a>.</li>
+</ul>
+<h3 id="stake-ownership">Stake ownership</h3>
+<p>Each stake in an Avalanche proof names a coin and is signed with a compressed secp256k1 public key <code>P</code>. Let <code>x</code> be <code>P</code>'s 32-byte x-only key and <code>h = BLAKE3(x)</code>.</p>
+<ul>
+<li>The coin is stakeable only if it is an unspent native output with no flags, no token and no state, whose single branch is the leaf of the keyhash program <code>DUP BLAKE3 PUSH32 h EQUALVERIFY CHECKSIG</code> and whose paths are <code>[[0]]</code>.</li>
+<li>This is the lock of a type-1 (keyhash) address for <code>x</code>, so a coin received at an ordinary wallet address can be staked without moving it. The proof format carries nothing more.</li>
+<li>The stake's amount, creation height and coinbase flag must match the coin, and the coin must have the network's stake confirmations (<a href="network-parameters.html#avalanche-stakes-and-quorum">Network parameters</a>).</li>
+<li>No other lock (bare key, multisig, script) can be staked.</li>
+<li>A proof's payout script must be a native keyhash program.</li>
+</ul>
+<h2 id="connections-and-relay-timing">Connections and relay timing</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MAX_OUTBOUND_FULL_RELAY_CONNECTIONS</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>DEFAULT_MAX_AVALANCHE_OUTBOUND_CONNECTIONS</code></td>
+<td>150</td>
+</tr>
+<tr>
+<td><code>DEFAULT_MAX_PEER_CONNECTIONS</code></td>
+<td>1024</td>
+</tr>
+<tr>
+<td>Transaction relay tick (<code>-txrelaytick</code>)</td>
+<td>10 ms default, 1 to 1000 ms</td>
+</tr>
+<tr>
+<td>Proof announcement trickle, inbound (<code>INBOUND_INVENTORY_BROADCAST_INTERVAL</code>)</td>
+<td>5000 ms average</td>
+</tr>
+<tr>
+<td>Proof announcement trickle, outbound (<code>OUTBOUND_INVENTORY_BROADCAST_INTERVAL</code>)</td>
+<td>2000 ms average</td>
+</tr>
+<tr>
+<td>Non-preferred peer <code>getdata</code> delay (<code>nonpref_peer_delay</code>)</td>
+<td>200 ms</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Transactions are announced on the relay tick: every peer announces on the same tick boundaries of the monotonic clock, with no random delay. Under load the tick batches many transactions into one announcement.</li>
+<li><code>sendinvshort</code> (<code>version:u32</code>, <code>flags:u64</code>, sent after <code>verack</code>) offers short-id announcements (<code>TXRELAY_INVSHORT</code>) and high-bandwidth relay (<code>TXRELAY_HIGH_BANDWIDTH</code>: <code>sealedheader</code> announcements and unsolicited <code>shorttx</code> bodies). A peer uses a feature only if both sides set it; ordinary compact-block negotiation does not opt into it.</li>
+<li><code>invshort</code> is <code>epoch_id:h32</code> and a vector of 64-bit short ids. <code>epoch_id</code> names the key the ids were computed with (the sender's chain tip). Missing transactions are fetched with <code>getshorttx</code>.</li>
+<li><code>feefilter</code> keeps its inherited meaning.</li>
+<li>How many peers Snowstorm polls, its connection limits and when a round opens are in <a href="snowstorm.html#rounds-and-polling">Snowstorm</a>.</li>
+</ul>
+<h2 id="estimated-network-size-netsize">Estimated network size (<code>netsize</code>)</h2>
+<h3 id="message">Message</h3>
+<p>A node that understands the message sets service bit <code>NODE_NETWORK_SIZE</code> (bit 29, <code>1 &lt;&lt; 29</code>) in its <code>version</code> message.</p>
+<ul>
+<li>A node sends <code>netsize</code> only to a peer that set the bit, and only on a full-relay connection. It never sends it on a block-relay-only or feeler connection.</li>
+<li>In <code>p2p-lotus</code> the message id is 60. A node that does not know the message is never sent it.</li>
+</ul>
+<p>A <code>netsize</code> message carries one claim of exactly 162 bytes:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Bytes</th>
+<th>Content</th>
+</tr></thead><tbody>
+<tr>
+<td><code>block</code></td>
+<td>32</td>
+<td>block hash, digest order</td>
+</tr>
+<tr>
+<td><code>pubkey</code></td>
+<td>33</td>
+<td>compressed secp256k1 public key <code>pk</code></td>
+</tr>
+<tr>
+<td><code>gamma</code></td>
+<td>33</td>
+<td>compressed secp256k1 point <code>sk·H</code></td>
+</tr>
+<tr>
+<td><code>c</code></td>
+<td>32</td>
+<td>challenge, big-endian scalar</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>32</td>
+<td>response, big-endian scalar</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-claim-id">The claim id</h3>
+<p><code>TH(tag, x)</code> is <code>SHA256(SHA256(tag) || SHA256(tag) || x)</code>; tags are ASCII without a terminator. <code>n</code> is the secp256k1 group order and <code>G</code> its generator. The id is a verifiable random function of the node's key and the block hash:</p>
+<ul>
+<li><code>H</code> is the first point <code>0x02 || TH(&quot;LotusNetSize/H&quot;, pk || block || i)</code> that parses as a compressed point, for the one-byte counter <code>i = 0, 1, …, 255</code>. <code>H</code> depends on <code>pk</code>, so a key holder cannot move from one key to the next by adding a point.</li>
+<li><code>gamma = sk·H</code>.</li>
+<li>The proof shows <code>log_G(pk) = log_H(gamma)</code>. The prover takes <code>k = TH(&quot;LotusNetSize/nonce&quot;, sk || H || j)</code> for the smallest one-byte <code>j</code> for which <code>k</code>, <code>c</code> and <code>s</code> are valid; <code>A = k·G</code>, <code>B = k·H</code>; <code>c = TH(&quot;LotusNetSize/challenge&quot;, pk || H || gamma || A || B)</code>, which must lie in <code>[1, n−1]</code> and is not reduced; <code>s = k + c·sk mod n</code>, which must be nonzero.</li>
+<li>The id is <code>TH(&quot;LotusNetSize/id&quot;, gamma)</code> read as a big-endian 256-bit integer. As a fraction of <code>2^256</code> it is uniform on <code>[0, 1)</code>. The receiver computes it; it is not sent.</li>
+</ul>
+<p>A claim is valid when <code>pk</code> and <code>gamma</code> are valid compressed points (prefix <code>02</code> or <code>03</code>), <code>c</code> and <code>s</code> lie in <code>[1, n−1]</code>, <code>A&#x27; = s·G − c·pk</code> and <code>B&#x27; = s·H − c·gamma</code> are not the point at infinity, and <code>c == TH(&quot;LotusNetSize/challenge&quot;, pk || H || gamma || A&#x27; || B&#x27;)</code> with <code>H</code> recomputed from <code>pk</code> and <code>block</code>. The same key and block always give the same id: the key holder cannot choose it.</p>
+<h3 id="handling-claims">Handling claims</h3>
+<p>A node keeps, for each of the last 64 blocks of its active chain (the window), the smallest valid claim it has seen. The window follows the tip once initial block download has ended. A <strong>source</strong> is a connected peer that has delivered at least one claim whose proof the node checked and found valid.</p>
+<p>A node hears claims only from full-relay peers that set the bit; a claim from any other peer is ignored and not checked.</p>
+<ul>
+<li>A claim for a block outside the window (unknown, older than the window, or not on the active chain) is dropped silently. Its proof is not checked.</li>
+<li>A claim from a source whose id is not smaller than the block's current minimum is ignored without penalty. Its proof is not checked.</li>
+<li>Every other claim is checked: a claim with a smaller id, and every claim from a peer that is not yet a source. Nothing changes before the check.</li>
+<li>A checked claim with an invalid proof is misbehaviour, and the peer is penalised.</li>
+<li>A checked claim with a valid proof makes its sender a source, so a replayed claim is checked at most once. If its id is smaller than the block's minimum, it becomes the block's minimum.</li>
+</ul>
+<h3 id="relay">Relay</h3>
+<ul>
+<li>A node sends a block's minimum to a peer only when it is smaller than the smallest id that peer is known to hold for that block (sent to it, or received from it). It therefore forwards improvements only, about <code>ln T</code> messages per node per block for <code>T</code> nodes, and never returns a claim to its sender.</li>
+<li>When its tip changes, a node that makes claims makes its own claim for each block that enters the window. Claims for the tip itself are sent once the next block is connected, so that a peer has connected the block before its claims arrive.</li>
+<li>A new peer with the bit is sent the minimum of every block in the window except the tip.</li>
+<li>Only a node that runs Snowstorm and accepts inbound connections makes claims. Every node that set the bit relays claims. The estimate therefore counts the nodes a Snowstorm node could poll; a listening node behind a NAT is counted.</li>
+<li>Bounds: the window holds 64 claims; per peer a node holds at most 64 ids.</li>
+</ul>
+<h3 id="the-estimate">The estimate</h3>
+<p>Each node computes, for itself, an estimate <code>E</code> of how many nodes make claims.</p>
+<ul>
+<li>A block is <strong>seen at the tip</strong> when it entered the window as the node's new tip, after initial block download ended, while the node knew no header better than that block, and while at least one source was connected. This is fixed as the block enters the window, before any claim for it arrives.</li>
+<li>No other block is seen at the tip: not the window a node starts with or holds when initial download ends, not the blocks below a tip reached by a jump or a reorganisation, not a block that returns at the bottom of the window after a disconnect, and not a block connected while a better header was known. Claims for those blocks spread before the node had them.</li>
+<li>A block is <strong>settled</strong> when it is at least 3 blocks below the tip. Let <code>s</code> be the number of settled blocks of the window seen at the tip, and <code>b</code> the number of them that have a minimum.</li>
+<li>A node has an estimate exactly when <code>b &gt;= 16</code> and <code>2b &gt; s</code>. A node that makes no claims has a minimum only where a peer sent one, which is why more than half of the blocks must have one.</li>
+<li>For the median <code>m</code> of those <code>b</code> minima (as fractions), <code>E = ln 2 / −ln(1 − m)</code>, the number of uniform ids whose smallest has median <code>m</code>.</li>
+<li>After a start a node has no estimate until 16 blocks it saw at the tip are settled, which takes 19 blocks. The same holds after initial block download ends and after a catch-up during which better headers were known.</li>
+</ul>
+<p>The estimate is one value for every reader: gauges <code>fullnode_estimated_network_size</code> (absent while there is no estimate) and <code>fullnode_estimated_network_size_blocks</code>, fields <code>estimated_network_size</code> (null while there is no estimate) and <code>estimated_network_size_blocks</code> of <code>getnetworkinfo</code>, and <code>host.network_size_at_tip</code> of <code>getsnowstorminfo</code>, the estimate sampled as the tip arrived.</p>
+<h3 id="what-reads-it">What reads it</h3>
+<p>Nothing decides anything from the estimate: no consensus rule and no Snowstorm rule. Whether a Snowstorm round opens depends only on how many peers it polls and the node's minimum, which is the sample size outside regtest (<a href="snowstorm.html#rounds-and-polling">Snowstorm</a>). The host samples the estimate once per tip, for <code>getsnowstorminfo</code> alone: for a tip in the window, or one block above the window's tip, it is taken from the settled blocks below that tip; for any other tip there is none.</p>
+<h3 id="attacks">Attacks</h3>
+<ul>
+<li><strong>Inflating.</strong> A peer that fabricates small ids makes the network look larger. It must try many keys: each attempt costs a key generation, a hash-to-curve and a point multiplication, measured at 32 µs (about 31,000 attempts per second on one core of an Apple M-series machine), against 2.1 µs (about 480,000 per second) when an id is a hash of the public key. The verifiable id raises the cost by that factor, about 15, and no more. Inflating by a factor <code>F</code> on <code>T</code> nodes takes about <code>F·T</code> attempts per block: for <code>T = 1,000</code> and <code>F = 10</code>, about 0.32 CPU-seconds per block.</li>
+<li><strong>Deflating.</strong> An attacker can withhold its own ids; the estimate then tends to the number of honest nodes. It cannot suppress honest nodes' small ids, because every honest node relays the smallest valid claim it has seen: one honest path from the holder of a block's smallest id to the victim suffices. A peer cannot make a block count by setting the bit and sending nothing, or by sending bad proofs (each is checked and penalised). Suppression needs a full eclipse.</li>
+<li><strong>Eclipse and partition.</strong> An eclipsed node, or a partitioned group, hears only its own side's claims and estimates its own side's size. Snowstorm polls only peers the node dialled itself. Claims from inbound peers are safe to hear: an extra claim can only lower a block's minimum, that is, inflate the estimate.</li>
+<li><strong>Against Snowstorm.</strong> Snowstorm reads no estimate, so inflating or deflating it changes neither whether a node polls nor what it freezes.</li>
+<li><strong>The median.</strong> The estimate is the median over up to 61 settled blocks. An occasional false small id does not move it; a false small id in most blocks does.</li>
+<li>The estimate provides no Sybil resistance and is not a safety bound.</li>
+</ul>
+<h3 id="limits">Limits</h3>
+<p>The estimate counts nodes that make claims, not nodes that validate or mine. Its spread over 61 blocks is about 18% at any network size, and it lags changes in the network by tens of blocks. It is not a consensus input and is not authenticated beyond each claim's proof.</p>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Oak 2026]</strong> Professor Oak, <em>"Snowball to Snowstorm: Rateless Set Reconciliation and Probabilistic Mempool Preconsensus for Proof-of-Work Blockchains"</em>, October 2026.</li>
+<li><strong>[Corallo 2016]</strong> Matt Corallo, <em>"BIP 152: Compact Block Relay"</em>, Bitcoin Improvement Proposals, May 2016.</li>
+<li><strong>[Naumenko et al. 2019]</strong> Gleb Naumenko, Gregory Maxwell, Pieter Wuille, Alexandra Fedorova, and Ivan Beschastnikh, <em>"Erlay: Efficient Transaction Relay for Bitcoin"</em>, in <em>Proceedings of the 2019 ACM SIGSAC Conference on Computer and Communications Security (CCS)</em>, pp. 817–831, November 2019 (<code>arXiv:1905.10518</code>).</li>
+<li><strong>[Ozisik et al. 2019]</strong> A. Pinar Ozisik, Gavin Andresen, Brian N. Levine, Darren Tapp, George Bissias, and Sunny Katkoori, <em>"Graphene: A New Protocol for Block Propagation Using Set Reconciliation"</em>, in <em>Proceedings of the ACM Special Interest Group on Data Communication (SIGCOMM)</em>, pp. 303–317, August 2019.</li>
+<li><strong>[Rocket et al. 2019]</strong> Team Rocket, Maofan Yin, Kevin Sekniqi, Robbert van Renesse, and Emin Gün Sirer, <em>"Scalable and Probabilistic Leaderless BFT Consensus through Metastability"</em>, <code>arXiv:1906.08936</code>, 2019.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; van der Wansem 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Tomas van der Wansem, <em>"Canonical Transaction Ordering for Bitcoin"</em>, June 12, 2018.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; Cox 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Jason Cox, <em>"Merklix Tree for Bitcoin"</em>, July 2018.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

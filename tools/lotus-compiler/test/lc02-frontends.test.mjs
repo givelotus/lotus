@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { compileContract, compileContractAsync, parseModuleSource, compileLinkedProgramAsync } from '../dist/generic.js';
+import { referencePath } from './support.mjs';
 const options = { contract:'C', bindings:{}, languageVersion:1 };
 const compile = source => compileContract(source, options);
 
-const bare = ({ compiler, source, ...rest }) => rest;
+const bare = ({ compiler: _compiler, source: _source, ...rest }) => rest;
 test('LC02 legacy artifacts retain exact baseline JSON bytes in version 0', () => {
   for (const {source,artifact} of JSON.parse(readFileSync(new URL('./fixtures/lc02/legacy.json',import.meta.url)))) {
     // The baseline predates the compiler and source records; everything else is byte-identical.
@@ -51,7 +52,13 @@ test('LC02 guarded scripts reject cross-kind reuse in independent Python VM', ()
     assert.equal(method.sourceMap[0].op,'INVOCATIONKIND');
     fixtures.push({kind,method});
   }
-  const run=spawnSync(process.env.LOTUS_V2_PYTHON??'python3',[new URL('./lc02-vm.py',import.meta.url).pathname],{input:JSON.stringify(fixtures),encoding:'utf8',env:{...process.env,PYTHONPATH:new URL('../../lotus-v2-reference',import.meta.url).pathname}});
+  const reference = referencePath();
+  assert.ok(reference, 'LC02 VM checks require a reference implementation directory');
+  const run = spawnSync(
+    process.env.LOTUS_V2_PYTHON ?? 'python3',
+    [new URL('./lc02-vm.py', import.meta.url).pathname],
+    { input: JSON.stringify(fixtures), encoding: 'utf8', env: { ...process.env, PYTHONPATH: reference } },
+  );
   assert.equal(run.status,0,run.stderr||run.stdout);
   assert.match(run.stdout,/16 cases passed/);
 });

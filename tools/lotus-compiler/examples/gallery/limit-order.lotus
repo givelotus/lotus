@@ -32,52 +32,52 @@ contract PartialLimitOrder<quote: TokenId, price: Amount, seller: ContractRootHa
             require(input.is_spend);
             // P03 caps branches at 16. Count presence, including alternate paths.
             if input.coin.branch_count() > 0 {
-                if input.coin.branch(0) == this.root { policies += 1; }
+                if input.coin.branch(0) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 1 {
-                if input.coin.branch(1) == this.root { policies += 1; }
+                if input.coin.branch(1) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 2 {
-                if input.coin.branch(2) == this.root { policies += 1; }
+                if input.coin.branch(2) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 3 {
-                if input.coin.branch(3) == this.root { policies += 1; }
+                if input.coin.branch(3) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 4 {
-                if input.coin.branch(4) == this.root { policies += 1; }
+                if input.coin.branch(4) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 5 {
-                if input.coin.branch(5) == this.root { policies += 1; }
+                if input.coin.branch(5) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 6 {
-                if input.coin.branch(6) == this.root { policies += 1; }
+                if input.coin.branch(6) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 7 {
-                if input.coin.branch(7) == this.root { policies += 1; }
+                if input.coin.branch(7) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 8 {
-                if input.coin.branch(8) == this.root { policies += 1; }
+                if input.coin.branch(8) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 9 {
-                if input.coin.branch(9) == this.root { policies += 1; }
+                if input.coin.branch(9) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 10 {
-                if input.coin.branch(10) == this.root { policies += 1; }
+                if input.coin.branch(10) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 11 {
-                if input.coin.branch(11) == this.root { policies += 1; }
+                if input.coin.branch(11) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 12 {
-                if input.coin.branch(12) == this.root { policies += 1; }
+                if input.coin.branch(12) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 13 {
-                if input.coin.branch(13) == this.root { policies += 1; }
+                if input.coin.branch(13) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 14 {
-                if input.coin.branch(14) == this.root { policies += 1; }
+                if input.coin.branch(14) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.branch_count() > 15 {
-                if input.coin.branch(15) == this.root { policies += 1; }
+                if input.coin.branch(15) == bytes32(this.root) { policies += 1; }
             }
             if input.coin.token_id == this.coin.token_id {
                 orders += 1;

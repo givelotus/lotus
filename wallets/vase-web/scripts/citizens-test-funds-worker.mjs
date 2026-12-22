@@ -1,8 +1,8 @@
 import { constants, openSync, closeSync, fstatSync, readSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chronikLotusV2Indexer } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/chronik.ts';
-import { LOTUS_V2_COINBASE_MATURITY } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/wallet.ts';
-import { bindLotusV2PaymentCodec, keyhashPaymentSize, lotusV2XOnlyKey } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/network.ts';
+import { chronikLotusIndexer } from '../src/lotus-wallet/chronik.ts';
+import { LOTUS_COINBASE_MATURITY } from '../src/lotus-wallet/wallet.ts';
+import { bindLotusPaymentCodec, lotusXOnlyKey } from '../src/lotus-wallet/network.ts';
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js';
 import { hostedPayoutInspector } from './issue-payout-wire.mjs';
 import { handlePayout } from '../../../web/lotus-net/hosting/members/citizens-test-funds-store.mjs';
@@ -49,8 +49,8 @@ async function perform(action, limits) {
     const { chain, profile } = qualifiedHostedPaymentChain(id, checkpoint);
     const key = readCampaignKey(keyFile);
     try {
-        const codec = bindLotusV2PaymentCodec(chain);
-        const funding = codec.keyhashDestination(lotusV2XOnlyKey(key));
+        const codec = bindLotusPaymentCodec(chain);
+        const funding = codec.keyhashDestination(lotusXOnlyKey(key));
         if (action === 'address') {
             console.log(funding.address);
             return;
@@ -58,11 +58,12 @@ async function perform(action, limits) {
         const payoutProfile = { id, checkpoint };
         const node = await openHostedPayoutNode(payoutProfile);
         const inspector = hostedPayoutInspector(id, checkpoint);
-        const indexer = chronikLotusV2Indexer({
+        const indexer = chronikLotusIndexer({
             url: node.chronikUrl, fetch: node.fetchChronik, nativeRead: {
                 chainId: chain.chainId, genesis: profile.genesis_chronik_hex,
-                indexProfile: profile.chronik_index_profile_id, rpcOrder: 'native',
+                indexProfile: profile.chronik_index_profile_id, rpcOrder: profile.rpc_genesis_byte_order,
             },
+            coreHashOrder: profile.rpc_genesis_byte_order,
         });
         if (action === 'probe') {
             const identity = await node.identity();
@@ -70,7 +71,7 @@ async function perform(action, limits) {
             const height = await reader.tipHeight();
             if (height !== identity.rpcAfter.blocks) throw new Error('The testnet tip changed. Check again.');
             const coins = (await reader.listUnspent(funding.root))
-                .filter(coin => !coin.coinbase || height + 1 - coin.height >= LOTUS_V2_COINBASE_MATURITY);
+                .filter(coin => !coin.coinbase || height + 1 - coin.height >= LOTUS_COINBASE_MATURITY);
             console.log(JSON.stringify({ profile: id, indexedHeight: height,
                 matureCoins: coins.length, spendableAtoms: String(coins.reduce((sum, coin) => sum + coin.value, 0n)) }));
             return;
@@ -79,9 +80,12 @@ async function perform(action, limits) {
             payout: input => handlePayout({ ...input, profile: payoutProfile, node, inspector }),
             maxGrant: limits.grant, fundingAddress: funding.address,
             async sign(address, value) {
+                // Price the payout at the rate the node publishes now; without one, pay nothing out.
+                const rates = await indexer.feeRate();
+                if (!rates) throw new Error('The node does not report a fee rate.');
                 const reader = await indexer.readSnapshot({ height: 1, hash: checkpoint });
                 return signStarterFunds({ reader, codec, key, funding, address, value,
-                    maturity: LOTUS_V2_COINBASE_MATURITY, maxFee: limits.fee, paymentSize: keyhashPaymentSize });
+                    maturity: LOTUS_COINBASE_MATURITY, maxFee: limits.fee, rates });
             },
         });
         console.log(JSON.stringify({ state: result.state, requestId: result.requestId, txid: result.txid }));

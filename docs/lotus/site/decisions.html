@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus decision record — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link active" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/decisions.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-decision-record">Lotus decision record</h1>
+<p>The decisions that shaped the Lotus specification, one line each, with where the rule is specified. The <a href="decisions/history.html">decision history</a> gives the dated record of each change, including the designs that were superseded. The specification itself states the rules; this page is a record, not part of it.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>ID</th>
+<th>Decision</th>
+<th>Decided</th>
+<th>Specified in</th>
+</tr></thead><tbody>
+<tr>
+<td>D01</td>
+<td>Transaction encoding: a 16-byte prefix, a packed lock word, flag-selected input kinds, output flags <code>0x01</code> <code>HAS_TOKEN</code>, <code>0x02</code> <code>IS_BURN</code>, <code>0x04</code> <code>HAS_STATE</code>, and outputs of at most 4 branches, 6 paths and 227 bytes.</td>
+<td>2026-10-09; bounds 2026-12-13</td>
+<td><a href="serialization.html">Serialization formats</a>, <a href="transactions.html">Transactions</a></td>
+</tr>
+<tr>
+<td>D02</td>
+<td>Hash domains and trees: tagged BLAKE3 with <code>Lotus/&lt;name&gt;</code> tags, the indexed binary tree, the prefix-sharded transaction root, the prefix-compressed coin tree and the two-step state root over a 92-byte monetary record and the summed header history tree.</td>
+<td>2026-10-16; coin tree 2026-11-16; record and state root 2026-12-11; tags 2026-12-12</td>
+<td><a href="state.html">State and commitments</a>, <a href="serialization.html">Serialization formats</a></td>
+</tr>
+<tr>
+<td>D03</td>
+<td>Paths and witnesses: nonempty sorted paths, exact positional witnesses and committed branch order.</td>
+<td>2026-10-09; bounds 2026-12-13</td>
+<td><a href="transactions.html">Transactions</a></td>
+</tr>
+<tr>
+<td>D04</td>
+<td>Identities and signatures: chain-bound TxID and TxHash and three signing modes (full, own input with all outputs, own input with one output).</td>
+<td>2026-10-09</td>
+<td><a href="serialization.html">Serialization formats</a>, <a href="scripts.html">Scripts and opcodes</a></td>
+</tr>
+<tr>
+<td>D05</td>
+<td>Token identity: a token's id is the root of its mint scripts.</td>
+<td>2026-10-09</td>
+<td><a href="tokens.html">Tokens</a></td>
+</tr>
+<tr>
+<td>D06</td>
+<td>Read inputs (flags <code>05</code>): a transaction may read a coin of its parent block's coin set without spending it, through <code>TXREADCOUNT</code> and <code>READCOIN</code>; reads are signed, add no value and pay by their bytes.</td>
+<td>2026-10-09; reversed 2026-12-15</td>
+<td><a href="transactions.html#read-inputs">Transactions</a>, <a href="rationale.html#read-inputs">Rationale</a></td>
+</tr>
+<tr>
+<td>D07</td>
+<td>The VM: 247 assigned instructions and 9 generic success bytes, exact arithmetic and control, spend and mint contexts, four signature profiles, and one result rule for the plain and VERIFY signature forms.</td>
+<td>2026-10-09; CHECKMULTISIG 2026-12-11; signature forms 2026-12-15</td>
+<td><a href="scripts.html">Scripts and opcodes</a></td>
+</tr>
+<tr>
+<td>D08</td>
+<td>Costs and fees: cost units, a transaction cost of 2 <code>cu</code> per byte plus its scripts' static charge, half of a block's fees burned, the token burn, the consensus fee floor, the indexed dust limit, coin rent and expiry, and one published relay rate per tip.</td>
+<td>2026-11-18 to 2026-12-11</td>
+<td><a href="costs-and-fees.html">Costs and fees</a>, <a href="monetary.html">Monetary rules</a></td>
+</tr>
+<tr>
+<td>D09</td>
+<td>Optimizations: a cache, batch or parallel path must give exactly the scalar result.</td>
+<td>2026-10-09</td>
+<td><a href="index.html">Overview</a></td>
+</tr>
+<tr>
+<td>D10</td>
+<td>Monetary policy: <code>1 XPI = 10^6</code> atoms, subsidy = bootstrap payment + work-responsive tail against a two-year average of work, <code>MAX_MONEY = 2^62</code> per amount and no supply cap; launch values k_boot 22, R_0 42 trillion XPI, T_g 2,400,000 XPI, k_ref 19.</td>
+<td>2026-10-15; formula and values 2026-12-05</td>
+<td><a href="monetary.html">Monetary rules</a></td>
+</tr>
+<tr>
+<td>D11</td>
+<td>Coinbase payouts by Avalanche and block construction, not by consensus: 25% stakers and 75% miner before a quorum exists, 25% stakers, 25% treasury and 50% miner after. Snowstorm reconciles mempools before blocks.</td>
+<td>2026-10-14; split 2026-12-11; Snowstorm core v5.44 2026-12-15</td>
+<td><a href="monetary.html">Monetary rules</a>, <a href="snowstorm.html">Snowstorm</a></td>
+</tr>
+<tr>
+<td>D12</td>
+<td>Header, proof of work and time: a 134-byte header, tagged BLAKE3 for header hashing and proof of work, ASERT with a two-day half-life, the median-time-past rule and a 7,200-second future limit.</td>
+<td>2026-10-13</td>
+<td><a href="blocks.html">Blocks, headers and proof of work</a></td>
+</tr>
+<tr>
+<td>D13</td>
+<td>State and coinbase: a block's coinbase coins enter the coin set in the next block, burn outputs never enter it, and the state root commits the monetary record.</td>
+<td>2026-10-16</td>
+<td><a href="state.html">State and commitments</a></td>
+</tr>
+<tr>
+<td>D14</td>
+<td>Network identity: chain ids from network names, network magic, ports and seeds per network; the mainnet genesis nonce and block id are set at launch when the genesis is ground.</td>
+<td>2026-12-11; names 2026-12-12</td>
+<td><a href="network-parameters.html">Network parameters</a></td>
+</tr>
+<tr>
+<td>D15</td>
+<td>Extension policy: every unassigned opcode byte succeeds unconditionally; an assignment may only narrow validity. After mainnet, a rule change ships in a node released six months ahead.</td>
+<td>2026-10-11</td>
+<td><a href="scripts.html">Scripts and opcodes</a>, <a href="index.html">Overview</a></td>
+</tr>
+<tr>
+<td>Addresses</td>
+<td>Typed addresses: type 0 carries a branch root, type 1 a key hash.</td>
+<td>2026-10-19, 2026-10-20</td>
+<td><a href="addresses.html">Addresses</a></td>
+</tr>
+<tr>
+<td>Message signing</td>
+<td>Compact recoverable ECDSA over a chain-bound digest.</td>
+<td>2026-10-20</td>
+<td><a href="message-signing.html">Message signing</a></td>
+</tr>
+<tr>
+<td>PSBT</td>
+<td>The Lotus PSBT profile <code>0x4c560001</code>.</td>
+<td>2026-10-20</td>
+<td><a href="psbt.html">Partially signed transactions</a></td>
+</tr>
+<tr>
+<td>Browser Connect</td>
+<td><code>browser-connect/1</code>.</td>
+<td>2026-10-20</td>
+<td><a href="browser-connect.html">Browser Connect</a></td>
+</tr>
+<tr>
+<td>Sync</td>
+<td>A node catches up from an authenticated snapshot and peels history backwards; syncing from genesis stays available.</td>
+<td>2026-10-20</td>
+<td><a href="networking.html">Networking and sync</a></td>
+</tr>
+</tbody></table></div>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

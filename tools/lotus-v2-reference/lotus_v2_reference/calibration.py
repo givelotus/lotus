@@ -1,12 +1,12 @@
 """D10 issuance calibration: the tables in
-docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md.
+docs/lotus/research/plans/lotus-v2-issuance-calibration.md.
 
 Run from the monorepo root (standard library only, a few seconds):
 
     PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
 
 Consensus quantities (atoms, work, targets) are exact integers and use the
-reference's own bootstrap shift, absolute tail and compact-target codec. The
+reference's own bootstrap shift, tail and compact-target codec. The
 dollar inputs are labelled estimates and are floats. Nothing here is a
 consensus rule or a launch freeze.
 
@@ -20,10 +20,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from math import isqrt
+from math import isqrt, log
 
 from .asert import compact_decode, compact_encode
-from .monetary import INT64_MAX, MAX_MONEY, U64, Profile, absolute_tail
+from .monetary import INT64_MAX, MAX_MONEY, U64, Profile, moving_tail, next_reference
 
 ATOMS_PER_XPI = 10**6
 BLOCK_SECONDS = 120
@@ -103,6 +103,26 @@ def breakeven_tail(work: int, cost: CostModel = COST) -> int:
 
 
 @dataclass(frozen=True)
+class FixedReference:
+    """The anchors of an earlier candidate that paid the tail against the
+    genesis work itself. No network has this rule: the candidates that used it
+    were replaced on 2026-12-05 by the moving reference. It is kept so that
+    the tables of those studies still reproduce."""
+
+    genesis_tail: int
+    genesis_work: int
+    ref_shift: int = 0
+
+
+def fixed_reference_tail(anchors: FixedReference, work: int) -> int:
+    """The tail of the earlier candidates: isqrt(T_g^2 * work // W_g), with no
+    floor and no ceiling."""
+    if work <= 0:
+        raise ValueError("work must be positive")
+    return isqrt(anchors.genesis_tail**2 * work // anchors.genesis_work)
+
+
+@dataclass(frozen=True)
 class Candidate:
     """One parameter set. `launch_gpus` fixes the genesis target and so W_g.
     `reference_gpus` is the fleet at which the tail alone breaks even at the
@@ -116,41 +136,62 @@ class Candidate:
     reference_gpus: int
     tail_scale_num: int = 1
     tail_scale_den: int = 1
+    # Explicit values (whole XPI) that replace the derived ones: a reserve that is
+    # not B_0 << boot_shift, a chosen T_g, and the P05 index's own tail anchor.
+    reserve_xpi: int | None = None
+    tail_xpi: int | None = None
+    index_tail_xpi: int | None = None
+    ref_shift: int = 0  # k_ref; 0 marks an earlier candidate with the fixed reference W_g
 
     @property
     def reserve0(self) -> int:
+        if self.reserve_xpi is not None:
+            return self.reserve_xpi * ATOMS_PER_XPI
         return (self.bootstrap0_xpi * ATOMS_PER_XPI) << self.boot_shift
 
     def genesis(self) -> tuple[int, int, int]:
         """(genesis bits, W_g, T_g)."""
         bits, work = genesis_target_for(self.launch_gpus)
+        if self.tail_xpi is not None:
+            return bits, work, self.tail_xpi * ATOMS_PER_XPI
         _, reference_work = genesis_target_for(self.reference_gpus)
         reference_tail = breakeven_tail(reference_work)
         tail = isqrt(reference_tail * reference_tail * work // reference_work)
         tail = tail // ATOMS_PER_XPI * ATOMS_PER_XPI
         return bits, work, tail * self.tail_scale_num // self.tail_scale_den
 
-    def profile(self) -> Profile:
+    def profile(self) -> "Profile | FixedReference":
+        """The candidate's monetary profile. An earlier candidate with the
+        fixed reference has only its two anchors."""
         _, work, tail = self.genesis()
-        # Resource fields do not affect issuance; they are the approved P05 values.
-        # The reference Profile pins the spec's P05 byte-fee constant (1,000
-        # atoms/kB), so it is passed here; RECOMMENDED_FEES below holds the
-        # proposed replacement. There are no tail bounds (P06).
-        return Profile(boot_shift=self.boot_shift, tx_knee_shift=18, ema_shift=10,
-                       ema_min=1 << 34, linear_shift=32, quad_shift=32,
-                       dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
-                       genesis_tail=tail, genesis_work=work)
+        if not self.ref_shift:
+            return FixedReference(tail, work)
+        if self.index_tail_xpi is None:
+            raise ValueError("a candidate with a moving reference names its index tail")
+        return Profile(boot_shift=self.boot_shift, dust_limit=SPEC_DUST_LIMIT,
+                       genesis_tail=tail, genesis_work=work, ref_shift=self.ref_shift,
+                       index_tail=self.index_tail_xpi * ATOMS_PER_XPI)
 
 
 # Atom constants as the spec states them today (1 XPI = 10^6 atoms).
 SPEC_MIN_FEE_PER_KB = 1_000
-SPEC_DUST_LIMIT = 546
+SPEC_DUST_LIMIT = 10_000
 
-RECOMMENDED = Candidate("A (working default)", 20, 150_000, 1_000, 1_000)
+# Owner decision 2026-12-05, second of the day (research/plans/lotus-monetary-simulation.md,
+# section 4c): formula version 2, the tail against a two-year carried average of work
+# (k_ref 19); a reserve of exactly 42 trillion XPI, so the first bootstrap payment is
+# 10,013,580.322265 XPI; T_g 2,400,000 XPI; the P05 index anchored on 7,000 XPI at W_g.
+RECOMMENDED = Candidate("A (working default)", 22, 10_013_580, 1_000, 1_000,
+                        reserve_xpi=42_000_000_000_000, tail_xpi=2_400_000,
+                        index_tail_xpi=7_000, ref_shift=19)
+# The fixed-reference set accepted earlier on 2026-12-05: k_boot 22, B_0 1,000,000 XPI,
+# T_g 700 XPI (50/27 of the cost-model tail of 378 XPI). Kept for the fixed-formula studies.
+FIXED_2026_12_05 = Candidate("fixed reference (2026-12-05)", 22, 1_000_000, 1_000, 1_000, 50, 27)
+PREVIOUS = Candidate("previous (2026-11-18)", 20, 150_000, 1_000, 1_000)
 ALT_BIG_TAIL = Candidate("B (larger tail)", 20, 149_000, 1_000, 10_000)
 ALT_FAST_BOOT = Candidate("C (faster bootstrap)", 19, 220_000, 1_000, 1_000)
-CANDIDATES = (RECOMMENDED, ALT_BIG_TAIL, ALT_FAST_BOOT)
-SHIFT_STUDY = (Candidate("k=19", 19, 220_000, 1_000, 1_000), RECOMMENDED,
+CANDIDATES = (FIXED_2026_12_05, ALT_BIG_TAIL, ALT_FAST_BOOT)
+SHIFT_STUDY = (Candidate("k=19", 19, 220_000, 1_000, 1_000), FIXED_2026_12_05,
                Candidate("k=21", 21, 120_000, 1_000, 1_000))
 
 
@@ -177,7 +218,6 @@ ATOM_CONSTANTS = (
     AtomConstant("coinbase byte charge K (about 250 bytes)", "P05", 250, 250 * FEE_SCALE),
     AtomConstant("DUST_LIMIT", "C14c, P05", SPEC_DUST_LIMIT, SPEC_DUST_LIMIT * FEE_SCALE),
     AtomConstant("token-output burn 2 x DUST_LIMIT", "C14a", 2 * SPEC_DUST_LIMIT, 2 * SPEC_DUST_LIMIT * FEE_SCALE),
-    AtomConstant("cleaning-crew bounty per swept coin", "daemon", 2_000, 2_000 * FEE_SCALE),
     # Stake thresholds follow issuance (x100) so their dollar value is kept.
     AtomConstant("Avalanche stake dust (PROOF_DUST_THRESHOLD)", "daemon policy", 10**10, 10**12),
     AtomConstant("Avalanche minimum quorum stake", "daemon policy", 10**12, 10**14),
@@ -203,7 +243,7 @@ def work_multiple(day: int, final: float, ramp_years: float = 4.0) -> float:
     return final ** min(1.0, day / ramp_days)
 
 
-def tail_by_year(profile: Profile, final_multiple: float, years: int = YEARS) -> tuple[int, ...]:
+def tail_by_year(profile: "Profile | FixedReference", final_multiple: float, years: int = YEARS) -> tuple[int, ...]:
     """Cumulative tail at each year end for a daily work path, exact per block.
 
     Every block of day d has work W(d). A block pays F(parent work), so the
@@ -212,9 +252,26 @@ def tail_by_year(profile: Profile, final_multiple: float, years: int = YEARS) ->
     last = years * BLOCKS_PER_YEAR
     total, out, block, day = 0, [], 0, 0
     prev_work = profile.genesis_work
+    if profile.ref_shift:
+        # Version 2: block n+1 pays isqrt(T_g^2 W_n // A_n); the average moves every block.
+        acc = profile.genesis_work << profile.ref_shift
+        paid = profile.genesis_tail
+        while block < last:
+            work = max(1, int(profile.genesis_work * work_multiple(day, final_multiple)))
+            for _ in range(BLOCKS_PER_DAY):
+                total += paid
+                acc = next_reference(profile, acc, work)
+                paid = moving_tail(profile, work, acc)
+                block += 1
+                if block in year_ends:
+                    out.append(total)
+                if block == last:
+                    break
+            day += 1
+        return tuple(out)
     while block < last:
         work = max(1, int(profile.genesis_work * work_multiple(day, final_multiple)))
-        paid = (absolute_tail(profile, prev_work), absolute_tail(profile, work))
+        paid = (fixed_reference_tail(profile, prev_work), fixed_reference_tail(profile, work))
         for i in range(BLOCKS_PER_DAY):
             total += paid[0] if i == 0 else paid[1]
             block += 1
@@ -258,13 +315,40 @@ def issuance_bound(c: Candidate, years: int, work_multiple: float) -> int:
     bootstrap reserve plus the tail at that work in every block. B_n sums to
     R_0 exactly and the tail rises with work, with no cap (P06), so the bound
     is a function of work and no work-independent bound exists."""
-    tail = absolute_tail(c.profile(), _work(c, work_multiple))
+    if c.ref_shift:
+        # Version 2: the tail is at most T_g * 2^(k_ref / 2) at any work, so the bound is
+        # work-independent. Steady work pays T_g: see `steady_issuance`.
+        return c.reserve0 + tail_ceiling(c) * years * BLOCKS_PER_YEAR
+    tail = fixed_reference_tail(c.profile(), _work(c, work_multiple))
     return c.reserve0 + tail * years * BLOCKS_PER_YEAR
+
+
+def tail_ceiling(c: Candidate) -> int:
+    """Version 2: the largest tail any work sequence can produce, isqrt(T_g^2 << k_ref).
+
+    The carried average A_n is at least W_n / 2^k_ref, so W_n / A_n <= 2^k_ref."""
+    if not c.ref_shift:
+        raise ValueError("the fixed reference has no tail ceiling")
+    _, _, tail = c.genesis()
+    return isqrt((tail * tail) << c.ref_shift)
+
+
+def steady_issuance(c: Candidate, years: int) -> int:
+    """Version 2: gross issuance after `years` of steady work: the whole reserve plus T_g per block."""
+    _, _, tail = c.genesis()
+    return c.reserve0 + tail * years * BLOCKS_PER_YEAR
+
+
+def leap_allowance(c: Candidate) -> int:
+    """Version 2: upper bound on the extra tail from one efficiency gain of any size while
+    work is set from outside the tail: 2 ln 2 averaging periods of T_g (section 4c)."""
+    _, _, tail = c.genesis()
+    return int(2 * log(2) * (1 << c.ref_shift) * tail) + 1
 
 
 def issuance_crossing_year(c: Candidate, limit: int, work_multiple: float) -> float:
     """Years until `issuance_bound` at that sustained work passes `limit`."""
-    tail = absolute_tail(c.profile(), _work(c, work_multiple))
+    tail = fixed_reference_tail(c.profile(), _work(c, work_multiple))
     return (limit - c.reserve0) / (tail * BLOCKS_PER_YEAR)
 
 
@@ -286,6 +370,18 @@ def range_checks(c: Candidate) -> dict[str, int | float | bool]:
     _, _, tail = c.genesis()
     first = (c.reserve0 >> c.boot_shift) + tail
     numerator_bits = (p.genesis_tail ** 2 * ((1 << 256) - 1)).bit_length()
+    if c.ref_shift:
+        ceiling = tail_ceiling(c)
+        return {
+            "R_0 / 2^62": c.reserve0 / MAX_MONEY,
+            "R_0 / 2^64": c.reserve0 / (U64 + 1),
+            "R_0 fits the 128-bit reserve field": c.reserve0 < (1 << 128),
+            "block 1 subsidy B_0 + T_g (XPI)": xpi(first),
+            "largest tail at any work (XPI)": xpi(ceiling),
+            "largest subsidy within MoneyRange and u64": first + ceiling <= min(U64, MAX_MONEY),
+            "tail numerator bits at work 2^256-1": numerator_bits,
+            "reference accumulator bits at work 2^256-1": 256 + c.ref_shift,
+        }
     return {
         "R_0 / 2^62": c.reserve0 / MAX_MONEY,
         "block 1 subsidy B_0 + T_g (XPI)": xpi(first),
@@ -302,7 +398,7 @@ def equilibrium_gpus(subsidy_atoms: int, cost: CostModel = COST) -> float:
     return revenue / (cost.gpu_hour_usd() * BLOCK_SECONDS / 3600)
 
 
-def hash_rate_sensitivity(c: Candidate = RECOMMENDED):
+def hash_rate_sensitivity(c: Candidate = FIXED_2026_12_05):
     """Tail-only break-even price under other cost models, A's anchors fixed.
 
     Rows: (cost model, break-even at W_g, launch fleet of 1,000 such machines:
@@ -311,7 +407,7 @@ def hash_rate_sensitivity(c: Candidate = RECOMMENDED):
     rows = []
     for cost in (COST, SLOW_GPU, FAST_GPU, M5_MAX):
         _, fleet_work = genesis_target_for(c.launch_gpus, cost)
-        tail = absolute_tail(p, fleet_work)
+        tail = fixed_reference_tail(p, fleet_work)
         rows.append((cost, cost.breakeven_price(p.genesis_work, p.genesis_tail),
                      fleet_work, tail, cost.breakeven_price(fleet_work, tail)))
     return rows
@@ -336,15 +432,38 @@ def everyday_fee_burn_xpi_per_year(tx_per_day: int, fee_per_kb: int, bytes_per_t
 
 # Ratio levers (owner discussion). Each varies one ratio of A.
 TAIL_SCALE_LEVER = tuple(
-    replace(RECOMMENDED, name=f"T_g x {num}/{den}", tail_scale_num=num, tail_scale_den=den)
+    replace(FIXED_2026_12_05, name=f"T_g x {num}/{den}", tail_scale_num=num, tail_scale_den=den)
     for num, den in ((1, 10), (1, 1), (10, 1)))
 # Sustained work levels (multiples of W_g) for the work-dependent bound. 3.3e8
 # is about Bitcoin's work per block today against this genesis work.
 SUSTAINED_WORK = (1, 16, 64, 256, 1_024, 4_096, 16_384, 3.3e8)
 
 
+def moving_reference_report() -> list[str]:
+    """The working default (formula version 2): its ranges and issuance under steady work."""
+    c = RECOMMENDED
+    _, work, tail = c.genesis()
+    b0 = c.reserve0 >> c.boot_shift
+    lines = [f"Working default, formula version 2: k_boot={c.boot_shift}, R_0={xpi(c.reserve0):,.0f} XPI "
+             f"({c.reserve0} atoms), first bootstrap payment {xpi(b0):,.6f} XPI ({b0} atoms), "
+             f"T_g={xpi(tail):,.0f} XPI, k_ref={c.ref_shift} ({(1 << c.ref_shift) * BLOCK_SECONDS / 31_557_600:.2f} y), "
+             f"W_g={work}, P05 index tail {c.index_tail_xpi:,} XPI"]
+    for key, value in range_checks(c).items():
+        lines.append(f"    {key}: {value:.4g}" if isinstance(value, float) else f"    {key}: {value}")
+    lines.append(f"    one efficiency gain of any size adds at most {xpi(leap_allowance(c)) / 1e12:.3f}T XPI of tail")
+    for years in (10, 40, 100, 500):
+        total = steady_issuance(c, years)
+        lines.append(f"    steady work, {years:>3} y: {xpi(total) / 1e12:8.2f}T XPI gross "
+                     f"({total / (U64 + 1):6.1%} of 2^64 atoms)")
+    for mult, label in ((1, "flat"), (100, "100x")):
+        lines.append(f"    gross supply, billion XPI, years 1-{YEARS}, work {label}: "
+                     + " ".join(f"{billions(v):>9}" for v in supply_by_year(c, mult)))
+    return lines
+
+
 def report() -> str:
-    lines = []
+    lines = moving_reference_report()
+    lines += ["", "Fixed-reference study (formula version 1), kept as the record behind the earlier values", ""]
     out = lines.append
     usd = COST.target_price_usd
     out(f"Cost model (estimates): {COST.gpu_hashes_per_second / 1e9:.0f} GH/s, "
@@ -391,12 +510,12 @@ def report() -> str:
     out(f"Burn sensitivity, A, flat and 100x work: net billion XPI at years 4 and 10 (burns bought at ${usd:.2f})")
     budgets = (0.0, 1e6, 1e7, 1e8)
     for mult in (1, 100):
-        for budget, y4, y10 in burn_rows(RECOMMENDED, mult, budgets):
+        for budget, y4, y10 in burn_rows(FIXED_2026_12_05, mult, budgets):
             out(f"  work {mult:>3}x, burns ${budget / 1e6:>5,.0f}M/yr ({budget / usd / 1e9:>4,.2f}B XPI): "
                 f"year 4 {billions(y4)}, year 10 {billions(y10)}")
-    p = RECOMMENDED.profile()
+    p = FIXED_2026_12_05.profile()
     for mult in (1, 10, 100):
-        tail = absolute_tail(p, p.genesis_work * mult)
+        tail = fixed_reference_tail(p, p.genesis_work * mult)
         out(f"  burn that holds supply flat after bootstrap, work {mult:>3}x: "
             f"{xpi(tail) * BLOCKS_PER_YEAR / 1e6:,.1f}M XPI/yr = "
             f"${xpi(tail) * BLOCKS_PER_YEAR * usd / 1e6:,.2f}M/yr")

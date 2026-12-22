@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/storage"
 )
 
 const (
@@ -29,6 +29,9 @@ const (
 // Config configures the Vase HTTP router.
 type Config struct {
 	Store        storage.HandleStore
+	Backup       *BackupService
+	BackupOnly   bool
+	Pairing      *PairingRendezvous
 	Now          func() time.Time
 	MaxClockSkew time.Duration
 	MaxBodyBytes int64
@@ -83,6 +86,9 @@ func NewRouter(cfg Config) http.Handler {
 	})
 
 	getHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Handle records are public, signed directory data. Allow credential-free
+		// browser GETs from the wallet's separately hosted origin.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		handle := r.PathValue("handle")
 		if err := ValidateHandleFormat(handle); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -141,6 +147,16 @@ func NewRouter(cfg Config) http.Handler {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if rec.Version > 2 || (rec.Version < 2 && rec.PaymentAddress != "") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported handle record version"})
+			return
+		}
+		if rec.Version == 2 {
+			if err := ValidatePaymentCode(rec.PaymentAddress); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payment address"})
+				return
+			}
+		}
 		if rec.Seq == 0 || rec.Seq > math.MaxInt64 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "seq must be a positive integer"})
 			return
@@ -186,8 +202,18 @@ func NewRouter(cfg Config) http.Handler {
 		writeJSON(w, http.StatusOK, rec)
 	})
 
-	mux.Handle("GET /v1/handles/{handle}", limiter.Middleware(getHandler))
-	mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
+	if !cfg.BackupOnly {
+		mux.Handle("GET /v1/handles/{handle}", limiter.Middleware(getHandler))
+		mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
+	}
+	if cfg.Backup != nil {
+		cfg.Backup.register(mux)
+	}
+	pairing := cfg.Pairing
+	if pairing == nil {
+		pairing = NewPairingRendezvous(DefaultPairingConfig(), cfg.Now)
+	}
+	pairing.register(mux)
 
 	return recoverMiddleware(mux)
 }

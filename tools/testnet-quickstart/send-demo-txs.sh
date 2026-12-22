@@ -56,7 +56,7 @@ curl -s -X POST "${BASE_URL}/api/send-tx" \
     console.log("  transferTxid :", d.transferTxid, "(splits:", d.transferSplits.join(" + "), ")");
   '
 
-echo "=== [5/5] Running Atomic Batch Burst (testrawtxbatch + submitrawtxbatch) & Mining 1 Block ==="
+echo "=== [5/5] Running Atomic Batch Burst (testrawtxbatch + submitrawtxbatch) and Mining Two Blocks ==="
 curl -s -X POST "${BASE_URL}/api/burst" \
   -H "Content-Type: application/json" \
   -d '{"count":5,"mine":true}' | node -e '
@@ -64,7 +64,7 @@ curl -s -X POST "${BASE_URL}/api/burst" \
     if (!d.ok) { console.error(d); process.exit(1); }
     console.log("  batch count  :", d.count);
     console.log("  accepted     :", d.submitBatch?.accepted, "| rejected:", d.submitBatch?.rejected);
-    console.log("  mined block  :", (d.minedBlocks || [])[0] || "none");
+    console.log("  mined blocks :", (d.minedBlocks || []).join(", ") || "none");
   '
 
 echo ""

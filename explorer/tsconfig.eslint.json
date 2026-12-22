@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "app/**/*.ts",
+    "app/**/*.vue",
+    "tests/**/*.ts",
+    "nuxt.config.ts",
+    "vitest.config.ts"
+  ]
+}

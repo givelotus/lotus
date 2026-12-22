@@ -1,4 +1,38 @@
 import { request } from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
+
+async function isNativeIndexUnavailable(response) {
+  if (response.status !== 503) return false;
+  const mediaType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (mediaType === 'application/json') {
+    const problem = await response.clone().json().catch(() => null);
+    return (problem?.code ?? problem?.error?.code) === 'index_unavailable';
+  }
+  if (mediaType === 'application/x-protobuf') {
+    // The raw loopback transport also ships without the Vase SDK in Citizens.
+    const { LotusProto } = await import('@givelotus/chronik-client');
+    try {
+      const bytes = new Uint8Array(await response.clone().arrayBuffer());
+      return LotusProto.LotusError.decode(bytes).code === 'index_unavailable';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function retryNativeIndexRead(read, signal) {
+  let response = await read();
+  // Chronik's native Explorer uses a try-lock even when the tip is stable.
+  // Another reader or a block connection may briefly hold the index lock.
+  for (const delay of [25, 75, 150, 250]) {
+    if (!await isNativeIndexUnavailable(response)) break;
+    await response.body?.cancel();
+    await wait(delay, undefined, { signal });
+    response = await read();
+  }
+  return response;
+}
 
 // Daemon credentials and request bodies must stay off environment proxies.
 export async function fetchLoopbackNode(url, { method = 'GET', headers, body, signal, maxResponseBytes = 4_194_304 } = {}) {

@@ -145,6 +145,24 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0134: 'unsupported or conflicting optimizer version',
   E0135: 'unsupported or misplaced pragma',
   E0136: 'duplicate pragma',
+  E0141: 'duplicate or malformed @entity annotation',
+  E0142: 'invalid @supersedes hash (expected 64 lowercase hex characters)',
+  E0143: 'malformed or too many @assumption annotations',
+  E0144: '@param annotation does not match any declared parameter',
+  E0145: 'feature requires a newer compiler edition',
+  E0146: 'duplicate or malformed @interface / @id annotation',
+  E0210: 'duplicate interface declaration',
+  E0211: 'duplicate interface in implements clause',
+  E0212: 'duplicate enum declaration',
+  E0213: 'duplicate struct declaration',
+  E0306: 'unknown or invalid interface',
+  E0421: 'wallet clause cannot reference body-local variable',
+  E0422: 'missing method required by implemented interface',
+  E0423: 'interface method parameter count mismatch',
+  E0424: 'interface method parameter type mismatch',
+  E0425: 'inline stateful interface requires matching state inline verification',
+  E0426: 'a view function is called; views run only in the wallet and guard nothing',
+  E0427: 'a view function reads something it was not given',
   E0708: 'optimizer budget exceeded',
   E0930: 'invalid program instance binding',
   E0931: 'program root dependency cycle',
@@ -329,7 +347,10 @@ type Paint = (style: 'error' | 'warning' | 'note' | 'help' | 'gutter' | 'bold' |
 const ANSI: Record<string, string> = { error: '1;31', warning: '1;33', note: '1;36', help: '1;32', gutter: '1;34', bold: '1', secondary: '1;34' };
 
 /** Whether to colour output for a stream: TTY and NO_COLOR unset (FORCE_COLOR forces). */
-export function shouldColor(stream: { isTTY?: boolean }, env: Record<string, string | undefined> = process.env): boolean {
+export function shouldColor(
+  stream: { isTTY?: boolean },
+  env: Record<string, string | undefined> = typeof process !== 'undefined' && process?.env ? process.env : {},
+): boolean {
   if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return false;
   if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== '0') return true;
   return !!stream.isTTY;
@@ -391,7 +412,7 @@ function excerpt(file: SourceFile, marks: Mark[], gutter: number, paint: Paint):
     for (let l = first; l <= lastLine; l++) if (lastLine - first < MAX_SPAN_LINES || l < first + 2 || l > lastLine - 2) touched.push(l);
     for (const l of touched) {
       const start = file.lineStarts[l]!, text = file.lineText(l), lineEnd = start + encoder.encode(text).length;
-      let from = l === first ? m.span.start - start : encoder.encode(text).length - encoder.encode(text.trimStart()).length;
+      const from = l === first ? m.span.start - start : encoder.encode(text).length - encoder.encode(text.trimStart()).length;
       let to = l === lastLine ? Math.min(m.span.end, lineEnd) - start : lineEnd - start;
       if (to < from) to = from;
       rows.push({ line: l, mark: m, from, to, last: l === lastLine });

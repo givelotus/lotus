@@ -208,8 +208,8 @@ describe('chain descriptors', () => {
       kind: 'not-bitcoin-80',
       genesisSizeBytes: 379,
     })
-    expect(XPI_MAINNET.sighash.kind).toBe('lotus')
-    if (XPI_MAINNET.sighash.kind === 'lotus') {
+    expect(XPI_MAINNET.sighash.kind).toBe('lotus-legacy')
+    if (XPI_MAINNET.sighash.kind === 'lotus-legacy') {
       expect(XPI_MAINNET.sighash.source).toContain('SignatureHashLotus')
       expect(XPI_MAINNET.sighash.source).toContain(
         'SCRIPT_ENABLE_REPLAY_PROTECTION',
@@ -237,15 +237,15 @@ describe('chain descriptors', () => {
     }
   })
 
-  test('descriptors declare explicit capability fields for lotusNetChar, merkleOddRule, and commitUtxos', () => {
-    expect(XPI_MAINNET.lotusNetChar).toBe('_')
-    expect(XPI_TESTNET.lotusNetChar).toBe('T')
-    expect(XPI_REGTEST.lotusNetChar).toBe('R')
+  test('descriptors declare explicit capability fields for lotusLegacyNetChar, merkleOddRule, and commitUtxos', () => {
+    expect(XPI_MAINNET.lotusLegacyNetChar).toBe('_')
+    expect(XPI_TESTNET.lotusLegacyNetChar).toBe('T')
+    expect(XPI_REGTEST.lotusLegacyNetChar).toBe('R')
     for (const item of [XPI_MAINNET, XPI_TESTNET, XPI_REGTEST]) {
       expect(item.merkleOddRule).toBe('pad-zero')
     }
     for (const item of CHAINS.filter(c => c.family !== 'xpi')) {
-      expect(item.lotusNetChar).toBeNull()
+      expect(item.lotusLegacyNetChar).toBeNull()
       expect(item.merkleOddRule).toBe('duplicate-last')
     }
     for (const item of [

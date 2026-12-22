@@ -9,7 +9,7 @@ from lotus_v2_reference.vm_context import authenticated_context
 
 PROFILE = VMProfile(8192, 32, 8192, 64, 64, 65536, 16, 10000000, 1, {op: 1 for op in ASSIGNED})
 TP = TxProfile(32, 32, 8, 8192, 32, 8192, 64)
-OP = Profile(16, 16, 812, 8192)
+OP = Profile(4, 6, 227, 8192)
 CHAIN = bytes(range(32))
 
 
@@ -71,7 +71,7 @@ class Conformance(unittest.TestCase):
             for algorithm in range(4):
                 pair = sibling+leaf if indexed else leaf+sibling
                 if algorithm == 0:
-                    expected = _tagged('Lotus/v2/merkleidx' if indexed else 'Lotus/v2/branch',
+                    expected = _tagged('Lotus/merkleidx' if indexed else 'Lotus/branch',
                         b'\x01'+(b'\x00\x00' if indexed else b'')+pair)
                 elif algorithm == 1:
                     expected = blake3(pair).digest()
@@ -81,7 +81,7 @@ class Conformance(unittest.TestCase):
                 body = push(leaf)+(push(b'\x01') if indexed else b'')+push(sibling)+n(algorithm)+bytes([0xc1 if indexed else 0xc0])
                 self.assertTrue(self.execute(body, expected).success)
         self.assertTrue(self.execute(push(leaf)+push(sibling)+b'\xbf',
-            _tagged('Lotus/v2/branch', b'\x01'+leaf+sibling)).success)
+            _tagged('Lotus/branch', b'\x01'+leaf+sibling)).success)
         for body in (push(leaf)+push(b'x')+n(0)+b'\xc0',
                      push(leaf)+push(b'')+push(b'')+n(0)+b'\xc1',
                      push(leaf)+push(b'')+n(4)+b'\xc0'):
@@ -97,14 +97,14 @@ class Conformance(unittest.TestCase):
     def test_factory_authenticates_before_success_scan(self):
         script = b'\x5e'
         coin = Output(0, 1, None, (bytes(32),), ((0,),))
-        tx = Transaction(0, (Input(bytes(32), 0, 0xffffffff, 1, 0, (Witness(script),)),), ())
+        tx = Transaction(0, (Input(bytes(32), 0, 0xffffffff, 1, 0, (Witness(script),)),), (coin,))
         with self.assertRaisesRegex(SigningError, 'membership'):
             authenticated_context(tx, TP, CHAIN, (coin,), 0, 0)
 
     def test_factory_rejects_noncanonical_indices(self):
         script = b"\x4e"
         coin = Output(0, 1, None, (branch_leaf_hash(script),), ((0,),))
-        tx = Transaction(0, (Input(bytes(32), 0, 0xffffffff, 1, 0, (Witness(script),)),), ())
+        tx = Transaction(0, (Input(bytes(32), 0, 0xffffffff, 1, 0, (Witness(script),)),), (coin,))
         for input_index, witness_index in ((-1, 0), (True, 0), (0, -1), (0, False), (1, 0), (0, 1)):
             with self.subTest(indices=(input_index, witness_index)), self.assertRaises(ValueError):
                 authenticated_context(tx, TP, CHAIN, (coin,), input_index, witness_index)

@@ -1,5 +1,5 @@
 """D08 resource calibration: the tables in
-docs/lotus-v2/research/plans/lotus-v2-resource-calibration.md.
+docs/lotus/research/plans/lotus-v2-resource-calibration.md.
 
 Run from the monorepo root (standard library only, a few seconds):
 
@@ -11,12 +11,23 @@ L(tx), the block envelope cost, the EMA shift and floor, and the block burn
 floor shifts. Consensus quantities are exact integers. Prices in dollars are
 labelled inputs and are floats.
 
+The block burn floor this module calibrated (section 4: `Burn.required`,
+`block_outcome`, the G3 threshold and the precheck) was removed from the
+rules on 2026-12-06 and is a rule of no network: a block owes the fee floor
+of `monetary.fee_floor` and burns half of its fees. Those functions are kept
+only as the record of the calibration.
+
+The outer schedule this module calibrated (`Schedule`, `linear_cost`: hashes,
+coin reads, coin bytes, state keys) was replaced on 2026-12-11. The launch
+rule is `launch_linear_cost`: 2 cu per wire byte plus the static charge of the
+scripts a transaction reveals, and nothing else. The opcode charges, C_tx and
+the EMA are unchanged; the price of a cost unit is the consensus fee floor
+(`monetary.fee_floor`) and the relay fee built on it (`monetary.relay_fee`). `Schedule` and its
+tables are kept as the record of the calibration.
+
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
-validator computes for a real transaction of that shape. ``dev_linear_cost``
-reproduces the development profile's ``conservative-block-cost-1`` from the
-same shapes, which checks the shape arithmetic against the published
-development numbers (L = 5,437 and envelope 993 for its coinbase example).
+validator computes for a real transaction of that shape.
 
 Timings come from daemon/docs/evidence/resource-calibration/bench_cu.tsv
 (Apple M5 Max, one core, lotusd 080ad66f2c). Model limits, stated once:
@@ -201,6 +212,16 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x91: OpCharge(1, 1, 1), 0x92: OpCharge(1, 1, 1),  # EQUAL(VERIFY)
         0x93: OpCharge(1, 1, 1),  # LESSSWAP
         0x94: OpCharge(1, 11, 1),  # RAWLEFTBITSHIFT
+        0x95: OpCharge(1, 0, 1),  # SLICE
+        0x96: OpCharge(1, 0, 1),  # SPLICE
+        # POPCOUNT (0x97): 64-bit SWAR popcount; 6 cu/KiB leaves >2x headroom
+        # on x86-64 baseline (-m64 without -mpopcnt) from benchmark build 9439.
+        0x97: OpCharge(1, 6, 0),  # POPCOUNT
+        0x84: OpCharge(3, 16, 0),  # SHA3_256: FIPS 202, same sponge as KECCAK256
+        0xb7: OpCharge(3, 16, 0),  # KECCAK256: 9.2-10.5 H_ref per KiB
+        # MULMOD, MODEXP and MODINV: the operands include the limb surcharge
+        # from vm_cost.modular_surcharge.
+        0x83: OpCharge(3, 3, 1), 0xf9: OpCharge(3, 3, 1), 0xfa: OpCharge(3, 4, 1),
         0xa0: OpCharge(2, 7, 7),  # MUL (operand includes limb surcharge)
         0xa1: OpCharge(2, 24, 24),  # DIV
         0xa2: OpCharge(2, 24, 24),  # MOD (result bounded by the divisor)
@@ -209,6 +230,8 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0xb2: OpCharge(2, 8, 8),  # MUL128_WIDE
         0xb3: OpCharge(3, 175, 1),  # LOG (64 rounds, quadratic in limbs)
         0xb4: OpCharge(4, 34, 1),  # SQRT (base 4: 16-byte SQRT needs 5)
+        0xb5: OpCharge(4, 0, 0),  # WOTS_PK (plus 2 cu per hash step)
+        0xb6: OpCharge(3, 0, 0),  # TWEAK_MERKLE (plus 2 or 4 cu per step)
         0xb8: OpCharge(3, 5, 0),  # SHA256
         0xb9: OpCharge(4, 5, 0),  # HASH256
         0xba: OpCharge(2, 11, 0),  # BLAKE3
@@ -216,29 +239,124 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0xbf: OpCharge(3, 0, 0),  # NODEHASH
         0xc2: OpCharge(4, 0, 1),  # SIGHASH: at most 4 BLAKE3 blocks
         0xc3: OpCharge(2, 11, 0),  # STATEHASH (BLAKE3 rate over the items)
+        0xc7: OpCharge(515, 0, 0),  # SMT_ROOT (fixed 3 + 2 * 256 cu)
     })
     return ops
 
 
 # Signature checks: one charge per check, including key parsing and, for
 # CHECKSIG, the fixed signing preimage (at most four BLAKE3 blocks).
-SIG_BIP340 = 210  # CHECKSIG, CHECKSIGVERIFY, CHECKDATASIG profile 0
-SIG_P256 = 620  # profile 1
+# Calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC Milan,
+# SMT off, 415 rows, 0 below, cost unit 201.1 ns).
+SIG_BIP340 = 320  # CHECKSIG, CHECKDATASIG profile 0 (CHECKSIGVERIFY: SIG_BIP340_VERIFY)
+SIG_P256 = 870  # profile 1
 SIG_ED25519_TARGET = 1_700  # profile 2, for a verifier of at most ~113 us
 SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c, in 100 ns units
 SIG_ED25519 = 49_400  # profile 2 as approved 2026-11-18: ceil(1.5 x 32,885 H_ref) = 49,328, rounded up
-SIG_ECDSA_K1 = 210  # profile 3
+SIG_ECDSA_K1 = 330  # profile 3
+# The VERIFY forms (CHECKSIGVERIFY, CHECKMULTISIGVERIFY, CHECKDATASIGVERIFY)
+# push nothing and fail on a signature that does not verify, so their checks
+# go to the block's batch (BIP340, Ed25519) or to parallel verification
+# (ECDSA). A price covers the costliest batch the charge can be checked in,
+# a batch of one (a block or a mempool acceptance may hold one deferred
+# signature); calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC
+# Milan, SMT off, cost unit 201.1 ns): BIP340 320, secp256k1 ECDSA 330,
+# P-256 870, Ed25519 49,400 inline / 41,000 deferred.
+SIG_BIP340_VERIFY = SIG_BIP340
+SIG_P256_VERIFY = SIG_P256
+SIG_ED25519_VERIFY = 41_000
+SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
+# Profiles 4, 5 and 6, ML-DSA-44, -65 and -87 (FIPS 204), have no batch: both
+# forms check inline and cost the same. Calibrated from benchmark build 9439
+# on c2d-highcpu-32 (AMD EPYC Milan, SMT off, cost unit 201.1 ns): ML-DSA-44
+# 730, ML-DSA-65 1,150, ML-DSA-87 2,000.
+SIG_MLDSA44 = 730
+SIG_MLDSA65 = 1_150
+SIG_MLDSA44_VERIFY = SIG_MLDSA44
+SIG_MLDSA65_VERIFY = SIG_MLDSA65
+SIG_MLDSA87 = 2_000
+SIG_MLDSA87_VERIFY = SIG_MLDSA87
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
+SMT_ROOT_COST = MERKLE_BASE + 256 * MERKLE_STEP[0]  # 515 cu fixed
+WOTS_PK_BASE = 4
+TWEAK_MERKLE_BASE = 3
+# BLS_G1_MSM (f7) and BLS_PAIRING_CHECK (f8): a fixed charge plus one per
+# term or pair, the count read from the constant pushed just before the
+# opcode, else the most the opcode takes (64 terms, 16 pairs). Pairing
+# base/pair calibrated from benchmark build 9439 on c2d-highcpu-32 (AMD EPYC
+# Milan, SMT off, cost unit 201.1 ns): 3,600 + 2,600 * k.
+BLS_MSM_BASE = 300
+BLS_MSM_TERM = 1_300
+BLS_MSM_MAX_TERMS = 64
+BLS_PAIRING_BASE = 3_600
+BLS_PAIRING_PAIR = 2_600
+BLS_PAIRING_MAX_PAIRS = 16
+
+
+def roll_depth_cost(depth: int) -> int:
+    """Linear depth surcharge for ROLL (0x7e) under approved pricing."""
+    return depth // 32
+# SHRINCS (BIP 363 v0.2.0) in CHECKDATASIG(VERIFY) / CHECKDATAMULTISIG(VERIFY)
+# as algorithms 7 (either), 8 (stateful only), and 9 (stateless only), with
+# empty BIP 363 context. One price for both plain and VERIFY forms. With
+# operand bounds sig L and msg m and constant algorithm: the stateless price
+# when algorithm is 7 or 9 and L >= 5,777, otherwise
+# SHRINCS_STATEFUL + SHRINCS_LEVEL * D with D = min(255, max(0, (L - 532) // 16))
+# authentication-path levels; plus ceil(SHRINCS_MESSAGE_PER_KIB * m / 1024)
+# for hashing the message. Calibrated by lotusd test_vm_cost_work, shrincs group.
+SHRINCS_STATELESS = 8_000
+SHRINCS_STATEFUL = 800
+SHRINCS_LEVEL = 2
+SHRINCS_MESSAGE_PER_KIB = 5
+SHRINCS_SL_SIGNATURE = 5_777
+
+
+def shrincs_charge(algorithm: int | None, sig: int, msg: int) -> int:
+    """The static charge of a SHRINCS signature check (algorithms 7, 8, 9)
+    from the signature and message bounds and the constant algorithm."""
+    if algorithm != 8 and sig >= SHRINCS_SL_SIGNATURE:
+        verify = SHRINCS_STATELESS
+    else:
+        levels = min(255, (sig - 532) // 16 if sig >= 532 else 0)
+        verify = SHRINCS_STATEFUL + SHRINCS_LEVEL * levels
+    message = -(-SHRINCS_MESSAGE_PER_KIB * msg // 1024)
+    return verify + message
+
+
+def bls_count(op: int, selector: int | None) -> int:
+    """The term or pair count that prices a BLS opcode: the constant when
+    the opcode accepts it, otherwise the most it accepts."""
+    cap = BLS_MSM_MAX_TERMS if op == 0xf7 else BLS_PAIRING_MAX_PAIRS
+    return selector if selector is not None and 1 <= selector <= cap else cap
+
+
+def bls_charge(op: int, selector: int | None) -> int:
+    count = bls_count(op, selector)
+    if op == 0xf7:
+        return BLS_MSM_BASE + BLS_MSM_TERM * count
+    return BLS_PAIRING_BASE + BLS_PAIRING_PAIR * count
+
+
 INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns); counts toward MAX_INVOCATION_COST
 ENFORCE_PER_OUTPUT = 1  # ENFORCEOUTPUT template scan, per transaction output (~3 ns measured)
 STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)
 
 
-def checkdatasig_charge(selector: int | None, ed25519: int = SIG_ED25519_TARGET) -> int:
-    """By the constant selector pushed just before CHECKDATASIG, else the most
-    expensive profile (P03: a nonconstant selector pays the maximum)."""
-    table = {0: SIG_BIP340, 1: SIG_P256, 2: ed25519, 3: SIG_ECDSA_K1}
+def checkdatasig_charge(selector: int | None, ed25519: int = SIG_ED25519_TARGET,
+                       verify: bool = False, *, sig: int = 8192, msg: int = 8192) -> int:
+    """By the constant selector pushed just before CHECKDATASIG (or, with
+    `verify`, CHECKDATASIGVERIFY), else the most expensive profile (P03: a
+    nonconstant selector pays the maximum)."""
+    if selector in (7, 8, 9):
+        return shrincs_charge(selector, sig, msg)
+    if verify:
+        table = {0: SIG_BIP340_VERIFY, 1: SIG_P256_VERIFY, 2: SIG_ED25519_VERIFY,
+                 3: SIG_ECDSA_K1_VERIFY, 4: SIG_MLDSA44_VERIFY, 5: SIG_MLDSA65_VERIFY,
+                 6: SIG_MLDSA87_VERIFY}
+    else:
+        table = {0: SIG_BIP340, 1: SIG_P256, 2: ed25519, 3: SIG_ECDSA_K1,
+                 4: SIG_MLDSA44, 5: SIG_MLDSA65, 6: SIG_MLDSA87}
     return table[selector] if selector in table else max(table.values())
 
 
@@ -519,18 +637,23 @@ def cpu_dense_spend() -> TxShape:
     return TxShape("CPU-dense spend (256 signature checks)", (InputShape(1, (w,), NATIVE),), (NATIVE,))
 
 
-INVOCATION_CAP = 1 << 22  # suggested MAX_INVOCATION_COST (open question)
-DEV_INVOCATION_CAP = 100_000_000
+# MAX_INVOCATION_COST, per invocation: the value lotusd enforces on its launch
+# networks (P05, "How lotusd applies the schedule"). The calibration first
+# suggested 2^22 = 4,194,304 cu; that was not adopted. The constant is still an
+# open parameter of P05.
+INVOCATION_CAP = 1_000_000
 
 
 def max_transaction(invocation_cap: int) -> TxShape:
     """The largest transaction P05's framing caps allow: 256 spends, each with
-    16 witnesses of an 8,192-byte script, 64 siblings and 64 arguments of
-    8,192 bytes, each invocation at the cap; 0 outputs is invalid, so one."""
+    4 witnesses (one per branch, MAX_OUTPUT_BRANCHES) of an 8,192-byte script,
+    64 siblings and 64 arguments of 8,192 bytes, each invocation at the cap;
+    0 outputs is invalid, so one."""
     w = WitnessShape(8192, 64, (8192,) * 64, invocation_cap)
-    # 16 distinct sorted paths: the full set and the fifteen 15-element sets.
-    big = OutputShape(token=True, state=True, branches=16, path_entries=(16,) + (15,) * 15)
-    return TxShape("maximum framing", tuple(InputShape(1, (w,) * 16, big) for _ in range(256)),
+    # The largest output, 227 bytes: token, state, 4 branches and 6 distinct
+    # sorted paths, one of 4 indices, four of 3 and one of 2.
+    big = OutputShape(token=True, state=True, branches=4, path_entries=(4, 3, 3, 3, 3, 2))
+    return TxShape("maximum framing", tuple(InputShape(1, (w,) * 4, big) for _ in range(256)),
                    (big,) * 256)
 
 
@@ -550,7 +673,12 @@ class Schedule:
     asset_record: int = 1  # per input/output asset record, sorted model
     mint_lookup: int = 2
     envelope_tx: int = 1  # per transaction: CTOR order and duplicate-ID check
-    wire_byte: int = 1  # cu per wire byte: 1 in the calibration note, 2 as approved (APPROVED below)
+    wire_byte: int = 1  # cu per wire byte in the calibration note; the launch rule charges WIRE_BYTE
+    # Whether a block is charged C_envelope, and whether its coinbase pays the
+    # byte fee K for the header, the coinbase and the frame prefixes. Both
+    # were in the calibration note; the approved launch rule has neither.
+    envelope: bool = True
+    miner_byte_fee: bool = True
     key_cpu_extra: int = 0  # added to each state key's CPU charge (as-built serial pricing)
 
     def h(self, n: int) -> int:
@@ -562,20 +690,14 @@ class Schedule:
 
 
 RECOMMENDED = Schedule("mainnet candidate (this note)")
-# P05 as approved on 2026-11-18 (resource pricing research note): the same
-# weights with 2 cu per wire byte, everywhere bytes are charged, including the
-# header, count and frame bytes of C_envelope (286 + 2F + 7N). Resolved coin
-# bytes stay at 1 cu. The state key (151 cu for a 99-byte coin) is a
-# placeholder until the node's tree is measured.
-APPROVED = Schedule("approved 2026-11-18: 2 cu per wire byte", wire_byte=2)
 RAM_UTXO = replace(RECOMMENDED, name="UTXO set in RAM (no storage reads)", coin_read=0, key_read=0)
 SLOW_STORAGE = replace(RECOMMENDED, name="slow storage (4x the reads)", coin_read=256, key_read=256)
 
 
 def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
-    """L(tx) under the recommended recipe. Same structure as the development
-    recipe (conservative-block-cost-1) with calibrated weights, block-granular
-    hashing, priced storage reads, and a linear asset model."""
+    """L(tx) under the calibration note's recipe: calibrated weights,
+    block-granular hashing, priced storage reads, and a linear asset model.
+    The record of the calibration; the rule is `launch_linear_cost`."""
     total = s.wire_byte * tx.wire + tx.invocation + 2 * s.h(112)
     spends = 0
     coinbase_tx = tx.inputs[0].kind == 2
@@ -603,6 +725,27 @@ def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
     return total
 
 
+# The launch rule (owner decision 2026-12-11), the whole of it: L(tx) is 2 cu
+# for each wire byte, the coinbase's included, plus the static charge of the
+# scripts the transaction reveals. Nothing else is charged: no hashes, coin
+# reads, coin bytes or state keys, so L(tx) is read from the transaction alone.
+# A block has no envelope cost and its miner pays no byte fee K (owner decision
+# 2026-12-05). The schedules above are the calibration note's record.
+WIRE_BYTE = 2
+
+
+def launch_linear_cost(tx: TxShape) -> int:
+    total = WIRE_BYTE * tx.wire + tx.invocation
+    if total > U64:
+        raise ValueError("transaction linear cost exceeds u64")
+    return total
+
+
+def _linear(tx: TxShape, s: "Schedule | None") -> int:
+    """L(tx) under calibration schedule `s`, or under the launch rule for None."""
+    return launch_linear_cost(tx) if s is None else linear_cost(tx, s)
+
+
 def outer_hash_charge(tx: TxShape, s: "Schedule | None" = None) -> int:
     """The hashing part of L(tx) outside the state tree and the VM: the
     transaction's identities, input and output hashes and its trees. This is
@@ -627,59 +770,21 @@ def envelope_cost(tx_count: int, frame_bytes: int, s: Schedule = RECOMMENDED) ->
     wrapper), the state root and the three header hashes."""
     if tx_count < 1:
         raise ValueError("a block has a coinbase")
+    if not s.envelope:
+        return 0
     total = s.wire_byte * (134 + 4 + frame_bytes) + s.envelope_tx * tx_count
     total += (2 * tx_count - 1) * s.h(65) + s.h(37)
     total += sum(s.h(n) for n in (130, 116, 50, 64))
     return total
 
 
-def dev_linear_cost(tx: TxShape) -> int:
-    """The development profile's conservative-block-cost-1 (all four
-    coefficients 1) from a shape; reproduces block_cost.py's integers."""
-    h = lambda n: 1 + n + 64  # noqa: E731
-    key = lambda n: h(36) + h(33 + cs(n) + n) + 27 * h(67)  # noqa: E731
-    total = tx.wire + tx.invocation + 2 * h(112)
-    spends = 0
-    for inp in tx.inputs:
-        total += h(inp.core) + h(inp.full)
-        for w in inp.witnesses:
-            total += h(1 + cs(w.script) + w.script) + w.siblings * h(65)
-        if inp.kind == 1:
-            spends += 1
-            out = inp.coin
-            total += out.coin_length + h(cs(out.length) + out.length)
-            total += h(inp.core + cs(out.length) + out.length) + 256 + key(out.coin_length)
-        elif inp.kind == 3:
-            total += h(0)
-    trees = 4 if tx.inputs[0].kind == 2 else 6
-    total += (trees * max(len(tx.inputs), 1) + 2 * max(len(tx.outputs), 1)) * h(66)
-    for out in tx.outputs:
-        total += h(cs(out.length) + out.length)
-        if not out.burn:
-            total += key(out.coin_length)
-    r = len(tx.inputs) + len(tx.outputs)
-    return total + r * r + r + spends
-
-
-def dev_envelope_cost(tx_count: int, frame_bytes: int) -> int:
-    h = lambda n: 1 + n + 64  # noqa: E731
-    return (138 + frame_bytes + tx_count * tx_count + tx_count + (2 * tx_count - 1) * h(65)
-            + h(37) + sum(h(n) for n in (130, 116, 50, 64)))
-
-
-def standin_linear_cost(tx: TxShape) -> int:
-    """The daemon's placeholder: bytes + 64 x (inputs + outputs)."""
-    return tx.wire + 64 * (len(tx.inputs) + len(tx.outputs))
-
-
-def standin_envelope_cost(tx_count: int) -> int:
-    return 138 + 64 * tx_count
-
-
-def dev_invocation_bare_key() -> int:
-    """The development schedule's charge for the bare-key script: 34 structural
-    bytes, PUSH32 (base 1 + 32 result bytes), CHECKSIG (50,000 + 64 + 32 + 16)."""
-    return 34 + (1 + 32) + (50_000 + 64 + 32 + 16)
+def miner_byte_fee(coinbase_wire: int, frame_bytes: int, fee_per_kb: int,
+                   s: Schedule = RECOMMENDED) -> int:
+    """K: the byte fee the coinbase pays for the header, count, coinbase and
+    frame-prefix bytes. Zero under a schedule without it."""
+    if not s.miner_byte_fee:
+        return 0
+    return byte_fee(coinbase_wire + 134 + 4 + frame_bytes, fee_per_kb)
 
 
 # --------------------------------------------------------------------------
@@ -690,7 +795,6 @@ def dev_invocation_bare_key() -> int:
 @dataclass(frozen=True)
 class Burn:
     name: str
-    knee: int = 18
     w: int = 10
     e_min: int = 1 << 34
     e0: int = 1 << 34
@@ -698,12 +802,10 @@ class Burn:
     s_quad: int = 32
 
     def tx_cost(self, linear: int) -> int:
+        """A transaction's cost is its linear cost; no size surcharge."""
         if not 0 <= linear <= U64:
             raise ValueError("L out of range")
-        c = linear + ((linear * linear) >> self.knee)
-        if c > U64:
-            raise ValueError("C_tx exceeds u64")
-        return c
+        return linear
 
     def required(self, block_cost: int, ema: int) -> int:
         return ((block_cost * max(ema, self.e_min)) >> self.s_lin) + ((block_cost * block_cost) >> self.s_quad)
@@ -716,10 +818,8 @@ class Burn:
 
 
 REC_100K = Burn("recommended")
-APPROVED_BURN = REC_100K  # knee 18, w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
+APPROVED_BURN = REC_100K  # w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
 REC_1K = Burn("case C: E_min 2^28 for the 1,000 atoms/kB floor", e_min=1 << 28, e0=1 << 28)
-DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 18, 10, 65_536, 65_536, 64, 32)
-TOY = Burn("lotusd toy values (32, 60), w 2, E_min 4", 16, 2, 4, 4, 32, 60)
 CASES = (
     ("A: recommended, MIN_FEE_PER_KB 100,000", None, 100_000),
     ("B: recommended shifts, MIN_FEE_PER_KB 1,000", None, 1_000),
@@ -744,10 +844,10 @@ def byte_fee(size: int, fee_per_kb: int) -> int:
 class Issuance:
     """Set A subsidy per block at the points the simulation uses (atoms)."""
 
-    launch: int = 150_378 * ATOMS_PER_XPI  # B_0 + T_g at block 1
-    year4: int = 55_006 * ATOMS_PER_XPI + 378 * ATOMS_PER_XPI  # B at end of year 4 + T_g
-    tail: int = 378 * ATOMS_PER_XPI  # T_g, after the bootstrap
-    reserve: int = 157_286_400_000 * ATOMS_PER_XPI  # R_0
+    launch: int = 10_013_580_322_265 + 2_400_000 * ATOMS_PER_XPI  # first bootstrap payment + T_g
+    year4: int = 7_792_368 * ATOMS_PER_XPI + 2_400_000 * ATOMS_PER_XPI  # B at end of year 4 + T_g
+    tail: int = 2_400_000 * ATOMS_PER_XPI  # T_g, the tail at steady work, after the bootstrap
+    reserve: int = 42_000_000_000_000 * ATOMS_PER_XPI  # R_0
     dust: int = 54_600  # recommended DUST_LIMIT
 
 
@@ -777,21 +877,23 @@ class BlockOutcome:
 
 def block_outcome(tps: float, burn: Burn, fee_per_kb: int, subsidy: int,
                   ema: int | None = None, tx: TxShape | None = None,
-                  s: Schedule = RECOMMENDED, cb: TxShape | None = None) -> BlockOutcome:
+                  s: "Schedule | None" = RECOMMENDED, cb: TxShape | None = None) -> BlockOutcome:
     """One block of payments at `tps`. With ema=None the EMA is at its steady
-    state for that load (E = C_block)."""
+    state for that load (E = C_block). `s` is a calibration schedule, or None
+    for the launch rule, which has no envelope and no miner byte fee."""
     tx = payment() if tx is None else tx
     cb = coinbase(4) if cb is None else cb
     n = int(round(tps * BLOCK_SECONDS))
-    c_tx = burn.tx_cost(linear_cost(tx, s))
+    c_tx = burn.tx_cost(_linear(tx, s))
     frames = cs(cb.wire) + n * cs(tx.wire)
-    cost = envelope_cost(n + 1, frames, s) + burn.tx_cost(linear_cost(cb, s)) + n * c_tx
+    envelope = 0 if s is None else envelope_cost(n + 1, frames, s)
+    cost = envelope + burn.tx_cost(_linear(cb, s)) + n * c_tx
     e = cost if ema is None else ema
     r = burn.required(cost, e)
     fee = byte_fee(tx.wire, fee_per_kb)
     g = n * fee
     burned = g - g // 2
-    k = byte_fee(cb.wire + 134 + 4 + frames, fee_per_kb)
+    k = 0 if s is None else miner_byte_fee(cb.wire, frames, fee_per_kb, s)
     payout_min = subsidy + g // 2 - max(k, max(0, r - burned))
     fee_needed = fee
     if n and r > burned:
@@ -846,11 +948,14 @@ def scenarios(burn: Burn, days: int = 10) -> dict[str, list[int]]:
 # liveness (G3) is stated against the current tail and the recent, decayed
 # burn (resource pricing research note, section 2).
 from .calibration import RECOMMENDED as _ISSUANCE_A  # noqa: E402
-from .monetary import absolute_tail as _absolute_tail  # noqa: E402
 
 EMA_HORIZON_BLOCKS = 1 << 32
 POW_LIMIT_WORK = 1 << 32  # work per block at the placeholder POW_LIMIT 2^224 - 1
-POW_LIMIT_TAIL = _absolute_tail(_ISSUANCE_A.profile(), POW_LIMIT_WORK)  # the smallest tail
+# Formula version 2 pays T_g at steady work of any size, POW_LIMIT included, and has no
+# smallest tail: the tail is T_g * sqrt(W / A), and it falls while work is below its average.
+STEADY_TAIL = _ISSUANCE_A.profile().genesis_tail
+# The reference fall for G3: work at one millionth of its two-year average pays T_g / 1,000.
+DEPRESSED_TAIL = STEADY_TAIL // 1_000
 
 
 def ema_reachable_bound(burn: Burn, budget: int, blocks: int = EMA_HORIZON_BLOCKS) -> int:
@@ -896,16 +1001,19 @@ def g3_threshold(burn: Burn, tail: int, block_cost: int, k: int) -> int:
 
 
 def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | None = None,
-                        s: Schedule = APPROVED) -> tuple[int, int]:
-    """(C_block, K) for a block holding only a coinbase."""
+                        s: "Schedule | None" = None) -> tuple[int, int]:
+    """(C_block, K) for a block holding only a coinbase: under the launch rule
+    by default, or under calibration schedule `s`."""
     cb = coinbase(4) if cb is None else cb
+    if s is None:
+        return burn.tx_cost(launch_linear_cost(cb)), 0
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
-    return cost, byte_fee(cb.wire + 134 + 4 + cs(cb.wire), fee_per_kb)
+    return cost, miner_byte_fee(cb.wire, cs(cb.wire), fee_per_kb, s)
 
 
-def liveness(burn: Burn, tail: int = POW_LIMIT_TAIL, decayed_burn: int = 0,
+def liveness(burn: Burn, tail: int = DEPRESSED_TAIL, decayed_burn: int = 0,
              fee_per_kb: int = 100_000, cb: TxShape | None = None,
-             s: Schedule = APPROVED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
+             s: "Schedule | None" = None, issuance: Issuance = SET_A) -> dict[str, int | bool]:
     """G3 relative to the tail (P05): a coinbase-only block stays affordable
     from tail T at every EMA consistent with decayed burn D, and D*(T)."""
     cost, k = coinbase_only_block(burn, fee_per_kb, cb, s)
@@ -1211,7 +1319,7 @@ def shape_rows(s: Schedule = RECOMMENDED, burn: Burn = REC_100K):
     rows = []
     for t in shapes:
         lin = linear_cost(t, s)
-        rows.append((t.name, t.wire, lin, burn.tx_cost(lin), standin_linear_cost(t)))
+        rows.append((t.name, t.wire, lin, burn.tx_cost(lin)))
     return rows
 
 
@@ -1291,7 +1399,7 @@ def w_rows(ws=(8, 10, 12)):
         a = attack_day(b)
         cost, k = coinbase_only_block(b)
         rows.append((w, (1 << w) * BLOCK_SECONDS / 3600, a["e_end"], a["burned_per_day"],
-                     g3_threshold(b, POW_LIMIT_TAIL, cost, k), crossing_hours(b, 2), crossing_hours(b, 4)))
+                     g3_threshold(b, DEPRESSED_TAIL, cost, k), crossing_hours(b, 2), crossing_hours(b, 4)))
     return rows
 
 
@@ -1322,23 +1430,16 @@ def report() -> str:
     p("\nOpcode fit: case | cu needed (margin x measured) | scheduled | covered")
     for name, need, sched, ok in fit_opcodes():
         p(f"  {name:34s} {need:>8,} {sched:>8,} {'yes' if ok else 'NO'}")
-    p(f"\nTransaction shapes: name | wire bytes | L | C_tx (knee {REC_100K.knee}) | stand-in L")
+    p(f"\nTransaction shapes: name | wire bytes | L | C_tx")
     for row in shape_rows():
-        p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,} {row[4]:>9,}")
+        p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,}")
     pay = payment()
     p(f"\nPayment L by storage model: recommended {linear_cost(pay):,}, RAM {linear_cost(pay, RAM_UTXO):,}, "
-      f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_bare_key())):,}")
+      f"slow {linear_cost(pay, SLOW_STORAGE):,}")
     for n in (1, 120, 12_000_000):
-        p(f"  envelope N={n:,}: recommended {envelope_cost(n, 3 * n):,}, development "
-          f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")
-    p("\nKnee: share of L added by the quadratic term")
-    for knee in (16, 17, 18, 19):
-        b = replace(REC_100K, knee=knee)
-        cells = []
-        for t in (payment(), payment(10, 1), payment(100, 1), payment(256, 1)):
-            lin = linear_cost(t)
-            cells.append(f"{100 * (b.tx_cost(lin) - lin) / lin:.1f}%")
-        p(f"  knee {knee}: payment {cells[0]}, 10-in {cells[1]}, 100-in {cells[2]}, 256-in {cells[3]}")
+        p(f"  envelope N={n:,}: calibration note {envelope_cost(n, 3 * n):,}, approved weights "
+          f"{envelope_cost(n, 3 * n, replace(RECOMMENDED, wire_byte=WIRE_BYTE)):,}, as launched "
+          f"0 (not charged)")
     for label, burn, fee_kb in cases():
         p(f"\nBlocks, {label} (S_lin {burn.s_lin}, S_quad {burn.s_quad}, E_min 2^{burn.e_min.bit_length() - 1})")
         for tps in (0, 1, 100, 1_000, 10_000, 100_000, 200_000):
@@ -1347,7 +1448,7 @@ def report() -> str:
               f"{_fmt(xpi(o.burned_min))} XPI, fee/payment {o.fee_needed:,} atoms "
               f"(min {o.min_fee:,}); tail payout if users pay: {_fmt(xpi(o.payout_users_pay))} XPI")
     p("\nSpike cost from a quiet chain (E at E_min), R in XPI")
-    for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
+    for burn in (REC_100K, REC_1K, *ALTERNATIVES):
         cells = []
         for mult in (1, 2, 10):
             o = block_outcome(DESIGN_TPS * mult, burn, 100_000, SET_A.launch, ema=0)
@@ -1398,8 +1499,8 @@ def report() -> str:
         e = run_ema(REC_100K, loads)
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
-    p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail at POW_LIMIT work {_fmt(xpi(POW_LIMIT_TAIL))} XPI):")
-    for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
+    p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail with work at a millionth of its average, {_fmt(xpi(DEPRESSED_TAIL))} XPI):")
+    for burn in (REC_100K, REC_1K, *ALTERNATIVES):
         lv = liveness(burn)
         p(f"  {burn.name:44s} C {lv['coinbase_block_cost']:,} cu, quiet-chain payout {_fmt(xpi(lv['payout']))} XPI, "
           f"ok {lv['ok']}; decayed burn that breaks it D* = {lv['threshold'] / SET_A.reserve:.2f} R_0")
@@ -1426,7 +1527,7 @@ def report() -> str:
     for w, hours, e_end, burned, d_star, x2, x4 in w_rows():
         p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, G3 D* {d_star / SET_A.reserve:.2f} R_0, "
           f"crossing {x2:.1f} h / {x4:.1f} h")
-    for cap in (INVOCATION_CAP, DEV_INVOCATION_CAP):
+    for cap in (INVOCATION_CAP,):
         t = max_transaction(cap)
         lin = linear_cost(t)
         p(f"Largest transaction, invocation cap {cap:,}: wire {t.wire:,} B, L 2^{lin.bit_length()}, "

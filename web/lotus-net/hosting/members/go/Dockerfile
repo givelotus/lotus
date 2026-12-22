@@ -1,10 +1,15 @@
 FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY sdk/go/browserconnect/ ./sdk/go/browserconnect/
+COPY web/lotus-net/hosting/members/go/go.mod web/lotus-net/hosting/members/go/go.sum ./web/lotus-net/hosting/members/go/
+WORKDIR /src/web/lotus-net/hosting/members/go
 RUN go mod download
-COPY *.go ./
-COPY migrations/ ./migrations/
-COPY cmd/resend-relay/ ./cmd/resend-relay/
+COPY web/lotus-net/hosting/members/go/*.go ./
+COPY web/lotus-net/hosting/members/go/backup_schema.sql ./
+COPY web/lotus-net/hosting/members/go/migrations/ ./migrations/
+COPY web/lotus-net/hosting/members/go/internal/ ./internal/
+COPY web/lotus-net/hosting/members/go/chronikpb/ ./chronikpb/
+COPY web/lotus-net/hosting/members/go/cmd/resend-relay/ ./cmd/resend-relay/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/citizens . \
     && CGO_ENABLED=0 go build -trimpath -o /out/citizens-resend-relay ./cmd/resend-relay
 

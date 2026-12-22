@@ -4,10 +4,13 @@
 /.wrangler/
 /node_modules/
 /public/developers/specs/
+/app/data/specs/
+/.spec-check/
 /public/developers/tooling-v1.json
 /.review-downloads/
 /public/legacy/specs/
 /public/developers/docs/
 /public/vase/
 /app/data/writings.generated.json
+/app/data/guides.generated.json
 /public/updates/feed.xml

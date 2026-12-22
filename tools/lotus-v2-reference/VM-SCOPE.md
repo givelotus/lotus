@@ -4,8 +4,8 @@ This review candidate implements the P03 instruction-boundary success scan,
 canonical fixed and `PUSHDATA` framing, complete structured decoding of
 success-free scripts, and a bounded interpreter for common literals, control,
 stack, bytes, arithmetic, SHA256 and HASH256 operations. The allocation is
-`docs/lotus-v2/tools/opcodes.json`. Its 226 assigned bytes are represented by
-exact intervals in `vm.py`; the other 30 bytes invoke P03 automatic success at
+`docs/lotus/tools/opcodes.json`. Its 234 assigned bytes are represented by
+exact intervals in `vm.py`; the other 22 bytes invoke P03 automatic success at
 an instruction boundary.
 
 `evaluate(script, args, profile, input_count=0, output_count=0)` accepts an
@@ -44,7 +44,9 @@ application tag. CHECKDATASIG profiles and other Merkle operations,
 the `UTXOREQUIRESBRANCH` and `OUTPUTREQUIRESBRANCH` path predicates, and the
 input/output count, flags, value, token ID, invocation kind, index and branch
 root reads needed by the P03 token examples are implemented against an
-explicit `InvocationContext`. Other transaction/UTXO/output introspection
+explicit `InvocationContext`. `TXREADCOUNT` (85) and `READCOIN` (86) read
+the transaction's read inputs (`InvocationContext.reads`); the input opcodes
+never see them. Other transaction/UTXO/output introspection
 and lock checks are not implemented.
 `UnsupportedFeature` is a tool error, not consensus acceptance.
 The reference is not a complete VM or transaction validator.

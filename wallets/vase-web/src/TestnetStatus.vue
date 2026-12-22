@@ -1,18 +1,24 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { liveConnectOrigin, profileIdentityFailure } from './connect-check.js';
-import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { resolveWalletOrigin } from './account-realm.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 
 const props = defineProps({ registration: Promise });
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
-const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
-const profile = selectVaseTestnetProfile(profileId, hosted, checkpoint);
-const statusOrigin = hosted
-  ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net')
-  : liveConnectOrigin;
+const profile = selectVaseTestnetProfile(profileId, hosted);
+const statusOrigin = resolveWalletOrigin({
+  hosted,
+  sharedAccounts:hosted && import.meta.env.VITE_VASE_HOSTED_PAYMENTS==='1'
+    && import.meta.env.VITE_VASE_SHARED_ACCOUNT==='1',
+  realmConfig:import.meta.env.VITE_LOTUS_ACCOUNT_REALMS,
+  currentOrigin:location.origin,
+  legacyHostedOrigin:import.meta.env.VITE_VASE_WALLET_ORIGIN,
+  localOrigin:liveConnectOrigin,
+});
 const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, statusOrigin);
 const explorer = hosted
   ? (import.meta.env.VITE_VASE_EXPLORER_ORIGIN ? `${import.meta.env.VITE_VASE_EXPLORER_ORIGIN.replace(/\/$/, '')}/` : 'https://explorer.lotus.net/')
@@ -40,7 +46,7 @@ function checkWhenVisible() {
     return;
   }
   clearConnection();
-  scan();
+  void scan();
 }
 
 function clearConnection() {
@@ -73,12 +79,15 @@ async function scan() {
     current.abort();
   }, 15_000);
   try {
-    if (location.origin !== statusOrigin) throw new Error('Open this preview at its configured address.');
+    if (!statusOrigin || location.origin !== statusOrigin) throw new Error('Open this preview at its configured address.');
     const response = await fetch('/node-profile', { cache: 'no-store', signal: current.signal });
     if (!response.ok) throw new Error('The testnet connection could not be verified.');
     const result = await response.json();
-    if (!/^[a-f0-9]{64}$/.test(checkpoint ?? '') || result.profileId !== profileId
-        || result.expectedCheckpoint !== checkpoint || profileIdentityFailure(result, profile, true)) {
+    // The gateway names the chain instance it verified; the bundle supplies
+    // only the network facts that every instance of this testnet shares.
+    let chainProfile;
+    try { chainProfile = gatewayChainProfile(profile, result); } catch { chainProfile = null; }
+    if (!chainProfile || result.profileId !== profileId || profileIdentityFailure(result, chainProfile, true)) {
       throw new Error('The node does not match this testnet preview.');
     }
     if (!current.signal.aborted) connected.value = result;
@@ -94,7 +103,7 @@ async function scan() {
       busy.value = false;
       if (document.visibilityState === 'visible') {
         nextCheck = setTimeout(() => {
-          if (document.visibilityState === 'visible') scan();
+          if (document.visibilityState === 'visible') void scan();
         }, recheckDelay);
       }
     }
@@ -141,7 +150,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <div v-if="connected" ref="verifiedPanel">
-      <a v-if="connected.walletPayments" class="explorer-link" href="/live.html">Open Vase wallet</a>
+      <a v-if="connected.walletPayments" class="explorer-link" href="/">Open Vase wallet</a>
       <dl>
         <dt>{{ busy ? 'Last verified block' : 'Latest block' }}</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>

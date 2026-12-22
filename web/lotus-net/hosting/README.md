@@ -91,7 +91,7 @@ on loopback and accepts the Host header `wallet.lotus.net`. Its status API
 requires the pinned peer and an agreeing Chronik index. Browser Connect
 and native broadcast are unavailable in this mode.
 
-For the explorer, start `node explorer/v2/server.mjs --hosted-review --port
+For the explorer, start `node explorer/server.mjs --hosted-review --port
 <port> --api http://127.0.0.1:<chronik-port>` with `LOTUS_PROFILE_REGISTRY`,
 `LOTUS_PROFILE` and `LOTUS_BLOCK_ONE_RPC` set to the reviewed testnet and
 checkpoint. The explorer accepts `explorer.lotus.net`, binds loopback and

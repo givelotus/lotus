@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
-import { profileIdentityFailure, regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
 import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
@@ -146,6 +146,7 @@ export function distributionWallet(checkpoint, port, { profileId } = {}) {
   if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
     throw new Error('Set the distribution Vase gateway to a loopback port.')
   }
+  const capture = hostedProfile ? null : configuredRegtestCapture(process.env)
   const origin = `http://127.0.0.1:${Number(port)}`
   return async () => {
     try {
@@ -157,7 +158,8 @@ export function distributionWallet(checkpoint, port, { profileId } = {}) {
       })
       if (!response.ok) return null
       const identity = await response.json()
-      return identity.expectedCheckpoint === checkpoint && !regtestIdentityFailure(identity)
+      const failure = capture ? pinnedRegtestIdentityFailure(identity, capture) : regtestIdentityFailure(identity)
+      return identity.expectedCheckpoint === checkpoint && !failure
         ? origin + '/live.html' : null
     } catch {
       return null

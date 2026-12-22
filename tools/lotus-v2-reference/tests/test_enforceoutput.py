@@ -11,7 +11,7 @@ A, B, C, D = (bytes([n]) * 32 for n in (0xa1, 0xb2, 0xc3, 0xd4))
 S = bytes([0x5e]) * 32
 TOKEN = bytes([0x44]) * 32
 PROFILE = VMProfile(512, 8, 128, 32, 8, 2048, 8, 100_000, 1, {op: 1 for op in ASSIGNED})
-OUTPUTS = OutputProfile(16, 16, 844, 8192)
+OUTPUTS = OutputProfile(4, 6, 227, 8192)
 
 # The spent coin: branches A B C, paths (0) and (1, 2); the active branch is C.
 COIN = Output(0, 500, None, (A, B, C), ((0,), (1, 2)))

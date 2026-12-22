@@ -1,6 +1,7 @@
 {
   "schema": "lotus/contract-artifact/2",
   "target": "P01-P02-P03-candidate-2026-10-14",
+  "commitmentProfile": "reset",
   "contract": "Treasury",
   "kind": "contract",
   "constructor": [
@@ -53,11 +54,11 @@
         }
       ],
       "scriptHex": "10e803000000000000000000000000000000ac6110e80300000000000000000000000000004f7d4f7d9eac630064654f7d2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc7979794e",
-      "leaf": "69edb0a3d655a1acdd5dd2b1d28222173a01fe72c83a5e15afaa0810188d7e0c",
+      "leaf": "6df96f59d06d67a6fbd6ba12a795c3b001249385ad2d6ad1eb8510825f51986f",
       "proof": [
-        "431717831b5e2c2be708bd05ece7fdc96dd50cd046524980396afadcd08a7524"
+        "b84dff70ef93c19b3811b1d9cf73decc574a5f651cfe9bd51add0478643cadb7"
       ],
-      "root": "d06dd2a37963c8b68a0c5381dc8048ddcd63911346036c165982c9fa1b09fd6b",
+      "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
       "sourceMap": [
         {
           "source": {
@@ -409,11 +410,11 @@
         }
       ],
       "scriptHex": "4f7db82066687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925924e7d4e7d9e00ac614e7d4e7d9e10e8030000000000000000000000000000ac630064657979794e",
-      "leaf": "431717831b5e2c2be708bd05ece7fdc96dd50cd046524980396afadcd08a7524",
+      "leaf": "b84dff70ef93c19b3811b1d9cf73decc574a5f651cfe9bd51add0478643cadb7",
       "proof": [
-        "69edb0a3d655a1acdd5dd2b1d28222173a01fe72c83a5e15afaa0810188d7e0c"
+        "6df96f59d06d67a6fbd6ba12a795c3b001249385ad2d6ad1eb8510825f51986f"
       ],
-      "root": "d06dd2a37963c8b68a0c5381dc8048ddcd63911346036c165982c9fa1b09fd6b",
+      "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
       "sourceMap": [
         {
           "source": {
@@ -825,27 +826,27 @@
   ],
   "policy": {
     "branches": [
-      "d06dd2a37963c8b68a0c5381dc8048ddcd63911346036c165982c9fa1b09fd6b"
+      "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb"
     ],
     "paths": [
       [
         0
       ]
     ],
-    "root": "d06dd2a37963c8b68a0c5381dc8048ddcd63911346036c165982c9fa1b09fd6b",
+    "root": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
     "treeRecipe": "sorted-leaves-largest-power-split-v1"
   },
   "compiler": {
     "name": "@givelotus/compiler",
-    "version": "0.1.0",
-    "edition": "2026.1",
+    "version": "0.5.0",
+    "edition": "2026.2",
     "optimizerVersion": "v1"
   },
   "build": {
     "schema": "lotus/build-graph/1",
     "compiler": {
       "name": "@givelotus/compiler",
-      "version": "0.1.0",
+      "version": "0.5.0",
       "profile": "optimized"
     },
     "target": "P01-P02-P03-candidate-2026-10-14",
@@ -853,14 +854,14 @@
       "package": "app@0.1.0",
       "module": "app@0.1.0/main"
     },
-    "lockDigest": "6a1d3670c7933fb8d61d60ff211e9cedd47f09ef5284393ce46b2a37194dfd96",
+    "lockDigest": "0f94446826035769e074af50b1a935ddde9fc7187c8553bb962bf350b54a2d5d",
     "packages": [
       {
         "id": "app@0.1.0",
         "name": "app",
         "version": "0.1.0",
         "root": ".",
-        "treeDigest": "b394dd2b42794b37b12b387ea5d26d143381f465e93db11a14a5464af5ecb7f1",
+        "treeDigest": "6011a5d9d9e1bde55328dcfcd364e2326d76074110bca1e4c8301586b01c983d",
         "dependencies": {
           "lib_a": "lib_a@1.0.0",
           "lib_b": "lib_b@1.0.0"
@@ -871,7 +872,7 @@
         "name": "core",
         "version": "1.0.0",
         "root": "packages/core",
-        "treeDigest": "0c615693aededae7053f6bbb391c09c169527fee1535e04ebd350e9eb0447dca",
+        "treeDigest": "7433a7eb42b49d596c755c68931da02fb55f801bab614fbcdad6ad7688bdee43",
         "dependencies": {}
       },
       {
@@ -879,7 +880,7 @@
         "name": "lib_a",
         "version": "1.0.0",
         "root": "packages/lib_a",
-        "treeDigest": "4887b0d5e26a5e0c47ec1434af77eed531a4584dab0a8d53baff92a3c781b31b",
+        "treeDigest": "64807bdd2220600d70f0b93f595b5d3ac056d2dfbeee1823f01e3449952b4a87",
         "dependencies": {
           "core": "core@1.0.0"
         }
@@ -889,7 +890,7 @@
         "name": "lib_b",
         "version": "1.0.0",
         "root": "packages/lib_b",
-        "treeDigest": "d93a3b44ceba163fc3d25cbc8f8d3cafea99a97c09130fd241438b2c7377046b",
+        "treeDigest": "d4e41dede14ce1c023d2e615e918d2a42a5c67c27bc52d3f12052f7741dc1930",
         "dependencies": {
           "amounts_pkg": "core@1.0.0"
         }
@@ -901,8 +902,8 @@
         "package": "app@0.1.0",
         "path": "main",
         "file": "src/main.lotus",
-        "sourceDigest": "d892476ebd76583909fb9d1ccf0e3d322e3be1a8be4685295550ad9cf2749664",
-        "interfaceDigest": "64af9cb99ab17f8980f0e65e219a3a44cc4999796f8fe07dfd2553637c035db0",
+        "sourceDigest": "1531ad9df91fc4a220a0716ebc45fb4fce30c12148cdd3cb8ae4be6a6e60e9d7",
+        "interfaceDigest": "011391b28043f46c4b36cf02dda6ce838d2464f408675005d0c1b7a14018c94f",
         "exports": [],
         "imports": [
           "app@0.1.0/policy",
@@ -915,8 +916,8 @@
         "package": "app@0.1.0",
         "path": "policy",
         "file": "src/policy.lotus",
-        "sourceDigest": "70ab253388a39257bb601fc900072bfb9eccf588b0f1357c0f9d4b3c672b952b",
-        "interfaceDigest": "8e0cee991d014ecd78fb22f5799a147cc7722b87f6169140490254e172accf9f",
+        "sourceDigest": "39d1225eb7a0d5abbc88f79a45528f76363636ef82b63901072ce4b1a90de243",
+        "interfaceDigest": "9bf0d7cf1ab586fc4faf6052555a5a053d09b95cd50ed8b4dc34d5432f4c4af9",
         "exports": [],
         "imports": []
       },
@@ -925,18 +926,18 @@
         "package": "core@1.0.0",
         "path": "amounts",
         "file": "packages/core/src/amounts.lotus",
-        "sourceDigest": "bb9403786d986997e7ab7312fab648053f10a16868a33d49a2ee5baf04cc8822",
-        "interfaceDigest": "f7bc93e268cdcd96808eca9fb3d8aa337dec1facd393f2271031653a2821b42e",
+        "sourceDigest": "28d65f319276ced6b9f84fdd005a59d47a1028d24fd1d0ad30cbddbca17e9fd1",
+        "interfaceDigest": "8adeecb7f6b368e3f404cd55f6a750db72dc49be45ba0cc10358e32649d74436",
         "exports": [
           {
             "name": "atLeast",
             "signature": "atLeast(x: Amount, floor: Amount): Bool",
-            "digest": "3c28e59ed8959a1db69cede689431d2e0536d9448a21d99c51b8b9a404d0d6b5"
+            "digest": "e8e918ccef678ee8943f0c5888d67a681bbee2a10d416ba63a1566761cab872c"
           },
           {
             "name": "checkedAdd",
             "signature": "checkedAdd(a: Amount, b: Amount): Amount",
-            "digest": "ec7d7c093eaef7c9c8dc7f65a4cc1ce13987c139f4c2176e968d630c7a75c390"
+            "digest": "0025da08534995568f1e7513d234509f054adcac77e4898320240beee57bfdc4"
           }
         ],
         "imports": [
@@ -948,8 +949,8 @@
         "package": "core@1.0.0",
         "path": "internal",
         "file": "packages/core/src/internal.lotus",
-        "sourceDigest": "08ee3adf29284d05ae9f99c10f955593179ab6c34ded40a84742a695ffeee848",
-        "interfaceDigest": "f31c7aead99ea20075e68218b5c73ed07b34d8d0f42d5ebcc4ee8713c88a0356",
+        "sourceDigest": "c1822c97a978afdca2bff45e68b13747fb98b52fce2aa35b4a5c3fe2b9eb03f6",
+        "interfaceDigest": "a6ee79b63f6f2c2c9ef093d922eba351b40d92bbc605138915acfdcb7ce3c1c1",
         "exports": [],
         "imports": []
       },
@@ -958,13 +959,13 @@
         "package": "lib_a@1.0.0",
         "path": "limits",
         "file": "packages/lib_a/src/limits.lotus",
-        "sourceDigest": "0d7e7f5476c0deac9eeaf7945cc7eaf80841c37c18c3bb71d2b7d5c4723f5771",
-        "interfaceDigest": "6da904785ba859d5478738c387af7bf5a0459a4e7a5be9e610aca8bfcba604b2",
+        "sourceDigest": "32526a22f4a2f924acddfa108d6e9cca6f82f2de612a587081ff308bf7cff1e1",
+        "interfaceDigest": "eb1157abeee82b1c47c50b741ef69aa34da6591c5b758685b49ddfbd89cba319",
         "exports": [
           {
             "name": "withinBudget",
             "signature": "withinBudget(spent: Amount, extra: Amount, budget: Amount): Bool",
-            "digest": "590dbe8636a1069007eb994d89e4fdfdd0d4969db9757c0670cf2fcf482c2ccb"
+            "digest": "6f33cca0304971cafb6ed9985a3853fe7db977db1aba29040185f945fa1e058d"
           }
         ],
         "imports": [
@@ -976,18 +977,18 @@
         "package": "lib_b@1.0.0",
         "path": "digests",
         "file": "packages/lib_b/src/digests.lotus",
-        "sourceDigest": "91b6259e02cf8947bebfd3282a1058a5ee2dcb1655388d3ef4d666d7be778688",
-        "interfaceDigest": "27be526fd555df39fb28c52e70eb69debac5352045401da3145f0aa3a0df8430",
+        "sourceDigest": "9710b8601da4b05fb299f80ff7ac9e7a427bb389db069469ca902cc3cba3e515",
+        "interfaceDigest": "ca0104f1bc79cdb9789b8be422bd93322231ee939ed4d4b3431e24f5b3186096",
         "exports": [
           {
             "name": "opens",
             "signature": "opens(preimage: Bytes32, digest: Bytes32): Bool",
-            "digest": "ad4267860ff5e4598ff2c1f1dc6d5fa0e9de30486fff5de8e30b9e1ca4f40cb3"
+            "digest": "ec790710a9d36e31a7e6dbe48e879039f5b478e5104158e7b1f2386038631cfa"
           },
           {
             "name": "paid",
             "signature": "paid(value: Amount, fee: Amount, minimum: Amount): Bool",
-            "digest": "d0a349ea8148b29467e544ef90d602d3f1a9fd1f7e588f54b85dbf752ce23bd1"
+            "digest": "f867f9c66cd04fe0a09103550f6cbf8d4b03bcf4cfbb43cf36210101cf5557bf"
           }
         ],
         "imports": [
@@ -995,7 +996,7 @@
         ]
       }
     ],
-    "digest": "500ee196b333effdf631d5f28db1cd19a82f26a931ba7bcf638aae9559be9c46"
+    "digest": "7fe549711a66dc4709ae4035a44e28b421a3bf19e37cfa754569b98dd1244ffa"
   },
   "source": {
     "program": {

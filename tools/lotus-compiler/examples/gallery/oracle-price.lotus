@@ -1,0 +1,47 @@
+pragma edition "2026.5";
+pragma optimizer "v2";
+
+// An oracle publishes its price as a coin, and contracts read that coin
+// without spending it (`tx.reads`).
+//
+// The price coin holds one PriceFeed token. Its first branch is the oracle's
+// own key, so only the oracle can spend it; its second branch is never spent
+// and carries the price, as `price_commitment(price)`. To publish a new price
+// the oracle spends its price coin and creates the next one. The old coin is
+// then spent, and a spent coin cannot be read: a stale price is refused.
+//
+// Anyone can make a coin whose branches carry any price they like. What they
+// cannot make is a PriceFeed token, because only the oracle can mint it. So a
+// reader checks the read coin's token id first, and trusts the price only
+// after that.
+//
+// A read coin must stand in the coin set of the block's parent. A transaction
+// in the same block as the oracle's update may still read the price it
+// replaces, so a price is current to within one block.
+
+function price_commitment(price: Int): Bytes32 {
+    return bytes32(state_hash(num2bin(price, 16)));
+}
+
+// The feed token. Its token id is this token's root; only the oracle mints it.
+token PriceFeed<oracle: PublicKey> {
+    function publish(amount: Amount, signature: Signature) {
+        require(checksig(signature, oracle));
+    }
+}
+
+// A binary option settled at the oracle's current price: at or above the
+// strike the coin pays `above`, below it `below`. Anyone may settle it; the
+// read coin, not the settler, decides the price.
+contract PriceOption<feed: TokenId, strike: Int, above: BranchRoot, below: BranchRoot> {
+    function settle(price: Int) {
+        require(tx.reads[0].token_id == feed);
+        require(tx.reads[0].branch(1) == price_commitment(price));
+        if price >= strike {
+            require(tx.outputs[0].exclusive_branch(above));
+        } else {
+            require(tx.outputs[0].exclusive_branch(below));
+        }
+        require(tx.outputs[0].value >= this.coin.value - 10000);
+    }
+}

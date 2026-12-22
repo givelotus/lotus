@@ -3,7 +3,7 @@ import { profileIdentityFailure } from '../../../wallets/vase-web/src/connect-ch
 import { selectTestnetReviewProfile } from '../../../wallets/vase-web/src/testnet-review-profile.js'
 
 const hashPattern = /^[0-9a-f]{64}$/
-const explorerApi = '/v2/explorer/v1'
+const explorerApi = '/api/v1/explorer'
 const localHosts = new Set(['127.0.0.1', '[::1]', 'localhost'])
 
 function readOrigin(value, canonical) {
