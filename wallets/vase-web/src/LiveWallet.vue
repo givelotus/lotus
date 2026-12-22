@@ -91,6 +91,7 @@ import {
 } from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
+import { listPendingSwaps } from './cross-chain-swap.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
@@ -1225,6 +1226,7 @@ async function sync({ background = false } = {}) {
     if (!mounted) return;
     await refreshExpiringFunds(client);
     if (!mounted) return;
+    void checkExpiredCrossChainSwaps(client);
     refreshed = true;
     if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
@@ -1245,6 +1247,27 @@ async function sync({ background = false } = {}) {
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+let crossChainRefundInFlight = false;
+async function checkExpiredCrossChainSwaps(client) {
+  if (crossChainRefundInFlight || !mounted || !(props.seed instanceof Uint8Array)) return;
+  const hasResponderLocks = listPendingSwaps().some(
+    (swap) => swap.role === 'responder' && swap.state === 'responder_locked',
+  );
+  if (!hasResponderLocks) return;
+  crossChainRefundInFlight = true;
+  try {
+    const { refundExpiredResponderSwaps } = await import('./cross-chain-rpc.js');
+    await refundExpiredResponderSwaps({
+      seed: props.seed,
+      getWallet: async () => client,
+    });
+  } catch {
+    // Best-effort automatic refund of expired responder swaps; retried on next sync tick.
+  } finally {
+    crossChainRefundInFlight = false;
   }
 }
 

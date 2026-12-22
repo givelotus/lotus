@@ -3,11 +3,18 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { createServer } from 'vite';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { compileStandardContract } from '@givelotus/compiler/std';
 import {
   BCH_MAINNET,
   BTC_MAINNET,
+  BTC_REGTEST,
   DOGE_MAINNET,
   XEC_MAINNET,
+  decodeAddress,
+  lockingScript,
   parseTransaction,
 } from '@givelotus/nakamoto';
 import {
@@ -36,9 +43,12 @@ import {
   buildAndSignHtlcClaimTx,
   buildAndSignHtlcLockTx,
   buildAndSignHtlcRefundTx,
+  compileLotusHtlcContract,
+  computeForeignHtlcFee,
   createForeignChainClient,
   deriveHtlcContract,
   extractPreimageFromTx,
+  resolveForeignChain,
 } from '../src/cross-chain-utxo.js';
 import {
   CROSS_CHAIN_RPC_METHODS,
@@ -46,6 +56,7 @@ import {
   CROSS_CHAIN_UNSUPPORTED_ERROR,
   handleCrossChainRpcRequest,
   isCrossChainRpcMethod,
+  refundExpiredResponderSwaps,
 } from '../src/cross-chain-rpc.js';
 import {
   applyVasePairingBundleData,
@@ -161,11 +172,32 @@ test('Vase HTLC script bytes equal SDK vectors and no local HTLC script builder 
     assert.match(doge.address, /^[9A][1-9A-HJ-NP-Za-km-z]{33}$/);
   }
 
-  // Assert no local HTLC script builder remains in wallets/vase-web/src/cross-chain-utxo.js
+  // Assert no local HTLC script builder or duplicate Lotus HTLC source remains in cross-chain-utxo.js
   const utxoSrc = readFileSync(new URL('../src/cross-chain-utxo.js', import.meta.url), 'utf8');
   assert.doesNotMatch(utxoSrc, /\bbuildHtlcRedeemScript\b/);
   assert.doesNotMatch(utxoSrc, /\bOP_CHECKLOCKTIMEVERIFY\b/);
   assert.doesNotMatch(utxoSrc, /\bOP_SHA256\b/);
+  assert.doesNotMatch(utxoSrc, /\bLOTUS_HTLC_CONTRACT_SOURCE\b/);
+  assert.doesNotMatch(utxoSrc, /\bcontract\s+HTLC\b/);
+
+  // Assert compileLotusHtlcContract matches canonical tools/lotus-compiler/std/custody/htlc.lotus root
+  const aliceXpi = deriveForeignSwapKey(seedAlice, 'lotus', 'canonical_htlc_check', 'regtest');
+  const bobXpi = deriveForeignSwapKey(seedBob, 'lotus', 'canonical_htlc_check', 'regtest');
+  const hashLockHex = '42'.repeat(32);
+  const compiled = compileLotusHtlcContract({
+    recipientPubkeyHex: bobXpi.publicKeyHex,
+    senderPubkeyHex: aliceXpi.publicKeyHex,
+    hashLockHex,
+    refundTimeUnix: T_B,
+  });
+  const stdCompiled = compileStandardContract('std/custody/htlc', {
+    recipient: bobXpi.xOnlyPubkeyHex,
+    refund_key: aliceXpi.xOnlyPubkeyHex,
+    secret_hash: hashLockHex,
+    refund_time: BigInt(T_B),
+  });
+  assert.equal(stdCompiled.warnings.length, 0);
+  assert.equal(compiled.root, stdCompiled.artifact.policy.root);
 });
 
 test('CROSS_CHAIN_RPC_METHODS match @givelotus/browser-connect exact method names', () => {
@@ -256,6 +288,23 @@ test('headless HTLC lock, claim, refund signing and preimage extraction across B
     assert.equal(parsedRefund.ok, true, `${c.chain} refund tx parses cleanly`);
     assert.equal(parsedRefund.value.locktime, T_B);
     assert.equal(parsedRefund.value.inputs[0].sequence, 0xfffffffe);
+    const fee = computeForeignHtlcFee({ chain: c.chain, txKind: 'claim' });
+    assert.ok(fee.feeSats > 0n && fee.feeSats <= resolveForeignChain(c.chain).maxFeeSats);
+
+    // Over-cap explicit feeSats is rejected even at low-level tx builders
+    assert.throws(
+      () =>
+        buildAndSignHtlcClaimTx({
+          chain: c.chain,
+          utxo: { txid: lockTx.txid, vout: 0, valueSats: c.amountSats + resolveForeignChain(c.chain).maxFeeSats + 100_000n },
+          htlcScript: htlc.redeemScript,
+          preimageHex: secret.preimageHex,
+          recipientSecretKey: bob.secretKey,
+          destinationAddress: bob.address,
+          feeSats: resolveForeignChain(c.chain).maxFeeSats + 1n,
+        }),
+      /exceeds wallet hard cap/i,
+    );
   }
 });
 
@@ -414,6 +463,9 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
     if (url.endsWith(`/block/${'cc'.repeat(32)}`)) {
       return Response.json({ height: btcTipHeight, timestamp: btcMtp + 600, mediantime: btcMtp });
     }
+    if (url.endsWith('/fee-estimates')) {
+      return Response.json({ 1: 5, 3: 4, 6: 3 });
+    }
     const utxoMatch = /\/address\/([^/]+)\/utxo$/.exec(url);
     if (utxoMatch) {
       const addr = decodeURIComponent(utxoMatch[1]);
@@ -464,12 +516,18 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
     },
   });
 
+  const aliceApprovals = [];
+  const bobApprovals = [];
   const aliceOpts = {
     getSeed: () => seedAlice,
     network: 'regtest',
     storage: storageAlice,
     fetchImpl,
     lotusHtlcHandler: makeLotusHandler(),
+    approve: async (details) => {
+      aliceApprovals.push(details);
+      return { approved: true };
+    },
   };
   const bobOpts = {
     getSeed: () => seedBob,
@@ -477,6 +535,10 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
     storage: storageBob,
     fetchImpl,
     lotusHtlcHandler: makeLotusHandler(),
+    approve: async (details) => {
+      bobApprovals.push(details);
+      return { approved: true };
+    },
   };
 
   const aliceSession = makeSdkSession(aliceOpts, origin);
@@ -530,7 +592,55 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
   const swapId = prep.swapId;
   const hashLockHex = prep.hashLockHex;
 
-  // 5. Alice locks XPI on Lotus
+  // 5a. Signing WITHOUT an explicit approve hook or when rejected FAILS CLOSED
+  const noApproveRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_no_approve',
+      method: 'lotus_htlcCreateLock',
+      params: {
+        terms: {
+          swapId,
+          chain: 'lotus',
+          caip2: aliceAccounts.find((a) => a.chain === 'lotus').caip2,
+          hashLockHex,
+          amountAtoms: '1000000',
+          senderPubkeyHex: aliceXpiAcct.publicKeyHex,
+          recipientPubkeyHex: bobXpiAcct.publicKeyHex,
+          refundTimeUnix: T_A,
+        },
+      },
+    },
+    { verifiedOrigin: origin },
+    { ...aliceOpts, approve: undefined },
+  );
+  assert.equal(noApproveRes.error.code, 'user_rejected');
+
+  const rejectedRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_rejected',
+      method: 'lotus_htlcCreateLock',
+      params: {
+        terms: {
+          swapId,
+          chain: 'lotus',
+          caip2: aliceAccounts.find((a) => a.chain === 'lotus').caip2,
+          hashLockHex,
+          amountAtoms: '1000000',
+          senderPubkeyHex: aliceXpiAcct.publicKeyHex,
+          recipientPubkeyHex: bobXpiAcct.publicKeyHex,
+          refundTimeUnix: T_A,
+        },
+      },
+    },
+    { verifiedOrigin: origin },
+    { ...aliceOpts, approve: async () => ({ approved: false }) },
+  );
+  assert.equal(rejectedRes.error.code, 'user_rejected');
+  assert.equal(lotusLocksByRoot.size, 0, 'Zero locks created when user did not approve');
+
+  // 5. Alice locks XPI on Lotus (explicitly approved)
   const aliceLock = await htlcCreateLock(aliceSession, {
     terms: {
       swapId,
@@ -547,6 +657,10 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
   });
   assert.equal(aliceLock.broadcasted, true);
   assert.equal(aliceLock.lockId, `${'55'.repeat(32)}:0`);
+  assert.equal(aliceApprovals.at(-1).kind, 'lock');
+  assert.equal(aliceApprovals.at(-1).asset, 'XPI');
+  assert.equal(aliceApprovals.at(-1).amountAtoms, '1000000');
+  assert.equal(aliceApprovals.at(-1).refundTimeUnix, T_A);
 
   // 6. Reused swapId on Alice is REFUSED
   await assert.rejects(
@@ -636,7 +750,7 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
     /hashLockHex does not match/i,
   );
 
-  // 10. Bob IGNORES page-supplied endpoint, adapter, and network (verified via requestLog!)
+  // 10. Bob IGNORES page-supplied endpoint, adapter, network, AND uncapped feeSats!
   requestLog.length = 0;
   const bobLockRes = await handleCrossChainRpcRequest(
     {
@@ -647,6 +761,7 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
         endpoint: 'http://evil-attacker.invalid:9999',
         adapter: 'blockbook',
         network: 'mainnet',
+        feeSats: 350_000, // page tries to burn 350,000 sats as fee -> MUST be ignored!
         terms: {
           swapId,
           chain: 'bitcoin',
@@ -669,6 +784,21 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
   );
   assert.ok('result' in bobLockRes, `Bob lock succeeded: ${JSON.stringify(bobLockRes)}`);
   assert.equal(bobLockRes.result.broadcasted, true);
+  assert.equal(bobApprovals.at(-1).kind, 'lock');
+  assert.equal(bobApprovals.at(-1).counterparty.verified, true);
+  assert.equal(bobApprovals.at(-1).counterparty.amountAtoms, '1000000');
+  assert.equal(bobApprovals.at(-1).counterparty.hashLockHex, hashLockHex);
+  assert.equal(bobApprovals.at(-1).initiatorRefundTimeUnix, T_A);
+  assert.equal(bobApprovals.at(-1).responderRefundTimeUnix, T_B);
+  const bobLockRaw = btcBroadcasts.get(bobLockRes.result.txid);
+  const bobLockParsed = parseTransaction(hexToBytes(bobLockRaw), BTC_REGTEST);
+  assert.equal(bobLockParsed.ok, true);
+  const bobLockTotalOut = bobLockParsed.value.outputs.reduce((sum, o) => sum + o.value, 0n);
+  const bobLockPaidFee = 500_000n - bobLockTotalOut;
+  assert.ok(
+    bobLockPaidFee > 0n && bobLockPaidFee <= 10_000n,
+    `Expected wallet-computed capped fee, got ${bobLockPaidFee}`,
+  );
   assert.ok(requestLog.length > 0);
   assert.ok(
     requestLog.every((r) => r.url.startsWith(DEFAULT_FOREIGN_ENDPOINTS.bitcoin.regtest)),
@@ -758,17 +888,44 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
   );
 
   // Restore MTP inside claim window -> Alice claims Bob's BTC lock WITHOUT passing preimageHex!
+  // Also poison `recipientAddress`, `feeSats`, and `initiatorRefundTimeUnix` to prove ALL THREE are ignored!
   btcMtp = MTP_SAFE;
-  const aliceClaim = await htlcClaim(aliceSession, {
-    swapId,
-    chain: 'bitcoin',
-    caip2: aliceAccounts.find((a) => a.chain === 'bitcoin').caip2,
-    lockId: bobLockRes.result.lockId,
-    hashLockHex,
-    counterparty: bobLockCounterparty,
-  });
+  const attackerBtc = deriveForeignSwapKey(Uint8Array.from({ length: 32 }, (_, i) => i + 200), 'bitcoin', 'attacker', 'regtest');
+  const aliceClaimRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_alice_claim_poison',
+      method: 'lotus_htlcClaim',
+      params: {
+        swapId,
+        chain: 'bitcoin',
+        caip2: aliceAccounts.find((a) => a.chain === 'bitcoin').caip2,
+        lockId: bobLockRes.result.lockId,
+        hashLockHex,
+        recipientAddress: attackerBtc.address, // MUST be ignored!
+        feeSats: 90_000, // MUST be ignored!
+        initiatorRefundTimeUnix: T_B + 100, // tampered unsafe margin -> MUST be ignored in favor of stored T_A!
+        counterparty: bobLockCounterparty,
+      },
+    },
+    { verifiedOrigin: origin },
+    aliceOpts,
+  );
+  assert.ok('result' in aliceClaimRes, `Alice claim succeeded using stored T_A: ${JSON.stringify(aliceClaimRes)}`);
+  const aliceClaim = aliceClaimRes.result;
   assert.equal(aliceClaim.broadcasted, true);
   assert.equal('preimageHex' in aliceClaim, false);
+
+  // Verify claim output scriptPubKey pays ONLY Alice's wallet-derived BTC address & wallet-computed capped fee!
+  const aliceClaimRaw = btcBroadcasts.get(aliceClaim.txid);
+  const aliceClaimParsed = parseTransaction(hexToBytes(aliceClaimRaw), BTC_REGTEST);
+  assert.equal(aliceClaimParsed.ok, true);
+  const expectedAliceScriptHex = bytesToHex(lockingScript(decodeAddress(aliceBtcAcct.address, BTC_REGTEST).value.destination));
+  const attackerScriptHex = bytesToHex(lockingScript(decodeAddress(attackerBtc.address, BTC_REGTEST).value.destination));
+  assert.equal(bytesToHex(aliceClaimParsed.value.outputs[0].scriptPubKey), expectedAliceScriptHex);
+  assert.notEqual(bytesToHex(aliceClaimParsed.value.outputs[0].scriptPubKey), attackerScriptHex);
+  const aliceClaimFee = 100_000n - aliceClaimParsed.value.outputs[0].value;
+  assert.ok(aliceClaimFee > 0n && aliceClaimFee <= 10_000n, `Wallet-computed claim fee ${aliceClaimFee}`);
 
   // Early refund before T_B is REFUSED by Bob
   await assert.rejects(
@@ -781,17 +938,67 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
     /Refund window is not open/i,
   );
 
-  // Once MTP >= T_B, Bob's refund succeeds
+  // Once MTP >= T_B, Bob's refund succeeds, ignores attacker `refundAddress` & `feeSats`, and requires approval
   btcMtp = T_B;
-  const bobRefund = await htlcRefund(bobSession, {
-    swapId,
-    chain: 'bitcoin',
-    caip2: bobAccounts.find((a) => a.chain === 'bitcoin').caip2,
-    lockId: bobLockRes.result.lockId,
-    broadcast: false,
-  });
-  assert.equal(bobRefund.broadcasted, false);
+  const bobRefundNoApprove = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_bob_refund_no_approve',
+      method: 'lotus_htlcRefund',
+      params: {
+        swapId,
+        chain: 'bitcoin',
+        caip2: bobAccounts.find((a) => a.chain === 'bitcoin').caip2,
+        lockId: bobLockRes.result.lockId,
+      },
+    },
+    { verifiedOrigin: origin },
+    { ...bobOpts, approve: undefined },
+  );
+  assert.equal(bobRefundNoApprove.error.code, 'user_rejected');
+
+  const bobRefundRes = await handleCrossChainRpcRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'req_bob_refund_poison',
+      method: 'lotus_htlcRefund',
+      params: {
+        swapId,
+        chain: 'bitcoin',
+        caip2: bobAccounts.find((a) => a.chain === 'bitcoin').caip2,
+        lockId: bobLockRes.result.lockId,
+        refundAddress: attackerBtc.address, // MUST be ignored!
+        feeSats: 90_000, // MUST be ignored!
+        broadcast: true,
+      },
+    },
+    { verifiedOrigin: origin },
+    bobOpts,
+  );
+  assert.ok('result' in bobRefundRes, `Bob refund succeeded: ${JSON.stringify(bobRefundRes)}`);
+  const bobRefund = bobRefundRes.result;
+  assert.equal(bobRefund.broadcasted, true);
   assert.equal(bobRefund.refundedAtUnix, T_B);
+  const bobRefundRaw = btcBroadcasts.get(bobRefund.txid);
+  const bobRefundParsed = parseTransaction(hexToBytes(bobRefundRaw), BTC_REGTEST);
+  assert.equal(bobRefundParsed.ok, true);
+  const expectedBobScriptHex = bytesToHex(lockingScript(decodeAddress(bobBtcAcct.address, BTC_REGTEST).value.destination));
+  assert.equal(bytesToHex(bobRefundParsed.value.outputs[0].scriptPubKey), expectedBobScriptHex);
+  assert.notEqual(bytesToHex(bobRefundParsed.value.outputs[0].scriptPubKey), attackerScriptHex);
+  const bobRefundFee = 100_000n - bobRefundParsed.value.outputs[0].value;
+  assert.ok(bobRefundFee > 0n && bobRefundFee <= 10_000n, `Wallet-computed refund fee ${bobRefundFee}`);
+
+  // Also test refundExpiredResponderSwaps auto-refunds an expired responder_locked swap directly
+  updateSwapState(swapId, 'responder_locked', {}, { storage: storageBob });
+  const autoRefunded = await refundExpiredResponderSwaps({
+    seed: seedBob,
+    network: 'regtest',
+    storage: storageBob,
+    fetchImpl,
+  });
+  assert.equal(autoRefunded.length, 1);
+  assert.equal(autoRefunded[0].swapId, swapId);
+  assert.equal(autoRefunded[0].broadcasted, true);
 
   // Status query returns SDK HtlcStatusResult shape
   const status = await htlcGetStatus(bobSession, {
@@ -1010,4 +1217,65 @@ test('StateCiphertext bundle round-trips pending swaps without secrets and prese
   });
   const parsedLegacy = parseVaseStateBundleBytes(legacyBytes, checkpoint);
   assert.deepEqual(parsedLegacy.pendingSwaps, []);
+});
+
+test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpiredResponderSwaps in periodic sync', async () => {
+  const accessSrc = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  assert.match(accessSrc, /crossChain:\s*\{[\s\S]*?approve:\s*requestCrossChainApproval/);
+  assert.match(accessSrc, /<CrossChainApproval\b/);
+
+  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  assert.match(liveSrc, /checkExpiredCrossChainSwaps\(client\)/);
+  assert.match(liveSrc, /refundExpiredResponderSwaps/);
+
+  const server = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
+    const html = await renderToString(
+      createSSRApp(CrossChainApproval, {
+        origin: 'https://padmaswap.com',
+        network: 'mainnet',
+        kind: 'lock',
+        role: 'responder',
+        swapId: 'swap_1234',
+        chain: 'bitcoin',
+        asset: 'BTC',
+        amountAtoms: '100000',
+        amountFormatted: '0.001 BTC',
+        feeAtoms: '1200',
+        feeFormatted: '0.000012 BTC',
+        hashLockHex: 'ab'.repeat(32),
+        refundTimeUnix: T_B,
+        initiatorRefundTimeUnix: T_A,
+        responderRefundTimeUnix: T_B,
+        lockDestination: 'bc1qexamplehtlc',
+        recipientPubkeyHex: '02' + '11'.repeat(32),
+        counterparty: {
+          verified: true,
+          chain: 'lotus',
+          asset: 'XPI',
+          amountAtoms: '1000000',
+          amountFormatted: '1 XPI',
+          hashLockHex: 'ab'.repeat(32),
+          refundTimeUnix: T_A,
+          confirmations: 6,
+        },
+      }),
+    );
+    assert.match(html, /Approve BTC Responder Lock/);
+    assert.match(html, /0\.001 BTC/);
+    assert.match(html, /1 XPI/);
+    assert.match(html, /Verified on-chain \(6 conf\)/);
+    assert.match(html, new RegExp('ab'.repeat(32)));
+    assert.match(html, new RegExp(String(T_B)));
+    assert.match(html, new RegExp(String(T_A)));
+    assert.match(html, /data-testid="cross-chain-approve"/);
+    assert.match(html, /data-testid="cross-chain-reject"/);
+  } finally {
+    await server.close();
+  }
 });

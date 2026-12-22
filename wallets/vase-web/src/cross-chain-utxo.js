@@ -19,6 +19,7 @@ import {
   buildBitcoinFamilyHtlcScript,
 } from '@givelotus/browser-connect/wallet';
 import { compileContract, hex as compilerHex, unhex as compilerUnhex } from '@givelotus/compiler/browser';
+import { HTLC_CONTRACT_SOURCE } from '@givelotus/compiler/std-sources';
 import {
   finalizeTransactionCall,
   prepareTransactionCall,
@@ -61,24 +62,8 @@ const HEX_32_RE = /^[0-9a-fA-F]{64}$/;
 const HEX_33_PUBKEY_RE = /^0[23][0-9a-fA-F]{64}$/;
 const ZERO_TOKEN_ID = '00'.repeat(32);
 
-// Canonical Lotus HTLC contract source (mirrors `@givelotus/compiler` std/custody/htlc.lotus):
-// SHA-256 over exactly 32 bytes; refund by Unix time (median time past, lock type 2).
-const LOTUS_HTLC_CONTRACT_SOURCE = `pragma edition "2026.2";
-pragma optimizer "v2";
-
-contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_time: Int> {
-  function claim(sig: Signature, preimage: Bytes32) {
-    require(size(preimage) == 32);
-    require(sha256(preimage) == secret_hash);
-    require(checksig(sig, recipient));
-  }
-
-  function refund(sig: Signature) {
-    require(check_lock(2, refund_time));
-    require(checksig(sig, refund_key));
-  }
-}
-`;
+/** Hard cap on Lotus HTLC claim/refund transaction fee (10 XPI). */
+export const MAX_LOTUS_HTLC_FEE_ATOMS = 10_000_000n;
 
 export const FOREIGN_UTXO_CHAINS = Object.freeze([
   'bitcoin',
@@ -121,6 +106,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'esplora',
     dustSats: 546n,
     defaultFeeSats: 1500n,
+    defaultFeeRateSatPerVbyte: 10n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 200n,
+    maxFeeSats: 50_000n,
   }),
   bitcoincash: Object.freeze({
     mainnet: BCH_MAINNET,
@@ -132,6 +121,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'chronik',
     dustSats: 546n,
     defaultFeeSats: 1000n,
+    defaultFeeRateSatPerVbyte: 2n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 50n,
+    maxFeeSats: 20_000n,
   }),
   ecash: Object.freeze({
     mainnet: XEC_MAINNET,
@@ -143,6 +136,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'chronik',
     dustSats: 546n,
     defaultFeeSats: 1000n,
+    defaultFeeRateSatPerVbyte: 2n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 50n,
+    maxFeeSats: 20_000n,
   }),
   dogecoin: Object.freeze({
     mainnet: DOGE_MAINNET,
@@ -154,6 +151,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'blockbook',
     dustSats: 1_000_000n,
     defaultFeeSats: 10_000_000n,
+    defaultFeeRateSatPerVbyte: 20_000n,
+    minFeeRateSatPerVbyte: 10_000n,
+    maxFeeRateSatPerVbyte: 500_000n,
+    maxFeeSats: 100_000_000n,
   }),
 });
 
@@ -260,7 +261,88 @@ export function resolveForeignChain(chain, network = 'mainnet') {
     defaultAdapter: entry.defaultAdapter,
     dustSats: entry.dustSats,
     defaultFeeSats: entry.defaultFeeSats,
+    defaultFeeRateSatPerVbyte: entry.defaultFeeRateSatPerVbyte,
+    minFeeRateSatPerVbyte: entry.minFeeRateSatPerVbyte,
+    maxFeeRateSatPerVbyte: entry.maxFeeRateSatPerVbyte,
+    maxFeeSats: entry.maxFeeSats,
   };
+}
+
+/**
+ * Compute a wallet-owned, hard-capped fee for a foreign-chain HTLC lock, claim,
+ * or refund transaction from the wallet's own fee rate (NEVER from page input).
+ */
+export function computeForeignHtlcFee({
+  chain,
+  network = 'mainnet',
+  txKind = 'lock',
+  inputCount = 1,
+  hasChange = true,
+  hasWitnessInputs = false,
+  feeRateSatPerVbyte,
+}) {
+  const info = resolveForeignChain(chain, network);
+  let rate = info.defaultFeeRateSatPerVbyte;
+  if (feeRateSatPerVbyte !== undefined && feeRateSatPerVbyte !== null) {
+    const parsed =
+      typeof feeRateSatPerVbyte === 'bigint'
+        ? feeRateSatPerVbyte
+        : typeof feeRateSatPerVbyte === 'number' && Number.isFinite(feeRateSatPerVbyte) && feeRateSatPerVbyte > 0
+          ? BigInt(Math.ceil(feeRateSatPerVbyte))
+          : null;
+    if (parsed !== null && parsed > 0n) {
+      rate = parsed;
+    }
+  }
+  if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
+  if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+
+  const inputs = Math.max(1, Number.isSafeInteger(inputCount) ? inputCount : 1);
+  let estimatedVbytes;
+  if (txKind === 'claim') {
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 195 : 320;
+  } else if (txKind === 'refund') {
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 180 : 290;
+  } else {
+    const perInput = info.chain === 'bitcoin' && hasWitnessInputs ? 68 : 148;
+    const lockOutput = info.htlcKind === 'p2wsh' ? 43 : 32;
+    const changeOutput = hasChange ? 34 : 0;
+    estimatedVbytes = 12 + inputs * perInput + lockOutput + changeOutput;
+  }
+
+  let feeSats = BigInt(estimatedVbytes) * rate;
+  const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
+  if (feeSats < minRelayFee) feeSats = minRelayFee;
+  if (feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
+
+  return {
+    feeSats,
+    feeRateSatPerVbyte: rate,
+    estimatedVbytes,
+    maxFeeSats: info.maxFeeSats,
+  };
+}
+
+function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats }) {
+  if (feeSats !== undefined) {
+    const explicit = toBigIntSats(feeSats, 'feeSats');
+    if (explicit <= 0n) {
+      throw new RangeError('feeSats must be positive.');
+    }
+    if (explicit > info.maxFeeSats) {
+      throw new RangeError(`feeSats (${explicit}) exceeds wallet hard cap (${info.maxFeeSats} sats) for ${info.chain}.`);
+    }
+    return explicit;
+  }
+  return computeForeignHtlcFee({
+    chain: info.chain,
+    network: info.network,
+    txKind,
+    inputCount,
+    hasChange,
+    hasWitnessInputs,
+    feeRateSatPerVbyte,
+  }).feeSats;
 }
 
 // ---------------------------------------------------------------------------
@@ -399,6 +481,7 @@ export function buildAndSignHtlcClaimTx({
   preimageHex,
   recipientSecretKey,
   destinationAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
@@ -411,7 +494,7 @@ export function buildAndSignHtlcClaimTx({
   const preimageBytes = hexToBytes(preimageHex.toLowerCase());
   const privKey = normalizeSecretKey(recipientSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
+  const fee = resolveBoundedForeignFee(info, { txKind: 'claim', feeRateSatPerVbyte, feeSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC claim output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -508,6 +591,7 @@ export function buildAndSignHtlcRefundTx({
   refundTimeUnix,
   senderSecretKey,
   destinationAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
@@ -524,7 +608,7 @@ export function buildAndSignHtlcRefundTx({
   const scriptBytes = normalizeHtlcScript(htlcScript);
   const privKey = normalizeSecretKey(senderSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
+  const fee = resolveBoundedForeignFee(info, { txKind: 'refund', feeRateSatPerVbyte, feeSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC refund output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -620,6 +704,7 @@ export function buildAndSignHtlcLockTx({
   amountSats,
   senderSecretKey,
   changeAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
@@ -638,13 +723,20 @@ export function buildAndSignHtlcLockTx({
   const p2pkhScript = lockingScript({ kind: 'p2pkh', hash: pubkeyHash });
 
   const lockAmount = toBigIntSats(amountSats, 'amountSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
   if (lockAmount < info.dustSats) {
     throw new RangeError(`HTLC lock amount (${lockAmount} sats) is below dust (${info.dustSats} sats).`);
   }
 
   const selected = [];
   let totalIn = 0n;
+  let fee = resolveBoundedForeignFee(info, {
+    txKind: 'lock',
+    inputCount: 1,
+    hasChange: Boolean(changeAddress),
+    hasWitnessInputs: false,
+    feeRateSatPerVbyte,
+    feeSats,
+  });
   for (const u of utxos) {
     const val = toBigIntSats(u.valueSats ?? u.value, 'utxo.valueSats');
     selected.push({
@@ -654,6 +746,14 @@ export function buildAndSignHtlcLockTx({
       witness: Boolean(u.witness ?? (info.chain === 'bitcoin' && u.scriptType === 'p2wpkh')),
     });
     totalIn += val;
+    fee = resolveBoundedForeignFee(info, {
+      txKind: 'lock',
+      inputCount: selected.length,
+      hasChange: Boolean(changeAddress),
+      hasWitnessInputs: selected.every((s) => s.witness),
+      feeRateSatPerVbyte,
+      feeSats,
+    });
     if (totalIn >= lockAmount + fee) break;
   }
   if (totalIn < lockAmount + fee) {
@@ -840,7 +940,7 @@ export function compileLotusHtlcContract({
   const recipientXOnlyHex = toLotusXOnlyPubkeyHex(recipientPubkeyHex);
   const senderXOnlyHex = toLotusXOnlyPubkeyHex(senderPubkeyHex);
   const secretHash = hashLockHex.toLowerCase();
-  const artifact = compileContract(LOTUS_HTLC_CONTRACT_SOURCE, {
+  const artifact = compileContract(HTLC_CONTRACT_SOURCE, {
     contract: 'HTLC',
     bindings: {
       HTLC: {
@@ -1132,6 +1232,12 @@ export function buildAndSignLotusHtlcSpendTx({
       },
     },
   });
+
+  if (plan.feeAtoms > MAX_LOTUS_HTLC_FEE_ATOMS) {
+    throw new RangeError(
+      `Lotus HTLC fee (${plan.feeAtoms} atoms) exceeds wallet hard cap (${MAX_LOTUS_HTLC_FEE_ATOMS} atoms).`,
+    );
+  }
 
   const signatures = Object.fromEntries(
     plan.requests.map((req) => [
@@ -1549,12 +1655,41 @@ export function createForeignChainClient({
     return { spent, spendTxid, preimageHex };
   }
 
+  /**
+   * Read the wallet's own fee rate estimate (sat/vB) from the foreign-chain
+   * endpoint, clamped to `[minFeeRateSatPerVbyte, maxFeeRateSatPerVbyte]`.
+   * Falls back to `info.defaultFeeRateSatPerVbyte` if the endpoint does not
+   * expose fee estimates.
+   */
+  async function getFeeRate() {
+    if (mode === 'esplora') {
+      try {
+        const res = await request('/fee-estimates', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const estimates = await readResponseJson(res);
+        const rawRate = Number(estimates?.['3'] ?? estimates?.['6'] ?? estimates?.['1'] ?? NaN);
+        if (Number.isFinite(rawRate) && rawRate > 0) {
+          let rate = BigInt(Math.ceil(rawRate));
+          if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
+          if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+          return rate;
+        }
+      } catch {
+        // Fallback to wallet default fee rate when endpoint does not serve /fee-estimates (e.g. regtest).
+      }
+    }
+    return info.defaultFeeRateSatPerVbyte;
+  }
+
   return {
     chain: info.chain,
     network: info.network,
     adapter: mode,
     baseUrl,
     getTipInfo,
+    getFeeRate,
     getUtxos,
     broadcastTx,
     getTx,

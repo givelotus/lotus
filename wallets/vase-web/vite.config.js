@@ -1,10 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'lotus-compiler-std-sources',
+    resolveId(id) {
+      if (id === '@givelotus/compiler/std-sources') return '\0lotus-compiler-std-sources';
+      return null;
+    },
+    load(id) {
+      if (id !== '\0lotus-compiler-std-sources') return null;
+      const htlcSource = readFileSync(resolve('../../tools/lotus-compiler/std/custody/htlc.lotus'), 'utf8');
+      return `export const HTLC_CONTRACT_SOURCE = ${JSON.stringify(htlcSource)};\nexport const STD_CONTRACT_SOURCES = Object.freeze({ 'std/custody/htlc': HTLC_CONTRACT_SOURCE });\n`;
+    },
+  }],
   resolve: {
     // @givelotus/ui is consumed from source; keep one copy of vue/reka-ui (from this package).
     dedupe: ['vue', 'reka-ui'],

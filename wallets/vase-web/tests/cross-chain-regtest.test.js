@@ -49,11 +49,13 @@ import {
 } from '../src/cross-chain-rpc.js';
 import { DEFAULT_FOREIGN_ENDPOINTS } from '../src/cross-chain-utxo.js';
 
-const LOTUSD_BIN =
-  process.env.LOTUS_REGTEST_BIN ||
-  process.env.LOTUS_V2_REGTEST_BIN ||
-  process.env.LOTUS_BIN ||
-  '';
+const DEFAULT_LOTUSD_CANDIDATES = [
+  process.env.LOTUS_REGTEST_BIN,
+  process.env.LOTUS_V2_REGTEST_BIN,
+  process.env.LOTUS_BIN,
+  new URL('../../../daemon/.build/v2/src/lotusd', import.meta.url).pathname,
+].filter(Boolean);
+const LOTUSD_BIN = DEFAULT_LOTUSD_CANDIDATES.find((p) => existsSync(p)) || '';
 const BITCOIND_IMAGE = process.env.BITCOIND_IMAGE || 'lncm/bitcoind:v27.0';
 const ESPLORA_PORT = 3002; // Vase's exact regtest Esplora port (`DEFAULT_FOREIGN_ENDPOINTS.bitcoin.regtest`)
 
@@ -199,7 +201,12 @@ async function startRegtestLotusd() {
 
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    if (closed) throw new Error('lotusd exited during startup');
+    if (closed) {
+      const logTail = existsSync(join(datadir, 'lotusd.log'))
+        ? readFileSync(join(datadir, 'lotusd.log'), 'utf8').slice(-800)
+        : '';
+      throw new Error(`lotusd exited during startup: ${logTail}`);
+    }
     try {
       await rpc('getblockcount');
       break;
@@ -562,15 +569,26 @@ test(
 
       // Wire live Vase connect-session.js sessions WITHOUT overriding endpoints or network!
       // Wallet MUST detect `regtest` from `getWallet().network` and connect to `127.0.0.1:3002`!
+      // Every lock, claim, and refund MUST go through explicit user approval.
+      const aliceApprovals = [];
+      const bobApprovals = [];
       const aliceCrossChainOpts = {
         getSeed: () => seedAlice,
         getWallet: async () => aliceWallet,
         storage: storageAlice,
+        approve: async (details) => {
+          aliceApprovals.push(details);
+          return { approved: true };
+        },
       };
       const bobCrossChainOpts = {
         getSeed: () => seedBob,
         getWallet: async () => bobWallet,
         storage: storageBob,
+        approve: async (details) => {
+          bobApprovals.push(details);
+          return { approved: true };
+        },
       };
 
       aliceSession = createLiveSessionAdapter({
@@ -614,7 +632,31 @@ test(
       assert.match(prep1.swapId, /^swap_[0-9a-f]{32}$/);
       assert.equal('preimageHex' in prep1, false);
 
-      // Alice locks 1,000,000 atoms XPI on real lotusd
+      // Refusal: signing without approve hook or with rejection FAILS CLOSED on live regtest
+      const noApproveRegtest = await handleCrossChainRpcRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'regtest_no_approve',
+          method: 'lotus_htlcCreateLock',
+          params: {
+            terms: {
+              swapId: prep1.swapId,
+              chain: 'lotus',
+              caip2: aliceXpi.caip2,
+              hashLockHex: prep1.hashLockHex,
+              amountAtoms: '1000000',
+              senderPubkeyHex: aliceXpi.publicKeyHex,
+              recipientPubkeyHex: bobXpi.publicKeyHex,
+              refundTimeUnix: tA1,
+            },
+          },
+        },
+        { verifiedOrigin: 'https://padmaswap.com' },
+        { ...aliceCrossChainOpts, approve: undefined },
+      );
+      assert.equal(noApproveRegtest.error.code, 'user_rejected');
+
+      // Alice locks 1,000,000 atoms XPI on real lotusd (explicitly approved)
       const aliceXpiLock1 = await htlcCreateLock(aliceSession, {
         terms: {
           swapId: prep1.swapId,
@@ -630,6 +672,9 @@ test(
         },
       });
       assert.equal(aliceXpiLock1.broadcasted, true);
+      assert.equal(aliceApprovals.at(-1).kind, 'lock');
+      assert.equal(aliceApprovals.at(-1).amountAtoms, '1000000');
+      assert.equal(aliceApprovals.at(-1).asset, 'XPI');
 
       const aliceXpiCounterparty1 = {
         chain: 'lotus',
@@ -783,12 +828,17 @@ test(
       await btc.mine(6);
 
       // Alice claims Bob's BTC HTLC WITHOUT passing preimageHex (kept inside Alice's wallet!)
+      // Also pass attacker `recipientAddress` and uncapped `feeSats` to prove real regtest tx ignores both!
+      const attackerBtcAddr = await btc.rpc('getnewaddress', ['attacker', 'bech32'], 'miner');
       const aliceBtcClaim1 = await htlcClaim(aliceSession, {
         swapId: prep1.swapId,
         chain: 'bitcoin',
         caip2: aliceBtc.caip2,
         lockId: bobBtcLock1.lockId,
         hashLockHex: prep1.hashLockHex,
+        recipientAddress: attackerBtcAddr,
+        feeSats: 80_000,
+        initiatorRefundTimeUnix: tB1 + 100, // tampered -> ignored in favor of stored tA1
         counterparty: {
           chain: 'bitcoin',
           hashLockHex: prep1.hashLockHex,
@@ -802,6 +852,15 @@ test(
       assert.equal(aliceBtcClaim1.broadcasted, true);
       await btc.mine(1);
       assert.equal(await btc.rpc('gettxout', [bobBtcLock1.txid, 0]), null, 'BTC HTLC output is spent on bitcoind');
+      const claimedBtcTx = await btc.rpc('getrawtransaction', [aliceBtcClaim1.txid, true]);
+      assert.equal(
+        claimedBtcTx.vout[0].scriptPubKey.address,
+        aliceBtc.address,
+        'BTC claim MUST pay Alice wallet-derived address, NEVER attacker recipientAddress',
+      );
+      const claimPaidSats = Math.round(claimedBtcTx.vout[0].value * 1e8);
+      const claimFeeSats = 100_000 - claimPaidSats;
+      assert.ok(claimFeeSats > 0 && claimFeeSats <= 10_000, `BTC claim used wallet-computed capped fee (${claimFeeSats} sats)`);
 
       // Bob reads the revealed 32-byte preimage from bitcoind/Esplora via htlcGetStatus
       const bobBtcStatus1 = await htlcGetStatus(bobSession, {

@@ -23,6 +23,7 @@
     "fund:live": "node scripts/fund-live.mjs",
     "test:mining": "node tests/mining-regtest.mjs",
     "test:coin-renewal": "node tests/coin-renewal-regtest.mjs",
+    "test:cross-chain-regtest": "node --test tests/cross-chain-regtest.test.js",
     "build:site-demo": "vite build --mode site-demo --outDir dist-practice --emptyOutDir && node scripts/package.mjs --site-demo",
     "test:recovery": "node tests/recovery-code.mjs",
     "test:account-wallet": "node --test tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js",

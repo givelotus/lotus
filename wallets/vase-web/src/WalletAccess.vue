@@ -78,6 +78,7 @@ import lotusIconUrl from '../public/lotus-icon.png';
 // pop-open parses only the lightweight unlock/create shell.
 const AuthApproval = defineAsyncComponent(() => import('./AuthApproval.vue'));
 const MessageSignApproval = defineAsyncComponent(() => import('./MessageSignApproval.vue'));
+const CrossChainApproval = defineAsyncComponent(() => import('./CrossChainApproval.vue'));
 const CheckoutApproval = defineAsyncComponent(() => import('./CheckoutApproval.vue'));
 const SessionAllowanceBanner = defineAsyncComponent(() => import('./SessionAllowanceBanner.vue'));
 const RelaySessionBanner = defineAsyncComponent(() => import('./RelaySessionBanner.vue'));
@@ -144,6 +145,7 @@ const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
 const connectIntentApproval = ref(null);
 const connectSignMessageApproval = ref(null);
+const connectCrossChainApproval = ref(null);
 const connectCompleted = ref(null);
 const relayPairingApproval = ref(null);
 const relayHandoffComplete = ref(false);
@@ -687,6 +689,29 @@ function decideSignMessage(approved) {
   const finish = pendingSignMessageResolve;
   finish({ approved });
 }
+let pendingCrossChainResolve = null;
+function requestCrossChainApproval(approval, signal) {
+  return new Promise((resolve) => {
+    connectCrossChainApproval.value = approval;
+    connectBusy.value = false;
+    const finish = (decision) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (pendingCrossChainResolve === finish) pendingCrossChainResolve = null;
+      connectCrossChainApproval.value = null;
+      resolve(decision);
+    };
+    const onAbort = () => finish({ approved: false });
+    pendingCrossChainResolve = finish;
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+function decideCrossChain(approved) {
+  if (!pendingCrossChainResolve) return;
+  lastConnectDecision = approved ? 'approved' : 'rejected';
+  connectBusy.value = true;
+  const finish = pendingCrossChainResolve;
+  finish({ approved });
+}
 function requestRelayPairingApproval(proposal) {
   return new Promise((resolve) => {
     relayPairingApproval.value = proposal;
@@ -801,6 +826,7 @@ function startAuthBridge() {
           const current = activeSeed();
           return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
         },
+        approve: requestCrossChainApproval,
       },
       couponDrops: {
         getSeed: () => activeSeed(),
@@ -1107,6 +1133,10 @@ function lock(options) {
   pendingSignMessageResolve = null;
   pendingSignMessage?.({ approved: false });
   connectSignMessageApproval.value = null;
+  const pendingCrossChain = pendingCrossChainResolve;
+  pendingCrossChainResolve = null;
+  pendingCrossChain?.({ approved: false });
+  connectCrossChainApproval.value = null;
   const pendingRelay = pendingRelayProposeResolve;
   pendingRelayProposeResolve = null;
   pendingRelay?.({ approved: false });
@@ -1730,6 +1760,35 @@ onBeforeUnmount(() => {
       @cancel="decideSignMessage(false)"
     />
   </main>
+  <main v-else-if="seed && connectCrossChainApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
+    <CrossChainApproval
+      :origin="connectCrossChainApproval.origin"
+      :network="connectCrossChainApproval.network || ''"
+      :network-badge="connectCrossChainApproval.networkBadge || null"
+      :kind="connectCrossChainApproval.kind"
+      :role="connectCrossChainApproval.role || 'initiator'"
+      :swap-id="connectCrossChainApproval.swapId || ''"
+      :chain="connectCrossChainApproval.chain"
+      :asset="connectCrossChainApproval.asset"
+      :amount-atoms="connectCrossChainApproval.amountAtoms"
+      :amount-formatted="connectCrossChainApproval.amountFormatted"
+      :fee-atoms="connectCrossChainApproval.feeAtoms ?? null"
+      :fee-formatted="connectCrossChainApproval.feeFormatted || ''"
+      :hash-lock-hex="connectCrossChainApproval.hashLockHex || ''"
+      :refund-time-unix="connectCrossChainApproval.refundTimeUnix ?? null"
+      :initiator-refund-time-unix="connectCrossChainApproval.initiatorRefundTimeUnix ?? null"
+      :responder-refund-time-unix="connectCrossChainApproval.responderRefundTimeUnix ?? null"
+      :destination-address="connectCrossChainApproval.destinationAddress || ''"
+      :lock-destination="connectCrossChainApproval.lockDestination || ''"
+      :recipient-pubkey-hex="connectCrossChainApproval.recipientPubkeyHex || ''"
+      :counterparty="connectCrossChainApproval.counterparty || null"
+      :broadcast="connectCrossChainApproval.broadcast !== false"
+      :response-mode="extApproval ? 'message-channel' : 'fragment'"
+      :busy="connectBusy"
+      @approve="decideCrossChain(true)"
+      @cancel="decideCrossChain(false)"
+    />
+  </main>
   <main v-else-if="connectCompleted" class="wallet panel wallet-access" data-testid="connect-complete-panel">
     <h1>
       {{ connectCompleted.status === 'rejected'
@@ -1763,7 +1822,7 @@ onBeforeUnmount(() => {
       <a href="/" data-testid="connect-open-wallet-link">Open Vase wallet</a>
     </div>
   </main>
-  <main v-else-if="seed && isOpenerConnectFlow && !connectApproval && !connectIntentApproval && !connectSignMessageApproval" class="wallet panel wallet-access" data-testid="connect-waiting-panel">
+  <main v-else-if="seed && isOpenerConnectFlow && !connectApproval && !connectIntentApproval && !connectSignMessageApproval && !connectCrossChainApproval" class="wallet panel wallet-access" data-testid="connect-waiting-panel">
     <h1>{{ connectStatus === 'processing' ? 'Completing request…' : 'Connecting…' }}</h1>
     <p role="status" class="muted">
       {{ connectOriginInfo?.domain
