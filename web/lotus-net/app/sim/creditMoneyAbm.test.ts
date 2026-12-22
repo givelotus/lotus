@@ -467,4 +467,49 @@ describe('Credit-Money ABM', () => {
       `expected Lotus Y30 longHorizonPct in [72, 85], got ${y30.lotus.longHorizonPct}%`,
     );
   });
+
+  it('11. stimulus_2020 Cantillon & post-data projection regressions: ZIRP+deficit concentrates wealth above Lotus, and empirical 50y projections avoid single-quarter anomalies', () => {
+    // 2020 Stimulus / Inflation (1% rate, 38% deficit): financial repression + broad-money
+    // creation must concentrate wealth above Lotus at 10y, 30y, and 50y while still showing
+    // the Two Bad Choices tradeoff (lower underwaterPct than Volcker, severe PP erosion).
+    for (const months of [120, 360, 600]) {
+      const snap = runCreditMoneySim(CREDIT_MONEY_PRESETS.stimulus_2020.params, months);
+      const l = snap.latest;
+      assert.ok(
+        l.gini > l.lotus.gini + 0.05,
+        `[stimulus_2020 m=${months}] expected Fiat Gini (${l.gini}) > Lotus Gini (${l.lotus.gini}) + 0.05`,
+      );
+      assert.ok(
+        l.top10SharePct > l.lotus.top10SharePct + 5,
+        `[stimulus_2020 m=${months}] expected Fiat Top 10% (${l.top10SharePct}%) > Lotus (${l.lotus.top10SharePct}%) + 5pp`,
+      );
+      assert.ok(Math.abs(snap.accounting.fiat.residual) < 1e-6);
+    }
+
+    // Post-data projections (m=600) use historical averages rather than freezing single-quarter anomalies:
+    // Japan does not freeze 2020 COVID Q4 (-4.2% GDP) for 20 years; UK/Germany do not freeze 2024 QT dips into deflation.
+    const jp50 = runCreditMoneySim(CREDIT_MONEY_PRESETS.japan_1990_2020.params, 600).latest;
+    assert.ok(
+      jp50.lotus.purchasingPower > 85,
+      `expected Japan 50y Lotus PP > 85 (no frozen -4.2% COVID crash), got ${jp50.lotus.purchasingPower}`,
+    );
+    const ukDataEnd = runCreditMoneySim(
+      CREDIT_MONEY_PRESETS.uk_1990_2025.params,
+      EMPIRICAL_CREDIT_MONEY_DATASETS.uk_1990_2025!.dataMonths,
+    ).latest;
+    const uk50 = runCreditMoneySim(CREDIT_MONEY_PRESETS.uk_1990_2025.params, 600).latest;
+    assert.ok(
+      uk50.purchasingPower < ukDataEnd.purchasingPower,
+      `expected UK 50y Fiat PP (${uk50.purchasingPower}) < end-of-data PP (${ukDataEnd.purchasingPower})`,
+    );
+    const deDataEnd = runCreditMoneySim(
+      CREDIT_MONEY_PRESETS.germany_1995_2025.params,
+      EMPIRICAL_CREDIT_MONEY_DATASETS.germany_1995_2025!.dataMonths,
+    ).latest;
+    const de50 = runCreditMoneySim(CREDIT_MONEY_PRESETS.germany_1995_2025.params, 600).latest;
+    assert.ok(
+      de50.purchasingPower < deDataEnd.purchasingPower,
+      `expected Germany 50y Fiat PP (${de50.purchasingPower}) < end-of-data PP (${deDataEnd.purchasingPower})`,
+    );
+  });
 });
