@@ -66,6 +66,11 @@ const linuxCheck = [
   './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
 ].join('\n')
 
+// The node serves its own wallet on the port it answers commands on (10604 on
+// mainnet, 11604 on testnet). This command prints a link that signs the browser in.
+const nodeWalletMainnet = './bin/lotus-cli getwalletpwaurl'
+const nodeWalletTestnet = './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getwalletpwaurl'
+
 const buildFromSource = [
   'git clone https://github.com/givelotus/lotusd.git',
   'cd lotusd',
@@ -122,7 +127,7 @@ const compilerBuild = [
           {{ t('downloads.releases.none') }}
           <a :href="repository">{{ t('downloads.releases.all') }}</a>
         </p>
-        <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
+        <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#node-wallet">{{ t('downloads.nodeWallet.link') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
       </LotusCard>
 
       <LotusCard class="dl-card">
@@ -209,6 +214,28 @@ const compilerBuild = [
         <NuxtLink :to="lp('/developers/#testnet-api')">{{ t('downloads.linuxTestnet.apiGuideLink') }}</NuxtLink>
       </template>
     </i18n-t>
+
+    <h2 id="node-wallet" tabindex="-1">{{ t('downloads.nodeWallet.heading') }}</h2>
+    <i18n-t keypath="downloads.nodeWallet.intro" tag="p" scope="global">
+      <template #dir><code>{{ linuxDirectory }}</code></template>
+    </i18n-t>
+    <p>{{ t('downloads.nodeWallet.mainnetLabel') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.mainnetAria')"><code>{{ nodeWalletMainnet }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.testnetLabel') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.testnetAria')"><code>{{ nodeWalletTestnet }}</code></pre>
+    <i18n-t keypath="downloads.nodeWallet.open" tag="p" scope="global">
+      <template #field><code>url</code></template>
+      <template #mainnetUrl><code>http://127.0.0.1:10604/wallet/</code></template>
+      <template #testnetUrl><code>http://127.0.0.1:11604/wallet/</code></template>
+    </i18n-t>
+    <p>{{ t('downloads.nodeWallet.expiry') }}</p>
+    <i18n-t keypath="downloads.nodeWallet.keys" tag="p" scope="global">
+      <template #vase>
+        <a v-if="config.publicWallet" :href="config.publicWallet">Vase</a>
+        <NuxtLink v-else :to="lp('/wallets/#vase')">Vase</NuxtLink>
+      </template>
+    </i18n-t>
+    <p class="note">{{ t('downloads.nodeWallet.testnetNote') }}</p>
 
     <i18n-t id="compiler" keypath="downloads.compilerInstall.heading" tag="h2" tabindex="-1" scope="global">
       <template #pkg><code>@givelotus/compiler</code></template>

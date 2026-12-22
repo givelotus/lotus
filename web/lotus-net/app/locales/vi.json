@@ -763,6 +763,19 @@
       "note": "Hãy dùng khóa thử nghiệm mới—chuỗi testnet có thể được đặt lại. Để truy vấn JSON-RPC cục bộ và Chronik, hãy xem {apiGuide}.",
       "apiGuideLink": "hướng dẫn API dành cho nhà phát triển"
     },
+    "nodeWallet": {
+      "link": "Ví của nút",
+      "heading": "Mở ví có sẵn trong nút của bạn",
+      "intro": "Nút Lotus có sẵn ví riêng: một ứng dụng web mà nút hiển thị trong trình duyệt của bạn, ngay trên cùng máy tính. Bạn không cần cài thêm gì. Trên Linux hoặc macOS, hãy để nút tiếp tục chạy, mở cửa sổ dòng lệnh thứ hai bên trong {dir} rồi yêu cầu nút cấp một đường liên kết.",
+      "mainnetLabel": "Nếu bạn đã khởi động nút ở mạng chính (mặc định):",
+      "mainnetAria": "Lấy đường liên kết tới ví của nút trên mạng chính",
+      "testnetLabel": "Nếu bạn đã khởi động nút testnet theo các bước ở trên:",
+      "testnetAria": "Lấy đường liên kết tới ví của nút trên testnet",
+      "open": "Lệnh sẽ in ra một đường liên kết sau chữ {field}. Liên kết bắt đầu bằng {mainnetUrl} trên mạng chính và {testnetUrl} trên testnet. Hãy mở nó bằng trình duyệt trên cùng máy tính, ví sẽ mở ra và đã đăng nhập sẵn. Tại đó bạn có thể tạo ví mới hoặc mở ví đã có.",
+      "expiry": "Liên kết chỉ dùng được một lần và hết hiệu lực sau hai phút. Hãy chạy lại lệnh mỗi khi cần liên kết mới, và đừng chia sẻ nó cho ai.",
+      "keys": "Khóa ví của bạn nằm lại trong nút, trên chính máy tính của bạn. Nếu bạn muốn một chiếc ví gọn nhẹ hơn cho các khoản thanh toán hằng ngày, hãy dùng {vase}.",
+      "testnetNote": "XPI trên testnet không có giá trị tiền tệ."
+    },
     "compilerInstall": {
       "heading": "Cài đặt Trình biên dịch Lotus ({pkg} {version})",
       "npmIntro": "Cài đặt công cụ dòng lệnh {pkg} ({version}) đã phát hành từ npm (Node.js 20+), bao gồm {compileCmd}, {shortCmd}, công cụ {tokenCmd} và gói {stdPkg} tích hợp sẵn của Ấn bản 2026.3. Xem các ví dụ hoàn chỉnh trong {gallery}:",
