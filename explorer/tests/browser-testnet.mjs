@@ -19,7 +19,7 @@ for (const engine of [chromium, webkit]) {
     const returnLink = page.getByRole('link', {name: 'Back to Lotus.net'});
     assert.ok(await returnLink.isVisible());
     assert.equal(await returnLink.getAttribute('href'), 'https://lotus.net/');
-    await page.getByText(/(?:PRIVATE )?TESTNET.*TEST FUNDS ONLY/).waitFor();
+    await page.getByText(/(?:PRIVATE )?TESTNET · LOTUS$/).waitFor();
     await page.getByRole('heading', {name: 'Latest blocks'}).waitFor();
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await noOverflow();

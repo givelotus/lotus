@@ -319,8 +319,8 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
       : 'unpinned explorer (oracle disabled)';
     return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
-  const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
-  freshness.append(link('/status', 'View index freshness and coverage'));
+  const freshness = node('p');
+  freshness.append(link('/status', 'Index status'));
   return { elements: [price.section, grid, freshness, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 

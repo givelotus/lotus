@@ -162,8 +162,8 @@ if (pinned) {
   }
   testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
-    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
-    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
+    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS'
+    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS' : 'LOTUS';
   watchHrp = profile.native_address_hrp;
   nodeHashOrder = profile.rpc_genesis_byte_order;
   const genesisDisplay = convertNodeHash(profile.genesis_chronik_hex, nodeHashOrder);
