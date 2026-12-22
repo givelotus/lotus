@@ -6,6 +6,64 @@ export const EXT_AUTH_SCOPES = Object.freeze(['wallet-backup:read', 'wallet-back
 
 const NONCE_PATTERN = /^[0-9a-f]{64}$/;
 
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+export function encodeUnlockCredential(auth) {
+  if (!auth || typeof auth !== 'object') return null;
+  const isOpaque = auth.exportKey instanceof Uint8Array && auth.exportKey.length === 64;
+  const isPrf = !isOpaque && auth.prfKey instanceof Uint8Array && auth.prfKey.length === 32;
+  if ((!isOpaque && !isPrf) || typeof auth.credentialId !== 'string' || !Number.isSafeInteger(auth.keyEpoch) || auth.keyEpoch < 1) {
+    return null;
+  }
+  const secret = isOpaque ? auth.exportKey : auth.prfKey;
+  return {
+    kind: isOpaque ? 'opaque-export' : 'webauthn-prf',
+    credentialId: auth.credentialId,
+    keyEpoch: auth.keyEpoch,
+    secretB64: bytesToBase64(secret),
+  };
+}
+
+export function decodeUnlockCredential(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if ((raw.kind !== 'opaque-export' && raw.kind !== 'webauthn-prf') || typeof raw.secretB64 !== 'string') return null;
+  try {
+    const secret = base64ToBytes(raw.secretB64);
+    const expectedLen = raw.kind === 'opaque-export' ? 64 : 32;
+    if (secret.length !== expectedLen) return null;
+    return {
+      kind: raw.kind,
+      credentialId: raw.credentialId,
+      keyEpoch: raw.keyEpoch,
+      secret,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function consumeExtensionUnlockCredential(scope = globalThis) {
+  const res = await sendRuntimeMessage(
+    {
+      channel: ACCOUNT_HANDOFF_CHANNEL,
+      type: 'consume-unlock-credential',
+    },
+    scope,
+  );
+  return res?.ok && res.credential ? decodeUnlockCredential(res.credential) : null;
+}
+
 export function isValidExtAuthNonce(value) {
   return typeof value === 'string' && NONCE_PATTERN.test(value);
 }
@@ -97,7 +155,7 @@ export function stripExtAuthFromUrl(win = globalThis) {
 export async function completeExtensionAccountHandoff(
   authority,
   nonce,
-  { win = globalThis, timeoutMs = 8_000 } = {},
+  { win = globalThis, timeoutMs = 8_000, auth = null } = {},
 ) {
   if (!isValidExtAuthNonce(nonce)) {
     throw new Error('Invalid extension sign-in nonce.');
@@ -117,6 +175,7 @@ export async function completeExtensionAccountHandoff(
     token: assertion?.token,
     expiresAt: assertion?.expiresAt,
   };
+  const unlockCredential = encodeUnlockCredential(auth);
 
   const result = await new Promise((resolve) => {
     let settled = false;
@@ -148,6 +207,7 @@ export async function completeExtensionAccountHandoff(
         type: 'complete-login',
         nonce,
         assertion: payload,
+        ...(unlockCredential ? { unlockCredential } : {}),
       },
       targetOrigin,
     );

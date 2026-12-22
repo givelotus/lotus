@@ -5,11 +5,14 @@ import {
   ACCOUNT_HANDOFF_CHANNEL,
   ACCOUNT_NONCE_TTL_MS,
   ACCOUNT_SESSION_STORAGE_KEY,
+  ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY,
   NODE_PROFILE_CACHE_PREFIX,
   createBackgroundController,
 } from '../extension/background.js';
 import {
   completeExtensionAccountHandoff,
+  decodeUnlockCredential,
+  encodeUnlockCredential,
   readPendingExtAuthNonce,
   stripExtAuthFromUrl,
 } from '../src/extension-account-handoff.js';
@@ -452,4 +455,86 @@ test('web-tab handoff helpers parse nonce, post assertion to same origin, and st
     history: { replaceState: (_s, _t, u) => replaced2.push(u) },
   });
   assert.deepEqual(replaced2, ['/#top']);
+});
+
+test('extension account handoff stores unlockCredential in memory-only session storage and consumes it once', async () => {
+  const { api, dispatchMessage, sessionStore, localStore } = createMockExtensionApi();
+  createBackgroundController(api, {
+    expectedWalletOrigin: 'https://wallet.lotus.net',
+    now: () => 1_700_000_000_000,
+    randomBytes: (len) => new Uint8Array(len).fill(0xcd),
+  });
+
+  const extSender = {
+    id: api.runtime.id,
+    url: `chrome-extension://${api.runtime.id}/index.html`,
+  };
+  const webSender = {
+    id: api.runtime.id,
+    tab: { id: 1 },
+    frameId: 0,
+    url: 'https://wallet.lotus.net/?extAuth=' + 'cd'.repeat(32),
+  };
+
+  const started = await dispatchMessage(
+    { channel: ACCOUNT_HANDOFF_CHANNEL, type: 'start-login' },
+    extSender,
+  );
+  assert.equal(started.ok, true);
+
+  const exportKey = new Uint8Array(64).map((_, idx) => idx);
+  const encoded = encodeUnlockCredential({
+    exportKey,
+    credentialId: '33333333-3333-4333-8333-333333333333',
+    keyEpoch: 2,
+  });
+  assert.ok(encoded);
+  assert.equal(encoded.kind, 'opaque-export');
+
+  const completed = await dispatchMessage(
+    {
+      channel: ACCOUNT_HANDOFF_CHANNEL,
+      type: 'complete-login',
+      nonce: started.nonce,
+      assertion: {
+        accountId: '11111111-1111-4111-8111-111111111111',
+        sessionId: '22222222-2222-4222-8222-222222222222',
+        credentialEpoch: 2,
+        token: 'tok-ext-backup',
+        expiresAt: new Date(1_700_000_000_000 + 60_000).toISOString(),
+      },
+      unlockCredential: encoded,
+    },
+    webSender,
+  );
+  assert.equal(completed.ok, true);
+  assert.equal(sessionStore.has(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY), true);
+  assert.equal(localStore.size, 0);
+
+  // Non-extension sender must not be allowed to consume the unlock credential.
+  const denied = await dispatchMessage(
+    { channel: ACCOUNT_HANDOFF_CHANNEL, type: 'consume-unlock-credential' },
+    webSender,
+  );
+  assert.equal(denied.ok, false);
+  assert.equal(sessionStore.has(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY), true);
+
+  // Extension page consumes it once, and it is immediately deleted from session storage.
+  const consumed = await dispatchMessage(
+    { channel: ACCOUNT_HANDOFF_CHANNEL, type: 'consume-unlock-credential' },
+    extSender,
+  );
+  assert.equal(consumed.ok, true);
+  const decoded = decodeUnlockCredential(consumed.credential);
+  assert.ok(decoded);
+  assert.equal(decoded.kind, 'opaque-export');
+  assert.deepEqual(decoded.secret, exportKey);
+  assert.equal(sessionStore.has(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY), false);
+
+  const secondConsume = await dispatchMessage(
+    { channel: ACCOUNT_HANDOFF_CHANNEL, type: 'consume-unlock-credential' },
+    extSender,
+  );
+  assert.equal(secondConsume.ok, true);
+  assert.equal(secondConsume.credential, null);
 });

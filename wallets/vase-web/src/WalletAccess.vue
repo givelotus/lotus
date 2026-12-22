@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
@@ -35,6 +35,7 @@ import { detectExtensionRuntime } from './wallet-nav.js';
 import {
   clearExtensionAccountSession,
   completeExtensionAccountHandoff,
+  consumeExtensionUnlockCredential,
   getExtensionAccountSession,
   onExtensionAccountSessionUpdated,
   readPendingExtAuthNonce,
@@ -280,10 +281,63 @@ const extAuthHandoffError = ref('');
 const extAuthHandoffDone = ref(false);
 let extAuthCompleting = false;
 
+let extAccountRestoreInFlight = false;
+
+async function tryRestoreExtensionAccountWallet() {
+  if (
+    !extensionAccountEnabled ||
+    !extAccountSession.value ||
+    seed.value ||
+    !checkpoint.value ||
+    extAccountRestoreInFlight
+  ) {
+    return;
+  }
+  extAccountRestoreInFlight = true;
+  try {
+    const credential = await consumeExtensionUnlockCredential();
+    if (!credential) return;
+    extAccountBusy.value = true;
+    extAccountError.value = '';
+    extAccountStatus.value = 'Restoring your Lotus account wallet…';
+    try {
+      const chain = extensionAccountWalletChain(checkpoint.value, accountRecord.value);
+      const { restoreExtensionAccountWallet } = await loadAccountWalletFlow();
+      const opened = await restoreExtensionAccountWallet({
+        session: extAccountSession.value,
+        credential,
+        chain,
+        checkpoint: checkpoint.value,
+        serverOrigin: walletOrigin,
+      });
+      accountRecord.value = inspectAccountWallet(checkpoint.value);
+      accountPrevious.value = inspectPreviousAccountWallet(checkpoint.value);
+      walletIdentifier.value = vaultIdentifier(checkpoint.value);
+      seed.value = opened.seed;
+      mode.value = '';
+      error.value = '';
+      extAccountStatus.value = '';
+      accountNotice.value = opened.notice || '';
+      persistExtensionVaultSession(opened.seed);
+      connectSession?.notifyUnlocked();
+    } catch (failure) {
+      extAccountStatus.value = '';
+      extAccountError.value = failure instanceof Error ? failure.message : 'Could not restore Lotus account wallet.';
+    } finally {
+      extAccountBusy.value = false;
+    }
+  } finally {
+    extAccountRestoreInFlight = false;
+  }
+}
+
 async function refreshExtensionAccountSession() {
   if (!extensionAccountEnabled) return;
   try {
     extAccountSession.value = await getExtensionAccountSession();
+    if (extAccountSession.value && !seed.value && checkpoint.value) {
+      await tryRestoreExtensionAccountWallet();
+    }
   } catch {
     extAccountSession.value = null;
   }
@@ -324,7 +378,7 @@ async function signOutExtensionLotusiaAccount() {
   }
 }
 
-async function tryCompleteExtAuthHandoff(authority = null) {
+async function tryCompleteExtAuthHandoff(authority = null, auth = null) {
   if (!pendingExtAuthNonce.value || extAuthHandoffDone.value || extAuthCompleting) return;
   extAuthCompleting = true;
   extAuthHandoffError.value = '';
@@ -336,7 +390,7 @@ async function tryCompleteExtAuthHandoff(authority = null) {
       // Only auto-complete when the browser already has an active Lotusia session.
       await client.account();
     }
-    const outcome = await completeExtensionAccountHandoff(client, pendingExtAuthNonce.value);
+    const outcome = await completeExtensionAccountHandoff(client, pendingExtAuthNonce.value, { auth });
     if (outcome.ok) {
       extAuthHandoffDone.value = true;
       pendingExtAuthNonce.value = '';
@@ -984,10 +1038,12 @@ async function init() {
     inspectMode();
     if (isExtensionOrigin && !props.extSilent) {
       await tryRestoreExtensionVaultSession();
+      if (!seed.value && extensionAccountEnabled) {
+        await refreshExtensionAccountSession();
+      }
     }
     if (!props.extSilent && pendingExtAuthNonce.value) {
       if (mode.value === 'create') onboardingTab.value = 'restore';
-      void tryCompleteExtAuthHandoff();
     }
     if (!props.extSilent && pendingPairEntry.value && mode.value === 'create') {
       mode.value = 'pair';
@@ -2073,7 +2129,7 @@ onBeforeUnmount(() => {
 
       <template #settings-account>
         <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)" />
+          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
       </template>
     </LiveWallet>
   </div>
@@ -2116,15 +2172,15 @@ onBeforeUnmount(() => {
     <aside v-if="pendingClaimEntry && !claimOverlayOpen && mode" class="ext-auth-banner" data-testid="claim-pending-banner" role="status">
       <p class="small"><strong>Lotus Payment Link ready.</strong> {{ accountNotice || claimWalletNotice(hasExistingWallet ? 'unlock' : 'create') }}</p>
     </aside>
-    <section v-if="extensionAccountEnabled" class="ext-lotusia-card" data-testid="ext-lotusia-card" aria-label="Lotusia account">
+    <section v-if="extensionAccountEnabled" class="ext-lotusia-card" data-testid="ext-lotusia-card" aria-label="Lotus account">
       <template v-if="extAccountSession">
         <div class="ext-lotusia-meta">
-          <strong>Signed in with Lotusia</strong>
+          <strong>Signed in with Lotus account</strong>
           <span class="small muted">Account {{ extAccountSession.accountId.slice(0, 8) }}…</span>
         </div>
         <div class="ext-lotusia-actions">
           <button type="button" class="secondary ext-lotusia-btn" data-testid="ext-lotusia-refresh"
-            :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">Refresh session</button>
+            :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">Restore / Unlock wallet</button>
           <button type="button" class="secondary ext-lotusia-btn" data-testid="ext-lotusia-signout"
             :disabled="extAccountBusy" @click="signOutExtensionLotusiaAccount">Sign out</button>
         </div>
@@ -2132,7 +2188,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <button type="button" class="secondary ext-lotusia-signin-btn" data-testid="ext-lotusia-signin"
           :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">
-          {{ extAccountBusy ? 'Opening Lotusia sign-in…' : 'Sign in with Lotusia' }}
+          {{ extAccountBusy ? 'Opening Lotus sign-in…' : 'Sign in with Lotus account' }}
         </button>
       </template>
       <p v-if="extAccountStatus" role="status" class="small muted">{{ extAccountStatus }}</p>
@@ -2211,7 +2267,7 @@ onBeforeUnmount(() => {
       @busy-change="setAccountBusy"
       @signout="lock"
       @switch-signin="onboardingTab = 'restore'; error = ''"
-      @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+      @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
     />
     <div v-else-if="mode === 'create' && onboardingTab === 'restore'" class="onboarding-restore-hub">
       <AccountWalletPanel
@@ -2225,7 +2281,7 @@ onBeforeUnmount(() => {
         :perform="performAccount"
         @busy-change="setAccountBusy"
         @signout="lock"
-        @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+        @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
       />
       <div class="onboarding-alt">
         <p v-if="sharedAccountWallet && accountChain" class="passkey-divider" aria-hidden="true"><span>or restore another way</span></p>
@@ -2322,7 +2378,7 @@ onBeforeUnmount(() => {
       @busy-change="setAccountBusy"
       @signout="lock"
       @close="returnToCreate"
-      @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+      @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
     />
     <p v-if="offlineNotice" role="status" class="offline-notice small">
       <span>{{ offlineNotice }}</span>
@@ -2504,6 +2560,7 @@ onBeforeUnmount(() => {
 .onboarding-sliders {
   display: grid;
   gap: .5rem;
+  margin: .75rem 0 .5rem;
 }
 .onboarding-restore-hub {
   display: grid;
@@ -2743,6 +2800,7 @@ onBeforeUnmount(() => {
 .ext-lotusia-card {
   display: grid;
   gap: .5rem;
+  margin: 0 0 .85rem;
   padding: .7rem .85rem;
   border-radius: 12px;
   border: 1px solid var(--border-subtle);
