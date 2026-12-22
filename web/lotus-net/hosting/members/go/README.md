@@ -120,27 +120,65 @@ Campaign delivery is a separate workflow.
 ## Receiving address
 
 Migration 012 adds the optional authenticated `GET` and `PUT`
-`/api/member/wallet-address` route. It is on when two settings are
-present: `LOTUS_CITIZENS_NETWORK`, which names the network (`testnet`;
-`mainnet` is accepted and leaves wallet linking off until it exists
-there), and `LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN`, the Chronik index of
-the node Citizens uses on that network.
+`/api/member/wallet-address` route. One deployment serves Lotus mainnet and
+the testnet together. A member has a separate receiving address, scope and
+payout history on each, and saving or removing one leaves the other alone.
 
+| Setting | Meaning |
+| --- | --- |
+| `LOTUS_CITIZENS_MAINNET_CHRONIK_ORIGIN` | The Chronik index of the mainnet node. Mainnet is served when this is set. |
+| `LOTUS_CITIZENS_TESTNET_CHRONIK_ORIGIN` | The same for the testnet. |
+| `LOTUS_CITIZENS_NETWORK` and `LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN` | The earlier pair, from when one deployment served one network: the first names the network of the second. Still read, so a deployment that sets only this pair serves that one network as before, and one that sets both forms serves both. A network's own setting wins over the pair. Remove the pair from a deployment once its image reads the two settings above; then remove the reading of it here. |
+
+With no origin, wallet linking is off. Mainnet is the default network wherever
+it is served, and the testnet is where it is not; there is no setting for the
+default. An origin is HTTPS, or plain HTTP to a loopback or private address
+(the seeds' Chronik read relays are private endpoints).
+`LOTUS_CITIZENS_MINING_TLS_CA`, `_CERT` and `_KEY` are the client certificate
+for an HTTPS origin and are not used for an HTTP one. Citizens reads two paths
+from an origin: `GET /explorer/blocks/by-height/1` and `POST /branches/outputs`.
+
+**Which network a request is for.** `?network=mainnet` or `?network=testnet`
+on `/api/member/wallet-address` and `/api/member/mining/payouts`; without it,
+the default. A network this server does not serve answers 404. The address
+in a PUT must be on the network the request names (`xpi1…` on mainnet,
+`txpi1…` on the testnet), or the answer is 400. Test funds exist on the
+testnet only. `/api/v1/citizens/handles` reads handle bindings on both
+networks whichever is the default: an address picks its network by its
+prefix, a new binding goes to the network of the address the wallet presents,
+and a handle or key hash is looked up on the default network first. Its
+default is the wallet default above; a server with no Chronik origin takes it
+from `LOTUS_CITIZENS_NETWORK`, which may also be `regtest` there. An
+account still has one binding, so binding on one network replaces a binding
+on the other.
+
+**Where the network facts come from.** Profile IDs, address prefixes, RPC
+network names, hash byte order and chain IDs are generated from
+`docs/lotus/network-profiles/v1.json` into `network_profiles.generated.go` by
+`sdk/tools/generate_testnet_bindings.py`; nothing else in this package names
+them. Address validation has one implementation, `decodeLotusKeyhashAddress`.
+Migration 022 widens the saved-address check to admit the mainnet prefix; it
+can run any number of times, and existing testnet rows are untouched because
+rows are keyed by account, network profile and block one.
+
+Mainnet is one chain: a mainnet node that reports a chain ID other than the
+registry's is not read, and the mainnet routes answer 503. For the testnet,
 Citizens holds no genesis hash, block-one hash or index profile. It asks
 the node's index for block one and takes the answer: the testnet is reset
 from time to time, and a reset needs no new setting, registry or image.
-The answer is re-read every 30 seconds. Until the node has answered once,
-the wallet, mining and test funds routes return 503; start-up and
-`/readyz` do not wait for the node. Wallet links, mining payouts and test
-funds are recorded per block one, so they start empty on a reset chain.
+On both networks the answer is re-read every 30 seconds. Until a network's
+node has answered once, that network's wallet, mining and test funds routes
+return 503; start-up and `/readyz` do not wait for a node. Wallet links,
+mining payouts and test funds are recorded per block one, so they start empty
+on a reset chain.
 
 A GET returns the network profile with the node's block one, the current
 public receiving address or null, and an opaque session scope. PUT
-accepts only `address` and `scope`. Use a native testnet key-hash address
-to save, or JSON null to unlink. A stale scope returns 409 and requires a
-fresh GET. The scope is specific to the session, verified email,
-receiving-address revision and block one. Changing email verification
-retires any previous links.
+accepts only `address` and `scope`. Use a native key-hash address on the
+request's network to save, or JSON null to unlink. A stale scope returns 409
+and requires a fresh GET. The scope is specific to the session, verified
+email, network, receiving-address revision and block one. Changing email
+verification retires any previous links on every network.
 
 The staging API role needs SELECT, INSERT and UPDATE on
 `citizens.wallet_links` and SELECT on `accounts.wallet_link_generation`.

@@ -4339,5 +4339,16 @@
       "downloadsLink": "Đi tới Tải xuống & SHA256SUMS →",
       "faqLink": "Đọc toàn bộ Câu hỏi thường gặp →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Mạng Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Mở mục Nhận trong Vase trên {network}, rồi dán địa chỉ của bạn vào đây.",
+    "addressLabel": "Địa chỉ nhận trên {network}",
+    "newAddressLabel": "Địa chỉ nhận mới trên {network}",
+    "invalidAddress": "Hãy dán địa chỉ nhận trên {network} hiển thị trong Vase. Địa chỉ bắt đầu bằng {prefix}.",
+    "openVase": "Mở Vase (thẻ mới)",
+    "unavailable": "Citizens hiện không kết nối được với {network}. Vui lòng thử lại sau."
   }
 }

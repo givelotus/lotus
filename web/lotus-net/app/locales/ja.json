@@ -4339,5 +4339,16 @@
       "downloadsLink": "ダウンロードと SHA256SUMS へ →",
       "faqLink": "FAQ 全文を読む →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus ネットワーク",
+    "mainnet": "メインネット",
+    "testnet": "テストネット",
+    "pasteHint": "Vase の{network}で「受け取る」を開き、アドレスをここに貼り付けてください。",
+    "addressLabel": "{network}の受け取りアドレス",
+    "newAddressLabel": "新しい{network}の受け取りアドレス",
+    "invalidAddress": "Vase に表示されている{network}の受け取りアドレスを貼り付けてください。アドレスは {prefix} で始まります。",
+    "openVase": "Vase を開く（新しいタブ）",
+    "unavailable": "現在、Citizens は{network}に接続できません。しばらくしてからもう一度お試しください。"
   }
 }

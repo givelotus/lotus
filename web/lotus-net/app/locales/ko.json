@@ -4339,5 +4339,16 @@
       "downloadsLink": "다운로드 및 SHA256SUMS로 이동 →",
       "faqLink": "FAQ 전문 읽기 →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus 네트워크",
+    "mainnet": "메인넷",
+    "testnet": "테스트넷",
+    "pasteHint": "Vase에서 {network}의 받기를 열고 주소를 여기에 붙여 넣으세요.",
+    "addressLabel": "{network} 받는 주소",
+    "newAddressLabel": "새 {network} 받는 주소",
+    "invalidAddress": "Vase에 표시된 {network} 받는 주소를 붙여 넣으세요. 주소는 {prefix}(으)로 시작합니다.",
+    "openVase": "Vase 열기(새 탭)",
+    "unavailable": "지금은 Citizens가 {network}에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
   }
 }

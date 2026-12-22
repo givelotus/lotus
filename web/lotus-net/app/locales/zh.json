@@ -4339,5 +4339,16 @@
       "downloadsLink": "前往下载页与 SHA256SUMS →",
       "faqLink": "阅读完整常见问题 →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus 网络",
+    "mainnet": "主网",
+    "testnet": "测试网",
+    "pasteHint": "在 Vase 的{network}中打开“收款”，然后把你的地址粘贴到这里。",
+    "addressLabel": "{network}收款地址",
+    "newAddressLabel": "新的{network}收款地址",
+    "invalidAddress": "请粘贴 Vase 中显示的{network}收款地址。地址以 {prefix} 开头。",
+    "openVase": "打开 Vase（新标签页）",
+    "unavailable": "Citizens 暂时无法连接{network}，请稍后再试。"
   }
 }

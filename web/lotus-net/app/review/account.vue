@@ -3,7 +3,6 @@ import { useI18n } from 'vue-i18n'
 import { encode as encodeQr } from 'uqr'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
-  LOTUS_TESTNET_CAIP2,
   WalletConnectClientError,
   parseAuthFragmentResponse,
   requestWalletAuth,
@@ -170,7 +169,10 @@ const error = ref('')
 const serviceUnavailable = ref(false)
 const vaseWebUrl = 'https://wallet.lotus.net/'
 const vaseMiningUrl = `${vaseWebUrl}#mine`
-const explorerUrl = 'https://explorer.lotus.net/'
+// Mainnet unless the member chose the testnet; see the switch above the
+// receiving address.
+const { caip2: networkCaip2, explorerBase } = useCitizensNetwork()
+const explorerUrl = computed(() => explorerBase.value + '/')
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
 const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -927,13 +929,11 @@ async function consumeVaseFragmentAuth() {
 
 async function signInWithVase() {
   if (busy.value) return
-  // Sign-in asks for the testnet chain by name. Vase answers a request on a
-  // page loaded for the chain it names, whichever network that browser has
-  // chosen, and refuses a chain it cannot use yet. It serves mainnet only
-  // once mainnet is open, which this page cannot see. Moving sign-in to
-  // mainnet is a change to make here after mainnet has opened, not one that
-  // happens when the mainnet genesis is published.
-  const targetCaip2 = LOTUS_TESTNET_CAIP2
+  // Sign-in asks for a chain by name: mainnet, or the testnet when the member
+  // chose it. Vase answers a request on a page loaded for the chain it names,
+  // whichever network that browser has chosen. The account is the same on
+  // both: the proof is of the wallet key, not of a chain.
+  const targetCaip2 = networkCaip2.value
   if (!targetCaip2) {
     error.value = t('citizensAuth.vaseAuthFailed')
     return
