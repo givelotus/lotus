@@ -76,5 +76,8 @@
   described in `V2-MINING.md`). The address rules are the SDK's: the miner
   depends on `sdk/rust/crates/lotus-core` by path and must not grow its own
   decoder. A miner build therefore needs `sdk/rust` checked out beside
-  `miner/`. That crate brings `k256` and its dependencies into the miner's
+  `miner/`. The Linux CI and release containers copy only what they mount, so
+  they mount `sdk/rust` next to `miner/` (chancellor.dev
+  `infra/ci/.teamcity/settings.kts` and `lotus-miner-release-build.sh`); the
+  first miner release cut without that mount failed in cargo metadata. That crate brings `k256` and its dependencies into the miner's
   lock file although the miner only decodes addresses.
