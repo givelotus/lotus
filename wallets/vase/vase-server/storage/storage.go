@@ -43,10 +43,17 @@ type HandleStore interface {
 	UpsertHandle(ctx context.Context, record HandleRecord) error
 }
 
+// Store is everything the public server persists.
+type Store interface {
+	HandleStore
+	PushAlertStore
+}
+
 // MemoryStore is an in-memory HandleStore suitable for tests and ephemeral deployments.
 type MemoryStore struct {
 	mu      sync.RWMutex
 	records map[string]HandleRecord
+	alerts  map[PushAlert]struct{}
 }
 
 // NewMemoryStore creates an empty, concurrency-safe in-memory HandleStore.

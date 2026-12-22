@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -143,5 +144,31 @@ func TestPostgresHandleStore(t *testing.T) {
 	cancel()
 	if err := store.UpsertHandle(cancelled, rec2); err == nil {
 		t.Fatal("expected cancelled request to fail")
+	}
+}
+
+func TestPostgresPushAlerts(t *testing.T) {
+	pool := isolatedPostgres(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	store := NewPostgresStore(pool)
+	exercisePushAlerts(t, store)
+
+	// Fill to the limit: one registration is left from the exercise above.
+	if _, err := pool.Exec(ctx, `INSERT INTO push_alerts (address, topic_hash) SELECT 'xpi1fill' || n, 'c' FROM generate_series(2, $1::int) n`, MaxPushAlerts); err != nil {
+		t.Fatal(err)
+	}
+	existing := PushAlert{Address: "xpi1first", Topic: strings.Repeat("b", 64)}
+	if err := store.AddPushAlert(ctx, existing); err != nil {
+		t.Fatalf("re-registering at the limit: %v", err)
+	}
+	if err := store.AddPushAlert(ctx, PushAlert{Address: "xpi1extra", Topic: "c"}); !errors.Is(err, ErrPushAlertsFull) {
+		t.Fatalf("expected ErrPushAlertsFull, got %v", err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM push_alerts`).Scan(&count); err != nil || count != MaxPushAlerts {
+		t.Fatalf("stored registrations = %d (%v), want %d", count, err, MaxPushAlerts)
 	}
 }

@@ -260,9 +260,9 @@ Build both binaries from that extracted `wallets/vase/vase-server` directory
 with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build` (use `.` for server and
 `./migrate` for migrate). The tested Docker host is arm64; select the matching
 Go architecture on another host. PostGIS uses the repository's pinned amd64
-image through Docker emulation. Notifications stay disabled without provider
-credentials. Flutter currently has no backend registration/push setup; a running
-lab server alone does not establish native push delivery.
+image through Docker emulation. That lab predates the current server; push
+alerts are now described in `vase-server/README.md`, and neither client
+registers for them yet.
 
 ### Native contacts fixture check
 

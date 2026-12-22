@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/givelotus/lotus/sdk/go/address"
+
 	"vase.lotus.net/server/storage"
 )
 
@@ -28,15 +30,19 @@ const (
 
 // Config configures the Vase HTTP router.
 type Config struct {
-	Store        storage.HandleStore
-	Backup       *BackupService
-	BackupOnly   bool
-	Pairing      *PairingRendezvous
-	Now          func() time.Time
-	MaxClockSkew time.Duration
-	MaxBodyBytes int64
-	RateLimit    float64
-	RateBurst    float64
+	Store storage.HandleStore
+	// PushAlerts and PushAlertNetworks turn on push alert registration for
+	// addresses of the listed networks. Either left empty keeps the routes off.
+	PushAlerts        storage.PushAlertStore
+	PushAlertNetworks []address.Network
+	Backup            *BackupService
+	BackupOnly        bool
+	Pairing           *PairingRendezvous
+	Now               func() time.Time
+	MaxClockSkew      time.Duration
+	MaxBodyBytes      int64
+	RateLimit         float64
+	RateBurst         float64
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -58,6 +64,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 //   - GET /healthz            -> 200 OK health check (not rate-limited)
 //   - GET /v1/handles/{handle} -> returns stored signed HandleRecord (rate-limited)
 //   - PUT /v1/handles/{handle} -> validates & stores signed HandleRecord (rate-limited, 4096B body cap)
+//   - PUT, DELETE /api/v1/notifications/{address}/{topic} -> turns push alerts for an address on or off (rate-limited)
 func NewRouter(cfg Config) http.Handler {
 	if cfg.Store == nil {
 		cfg.Store = storage.NewMemoryStore()
@@ -205,6 +212,11 @@ func NewRouter(cfg Config) http.Handler {
 	if !cfg.BackupOnly {
 		mux.Handle("GET /v1/handles/{handle}", limiter.Middleware(getHandler))
 		mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
+		if cfg.PushAlerts != nil && len(cfg.PushAlertNetworks) > 0 {
+			mux.Handle("PUT /api/v1/notifications/{address}/{topic}", limiter.Middleware(pushAlertHandler(cfg, cfg.PushAlerts.AddPushAlert)))
+			mux.Handle("DELETE /api/v1/notifications/{address}/{topic}", limiter.Middleware(pushAlertHandler(cfg, cfg.PushAlerts.RemovePushAlert)))
+			mux.HandleFunc("OPTIONS /api/v1/notifications/{address}/{topic}", pushAlertPreflight)
+		}
 	}
 	if cfg.Backup != nil {
 		cfg.Backup.register(mux)

@@ -1,0 +1,16 @@
+# Build from the repository root:
+#   docker build -f wallets/vase/vase-server/Dockerfile .
+**
+!sdk/go/go.mod
+!sdk/go/go.sum
+!sdk/go/address/*.go
+!sdk/go/chronik/*.go
+!wallets/vase/vase-server/go.mod
+!wallets/vase/vase-server/go.sum
+!wallets/vase/vase-server/main.go
+!wallets/vase/vase-server/initializers/*.go
+!wallets/vase/vase-server/server/*.go
+!wallets/vase/vase-server/storage/*.go
+!wallets/vase/vase-server/storage/*.sql
+!wallets/vase/vase-server/migrate/*.go
+!wallets/vase/vase-server/notifications/*.go

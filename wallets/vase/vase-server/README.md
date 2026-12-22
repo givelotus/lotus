@@ -4,6 +4,8 @@ Vase Server provides a hardened, self-authenticating `@handle` directory
 directory API for Vase wallets. HTTP routing uses Go's standard `net/http`
 package, and persistence uses an abstract `storage.HandleStore` interface with
 both PostgreSQL (`pgx/v5`) and in-memory backends.
+It also turns chain activity on registered addresses into push alerts; see
+[Push alerts for wallet activity](#push-alerts-for-wallet-activity).
 
 Unauthenticated location (`Longitude`/`Latitude`) and legacy `/userinfo` PII
 collection have been purged. No location coordinates, phone numbers, or E.164
@@ -70,6 +72,68 @@ secp256k1 signature locally without trusting the server. This public, read-only
 endpoint allows credential-free cross-origin GET requests (`Access-Control-Allow-Origin: *`)
 so hosted Vase clients can use a separately hosted handle directory.
 
+## Push alerts for wallet activity
+
+The server watches Chronik for transactions that spend from or pay to a
+registered address and asks the Lotus push service to alert the wallet's
+devices. Devices register with the push service (`/api/v1/push/*` on
+`lotus.net`, in `web/lotus-net/hosting/members/go/internal/push`), which owns
+device tokens, delivery to phones and browsers, and rate limits. This server
+holds only pairs of address and topic, and sends no message text: the alert is
+a wake-up, and the wallet shows its own wording after it refreshes.
+
+Push alerts are **on by default**. There is no switch to enable them: the
+server watches every network it has a Chronik URL for, and a wallet turns alerts
+off for itself with `DELETE`.
+
+### `PUT /api/v1/notifications/{address}/{topic}`
+Turns alerts on for one address. `address` is an `xpi1…` (mainnet) or `txpi1…`
+(testnet) address on a network this server watches; `topic` is the 64-character
+lowercase hex topic the wallet's devices subscribed to at the push service.
+Returns `204`; repeating it changes nothing. `400` for another network or a
+malformed value, `503` once 10,000 pairs are registered.
+
+### `DELETE /api/v1/notifications/{address}/{topic}`
+Turns alerts off for that pair. Returns `204` whether or not it was registered.
+Other topics registered for the same address keep their alerts.
+
+Both routes are rate-limited per IP and may be called from another origin.
+Anyone who knows a pair can remove it, and nothing proves that the caller owns
+the address. That is acceptable because an alert carries no wallet data and
+activity on an address is public.
+
+### Configuration
+
+| Environment variable | Meaning |
+| --- | --- |
+| `VASE_CHRONIK_URL` | Chronik base URL of a mainnet node. Set it to watch mainnet. |
+| `VASE_CHRONIK_TESTNET_URL` | Chronik base URL of a testnet node. Set it to watch testnet as well. |
+| `VASE_PUSH_NOTIFY_TOKEN` | The push service's notify credential (its `LOTUS_PUSH_NOTIFY_TOKEN`). Never log this value. |
+| `VASE_PUSH_ORIGIN` | Push service origin. Defaults to `https://lotus.net`. |
+
+- With no Chronik URL the routes are absent and the server logs
+  `push alerts are off: no Chronik URL is set` once.
+- With a Chronik URL but no `VASE_PUSH_NOTIFY_TOKEN` the server starts and runs
+  normally, accepts registrations, sends nothing, and logs
+  `push alerts are not being sent: VASE_PUSH_NOTIFY_TOKEN is not set` once.
+- Registrations live in the `push_alerts` table; `go run ./migrate` creates it.
+
+### Behaviour and limits
+
+- One alert per transaction and topic: a transaction seen in the mempool does
+  not alert again when it confirms. The push service also spaces alerts per
+  topic.
+- Sending and receiving both alert, including change returning to the wallet.
+- Registrations are re-read every five seconds, so several server replicas stay
+  in step without talking to each other. Replicas each send; the push service's
+  spacing absorbs the duplicates.
+- Chronik has no replay. Activity while the connection is down is not alerted
+  afterwards, and a failed alert is retried three times and then dropped.
+  Wallets still refresh their balance on their own.
+- The watcher matches a transaction to addresses by looking for their branch
+  roots in the output bytes Chronik returns; it does not parse the output
+  layout.
+
 ## Development & Verification
 
 ```sh
@@ -79,6 +143,9 @@ GOTOOLCHAIN=local go vet ./...
 GOTOOLCHAIN=local go build -o /tmp/vase-server .
 GOTOOLCHAIN=local go build -o /tmp/vase-migrate ./migrate
 ```
+
+The Docker image is built from the repository root, because the server uses the
+Go SDK in `sdk/go`: `docker build -f wallets/vase/vase-server/Dockerfile .`
 
 Set `STORAGE_BACKEND=memory` for local ephemeral testing without PostgreSQL, or
 configure `DB_STRING` and run `go run ./migrate` for PostgreSQL persistence.
