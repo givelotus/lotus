@@ -737,10 +737,6 @@
         "title": "Lotus GPU 矿机",
         "body": "适用于 macOS、Linux 和 Windows 的预编译 OpenCL GPU 矿机软件包，均附 SHA256SUMS 校验。"
       },
-      "legacy": {
-        "title": "Lotus Legacy（v1）节点",
-        "body": "原 Lotus 链的节点，内置 Chronik 索引器。"
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Lotus 所基于的共享节点引擎，面向 eCash 运营者和审阅者发布。"
@@ -781,10 +777,11 @@
     },
     "moreResources": {
       "heading": "更多资源",
-      "body": "探索{sdks}、{wallets}，或访问{legacy}获取早期节点二进制文件。",
+      "body": "探索{sdks}或{wallets}。",
+      "legacyNote": "Lotus Legacy 节点下载已停止提供。{legacy}。",
       "sdksLink": "SDK 与协议技术栈",
       "walletsLink": "选择钱包",
-      "legacyLink": "Lotus Legacy (v1) 历史版本归档",
+      "legacyLink": "在 Lotus Legacy 页面了解原因",
       "domainNoticeLink": "核验 Lotus 官方域名（lotus.net 与 givelotus.org / lotusia.org 的区别）→"
     }
   },
@@ -2179,7 +2176,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1) 的节点发布版本、SHA-256 校验和及 v1 协议规范归档。",
+    "metaDescription": "Lotus Legacy 节点下载为何停止提供，以及 Lotus Legacy (Lotus v1) 的 v1 协议规范归档。",
     "banner": {
       "aria": "归档提示",
       "strong": "归档文档：",
@@ -2188,17 +2185,13 @@
       "domainNoticeLink": "查看官方域名与谱系说明 →"
     },
     "heading": "Lotus Legacy",
-    "lead": "为 Lotus Legacy (Lotus v1) 归档的节点二进制文件、校验和与协议规范。旧 lotus_ 链上的余额留在 v1，不会迁移至全新启动的 xpi1 主网。",
-    "releases": {
-      "heading": "节点发行版 · v11.6.1",
-      "intro": "由 Give Lotus 于 2026 年 10 月 14 日发布，面向仍在运行 Lotus Legacy 节点的用户。启动任何二进制文件前，请务必对照发布方列表核验 SHA-256 哈希。",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS Apple 芯片版 (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux x86-64 版 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · 发行说明与源码归档",
-      "checksumsLink": "SHA-256 校验和",
-      "verifyHeading": "校验下载文件",
-      "verifyBefore": "将你下载的压缩包的 SHA-256 哈希与以下文件中的对应行进行比对：",
-      "verifyAfter": "中的对应条目进行比对。在 macOS 上，请在下载目录中运行："
+    "lead": "为 Lotus Legacy (Lotus v1) 归档的协议规范。旧 lotus_ 链上的余额留在 v1，不会迁移至全新启动的 xpi1 主网。",
+    "retired": {
+      "heading": "Lotus Legacy 节点下载已停止提供",
+      "body": "Lotus Legacy 链现在由两个各自独立的团体维护，双方都更改了规则。我们发布的最后一个 Legacy 节点 12.8 没有实现其中任何一套更改，因此已无法跟随任何一条链。我们不再在此提供它。",
+      "lotusRoot": "Lotus Root（LotusDevOrg，12.5 系列）于 2026 年 12 月 16 日将 Legacy 改为联合挖矿链。区块现在必须锚定到 Bitcoin、eCash、Bitcoin Cash 或 Litecoin 的区块，并限制每条父链可连续挖出的区块数量。",
+      "lotusia": "Lotusia（LotusiaStewardship，12.2 系列）要求自 2026 年 12 月 21 日起，每笔交易都必须以一个价值为 −2 sats 的固定标记输出结尾，并将每个签名绑定到它自己的链。它加入这些规则是为了防重放，使为其链创建的交易无法在 Lotus Root 链上重复执行。",
+      "closing": "这两条链我们都不维护。我们的工作是 Lotus，它于 2026 年 12 月 21 日从新的创世区块启动。Lotus Legacy 上的币留在你所跟随的那条 Legacy 链上；节点软件请向该链的维护者获取。"
     },
     "specs": {
       "heading": "协议规范 (Lotus v1)",

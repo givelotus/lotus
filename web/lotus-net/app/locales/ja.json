@@ -737,10 +737,6 @@
         "title": "Lotus GPU マイナー",
         "body": "macOS・Linux・Windows 向けのビルド済み OpenCL GPU マイナーパッケージ（SHA256SUMS 検証済み）。"
       },
-      "legacy": {
-        "title": "Lotus Legacy（v1）ノード",
-        "body": "元の Lotus チェーン用のノード。Chronik インデクサーを内蔵しています。"
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "Lotus の土台となる共有ノードエンジン。eCash の運用者とレビュアー向けに公開しています。"
@@ -781,10 +777,11 @@
     },
     "moreResources": {
       "heading": "関連リソース",
-      "body": "{sdks}を調べるか、{wallets}か、旧チェーンのノードバイナリについては{legacy}をご覧ください。",
+      "body": "{sdks}や{wallets}をご覧ください。",
+      "legacyNote": "Lotus Legacy ノードのダウンロード提供は終了しました。{legacy}。",
       "sdksLink": "SDK とプロトコルスタック",
       "walletsLink": "ウォレットを選ぶ",
-      "legacyLink": "Lotus Legacy (v1) リリースアーカイブ",
+      "legacyLink": "理由は Lotus Legacy ページをご覧ください",
       "domainNoticeLink": "Lotus 公式ドメインを確認（lotus.net と givelotus.org / lotusia.org の違い）→"
     }
   },
@@ -2179,7 +2176,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1) 向けのノードリリース、SHA-256 チェックサム、v1 プロトコル仕様のアーカイブ。",
+    "metaDescription": "Lotus Legacy ノードのダウンロード提供を終了した理由と、Lotus Legacy (Lotus v1) 向け v1 プロトコル仕様のアーカイブ。",
     "banner": {
       "aria": "アーカイブに関するお知らせ",
       "strong": "アーカイブドキュメント：",
@@ -2188,17 +2185,13 @@
       "domainNoticeLink": "公式ドメインと系統に関するお知らせを見る →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Lotus Legacy (Lotus v1) 向けにアーカイブされたノードバイナリ、チェックサム、プロトコル仕様です。旧 lotus_ チェーンの残高は v1 に残り、新設の xpi1 メインネットへは引き継がれません。",
-    "releases": {
-      "heading": "ノードリリース · v11.6.1",
-      "intro": "現在も Lotus Legacy ノードを運用している方向けに、Give Lotus が2026年10月14日に公開しました。バイナリを起動する前に、必ず公開元のリストと SHA-256 ハッシュを照合してください。",
-      "macosLink": "Lotus Legacy v11.6.1 · Apple シリコン搭載 macOS 用 (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux x86-64 用 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · リリースノートとソースアーカイブ",
-      "checksumsLink": "SHA-256 チェックサム",
-      "verifyHeading": "ダウンロードの検証",
-      "verifyBefore": "ダウンロードしたアーカイブの SHA-256 ハッシュを、次のファイル内の対応行と照合してください：",
-      "verifyAfter": "。macOS の場合、ダウンロード先ディレクトリで次を実行します："
+    "lead": "Lotus Legacy (Lotus v1) 向けにアーカイブされたプロトコル仕様です。旧 lotus_ チェーンの残高は v1 に残り、新設の xpi1 メインネットへは引き継がれません。",
+    "retired": {
+      "heading": "Lotus Legacy ノードのダウンロード提供は終了しました",
+      "body": "Lotus Legacy チェーンは現在、別々の 2 つのグループによって維持されており、それぞれがルールを変更しました。私たちが最後に公開した Legacy ノード 12.8 はどちらの変更も実装していないため、いずれのチェーンにも追従できなくなりました。ここでの提供は終了しました。",
+      "lotusRoot": "Lotus Root（LotusDevOrg、12.5 系）は 2026 年 12 月 16 日に Legacy をマージマイニングのチェーンにしました。ブロックは Bitcoin、eCash、Bitcoin Cash、Litecoin のいずれかのブロックにアンカーされる必要があり、各親チェーンが連続して採掘できるブロック数には上限があります。",
+      "lotusia": "Lotusia（LotusiaStewardship、12.2 系）は 2026 年 12 月 21 日から、すべてのトランザクションが −2 sats の価値を持つ固定のマーカー出力で終わることを要求し、すべての署名を自身のチェーンに結び付けます。これらのルールはリプレイ保護として追加されたもので、自身のチェーン向けに作られたトランザクションが Lotus Root チェーン上で繰り返されないようにするためです。",
+      "closing": "私たちはどちらのチェーンも維持していません。私たちが取り組んでいるのは、2026 年 12 月 21 日に新しいジェネシスブロックから始動した Lotus です。Lotus Legacy 上のコインは、あなたが追従する Legacy チェーンに残ります。ノードソフトウェアについては、そのチェーンのメンテナーにお問い合わせください。"
     },
     "specs": {
       "heading": "プロトコル仕様（Lotus v1）",

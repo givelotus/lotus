@@ -737,10 +737,6 @@
         "title": "Minero GPU de Lotus",
         "body": "Paquetes precompilados del minero GPU OpenCL para macOS, Linux y Windows, verificados con SHA256SUMS."
       },
-      "legacy": {
-        "title": "Nodo Lotus Legacy (v1)",
-        "body": "El nodo de la cadena Lotus original, con el indexador Chronik integrado."
-      },
       "ecashd": {
         "title": "eCashd",
         "body": "El motor de nodo compartido sobre el que se construye Lotus, publicado para operadores y revisores de eCash."
@@ -781,10 +777,11 @@
     },
     "moreResources": {
       "heading": "Más recursos",
-      "body": "Explora {sdks}, {wallets} o visita el {legacy} para obtener binarios de nodos anteriores.",
+      "body": "Explora {sdks} o {wallets}.",
+      "legacyNote": "Las descargas del nodo de Lotus Legacy se han retirado. {legacy}.",
       "sdksLink": "los SDK y la pila del protocolo",
       "walletsLink": "elige una cartera",
-      "legacyLink": "archivo de lanzamientos de Lotus Legacy (v1)",
+      "legacyLink": "Lee el motivo en la página de Lotus Legacy",
       "domainNoticeLink": "Verifica los dominios oficiales de Lotus (lotus.net frente a givelotus.org / lotusia.org) →"
     }
   },
@@ -2179,7 +2176,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archivo de versiones de nodo, sumas de verificación SHA-256 y especificaciones del protocolo v1 para Lotus Legacy (Lotus v1).",
+    "metaDescription": "Por qué se retiraron las descargas del nodo de Lotus Legacy, y las especificaciones archivadas del protocolo v1 de Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Aviso de archivo",
       "strong": "Documentación de archivo:",
@@ -2188,17 +2185,13 @@
       "domainNoticeLink": "Ver el Aviso oficial de dominios y linaje →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Binarios de nodo, sumas de verificación y especificaciones de protocolo archivados para Lotus Legacy (Lotus v1). Los saldos antiguos de la cadena lotus_ permanecen en v1 y no se trasladan a la red principal xpi1 de arranque limpio.",
-    "releases": {
-      "heading": "Versión del nodo · v11.6.1",
-      "intro": "Publicado por Give Lotus el 14 de octubre de 2026 para cualquiera que aún ejecute un nodo de Lotus Legacy. Comprueba siempre el hash SHA-256 contra la lista del editor antes de ejecutar un binario.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS para Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux para x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · notas de versión y archivo de código fuente",
-      "checksumsLink": "Sumas de comprobación SHA-256",
-      "verifyHeading": "Verificar una descarga",
-      "verifyBefore": "Comprueba el hash SHA-256 de tu archivo descargado contra la línea correspondiente en",
-      "verifyAfter": ". En macOS, ejecuta desde la carpeta de descargas:"
+    "lead": "Especificaciones de protocolo archivadas para Lotus Legacy (Lotus v1). Los saldos antiguos de la cadena lotus_ permanecen en v1 y no se trasladan a la red principal xpi1 de arranque limpio.",
+    "retired": {
+      "heading": "Las descargas del nodo de Lotus Legacy se han retirado",
+      "body": "La cadena Lotus Legacy la mantienen ahora dos grupos distintos, y cada uno ha cambiado las reglas. El último nodo Legacy que publicamos, el 12.8, no implementa ninguno de los dos conjuntos de cambios, así que ya no puede seguir ninguna de las dos cadenas. Ya no lo ofrecemos aquí.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, serie 12.5) convirtió Legacy en una cadena de minería fusionada el 16 de diciembre de 2026. Ahora los bloques deben anclarse a bloques de Bitcoin, eCash, Bitcoin Cash o Litecoin, con límites sobre cuántos bloques seguidos puede minar cada cadena matriz.",
+      "lotusia": "Lotusia (LotusiaStewardship, serie 12.2) exige, desde el 21 de diciembre de 2026, que toda transacción termine con una salida marcadora fija valorada en −2 sats, y vincula cada firma a su propia cadena. Añadió estas reglas como protección contra la repetición, para que una transacción hecha para su cadena no pueda repetirse en la cadena de Lotus Root.",
+      "closing": "No mantenemos ninguna de las dos cadenas. Nuestro trabajo es Lotus, que arrancó desde un nuevo bloque génesis el 21 de diciembre de 2026. Las monedas en Lotus Legacy permanecen en la cadena Legacy que sigas; para el software de nodo, acude a quienes mantienen esa cadena."
     },
     "specs": {
       "heading": "Especificaciones del protocolo (Lotus v1)",
