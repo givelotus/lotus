@@ -175,7 +175,7 @@
       "ctaWhy": "Warum Lotus?",
       "ctaDevelopers": "Für Entwickler",
       "ctaTour": "Wirtschafts-Tour starten →",
-      "launchBanner": "Mainnet-Start am 21. Dez. 2026 (20:50 UTC · Wintersonnenwende) · Öffentliches Testnet heute testen",
+      "launchBanner": "Das Lotus-Mainnet ist live · Gestartet am 21. Dez. 2026 um 20:50 UTC, zur Wintersonnenwende",
       "ctaMineVase": "Kostenlos in Vase minen (~5 Min.) →",
       "countdownUnits": {
         "d": "T",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Keine Paywall. Kein Pre-Mine, kein Buy-in. Du minst es, du hältst die Schlüssel.",
-      "sub": "Das Mainnet startet zur Wintersonnenwende am 21. Dezember 2026 um 20:50 UTC. Öffne Vase noch heute und mine in etwa 5 Minuten im öffentlichen Testnet.",
+      "sub": "Das Mainnet ist seit der Wintersonnenwende am 21. Dezember 2026 um 20:50 UTC live. Öffne Vase und beginne in etwa 5 Minuten zu minen. Das öffentliche Testnet bleibt bestehen, falls du erst üben möchtest.",
       "ctaMine": "Kostenlos in Vase minen (~5 Min.) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Lotus (XPI) Node & Tools herunterladen",
-    "metaDescription": "Lade verifizierte Lotus-(XPI)-Testnet-Node-Binaries, den Lotus Compiler, die Vase Web Wallet und Konformitäts-Testvektoren herunter.",
+    "metaDescription": "Lade verifizierte Lotus-(XPI)-Node-Binaries, den Lotus Compiler, die Vase Web Wallet und Konformitäts-Testvektoren herunter.",
     "heading": "Herunterladen",
-    "lead": "Hol dir verifizierte Binaries für den Lotus-Testnet-Node, installiere den Contract-Compiler, öffne Vase im Browser oder prüfe deinen eigenen Client gegen unsere veröffentlichten Testvektoren.",
+    "lead": "Hol dir verifizierte Binaries für den Lotus-Node, installiere den Contract-Compiler, öffne Vase im Browser oder prüfe deinen eigenen Client gegen unsere veröffentlichten Testvektoren.",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Vollständiger Testnet-Node mit eingebetteter Chronik-Indexierung und WebSocket-Peering. Vorgefertigte Tarballs zielen auf Linux x86-64. Unter macOS oder ARM64 baust du unten direkt aus dem Quellcode.",
+      "body": "Vollständiger Node für das Mainnet und das öffentliche Testnet, mit eingebetteter Chronik-Indexierung und WebSocket-Peering. Vorgefertigte Archive gibt es für Linux x86-64, Linux ARM64 und macOS auf Apple Silicon; alle Dateien sind weiter unten auf dieser Seite aufgeführt. Auf anderen Systemen baust du aus dem Quellcode.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Versionshinweise",
       "linuxSetup": "Linux-Einrichtung",
-      "sourceBuild": "macOS- / ARM64-Build"
+      "sourceBuild": "Aus dem Quellcode bauen"
     },
     "miner": {
       "tag": "Miner",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Sende und empfange Testnet-XPI im Browser, ohne etwas zu installieren. Native iOS- und Android-Wallets befinden sich noch im Aufbau.",
+      "body": "Sende und empfange XPI im Browser, ohne etwas zu installieren. Vase öffnet sich im Mainnet, und zum Üben kannst du ins öffentliche Testnet wechseln. Native iOS- und Android-Wallets befinden sich noch im Aufbau.",
       "ctaOpen": "Vase Web öffnen",
       "ctaStatus": "Vase Web-Status",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Hier findest du jeden Build, den unsere Release-Pipeline veröffentlicht hat, samt Prüfsummen. Prüfe jede Datei vor dem Ausführen gegen SHA256SUMS.",
       "node": {
         "title": "Lotus-Node",
-        "body": "Aktuelle Lotus-Node-Releases. Bis zum Mainnet-Start findest du hier Testnet-Builds."
+        "body": "Aktuelle Lotus-Node-Releases. Derselbe Node läuft im Mainnet und im öffentlichen Testnet."
       },
       "miner": {
         "title": "Lotus GPU-Miner",
@@ -762,6 +762,19 @@
       "checkAria": "Verbundene Peers und Blockhöhe prüfen",
       "note": "Verwende frische Testschlüssel – die Testnet-Kette kann zurückgesetzt werden. Wie du lokales JSON-RPC und Chronik abfragst, erfährst du im {apiGuide}.",
       "apiGuideLink": "API-Leitfaden für Entwickler"
+    },
+    "nodeWallet": {
+      "link": "Node-Wallet",
+      "heading": "Öffne die Wallet, die in deinem Node steckt",
+      "intro": "Der Lotus-Node bringt seine eigene Wallet mit: eine Web-App, die der Node in deinem Browser auf demselben Computer anzeigt. Du musst nichts weiter installieren. Lass den Node unter Linux oder macOS laufen, öffne ein zweites Terminal innerhalb von {dir} und lass dir vom Node einen Link geben.",
+      "mainnetLabel": "Wenn du den Node im Mainnet gestartet hast (das ist die Voreinstellung):",
+      "mainnetAria": "Link zur Node-Wallet im Mainnet abrufen",
+      "testnetLabel": "Wenn du den Testnet-Node mit den Schritten oben gestartet hast:",
+      "testnetAria": "Link zur Node-Wallet im Testnet abrufen",
+      "open": "Der Befehl gibt hinter dem Wort {field} einen Link aus. Im Mainnet beginnt er mit {mainnetUrl}, im Testnet mit {testnetUrl}. Öffne ihn in einem Browser auf demselben Computer, und die Wallet öffnet sich, bereits angemeldet. Dort kannst du eine Wallet anlegen oder eine vorhandene öffnen.",
+      "expiry": "Der Link funktioniert nur einmal und verfällt nach zwei Minuten. Führe den Befehl einfach erneut aus, wenn du einen neuen brauchst, und gib den Link nicht weiter.",
+      "keys": "Die Schlüssel deiner Wallet bleiben im Node auf deinem eigenen Computer. Wenn du lieber eine schlankere Wallet für alltägliche Zahlungen möchtest, nutze {vase}.",
+      "testnetNote": "Testnet-XPI haben keinen Geldwert."
     },
     "compilerInstall": {
       "heading": "Lotus-Compiler installieren ({pkg} {version})",
@@ -2027,22 +2040,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus-Börsenintegration",
-    "metaDescription": "Wie Börsen und Verwahrer Einzahlungen, Auszahlungen und Chronik-Indexierung für Lotus (XPI) im öffentlichen Testnet anbinden.",
+    "metaDescription": "Wie Börsen und Verwahrer Einzahlungen, Auszahlungen und Chronik-Indexierung für Lotus (XPI) im Mainnet anbinden, nach der Qualifizierung im öffentlichen Testnet.",
     "backToDevelopers": "Entwickler",
     "heading": "Lotus-Börsenintegration",
-    "leadBefore": "Nur öffentliches Testnet: Aktiviere noch keine Mainnet-Einzahlungen. Dieser Leitfaden deckt alles ab, was ein Börsen- oder Verwahrteam braucht, um Einzahlungen, Auszahlungen und Buchhaltung für Lotus (XPI) anzubinden und zu prüfen. Das Testnet nutzt Bech32m-Adressen im Format txpi1 (xpi1 im Mainnet), die sich nie mit lotus_-Adressen von Lotus Legacy vermischen, und alles läuft über denselben",
+    "leadBefore": "Das Lotus-Mainnet ist live. Dieser Leitfaden deckt alles ab, was ein Börsen- oder Verwahrteam braucht, um Einzahlungen, Auszahlungen und Buchhaltung für Lotus (XPI) anzubinden und zu prüfen. Das Mainnet nutzt Bech32m-Adressen im Format xpi1 (txpi1 im Testnet), die sich nie mit lotus_-Adressen von Lotus Legacy vermischen, und alles läuft über denselben",
     "leadAfter": "-Node und seinen integrierten Chronik-Indexer.",
     "parameters": {
       "heading": "Netzwerkparameter & Integrations-Pins",
-      "introBefore": "Qualifiziere deine Integration zuerst im Lotus-Testnet (Test-XPI haben keinen Geldwert) und fixiere dann das freigegebene Mainnet-Release, den Genesis-Hash, den Block-1-Checkpoint und den Signatur-",
+      "introBefore": "Qualifiziere deine Integration zuerst im Lotus-Testnet (Test-XPI haben keinen Geldwert) und fixiere dann das freigegebene Mainnet-Release, den Genesis-Hash und den Signatur-",
       "introAfter": ", bevor du Produktionsmärkte öffnest.",
       "colParam": "Parameter",
       "colSpec": "Spezifikation",
       "colRequirement": "Betriebsanforderung",
       "pins": {
         "addressPrefix": {
-          "param": "Adresspräfix (Testnet)",
+          "param": "Adresspräfix (Mainnet / Testnet)",
           "note": "Vor der Vergabe von Einzahlungsadressen gegen das fixierte Netzwerk validieren."
+        },
+        "genesis": {
+          "param": "Genesis-Block des Mainnets",
+          "note": "Prüfe vor der Annahme von Einzahlungen, dass dein Node diesen Hash für Block 0 meldet."
         },
         "baseUnit": {
           "param": "Basis-Buchungseinheit",
@@ -2076,7 +2093,7 @@
       "step1": {
         "title": "Node & Chronik beim Start fixieren",
         "p1": "Betreibe ein geprüftes",
-        "p2": "-Release mit seinem eingebetteten Chronik-Indexer. Prüfe bei jedem Start oder Neustart den Genesis-Block, den Block-1-Checkpoint, den Signatur-",
+        "p2": "-Release mit seinem eingebetteten Chronik-Indexer. Prüfe bei jedem Start oder Neustart den Genesis-Block, den Signatur-",
         "p3": ", das Adresspräfix und den RPC-Netzwerkselektor. Pausiere Ein- und Auszahlungen automatisch, falls ein Pin abweicht."
       },
       "step2": {

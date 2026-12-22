@@ -175,7 +175,7 @@
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
       "ctaTour": "Ikuti Tur Ekonomi →",
-      "launchBanner": "Mainnet meluncur 21 Des 2026 (20:50 UTC · Titik Balik Musim Dingin) · Coba testnet publik hari ini",
+      "launchBanner": "Mainnet Lotus sudah aktif · Diluncurkan 21 Des 2026 pukul 20:50 UTC, saat Titik Balik Musim Dingin",
       "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →",
       "countdownUnits": {
         "d": "hr",
@@ -479,7 +479,7 @@
     },
     "closing": {
       "line": "Tanpa paywall. Tanpa pre‑mine, tanpa modal awal. Anda yang menambang, Anda yang memegang kuncinya.",
-      "sub": "Mainnet diluncurkan pada Titik Balik Matahari Musim Dingin, 21 Desember 2026 pukul 20:50 UTC. Buka Vase hari ini dan tambang di testnet publik dalam waktu sekitar 5 menit.",
+      "sub": "Mainnet aktif sejak Titik Balik Matahari Musim Dingin, 21 Desember 2026 pukul 20:50 UTC. Buka Vase dan mulai menambang dalam waktu sekitar 5 menit. Testnet publik tetap tersedia jika Anda ingin berlatih dulu.",
       "ctaMine": "Mulai Tambang Gratis di Vase (~5 mnt) →"
     }
   },
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Unduh Node & Alat Lotus (XPI)",
-    "metaDescription": "Unduh biner node testnet Lotus (XPI) terverifikasi, Lotus Compiler, Dompet Vase Web, dan vektor uji kesesuaian.",
+    "metaDescription": "Unduh biner node Lotus (XPI) terverifikasi, Lotus Compiler, Dompet Vase Web, dan vektor uji kesesuaian.",
     "heading": "Unduhan",
-    "lead": "Ambil biner terverifikasi untuk node testnet Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
+    "lead": "Ambil biner terverifikasi untuk node Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
     "node": {
       "tag": "Node",
       "titlePrefix": "Node Lotus (",
       "titleSuffix": ")",
-      "body": "Node testnet penuh dengan pengindeksan Chronik tertanam dan peering WebSocket. Tarball siap pakai ditujukan untuk Linux x86-64. Di macOS atau ARM64, kompilasi langsung dari kode sumber di bawah.",
+      "body": "Node penuh untuk mainnet dan testnet publik, dengan pengindeksan Chronik tertanam dan peering WebSocket. Arsip siap pakai tersedia untuk Linux x86-64, Linux ARM64, dan macOS di Apple Silicon; semua berkas tercantum di bagian bawah halaman ini. Di sistem lain, kompilasi dari kode sumber.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Catatan rilis",
       "linuxSetup": "Panduan Linux",
-      "sourceBuild": "Build macOS / ARM64"
+      "sourceBuild": "Kompilasi dari kode sumber"
     },
     "miner": {
       "tag": "Penambang",
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Dompet · Web",
       "title": "Dompet Vase Web",
-      "body": "Kirim dan terima XPI testnet di peramban Anda tanpa memasang apa pun. Dompet native iOS dan Android masih dalam pengembangan.",
+      "body": "Kirim dan terima XPI di peramban Anda tanpa memasang apa pun. Vase terbuka di mainnet, dan Anda dapat beralih ke testnet publik untuk berlatih. Dompet native iOS dan Android masih dalam pengembangan.",
       "ctaOpen": "Buka Vase Web",
       "ctaStatus": "Status Vase Web",
       "ctaNative": "Vase Native"
@@ -731,7 +731,7 @@
       "lead": "Inilah setiap build yang telah diterbitkan jalur rilis kami, lengkap dengan checksum-nya. Selalu cocokkan berkas dengan SHA256SUMS sebelum menjalankannya.",
       "node": {
         "title": "Node Lotus",
-        "body": "Rilis node Lotus saat ini. Harapkan build testnet di sini hingga mainnet diluncurkan."
+        "body": "Rilis node Lotus saat ini. Node yang sama menjalankan mainnet dan testnet publik."
       },
       "miner": {
         "title": "Penambang GPU Lotus",
@@ -762,6 +762,19 @@
       "checkAria": "Periksa peer yang terhubung dan jumlah blok",
       "note": "Gunakan kunci uji baru—rantai testnet dapat direset sewaktu-waktu. Untuk melakukan kueri JSON-RPC lokal dan Chronik, lihat {apiGuide}.",
       "apiGuideLink": "panduan API pengembang"
+    },
+    "nodeWallet": {
+      "link": "Dompet node",
+      "heading": "Buka dompet bawaan node Anda",
+      "intro": "Node Lotus sudah dilengkapi dompet sendiri: sebuah aplikasi web yang ditampilkan node di peramban Anda, di komputer yang sama. Tidak ada lagi yang perlu dipasang. Di Linux atau macOS, biarkan node tetap berjalan, buka terminal kedua di dalam {dir}, lalu minta tautan dari node.",
+      "mainnetLabel": "Jika Anda menjalankan node di mainnet, yaitu pilihan bawaan:",
+      "mainnetAria": "Dapatkan tautan ke dompet node di mainnet",
+      "testnetLabel": "Jika Anda menjalankan node testnet dengan langkah-langkah di atas:",
+      "testnetAria": "Dapatkan tautan ke dompet node di testnet",
+      "open": "Perintah itu menampilkan sebuah tautan setelah kata {field}. Tautan diawali {mainnetUrl} di mainnet dan {testnetUrl} di testnet. Buka tautan itu di peramban pada komputer yang sama, dan dompet akan terbuka dalam keadaan sudah masuk. Di sana Anda dapat membuat dompet baru atau membuka dompet yang sudah ada.",
+      "expiry": "Tautan hanya bisa dipakai satu kali dan tidak berlaku lagi setelah dua menit. Jalankan lagi perintahnya setiap kali Anda butuh tautan baru, dan jangan bagikan tautan itu.",
+      "keys": "Kunci dompet Anda tetap berada di node, di komputer Anda sendiri. Jika Anda lebih suka dompet yang lebih ringan untuk pembayaran sehari-hari, gunakan {vase}.",
+      "testnetNote": "XPI testnet tidak memiliki nilai uang."
     },
     "compilerInstall": {
       "heading": "Instal Kompiler Lotus ({pkg} {version})",
@@ -2027,22 +2040,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Integrasi bursa Lotus",
-    "metaDescription": "Cara bursa dan kustodian menghubungkan setoran, penarikan, dan pengindeksan Chronik Lotus (XPI) di testnet publik.",
+    "metaDescription": "Cara bursa dan kustodian menghubungkan setoran, penarikan, dan pengindeksan Chronik Lotus (XPI) di mainnet, setelah lolos uji di testnet publik.",
     "backToDevelopers": "Pengembang",
     "heading": "Integrasi bursa Lotus",
-    "leadBefore": "Khusus Testnet Publik: jangan aktifkan setoran mainnet terlebih dahulu. Panduan ini mencakup semua yang dibutuhkan tim bursa atau kustodi untuk menghubungkan dan memverifikasi setoran, penarikan, serta akuntansi Lotus (XPI). Testnet menggunakan alamat Bech32m txpi1 (xpi1 di mainnet), yang tidak pernah bercampur dengan alamat lotus_ dari Lotus Legacy, dan semuanya berjalan dari node",
+    "leadBefore": "Mainnet Lotus sudah aktif. Panduan ini mencakup semua yang dibutuhkan tim bursa atau kustodi untuk menghubungkan dan memverifikasi setoran, penarikan, serta akuntansi Lotus (XPI). Mainnet menggunakan alamat Bech32m xpi1 (txpi1 di testnet), yang tidak pernah bercampur dengan alamat lotus_ dari Lotus Legacy, dan semuanya berjalan dari node",
     "leadAfter": "yang sama beserta pengindeks Chronik bawaannya.",
     "parameters": {
       "heading": "Parameter jaringan & pin integrasi",
-      "introBefore": "Uji kelayakan integrasi Anda terhadap testnet Lotus terlebih dahulu (XPI uji tidak memiliki nilai tunai), lalu sematkan rilis mainnet yang disetujui, hash genesis, titik pemeriksaan blok-satu, dan",
+      "introBefore": "Uji kelayakan integrasi Anda terhadap testnet Lotus terlebih dahulu (XPI uji tidak memiliki nilai tunai), lalu sematkan rilis mainnet yang disetujui, hash genesis, dan",
       "introAfter": "penandatanganan sebelum membuka pasar produksi.",
       "colParam": "Parameter",
       "colSpec": "Spesifikasi",
       "colRequirement": "Persyaratan operasional",
       "pins": {
         "addressPrefix": {
-          "param": "Awalan alamat (testnet)",
+          "param": "Awalan alamat (mainnet / testnet)",
           "note": "Validasikan terhadap jaringan yang disematkan sebelum menetapkan alamat setoran."
+        },
+        "genesis": {
+          "param": "Blok genesis mainnet",
+          "note": "Pastikan node Anda melaporkan hash ini untuk blok 0 sebelum menerima setoran."
         },
         "baseUnit": {
           "param": "Satuan akuntansi dasar",
@@ -2076,7 +2093,7 @@
       "step1": {
         "title": "Sematkan node & Chronik saat startup",
         "p1": "Jalankan satu rilis",
-        "p2": "yang telah ditinjau bersama pengindeks Chronik tersematnya. Pada setiap start atau restart, pastikan blok genesis, titik pemeriksaan blok-satu, penandatanganan",
+        "p2": "yang telah ditinjau bersama pengindeks Chronik tersematnya. Pada setiap start atau restart, pastikan blok genesis, penandatanganan",
         "p3": ", awalan alamat, dan pemilih jaringan RPC. Jeda setoran dan penarikan secara otomatis jika ada pin yang menyimpang."
       },
       "step2": {

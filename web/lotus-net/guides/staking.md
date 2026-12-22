@@ -56,7 +56,7 @@ If the validator server is ever compromised, you rotate the hot key by issuing a
 
 ## Start `lotusd` as a Snowstorm validator
 
-Add the Snowstorm and staking flags to `lotus.conf` (or pass them on the command line):
+Add the Snowstorm and staking flags to `lotusd.conf` (or pass them on the command line):
 
 ```ini
 avalanche=1
@@ -75,7 +75,7 @@ A quick breakdown of what each flag does:
 - `-avamasterkey=<wif>` supplies the private key that signs polls (use the delegated hot key when `-avadelegation` is set).
 - `-avadelegation=<hex>` proves that your offline master key authorized the hot signing key.
 
-Restart `lotusd` after updating `lotus.conf`. Your node will advertise its proof to peers and join the active quorum once enough stake is online, participating in pre-consensus and block finalization polls.
+Restart `lotusd` after updating `lotusd.conf`. Your node will advertise its proof to peers and join the active quorum once enough stake is online, participating in pre-consensus and block finalization polls.
 
 ## How the 25% staking reward is paid
 

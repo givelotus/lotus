@@ -101,6 +101,17 @@ function report(type, work, now, extra) {
   });
 }
 
+function describeAdapter(info) {
+  if (!info || typeof info !== 'object') return '';
+  const primary = String(info.description || '').trim();
+  const parts = [info.vendor, info.architecture, info.device]
+    .map(value => String(value || '').trim())
+    .filter(Boolean);
+  const base = primary || parts.filter((value, index) => parts.indexOf(value) === index).join(' ');
+  if (!base) return info.isFallbackAdapter ? 'Software WebGPU fallback' : '';
+  return info.isFallbackAdapter ? `${base} (software fallback)` : base;
+}
+
 async function mine(start) {
   let device;
   const buffers = [];
@@ -110,8 +121,12 @@ async function mine(start) {
     const isSha256 = algorithm === 'sha256d';
     const search = !isSha256 && currentWork.dispatchId !== undefined;
     if (!self.navigator.gpu) throw new Error('WebGPU is unavailable in this browser worker.');
-    const adapter = await navigator.gpu.requestAdapter();
+    const adapter = (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
+      ?? (await navigator.gpu.requestAdapter());
     if (!adapter) throw new Error('No WebGPU adapter is available.');
+    const adapterInfo = adapter.info ?? (await adapter.requestAdapterInfo?.().catch(() => null));
+    const gpuLabel = describeAdapter(adapterInfo);
+    if (gpuLabel) self.postMessage({ type: 'adapter', gpu: gpuLabel });
     device = await adapter.requestDevice();
     let lost = false;
     let gpuError = '';
