@@ -682,7 +682,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	}
 
 	// 2b. Nuxt client routes fall back to the rewritten index.html; other paths stay 404.
-	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/economics", "/branches"} {
+	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/economics", "/branches"} {
 		if w := doCanon(http.MethodGet, spa, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<form id="connect" hidden>`) {
 			t.Fatalf("GET %s: expected SPA index fallback, got %d", spa, w.Code)
 		}
