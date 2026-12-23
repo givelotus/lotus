@@ -1,5 +1,6 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
 import { nativeTicker, networkBase } from './network-base.js';
+import { TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
@@ -117,6 +118,8 @@ function utc(value: unknown): string {
   return value.replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC');
 }
 function utcIso(t: number): string { return new Date(t).toISOString().replace('.000Z', 'Z'); }
+/** The chart page of one network metric, as the overview's tiles link to it. */
+export function statsChart(metric: string, range: PresetRange = '7d'): string { return routeFor('stats', metric, range); }
 function routeFor(area: Area, metric: string, range: Range = '7d', window: string | null = null, custom?: DateRange) {
   const params = new URLSearchParams({ metric, range });
   if (window) params.set('window_blocks', window);
@@ -285,7 +288,8 @@ let scrollChartIntoView = false;
 function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
-  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['hashrate','difficulty','interval','transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
+  // Hashrate, difficulty and block interval are the overview's tiles, so this grid leaves them out.
+  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
   for (const metric of selectedMetrics) {
     const value = currentValue(env, metric);
     const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
@@ -308,16 +312,12 @@ function currentCards(env: Envelope, area: Area, selection?: Selection, chartTar
   return grid;
 }
 
-export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void) {
+export function networkAnalytics(client: Client, signal: AbortSignal, _blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void, onStats?: (stats: Envelope) => void) {
   const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
   grid.className = 'analytics-grid';
-  grid.append(card('Indexed height', new Intl.NumberFormat('en-US').format(BigInt(blockEnvelope.snapshot.height)), 'Canonical index · View history', routeFor('stats', 'height')));
-  const latest = blocks[0];
-  if (latest) {
-    const time = typeof latest.time === 'string' ? Number(latest.time) * 1000 : NaN;
-    grid.append(card('Latest block', Number.isFinite(time) && Math.abs(time) <= 8.64e15 ? utc(utcIso(time)) : 'Timestamp unavailable', 'View block details', '/blocks/' + latest.block_id));
+  if (blocks.length) {
     const total = blocks.reduce((sum, block) => sum + BigInt(String(block.tx_count)), 0n);
     grid.append(card('Transactions in latest ' + (blocks.length === 1 ? 'block' : blocks.length + ' blocks'), new Intl.NumberFormat('en-US').format(total), 'Includes block rewards · View recent blocks', '/blocks'));
   }
@@ -338,6 +338,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
     grid.querySelector('[data-mempool-overview="true"]')?.remove();
     if (mempool) grid.prepend(mempoolOverviewCard(mempool));
     onMempool?.(mempool);
+    onStats?.(env);
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
       ? env.data.window_blocks + '-block window'
       : 'unpinned explorer (oracle disabled)';
@@ -421,7 +422,7 @@ function rangeText(series: Series): string {
   return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (series.interval === '1h' ? ' UTC' : '') + ' (end exclusive)';
 }
 
-type Series = { points: Point[]; anchor: Envelope; from: number; to: number; interval: '1h' | '1d' };
+type Series = { points: Point[]; rows: Map<number, ObjectValue>; anchor: Envelope; from: number; to: number; interval: '1h' | '1d' };
 async function fetchSeries(client: Client, signal: AbortSignal, selection: Selection, now = Date.now()): Promise<Series> {
   const query = rangeRequest(selection, now);
   const pinned = new PinnedView(client, signal);
@@ -476,7 +477,7 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     ].filter(Boolean).join(' ') : '';
     points.push({ time, value, status, provisional, provenance });
   }
-  return { points, anchor: first, from, to, interval: query.interval };
+  return { points, rows: byTime, anchor: first, from, to, interval: query.interval };
 }
 
 const svgNs = 'http://www.w3.org/2000/svg';
@@ -488,23 +489,45 @@ function svgPart(tag: string, attrs: Record<string, string | number>) {
 function bucketLabel(point: Point, interval: Series['interval']) {
   return interval === '1h' ? utcIso(point.time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(point.time).slice(0, 10);
 }
-function exactTable(series: Series, metric: Metric) {
+// One plotted value. `key` heads its exact-table row, `label` names it in the
+// readout and `tick` is its short axis label.
+type ChartPoint = { key: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string };
+type ChartSpec = {
+  name: string; unit: string; keyHeader: string; statusHeader: string; noun: string; inspect: string;
+  text: (value: string) => string; axis: (n: number, max: number) => string;
+  bars?: boolean; reference?: number;
+};
+function metricSpec(metric: Metric, interval: Series['interval']): ChartSpec {
+  const hashrate = metricUnit(metric) === 'H/s';
+  return {
+    name: metric.label, unit: metricUnit(metric), keyHeader: interval === '1h' ? 'Hour' : 'Date', statusHeader: 'Status', noun: 'buckets', inspect: 'Inspect chart point',
+    text: value => numberWithUnit(value, metric),
+    axis: (n, max) => hashrate ? hashrateText(String(n), hashrateStep(max)) : significant(String(n)),
+  };
+}
+function seriesPoints(series: Series): ChartPoint[] {
+  return series.points.map(p => {
+    const label = bucketLabel(p, series.interval);
+    const tick = series.interval === '1h' ? utcIso(p.time).slice(11, 16) : utcIso(p.time).slice(5, 10);
+    return { key: label, label, tick, value: p.value, status: p.status, provisional: p.provisional, provenance: p.provenance };
+  });
+}
+function exactTable(points: ChartPoint[], spec: ChartSpec) {
   const details = node('details');
   details.className = 'analytics-table-details';
   const table = node('table') as HTMLTableElement;
   table.className = 'analytics-table';
-  const unit = metricUnit(metric);
-  table.createCaption().textContent = metric.label + (unit ? ' (' + unit + ')' : '') + ' · UTC';
+  table.createCaption().textContent = spec.name + (spec.unit ? ' (' + spec.unit + ')' : '') + ' · UTC';
   const headers = table.createTHead().insertRow();
-  for (const name of [series.interval === '1h' ? 'Hour' : 'Date', 'Exact value', 'Status']) {
+  for (const name of [spec.keyHeader, 'Exact value', spec.statusHeader]) {
     const th = node('th', name) as HTMLTableCellElement;
     th.scope = 'col';
     headers.append(th);
   }
   const body = table.createTBody();
-  for (const point of series.points) {
+  for (const point of points) {
     const row = body.insertRow();
-    const th = node('th', bucketLabel(point, series.interval)) as HTMLTableCellElement;
+    const th = node('th', point.key) as HTMLTableCellElement;
     th.scope = 'row';
     row.append(th);
     row.insertCell().textContent = point.value ?? 'Unavailable';
@@ -512,87 +535,201 @@ function exactTable(series: Series, metric: Metric) {
     status.textContent = point.status;
     if (point.provenance) status.append(node('p', point.provenance));
   }
-  details.append(node('summary', 'View exact data table (' + series.points.length + ' buckets)'), table);
+  details.append(node('summary', 'View exact data table (' + points.length + ' ' + spec.noun + ')'), table);
   return details;
 }
 function chart(series: Series, metric: Metric) {
+  return plotChart(seriesPoints(series), metricSpec(metric, series.interval), 'No available ' + metric.label.toLowerCase() + ' observations in this range.');
+}
+// Draws a line (time series) or bars (one per block), with a slider to inspect
+// each point and the exact values in a table.
+function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
   const root = node('div');
   root.className = 'analytics-chart';
-  const valid = series.points.map(p => p.value === null ? null : Number(p.value)).filter((n): n is number => n !== null && Number.isFinite(n));
+  // Only points with a value can be selected; empty buckets stay in the table.
+  const known = points.flatMap((p, i) => p.value !== null && Number.isFinite(Number(p.value)) ? [i] : []);
+  const valid = known.map(i => Number(points[i]!.value));
   if (valid.length === 0) {
-    root.append(node('p', 'No available ' + metric.label.toLowerCase() + ' observations in this range.'), exactTable(series, metric));
+    root.append(node('p', empty), exactTable(points, spec));
     return root;
   }
   const min = Math.min(0, ...valid);
-  const highest = Math.max(0, ...valid);
+  const highest = Math.max(0, ...valid, spec.reference ?? 0);
   const max = highest === min ? min + 1 : highest;
   const span = max - min;
   const width = 600, height = 180;
-  const x = (i: number) => 6 + i / Math.max(1, series.points.length - 1) * (width - 12);
-  const y = (n: number) => height - 6 - (n - min) / span * (height - 12);
-  const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': metric.label + ' · time series; use slider or exact data table for values.', preserveAspectRatio: 'none' });
-  for (const n of [min, (min + max) / 2, max]) plot.append(svgPart('line', { x1: 0, x2: width, y1: y(n), y2: y(n), class: 'analytics-gridline' }));
-  let path = '', last: Point | undefined;
-  series.points.forEach((p, i) => {
-    const number = p.value === null ? NaN : Number(p.value);
-    if (!Number.isFinite(number)) {
-      last = undefined;
-      return;
-    }
-    path += (last ? ' L ' : ' M ') + x(i) + ' ' + y(number);
-    last = p;
-  });
-  plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
-  series.points.forEach((p, i) => {
-    if (p.value === null || !Number.isFinite(Number(p.value))) return;
-    plot.append(svgPart('circle', { cx: x(i), cy: y(Number(p.value)), r: p.provisional ? 4 : 2.6, class: p.provisional ? 'analytics-provisional-dot' : 'analytics-dot' }));
-  });
-  const cursor = svgPart('line', { x1: 0, x2: 0, y1: 0, y2: height, class: 'analytics-cursor' });
+  const n = points.length;
+  // Bars keep a margin of half a bar so the outermost ones are not clipped.
+  const barWidth = spec.bars ? Math.min(48, (width - 12) / n * 0.72) : 0;
+  const pad = spec.bars ? Math.max(6, barWidth / 2 + 1) : 6;
+  const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + i / Math.max(1, n - 1) * (width - 2 * pad);
+  const y = (v: number) => height - 6 - (v - min) / span * (height - 12);
+  const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
+  for (const v of [min, (min + max) / 2, max]) plot.append(svgPart('line', { x1: 0, x2: width, y1: y(v), y2: y(v), class: 'analytics-gridline' }));
+  if (spec.bars) {
+    points.forEach((p, i) => {
+      const v = p.value === null ? NaN : Number(p.value);
+      if (!Number.isFinite(v)) return;
+      const top = Math.min(y(v), y(0)), bottom = Math.max(y(v), y(0));
+      plot.append(svgPart('rect', { x: x(i) - barWidth / 2, y: top, width: barWidth, height: Math.max(1, bottom - top), class: 'analytics-bar' }));
+    });
+  } else {
+    // One line from each known point straight to the next, across empty buckets.
+    const path = known.map((i, k) => (k ? ' L ' : 'M ') + x(i) + ' ' + y(Number(points[i]!.value))).join('');
+    plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
+    points.forEach((p, i) => {
+      if (p.value === null || !Number.isFinite(Number(p.value))) return;
+      plot.append(svgPart('circle', { cx: x(i), cy: y(Number(p.value)), r: p.provisional ? 4 : 2.6, class: p.provisional ? 'analytics-provisional-dot' : 'analytics-dot' }));
+    });
+  }
+  if (spec.reference !== undefined) {
+    const ry = y(spec.reference);
+    plot.append(svgPart('line', { x1: 0, x2: width, y1: ry, y2: ry, class: 'analytics-reference' }));
+  }
+  const cursor = svgPart('line', { x1: 0, x2: 0, y1: 0, y2: height, class: 'analytics-cursor', visibility: 'hidden' });
   plot.append(cursor);
   const layout = node('div');
   layout.className = 'analytics-plot';
   const axis = node('div');
   axis.className = 'analytics-axis';
-  const hashrate = metricUnit(metric) === 'H/s';
-  const step = hashrate ? hashrateStep(Math.max(Math.abs(max), Math.abs(min))) : 0;
-  for (const n of [max, (max + min) / 2, min]) axis.append(node('span', hashrate ? hashrateText(String(n), step) : significant(String(n))));
+  const scale = Math.max(Math.abs(max), Math.abs(min));
+  for (const v of [max, (max + min) / 2, min]) axis.append(node('span', spec.axis(v, scale)));
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
-  for (const i of [0, Math.floor((series.points.length - 1) / 2), series.points.length - 1]) {
-    const point = series.points[i]!;
-    const label = series.interval === '1h' ? utcIso(point.time).slice(11, 16) : utcIso(point.time).slice(5, 10);
-    dates.append(node('span', label));
-  }
-  const picker = node('label', 'Inspect chart point') as HTMLLabelElement;
-  picker.className = 'analytics-slider';
-  const slider = node('input') as HTMLInputElement;
-  slider.type = 'range';
-  slider.min = '0'; slider.max = String(series.points.length - 1); slider.step = '1';
-  slider.value = String(series.points.reduce((last, p, i) => p.value === null ? last : i, 0));
-  const selected = node('div');
-  selected.className = 'analytics-selected analytics-meta-row';
-  selected.setAttribute('aria-live', 'polite');
-  function update() {
-    const i = Number(slider.value);
-    const point = series.points[i]!;
-    const unit = metricUnit(metric);
-    const description = bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : point.value + (unit ? ' ' + unit : '')) + ' · ' + point.status;
-    const compact = node('span', bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : numberWithUnit(point.value, metric)));
-    if (point.value !== null) compact.title = point.value + (unit ? ' ' + unit : '');
-    selected.replaceChildren(compact);
-    if (point.provenance) selected.append(infoTip('Point provenance notes', [point.provenance]));
-    slider.setAttribute('aria-valuetext', description);
+  for (const i of new Set([0, Math.floor((n - 1) / 2), n - 1])) dates.append(node('span', points[i]!.tick));
+  // Pointer, touch and arrow keys select the nearest point with a value; a
+  // popup at the point shows its time and value.
+  const area = node('div');
+  area.className = 'analytics-plot-area';
+  area.tabIndex = 0;
+  area.setAttribute('role', 'slider');
+  area.setAttribute('aria-label', spec.inspect);
+  area.setAttribute('aria-valuemin', '0');
+  area.setAttribute('aria-valuemax', String(n - 1));
+  const popup = node('div');
+  popup.className = 'analytics-popup';
+  popup.hidden = true;
+  area.append(plot, popup);
+  let current = known.at(-1)!;
+  let hovering = false;
+  function select(i: number) {
+    current = i;
+    const point = points[i]!;
+    const exact = point.value + (spec.unit ? ' ' + spec.unit : '');
+    popup.textContent = point.label + ' · ' + spec.text(point.value!);
+    popup.title = exact;
+    const left = x(i) / width * 100;
+    popup.style.left = left + '%';
+    const top = y(Number(point.value)) / height * 100;
+    popup.style.top = top + '%';
+    popup.dataset.below = String(top < 30);
+    popup.dataset.align = left < 20 ? 'start' : left > 80 ? 'end' : 'center';
+    area.setAttribute('aria-valuenow', String(i));
+    area.setAttribute('aria-valuetext', point.label + ' · ' + exact + ' · ' + point.status);
     cursor.setAttribute('x1', String(x(i)));
     cursor.setAttribute('x2', String(x(i)));
   }
-  slider.addEventListener('input', update);
-  picker.append(slider);
-  update();
-  // The date labels and the slider sit in the plot's own column, so the slider
-  // spans the plot and its thumb lines up with the point it selects.
-  layout.append(axis, plot, dates, picker);
-  root.append(layout, selected, exactTable(series, metric));
+  function show(visible: boolean) {
+    popup.hidden = !visible;
+    cursor.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    // With layout, keep the whole popup inside the plot.
+    const w = area.clientWidth, pw = popup.offsetWidth;
+    if (visible && w > 0 && pw > 0) {
+      popup.style.left = Math.min(Math.max(x(current) / width * w, pw / 2), Math.max(pw / 2, w - pw / 2)) + 'px';
+      popup.dataset.align = 'center';
+    }
+  }
+  function nearest(clientX: number): number {
+    const box = plot.getBoundingClientRect();
+    const at = box.width > 0 ? (clientX - box.left) / box.width * width : x(current);
+    return known.reduce((best, i) => Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best, known[0]!);
+  }
+  const point = (event: PointerEvent) => { hovering = true; select(nearest(event.clientX)); show(true); };
+  area.addEventListener('pointermove', point);
+  area.addEventListener('pointerdown', point);
+  area.addEventListener('pointerleave', () => { hovering = false; if (document.activeElement !== area) show(false); });
+  area.addEventListener('focus', () => { select(current); show(true); });
+  area.addEventListener('blur', () => { if (!hovering) show(false); });
+  area.addEventListener('keydown', event => {
+    const k = known.indexOf(current);
+    const next = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? known[Math.max(0, k - 1)]
+      : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? known[Math.min(known.length - 1, k + 1)]
+        : event.key === 'Home' ? known[0] : event.key === 'End' ? known.at(-1) : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    select(next);
+    show(true);
+  });
+  select(current);
+  layout.append(axis, area, dates);
+  root.append(layout, exactTable(points, spec));
   return root;
+}
+
+// "45s", "2m 5s", "3h 54m", "1d 6h".
+export function durationText(seconds: number): string {
+  if (!Number.isFinite(seconds)) return 'Unavailable';
+  const sign = seconds < 0 ? '-' : '';
+  const s = Math.round(Math.abs(seconds));
+  if (s < 60) return sign + s + 's';
+  if (s < 3600) return sign + Math.floor(s / 60) + 'm' + (s % 60 ? ' ' + (s % 60) + 's' : '');
+  if (s < 86400) return sign + Math.floor(s / 3600) + 'h' + (Math.floor(s / 60) % 60 ? ' ' + Math.floor(s / 60) % 60 + 'm' : '');
+  return sign + Math.floor(s / 86400) + 'd' + (Math.floor(s / 3600) % 24 ? ' ' + Math.floor(s / 3600) % 24 + 'h' : '');
+}
+function blockTimeText(seconds: string): string {
+  const t = Number(seconds) * 1000;
+  return Number.isFinite(t) && Math.abs(t) <= 8.64e15 ? utc(utcIso(t)) : seconds + ' Unix seconds';
+}
+/**
+ * Two per-block bar charts for a page of blocks (any order): the seconds since
+ * the previous block, with the target interval marked, and the transactions in
+ * each block. The oldest block on the page has no previous block to measure from.
+ */
+export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
+  const asc = [...blocks].sort((a, b) => Number(a.height) - Number(b.height));
+  const point = (b: ObjectValue, value: string | null): ChartPoint => ({
+    key: String(b.height), label: 'Block ' + String(b.height), tick: String(b.height), value,
+    status: blockTimeText(String(b.time)), provisional: false, provenance: '',
+  });
+  const intervals: ChartPoint[] = [];
+  for (let i = 1; i < asc.length; i++) {
+    const prev = asc[i - 1]!, b = asc[i]!;
+    const consecutive = Number(b.height) === Number(prev.height) + 1;
+    intervals.push(point(b, consecutive ? String(Number(b.time) - Number(prev.time)) : null));
+  }
+  const counts = asc.map(b => point(b, typeof b.tx_count === 'string' ? b.tx_count : null));
+  const base = { keyHeader: 'Block', statusHeader: 'Time (UTC)', noun: 'blocks' } as const;
+  const time = panel('Block time');
+  time.content.append(intervals.length
+    ? plotChart(intervals, {
+      ...base, name: 'Block time', unit: 's', inspect: 'Inspect block time', bars: true,
+      reference: TARGET_BLOCK_INTERVAL_SECS,
+      text: v => durationText(Number(v)), axis: v => durationText(v),
+    }, 'No block times available.')
+    : statusText('No block times yet.'));
+  const legend = node('span', 'Target ' + durationText(TARGET_BLOCK_INTERVAL_SECS));
+  legend.className = 'analytics-reference-label';
+  time.section.querySelector('h3')!.append(legend);
+  const txs = panel('Transactions per block');
+  txs.content.append(plotChart(counts, {
+    ...base, name: 'Transactions per block', unit: 'transactions', inspect: 'Inspect transactions per block', bars: true,
+    text: v => new Intl.NumberFormat('en-US').format(Number(v)) + (v === '1' ? ' transaction' : ' transactions'),
+    axis: v => significant(String(Math.round(v * 10) / 10)),
+  }, 'No blocks available.'));
+  return [time.section, txs.section];
+}
+
+/** Blocks and non-reward transactions in the hourly buckets of the last 24 hours. */
+export async function lastDayActivity(client: Client, signal: AbortSignal): Promise<{ blocks: bigint; transactions: bigint }> {
+  const series = await fetchSeries(client, signal, selectionFor('/stats?metric=blocks&range=24h'));
+  let blocks = 0n, transactions = 0n;
+  for (const row of series.rows.values()) {
+    const count = amount(row.block_count), txs = amount(row.non_coinbase_tx_count);
+    if (count === null || txs === null || count.includes('.') || txs.includes('.')) throw new Error('Invalid history bucket counts.');
+    blocks += BigInt(count);
+    transactions += BigInt(txs);
+  }
+  return { blocks, transactions };
 }
 
 function fact(label: string, value: string) {
@@ -671,17 +808,6 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const series = await fetchSeries(client, run, shown);
     run.throwIfAborted();
     shownOptions.showDates(series.from, series.to);
-    const provenance = node('details');
-    provenance.append(node('summary', 'History coverage and source revisions'));
-    const historyCoverage = record(series.anchor.data.history_coverage);
-    if (historyCoverage) provenance.append(technical(historyCoverage));
-    const health=record(series.anchor.data.source_health);
-    if (health) provenance.append(node('h4','Current source health (separate from historical applicability)'),technical(health));
-    const revisions = node('dl');
-    for (const [label, value] of [['History revision', series.anchor.data.history_revision], ['Dataset revision', series.anchor.data.dataset_revision]]) {
-      revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));
-    }
-    provenance.append(revisions, technical(series.anchor.snapshot));
     const metaRow = node('div');
     metaRow.className = 'analytics-meta-row';
     const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
@@ -691,7 +817,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       scrollChartIntoView = false;
       queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
-    return [metaRow, chart(series, shown.metric), provenance];
+    return [metaRow, chart(series, shown.metric)];
   });
   const label = () => {
     historyTitle.textContent = selection.metric.label + ' history';

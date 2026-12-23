@@ -488,18 +488,19 @@
 .explorer-records .block-list th { color: var(--muted); font-size: .85em; }
 .explorer-records .block-list tr { border-block-end: 1px solid var(--line); }
 .explorer-records .block-list tbody tr:last-child { border: 0; }
-.explorer-records .block-list th:nth-child(1) { width: 15%; }
-.explorer-records .block-list th:nth-child(2) { width: 18%; }
-.explorer-records .block-list th:nth-child(3) { width: 29%; }
+.explorer-records .block-list th:nth-child(1) { width: 9%; }
+.explorer-records .block-list th:nth-child(2) { width: 12%; }
+.explorer-records .block-list th:nth-child(3) { width: 11%; }
+.explorer-records .block-list th:nth-child(4) { width: 9%; }
+.explorer-records .block-list th:nth-child(5) { width: 12%; }
+.explorer-records .block-list th:nth-child(6) { width: 19%; }
 .explorer-records .block-list td > a { font-weight: 700; }
 @media (max-width: 34rem) {
-  /* Keep headings and timestamps from breaking mid-word on phone widths. */
-  .explorer-records .block-list th { overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; font-size: .72em; }
-  .explorer-records .block-list td { padding-inline: .25rem; }
-  .explorer-records .block-list td:nth-child(3) { overflow-wrap: normal; word-break: keep-all; }
-  .explorer-records .block-list th:nth-child(1) { width: 17%; }
-  .explorer-records .block-list th:nth-child(2) { width: 14%; }
-  .explorer-records .block-list th:nth-child(3) { width: 33%; }
+  /* Seven columns: on a phone the table scrolls sideways instead of wrapping
+   * headings and timestamps mid-word. */
+  .explorer-records .block-list { min-inline-size: 40rem; }
+  .explorer-records .block-list th { overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; font-size: .78em; }
+  .explorer-records .block-list td { padding-inline: .25rem; overflow-wrap: normal; white-space: nowrap; }
 }
 .explorer-records .block-list .copyable-id { display: flex; align-items: center; }
 .explorer-records .block-list code { display: block; flex: 1; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -650,52 +651,26 @@
 .explorer-records .analytics-dot { fill: var(--accent-dark); }
 .explorer-records .analytics-provisional-dot { fill: var(--surface); stroke: var(--accent-dark); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-/* The slider spans the plot column. Its thumb travels from 1% to 99% of the
- * column, as the chart's points do (x() in analytics.ts), so it sits under the
- * point it selects. */
-.explorer-records .analytics-slider { grid-column: 2; display: block; margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
-.explorer-records .analytics-slider input {
-  --thumb: 1.25rem;
-  --track: .35rem;
-  display: block;
-  inline-size: calc(98% + var(--thumb));
-  max-inline-size: none;
-  margin-inline: calc(1% - var(--thumb) / 2);
-  min-block-size: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
+/* Hovering, tapping or arrow keys on the plot select a point; the popup sits
+ * above it, kept inside the plot at the edges. */
+.explorer-records .analytics-plot-area { position: relative; min-inline-size: 0; cursor: crosshair; touch-action: pan-y; border-radius: 4px; }
+.explorer-records .analytics-plot-area:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.explorer-records .analytics-popup {
+  position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, calc(-100% - .5rem));
+  padding: .2rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
 }
-.explorer-records .analytics-slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.explorer-records .analytics-slider input::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: rgba(148, 163, 184, .3); }
-.explorer-records .analytics-slider input::-moz-range-track { block-size: var(--track); border-radius: 999px; background: rgba(148, 163, 184, .3); }
-.explorer-records .analytics-slider input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  inline-size: var(--thumb);
-  block-size: var(--thumb);
-  margin-block-start: calc((var(--track) - var(--thumb)) / 2);
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--accent-dark);
-}
-.explorer-records .analytics-slider input::-moz-range-thumb {
-  inline-size: var(--thumb);
-  block-size: var(--thumb);
-  box-sizing: border-box;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--accent-dark);
-}
+.explorer-records .analytics-popup[data-align="start"] { transform: translate(-.5rem, calc(-100% - .5rem)); }
+.explorer-records .analytics-popup[data-align="end"] { transform: translate(calc(-100% + .5rem), calc(-100% - .5rem)); }
+.explorer-records .analytics-popup[data-below="true"] { transform: translate(-50%, .5rem); }
+.explorer-records .analytics-popup[data-below="true"][data-align="start"] { transform: translate(-.5rem, .5rem); }
+.explorer-records .analytics-popup[data-below="true"][data-align="end"] { transform: translate(calc(-100% + .5rem), .5rem); }
+.explorer-records .analytics-plot-area svg { display: block; }
 .explorer-records .analytics-panel [aria-busy="true"] { opacity: .55; transition: opacity .2s ease; }
 .explorer-records .analytics-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block: .2rem .8rem; }
 .explorer-records .analytics-fact { min-block-size: 0; }
 .explorer-records .analytics-fact .analytics-card-title { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .explorer-records .analytics-fact .analytics-card-value { font-size: 1.05rem; }
-.explorer-records .analytics-selected { min-block-size: 2.3em; font-variant-numeric: tabular-nums; font-weight: 650; }
 .explorer-records .analytics-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .explorer-records .analytics-table caption { text-align: left; font-weight: 700; padding-block: .45rem; }
 .explorer-records .analytics-table th, .explorer-records .analytics-table td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: .32rem; }
@@ -1054,7 +1029,6 @@
 .explorer-records .analytics-facts { margin-block: 0 .6rem; }
 .explorer-records .analytics-controls { margin-block: .3rem .5rem; }
 .explorer-records .analytics-chart { margin-block: .4rem .2rem; }
-.explorer-records .analytics-selected { min-block-size: 0; margin-block: .2rem; }
 .explorer-records .analytics-panel details:not(.analytics-info-tip), .explorer-records .history-panel details { margin-block: .4rem 0; padding: .45rem .75rem; }
 @media (max-width: 42rem) {
 .explorer-records .analytics-panel, .explorer-records .history-panel { padding: .65rem .7rem; }
@@ -1067,3 +1041,12 @@
   .explorer-records.index-status dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
   .explorer-records.index-status dd { margin-block-end: .3rem; }
 }
+
+/* Per-block bar charts on the network overview: side by side when there is room. */
+.block-charts > .explorer-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .75rem; }
+.block-charts > .explorer-records .analytics-panel { margin: 0; }
+.explorer-records .analytics-plot svg .analytics-bar { fill: var(--accent); }
+.explorer-records .analytics-reference { stroke: var(--ui-ink-secondary, var(--muted)); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.explorer-records .analytics-reference-label { margin-inline-start: .6rem; color: var(--muted); font-size: .8rem; font-weight: 500; }
+.explorer-records .analytics-reference-label::before { content: ''; display: inline-block; inline-size: 1.1rem; margin-inline-end: .35rem; vertical-align: middle; border-block-start: 2px dashed currentColor; }
+

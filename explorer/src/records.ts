@@ -142,10 +142,10 @@ function formatBytes(raw: Json | undefined): string {
   return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
 }
 
-function formatRelativeAge(seconds: Json | undefined): string {
+export function formatRelativeAge(seconds: Json | undefined, now = Date.now()): string {
   const ts = Number(seconds);
   if (!Number.isFinite(ts) || ts <= 0) return '—';
-  const diff = Math.floor(Date.now() / 1000) - ts;
+  const diff = Math.floor(now / 1000) - ts;
   if (diff < 0) return 'just now';
   if (diff < 60) return diff + 's ago';
   if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
@@ -373,6 +373,22 @@ export function recentBlockActivity(blocks: ObjectValue[], rawMempool?: MempoolS
   ];
 }
 
+// "11.81M XPI": a block reward read at a glance; the exact amount is its title.
+export function compactNativeAmount(atoms: string): string {
+  const whole = Number(BigInt(atoms) / 1_000_000n) + Number(BigInt(atoms) % 1_000_000n) / 1e6;
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 }).format(whole) + ' ' + nativeTicker();
+}
+
+/** Shows a block's reward in its latest-blocks row once the block detail has it. */
+export function setBlockReward(root: ParentNode, blockId: string, atoms: string): void {
+  if (!/^(0|[1-9][0-9]{0,38})$/.test(atoms)) return;
+  for (const cell of Array.from(root.querySelectorAll<HTMLElement>('[data-reward-for]'))) {
+    if (cell.dataset.rewardFor !== blockId) continue;
+    cell.textContent = compactNativeAmount(atoms);
+    cell.title = nativeAmount(atoms);
+  }
+}
+
 function blockTableRow(block: ObjectValue) {
   const row = node('tr');
   const id = String(block.block_id);
@@ -384,8 +400,11 @@ function blockTableRow(block: ObjectValue) {
   const code = node('code', id);
   code.title = id;
   hashCell.append(copyableWrap(code, id, 'block hash'));
-  row.append(height, node('td', String(block.tx_count)),
+  const reward = node('td', '—');
+  reward.dataset.rewardFor = id;
+  row.append(height, node('td', formatRelativeAge(block.time)), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
     node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals)) setBlockReward(row, id, String(object(block.totals).reward_atoms));
   return row;
 }
 
@@ -421,7 +440,7 @@ function blockRows(items: ObjectValue[]) {
   table.setAttribute('aria-label', 'Blocks');
   const head = node('thead');
   const headings = node('tr');
-  for (const label of ['Height', 'Transactions', 'Time (UTC)', 'Block hash']) {
+  for (const label of ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
     const cell = node('th', label);
     cell.setAttribute('scope', 'col');
     headings.append(cell);

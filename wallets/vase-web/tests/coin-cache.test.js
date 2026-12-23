@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { cachedBalance, cacheConfirmedCoins, coinCacheKey } from '../src/coin-cache.js';
+import {
+  cacheBalanceSnapshot,
+  cachedBalance,
+  cachedBalanceSnapshot,
+  cachedCheckpointBalanceSnapshot,
+  cacheConfirmedCoins,
+  coinCacheKey,
+} from '../src/coin-cache.js';
 
 const identity = {
   network: 'test-network', chainId: '01'.repeat(32), checkpoint: '02'.repeat(32),
@@ -67,4 +74,23 @@ test('rejects malformed records, invalid amounts and duplicate outpoints', () =>
     storage.set(key, value);
     assert.equal(cachedBalance(identity), undefined);
   }
+});
+
+test('caches spendable and immature coinbase balances per identity and per checkpoint for offline display', () => {
+  cacheBalanceSnapshot(identity, {
+    spendable: 5_000_000n,
+    immature: 26_000_000_000n,
+    tipHeight: 1234,
+  });
+  assert.deepEqual(cachedBalanceSnapshot(identity), {
+    spendable: 5_000_000n,
+    immature: 26_000_000_000n,
+    tipHeight: 1234,
+  });
+  assert.deepEqual(cachedCheckpointBalanceSnapshot(identity.checkpoint), {
+    spendable: 5_000_000n,
+    immature: 26_000_000_000n,
+    tipHeight: 1234,
+  });
+  assert.equal(cachedBalanceSnapshot({ ...identity, checkpoint: 'ff'.repeat(32) }), undefined);
 });

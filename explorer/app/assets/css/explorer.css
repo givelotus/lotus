@@ -158,6 +158,8 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .stat-tile__label { color: var(--ui-ink-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .stat-tile__value { font-size: 1.35rem; font-weight: 750; overflow-wrap: anywhere; }
 .stat-tile__detail { color: var(--ui-ink-secondary); font-size: .85rem; min-block-size: 1.25rem; }
+.stat-tile__link { color: inherit; text-decoration: underline dotted var(--ui-ink-muted); text-underline-offset: .2em; }
+.stat-tile__link:hover, .stat-tile__link:focus-visible { text-decoration: underline solid; }
 
 .explorer-hero { display: grid; gap: .75rem; }
 .explorer-hero__top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
@@ -272,4 +274,13 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   .explorer-header__bar { gap: .5rem .75rem; }
   .json-view__fields { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   .explorer-hero__height { font-size: 1.35rem; }
+}
+.stat-grid--glance { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.stat-grid--glance .stat-tile__label { letter-spacing: .02em; }
+@media (max-width: 34rem) {
+  .stat-grid--glance { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .stat-grid--glance .stat-tile { padding: .6rem .7rem; }
+  .stat-grid--glance .stat-tile__label { font-size: .7rem; }
+  .stat-grid--glance .stat-tile__value { font-size: 1.1rem; }
+  .stat-grid--glance .stat-tile__detail { font-size: .75rem; }
 }
