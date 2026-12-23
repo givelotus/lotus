@@ -488,18 +488,19 @@
 .explorer-records .block-list th { color: var(--muted); font-size: .85em; }
 .explorer-records .block-list tr { border-block-end: 1px solid var(--line); }
 .explorer-records .block-list tbody tr:last-child { border: 0; }
-.explorer-records .block-list th:nth-child(1) { width: 15%; }
-.explorer-records .block-list th:nth-child(2) { width: 18%; }
-.explorer-records .block-list th:nth-child(3) { width: 29%; }
+.explorer-records .block-list th:nth-child(1) { width: 9%; }
+.explorer-records .block-list th:nth-child(2) { width: 12%; }
+.explorer-records .block-list th:nth-child(3) { width: 11%; }
+.explorer-records .block-list th:nth-child(4) { width: 9%; }
+.explorer-records .block-list th:nth-child(5) { width: 12%; }
+.explorer-records .block-list th:nth-child(6) { width: 19%; }
 .explorer-records .block-list td > a { font-weight: 700; }
 @media (max-width: 34rem) {
-  /* Keep headings and timestamps from breaking mid-word on phone widths. */
-  .explorer-records .block-list th { overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; font-size: .72em; }
-  .explorer-records .block-list td { padding-inline: .25rem; }
-  .explorer-records .block-list td:nth-child(3) { overflow-wrap: normal; word-break: keep-all; }
-  .explorer-records .block-list th:nth-child(1) { width: 17%; }
-  .explorer-records .block-list th:nth-child(2) { width: 14%; }
-  .explorer-records .block-list th:nth-child(3) { width: 33%; }
+  /* Seven columns: on a phone the table scrolls sideways instead of wrapping
+   * headings and timestamps mid-word. */
+  .explorer-records .block-list { min-inline-size: 40rem; }
+  .explorer-records .block-list th { overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; font-size: .78em; }
+  .explorer-records .block-list td { padding-inline: .25rem; overflow-wrap: normal; white-space: nowrap; }
 }
 .explorer-records .block-list .copyable-id { display: flex; align-items: center; }
 .explorer-records .block-list code { display: block; flex: 1; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1059,3 +1060,12 @@
 @media (max-width: 42rem) {
 .explorer-records .analytics-panel, .explorer-records .history-panel { padding: .65rem .7rem; }
 }
+
+/* Per-block bar charts on the network overview: side by side when there is room. */
+.block-charts > .explorer-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .75rem; }
+.block-charts > .explorer-records .analytics-panel { margin: 0; }
+.explorer-records .analytics-plot svg .analytics-bar { fill: var(--accent); }
+.explorer-records .analytics-reference { stroke: var(--ui-ink-secondary, var(--muted)); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.explorer-records .analytics-reference-label { color: var(--muted); font-size: .8rem; font-weight: 500; }
+.explorer-records .analytics-reference-label::before { content: ''; display: inline-block; inline-size: 1.1rem; margin-inline-end: .35rem; vertical-align: middle; border-block-start: 2px dashed currentColor; }
+
