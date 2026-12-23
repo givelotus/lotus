@@ -25,6 +25,7 @@ import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
 const g = globalThis as Record<string, unknown>;
 g.useHead = () => undefined;
+g.definePageMeta = () => undefined;
 g.defineNuxtPlugin = (plugin: unknown) => plugin;
 
 // NuxtLink renders a plain anchor with the resolved path in tests.

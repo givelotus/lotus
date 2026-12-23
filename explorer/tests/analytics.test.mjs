@@ -232,3 +232,24 @@ test('All available accepts bounded adaptive pages with long provenance',async()
     assert.equal(calls.filter(c=>c.path==='/price/history').length,8);
   }finally{controller.abort();await win.happyDOM.close();}
 });
+
+test('navigate redraws the chart in place and refuses another area',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try{
+    const view=analyticsDetail('/price?metric=usd&range=7d',clientFor(calls),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelectorAll('table tbody tr').length===7);
+    const [, , history]=view.elements;
+    assert.equal(view.navigate('/price?metric=avu&range=30d'),true);
+    assert.ok(main.querySelector('.analytics-table'),'previous chart stays while loading');
+    await wait(()=>main.querySelectorAll('table tbody tr').length===30);
+    assert.equal(view.elements[2],history);
+    assert.equal(history.querySelector('h3').textContent,'Energy-spend reference history');
+    assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'30 days');
+    assert.match(history.querySelector('.analytics-observed').textContent,/^UTC range: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} \(end exclusive\) · Through block 1000\.$/);
+    const [from,to]=[...main.querySelectorAll('.analytics-dates-inline input')].map(input=>input.value);
+    assert.match(history.querySelector('.analytics-observed').textContent,new RegExp(from+' to '+to));
+    assert.equal(calls.filter(c=>c.path==='/price').length,2,'metric change reloads the current figure');
+    assert.equal(view.navigate('/stats?metric=hashrate'),false);
+  }finally{controller.abort();await win.happyDOM.close();}
+});

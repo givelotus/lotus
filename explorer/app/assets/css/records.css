@@ -538,14 +538,29 @@
 .explorer-records dd { margin-block-end: .32rem; }
 
 }
+.explorer-records .history-panel { display: grid; gap: .75rem; padding: 1rem 1.1rem; }
+.explorer-records .history-form { display: grid; gap: .4rem; }
 .explorer-records .history-dates { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-.explorer-records .history-dates label { margin: 0 0 .25rem; }
+.explorer-records .history-field { display: grid; flex: 0 1 11.5rem; min-inline-size: 0; }
+.explorer-records .history-dates label { margin: 0 0 .25rem; color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.explorer-records .history-dates input, .explorer-records .history-dates button { min-block-size: 44px; }
+.explorer-records .history-hint, .explorer-records .history-through { margin: 0; color: var(--muted); font-size: .85rem; }
+.explorer-records .history-status { margin: 0; padding-block-start: .6rem; border-block-start: 1px solid var(--line); font-weight: 600; }
+.explorer-records .history-series { display: grid; gap: .6rem; background: transparent; }
+.explorer-records .history-series p { margin: 0; }
+.explorer-records .history-table { max-inline-size: 44rem; table-layout: auto; }
+.explorer-records .history-table th { overflow-wrap: normal; }
+.explorer-records .history-table th[scope="row"] { white-space: nowrap; }
+.explorer-records .history-table tr > :nth-child(4) { padding-inline-start: .9rem; }
+.explorer-records .history-series > p:not(.history-through) { color: var(--muted); font-size: .85rem; }
 .explorer-records .history-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .explorer-records .history-table caption { text-align: left; font-weight: 700; margin-bottom: .4rem; }
 .explorer-records .history-table th, .explorer-records .history-table td { text-align: left; border-bottom: 1px solid var(--line); padding: .45rem; }
 .explorer-records .history-table td:nth-child(2), .explorer-records .history-table td:nth-child(3), .explorer-records .history-table thead th:nth-child(2), .explorer-records .history-table thead th:nth-child(3) { text-align: right; }
 @media (max-width: 42rem) {
+.explorer-records .history-panel { padding: .8rem; }
 .explorer-records .history-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.explorer-records .history-dates button { grid-column: 1 / -1; }
 .explorer-records .history-dates input { width: 100%; }
 .explorer-records .history-dates button { justify-self: start; }
 .explorer-records .history-table { font-size: .875rem; }
@@ -613,9 +628,13 @@
   font-weight: 650;
 }
 .explorer-records .analytics-ranges a:hover, .explorer-records .analytics-ranges a[aria-current] { background: var(--soft); border-color: var(--accent); }
+.explorer-records .analytics-hero { display: grid; gap: .15rem; margin-block: .2rem .6rem; }
+.explorer-records .analytics-hero-label { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.explorer-records .analytics-hero-context { color: var(--muted); font-size: .85rem; }
 .explorer-records .analytics-hero-value {
   display: block;
-  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-size: clamp(1.75rem, 4vw, 2.6rem);
+  line-height: 1.15;
   color: var(--plum);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -625,14 +644,58 @@
 .explorer-records .analytics-axis { display: flex; flex-direction: column; justify-content: space-between; max-inline-size: 6.7rem; }
 .explorer-records .analytics-axis, .explorer-records .analytics-axis-dates { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8rem; }
 .explorer-records .analytics-plot svg { width: 100%; height: clamp(8.5rem, 24vw, 13rem); overflow: visible; }
-.explorer-records .analytics-axis-dates { display: flex; justify-content: space-between; gap: .2rem; margin-inline-start: 3rem; }
+.explorer-records .analytics-axis-dates { display: flex; justify-content: space-between; gap: .2rem; grid-column: 2; }
 .explorer-records .analytics-gridline { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-series-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-dot { fill: var(--accent-dark); }
 .explorer-records .analytics-provisional-dot { fill: var(--surface); stroke: var(--accent-dark); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-.explorer-records .analytics-slider { display: block; max-inline-size: 42rem; margin-block-start: .7rem; }
-.explorer-records .analytics-slider input { display: block; inline-size: 100%; min-block-size: 44px; padding: 0; accent-color: var(--accent); }
+/* The slider spans the plot column. Its thumb travels from 1% to 99% of the
+ * column, as the chart's points do (x() in analytics.ts), so it sits under the
+ * point it selects. */
+.explorer-records .analytics-slider { grid-column: 2; display: block; margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+.explorer-records .analytics-slider input {
+  --thumb: 1.25rem;
+  --track: .35rem;
+  display: block;
+  inline-size: calc(98% + var(--thumb));
+  max-inline-size: none;
+  margin-inline: calc(1% - var(--thumb) / 2);
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.explorer-records .analytics-slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.explorer-records .analytics-slider input::-webkit-slider-runnable-track { block-size: var(--track); border-radius: 999px; background: rgba(148, 163, 184, .3); }
+.explorer-records .analytics-slider input::-moz-range-track { block-size: var(--track); border-radius: 999px; background: rgba(148, 163, 184, .3); }
+.explorer-records .analytics-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  inline-size: var(--thumb);
+  block-size: var(--thumb);
+  margin-block-start: calc((var(--track) - var(--thumb)) / 2);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent-dark);
+}
+.explorer-records .analytics-slider input::-moz-range-thumb {
+  inline-size: var(--thumb);
+  block-size: var(--thumb);
+  box-sizing: border-box;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent-dark);
+}
+.explorer-records .analytics-legend { color: var(--muted); font-size: .85rem; }
+.explorer-records .analytics-panel [aria-busy="true"] { opacity: .55; transition: opacity .2s ease; }
+.explorer-records .analytics-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block: .2rem .8rem; }
+.explorer-records .analytics-fact { min-block-size: 0; }
+.explorer-records .analytics-fact .analytics-card-title { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.explorer-records .analytics-fact .analytics-card-value { font-size: 1.05rem; }
 .explorer-records .analytics-selected { min-block-size: 2.3em; font-variant-numeric: tabular-nums; font-weight: 650; }
 .explorer-records .analytics-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .explorer-records .analytics-table caption { text-align: left; font-weight: 700; padding-block: .45rem; }
@@ -644,6 +707,8 @@
 .explorer-records .analytics-grid { grid-template-columns: minmax(0, 1fr); }
 .explorer-records .analytics-plot { grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr); }
 .explorer-records .analytics-axis { max-inline-size: 4.8rem; }
+.explorer-records .analytics-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.explorer-records .analytics-facts > :first-child { grid-column: 1 / -1; }
 
 }
 .explorer-records .analytics-meta-row {

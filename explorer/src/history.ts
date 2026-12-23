@@ -114,7 +114,9 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
   content.className = 'history-series';
-  content.append(node('p', 'Counts through block ' + count(series.asOf.height)));
+  const through = node('p', 'Counts through block ' + count(series.asOf.height));
+  through.className = 'history-through';
+  content.append(through);
   if (series.buckets.length) {
     content.append(dailyTable(series.buckets),
       node('p', 'Transaction counts include block rewards. Today’s counts can still change.'));
@@ -159,6 +161,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     [to, 'history-to', 'Last UTC day', utcDay(today.getTime())],
   ] as const) {
     const field = node('div');
+    field.className = 'history-field';
     const name = document.createElement('label');
     name.htmlFor = id;
     name.textContent = label;
@@ -172,12 +175,19 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
   }
   const hint = node('p', 'Choose up to 31 UTC days, including both dates.');
   hint.id = 'history-range-hint';
+  hint.className = 'history-hint';
   const submit = node('button', 'Show history');
   dates.append(submit);
-  form.append(hint, dates);
+  form.className = 'history-form';
+  form.append(dates, hint);
   const status = node('p');
+  status.className = 'history-status';
   status.setAttribute('role', 'status');
   const data = node('div');
+  const panel = node('section');
+  panel.className = 'history-panel';
+  panel.setAttribute('aria-labelledby', 'history-title');
+  title.id = 'history-title';
   let active: AbortController | undefined;
   let lastVerified: { start: string; end: string; series: ReturnType<typeof readSeries> } | undefined;
 
@@ -238,5 +248,6 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     void load();
   });
   void load();
-  return [title, form, status, data];
+  panel.append(form, status, data);
+  return [title, panel];
 }

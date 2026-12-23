@@ -93,7 +93,7 @@ async function verify(page, width, height, slow=false) {
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();
-  await page.getByText(/UTC range: 2026-11-01T00:00:00Z to 2026-11-08T00:00:00Z/).waitFor();
+  await page.getByText(/UTC range: 2026-11-01 to 2026-11-08/).waitFor();
   assert.match(new URL(page.url()).hash,/range=custom&from=2026-11-01&to=2026-11-08/);
   await noOverflow();
   if(width===320){

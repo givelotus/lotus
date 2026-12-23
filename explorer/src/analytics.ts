@@ -196,26 +196,32 @@ function statusText(text: string) {
   p.setAttribute('aria-live', 'polite');
   return p;
 }
-function independent(target: HTMLElement, signal: AbortSignal, task: () => Promise<HTMLElement[]>): () => Promise<void> {
-  let running = false;
+// Loads one panel. A later call replaces an unfinished one. With `refresh`, the
+// previous result stays in place (dimmed) until the new one arrives, so the page
+// keeps its height and the reader keeps their place.
+function independent(target: HTMLElement, signal: AbortSignal, task: (signal: AbortSignal) => Promise<HTMLElement[]>): (refresh?: boolean) => Promise<void> {
+  let current: AbortController | undefined;
   const live = statusText('Loading…');
   const content = node('div');
   target.replaceChildren(live, content);
-  return function load(): Promise<void> {
-    if (running || signal.aborted) return Promise.resolve();
-    running = true;
-    live.classList.remove('visually-hidden');
+  return function load(refresh = false): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    current?.abort();
+    const own = current = new AbortController();
+    const run = AbortSignal.any([signal, own.signal]);
+    live.classList.toggle('visually-hidden', refresh);
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');
-    content.replaceChildren();
-    return task().then(elements => {
-      if (!signal.aborted) {
+    if (!refresh) content.replaceChildren();
+    return task(run).then(elements => {
+      if (!run.aborted) {
         live.classList.add('visually-hidden');
         live.textContent = 'Observation loaded.';
         content.replaceChildren(...elements);
       }
     }).catch(error => {
-      if (signal.aborted) return;
+      if (run.aborted) return;
+      live.classList.remove('visually-hidden');
       live.textContent = error instanceof ApiError && error.status === 409
         ? 'The indexed snapshot or data revision changed. Reload this panel for a fresh observation.'
         : error instanceof ApiError && error.status === 503
@@ -226,8 +232,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: () => Promi
       retry.addEventListener('click', () => { void load(); });
       content.replaceChildren(retry);
     }).finally(() => {
-      running = false;
-      if (!signal.aborted) content.removeAttribute('aria-busy');
+      if (!run.aborted) content.removeAttribute('aria-busy');
     });
   };
 }
@@ -370,17 +375,28 @@ function chartOptions(selection: Selection) {
   dates.className = 'analytics-custom-dates';
   const form = node('form') as HTMLFormElement;
   form.className = 'history-dates analytics-dates-inline';
-  const defaultTo = Math.floor(Date.now() / day) * day + day;
-  const field = (text: string, value: string) => {
+  let edited = false;
+  const field = (text: string) => {
     const dateLabel = node('label', text);
     const input = node('input') as HTMLInputElement;
-    input.type = 'date'; input.required = true; input.value = value;
+    input.type = 'date'; input.required = true;
+    input.addEventListener('input', () => { edited = true; });
     dateLabel.append(input);
     form.append(dateLabel);
     return input;
   };
-  const from = field('From (UTC)', selection.custom?.from ?? utcIso(defaultTo - 7 * day).slice(0, 10));
-  const to = field('To (UTC, exclusive)', selection.custom?.to ?? utcIso(defaultTo).slice(0, 10));
+  const from = field('From (UTC)');
+  const to = field('To (UTC, exclusive)');
+  // The date inputs show the UTC days of the range on the chart, so applying
+  // them unchanged keeps the same days. Until the reader edits them.
+  const showDates = (start: number, end: number) => {
+    if (edited) return;
+    from.value = utcIso(Math.floor(start / day) * day).slice(0, 10);
+    to.value = utcIso(Math.ceil(end / day) * day).slice(0, 10);
+  };
+  const requested = rangeRequest(selection);
+  const defaultTo = Math.floor(Date.now() / day) * day + day;
+  showDates(requested.from ?? defaultTo - 7 * day, requested.to ?? defaultTo);
   const apply = node('button', 'Apply dates') as HTMLButtonElement;
   apply.type = 'submit';
   const validation = statusText('');
@@ -395,7 +411,12 @@ function chartOptions(selection: Selection) {
   dates.append(form);
   controls.append(metricField, ranges, dates);
   if (selection.note) controls.append(statusText(selection.note));
-  return controls;
+  return { controls, showDates };
+}
+// "2026-12-22 07:00 UTC" for hourly charts, "2026-12-22" for daily ones.
+function rangeText(series: Series): string {
+  const at = (t: number) => series.interval === '1h' ? utcIso(t).slice(0, 16).replace('T', ' ') : utcIso(t).slice(0, 10);
+  return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (series.interval === '1h' ? ' UTC' : '') + ' (end exclusive)';
 }
 
 type Series = { points: Point[]; notes: string; anchor: Envelope; from: number; to: number; interval: '1h' | '1d' };
@@ -538,7 +559,6 @@ function chart(series: Series, metric: Metric) {
   const axis = node('div');
   axis.className = 'analytics-axis';
   for (const n of [max, (max + min) / 2, min]) axis.append(node('span', significant(String(n))));
-  layout.append(axis, plot);
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
   for (const i of [0, Math.floor((series.points.length - 1) / 2), series.points.length - 1]) {
@@ -571,49 +591,91 @@ function chart(series: Series, metric: Metric) {
   slider.addEventListener('input', update);
   picker.append(slider);
   update();
-  root.append(layout, dates, node('p', 'UTC · ' + (metricUnit(metric) || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.'), picker, selected, exactTable(series, metric));
+  // The date labels and the slider sit in the plot's own column, so the slider
+  // spans the plot and its thumb lines up with the point it selects.
+  layout.append(axis, plot, dates, picker);
+  const legend = node('p', 'UTC · ' + (metricUnit(metric) || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.');
+  legend.className = 'analytics-legend';
+  root.append(layout, selected, legend, exactTable(series, metric));
   return root;
 }
 
+function fact(label: string, value: string) {
+  const item = node('div');
+  item.className = 'analytics-card analytics-fact';
+  const title = node('span', label);
+  title.className = 'analytics-card-title';
+  const main = node('strong', value);
+  main.className = 'analytics-card-value';
+  item.append(title, main);
+  return item;
+}
+
+/**
+ * The chart page for one metric. `navigate` moves it to another metric or range
+ * of the same area in place: the current panel and the chart reload where they
+ * are, without rebuilding the page. It returns false for a route it cannot
+ * show, which the caller then loads from scratch.
+ */
 export function analyticsDetail(route: string, client: Client, signal: AbortSignal, technical: Technical) {
-  const selection = selectionFor(route);
+  let selection = selectionFor(route);
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
-  const history = panel(selection.metric.label + ' history');
-  const description = node('p', metricExplanation(selection.metric));
+  const history = panel('');
+  const historyTitle = history.section.querySelector('h3')!;
+  const description = node('p');
   const intro = selection.area === 'price' ? node('p', networkNotice()) : node('p', 'Current Lotus canonical observations. Missing supply, burns or allocations are unavailable, never assumed zero.');
   intro.className = selection.area === 'price' ? 'analytics-warning' : '';
   // Keep controls present and preserve current route even if an independent request fails.
   current.content.append(statusText('Loading…'));
   history.content.append(statusText('Loading…'));
-  const startCurrent = independent(current.content, signal, async () => {
-    const query = selection.window ? '?window_blocks=' + selection.window : '';
-    const env = await new PinnedView(client, signal).get('/' + selection.area + query);
-    if (selection.area === 'price') intro.textContent = networkNotice(env);
-    const value = currentValue(env, selection.metric);
-    const hero = node('strong', numberWithUnit(value, selection.metric));
-    hero.className = 'analytics-hero-value';
-    if (value !== null) hero.title = value;
+  const startCurrent = independent(current.content, signal, async run => {
+    const shown = selection;
+    const query = shown.window ? '?window_blocks=' + shown.window : '';
+    const env = await new PinnedView(client, run).get('/' + shown.area + query);
+    if (shown.area === 'price') intro.textContent = networkNotice(env);
+    const value = currentValue(env, shown.metric);
+    const hero = node('div');
+    hero.className = 'analytics-hero';
+    const heroLabel = node('span', shown.metric.label);
+    heroLabel.className = 'analytics-hero-label';
+    const heroValue = node('strong', numberWithUnit(value, shown.metric));
+    heroValue.className = 'analytics-hero-value';
+    if (value !== null) heroValue.title = value;
+    hero.append(heroLabel, heroValue);
+    if (shown.metric.context) {
+      const context = node('span', shown.metric.context + '.');
+      context.className = 'analytics-hero-context';
+      hero.append(context);
+    }
     const details = node('details');
-    details.append(node('summary', selection.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
-    if (selection.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
+    details.append(node('summary', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
+    if (shown.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
       ? env.data.window_blocks + '-block window'
       : 'unpinned explorer (oracle disabled)';
-    const summary = selection.area === 'price' ? sourceStatus(env) :
-      [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.')];
-    const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection, history.section)] : []), details];
-    if (selection.area === 'price') {
+    let summary: HTMLElement[];
+    if (shown.area === 'price') summary = [...sourceStatus(env), currentCards(env, shown.area, shown, history.section)];
+    else {
+      const facts = node('div');
+      facts.className = 'analytics-grid analytics-facts';
+      facts.append(fact('Observed', utc(env.data.observed_at)), fact('Through block', env.snapshot.height), fact('Window', windowLabel));
+      summary = [facts];
+    }
+    if (shown.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
       method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
       details.append(method);
     }
-    return elements;
+    return [hero, ...summary, details];
   });
-  const startHistory = independent(history.content, signal, async () => {
-    const series = await fetchSeries(client, signal, selection);
-    const dates = 'UTC range: ' + utcIso(series.from) + ' to ' + utcIso(series.to) + ' (end exclusive).';
-    const note = selection.range === 'all' ? 'All available in the latest bounded range (up to 366 days). ' : '';
+  let options = chartOptions(selection);
+  const startHistory = independent(history.content, signal, async run => {
+    const shown = selection, shownOptions = options;
+    const series = await fetchSeries(client, run, shown);
+    run.throwIfAborted();
+    shownOptions.showDates(series.from, series.to);
+    const note = shown.range === 'all' ? 'All available in the latest bounded range (up to 366 days). ' : '';
     const vintage = series.anchor.data.mode === 'revised' ? ' Uses revised source observations, not necessarily what was known at the time.' :
       series.anchor.data.mode === 'as_known' ? ' Uses observations verified as of ' + utc(series.anchor.data.as_known_at) + '.' : '';
     const provenance = node('details');
@@ -629,17 +691,46 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     provenance.append(revisions, technical(series.anchor.snapshot));
     const metaRow = node('div');
     metaRow.className = 'analytics-meta-row';
-    const rangeSummary = node('span', note + dates + ' · Block ' + series.anchor.snapshot.height + '.');
+    const rangeSummary = node('span', note + rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
     rangeSummary.className = 'analytics-observed';
     metaRow.append(rangeSummary, infoTip('Coverage and revision notes', [series.notes + vintage, 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.']));
     if (scrollChartIntoView) {
       scrollChartIntoView = false;
       queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
-    return [metaRow, chart(series, selection.metric), provenance];
+    return [metaRow, chart(series, shown.metric), provenance];
   });
-  const controls = chartOptions(selection);
-  history.section.insertBefore(controls, history.content);
-  history.section.insertBefore(description, controls);
-  return { elements: [intro, current.section, history.section], start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}) };
+  const label = () => {
+    historyTitle.textContent = selection.metric.label + ' history';
+    history.section.setAttribute('aria-label', historyTitle.textContent);
+    description.textContent = metricExplanation(selection.metric);
+  };
+  label();
+  history.section.insertBefore(description, history.content);
+  history.section.insertBefore(options.controls, history.content);
+  return {
+    elements: [intro, current.section, history.section],
+    start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}),
+    navigate(next: string): boolean {
+      const chosen = selectionFor(next);
+      if (signal.aborted || chosen.area !== selection.area) return false;
+      const currentChanged = chosen.metric.id !== selection.metric.id || chosen.window !== selection.window;
+      selection = chosen;
+      label();
+      const replaced = chartOptions(selection);
+      // Keep keyboard focus on the same control across the rebuild.
+      const active = document.activeElement as HTMLElement | null;
+      const focused = active && options.controls.contains(active) ? active : null;
+      options.controls.replaceWith(replaced.controls);
+      options = replaced;
+      if (focused) {
+        const same = focused.id ? replaced.controls.querySelector<HTMLElement>('#' + focused.id)
+          : Array.from(replaced.controls.querySelectorAll<HTMLElement>(focused.tagName)).find(el => el.textContent === focused.textContent);
+        same?.focus();
+      }
+      if (currentChanged) void startCurrent(true);
+      void startHistory(true);
+      return true;
+    },
+  };
 }

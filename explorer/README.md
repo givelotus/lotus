@@ -120,7 +120,7 @@ file for the `script-src 'self'` CSP and adds the runtime-config markers the ser
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
 `/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/branches` and `/live`; both
-servers fall back to `index.html` for them, and old `#/...` links redirect. `/live` is enabled
+servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
 and rendering an unavailable state on `/live`). `npm test`
