@@ -197,7 +197,8 @@ test('history navigation renders exact source and counts and distinguishes provi
   submit();
   await waitFor(() => query('table') !== null, 'daily window loaded');
   assert.equal(calls.at(-1).url, route);
-  assert.match(text(), /Current at last verification/);
+  assert.equal(status(), '', 'current counts need no status line');
+  assert.doesNotMatch(text(), /Choose up to 31|include block rewards/);
   assert.match(text(), /Revision observed at2026-11-29 01:02:03 UTC/);
   assert.match(text(), /Last verified at2026-11-29 01:03:04 UTC/);
   assert.match(text(), new RegExp('Last observed source block' + BigInt(asOf.height).toLocaleString() + ' · ' + asOf.block_id));
@@ -215,6 +216,12 @@ test('history navigation renders exact source and counts and distinguishes provi
     ['2026-11-29', '2', BigInt(buckets[1].transactions).toLocaleString(), 'Provisional']);
   assert.equal(query('tbody th').scope, 'row');
   assert.equal(query('thead th').scope, 'col');
+
+  // With the hint gone, an over-long range still gets its error.
+  query('#history-to').value = '2027-01-15';
+  submit();
+  assert.equal(status(), 'Choose a valid range of 1 to 31 UTC days.');
+  query('#history-to').value = '2026-11-29';
 
   const resubmit = async (body, check, statusCode = 200) => {
     setReply((req, res) => res.writeHead(statusCode).end(JSON.stringify(body)));
@@ -242,7 +249,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   const recovered = {...response, as_of: sourceTip, last_observed_source_tip: sourceTip, revision: '8',
     coverage: {...response.coverage, through_height: sourceTip.height},
     buckets: [{...buckets[0], transactions: '24'}]};
-  await resubmit(recovered, () => status().includes('Current at last verification.'));
+  await resubmit(recovered, () => status() === '' && query('tbody tr:first-child td:nth-child(3)')?.textContent === '24');
   assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
   assert.match(query('#results details').textContent, /Revision8/);
   assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),

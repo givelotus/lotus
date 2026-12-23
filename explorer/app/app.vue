@@ -94,7 +94,6 @@ function submitConnect() {
 
     <footer class="explorer-footer">
       <p v-if="isLiveRoute">Live view includes ephemeral mempool and Snowstorm pre-consensus activity. Block confirmation shows inclusion; finality is unknown.</p>
-      <p v-else>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
       <div class="explorer-footer__links">
         <a href="https://lotus.net/">Back to Lotus.net</a>
         <a href="https://wallet.lotus.net/live.html">Vase wallet</a>
