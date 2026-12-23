@@ -95,9 +95,19 @@ function metricUnit(metric: Metric): string {
 function metricExplanation(metric: Metric): string {
   return metric.explanation.replace(/\bXPI\b/g, nativeTicker());
 }
+// A hashrate is read by its prefix, so "72.26 GH/s" and not eleven digits of H/s.
+// The exact figure stays in the accessible table.
+export function hashrateText(value: string): string {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1000) return significant(value) + ' H/s';
+  const prefixes = ['k', 'M', 'G', 'T', 'P', 'E', 'Z'];
+  const step = Math.min(Math.floor(Math.log10(n) / 3), prefixes.length);
+  return significant(String(n / 1000 ** step)) + ' ' + prefixes[step - 1] + 'H/s';
+}
 function numberWithUnit(value: string | null, metric: Metric): string {
   if (value === null) return 'Unavailable';
   const unit = metricUnit(metric);
+  if (unit === 'H/s') return hashrateText(value);
   return significant(value) + (unit ? ' ' + unit : '');
 }
 function utc(value: unknown): string {
