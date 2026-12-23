@@ -72,7 +72,7 @@ try{
       assert.ok(Number(exact)>0,'Price card must show a positive qualified reference');
       assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/(t|r)?XPI/);
       assert.doesNotMatch(await card.textContent(),/Unknown|Unavailable/i);
-      await page.getByText(/Lotus testnet · No real-money use/).waitFor();
+      await page.getByText(/Lotus testnet.*Reference only.*No real-money use/).waitFor();
       async function checkWidths(label){
         for(const [width,height] of viewports){
           await page.setViewportSize({width,height});
