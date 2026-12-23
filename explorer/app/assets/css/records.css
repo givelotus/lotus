@@ -1044,3 +1044,20 @@
   }
 }
 
+/* Space is at a premium: the statistics, chart and daily history pages start
+ * right under their tabs and keep the gaps inside panels small. */
+.explorer-records > :first-child { margin-block-start: 0; }
+.explorer-records > h2 { margin-block: 0 .5rem; }
+.explorer-records .analytics-panel, .explorer-records .history-panel { margin-block: 0 .6rem; padding: .8rem 1rem; }
+.explorer-records .analytics-panel > h3 { margin-block: 0 .3rem; }
+.explorer-records .analytics-panel > p { margin-block: 0 .4rem; }
+.explorer-records .analytics-hero { margin-block: 0 .5rem; }
+.explorer-records .analytics-facts { margin-block: 0 .6rem; }
+.explorer-records .analytics-controls { margin-block: .3rem .5rem; }
+.explorer-records .analytics-chart { margin-block: .4rem .2rem; }
+.explorer-records .analytics-selected { min-block-size: 0; margin-block: .2rem; }
+.explorer-records .analytics-legend { margin-block: .2rem .5rem; }
+.explorer-records .analytics-panel details:not(.analytics-info-tip), .explorer-records .history-panel details { margin-block: .4rem 0; padding: .45rem .75rem; }
+@media (max-width: 42rem) {
+.explorer-records .analytics-panel, .explorer-records .history-panel { padding: .65rem .7rem; }
+}

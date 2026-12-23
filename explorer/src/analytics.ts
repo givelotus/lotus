@@ -16,7 +16,7 @@ const hour = 3_600_000;
 const day = 24 * hour;
 const rangeLabels: Record<PresetRange, string> = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All available' };
 const statsMetrics: readonly Metric[] = [
-  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs', explanation: 'Estimated from expected work and observed block timing, not measured miner telemetry.' },
+  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs', explanation: '' },
   { id: 'difficulty', label: 'Difficulty', unit: '', current: ['difficulty'], history: 'avg_difficulty', explanation: 'Current difficulty; history shows average difficulty within each time bucket.' },
   { id: 'interval', label: 'Average block interval', unit: 's', current: ['avg_block_interval_secs'], history: 'avg_block_interval_secs', explanation: 'Observed time between canonical blocks; unavailable when the interval cannot be estimated.' },
   { id: 'transactions', label: 'Transactions (excluding block rewards)', unit: 'transactions', current: ['activity', 'non_coinbase_tx_count'], history: 'non_coinbase_tx_count', explanation: 'Counts non-coinbase transactions only.' },
@@ -97,12 +97,17 @@ function metricExplanation(metric: Metric): string {
 }
 // A hashrate is read by its prefix, so "72.26 GH/s" and not eleven digits of H/s.
 // The exact figure stays in the accessible table.
-export function hashrateText(value: string): string {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 1000) return significant(value) + ' H/s';
-  const prefixes = ['k', 'M', 'G', 'T', 'P', 'E', 'Z'];
-  const step = Math.min(Math.floor(Math.log10(n) / 3), prefixes.length);
-  return significant(String(n / 1000 ** step)) + ' ' + prefixes[step - 1] + 'H/s';
+const hashratePrefixes = ['k', 'M', 'G', 'T', 'P', 'E', 'Z'];
+// Powers of 1000 to divide by: 3 for GH/s. A chart axis uses its maximum's step for every label.
+function hashrateStep(n: number): number {
+  return !Number.isFinite(n) || n < 1000 ? 0 : Math.min(Math.floor(Math.log10(n) / 3), hashratePrefixes.length);
+}
+function hashrateUnit(step: number): string {
+  return step === 0 ? 'H/s' : hashratePrefixes[step - 1] + 'H/s';
+}
+export function hashrateText(value: string, step = hashrateStep(Number(value))): string {
+  if (step === 0) return significant(value) + ' H/s';
+  return significant(String(Number(value) / 1000 ** step)) + ' ' + hashrateUnit(step);
 }
 function numberWithUnit(value: string | null, metric: Metric): string {
   if (value === null) return 'Unavailable';
@@ -558,7 +563,9 @@ function chart(series: Series, metric: Metric) {
   layout.className = 'analytics-plot';
   const axis = node('div');
   axis.className = 'analytics-axis';
-  for (const n of [max, (max + min) / 2, min]) axis.append(node('span', significant(String(n))));
+  const hashrate = metricUnit(metric) === 'H/s';
+  const step = hashrate ? hashrateStep(Math.max(Math.abs(max), Math.abs(min))) : 0;
+  for (const n of [max, (max + min) / 2, min]) axis.append(node('span', hashrate ? hashrateText(String(n), step) : significant(String(n))));
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
   for (const i of [0, Math.floor((series.points.length - 1) / 2), series.points.length - 1]) {
@@ -594,7 +601,7 @@ function chart(series: Series, metric: Metric) {
   // The date labels and the slider sit in the plot's own column, so the slider
   // spans the plot and its thumb lines up with the point it selects.
   layout.append(axis, plot, dates, picker);
-  const legend = node('p', 'UTC · ' + (metricUnit(metric) || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.');
+  const legend = node('p', 'UTC · ' + (hashrate ? hashrateUnit(step) : metricUnit(metric) || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.');
   legend.className = 'analytics-legend';
   root.append(layout, selected, legend, exactTable(series, metric));
   return root;
@@ -623,8 +630,9 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const history = panel('');
   const historyTitle = history.section.querySelector('h3')!;
   const description = node('p');
-  const intro = selection.area === 'price' ? node('p', networkNotice()) : node('p', 'Current Lotus canonical observations. Missing supply, burns or allocations are unavailable, never assumed zero.');
-  intro.className = selection.area === 'price' ? 'analytics-warning' : '';
+  // Only the price area carries an intro: its reference-only notice.
+  const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
+  if (intro) intro.className = 'analytics-warning';
   // Keep controls present and preserve current route even if an independent request fails.
   current.content.append(statusText('Loading…'));
   history.content.append(statusText('Loading…'));
@@ -632,7 +640,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const shown = selection;
     const query = shown.window ? '?window_blocks=' + shown.window : '';
     const env = await new PinnedView(client, run).get('/' + shown.area + query);
-    if (shown.area === 'price') intro.textContent = networkNotice(env);
+    if (intro) intro.textContent = networkNotice(env);
     const value = currentValue(env, shown.metric);
     const hero = node('div');
     hero.className = 'analytics-hero';
@@ -704,12 +712,13 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     historyTitle.textContent = selection.metric.label + ' history';
     history.section.setAttribute('aria-label', historyTitle.textContent);
     description.textContent = metricExplanation(selection.metric);
+    description.hidden = description.textContent === '';
   };
   label();
   history.section.insertBefore(description, history.content);
   history.section.insertBefore(options.controls, history.content);
   return {
-    elements: [intro, current.section, history.section],
+    elements: [...(intro ? [intro] : []), current.section, history.section],
     start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}),
     navigate(next: string): boolean {
       const chosen = selectionFor(next);

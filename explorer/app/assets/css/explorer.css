@@ -101,6 +101,8 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   box-shadow: inset 0 0 0 1px var(--ui-accent-border);
 }
 .explorer-subnav { padding-inline: 0; margin-block: .25rem .75rem; }
+/* Inside a page the grid gap already separates the tabs from what follows. */
+.explorer-page > .explorer-subnav { margin-block-end: 0; }
 @media (max-width: 54rem) {
   .explorer-nav {
     padding-inline-end: 2.5rem;

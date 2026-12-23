@@ -68,6 +68,8 @@ test('route ranges are bounded, UTC-aligned and separate from current window',()
   assert.equal(hashrateText('72264505492'),'72.26 GH/s');
   assert.equal(hashrateText('15000000000000'),'15 TH/s');
   assert.equal(hashrateText('1500'),'1.5 kH/s');
+  assert.equal(hashrateText('5011000000',3),'5.011 GH/s','an axis keeps one prefix');
+  assert.equal(hashrateText('0',3),'0 GH/s');
 });
 
 test('dashboard links price and metrics without making claims for missing accounting',async()=>{
@@ -251,5 +253,19 @@ test('navigate redraws the chart in place and refuses another area',async()=>{
     assert.match(history.querySelector('.analytics-observed').textContent,new RegExp(from+' to '+to));
     assert.equal(calls.filter(c=>c.path==='/price').length,2,'metric change reloads the current figure');
     assert.equal(view.navigate('/stats?metric=hashrate'),false);
+  }finally{controller.abort();await win.happyDOM.close();}
+});
+
+test('statistics page has no intro line, and the hashrate chart reads in the headline unit',async()=>{
+  const win=mount();const controller=new AbortController();
+  try{
+    const view=analyticsDetail('/stats?metric=hashrate&range=7d',clientFor([]),controller.signal,technical);
+    assert.equal(view.elements.length,2);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry/);
+    assert.deepEqual([...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent),['94 H/s','47 H/s','0 H/s']);
+    assert.match(main.querySelector('.analytics-legend').textContent,/^UTC · H\/s · /);
+    assert.equal(main.querySelector('.analytics-hero-value').textContent,'94 H/s');
   }finally{controller.abort();await win.happyDOM.close();}
 });
