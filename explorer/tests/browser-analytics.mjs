@@ -46,7 +46,7 @@ async function verify(page, width, height, slow=false) {
   await card.waitFor();
   await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
-  assert.equal(await page.getByText(/Lotus testnet .* Reference only .* No real-money use/).isVisible(),true);
+  assert.equal(await page.getByText(/Lotus testnet · No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');

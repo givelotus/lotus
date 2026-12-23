@@ -1030,7 +1030,7 @@ const capabilityLabels: Readonly<Record<string, string>> = {
 };
 
 function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): string | HTMLElement {
-  if (value === null || value === undefined) return 'Unknown / not applicable';
+  if (value === null || value === undefined) return 'Unknown';
   const anchor = object(value);
   const id = String(anchor.block_id);
   const wrap = node('span');
@@ -1041,61 +1041,57 @@ function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): strin
 }
 
 export function indexStatusView(status: ObjectValue): HTMLElement[] {
-  const format = new Intl.NumberFormat();
-  const formatCount = (value: Json | undefined, unit?: string) => {
-    const formatted = format.format(BigInt(String(value)));
-    return unit ? formatted + ' ' + unit : formatted;
-  };
+  const format = new Intl.NumberFormat('en-US');
+  const count = (value: Json | undefined, unit?: string) => format.format(BigInt(String(value))) + (unit ? ' ' + unit : '');
+  const height = (value: Json | undefined) => value === null || value === undefined ? 'Unknown' : count(object(value).height);
   const card = (heading: string, rows: [string, string | HTMLElement][]) => {
     const s = node('section');
+    s.className = 'index-status-card';
     s.append(node('h3', heading), fields(rows));
     return s;
   };
 
   const reason = String(status.reason);
   const reasonLabel = (Object.hasOwn(statusReasonLabels, reason) ? statusReasonLabels[reason] : undefined) ?? formatFieldLabel(reason);
-  const readiness = card('Service readiness', [
-    ['Status', status.ready === true ? 'Ready' : 'Unavailable'],
-    ['Reason', reasonLabel],
-    ['API version', String(status.api_version)],
-    ['Service epoch', node('code', String(status.service_epoch))],
-    ['Generation', status.generation === null ? 'Unknown / not applicable' : formatCount(status.generation)],
-  ]);
-
   const cov = status.coverage === null ? null : object(status.coverage);
-  const anchors = card('Chain anchors & coverage', [
-    ['Indexed anchor', formatAnchor(status.indexed_anchor, format)],
-    ['Authoritative anchor', formatAnchor(status.authoritative_anchor, format)],
-    ['Coverage range', cov ? 'Blocks ' + formatCount(cov.from_height) + '–' + formatCount(cov.through_height) : 'Unknown / not applicable'],
-    ['Coverage status', cov ? (cov.complete === true ? 'Complete' : 'Incomplete') + ' (' + formatFieldLabel(String(cov.scope)).toLowerCase() + ')' : 'Unknown / not applicable'],
+  const indexed = status.indexed_anchor;
+  const authoritative = status.authoritative_anchor;
+  const sameTip = indexed !== null && authoritative !== null && object(indexed).block_id === object(authoritative).block_id;
+  const index = card('Index', [
+    ['Status', status.ready === true ? 'Ready' : 'Not ready · ' + reasonLabel],
+    ['Indexed height', height(indexed)],
+    ['Node height', height(authoritative)],
+    ['Coverage', cov ? 'Blocks ' + count(cov.from_height) + '–' + count(cov.through_height) + ' · ' + (cov.complete === true ? 'Complete' : 'Incomplete') : 'Unknown'],
+    ['Indexed tip', formatAnchor(indexed, format)],
+    ...(sameTip ? [] : [['Node tip', formatAnchor(authoritative, format)] as [string, string | HTMLElement]]),
+    ['Generation', status.generation === null ? 'Unknown' : count(status.generation)],
+    ['Service epoch', node('code', String(status.service_epoch))],
   ]);
 
   const bind = object(status.binding);
-  const bindingCard = card('Network binding', [
+  const caps = Object.entries(object(status.capabilities));
+  const capNames = (enabled: boolean) => caps.filter(([, value]) => (value === true) === enabled)
+    .map(([key]) => (Object.hasOwn(capabilityLabels, key) ? capabilityLabels[key] : undefined) ?? formatFieldLabel(key)).join(', ') || 'None';
+  const network = card('Network', [
     ['Chain ID', node('code', String(bind.chain_id))],
     ['Genesis block', wireIdentity('Genesis block', bind.genesis, '/blocks/')],
-    ['Index profile ID', node('code', String(bind.profile_id))],
+    ['Index profile', node('code', String(bind.profile_id))],
+    ['Enabled', capNames(true)],
+    ['Disabled', capNames(false)],
   ]);
-
-  const caps = object(status.capabilities);
-  const capRows: [string, string | HTMLElement][] = Object.entries(caps).map(([key, enabled]) => [
-    (Object.hasOwn(capabilityLabels, key) ? capabilityLabels[key] : undefined) ?? formatFieldLabel(key),
-    enabled === true ? 'Enabled' : 'Disabled',
-  ]);
-  const capabilitiesCard = card('Capabilities', capRows);
 
   const limits = object(status.limits);
   const blockLimit = status.block_size_limit ? object(status.block_size_limit) : null;
-  const limitsCard = card('Service limits', [
-    ...(blockLimit ? [['Max next block size', formatCount(blockLimit.limit, 'bytes')] as [string, string]] : []),
-    ['Max request size', formatCount(limits.request_bytes, 'bytes')],
-    ['Max response size', formatCount(limits.response_bytes, 'bytes')],
-    ['Max page size', formatCount(limits.page_size, 'records')],
-    ['Max cursor size', formatCount(limits.cursor_bytes, 'bytes')],
-    ['Max wire chunk', formatCount(limits.wire_chunk_bytes, 'bytes')],
-    ['Max examined records', formatCount(limits.examined_records)],
-    ['Max key reads', formatCount(limits.key_reads)],
+  const limitsCard = card('Limits', [
+    ...(blockLimit ? [['Next block size', count(blockLimit.limit, 'bytes')] as [string, string]] : []),
+    ['Request', count(limits.request_bytes, 'bytes')],
+    ['Response', count(limits.response_bytes, 'bytes')],
+    ['Page size', count(limits.page_size, 'records')],
+    ['Cursor', count(limits.cursor_bytes, 'bytes')],
+    ['Wire chunk', count(limits.wire_chunk_bytes, 'bytes')],
+    ['Examined records', count(limits.examined_records)],
+    ['Key reads', count(limits.key_reads)],
   ]);
 
-  return [readiness, anchors, bindingCard, capabilitiesCard, limitsCard];
+  return [index, network, limitsCard];
 }
