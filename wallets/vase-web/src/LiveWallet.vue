@@ -45,7 +45,7 @@ import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
 import PassesDrawer from './PassesDrawer.vue';
 import { defaultCouponDropStore } from './coupon-drops.js';
-import { UiDialog, UiDrawer, UiSelect } from '@givelotus/ui';
+import { UiBanner, UiButton, UiDialog, UiDrawer, UiSelect } from '@givelotus/ui';
 import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
@@ -90,7 +90,13 @@ import {
   sendPaymentReceipt,
 } from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
-import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
+import {
+  cacheBalanceSnapshot,
+  cachedBalance,
+  cachedBalanceSnapshot,
+  cachedCheckpointBalanceSnapshot,
+  cacheConfirmedCoins,
+} from './coin-cache.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
@@ -601,6 +607,11 @@ const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
+const indexerOffline = computed(() => Boolean(syncError.value) && (
+  !walletReady.value ||
+  !balanceFresh.value ||
+  /could not verify|unavailable|fetch|network|timed out|offline|chronik|indexer/i.test(syncError.value)
+));
 // What the wallet did, or could not do, about funds that expire. Kept until the next result
 // that has something to say, so a line shown after a refresh does not vanish on the next block.
 const fundsExpiryNotices = ref([]);
@@ -1194,7 +1205,14 @@ async function sync({ background = false } = {}) {
       if (!mounted) return;
       if (identity.checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
       cacheIdentity = identity;
-      balance.value = cachedBalance(identity);
+      const snap = cachedBalanceSnapshot(identity);
+      if (snap) {
+        balance.value = snap.spendable;
+        immatureBalance.value = snap.immature;
+        if (snap.tipHeight !== null) tipHeight.value = snap.tipHeight;
+      } else {
+        balance.value = cachedBalance(identity);
+      }
     }));
     if (!mounted) return;
     wallet = client;
@@ -1213,7 +1231,14 @@ async function sync({ background = false } = {}) {
       tipHeight.value = immatureTracker ? immatureTracker.getTipHeight() : null;
       miningPayouts.value = immatureTracker ? immatureTracker.getCoinbasePayouts() : [];
       balanceFresh.value = true;
-      if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
+      if (cacheIdentity) {
+        cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
+        cacheBalanceSnapshot(cacheIdentity, {
+          spendable: nextBalance.spendable,
+          immature: immatureBalance.value,
+          tipHeight: tipHeight.value,
+        });
+      }
     });
     if (!mounted) return;
     await runWithSnapshotRetry(async () => {
@@ -2295,6 +2320,14 @@ function onRemoteWalletStateSynced() {
 
 onMounted(() => {
   didMount=true;
+  if (props.checkpoint) {
+    const cachedSnap = cachedCheckpointBalanceSnapshot(props.checkpoint);
+    if (cachedSnap) {
+      balance.value = cachedSnap.spendable;
+      immatureBalance.value = cachedSnap.immature;
+      if (cachedSnap.tipHeight !== null) tipHeight.value = cachedSnap.tipHeight;
+    }
+  }
   try { window.scrollTo(0, 0); } catch { /* ignore */ }
   refreshContacts();
   refreshPasswordRecipesVault();
@@ -2495,6 +2528,19 @@ onBeforeUnmount(() => {
       />
       <p v-else class="wallet-network network-pill" :class="{ 'network-pill--offline': disconnected }">{{ props.activeNetworkLabel || networkLabel }}</p>
     </header>
+    <UiBanner
+      v-if="indexerOffline"
+      class="indexer-offline-banner"
+      tone="warning"
+      dense
+      inline-actions
+      data-testid="indexer-offline-banner"
+    >
+      Unable to connect to indexer. Showing cached balances — Recovery Code and settings remain available.
+      <template #action>
+        <UiButton label="Retry" size="sm" no-caps :disabled="chainBusy" @click="sync()" />
+      </template>
+    </UiBanner>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section
       v-if="screen === 'home'"
@@ -2531,7 +2577,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-if="error || (syncError && !indexerOffline)" role="alert" class="error">{{ error || syncError }}</p>
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
           :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>

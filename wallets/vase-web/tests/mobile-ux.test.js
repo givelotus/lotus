@@ -100,3 +100,14 @@ test('WalletAccess surfaces specific startup failure reason and wallet-profile p
   assert.match(access, /function describeInitFailure\(failure\)/);
   assert.match(access, /data-testid="init-error-detail"/);
 });
+
+test('Offline unlock does not crash inspectMode and LiveWallet shows indexer-offline banner with cached balances', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
+  assert.match(access, /try\s*\{\s*accountChain\.value = qualifiedAccountWalletChain/);
+  assert.match(access, /lastVerifiedCheckpoint\(\) \?\? \(network\?\.genesis\?\.from === 'constant'/);
+  assert.match(live, /data-testid="indexer-offline-banner"/);
+  assert.match(live, /Unable to connect to indexer\./);
+  assert.match(live, /cacheBalanceSnapshot\(cacheIdentity/);
+  assert.match(live, /cachedCheckpointBalanceSnapshot\(props\.checkpoint\)/);
+});
