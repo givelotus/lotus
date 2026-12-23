@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/relay_connect.dart';
+import 'package:lotus_dart/v2.dart' show atomsToXpi;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/connect/relay_contract_executor.dart';
 import 'package:vase/features/connect/relay_session_manager.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 
@@ -666,4 +668,355 @@ Future<bool> handleRelayPairingUri(
     allowanceConfig: decision.allowanceConfig,
   );
   return true;
+}
+
+String _formatSignedXpi(BigInt atoms) {
+  if (atoms == BigInt.zero) return '0 XPI';
+  final sign = atoms.isNegative ? '-' : '+';
+  return '$sign${atomsToXpi(atoms.abs())} XPI';
+}
+
+String _shortTokenLabel(String tokenId) {
+  if (tokenId.length <= 12) return tokenId;
+  return '${tokenId.substring(0, 6)}...${tokenId.substring(tokenId.length - 4)}';
+}
+
+/// Interactive net-change approval sheet for a relayed `contractCall` request.
+///
+/// Displays the origin verification status, 6-digit security code, contract
+/// action details, exact net XPI and token balance changes, network fee, and
+/// local script validation status before signing.
+class RelayContractCallApprovalSheet extends StatelessWidget {
+  const RelayContractCallApprovalSheet({
+    super.key,
+    required this.session,
+    required this.summary,
+    required this.onDecision,
+  });
+
+  final ActiveRelaySession session;
+  final RelayContractCallSummary summary;
+  final ValueChanged<bool> onDecision;
+
+  bool get _isUnverified => summary.originAttestation is UnverifiedRelayedOrigin;
+
+  @override
+  Widget build(BuildContext context) {
+    final netXpiColor = summary.xpiDeltaAtoms.isNegative
+        ? LotusTokens.darkSemanticWarningText
+        : summary.xpiDeltaAtoms > BigInt.zero
+        ? LotusTokens.darkSemanticSuccessText
+        : LotusTokens.darkInkPrimary;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          LotusTokens.space5,
+          LotusTokens.space3,
+          LotusTokens.space5,
+          LotusTokens.space5,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: LotusTokens.space4),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkBorderStrong,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarningBg
+                        : LotusTokens.darkSemanticSuccessBg,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    border: Border.all(
+                      color: _isUnverified
+                          ? LotusTokens.darkSemanticWarningBorder
+                          : LotusTokens.darkSemanticSuccessBorder,
+                    ),
+                  ),
+                  child: Icon(
+                    _isUnverified
+                        ? Icons.warning_amber_rounded
+                        : Icons.verified_user_rounded,
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarning
+                        : LotusTokens.darkSemanticSuccess,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Review App Action',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkPrimary,
+                          fontSize: LotusTokens.fontSizeLg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${summary.displayName} · Code ${summary.sasDisplay}',
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space4),
+            if (summary.vmValidated)
+              Container(
+                key: const ValueKey('relay-contract-validated-badge'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LotusTokens.space3,
+                  vertical: LotusTokens.space2,
+                ),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSemanticSuccessBg,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                  border: Border.all(
+                    color: LotusTokens.darkSemanticSuccessBorder,
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: LotusTokens.darkSemanticSuccess,
+                    ),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Transaction rules and balance changes verified on device',
+                        style: TextStyle(
+                          color: LotusTokens.darkSemanticSuccessText,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: LotusTokens.space3),
+            Container(
+              padding: const EdgeInsets.all(LotusTokens.space4),
+              decoration: BoxDecoration(
+                color: LotusTokens.darkSurfacePaper,
+                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                border: Border.all(color: LotusTokens.darkBorderDefault),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Net Balance Changes',
+                    style: TextStyle(
+                      color: LotusTokens.darkInkMuted,
+                      fontSize: LotusTokens.fontSizeXs,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: LotusTokens.space2),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'XPI',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeBase,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        _formatSignedXpi(summary.xpiDeltaAtoms),
+                        key: const ValueKey('relay-contract-net-xpi'),
+                        style: TextStyle(
+                          color: netXpiColor,
+                          fontSize: LotusTokens.fontSizeBase,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  for (final delta in summary.tokenDeltas) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Token ${_shortTokenLabel(delta.tokenId)}',
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkSecondary,
+                            fontSize: LotusTokens.fontSizeSm,
+                          ),
+                        ),
+                        Text(
+                          '${delta.deltaAtoms.isNegative ? '' : '+'}${delta.deltaAtoms}',
+                          style: TextStyle(
+                            color: delta.deltaAtoms.isNegative
+                                ? LotusTokens.darkSemanticWarningText
+                                : LotusTokens.darkSemanticSuccessText,
+                            fontSize: LotusTokens.fontSizeSm,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const Divider(
+                    height: LotusTokens.space4,
+                    color: LotusTokens.darkBorderDefault,
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Network fee',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                      Text(
+                        '${atomsToXpi(summary.feeAtoms)} XPI',
+                        key: const ValueKey('relay-contract-fee'),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: LotusTokens.space2),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Action',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                      Text(
+                        '${summary.contractName}.${summary.methodName}',
+                        key: const ValueKey('relay-contract-action'),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (summary.memo != null) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Text(
+                      summary.memo!,
+                      style: const TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space5),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('relay-contract-deny'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: LotusTokens.darkInkSecondary,
+                      side: const BorderSide(
+                        color: LotusTokens.darkBorderStrong,
+                      ),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onDecision(false);
+                    },
+                    child: const Text('Deny'),
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: ElevatedButton(
+                    key: const ValueKey('relay-contract-approve'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: LotusTokens.darkAccentPrimary,
+                      foregroundColor: LotusTokens.darkInkOnAccent,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onDecision(true);
+                    },
+                    child: const Text(
+                      'Approve',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Presents [RelayContractCallApprovalSheet] in a modal bottom sheet and
+/// returns `true` only if the user explicitly approves.
+Future<bool> showRelayContractCallApprovalSheet(
+  BuildContext context,
+  ActiveRelaySession session,
+  RelayContractCallSummary summary,
+) async {
+  final decision = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: LotusTokens.darkSurfaceElevated,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(LotusTokens.radiusXl),
+      ),
+    ),
+    builder: (sheetContext) => RelayContractCallApprovalSheet(
+      session: session,
+      summary: summary,
+      onDecision: (approved) => Navigator.of(sheetContext).pop(approved),
+    ),
+  );
+  return decision == true;
 }

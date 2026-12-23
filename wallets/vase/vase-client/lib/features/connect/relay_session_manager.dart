@@ -278,8 +278,9 @@ class RelayRpcExecutionResult {
   final int? errorCode;
   final String? errorMessage;
   final String? errorDataCode;
+  final BigInt? actualSpendAtoms;
 
-  const RelayRpcExecutionResult.ok(this.result)
+  const RelayRpcExecutionResult.ok(this.result, {this.actualSpendAtoms})
     : errorCode = null,
       errorMessage = null,
       errorDataCode = null;
@@ -288,7 +289,8 @@ class RelayRpcExecutionResult {
     required this.errorCode,
     required this.errorMessage,
     this.errorDataCode,
-  }) : result = null;
+  }) : result = null,
+       actualSpendAtoms = null;
 
   bool get isOk => errorCode == null;
 }
@@ -656,33 +658,33 @@ class RelaySessionManager extends ChangeNotifier {
         }
 
         final allowance = session.allowance;
-        if (allowance == null) {
+        if (allowance != null) {
+          final check = allowance.check(
+            requestSessionId: session.sessionTopic,
+            requestDappPubHex: session.proposal.dappPubHex,
+            intentKind: intentKind,
+            amountAtoms: spendAtoms,
+            now: now,
+          );
+          if (!check.allowed) {
+            final deniedResult = RelayRpcExecutionResult.error(
+              errorCode: -32005,
+              errorMessage: check.message ?? 'Session allowance check failed.',
+              errorDataCode: check.code,
+            );
+            await _sendRpcReply(session, id, deniedResult);
+            return deniedResult;
+          }
+          autoApproved = true;
+        } else if (requestExecutor == null) {
           final deniedResult = const RelayRpcExecutionResult.error(
-            errorCode: -32004,
-            errorMessage: 'No active session allowance for automatic signing.',
-            errorDataCode: 'USER_APPROVAL_REQUIRED',
+            errorCode: -32601,
+            errorMessage: 'No request executor configured for relayed session.',
+            errorDataCode: 'METHOD_NOT_SUPPORTED',
           );
           await _sendRpcReply(session, id, deniedResult);
           return deniedResult;
         }
-
-        final check = allowance.check(
-          requestSessionId: session.sessionTopic,
-          requestDappPubHex: session.proposal.dappPubHex,
-          intentKind: intentKind,
-          amountAtoms: spendAtoms,
-          now: now,
-        );
-        if (!check.allowed) {
-          final deniedResult = RelayRpcExecutionResult.error(
-            errorCode: -32005,
-            errorMessage: check.message ?? 'Session allowance check failed.',
-            errorDataCode: check.code,
-          );
-          await _sendRpcReply(session, id, deniedResult);
-          return deniedResult;
-        }
-        autoApproved = true;
       }
 
       // 4. Execute request while still holding the single-writer spend mutex.
@@ -707,8 +709,9 @@ class RelaySessionManager extends ChangeNotifier {
       }
 
       // 5. Commit spend atomically under the mutex on success.
-      if (outcome.isOk && autoApproved && spendAtoms != null) {
-        session.allowance?.recordSpend(spendAtoms, _clock().toUtc());
+      final committedSpend = outcome.actualSpendAtoms ?? spendAtoms;
+      if (outcome.isOk && autoApproved && committedSpend != null) {
+        session.allowance?.recordSpend(committedSpend, _clock().toUtc());
         _notify();
       }
 
