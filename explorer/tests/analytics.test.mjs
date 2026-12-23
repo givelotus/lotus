@@ -124,11 +124,31 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.match(rows[3].textContent,/Metric unavailable/);
     assert.ok(main.querySelector('svg[role=img]'));
     const path=main.querySelector('.analytics-series-line').getAttribute('d');
-    assert.equal((path.match(/M /g)||[]).length,3,'No connecting line over missing or null buckets');
-    const slider=main.querySelector('.analytics-slider input');
-    slider.value='1';slider.dispatchEvent(new win.Event('input'));
-    assert.match(slider.getAttribute('aria-valuetext'),/Unavailable.*No observation returned/);
-    assert.equal(main.querySelector('.analytics-selected').textContent.endsWith(' · Unavailable'),true,'readout shows date and value only');
+    assert.equal((path.match(/M /g)||[]).length,1,'one line across the missing and null buckets');
+    assert.equal((path.match(/ L /g)||[]).length,4,'five known points, four segments');
+    assert.equal(main.querySelectorAll('.analytics-dot, .analytics-provisional-dot').length,5,'no dots for empty buckets');
+    assert.equal(main.querySelector('.analytics-slider, .analytics-selected'),null,'no slider or readout row');
+    assert.equal(main.textContent.includes('History coverage and source revisions'),false);
+    // Keyboard: the plot is the slider; arrows step over empty buckets.
+    const plot=main.querySelector('.analytics-plot-area');
+    const popup=plot.querySelector('.analytics-popup');
+    assert.equal(plot.getAttribute('role'),'slider');
+    assert.equal(plot.getAttribute('aria-label'),'Inspect chart point');
+    assert.equal(popup.hidden,true,'no popup until hovered or focused');
+    plot.dispatchEvent(new win.FocusEvent('focus'));
+    assert.equal(popup.hidden,false);
+    assert.equal(plot.getAttribute('aria-valuenow'),'6');
+    const key=k=>plot.dispatchEvent(new win.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+    key('Home');
+    assert.equal(plot.getAttribute('aria-valuenow'),'0');
+    key('ArrowRight');
+    assert.equal(plot.getAttribute('aria-valuenow'),'2','skips the missing second bucket');
+    assert.match(plot.getAttribute('aria-valuetext'),/Provisional/);
+    key('ArrowRight');
+    assert.equal(plot.getAttribute('aria-valuenow'),'4','skips the null fourth bucket');
+    assert.match(popup.textContent,/^\d{4}-\d{2}-\d{2} · /);
+    plot.dispatchEvent(new win.FocusEvent('blur'));
+    assert.equal(popup.hidden,true);
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
     assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
     assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
@@ -217,7 +237,8 @@ test('All available renders valid offline recent-window history without claiming
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
-    assert.match(main.textContent,/bounded recent canonical block window/,'coverage reason stays in the coverage details');
+    assert.equal(main.textContent.includes('History coverage and source revisions'),false,'no coverage panel');
+    assert.ok([...main.querySelectorAll('table tbody tr')].every(r=>!/Reported/.test(r.textContent)),'recent-window rows never read as reported');
     assert.equal(main.querySelectorAll('table tbody tr').length,4);
     assert.equal(calls.find(c=>c.path==='/price/history').params.has('from'),false);
   }finally{controller.abort();await win.happyDOM.close();}
@@ -264,7 +285,8 @@ test('statistics page has no intro line, and the hashrate chart reads in the hea
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry|Gaps are missing values|Not established by this source/);
-    assert.doesNotMatch(main.querySelector('.analytics-selected').textContent,/Coverage not established/);
+    const plot=main.querySelector('.analytics-plot-area');plot.dispatchEvent(new win.FocusEvent('focus'));
+    assert.doesNotMatch(plot.querySelector('.analytics-popup').textContent,/Coverage not established/);
     assert.equal(main.querySelector('.analytics-info-tip'),null,'no notes button by the range line');
     assert.deepEqual([...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent),['94 H/s','47 H/s','0 H/s']);
     assert.equal(main.querySelector('.analytics-hero-value').textContent,'94 H/s');

@@ -64,7 +64,8 @@ async function verify(page, width, height, slow=false) {
   await slider.focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
-  assert.match(await slider.getAttribute('aria-valuetext'),/Unavailable/);
+  assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
+  assert.ok(await page.locator('.analytics-popup').isVisible());
   assert.ok((await slider.boundingBox()).height>=44);
   await page.getByText(/View exact data table/).click();
   assert.ok(await page.getByRole('table',{name:/USD energy-spend reference/}).isVisible());

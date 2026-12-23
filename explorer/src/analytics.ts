@@ -495,7 +495,7 @@ type ChartPoint = { key: string; label: string; tick: string; value: string | nu
 type ChartSpec = {
   name: string; unit: string; keyHeader: string; statusHeader: string; noun: string; inspect: string;
   text: (value: string) => string; axis: (n: number, max: number) => string;
-  bars?: boolean; reference?: { value: number; label: string };
+  bars?: boolean; reference?: number;
 };
 function metricSpec(metric: Metric, interval: Series['interval']): ChartSpec {
   const hashrate = metricUnit(metric) === 'H/s';
@@ -546,13 +546,15 @@ function chart(series: Series, metric: Metric) {
 function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
   const root = node('div');
   root.className = 'analytics-chart';
-  const valid = points.map(p => p.value === null ? null : Number(p.value)).filter((n): n is number => n !== null && Number.isFinite(n));
+  // Only points with a value can be selected; empty buckets stay in the table.
+  const known = points.flatMap((p, i) => p.value !== null && Number.isFinite(Number(p.value)) ? [i] : []);
+  const valid = known.map(i => Number(points[i]!.value));
   if (valid.length === 0) {
     root.append(node('p', empty), exactTable(points, spec));
     return root;
   }
   const min = Math.min(0, ...valid);
-  const highest = Math.max(0, ...valid, spec.reference?.value ?? 0);
+  const highest = Math.max(0, ...valid, spec.reference ?? 0);
   const max = highest === min ? min + 1 : highest;
   const span = max - min;
   const width = 600, height = 180;
@@ -562,7 +564,7 @@ function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
   const pad = spec.bars ? Math.max(6, barWidth / 2 + 1) : 6;
   const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + i / Math.max(1, n - 1) * (width - 2 * pad);
   const y = (v: number) => height - 6 - (v - min) / span * (height - 12);
-  const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': spec.name + (spec.bars ? ' · one bar per block' : ' · time series') + '; use slider or exact data table for values.', preserveAspectRatio: 'none' });
+  const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
   for (const v of [min, (min + max) / 2, max]) plot.append(svgPart('line', { x1: 0, x2: width, y1: y(v), y2: y(v), class: 'analytics-gridline' }));
   if (spec.bars) {
     points.forEach((p, i) => {
@@ -572,27 +574,19 @@ function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
       plot.append(svgPart('rect', { x: x(i) - barWidth / 2, y: top, width: barWidth, height: Math.max(1, bottom - top), class: 'analytics-bar' }));
     });
   } else {
-    let path = '', last: ChartPoint | undefined;
-    points.forEach((p, i) => {
-      const v = p.value === null ? NaN : Number(p.value);
-      if (!Number.isFinite(v)) {
-        last = undefined;
-        return;
-      }
-      path += (last ? ' L ' : ' M ') + x(i) + ' ' + y(v);
-      last = p;
-    });
+    // One line from each known point straight to the next, across empty buckets.
+    const path = known.map((i, k) => (k ? ' L ' : 'M ') + x(i) + ' ' + y(Number(points[i]!.value))).join('');
     plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
     points.forEach((p, i) => {
       if (p.value === null || !Number.isFinite(Number(p.value))) return;
       plot.append(svgPart('circle', { cx: x(i), cy: y(Number(p.value)), r: p.provisional ? 4 : 2.6, class: p.provisional ? 'analytics-provisional-dot' : 'analytics-dot' }));
     });
   }
-  if (spec.reference) {
-    const ry = y(spec.reference.value);
+  if (spec.reference !== undefined) {
+    const ry = y(spec.reference);
     plot.append(svgPart('line', { x1: 0, x2: width, y1: ry, y2: ry, class: 'analytics-reference' }));
   }
-  const cursor = svgPart('line', { x1: 0, x2: 0, y1: 0, y2: height, class: 'analytics-cursor' });
+  const cursor = svgPart('line', { x1: 0, x2: 0, y1: 0, y2: height, class: 'analytics-cursor', visibility: 'hidden' });
   plot.append(cursor);
   const layout = node('div');
   layout.className = 'analytics-plot';
@@ -603,39 +597,72 @@ function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
   for (const i of new Set([0, Math.floor((n - 1) / 2), n - 1])) dates.append(node('span', points[i]!.tick));
-  const picker = node('label', spec.inspect) as HTMLLabelElement;
-  picker.className = 'analytics-slider';
-  const slider = node('input') as HTMLInputElement;
-  slider.type = 'range';
-  slider.min = '0'; slider.max = String(n - 1); slider.step = '1';
-  slider.value = String(points.reduce((last, p, i) => p.value === null ? last : i, 0));
-  const selected = node('div');
-  selected.className = 'analytics-selected analytics-meta-row';
-  selected.setAttribute('aria-live', 'polite');
-  function update() {
-    const i = Number(slider.value);
+  // Pointer, touch and arrow keys select the nearest point with a value; a
+  // popup at the point shows its time and value.
+  const area = node('div');
+  area.className = 'analytics-plot-area';
+  area.tabIndex = 0;
+  area.setAttribute('role', 'slider');
+  area.setAttribute('aria-label', spec.inspect);
+  area.setAttribute('aria-valuemin', '0');
+  area.setAttribute('aria-valuemax', String(n - 1));
+  const popup = node('div');
+  popup.className = 'analytics-popup';
+  popup.hidden = true;
+  area.append(plot, popup);
+  let current = known.at(-1)!;
+  let hovering = false;
+  function select(i: number) {
+    current = i;
     const point = points[i]!;
-    const exact = point.value === null ? 'Unavailable' : point.value + (spec.unit ? ' ' + spec.unit : '');
-    const compact = node('span', point.label + ' · ' + (point.value === null ? 'Unavailable' : spec.text(point.value)));
-    if (point.value !== null) compact.title = exact;
-    selected.replaceChildren(compact);
-    if (spec.reference) {
-      const legend = node('span', spec.reference.label);
-      legend.className = 'analytics-reference-label';
-      selected.append(legend);
-    }
-    if (point.provenance) selected.append(infoTip('Point provenance notes', [point.provenance]));
-    slider.setAttribute('aria-valuetext', point.label + ' · ' + exact + ' · ' + point.status);
+    const exact = point.value + (spec.unit ? ' ' + spec.unit : '');
+    popup.textContent = point.label + ' · ' + spec.text(point.value!);
+    popup.title = exact;
+    const left = x(i) / width * 100;
+    popup.style.left = left + '%';
+    const top = y(Number(point.value)) / height * 100;
+    popup.style.top = top + '%';
+    popup.dataset.below = String(top < 30);
+    popup.dataset.align = left < 20 ? 'start' : left > 80 ? 'end' : 'center';
+    area.setAttribute('aria-valuenow', String(i));
+    area.setAttribute('aria-valuetext', point.label + ' · ' + exact + ' · ' + point.status);
     cursor.setAttribute('x1', String(x(i)));
     cursor.setAttribute('x2', String(x(i)));
   }
-  slider.addEventListener('input', update);
-  picker.append(slider);
-  update();
-  // The date labels and the slider sit in the plot's own column, so the slider
-  // spans the plot and its thumb lines up with the point it selects.
-  layout.append(axis, plot, dates, picker);
-  root.append(layout, selected, exactTable(points, spec));
+  function show(visible: boolean) {
+    popup.hidden = !visible;
+    cursor.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    // With layout, keep the whole popup inside the plot.
+    const w = area.clientWidth, pw = popup.offsetWidth;
+    if (visible && w > 0 && pw > 0) {
+      popup.style.left = Math.min(Math.max(x(current) / width * w, pw / 2), Math.max(pw / 2, w - pw / 2)) + 'px';
+      popup.dataset.align = 'center';
+    }
+  }
+  function nearest(clientX: number): number {
+    const box = plot.getBoundingClientRect();
+    const at = box.width > 0 ? (clientX - box.left) / box.width * width : x(current);
+    return known.reduce((best, i) => Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best, known[0]!);
+  }
+  const point = (event: PointerEvent) => { hovering = true; select(nearest(event.clientX)); show(true); };
+  area.addEventListener('pointermove', point);
+  area.addEventListener('pointerdown', point);
+  area.addEventListener('pointerleave', () => { hovering = false; if (document.activeElement !== area) show(false); });
+  area.addEventListener('focus', () => { select(current); show(true); });
+  area.addEventListener('blur', () => { if (!hovering) show(false); });
+  area.addEventListener('keydown', event => {
+    const k = known.indexOf(current);
+    const next = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? known[Math.max(0, k - 1)]
+      : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? known[Math.min(known.length - 1, k + 1)]
+        : event.key === 'Home' ? known[0] : event.key === 'End' ? known.at(-1) : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    select(next);
+    show(true);
+  });
+  select(current);
+  layout.append(axis, area, dates);
+  root.append(layout, exactTable(points, spec));
   return root;
 }
 
@@ -676,10 +703,13 @@ export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
   time.content.append(intervals.length
     ? plotChart(intervals, {
       ...base, name: 'Block time', unit: 's', inspect: 'Inspect block time', bars: true,
-      reference: { value: TARGET_BLOCK_INTERVAL_SECS, label: 'Target ' + durationText(TARGET_BLOCK_INTERVAL_SECS) },
+      reference: TARGET_BLOCK_INTERVAL_SECS,
       text: v => durationText(Number(v)), axis: v => durationText(v),
     }, 'No block times available.')
     : statusText('No block times yet.'));
+  const legend = node('span', 'Target ' + durationText(TARGET_BLOCK_INTERVAL_SECS));
+  legend.className = 'analytics-reference-label';
+  time.section.querySelector('h3')!.append(legend);
   const txs = panel('Transactions per block');
   txs.content.append(plotChart(counts, {
     ...base, name: 'Transactions per block', unit: 'transactions', inspect: 'Inspect transactions per block', bars: true,
@@ -778,17 +808,6 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const series = await fetchSeries(client, run, shown);
     run.throwIfAborted();
     shownOptions.showDates(series.from, series.to);
-    const provenance = node('details');
-    provenance.append(node('summary', 'History coverage and source revisions'));
-    const historyCoverage = record(series.anchor.data.history_coverage);
-    if (historyCoverage) provenance.append(technical(historyCoverage));
-    const health=record(series.anchor.data.source_health);
-    if (health) provenance.append(node('h4','Current source health (separate from historical applicability)'),technical(health));
-    const revisions = node('dl');
-    for (const [label, value] of [['History revision', series.anchor.data.history_revision], ['Dataset revision', series.anchor.data.dataset_revision]]) {
-      revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));
-    }
-    provenance.append(revisions, technical(series.anchor.snapshot));
     const metaRow = node('div');
     metaRow.className = 'analytics-meta-row';
     const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
@@ -798,7 +817,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       scrollChartIntoView = false;
       queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
-    return [metaRow, chart(series, shown.metric), provenance];
+    return [metaRow, chart(series, shown.metric)];
   });
   const label = () => {
     historyTitle.textContent = selection.metric.label + ' history';
