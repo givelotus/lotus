@@ -14,6 +14,8 @@ const entry=process.env.PLAYWRIGHT_ENTRY;
 const {chromium,webkit}=await import(entry?pathToFileURL(entry).href:new URL('../../wallets/vase-web/node_modules/playwright/index.mjs',import.meta.url));
 const webui=fileURLToPath(new URL('../webui/',import.meta.url));
 const staticTypes={'.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
+const pool={host:'testnet.lotus.net',enabled:true,observed_at:'2026-12-23T12:00:00Z',active_workers:'110',pool_hashrate:'550000000000',
+  blocks_found:'9',accepted_shares:'1265034',rejected_shares:'3485',fee_bps:'500',unpaid_recipients:'28',pool_address:'txpi1py0jq8ngnvq3qldrel7475eetpkatnx6w5rxz6yy5pg3m4v68vmqswxdjtnn6'};
 const detail={...block,header_wire:'00'.repeat(134),body_availability:'complete',finality:'unknown',
   header:{prev_id:block.prev_id,tx_root:'11'.repeat(32),state_root:'22'.repeat(32),bits:'440870661',time:block.time,nonce:'1',version:'2',size:block.size,height:block.height},
   totals:{spent_atoms:'0',reward_atoms:'5000000012',sent_atoms:'0',burned_atoms:'0'}};
@@ -29,6 +31,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send(stats);
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
+  if(url.pathname==='/api/v1/explorer/pool'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',data:pool}));return;}
   if(url.pathname.startsWith('/api/')){res.writeHead(404);res.end();return;}
   const type=staticTypes[path.extname(url.pathname)];
   if(type){
@@ -120,6 +123,12 @@ async function verify(page, width, height, slow=false) {
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
     await noOverflow();
   }
+  // The Pool tab beside Overview and Statistics.
+  await page.locator('.explorer-subnav').getByRole('link',{name:'Pool',exact:true}).click();
+  await page.waitForURL(/\/pool$/);
+  await page.getByText('Pool · testnet.lotus.net').waitFor();
+  await page.locator('.stat-tile',{hasText:'Pool hashrate'}).getByText('550 GH/s').waitFor();
+  await noOverflow();
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');

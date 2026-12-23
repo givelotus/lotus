@@ -89,7 +89,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.explorer-page__title { overflow-wrap: anywhere; }
 .pool-grid { grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, calc(50% - .375rem)), 1fr)); }
+.pool-grid > * { min-inline-size: 0; }
+.pool-grid :deep(.stat-tile__label) { overflow-wrap: anywhere; }
 .pool-grid :deep(.stat-tile__detail) { display: none; }
 .pool-address { grid-column: 1 / -1; }
 .pool-address :deep(.stat-tile__value) { font-size: .95rem; font-weight: 600; }
