@@ -260,4 +260,51 @@ test('direct /auth universal link with responseMode=post submits signed proof vi
   assert.equal(posted[0].body.status, 'ok');
   assert.equal(posted[0].body.state, state);
   assert.equal(posted[0].body.result.origin, origin);
+  assert.equal(outcome.verificationCode, undefined);
+});
+
+test('completeDirectAuthRequest surfaces 6-digit anti-relay verificationCode returned by POST callback and ignores malformed codes', async () => {
+  const origin = 'https://xpi.win';
+  const callback = 'https://xpi.win/api/v1/auth/verify';
+  const nonce = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const state = 'auth_relay_guard_1';
+  const now = Date.now();
+  const universal = buildAuthUniversalLink({
+    action: 'login',
+    origin,
+    callback,
+    nonce,
+    state,
+    responseMode: 'post',
+    now,
+  });
+  const loc = mockLocation(`https://wallet.lotus.net/auth${new URL(universal).search}`);
+  const entry = parseAuthEntry(loc, mockHistory(), { now });
+  const seed = new Uint8Array(32).fill(7);
+
+  const valid = await completeDirectAuthRequest(entry.request, seed, {
+    approved: true,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return { ok: true, mode: 'callback', verificationCode: '482913' };
+      },
+    }),
+  });
+  assert.equal(valid.status, 'approved');
+  assert.equal(valid.verificationCode, '482913');
+
+  const malformed = await completeDirectAuthRequest(entry.request, seed, {
+    approved: true,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return { ok: true, mode: 'callback', verificationCode: 'abc123!' };
+      },
+    }),
+  });
+  assert.equal(malformed.status, 'approved');
+  assert.equal(malformed.verificationCode, undefined);
 });

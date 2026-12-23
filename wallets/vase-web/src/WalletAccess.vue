@@ -786,6 +786,7 @@ async function decideDirectAuth(approved) {
         status: outcome.status,
         domain: outcome.domain,
         returnUrl: outcome.returnUrl,
+        verificationCode: outcome.verificationCode || '',
       };
     }
   } catch (failure) {
@@ -1825,8 +1826,28 @@ onBeforeUnmount(() => {
     <p role="status" class="muted">
       {{ connectCompleted.status === 'rejected'
         ? `You cancelled the request${connectCompleted.domain ? ` from ${connectCompleted.domain}` : ''}. You can return to the site now.`
-        : `Your approval was sent${connectCompleted.domain ? ` to ${connectCompleted.domain}` : ''}. Return to ${connectCompleted.domain || 'the requesting site'} to continue.` }}
+        : connectCompleted.verificationCode
+          ? `Enter this 6-digit code in the browser you opened at ${connectCompleted.domain || 'the requesting site'} to finish signing in.`
+          : `Your approval was sent${connectCompleted.domain ? ` to ${connectCompleted.domain}` : ''}. Return to ${connectCompleted.domain || 'the requesting site'} to continue.` }}
     </p>
+    <div
+      v-if="connectCompleted.status === 'approved' && connectCompleted.verificationCode"
+      class="connect-verification-card"
+      data-testid="connect-verification-code-card"
+    >
+      <p
+        class="connect-verification-code"
+        data-testid="connect-verification-code"
+        style="font-size: 2rem; font-weight: 700; letter-spacing: 0.25em; font-variant-numeric: tabular-nums; margin: 0.75rem 0;"
+      >
+        {{ connectCompleted.verificationCode.slice(0, 3) }} {{ connectCompleted.verificationCode.slice(3) }}
+      </p>
+      <p class="small muted">
+        Only enter this code in a browser you opened directly at
+        <strong>{{ connectCompleted.domain || 'the requesting site' }}</strong>.
+        Never share it with anyone else.
+      </p>
+    </div>
     <div class="actions">
       <button
         v-if="connectCompleted.returnUrl"
