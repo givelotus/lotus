@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { object, type Envelope, type Json, type ObjectValue } from '~~/src/client';
-import { blockCharts, durationText, hashrateText, lastDayActivity, networkAnalytics, significant } from '~~/src/analytics';
+import { blockCharts, durationText, hashrateText, lastDayActivity, networkAnalytics, significant, statsChart } from '~~/src/analytics';
 import { formatFeeRate, formatRelativeAge, recentBlockActivity, setBlockReward, setStripMempool, type MempoolSnapshot } from '~~/src/records';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { formatBytes } from '~/utils/format';
@@ -75,12 +75,12 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
     <h2 class="explorer-page__title">Network overview</h2>
     <NetworkTabs />
     <div class="stat-grid stat-grid--glance">
-      <StatTile label="Height" :value="tip ? String(tip.height) : undefined" :detail="tip ? 'last block ' + formatRelativeAge(tip.time, now) : undefined" />
-      <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
-      <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" />
-      <StatTile label="Difficulty" :value="statText('difficulty', v => significant(v))" />
+      <StatTile label="Height" :value="tip ? String(tip.height) : undefined" :to="statsChart('height')" :detail="tip ? 'last block ' + formatRelativeAge(tip.time, now) : undefined" :detail-to="tip ? '/block/' + tip.block_id : undefined" />
+      <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :to="statsChart('interval')" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
+      <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" :to="statsChart('hashrate')" />
+      <StatTile label="Difficulty" :value="statText('difficulty', v => significant(v))" :to="statsChart('difficulty')" />
       <StatTile label="Mempool" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms) : 'Next block (mempool)'" />
-      <StatTile label="Transactions in 24 h" :value="day ? count(day.transactions) : undefined" detail="excl. block rewards" />
+      <StatTile label="Transactions in 24 h" :value="day ? count(day.transactions) : undefined" :to="statsChart('transactions', '24h')" detail="excl. block rewards" />
     </div>
     <div v-if="chartNodes.length" class="block-charts">
       <RecordMount :nodes="chartNodes" />

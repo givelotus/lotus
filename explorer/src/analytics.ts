@@ -118,6 +118,8 @@ function utc(value: unknown): string {
   return value.replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC');
 }
 function utcIso(t: number): string { return new Date(t).toISOString().replace('.000Z', 'Z'); }
+/** The chart page of one network metric, as the overview's tiles link to it. */
+export function statsChart(metric: string, range: PresetRange = '7d'): string { return routeFor('stats', metric, range); }
 function routeFor(area: Area, metric: string, range: Range = '7d', window: string | null = null, custom?: DateRange) {
   const params = new URLSearchParams({ metric, range });
   if (window) params.set('window_blocks', window);
@@ -286,7 +288,8 @@ let scrollChartIntoView = false;
 function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
-  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['hashrate','difficulty','interval','transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
+  // Hashrate, difficulty and block interval are the overview's tiles, so this grid leaves them out.
+  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
   for (const metric of selectedMetrics) {
     const value = currentValue(env, metric);
     const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
@@ -309,16 +312,12 @@ function currentCards(env: Envelope, area: Area, selection?: Selection, chartTar
   return grid;
 }
 
-export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void, onStats?: (stats: Envelope) => void) {
+export function networkAnalytics(client: Client, signal: AbortSignal, _blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void, onStats?: (stats: Envelope) => void) {
   const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
   grid.className = 'analytics-grid';
-  grid.append(card('Indexed height', new Intl.NumberFormat('en-US').format(BigInt(blockEnvelope.snapshot.height)), 'Canonical index · View history', routeFor('stats', 'height')));
-  const latest = blocks[0];
-  if (latest) {
-    const time = typeof latest.time === 'string' ? Number(latest.time) * 1000 : NaN;
-    grid.append(card('Latest block', Number.isFinite(time) && Math.abs(time) <= 8.64e15 ? utc(utcIso(time)) : 'Timestamp unavailable', 'View block details', '/blocks/' + latest.block_id));
+  if (blocks.length) {
     const total = blocks.reduce((sum, block) => sum + BigInt(String(block.tx_count)), 0n);
     grid.append(card('Transactions in latest ' + (blocks.length === 1 ? 'block' : blocks.length + ' blocks'), new Intl.NumberFormat('en-US').format(total), 'Includes block rewards · View recent blocks', '/blocks'));
   }

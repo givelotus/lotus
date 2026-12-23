@@ -198,6 +198,13 @@ describe('network overview', () => {
       'Difficulty': '235,800 | ',
       'Transactions in 24 h': '1 | excl. block rewards',
     });
+    expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
+      '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
+      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/stats?metric=transactions&range=24h',
+    ]);
+    const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
+    for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
+    expect(cardTitles).toContain('Transactions in latest 7 blocks');
     expect(wrapper.findAll('.block-charts section').map(s => s.attributes('aria-label'))).toEqual(['Block time', 'Transactions per block']);
     expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
     expect(routes.filter(r => r === '/blocks')).toHaveLength(1);

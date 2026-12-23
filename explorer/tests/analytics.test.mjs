@@ -89,7 +89,11 @@ test('dashboard links price and metrics without making claims for missing accoun
     assert.match(main.textContent,/not qualified for strict consumers/);
     assert.match(main.querySelector('a[href="#/stats?metric=supply&range=7d"]').textContent,/Unavailable/);
     assert.match(main.querySelector('a[href="#/stats?metric=miner&range=7d"]').textContent,/Unavailable/);
-    assert.match(main.querySelector('a[href="#/stats?metric=hashrate&range=7d"]').textContent,/94 H\/s/);
+    // Hashrate, difficulty, block interval, height and latest block are the overview's tiles, not cards here.
+    for (const metric of ['hashrate','difficulty','interval','height']) assert.equal(main.querySelector('a[href="#/stats?metric='+metric+'&range=7d"]'),null);
+    const titles=[...main.querySelectorAll('.analytics-card-title')].map(t=>t.textContent);
+    for (const title of ['Indexed height','Latest block','Estimated hashrate','Difficulty','Average block interval']) assert.ok(!titles.includes(title),title);
+    assert.match(main.querySelector('a[href="#/stats?metric=transactions&range=7d"]').textContent,/7 transactions/);
     assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/1.235 XPI.*Cumulative/);
     assert.match(main.querySelector('a[href="#/stats?metric=gross_payout&range=7d"]').textContent,/6,000 XPI.*Cumulative/);
     assert.deepEqual(calls.map(c=>c.path).sort(),['/price','/stats']);
