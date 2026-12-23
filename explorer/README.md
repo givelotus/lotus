@@ -126,6 +126,11 @@ when a server-configured upstream is present and can be disabled at runtime via
 and rendering an unavailable state on `/live`). `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
 
+Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
+
+- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s). It uses Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
+- The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate.
+
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
 `profiles=docs/lotus/network-profiles` and `lotus-ui=web/lotus-ui`.
 

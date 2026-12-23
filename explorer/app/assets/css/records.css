@@ -747,7 +747,7 @@
 @media (max-width: 42rem) {
   .explorer-records .analytics-panel[aria-label="Current energy-spend reference"] { min-block-size: 27.5rem; }
 }
-.explorer-records .analytics-custom-dates { flex: 1 1 100%; margin: .15rem 0; background: transparent; }
+.explorer-records .analytics-custom-dates { flex: 1 1 100%; min-inline-size: 0; margin: .15rem 0; background: transparent; }
 .explorer-records .analytics-dates-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem .65rem; }
 .explorer-records .analytics-dates-inline label {
   display: flex;
@@ -757,8 +757,12 @@
   font-size: .78rem;
   color: var(--muted);
 }
+.explorer-records .analytics-dates-inline label { max-inline-size: 100%; min-inline-size: 0; }
+/* Large text on a narrow phone must not push a date field past the page. */
 .explorer-records .analytics-dates-inline input {
   display: block;
+  box-sizing: border-box;
+  max-inline-size: 100%;
   min-block-size: 38px;
   padding: .32rem .55rem;
   font-size: .85rem;
