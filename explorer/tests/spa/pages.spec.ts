@@ -10,6 +10,7 @@ import BlocksPage from '~/pages/blocks.vue';
 import HomePage from '~/pages/index.vue';
 import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
 import TxPage from '~/pages/tx/[txid].vue';
+import StatusPage from '~/pages/status.vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
 
 const h = '12'.repeat(32);
@@ -316,5 +317,62 @@ describe('output page & auto hash search fallback', () => {
     expect(useExplorer().state.notice?.message).toBe('The explorer is temporarily unavailable.');
     expect(typeof useExplorer().state.notice?.retry).toBe('function');
     wrapper503.unmount();
+  });
+});
+
+describe('index status page', () => {
+  const anchor = (height: string) => ({ block_id: h, height });
+  const status = (over: Record<string, unknown> = {}) => ({
+    api_version: '1', ready: true, reason: 'ready', service_epoch: 'synthetic-epoch', generation: '21',
+    indexed_anchor: anchor('11'), authoritative_anchor: anchor('11'),
+    coverage: { from_height: '0', through_height: '11', complete: true, scope: 'canonical_confirmed' },
+    binding: { chain_id: h, genesis: h, profile_id: h },
+    capabilities: { blocks: true, transactions: true, transaction_wire: true, outputs: true, assets: true, asset_events: true,
+      branches: true, accepted_pool: false, detached_history: false, finality: true, stats: true, price_oracle: false },
+    limits: { request_bytes: '32768', response_bytes: '262144', page_size: '100', cursor_bytes: '2048', wire_chunk_bytes: '32768', examined_records: '1024', key_reads: '4096' },
+    block_size_limit: { limit: '32000000', median: '0', window: '12', height: '11' },
+    ...over,
+  });
+
+  it('shows readiness, indexed and node height and coverage as labels and numbers', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(status())));
+    const router = routerFor('/status');
+    await router.isReady();
+    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    await settle();
+    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
+    expect(rows).toMatchObject({ Status: 'Ready', 'Indexed height': '11', 'Node height': '11', Coverage: 'Blocks 0–11 · Complete', Generation: '21' });
+    expect(rows.Enabled).toContain('Blocks');
+    expect(rows.Disabled).toContain('Price oracle');
+    expect(wrapper.findAll('h3').map(h3 => h3.text())).toEqual(['Index', 'Network', 'Limits']);
+    expect(wrapper.text()).not.toContain('Node tip');
+    expect(wrapper.find('[data-testid="status-loading"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows a lagging index and never an empty box while loading or after a failure', async () => {
+    let release: (response: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
+    const router = routerFor('/status');
+    await router.isReady();
+    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    await settle();
+    expect(wrapper.find('[data-testid="status-loading"]').text()).toBe('Loading…');
+    expect(wrapper.find('.explorer-records').exists()).toBe(false);
+    expect(wrapper.find('.explorer-panel').exists()).toBe(false);
+    release(Response.json(status({ ready: false, reason: 'catching_up', indexed_anchor: anchor('9'),
+      coverage: { from_height: '0', through_height: '9', complete: false, scope: 'canonical_confirmed' } })));
+    await settle();
+    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
+    expect(rows).toMatchObject({ Status: 'Not ready · Catching up', 'Indexed height': '9', 'Node height': '11', Coverage: 'Blocks 0–9 · Incomplete' });
+    wrapper.unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
+    const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    await settle();
+    expect(useExplorer().state.notice?.error).toBe(true);
+    expect(failed.find('.explorer-records').exists()).toBe(false);
+    expect(failed.find('[data-testid="status-loading"]').exists()).toBe(false);
+    failed.unmount();
   });
 });
