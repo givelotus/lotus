@@ -120,7 +120,7 @@ file for the `script-src 'self'` CSP and adds the runtime-config markers the ser
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
 `/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/branches` and `/live`; both
-servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). `/live` is enabled
+servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
 and rendering an unavailable state on `/live`). `/pool` shows the mining pool of one
@@ -130,6 +130,11 @@ answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without th
 route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable. Health
 and readiness never read the pool. The Node dev server does not serve the route. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
+
+Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
+
+- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s). It uses Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
+- The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate.
 
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
 `profiles=docs/lotus/network-profiles` and `lotus-ui=web/lotus-ui`.

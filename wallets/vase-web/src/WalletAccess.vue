@@ -617,10 +617,18 @@ function inspectMode() {
   }
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
-    accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
-    if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
-      throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
-        ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+    try {
+      accountChain.value = qualifiedAccountWalletChain(checkpoint.value, accountRecord.value);
+      if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
+        throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
+          ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+      }
+    } catch (chainError) {
+      if (!offlineNotice.value) throw chainError;
+      const scope = accountRecord.value?.scope;
+      accountChain.value = scope
+        ? { ProfileID: scope.ProfileID, ChainID: scope.ChainID, Genesis: scope.Genesis, Checkpoint: scope.Checkpoint }
+        : null;
     }
   }
 }
@@ -1025,15 +1033,15 @@ async function init() {
       // Allow unlocking any existing wallet in this browser (local or account-backed)
       // using its last verified checkpoint when the network/node is unreachable,
       // so users can always access their Recovery Code or download a backup.
-      const known = lastVerifiedCheckpoint();
+      const known = lastVerifiedCheckpoint() ?? (network?.genesis?.from === 'constant' ? network.genesis.hash : null);
       if (!known) throw failure;
       const hasLocalWallet = ['unlock', 'migrate'].includes(vaultStatus(known, { chainId: network?.value?.chainId ?? activeChainId() }));
       const hasAccountWallet = Boolean(
-        sharedAccountWallet && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
+        (sharedAccountWallet || extensionAccountEnabled) && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
       );
       if (!hasLocalWallet && !hasAccountWallet) throw failure;
       checkpoint.value = known;
-      offlineNotice.value = 'Network unreachable — you can still unlock your wallet to view your Recovery Code or download a backup.';
+      offlineNotice.value = 'Unable to connect to indexer — you can still unlock your wallet to view cached balances, Recovery Code, or backups.';
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();

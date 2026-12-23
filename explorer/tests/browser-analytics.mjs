@@ -1,35 +1,50 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { chromium, webkit } from '../../wallets/vase-web/node_modules/playwright/index.mjs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { block, envelope, history, page, price, stats, priceValue } from './analytics-fixtures.mjs';
 
-// Deterministic, read-only fixture server, bound to localhost for browser QA.
-// It serves only known Explorer resources and synthetic contract responses.
-const staticTypes=new Map([
-  ['/','text/html'],['/style.css','text/css'],['/favicon.png','image/png'],['/icon-512.png','image/png'],
-  ['/manifest.webmanifest','application/manifest+json'],
-  ...['app','analytics','client','history','records','mempool-cloud','address-codec','address-watches','address-view','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
-]);
+// Fixture-driven browser QA of the built SPA (`npm run build` writes webui/):
+// the overview, the price and network charts, ranges, metrics and custom
+// dates, at four widths in Chromium and WebKit plus a throttled phone.
+// Run with `npm run test:browser`. PLAYWRIGHT_ENTRY may name playwright's
+// index.mjs; by default the copy installed for Vase Web is used.
+const entry=process.env.PLAYWRIGHT_ENTRY;
+const {chromium,webkit}=await import(entry?pathToFileURL(entry).href:new URL('../../wallets/vase-web/node_modules/playwright/index.mjs',import.meta.url));
+const webui=fileURLToPath(new URL('../webui/',import.meta.url));
+const staticTypes={'.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
+const detail={...block,header_wire:'00'.repeat(134),body_availability:'complete',finality:'unknown',
+  header:{prev_id:block.prev_id,tx_root:'11'.repeat(32),state_root:'22'.repeat(32),bits:'440870661',time:block.time,nonce:'1',version:'2',size:block.size,height:block.height},
+  totals:{spent_atoms:'0',reward_atoms:'5000000012',sent_atoms:'0',burned_atoms:'0'}};
+// The pinned testnet boot markers the server writes into index.html.
+const index=(await readFile(path.join(webui,'index.html'),'utf8'))
+  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>');
+// Deterministic, read-only fixture server, bound to localhost.
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
+  if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send(stats);
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
-  const type=staticTypes.get(url.pathname) ?? (/^\/dist\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : undefined);
-  if(!type){res.writeHead(404);res.end();return;}
-  try{
-    let body=await readFile(new URL('../'+(url.pathname==='/'?'index.html':url.pathname.slice(1)),import.meta.url));
-    if(url.pathname==='/')body=body.toString().replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('<form id="connect">','<form id="connect" hidden>');
-    res.writeHead(200,{'Content-Type':type});res.end(body);
-  }catch{res.writeHead(404);res.end();}
+  if(url.pathname.startsWith('/api/')){res.writeHead(404);res.end();return;}
+  const type=staticTypes[path.extname(url.pathname)];
+  if(type){
+    try{res.writeHead(200,{'Content-Type':type});res.end(await readFile(path.join(webui,path.normalize(url.pathname))));}
+    catch{res.writeHead(404);res.end();}
+    return;
+  }
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(index);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
+const route=()=>{const u=new URL(page_.url());return u.pathname+u.search;};
+let page_;
 
 async function verify(page, width, height, slow=false) {
+  page_=page;
   await page.setViewportSize({width,height});
   const errors=[],bad=[],api=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -38,15 +53,17 @@ async function verify(page, width, height, slow=false) {
   page.on('request',request=>{if(request.url().includes('/api/v1/explorer/'))api.push(new URL(request.url()));});
   const noOverflow=async()=>{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Document overflow at '+width);
-    assert.equal(await page.locator('.workspace-content').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
+    assert.equal(await page.locator('.explorer-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
   };
   const start=Date.now();
   await page.goto(origin);
   const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
   await card.waitFor();
-  await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
+  // Hashrate is an at-a-glance tile linking to its chart.
+  const hashrate=page.locator('.stat-tile a[href="/stats?metric=hashrate&range=7d"]');
+  await hashrate.waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
-  assert.equal(await page.getByText(/Lotus testnet .* Reference only .* No real-money use/).isVisible(),true);
+  assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
@@ -55,18 +72,21 @@ async function verify(page, width, height, slow=false) {
   const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();
-  assert.equal(new URL(page.url()).hash,'#/price?metric=usd&range=7d');
-  await page.locator('.primary-nav a[href="#/price"][aria-current="page"]').waitFor();
-  assert.equal(await page.locator('.primary-nav [aria-current="page"]').getAttribute('href'),'#/price');
-  await page.locator('.analytics-table-details').waitFor();
+  // Legacy hash links land on their path route.
+  await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
+  await page.locator('.explorer-nav a[href="/economics"][aria-current="page"]').waitFor();
+  assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/economics');
+  const historyPanel=page.locator('section[aria-label$=" history"]');
+  await historyPanel.locator('.analytics-table-details').waitFor();
   await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
   const slider=page.getByRole('slider',{name:'Inspect chart point'});
   await slider.focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
-  assert.match(await slider.getAttribute('aria-valuetext'),/Unavailable/);
+  assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
+  assert.ok(await page.locator('.analytics-popup').isVisible(),'focus shows the point popup');
   assert.ok((await slider.boundingBox()).height>=44);
-  await page.getByText(/View exact data table/).click();
+  await historyPanel.getByText(/View exact data table/).click();
   assert.ok(await page.getByRole('table',{name:/USD energy-spend reference/}).isVisible());
   assert.ok(await page.getByRole('cell',{name:priceValue,exact:true}).first().isVisible());
   assert.ok(await page.getByText('No observation returned',{exact:true}).first().isVisible());
@@ -76,17 +96,17 @@ async function verify(page, width, height, slow=false) {
   assert.ok((await range.boundingBox()).height>=44);
   if(width<=390)await range.tap();else await range.click();
   await page.getByRole('navigation',{name:'Chart time range'}).locator('[aria-current]').filter({hasText:'24 hours'}).waitFor();
-  await page.locator('.analytics-table-details').waitFor();
-  assert.equal(new URL(page.url()).hash,'#/price?metric=usd&range=24h');
+  await historyPanel.locator('.analytics-table-details').waitFor();
+  assert.equal(route(),'/economics?metric=usd&range=24h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.get('interval'),'1h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.has('metric'),false);
   await page.getByRole('link',{name:'Network',exact:true}).click();
-  const hashrate=page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]');
   await hashrate.waitFor();
   await hashrate.click();
-  await page.locator('.primary-nav a[href="#/network"][aria-current="page"]').waitFor();
-  assert.equal(await page.locator('.primary-nav [aria-current="page"]').getAttribute('href'),'#/network');
-  await page.locator('.analytics-table-details').waitFor();
+  await page.waitForURL(/\/stats\?metric=hashrate&range=7d$/);
+  await page.locator('.explorer-nav a[href="/"][aria-current="page"]').waitFor();
+  assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/');
+  await historyPanel.locator('.analytics-table-details').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
   await metric.selectOption('burned');
   await page.getByText(/No available cumulative protocol burns observations/).waitFor();
@@ -94,7 +114,7 @@ async function verify(page, width, height, slow=false) {
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();
   await page.getByText(/UTC range: 2026-11-01 to 2026-11-08/).waitFor();
-  assert.match(new URL(page.url()).hash,/range=custom&from=2026-11-01&to=2026-11-08/);
+  assert.match(route(),/^\/stats\?metric=burned&range=custom&from=2026-11-01&to=2026-11-08$/);
   await noOverflow();
   if(width===320){
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
