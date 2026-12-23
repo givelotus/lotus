@@ -119,7 +119,7 @@
       "repository": "givelotus/lotus",
       "url": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.4",
       "published": "2026-12-22",
-      "prerelease": false,
+      "prerelease": true,
       "checksums": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.4/SHA256SUMS",
       "files": [
         {
