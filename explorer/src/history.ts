@@ -79,7 +79,7 @@ function utcTimestamp(value: string): HTMLElement {
 
 function freshnessLabel(freshness: string): string {
   switch (freshness) {
-    case 'current': return 'Current at last verification.';
+    case 'current': return '';
     case 'catching_up': return 'Catching up. Counts cover only the blocks indexed so far.';
     case 'rebuilding': return 'Stale. Showing the previous revision while the index rebuilds.';
     default: return 'Stale. Showing the last published counts.';
@@ -117,10 +117,7 @@ function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const through = node('p', 'Counts through block ' + count(series.asOf.height));
   through.className = 'history-through';
   content.append(through);
-  if (series.buckets.length) {
-    content.append(dailyTable(series.buckets),
-      node('p', 'Transaction counts include block rewards. Today’s counts can still change.'));
-  }
+  if (series.buckets.length) content.append(dailyTable(series.buckets));
   const details = document.createElement('details');
   const anchors = node('dl');
   for (const [label, value] of [
@@ -169,17 +166,13 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     input.type = 'date';
     input.required = true;
     input.value = date;
-    input.setAttribute('aria-describedby', 'history-range-hint');
     field.append(name, input);
     dates.append(field);
   }
-  const hint = node('p', 'Choose up to 31 UTC days, including both dates.');
-  hint.id = 'history-range-hint';
-  hint.className = 'history-hint';
   const submit = node('button', 'Show history');
   dates.append(submit);
   form.className = 'history-form';
-  form.append(dates, hint);
+  form.append(dates);
   const status = node('p');
   status.className = 'history-status';
   status.setAttribute('role', 'status');
@@ -234,8 +227,10 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
       const series = readSeries(body, start, end);
       data.replaceChildren(renderSeries(series));
       lastVerified = { start, end, series };
-      status.textContent = 'UTC dates ' + range + '. ' + freshnessLabel(series.freshness) +
-        (series.buckets.length ? '' : ' No blocks were recorded for these UTC days within the indexed range.');
+      // Say nothing when the counts are current and present; otherwise say why not.
+      const freshness = freshnessLabel(series.freshness);
+      status.textContent = [freshness ? 'UTC dates ' + range + '. ' + freshness : '',
+        series.buckets.length ? '' : 'No blocks were recorded for these UTC days within the indexed range.'].filter(Boolean).join(' ');
     } catch {
       if (!navigation.aborted && active === requestController) {
         lastVerified = undefined;

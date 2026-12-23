@@ -118,15 +118,13 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.match(rows[1].textContent,/No observation returned/);
     assert.match(rows[2].textContent,/Provisional/);
     assert.match(rows[3].textContent,/Metric unavailable/);
-    assert.match(main.textContent,/Partial history coverage/);
-    assert.match(main.textContent,/revised source observations/);
     assert.ok(main.querySelector('svg[role=img]'));
     const path=main.querySelector('.analytics-series-line').getAttribute('d');
     assert.equal((path.match(/M /g)||[]).length,3,'No connecting line over missing or null buckets');
     const slider=main.querySelector('.analytics-slider input');
     slider.value='1';slider.dispatchEvent(new win.Event('input'));
     assert.match(slider.getAttribute('aria-valuetext'),/Unavailable.*No observation returned/);
-    assert.match(main.querySelector('.analytics-selected').textContent,/Unavailable.*No observation returned/);
+    assert.equal(main.querySelector('.analytics-selected').textContent.endsWith(' · Unavailable'),true,'readout shows date and value only');
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
     assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
     assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
@@ -163,7 +161,6 @@ test('all available shows explicit bounded history with at most four pages',asyn
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
     assert.equal(main.querySelectorAll('table tbody tr').length,366);
-    assert.match(main.textContent,/latest bounded range \(up to 366 days\)/);
     assert.match(main.textContent,/No available cumulative protocol burns observations/);
     assert.equal(main.querySelector('svg'),null);
   } finally {controller.abort();await win.happyDOM.close();}
@@ -216,8 +213,7 @@ test('All available renders valid offline recent-window history without claiming
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
-    assert.match(main.textContent,/Partial history coverage/);
-    assert.match(main.textContent,/bounded recent canonical block window/);
+    assert.match(main.textContent,/bounded recent canonical block window/,'coverage reason stays in the coverage details');
     assert.equal(main.querySelectorAll('table tbody tr').length,4);
     assert.equal(calls.find(c=>c.path==='/price/history').params.has('from'),false);
   }finally{controller.abort();await win.happyDOM.close();}
@@ -263,9 +259,10 @@ test('statistics page has no intro line, and the hashrate chart reads in the hea
     assert.equal(view.elements.length,2);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
-    assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry/);
+    assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry|Gaps are missing values|Not established by this source/);
+    assert.doesNotMatch(main.querySelector('.analytics-selected').textContent,/Coverage not established/);
+    assert.equal(main.querySelector('.analytics-info-tip'),null,'no notes button by the range line');
     assert.deepEqual([...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent),['94 H/s','47 H/s','0 H/s']);
-    assert.match(main.querySelector('.analytics-legend').textContent,/^UTC · H\/s · /);
     assert.equal(main.querySelector('.analytics-hero-value').textContent,'94 H/s');
   }finally{controller.abort();await win.happyDOM.close();}
 });

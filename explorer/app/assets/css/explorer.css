@@ -203,7 +203,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   font-size: .82rem;
 }
 .explorer-footer p { margin: 0; }
-.explorer-footer__links { display: flex; gap: 1rem; }
+.explorer-footer__links { display: flex; gap: 1rem; margin-inline-start: auto; }
 
 @media (max-width: 48rem) {
   .explorer-nav__link,
