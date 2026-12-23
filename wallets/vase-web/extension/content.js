@@ -145,6 +145,7 @@ export function formatConnectUnavailableMessage(err, api) {
         type: 'complete-login',
         nonce: message.nonce,
         assertion: message.assertion,
+        ...(message.unlockCredential ? { unlockCredential: message.unlockCredential } : {}),
       };
       try {
         const maybePromise = api.runtime.sendMessage(payload, (res) => {

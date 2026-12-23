@@ -616,3 +616,78 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
     throw new Error('Unknown account backup action.');
   }finally{assertionPool.clear();clearUnlocked(unlocked);clearUnlocked(saved);}
 }
+
+export async function restoreExtensionAccountWallet({
+  session, credential, chain, checkpoint, serverOrigin, fetchImpl = globalThis.fetch,
+}) {
+  if (!session?.token || !session?.accountId) {
+    throw new Error('Sign in with your Lotus account first.');
+  }
+  if (!credential?.secret || !(credential.secret instanceof Uint8Array)) {
+    throw new Error('Sign in with your Lotus account password or passkey to unlock your wallet.');
+  }
+  const authority = {
+    async account() { return session; },
+    async assertion() { return session; },
+  };
+  const api = createBackupClient(authority, session, chain, { serverOrigin, fetchImpl });
+  try {
+    const prior = inspectAccountWallet(checkpoint);
+    if (prior && prior.scope?.AccountID === session.accountId && matchWalletChain(prior.scope, chain)) {
+      try {
+        const opened = await unlockAccountWallet(checkpoint, credential, prior);
+        return { ...opened, notice: 'Unlocked your Lotus account wallet.' };
+      } catch {
+        // Fall through to fetch the latest encrypted cloud backup.
+      }
+    }
+    await api.qualify();
+    const activeBackups = (await api.list()).filter(item => !item.deleted);
+    if (activeBackups.length) {
+      const latest = activeBackups.reduce((best, item) => (item.revision > best.revision ? item : best), activeBackups[0]);
+      const remote = await api.get(latest.scope);
+      const opened = await saveAccountWallet(remote.scope, remote.envelope, credential, {
+        slot: checkpoint,
+        expected: prior,
+        revision: remote.revision,
+        synced: true,
+      });
+      return { ...opened, notice: 'Restored your Lotus account wallet.' };
+    }
+    const otherActive = (await api.listAllScopes()).filter(item => !item.deleted && !matchWalletChain(item.scope, chain));
+    if (otherActive.length) {
+      const source = otherActive.reduce((best, item) => (item.revision > best.revision ? item : best), otherActive[0]);
+      const sourceChain = {
+        ProfileID: source.scope.ProfileID,
+        ChainID: source.scope.ChainID,
+        Genesis: source.scope.Genesis,
+        Checkpoint: source.scope.Checkpoint,
+      };
+      const sourceApi = createBackupClient(authority, session, sourceChain, { serverOrigin, fetchImpl });
+      try {
+        const remote = await sourceApi.get(source.scope);
+        const unlocked = await unlockWalletEnvelope(remote.scope, remote.envelope, credential);
+        try {
+          const walletId = await deriveAccountWalletId(unlocked.seed, chain);
+          const targetScope = { AccountID: session.accountId, WalletID: walletId, ...chain };
+          const envelope = await createWalletEnvelope(targetScope, unlocked.seed, credential);
+          const opened = await saveAccountWallet(targetScope, envelope, credential, {
+            slot: checkpoint,
+            expected: prior,
+            revision: 0,
+            synced: false,
+          });
+          return { ...opened, notice: 'Restored your Lotus account wallet from your existing backup.' };
+        } finally {
+          clearUnlocked(unlocked);
+        }
+      } finally {
+        sourceApi.close();
+      }
+    }
+    throw new Error('No encrypted cloud wallet backup was found for this Lotus account.');
+  } finally {
+    api.close();
+    credential.secret.fill(0);
+  }
+}

@@ -284,6 +284,45 @@ test('supports approved mining payouts cursor, scope headers, and IPv6 client IP
   })
 })
 
+test('passes the named Lotus network to the wallet address and payout routes, and nothing else', async () => {
+  const reached = []
+  await withMockFetch(async (url, init) => {
+    reached.push(`${init.method} ${String(url).slice(CITIZENS_ORIGIN.length)}`)
+    return Response.json({})
+  }, async () => {
+    const send = (method, path) => worker.fetch(new Request(`${SITE_ORIGIN}${path}`, {
+      method,
+      headers: { 'cf-connecting-ip': '203.0.113.10', origin: SITE_ORIGIN, 'content-type': 'application/json' },
+      body: method === 'PUT' ? '{"address":null,"scope":"s"}' : undefined,
+    }), configuredEnv())
+    const allowed = [
+      ['GET', '/api/member/wallet-address'],
+      ['GET', '/api/member/wallet-address?network=mainnet'],
+      ['GET', '/api/member/wallet-address?network=testnet'],
+      ['PUT', '/api/member/wallet-address?network=mainnet'],
+      ['GET', '/api/member/mining/payouts?network=testnet'],
+      ['GET', '/api/member/mining/payouts?network=mainnet&cursor=next_page_1'],
+    ]
+    for (const [method, path] of allowed) {
+      assert.equal((await send(method, path)).status, 200, `${method} ${path}`)
+    }
+    assert.deepEqual(reached, allowed.map(([method, path]) => `${method} ${path}`))
+    for (const [method, path] of [
+      ['GET', '/api/member/wallet-address?network=regtest'],
+      ['GET', '/api/member/wallet-address?network='],
+      ['GET', '/api/member/wallet-address?network=mainnet&network=testnet'],
+      ['GET', '/api/member/wallet-address?cursor=next_page_1'],
+      ['PUT', '/api/member/wallet-address?network=mainnet&extra=1'],
+      ['GET', '/api/member/mining/payouts?network=mainnet&cursor='],
+      ['GET', '/api/member/mining/payouts?cursor=a&cursor=b'],
+      ['GET', '/api/member/test-funds?network=testnet'],
+    ]) {
+      assert.equal((await send(method, path)).status, 404, `${method} ${path}`)
+    }
+    assert.equal(reached.length, allowed.length)
+  })
+})
+
 test('rejects non-JSON upstream responses and cross-origin redirects with 502 no-store', async () => {
   await withMockFetch(async () => {
     return new Response('<html>Cloudflare Access Login</html>', {
@@ -1444,7 +1483,7 @@ async function withMockEdgeCache(fn) {
   }
 }
 
-function homepageHtml({ locale = 'en', liveLabel = 'Live testnet', fallbackLabel = 'Verified protocol', heightTemplate = '#{height}' } = {}) {
+function homepageHtml({ locale = 'en', liveLabel = 'Live mainnet', fallbackLabel = 'Verified protocol', heightTemplate = '#{height}' } = {}) {
   return `<!DOCTYPE html><html lang="${locale}"><head><title>Lotus</title></head><body><section class="network-pulse"><div class="pulse-status" data-pulse-status aria-live="polite"><span class="pulse-dot"></span><span class="pulse-status-text" data-pulse-status-text data-live-label="${liveLabel}">${fallbackLabel}</span></div><dl class="pulse-metrics"><dd class="lotus-tabular" data-pulse-height data-height-template="${heightTemplate}">PoW chain</dd><dd class="lotus-tabular" data-pulse-finality>&lt;1s</dd></dl></section></body></html>`
 }
 
@@ -1488,7 +1527,7 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
             async fetch(request) {
               const { pathname } = new URL(request.url)
               const html = pathname.startsWith('/de')
-                ? homepageHtml({ locale: 'de', liveLabel: 'Testnet live', fallbackLabel: 'Verifiziertes Protokoll' })
+                ? homepageHtml({ locale: 'de', liveLabel: 'Mainnet live', fallbackLabel: 'Verifiziertes Protokoll' })
                 : pathname.startsWith('/ja')
                   ? homepageHtml({ locale: 'ja', liveLabel: 'ライブテストネット', fallbackLabel: '検証済みプロトコル' })
                   : homepageHtml()
@@ -1520,7 +1559,7 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
         const enHtml = await enRes.text()
         assert.match(enHtml, /<script>window\.__LOTUS_PULSE__=\{"live":true,"height":1189,"finalityLabel":"120 s","headerBytes":134,"updatedAt":"[^"]+"\};<\/script><\/head>/)
         assert.match(enHtml, /class="pulse-status is-live"/)
-        assert.match(enHtml, /data-pulse-status-text[^>]*>Live testnet<\/span>/)
+        assert.match(enHtml, /data-pulse-status-text[^>]*>Live mainnet<\/span>/)
         assert.match(enHtml, /data-pulse-height[^>]*>#1,189<\/dd>/)
         assert.match(enHtml, /data-pulse-finality[^>]*>120 s<\/dd>/)
         assert.equal(upstreamCalls, 1)
@@ -1531,7 +1570,7 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
         const deHtml = await deRes.text()
         assert.equal(upstreamCalls, 1)
         assert.match(deHtml, /class="pulse-status is-live"/)
-        assert.match(deHtml, /data-pulse-status-text[^>]*>Testnet live<\/span>/)
+        assert.match(deHtml, /data-pulse-status-text[^>]*>Mainnet live<\/span>/)
         assert.match(deHtml, /data-pulse-height[^>]*>#1\.189<\/dd>/)
 
         // Localized Japanese homepage also hits edge cache

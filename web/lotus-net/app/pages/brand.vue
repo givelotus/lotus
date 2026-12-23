@@ -406,10 +406,13 @@ const BOILERPLATE = computed(() => [
 }
 
 .preview-single-dark img {
+  /* Show the whole card: cropping it hid the wordmark and the address. */
   display: block;
   width: 100%;
-  max-height: 16rem;
-  object-fit: cover;
+  max-width: 48rem;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  margin: 0 auto;
 }
 
 .logo-meta {

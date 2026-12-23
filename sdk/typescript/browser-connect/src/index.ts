@@ -26,6 +26,8 @@ export {
   type ContractCallIntentPayload,
   type ContractCallOutputSpec,
   type ContractCallReadSpec,
+  type ContractCallSpendSpec,
+  type ContractCallWitnessSpec,
   type ContractCallTradePreview,
   type FulfillIntentOptions,
   type HandshakeAck,

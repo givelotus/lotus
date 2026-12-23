@@ -1,4 +1,5 @@
 import { object, type Json, type ObjectValue } from './client.js';
+import { nativeTicker } from './network-base.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
 import { networkBase } from './network-base.js';
 
@@ -97,7 +98,7 @@ function wireIdentity(label: string, value: Json | undefined, route: string) {
 function nativeAmount(atoms: Json | undefined): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' XPI';
+  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' ' + nativeTicker();
 }
 
 function amount(record: ObjectValue) {
@@ -174,7 +175,7 @@ export function formatFeeRate(atomsPerKb: string): string {
   if (atoms >= 1_000_000n) {
     const whole = atoms / 1_000_000n;
     const fraction = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-    return new Intl.NumberFormat('en-US').format(whole) + (fraction ? '.' + fraction : '') + ' XPI/kB';
+    return new Intl.NumberFormat('en-US').format(whole) + (fraction ? '.' + fraction : '') + ' ' + nativeTicker() + '/kB';
   }
   return new Intl.NumberFormat('en-US').format(atoms) + ' drops/kB';
 }
@@ -967,6 +968,7 @@ export function formatFieldLabel(key: string): string {
   if (!words.length) return key;
   return words.map((word, index) => {
     const lower = word.toLowerCase();
+    if (lower === 'xpi') return nativeTicker();
     const acronym = Object.hasOwn(labelAcronyms, lower) ? labelAcronyms[lower] : undefined;
     if (acronym !== undefined) return acronym;
     return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;

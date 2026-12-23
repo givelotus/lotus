@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { Client } from '../dist/client.js';
-import { analyticsDetail, networkAnalytics, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
+import { analyticsDetail, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
 import { priceValue, price, stats, block, envelope, history } from './analytics-fixtures.mjs';
 
 const mount = () => {
   const window = new Window({url:'http://127.0.0.1:9090/#/network'});
-  window.document.body.innerHTML='<p class="network-label">PUBLIC TESTNET · TEST FUNDS ONLY</p><main></main>';
+  window.document.body.innerHTML='<p class="network-label">TESTNET · LOTUS</p><main></main>';
   globalThis.document=window.document;
   globalThis.location=window.location;
   return window;
@@ -64,6 +64,10 @@ test('route ranges are bounded, UTC-aligned and separate from current window',()
   assert.equal(significant(priceValue),'2.78e-14');
   assert.equal(significant('0'),'0');
   assert.equal(significant('10000000'),'10,000,000');
+  assert.equal(hashrateText('94'),'94 H/s');
+  assert.equal(hashrateText('72264505492'),'72.26 GH/s');
+  assert.equal(hashrateText('15000000000000'),'15 TH/s');
+  assert.equal(hashrateText('1500'),'1.5 kH/s');
 });
 
 test('dashboard links price and metrics without making claims for missing accounting',async()=>{

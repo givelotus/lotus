@@ -227,6 +227,29 @@ export interface ContractCallInputSpec {
   sequence?: number
   /** Resolved covenant UTXO being spent (optional when resolved by the wallet from Chronik). */
   coin?: ContractCallOutputSpec
+  /**
+   * How this input is spent. Absent, the input runs the intent's top-level
+   * `artifact`, `method` and `args` on its single-branch path.
+   */
+  spend?: ContractCallSpendSpec
+}
+
+/** One contract invocation inside a {@link ContractCallSpendSpec}. */
+export interface ContractCallWitnessSpec {
+  /** `lotus/contract-artifact/2` JSON of the branch this witness invokes. */
+  artifact: Record<string, unknown>
+  /** Method name declared by that artifact. */
+  method: string
+  /** Method arguments; `null` is a wallet-filled Signature slot. */
+  args?: Record<string, ContractCallArgValue>
+}
+
+/** The path a contract input takes and one witness per branch on it. */
+export interface ContractCallSpendSpec {
+  /** Branch indices of one of the spent coin's paths, strictly increasing (1..4 of 0..3). */
+  path: number[]
+  /** Exactly `path.length` witnesses; witness `j` invokes branch `path[j]`. */
+  witnesses: ContractCallWitnessSpec[]
 }
 
 export interface ContractCallReadSpec {

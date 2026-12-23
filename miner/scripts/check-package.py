@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Smoke-check built packages without starting mining or opening the UI."""
 import hashlib
+import os
 from pathlib import Path
 import plistlib
 import platform
@@ -23,8 +24,15 @@ for archive in archives:
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, archive
     with tempfile.TemporaryDirectory(prefix='lotus-miner-smoke-') as directory:
         if archive.name.endswith('.zip'):
-            with zipfile.ZipFile(archive) as zf:
-                zf.extractall(directory)
+            if host_system == 'darwin':
+                subprocess.run(['ditto', '-x', '-k', str(archive), directory], check=True)
+            else:
+                with zipfile.ZipFile(archive) as zf:
+                    zf.extractall(directory)
+                    for member in zf.infolist():
+                        mode = (member.external_attr >> 16) & 0o777
+                        if mode and not member.is_dir():
+                            os.chmod(Path(directory) / member.filename, mode)
         else:
             with tarfile.open(archive) as source:
                 source.extractall(directory, filter='data')

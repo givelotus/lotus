@@ -17,6 +17,7 @@ npm install @givelotus/browser-connect
 - `@givelotus/browser-connect/wallet` — Wallet-side async custody engine (`handleAuthRequest`, `serveAuthPort`, `acceptOpenerHandshake`, `handshakeAck`, `handshakeOffer`, `storageGrantStore`, `memoryGrantStore`, SLIP-0013 derivation/signing).
 - `@givelotus/browser-connect/server` — Turnkey RP server verifier (`createAuthChallenge`, `verifyAuth`, `verifyAuthWithStore`, `MemoryChallengeStore`, `MemoryQrSessionStore`, `AuthVerificationError`, `parseStrictJson`).
 - `@givelotus/browser-connect/verify` — Stateless BIP-340 challenge verification (`verifyAuthResponse`, `hashAuthChallenge`, `hashAuthChallengeHex`, `taggedHash`).
+- `@givelotus/browser-connect/vectors/htlc.json` — Test vectors of the cross-chain HTLC rule (32-byte SHA-256 preimage, margin, depth table, step deadlines, Bitcoin-family script). Other HTLC implementations test against these; the rule itself is in `src/cross-chain.ts` ([spec](../../../docs/lotus/browser-connect.md#cross-chain-htlc-methods)).
 
 ## Quick Start
 
@@ -105,3 +106,8 @@ if (status.status === 'completed') {
   })
 }
 ```
+
+## Tests
+
+- `npm test` builds, runs the compile-time API checks in `test/*.types.ts` and the unit tests in `test/*.test.mjs`.
+- `scripts/regtest-bitcoind.sh` starts a regtest bitcoind in Docker, runs `npm run test:regtest` (`test/regtest/`) against it and removes the node. It claims the Bitcoin-family HTLC of `vectors/htlc.json` with a 32-byte preimage (accepted) and a 33-byte one (rejected). `npm run test:regtest` alone needs `BITCOIND_RPC_URL`.

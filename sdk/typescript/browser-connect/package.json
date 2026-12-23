@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/browser-connect",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Brand- and chain-neutral browser-connect/1 SDK for stealth MessageChannel wallet sessions, SLIP-0013/BIP-340 authentication (browser-connect-auth/1), Universal Links, and turnkey server verification.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
@@ -69,10 +69,12 @@
         "types": "./dist/cjs/verify.d.ts",
         "default": "./dist/cjs/verify.js"
       }
-    }
+    },
+    "./vectors/htlc.json": "./vectors/htlc.json"
   },
   "files": [
     "dist",
+    "vectors",
     "README.md"
   ],
   "dependencies": {
@@ -89,7 +91,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node scripts/cjs-package-marker.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false && tsc -p tsconfig.cjs.json --noEmit --pretty false",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false && tsc -p tsconfig.cjs.json --noEmit --pretty false && tsc -p tsconfig.types.json --pretty false",
+    "test": "npm run build && tsc -p tsconfig.types.json --pretty false && node --test test/*.test.mjs",
+    "test:regtest": "npm run build && node --test test/regtest/*.test.mjs"
   }
 }

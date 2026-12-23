@@ -1,0 +1,115 @@
+{
+  "schema": "browser-connect/htlc-vectors/1",
+  "description": "The cross-chain HTLC rule of @givelotus/browser-connect: SHA-256 over exactly 32 bytes, refund by Unix time, a minimum timelock margin, a confirmation depth per chain, one deadline per swap step, and the Bitcoin-family script with OP_SIZE 32 OP_EQUALVERIFY. The std HTLC, Vase's HTLC and Rapture's eCash HTLC are tested against these vectors.",
+  "rule": {
+    "hash": "sha256",
+    "preimageBytes": 32,
+    "minCltvTimestampUnix": 500000000,
+    "minMarginSeconds": 14400
+  },
+  "depths": {
+    "lotus": { "confirmations": 6, "blockIntervalSeconds": 120, "lockClockLagSeconds": 720, "finalizedMeetsDepth": true },
+    "bitcoin": { "confirmations": 6, "blockIntervalSeconds": 600, "lockClockLagSeconds": 3600, "finalizedMeetsDepth": false },
+    "bitcoincash": { "confirmations": 6, "blockIntervalSeconds": 600, "lockClockLagSeconds": 3600, "finalizedMeetsDepth": false },
+    "ecash": { "confirmations": 6, "blockIntervalSeconds": 600, "lockClockLagSeconds": 3600, "finalizedMeetsDepth": false },
+    "dogecoin": { "confirmations": 40, "blockIntervalSeconds": 60, "lockClockLagSeconds": 360, "finalizedMeetsDepth": false },
+    "evm": { "confirmations": 64, "blockIntervalSeconds": 12, "lockClockLagSeconds": 12, "finalizedMeetsDepth": false },
+    "solana": { "confirmations": 32, "blockIntervalSeconds": 1, "lockClockLagSeconds": 1, "finalizedMeetsDepth": false }
+  },
+  "preimages": [
+    {
+      "name": "32 bytes: accepted",
+      "preimageHex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "hashLockHex": "02d449a31fbb267c8f352e9968a79e3e5fc95c1bbeaa502fd6454ebde5a4bedc",
+      "valid": true
+    },
+    {
+      "name": "31 bytes: refused although its SHA-256 matches",
+      "preimageHex": "22222222222222222222222222222222222222222222222222222222222222",
+      "hashLockHex": "6c50bc51f036b397da07bd21d66576bc208a4500d6e77de659baaec235e51873",
+      "valid": false
+    },
+    {
+      "name": "33 bytes: refused although its SHA-256 matches",
+      "preimageHex": "333333333333333333333333333333333333333333333333333333333333333333",
+      "hashLockHex": "8f4586ad6506f229ea4df124694fe115c31a90f24cdc61e230ab54ca92999ef2",
+      "valid": false
+    }
+  ],
+  "margins": [
+    { "initiatorRefundTimeUnix": 1900014400, "responderRefundTimeUnix": 1900000000, "safe": true },
+    { "initiatorRefundTimeUnix": 1900014399, "responderRefundTimeUnix": 1900000000, "safe": false },
+    { "initiatorRefundTimeUnix": 499999999, "responderRefundTimeUnix": 1900000000, "safe": false },
+    { "initiatorRefundTimeUnix": 1900014400, "responderRefundTimeUnix": 499999999, "safe": false }
+  ],
+  "deadlines": [
+    {
+      "name": "initiator on Lotus, responder on Bitcoin",
+      "initiatorChain": "lotus",
+      "responderChain": "bitcoin",
+      "initiatorRefundTimeUnix": 1900086400,
+      "responderRefundTimeUnix": 1900000000,
+      "expected": {
+        "claimWindowSeconds": 4200,
+        "lockWindowSeconds": 8400,
+        "requiredMarginSeconds": 14400,
+        "responderLock": { "chain": "bitcoin", "closesAt": 1899991600 },
+        "initiatorClaim": { "chain": "bitcoin", "closesAt": 1899995800 },
+        "responderRefund": { "chain": "bitcoin", "opensAt": 1900000000 },
+        "responderClaim": { "chain": "lotus", "closesAt": 1900085560 },
+        "initiatorRefund": { "chain": "lotus", "opensAt": 1900086400 }
+      }
+    },
+    {
+      "name": "initiator on Bitcoin, responder on Lotus",
+      "initiatorChain": "bitcoin",
+      "responderChain": "lotus",
+      "initiatorRefundTimeUnix": 1900043200,
+      "responderRefundTimeUnix": 1900000000,
+      "expected": {
+        "claimWindowSeconds": 840,
+        "lockWindowSeconds": 1680,
+        "requiredMarginSeconds": 14400,
+        "responderLock": { "chain": "lotus", "closesAt": 1899998320 },
+        "initiatorClaim": { "chain": "lotus", "closesAt": 1899999160 },
+        "responderRefund": { "chain": "lotus", "opensAt": 1900000000 },
+        "responderClaim": { "chain": "bitcoin", "closesAt": 1900039000 },
+        "initiatorRefund": { "chain": "bitcoin", "opensAt": 1900043200 }
+      }
+    },
+    {
+      "name": "margin one second short: refused",
+      "initiatorChain": "lotus",
+      "responderChain": "bitcoin",
+      "initiatorRefundTimeUnix": 1900014399,
+      "responderRefundTimeUnix": 1900000000,
+      "error": "UNSAFE_TIMELOCK"
+    }
+  ],
+  "bitcoinFamilyScripts": [
+    {
+      "name": "32-byte preimage: claim accepted",
+      "hashLockHex": "02d449a31fbb267c8f352e9968a79e3e5fc95c1bbeaa502fd6454ebde5a4bedc",
+      "recipientPrivkeyHex": "0000000000000000000000000000000000000000000000000000000000000001",
+      "recipientPubkeyHex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "senderPrivkeyHex": "0000000000000000000000000000000000000000000000000000000000000002",
+      "senderPubkeyHex": "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "refundTimeUnix": 1900000000,
+      "scriptHex": "6382012088a82002d449a31fbb267c8f352e9968a79e3e5fc95c1bbeaa502fd6454ebde5a4bedc88210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ac670400b33f71b1752102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ac68",
+      "claimPreimageHex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "claimAccepted": true
+    },
+    {
+      "name": "33-byte preimage whose SHA-256 matches: claim rejected by OP_SIZE",
+      "hashLockHex": "8f4586ad6506f229ea4df124694fe115c31a90f24cdc61e230ab54ca92999ef2",
+      "recipientPrivkeyHex": "0000000000000000000000000000000000000000000000000000000000000001",
+      "recipientPubkeyHex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "senderPrivkeyHex": "0000000000000000000000000000000000000000000000000000000000000002",
+      "senderPubkeyHex": "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "refundTimeUnix": 1900000000,
+      "scriptHex": "6382012088a8208f4586ad6506f229ea4df124694fe115c31a90f24cdc61e230ab54ca92999ef288210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ac670400b33f71b1752102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ac68",
+      "claimPreimageHex": "333333333333333333333333333333333333333333333333333333333333333333",
+      "claimAccepted": false
+    }
+  ]
+}

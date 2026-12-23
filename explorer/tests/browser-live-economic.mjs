@@ -70,7 +70,7 @@ try{
       const exact=await card.locator('.analytics-card-value').getAttribute('title');
       assert.match(exact??'',/^(0|[1-9][0-9]*)(\.[0-9]+)?$/,'Price card must retain the exact decimal');
       assert.ok(Number(exact)>0,'Price card must show a positive qualified reference');
-      assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/XPI/);
+      assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/(t|r)?XPI/);
       assert.doesNotMatch(await card.textContent(),/Unknown|Unavailable/i);
       await page.getByText(/Lotus testnet.*Reference only.*No real-money use/).waitFor();
       async function checkWidths(label){

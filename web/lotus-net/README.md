@@ -28,7 +28,7 @@ after that review.
 
 ## Website brief
 
-Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.
+Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older specifications under Build → Documentation → Legacy. Do not link Lotus Legacy node binaries from the site: the Legacy page explains why they are retired, and `scripts/releases.mjs` leaves them out of the release data. Mark Lotus V2 as in development wherever availability matters.
 
 Use Cloudflare Pages for marketing and the approved lotus-network GCP project for state and backend services. Public cutover follows owner approval. Review the loopback preview first. Keep deployment independent of the paused social product, preserve its code, data and deployment state, and reserve wallet.lotus.net for Vase. The [hosting inventory and rollback procedure](hosting/README.md) record the observed routing and the proposed cutover.
 

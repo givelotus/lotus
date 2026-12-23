@@ -1,4 +1,5 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import MemberPayoutHistory from './MemberPayoutHistory.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -9,7 +10,15 @@ const props = defineProps({ email: { type: String, required: true }, separateMin
 const emit = defineEmits(['session-changed'])
 const { t } = useI18n({ useScope: 'global' })
 const { fetch: citizensFetch } = useCitizensApi()
+const { network, choose: chooseNetwork, explorerBase, withNetwork } = useCitizensNetwork()
 const endpoint = '/api/member/wallet-address'
+const networkTabs = computed(() => [
+  { value: 'mainnet', label: t('citizensNetwork.mainnet') },
+  { value: 'testnet', label: t('citizensNetwork.testnet') },
+])
+const networkName = computed(() => t('citizensNetwork.' + network.value))
+// The account service says which network a saved address is on.
+const onTestnet = computed(() => saved.value?.profile.network === 'test')
 const { publicWallet, reviewPeerWallet } = useRuntimeConfig().public
 const walletURL = publicWallet || reviewPeerWallet
 const saved = shallowRef(null)
@@ -55,15 +64,32 @@ function sessionChanged(failure) {
   return true
 }
 
-function useAddressState(next) {
-  if (lifetime.signal.aborted) return false
+function useAddressState(next, asked) {
+  if (lifetime.signal.aborted || asked !== network.value) return false
   if (next.email !== props.email) {
     resetAccount()
+    return false
+  }
+  // An account service that does not serve this network yet answers for
+  // the one it has. Never show that address under this network's name.
+  if (next.profile?.network !== (asked === 'testnet' ? 'test' : 'main')) {
+    saved.value = null
+    loadError.value = t('citizensNetwork.unavailable', { network: networkName.value })
     return false
   }
   saved.value = next
   editingAddress.value = false
   return true
+}
+
+// The network whose address is on screen or being fetched.
+let shownNetwork = ''
+
+// A request that was in flight when the member switched network is dropped;
+// load the network they are on now.
+function settle(asked) {
+  busy.value = false
+  if (asked !== network.value && !lifetime.signal.aborted) void load()
 }
 
 async function load() {
@@ -74,14 +100,19 @@ async function load() {
   const abort = () => request.abort()
   lifetime.signal.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(abort, 10_000)
+  const asked = network.value
+  shownNetwork = asked
   try {
-    useAddressState(await citizensFetch(endpoint, { signal: request.signal, retry: 0 }))
+    useAddressState(await citizensFetch(withNetwork(endpoint), { signal: request.signal, retry: 0 }), asked)
   } catch (failure) {
-    if (!lifetime.signal.aborted && !sessionChanged(failure)) loadError.value = 'Could not load the receiving address. Try again.'
+    if (lifetime.signal.aborted || asked !== network.value || sessionChanged(failure)) return
+    loadError.value = failure.statusCode === 404
+      ? t('citizensNetwork.unavailable', { network: networkName.value })
+      : 'Could not load the receiving address. Try again.'
   } finally {
     clearTimeout(timeout)
     lifetime.signal.removeEventListener('abort', abort)
-    busy.value = false
+    settle(asked)
   }
 }
 
@@ -128,7 +159,7 @@ async function cancelAddressEdit() {
 async function fetchPayouts(path, options) {
   const scope = saved.value?.scope
   try {
-    const page = await citizensFetch(path, options)
+    const page = await citizensFetch(withNetwork(path), options)
     if (page.scope !== scope || saved.value?.scope !== scope) {
       throw { data: { error: 'The saved Vase address changed. Refresh your account.' } }
     }
@@ -142,22 +173,23 @@ async function fetchPayouts(path, options) {
 async function save(value) {
   if (!saved.value || busy.value || (value !== null && !value.trim())) return
   const scope = saved.value.scope
+  const asked = network.value
   busy.value = true
   message.value = ''
   loadError.value = ''
   formError.value = ''
   try {
-    const next = await citizensFetch(endpoint, {
+    const next = await citizensFetch(withNetwork(endpoint), {
       method: 'PUT', body: { address: value, scope }, signal: lifetime.signal,
     })
-    if (!useAddressState(next)) return
+    if (!useAddressState(next, asked)) return
     address.value = ''
     message.value = saved.value.address ? 'Receiving address saved.' : 'Receiving address removed.'
     await nextTick()
     if (value === null) input.value?.focus()
     else addressHeading.value?.focus({ preventScroll: true })
   } catch (failure) {
-    if (lifetime.signal.aborted || sessionChanged(failure)) return
+    if (lifetime.signal.aborted || asked !== network.value || sessionChanged(failure)) return
     if (failure.statusCode === 409) {
       saved.value = null
       address.value = ''
@@ -172,12 +204,12 @@ async function save(value) {
       return
     }
     const text = failure.statusCode === 400
-      ? 'Paste the testnet receiving address shown in Vase.'
+      ? t('citizensNetwork.invalidAddress', { network: networkName.value, prefix: saved.value.profile.addressHrp + '1' })
       : 'Could not save the receiving address. Try again.'
     if (value === null) loadError.value = text
     else formError.value = text
   } finally {
-    busy.value = false
+    settle(asked)
   }
 }
 
@@ -205,6 +237,17 @@ watch(paymentRequest, () => {
   requestNotice.value = ''
   showRequestText.value = false
 })
+// Each network has its own saved address: show the one just chosen.
+watch(network, (next) => {
+  if (next === shownNetwork) return
+  saved.value = null
+  address.value = ''
+  editingAddress.value = false
+  message.value = ''
+  formError.value = ''
+  loadError.value = ''
+  void load()
+})
 onMounted(load)
 onBeforeUnmount(() => lifetime.abort())
 </script>
@@ -212,7 +255,9 @@ onBeforeUnmount(() => lifetime.abort())
 <template>
   <section v-show="!separateMining || showWallet" class="wallet-link" aria-labelledby="vase-address">
     <h2 id="vase-address" ref="addressHeading" tabindex="-1">Vase receiving address</h2>
-    <p v-if="!saved?.address">Open Receive in Vase, then paste your testnet address here.</p>
+    <LotusTabs class="wallet-network" :items="networkTabs" :model-value="network"
+      :aria-label="t('citizensNetwork.label')" @update:model-value="chooseNetwork" />
+    <p v-if="saved && !saved.address">{{ t('citizensNetwork.pasteHint', { network: networkName }) }}</p>
     <UiAlert v-if="loadError" tone="danger">{{ loadError }}</UiAlert>
     <UiAlert v-if="message" tone="success">{{ message }}</UiAlert>
     <template v-if="saved">
@@ -235,6 +280,7 @@ onBeforeUnmount(() => lifetime.abort())
         <code class="saved-address-pill">{{ saved.address }}</code>
         <div class="wallet-link-actions">
           <UiButton
+            v-if="onTestnet"
             variant="primary"
             :aria-disabled="copyingRequest || busy"
             @click="copyPaymentRequest"
@@ -244,7 +290,7 @@ onBeforeUnmount(() => lifetime.abort())
             variant="secondary"
             :href="walletURL"
             external
-          >Open Vase on testnet (new tab)</UiButton>
+          >{{ t('citizensNetwork.openVase') }}</UiButton>
           <UiButton
             v-if="separateMining"
             variant="secondary"
@@ -263,13 +309,13 @@ onBeforeUnmount(() => lifetime.abort())
         <UiAlert v-if="requestNotice" tone="info" role="status">{{ requestNotice }}</UiAlert>
       </UiCard>
       <div v-else-if="walletURL" class="wallet-link-actions">
-        <UiButton variant="secondary" :href="walletURL" external>Open Vase on testnet (new tab)</UiButton>
+        <UiButton variant="secondary" :href="walletURL" external>{{ t('citizensNetwork.openVase') }}</UiButton>
       </div>
       <UiCard v-if="!saved.address || editingAddress">
         <form class="address-settings" @submit.prevent="save(address)">
           <UiFormField
             id="vase-address-input"
-            :label="saved.address ? 'New testnet receiving address' : 'Testnet receiving address'"
+            :label="t(saved.address ? 'citizensNetwork.newAddressLabel' : 'citizensNetwork.addressLabel', { network: networkName })"
             :error="formError"
           >
             <template #default="{ describedBy, invalid }">
@@ -313,7 +359,8 @@ onBeforeUnmount(() => lifetime.abort())
       <UiButton v-if="saved && !saved.address" variant="secondary" to="#vase-address">Save a receiving address</UiButton>
     </div>
     <UiAlert v-if="separateMining && !saved && loadError" tone="danger">{{ loadError }}</UiAlert>
-    <MemberPayoutHistory v-if="saved?.address && saved.miningPayouts" :key="saved.scope" :fetch-page="fetchPayouts" />
+    <MemberPayoutHistory v-if="saved?.address && saved.miningPayouts" :key="saved.scope" :fetch-page="fetchPayouts"
+      :test-coins="onTestnet" :explorer-base="explorerBase" />
   </div>
 </template>
 

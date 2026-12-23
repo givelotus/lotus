@@ -1,6 +1,6 @@
 [package]
 name = "lotus-miner-gui"
-version = "0.4.0"
+version = "0.4.3"
 authors = ["Tobias Ruck <ruck.tobias@gmail.com>"]
 edition = "2021"
 

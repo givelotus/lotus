@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
@@ -35,6 +35,7 @@ import { detectExtensionRuntime } from './wallet-nav.js';
 import {
   clearExtensionAccountSession,
   completeExtensionAccountHandoff,
+  consumeExtensionUnlockCredential,
   getExtensionAccountSession,
   onExtensionAccountSessionUpdated,
   readPendingExtAuthNonce,
@@ -282,10 +283,63 @@ const extAuthHandoffError = ref('');
 const extAuthHandoffDone = ref(false);
 let extAuthCompleting = false;
 
+let extAccountRestoreInFlight = false;
+
+async function tryRestoreExtensionAccountWallet() {
+  if (
+    !extensionAccountEnabled ||
+    !extAccountSession.value ||
+    seed.value ||
+    !checkpoint.value ||
+    extAccountRestoreInFlight
+  ) {
+    return;
+  }
+  extAccountRestoreInFlight = true;
+  try {
+    const credential = await consumeExtensionUnlockCredential();
+    if (!credential) return;
+    extAccountBusy.value = true;
+    extAccountError.value = '';
+    extAccountStatus.value = 'Restoring your Lotus account wallet…';
+    try {
+      const chain = extensionAccountWalletChain(checkpoint.value, accountRecord.value);
+      const { restoreExtensionAccountWallet } = await loadAccountWalletFlow();
+      const opened = await restoreExtensionAccountWallet({
+        session: extAccountSession.value,
+        credential,
+        chain,
+        checkpoint: checkpoint.value,
+        serverOrigin: walletOrigin,
+      });
+      accountRecord.value = inspectAccountWallet(checkpoint.value);
+      accountPrevious.value = inspectPreviousAccountWallet(checkpoint.value);
+      walletIdentifier.value = vaultIdentifier(checkpoint.value);
+      seed.value = opened.seed;
+      mode.value = '';
+      error.value = '';
+      extAccountStatus.value = '';
+      accountNotice.value = opened.notice || '';
+      persistExtensionVaultSession(opened.seed);
+      connectSession?.notifyUnlocked();
+    } catch (failure) {
+      extAccountStatus.value = '';
+      extAccountError.value = failure instanceof Error ? failure.message : 'Could not restore Lotus account wallet.';
+    } finally {
+      extAccountBusy.value = false;
+    }
+  } finally {
+    extAccountRestoreInFlight = false;
+  }
+}
+
 async function refreshExtensionAccountSession() {
   if (!extensionAccountEnabled) return;
   try {
     extAccountSession.value = await getExtensionAccountSession();
+    if (extAccountSession.value && !seed.value && checkpoint.value) {
+      await tryRestoreExtensionAccountWallet();
+    }
   } catch {
     extAccountSession.value = null;
   }
@@ -326,7 +380,7 @@ async function signOutExtensionLotusiaAccount() {
   }
 }
 
-async function tryCompleteExtAuthHandoff(authority = null) {
+async function tryCompleteExtAuthHandoff(authority = null, auth = null) {
   if (!pendingExtAuthNonce.value || extAuthHandoffDone.value || extAuthCompleting) return;
   extAuthCompleting = true;
   extAuthHandoffError.value = '';
@@ -338,7 +392,7 @@ async function tryCompleteExtAuthHandoff(authority = null) {
       // Only auto-complete when the browser already has an active Lotusia session.
       await client.account();
     }
-    const outcome = await completeExtensionAccountHandoff(client, pendingExtAuthNonce.value);
+    const outcome = await completeExtensionAccountHandoff(client, pendingExtAuthNonce.value, { auth });
     if (outcome.ok) {
       extAuthHandoffDone.value = true;
       pendingExtAuthNonce.value = '';
@@ -379,6 +433,7 @@ const submittedId = ref(submittedReceipt(location.hash));
 const pendingMineIntent = ref(location.hash === '#mine');
 const backupError = ref('');
 const error = ref('');
+const initErrorDetail = ref('');
 const offlineNotice = ref('');
 const busy = ref(false);
 const restoringSession = ref(isExtensionOrigin);
@@ -955,8 +1010,33 @@ function startAuthBridge() {
     }
   }
 }
+function describeInitFailure(failure) {
+  const name = String(failure?.name ?? '');
+  const msg = String(failure?.message ?? '').trim();
+  const status = Number(failure?.httpStatus);
+  if (name === 'SecurityError' || name === 'QuotaExceededError' || /localStorage|storage|site data|access is denied/i.test(msg)) {
+    return 'Reason: Browser storage is blocked. Allow cookies/site data for Vase or exit Private Browsing.';
+  }
+  if (Number.isInteger(status) && status > 0) {
+    if (status === 403) return 'Reason: Wallet node returned HTTP 403 (a browser setting, extension, or proxy may be stripping same-origin headers).';
+    if (status === 503) return 'Reason: Wallet node returned HTTP 503 (node may be restarting or syncing).';
+    return `Reason: Wallet node returned HTTP ${status}.`;
+  }
+  if (name === 'AbortError' || name === 'TimeoutError' || /timed out|timeout|aborted/i.test(msg)) {
+    return 'Reason: Connection to the wallet node timed out.';
+  }
+  if (name === 'TypeError' || /failed to fetch|networkerror|load failed|network request failed/i.test(msg)) {
+    return 'Reason: Could not reach the wallet server (check your connection, VPN, or content blocker).';
+  }
+  if (/does not match|genesis|checkpoint|configured address|profile/i.test(msg)) {
+    return `Reason: ${msg} Try a hard refresh or updating Vase.`;
+  }
+  return msg ? `Reason: ${msg.slice(0, 160)}` : '';
+}
+
 async function init() {
   offlineNotice.value = '';
+  initErrorDetail.value = '';
   networkUnreachable.value = false;
   let unreachable = false;
   try {
@@ -984,10 +1064,12 @@ async function init() {
     inspectMode();
     if (isExtensionOrigin && !props.extSilent) {
       await tryRestoreExtensionVaultSession();
+      if (!seed.value && extensionAccountEnabled) {
+        await refreshExtensionAccountSession();
+      }
     }
     if (!props.extSilent && pendingExtAuthNonce.value) {
       if (mode.value === 'create') onboardingTab.value = 'restore';
-      void tryCompleteExtAuthHandoff();
     }
     if (!props.extSilent && pendingPairEntry.value && mode.value === 'create') {
       mode.value = 'pair';
@@ -1000,10 +1082,12 @@ async function init() {
       scheduleIdlePreload();
     }
     error.value = '';
-  } catch {
+    initErrorDetail.value = '';
+  } catch (failure) {
     mode.value = '';
     networkUnreachable.value = unreachable && !checkpoint.value;
     error.value = networkUnreachable.value ? '' : 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+    initErrorDetail.value = networkUnreachable.value ? '' : describeInitFailure(failure);
     if (props.extSilent) {
       startAuthBridge();
     }
@@ -2104,7 +2188,7 @@ onBeforeUnmount(() => {
 
       <template #settings-account>
         <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)" />
+          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
       </template>
     </LiveWallet>
   </div>
@@ -2127,18 +2211,17 @@ onBeforeUnmount(() => {
     </section>
     <header class="access-header">
       <p class="access-brand"><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span><span class="brand-sub">Vase</span></p>
-      <p class="network-pill" :class="{ 'network-pill--offline': !checkpoint && !busy }">{{ networkLabel }}</p>
-      <div v-if="networkChoiceVisible" class="network-choice">
-        <span>Network</span>
-        <UiSelect
-          class="network-choice-select"
-          aria-label="Network"
-          :model-value="network.id"
-          :options="logoutNetworkOptions"
-          :disabled="busy || accountBusy"
-          @update:model-value="pickNetwork($event)"
-        />
-      </div>
+      <UiSelect
+        v-if="networkChoiceVisible"
+        class="network-pill network-pill-select"
+        :class="{ 'network-pill--offline': !checkpoint && !busy }"
+        aria-label="Network"
+        :model-value="network.id"
+        :options="logoutNetworkOptions"
+        :disabled="busy || accountBusy"
+        @update:model-value="pickNetwork($event)"
+      />
+      <p v-else class="network-pill" :class="{ 'network-pill--offline': !checkpoint && !busy }">{{ networkLabel }}</p>
     </header>
     <aside v-if="extAuthHandoffDone || pendingExtAuthNonce || extAuthHandoffError" class="ext-auth-banner" data-testid="ext-auth-handoff-banner" role="status">
       <p v-if="extAuthHandoffDone" class="ext-auth-banner-ok">{{ extAuthHandoffStatus }}</p>
@@ -2148,15 +2231,15 @@ onBeforeUnmount(() => {
     <aside v-if="pendingClaimEntry && !claimOverlayOpen && mode" class="ext-auth-banner" data-testid="claim-pending-banner" role="status">
       <p class="small"><strong>Lotus Payment Link ready.</strong> {{ accountNotice || claimWalletNotice(hasExistingWallet ? 'unlock' : 'create') }}</p>
     </aside>
-    <section v-if="extensionAccountEnabled" class="ext-lotusia-card" data-testid="ext-lotusia-card" aria-label="Lotusia account">
+    <section v-if="extensionAccountEnabled" class="ext-lotusia-card" data-testid="ext-lotusia-card" aria-label="Lotus account">
       <template v-if="extAccountSession">
         <div class="ext-lotusia-meta">
-          <strong>Signed in with Lotusia</strong>
+          <strong>Signed in with Lotus account</strong>
           <span class="small muted">Account {{ extAccountSession.accountId.slice(0, 8) }}…</span>
         </div>
         <div class="ext-lotusia-actions">
           <button type="button" class="secondary ext-lotusia-btn" data-testid="ext-lotusia-refresh"
-            :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">Refresh session</button>
+            :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">Restore / Unlock wallet</button>
           <button type="button" class="secondary ext-lotusia-btn" data-testid="ext-lotusia-signout"
             :disabled="extAccountBusy" @click="signOutExtensionLotusiaAccount">Sign out</button>
         </div>
@@ -2164,7 +2247,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <button type="button" class="secondary ext-lotusia-signin-btn" data-testid="ext-lotusia-signin"
           :disabled="extAccountBusy" @click="startExtensionLotusiaSignIn">
-          {{ extAccountBusy ? 'Opening Lotusia sign-in…' : 'Sign in with Lotusia' }}
+          {{ extAccountBusy ? 'Opening Lotus sign-in…' : 'Sign in with Lotus account' }}
         </button>
       </template>
       <p v-if="extAccountStatus" role="status" class="small muted">{{ extAccountStatus }}</p>
@@ -2243,7 +2326,7 @@ onBeforeUnmount(() => {
       @busy-change="setAccountBusy"
       @signout="lock"
       @switch-signin="onboardingTab = 'restore'; error = ''"
-      @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+      @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
     />
     <div v-else-if="mode === 'create' && onboardingTab === 'restore'" class="onboarding-restore-hub">
       <AccountWalletPanel
@@ -2257,7 +2340,7 @@ onBeforeUnmount(() => {
         :perform="performAccount"
         @busy-change="setAccountBusy"
         @signout="lock"
-        @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+        @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
       />
       <div class="onboarding-alt">
         <p v-if="sharedAccountWallet && accountChain" class="passkey-divider" aria-hidden="true"><span>or restore another way</span></p>
@@ -2354,7 +2437,7 @@ onBeforeUnmount(() => {
       @busy-change="setAccountBusy"
       @signout="lock"
       @close="returnToCreate"
-      @authenticated="({ authority }) => tryCompleteExtAuthHandoff(authority)"
+      @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)"
     />
     <p v-if="offlineNotice" role="status" class="offline-notice small">
       <span>{{ offlineNotice }}</span>
@@ -2362,6 +2445,7 @@ onBeforeUnmount(() => {
     </p>
     <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
+    <p v-if="initErrorDetail && !mode" class="small muted init-error-detail" data-testid="init-error-detail">{{ initErrorDetail }}</p>
     <div v-if="!mode && error" class="actions">
       <button type="button" @click="init">Retry</button>
     </div>
@@ -2488,7 +2572,7 @@ onBeforeUnmount(() => {
   width: auto;
   min-height: 32px;
   padding: .25rem .65rem .25rem .45rem;
-  margin: -.15rem 0 -.25rem;
+  margin: 0 0 .6rem;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -2535,6 +2619,7 @@ onBeforeUnmount(() => {
 .onboarding-sliders {
   display: grid;
   gap: .5rem;
+  margin: .75rem 0 .5rem;
 }
 .onboarding-restore-hub {
   display: grid;
@@ -2742,19 +2827,21 @@ onBeforeUnmount(() => {
   border: 1px solid currentColor;
   color: var(--warning, #92400e);
 }
-.network-choice {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-basis: 100%;
+.network-pill-select {
+  min-width: auto;
+  min-height: auto;
+  gap: .35rem;
+  cursor: pointer;
+  background: rgba(16, 185, 129, .1);
+  color: inherit;
+  font: inherit;
+  border: 1px solid rgba(52, 211, 153, .32);
+  border-radius: 999px;
+  padding: .26rem .75rem;
 }
-.network-choice > span {
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.network-choice-select {
-  min-width: 11rem;
+.network-pill-select:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 .ext-auth-banner {
   margin: 0 0 0.85rem;
@@ -2772,6 +2859,7 @@ onBeforeUnmount(() => {
 .ext-lotusia-card {
   display: grid;
   gap: .5rem;
+  margin: 0 0 .85rem;
   padding: .7rem .85rem;
   border-radius: 12px;
   border: 1px solid var(--border-subtle);

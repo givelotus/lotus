@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,8 +101,12 @@ type handleStore interface {
 }
 
 type handleAPI struct {
-	store       handleStore
+	store handleStore
+	// network is where a new binding goes when the wallet names no other.
+	// others are the further networks this server reads bindings on: an
+	// address picks its network by its prefix.
 	network     lotusNetwork
+	others      []lotusNetwork
 	siteOrigin  string
 	accountID   func(*http.Request) (string, bool, error)
 	hostAllowed func(*http.Request) bool
@@ -109,18 +114,26 @@ type handleAPI struct {
 }
 
 type handleBindingView struct {
+	Network    string `json:"network"`
 	Address    string `json:"address"`
 	OwnerPKH   string `json:"owner_pkh"`
 	Pubkey     string `json:"pubkey"`
 	VerifiedAt string `json:"verified_at"`
 }
 
+// handleNetworkView is one network a wallet can be bound on.
+type handleNetworkView struct {
+	Network    string `json:"network"`
+	AddressHRP string `json:"address_hrp"`
+}
+
 type handleMeResponse struct {
-	Handle        string             `json:"handle"`
-	Network       string             `json:"network"`
-	AddressHRP    string             `json:"address_hrp"`
-	SigningScheme string             `json:"signing_scheme"`
-	Binding       *handleBindingView `json:"binding"`
+	Handle        string              `json:"handle"`
+	Network       string              `json:"network"`
+	AddressHRP    string              `json:"address_hrp"`
+	Networks      []handleNetworkView `json:"networks"`
+	SigningScheme string              `json:"signing_scheme"`
+	Binding       *handleBindingView  `json:"binding"`
 }
 
 type handleChallengeResponse struct {
@@ -153,17 +166,61 @@ func handleNetworkFromEnvironment() (lotusNetwork, error) {
 	return network, nil
 }
 
-func (s *signup) registerHandleBinding(mux *http.ServeMux) {
+// served lists the default network first.
+func (a *handleAPI) served() []lotusNetwork {
+	return append([]lotusNetwork{a.network}, a.others...)
+}
+
+// addressNetwork finds the served network an address belongs to.
+func (a *handleAPI) addressNetwork(input string) (lotusNetwork, string, [32]byte, error) {
+	for _, network := range a.served() {
+		if address, keyhash, err := decodeLotusKeyhashAddress(input, network); err == nil {
+			return network, address, keyhash, nil
+		}
+	}
+	return lotusNetwork{}, "", [32]byte{}, errLotusAddress
+}
+
+// lookup tries the default network first, then the others. An account has one
+// handle and one binding, so a handle resolves on at most one of them.
+func (a *handleAPI) lookup(find func(network string) (*handlePublicRecord, error)) (*handlePublicRecord, error) {
+	var rec *handlePublicRecord
+	err := errHandleNotFound
+	for _, network := range a.served() {
+		rec, err = find(network.Name)
+		if !errors.Is(err, errHandleNotFound) && !(err == nil && rec == nil) {
+			break
+		}
+	}
+	return rec, err
+}
+
+// registerHandleBinding takes the default network from the wallet chains this
+// server serves. Where it serves none, fallback is empty and
+// LOTUS_CITIZENS_NETWORK names the network.
+func (s *signup) registerHandleBinding(mux *http.ServeMux, fallback string) {
 	// Handle binding is off until the network is named explicitly: a wrong
 	// default would bind wallets to the wrong chain.
-	network, err := handleNetworkFromEnvironment()
-	if err != nil {
-		log.Printf("handle binding disabled: %v", err)
-		return
+	network, known := lotusNetworks[fallback]
+	if !known {
+		var err error
+		if network, err = handleNetworkFromEnvironment(); err != nil {
+			log.Printf("handle binding disabled: %v", err)
+			return
+		}
+	}
+	// Mainnet and testnet are served together, whichever is the default, so a
+	// binding made on one stays readable when the default moves to the other.
+	var others []lotusNetwork
+	for _, name := range []string{"mainnet", "testnet"} {
+		if network.Name != "regtest" && name != network.Name {
+			others = append(others, lotusNetworks[name])
+		}
 	}
 	api := &handleAPI{
 		store:      pgHandleStore{pool: s.pool},
 		network:    network,
+		others:     others,
 		siteOrigin: strings.TrimRight(s.origin.String(), "/"),
 		accountID:  s.verifiedAccountID,
 		hostAllowed: func(r *http.Request) bool {
@@ -246,7 +303,9 @@ func (a *handleAPI) lookupForward(w http.ResponseWriter, r *http.Request) {
 		a.publicJSON(w, http.StatusNotFound, 10, map[string]string{"error": "Handle not found."})
 		return
 	}
-	rec, err := a.store.LookupByHandle(r.Context(), a.network.Name, handle)
+	rec, err := a.lookup(func(network string) (*handlePublicRecord, error) {
+		return a.store.LookupByHandle(r.Context(), network, handle)
+	})
 	a.writeLookup(w, rec, err)
 }
 
@@ -265,17 +324,23 @@ func (a *handleAPI) lookupReverse(w http.ResponseWriter, r *http.Request) {
 	}
 	pkh := strings.ToLower(rawPKH)
 	if rawAddress != "" {
-		_, keyhash, err := decodeLotusKeyhashAddress(rawAddress, a.network)
+		// The address names its own network.
+		network, _, keyhash, err := a.addressNetwork(rawAddress)
 		if err != nil {
 			authError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		pkh = hex.EncodeToString(keyhash[:])
-	} else if !handleOwnerPKHPattern.MatchString(pkh) {
+		rec, err := a.store.LookupByOwner(r.Context(), network.Name, hex.EncodeToString(keyhash[:]))
+		a.writeLookup(w, rec, err)
+		return
+	}
+	if !handleOwnerPKHPattern.MatchString(pkh) {
 		authError(w, http.StatusBadRequest, "owner_pkh must be 64 hex characters.")
 		return
 	}
-	rec, err := a.store.LookupByOwner(r.Context(), a.network.Name, pkh)
+	rec, err := a.lookup(func(network string) (*handlePublicRecord, error) {
+		return a.store.LookupByOwner(r.Context(), network, pkh)
+	})
 	a.writeLookup(w, rec, err)
 }
 
@@ -307,17 +372,28 @@ func (a *handleAPI) member(w http.ResponseWriter, r *http.Request) (string, bool
 
 func (a *handleAPI) meView(ctx context.Context, accountID string) (handleMeResponse, error) {
 	resp := handleMeResponse{Network: a.network.Name, AddressHRP: a.network.HRP, SigningScheme: lotusMessageSigningScheme}
+	for _, network := range a.served() {
+		resp.Networks = append(resp.Networks, handleNetworkView{Network: network.Name, AddressHRP: network.HRP})
+	}
 	handle, err := a.store.ProfileHandle(ctx, accountID)
 	if err != nil {
 		return resp, err
 	}
 	resp.Handle = handle
-	binding, err := a.store.Binding(ctx, accountID, a.network.Name)
-	if err != nil && !errors.Is(err, errHandleNotFound) {
-		return resp, err
+	// An account has one binding, on whichever network its address is.
+	var binding *handleBindingRecord
+	for _, network := range a.served() {
+		binding, err = a.store.Binding(ctx, accountID, network.Name)
+		if err != nil && !errors.Is(err, errHandleNotFound) {
+			return resp, err
+		}
+		if binding != nil {
+			break
+		}
 	}
 	if binding != nil && binding.Handle == handle && handle != "" {
 		resp.Binding = &handleBindingView{
+			Network:    binding.Network,
 			Address:    binding.Address,
 			OwnerPKH:   binding.OwnerPKH,
 			Pubkey:     binding.Pubkey,
@@ -340,13 +416,13 @@ func (a *handleAPI) getMe(w http.ResponseWriter, r *http.Request) {
 	authJSON(w, http.StatusOK, resp)
 }
 
-func (a *handleAPI) bindingMessage(handle, address, challengeID string, issued, expires time.Time) string {
+func (a *handleAPI) bindingMessage(network lotusNetwork, handle, address, challengeID string, issued, expires time.Time) string {
 	host := strings.TrimPrefix(strings.TrimPrefix(a.siteOrigin, "https://"), "http://")
 	return strings.Join([]string{
 		"Lotus handle binding",
 		"Bind @" + handle + " on " + host + " to this Lotus address.",
 		"Address: " + address,
-		"Network: " + a.network.Name,
+		"Network: " + network.Name,
 		"Challenge: " + challengeID,
 		"Issued: " + issued.UTC().Format(time.RFC3339),
 		"Expires: " + expires.UTC().Format(time.RFC3339),
@@ -364,7 +440,7 @@ func (a *handleAPI) postChallenge(w http.ResponseWriter, r *http.Request) {
 	if !readSignupJSON(w, r, &body) {
 		return
 	}
-	address, keyhash, err := decodeLotusKeyhashAddress(body.Address, a.network)
+	network, address, keyhash, err := a.addressNetwork(body.Address)
 	if err != nil {
 		authError(w, http.StatusBadRequest, "Enter a valid "+a.network.HRP+"1… Lotus address for this network.")
 		return
@@ -388,13 +464,13 @@ func (a *handleAPI) postChallenge(w http.ResponseWriter, r *http.Request) {
 		ChallengeID: hex.EncodeToString(raw[:]),
 		AccountID:   accountID,
 		Handle:      handle,
-		Network:     a.network.Name,
+		Network:     network.Name,
 		Address:     address,
 		OwnerPKH:    hex.EncodeToString(keyhash[:]),
 		CreatedAt:   now,
 		ExpiresAt:   now.Add(handleChallengeTTL),
 	}
-	rec.Message = a.bindingMessage(handle, address, rec.ChallengeID, rec.CreatedAt, rec.ExpiresAt)
+	rec.Message = a.bindingMessage(network, handle, address, rec.ChallengeID, rec.CreatedAt, rec.ExpiresAt)
 	if err := a.store.CreateChallenge(r.Context(), rec, now); err != nil {
 		if errors.Is(err, errTooManyChallenges) {
 			authError(w, http.StatusTooManyRequests, "Too many open challenges. Wait a few minutes and try again.")
@@ -446,7 +522,7 @@ func (a *handleAPI) postBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	network, known := lotusNetworks[rec.Network]
-	if !known || network.Name != a.network.Name {
+	if !known || !slices.ContainsFunc(a.served(), func(served lotusNetwork) bool { return served.Name == network.Name }) {
 		authError(w, http.StatusConflict, "This challenge belongs to another network. Request a new one.")
 		return
 	}

@@ -175,7 +175,7 @@
       "ctaWhy": "为什么选择 Lotus？",
       "ctaDevelopers": "开发者入口",
       "ctaTour": "开启经济导览 →",
-      "launchBanner": "主网将于 2026 年 12 月 21 日（20:50 UTC · 冬至）上线 · 立即体验公开测试网",
+      "launchBanner": "Lotus 主网已上线 · 2026 年 12 月 21 日 20:50 UTC（冬至）启动",
       "ctaMineVase": "在 Vase 免费挖矿（约 5 分钟）→",
       "countdownUnits": {
         "d": "天",
@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "倒逼财政纪律的货币出路",
-        "body": "Lotus 不必取代每一种国家货币才能发挥作用。只要有足够多的普通人握有一条没有银行居中、没有企业“一键关停”的可消费出路，政府就无法再悄悄抽干你的薪水，去填补无休止的赤字和战争。"
+        "body": "Lotus 不需要取代所有国家货币才能发挥作用。只要足够多的普通人拥有一种无需银行中介、没有企业封禁开关的可消费出口，政府就无法再抽干你的工资来为无休止的赤字和战争买单。"
       },
       "card4": {
         "title": "为家庭、社区与地球赢得更长远的未来",
@@ -472,14 +472,14 @@
       },
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
-        "title": "日常货币究竟在什么条件下发生翻转？",
-        "body": "从今天的 0% XPI 起步，调节通胀率、人们固守习惯的惯性以及新用户的加入速度，看看日常交易在何时发生反转，又在何时仍由法币主导。",
+        "title": "日常货币究竟何时才会切换？",
+        "body": "从今天的 0% XPI 开始。调整通胀率、人们对习惯的依赖程度以及新用户的加入速度，看看日常交易何时会转向 XPI，何时法币仍能守住阵地。",
         "cta": "运行货币竞争实验室 →"
       }
     },
     "closing": {
       "line": "无付费墙。无预挖，零门槛买入。你来挖矿，你掌私钥。",
-      "sub": "主网将于 2026 年 12 月 21 日冬至（UTC 20:50）正式启动。今天就打开 Vase，大约 5 分钟即可在公开测试网上开始挖矿。",
+      "sub": "主网已于 2026 年 12 月 21 日冬至（UTC 20:50）正式上线。打开 Vase，大约 5 分钟即可开始挖矿。想先练手的话，公开测试网依然开放。",
       "ctaMine": "在 Vase 免费开始挖矿（约 5 分钟）→"
     }
   },
@@ -488,7 +488,7 @@
     "metaDescription": "为什么 Lotus (XPI) 是普通人真正用得上的 Proof-of-Work 数字现金：两分钟出块、经过验证的钱包输出、锚定工作量的供应，以及 0 元买入门槛。",
     "status": "点对点工作量证明数字现金",
     "heading": "为什么选择 Lotus？",
-    "lead1": "如今大多数货币都以带息银行贷款的形式进入流通，悄无声息地向工薪家庭征税，让人只能勉强撑到发薪日。Bitcoin 证明了无需许可的货币行得通，但狭小的区块上限与陡峭的减半断崖使它变成了人们囤积而非消费的资产。",
+    "lead1": "如今大多数货币都是以计息银行贷款的形式进入流通，让工薪家庭疲于奔命、勉强撑到发薪日。比特币证明了无许可货币行得通，但狭小的区块上限和陡峭的减半断崖让它变成了人们囤积而非消费的资产。",
     "lead2Strong": "Lotus (XPI) 是一个开放、零预挖、人人皆可免费加入的货币网络",
     "lead2After": "，直接从你自己的电脑开始。它把锚定工作量的 Proof-of-Work 发行、区块之间的 Snowstorm 一致，以及钱包事前验证结合在一起，让诚实的劳动和耐心的储蓄守住价值。",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "匮乏会压缩人类的目光",
       "body1": "发表在《Science》（Mani et al. 2013、Haushofer & Fehr 2014）与《Quarterly Journal of Economics》（Becker & Mulligan 1997、Falk et al. 2018）的同行评审研究表明，长期财务压力与通货膨胀会直接拉短人们的时间偏好，迫使家庭为了撑过这一周而透支明天。",
       "body2": "当货币体系把劳动家庭长期逼在悬崖边缘，伤害远远不止银行余额。社会信任流失，年轻人推迟成家育儿，犯罪压力攀升，婴儿存活率恶化，竭泽而渔式的短期生态掠夺也会随之加速。",
-      "honest": "健全的货币本身解决不了所有人类难题，我们也不会假装它能。开放且由真实工作支撑的货币规则真正能做到的，是不再暗中与靠劳动谋生的人作对。",
+      "honest": "健全的货币本身解决不了所有人类问题，我们也不会假装它能做到。一套公开、以工作量背书的货币规则能做的，是不再与靠劳动谋生的人作对。",
       "ctaCredit": "探索信用货币实验室",
       "ctaBitcoin": "探索 Bitcoin 经济学实验室",
       "ctaCompetition": "探索 USD vs. BTC vs. XPI"
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "下载 Lotus (XPI) 节点与工具",
-    "metaDescription": "下载经校验的 Lotus (XPI) 测试网节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
+    "metaDescription": "下载经校验的 Lotus (XPI) 节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
     "heading": "下载",
-    "lead": "获取经校验的 Lotus 测试网节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
+    "lead": "获取经校验的 Lotus 节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
     "node": {
       "tag": "节点",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
-      "body": "完整测试网节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包面向 Linux x86-64；macOS 或 ARM64 请按下方指引从源码编译。",
+      "body": "适用于主网和公开测试网的完整节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包提供 Linux x86-64、Linux ARM64 和 Apple Silicon 版 macOS，全部文件列在本页下方。其他系统请从源码编译。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发行说明",
       "linuxSetup": "Linux 部署指南",
-      "sourceBuild": "macOS / ARM64 源码构建"
+      "sourceBuild": "从源码构建"
     },
     "miner": {
       "tag": "矿机",
@@ -713,10 +713,10 @@
     "wallet": {
       "tag": "钱包 · Web",
       "title": "Vase Web Wallet",
-      "body": "无需安装，在浏览器中即可收发测试网 XPI。原生 iOS 与 Android 钱包仍在开发中。",
+      "body": "无需安装，在浏览器中即可收发 XPI。Vase 默认连接主网，也可切换到公开测试网练习。原生 iOS 与 Android 钱包仍在开发中。",
       "ctaOpen": "打开 Vase Web",
       "ctaStatus": "Vase Web 状态",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "安装 Vase 应用"
     },
     "vectors": {
       "tag": "一致性 · rev 00505898",
@@ -731,15 +731,15 @@
       "lead": "这里列出发布流水线产出的全部构建及其校验和。运行任何文件前，请务必先用 SHA256SUMS 核对。",
       "node": {
         "title": "Lotus 节点",
-        "body": "当前 Lotus 节点发行版。主网上线前，此处均为测试网构建。"
+        "body": "当前 Lotus 节点发行版。同一个节点既可运行主网，也可运行公开测试网。"
       },
       "miner": {
         "title": "Lotus GPU 矿机",
         "body": "适用于 macOS、Linux 和 Windows 的预编译 OpenCL GPU 矿机软件包，均附 SHA256SUMS 校验。"
       },
-      "legacy": {
-        "title": "Lotus Legacy（v1）节点",
-        "body": "原 Lotus 链的节点，内置 Chronik 索引器。"
+      "vase": {
+        "title": "Vase 钱包",
+        "body": "适用于桌面、Android 和浏览器的 Vase 预发布版本，在上架应用商店之前可直接安装。"
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +763,19 @@
       "note": "请使用全新的测试密钥——测试网链可能会重置。如需查询本地 JSON-RPC 与 Chronik，请参阅{apiGuide}。",
       "apiGuideLink": "开发者 API 指南"
     },
+    "nodeWallet": {
+      "link": "节点钱包",
+      "heading": "打开节点自带的钱包",
+      "intro": "Lotus 节点自带钱包：它是一个网页应用，由节点在同一台电脑的浏览器中显示，无需再安装任何东西。在 Linux 或 macOS 上，保持节点运行，在 {dir} 目录中打开第二个终端，向节点获取一个链接。",
+      "mainnetLabel": "如果你在主网启动了节点（默认情况）：",
+      "mainnetAria": "获取主网节点钱包的链接",
+      "testnetLabel": "如果你按上面的步骤启动了测试网节点：",
+      "testnetAria": "获取测试网节点钱包的链接",
+      "open": "命令会在 {field} 一词后面显示一个链接。主网的链接以 {mainnetUrl} 开头，测试网的链接以 {testnetUrl} 开头。在同一台电脑的浏览器中打开它，钱包就会打开并已自动登录。你可以在那里创建钱包，或打开已有的钱包。",
+      "expiry": "该链接只能使用一次，两分钟后失效。需要新链接时再运行一次命令即可，请勿把链接分享给他人。",
+      "keys": "钱包密钥始终保存在你自己电脑上的节点里。如果你想要一个更轻便的日常支付钱包，请使用 {vase}。",
+      "testnetNote": "测试网的 XPI 没有货币价值。"
+    },
     "compilerInstall": {
       "heading": "安装 Lotus 编译器（{pkg} {version}）",
       "npmIntro": "通过 npm（需 Node.js 20+）安装已发布的 {pkg}（{version}）命令行工具，内含 {compileCmd}、{shortCmd}、{tokenCmd} CLI 以及内置的 2026.3 版 {stdPkg} 标准库包。可在{gallery}中浏览完整示例：",
@@ -781,10 +794,11 @@
     },
     "moreResources": {
       "heading": "更多资源",
-      "body": "探索{sdks}、{wallets}，或访问{legacy}获取早期节点二进制文件。",
+      "body": "探索{sdks}或{wallets}。",
+      "legacyNote": "Lotus Legacy 节点下载已停止提供。{legacy}。",
       "sdksLink": "SDK 与协议技术栈",
       "walletsLink": "选择钱包",
-      "legacyLink": "Lotus Legacy (v1) 历史版本归档",
+      "legacyLink": "在 Lotus Legacy 页面了解原因",
       "domainNoticeLink": "核验 Lotus 官方域名（lotus.net 与 givelotus.org / lotusia.org 的区别）→"
     }
   },
@@ -970,7 +984,7 @@
       "typical": "典型",
       "late": "较晚",
       "note": "以 AVU 计价（1 AVU = 1 kWh ≈ {rate}，按 2026 年美元计）。包含手续费销毁与保守的每年 0% 至 0.5% 自愿销毁，最终趋稳于 {avu} 附近（按 2026 年美元计 {usd}）。若自愿销毁达到每年 1% 至 2%，净发行量将趋近于零甚至转为通缩。每个网格刻度放大十倍。",
-      "alt": "对数坐标下模拟 XPI 购买力（以 AVU 计）的图表，每一格放大十倍。1 枚 XPI 从远低于 {start} 起步，在典型爆发期达到约 {tip}，随后冲高至 {peak} 附近，最终回稳在 {settle} 左右。"
+      "alt": "对数刻度下 XPI 以 AVU 计价的模拟购买力曲线，每格放大十倍。1 枚 XPI 起步远低于 {start}，在典型采用转换期间达到约 {tip}，随后在 {peak} 附近见顶并最终稳定在 {settle} 左右。"
     },
     "inflation": {
       "title": "美元通胀与恶性通胀下的名义美元价格",
@@ -1058,7 +1072,7 @@
         "name": "腾飞",
         "when": "{year} 年前后",
         "point1": "增长爆发时活跃人数达到 {users}",
-        "point2": "爆发时触及 {price}，约 {years} 年后攀升至 {peak} 附近的峰值"
+        "point2": "在采用转换期间触及 {price}，随后在大约 {years} 年后攀升至约 {peak} 的峰值"
       },
       "settle": {
         "name": "稳定",
@@ -1099,8 +1113,8 @@
       "kpiTown": "10 亿目标上限占比",
       "townAria": "由 150 个模拟社区主体组成的实时采用网格",
       "kpiGlobalShare": "占全球 70 亿人口比例",
-      "noTipShort": "未达拐点",
-      "noTipBadge": "60 年内未出现全球拐点",
+      "noTipShort": "未切换",
+      "noTipBadge": "60 年内未发生全球切换",
       "regime_slow": "缓慢",
       "regime_modest": "温和",
       "regime_fast": "快速",
@@ -1138,6 +1152,7 @@
       "badge": "积极开发中",
       "heading": "Vase Mobile（iOS 与 Android）",
       "body": "我们正在使用 Dart 与 Flutter 构建面向 iOS 和 Android 的原生手机钱包，在登陆 App Store 与 Google Play 之前，把同样的本地自托管与签名前核验带到移动硬件上。",
+      "install": "安装预发布版本 →",
       "link": "在 GitHub 上关注进展 →"
     },
     "rapture": {
@@ -1428,7 +1443,7 @@
       "heading": "为什么它同时胜过 Venmo 与初代加密货币",
       "venmo": {
         "title": "对比 Venmo 等支付应用",
-        "body": "支付应用平时挺顺手，直到某天自动风控冻结你的账户，或每笔收款被抽走 2% 到 3%，而底层的美元还在悄悄贬值。Lotus 直接从你的钱包到达对方钱包，通行全球，手续费不到一美分。"
+        "body": "支付应用平时用着不错，直到自动风控冻结你的账户，或对每笔销售抽走 2% 到 3%，同时底层的美元还在持续失去购买力。Lotus 直接从你的钱包转到对方钱包，全球可达，手续费不到一美分的零头。"
       },
       "crypto": {
         "title": "对比初代加密货币",
@@ -1708,7 +1723,7 @@
     "wedges": {
       "eyebrow": "采用从哪里开始",
       "heading": "循环采用最先在哪里生根发芽",
-      "intro": "我们不必等整座城市一夜之间集体转向。凡是银行和卡组织早已狠宰用户或把人拒之门外的地方，人们最先就会用上 Lotus：",
+      "intro": "我们不必等待整个城镇一夜之间完成切换。凡是银行和卡组织已经在盘剥或拒之门外的地方，人们就会率先用上 Lotus：",
       "cards": {
         "corridors": {
           "title": "高通胀与跨境汇款走廊",
@@ -1739,7 +1754,7 @@
         "heavy": "高频 (4人/月)"
       },
       "kpi": {
-        "tipping": "典型引爆点",
+        "tipping": "典型切换时间",
         "saved": "比囤积提前",
         "yr10": "第10年价值 (AVU)"
       },
@@ -2027,22 +2042,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 交易所接入",
-    "metaDescription": "交易所与托管机构如何在公开测试网上接入 Lotus (XPI) 充值、提现与 Chronik 索引。",
+    "metaDescription": "交易所与托管机构如何在主网上接入 Lotus (XPI) 充值、提现与 Chronik 索引，并先在公开测试网完成验证。",
     "backToDevelopers": "开发者",
     "heading": "Lotus 交易所接入",
-    "leadBefore": "仅限公开测试网：请勿开放主网充值。本指南涵盖交易所与托管团队接入并核验 Lotus (XPI) 充值、提现与账务所需的全部要点。测试网采用 Bech32m txpi1 地址（主网为 xpi1），与 Lotus Legacy 的 lotus_ 地址绝不混用，所有流程均由同一个",
+    "leadBefore": "Lotus 主网已上线。本指南涵盖交易所与托管团队接入并核验 Lotus (XPI) 充值、提现与账务所需的全部要点。主网采用 Bech32m xpi1 地址（测试网为 txpi1），与 Lotus Legacy 的 lotus_ 地址绝不混用，所有流程均由同一个",
     "leadAfter": "节点及其内置 Chronik 索引器驱动。",
     "parameters": {
       "heading": "网络参数与接入校验锚点",
-      "introBefore": "请先基于 Lotus 测试网完成集成验证（测试 XPI 不具现金价值），并在开放生产交易市场前锁定经批准的主网发行版、创世哈希、区块一检查点以及签名",
+      "introBefore": "请先基于 Lotus 测试网完成集成验证（测试 XPI 不具现金价值），并在开放生产交易市场前锁定经批准的主网发行版、创世哈希以及签名",
       "introAfter": "。",
       "colParam": "参数",
       "colSpec": "规范",
       "colRequirement": "运维要求",
       "pins": {
         "addressPrefix": {
-          "param": "地址前缀（测试网）",
+          "param": "地址前缀（主网 / 测试网）",
           "note": "在分配充值地址前，请对照已锁定的网络配置进行校验。"
+        },
+        "genesis": {
+          "param": "主网创世区块",
+          "note": "接受充值前，请确认你的节点返回的 0 号区块哈希与此一致。"
         },
         "baseUnit": {
           "param": "基础记账单位",
@@ -2076,7 +2095,7 @@
       "step1": {
         "title": "启动时锁定节点与 Chronik 参数",
         "p1": "运行经过审查的",
-        "p2": "发行版及其嵌入式 Chronik 索引器。每次启动或重启时，断言校验创世区块、区块一检查点、签名",
+        "p2": "发行版及其嵌入式 Chronik 索引器。每次启动或重启时，断言校验创世区块、签名",
         "p3": "、地址前缀以及 RPC 网络选择器。若任一锚点出现偏差，立即自动暂停充值与提现。"
       },
       "step2": {
@@ -2175,7 +2194,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1) 的节点发布版本、SHA-256 校验和及 v1 协议规范归档。",
+    "metaDescription": "Lotus Legacy 节点下载为何停止提供，以及 Lotus Legacy (Lotus v1) 的 v1 协议规范归档。",
     "banner": {
       "aria": "归档提示",
       "strong": "归档文档：",
@@ -2184,17 +2203,13 @@
       "domainNoticeLink": "查看官方域名与谱系说明 →"
     },
     "heading": "Lotus Legacy",
-    "lead": "为 Lotus Legacy (Lotus v1) 归档的节点二进制文件、校验和与协议规范。旧 lotus_ 链上的余额留在 v1，不会迁移至全新启动的 xpi1 主网。",
-    "releases": {
-      "heading": "节点发行版 · v11.6.1",
-      "intro": "由 Give Lotus 于 2026 年 10 月 14 日发布，面向仍在运行 Lotus Legacy 节点的用户。启动任何二进制文件前，请务必对照发布方列表核验 SHA-256 哈希。",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS Apple 芯片版 (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux x86-64 版 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · 发行说明与源码归档",
-      "checksumsLink": "SHA-256 校验和",
-      "verifyHeading": "校验下载文件",
-      "verifyBefore": "将你下载的压缩包的 SHA-256 哈希与以下文件中的对应行进行比对：",
-      "verifyAfter": "中的对应条目进行比对。在 macOS 上，请在下载目录中运行："
+    "lead": "为 Lotus Legacy (Lotus v1) 归档的协议规范。旧 lotus_ 链上的余额留在 v1，不会迁移至全新启动的 xpi1 主网。",
+    "retired": {
+      "heading": "Lotus Legacy 节点下载已停止提供",
+      "body": "Lotus Legacy 链现在由两个各自独立的团体维护，双方都更改了规则。我们发布的最后一个 Legacy 节点 12.8 没有实现其中任何一套更改，因此已无法跟随任何一条链。我们不再在此提供它。",
+      "lotusRoot": "Lotus Root（LotusDevOrg，12.5 系列）于 2026 年 12 月 16 日将 Legacy 改为联合挖矿链。区块现在必须锚定到 Bitcoin、eCash、Bitcoin Cash 或 Litecoin 的区块，并限制每条父链可连续挖出的区块数量。",
+      "lotusia": "Lotusia（LotusiaStewardship，12.2 系列）要求自 2026 年 12 月 21 日起，每笔交易都必须以一个价值为 −2 sats 的固定标记输出结尾，并将每个签名绑定到它自己的链。它加入这些规则是为了防重放，使为其链创建的交易无法在 Lotus Root 链上重复执行。",
+      "closing": "这两条链我们都不维护。我们的工作是 Lotus，它于 2026 年 12 月 21 日从新的创世区块启动。Lotus Legacy 上的币留在你所跟随的那条 Legacy 链上；节点软件请向该链的维护者获取。"
     },
     "specs": {
       "heading": "协议规范 (Lotus v1)",
@@ -2537,7 +2552,7 @@
       "householdsLabel": "模拟家庭数量",
       "householdsHint": "将经济规模从 50 户小村庄调整至 1,000 户城镇。",
       "lotusMonopolyLabel": "以 100% 垄断启动 Lotus",
-      "lotusMonopolyHint": "默认关闭，因此 Lotus 继承与法币完全相同的初始财富分布。打开它，将 100% 的 XPI 交给 1 个持有者，看看挖矿和贸易能否打破垄断。"
+      "lotusMonopolyHint": "默认关闭，让 Lotus 继承与法币完全相同的初始财富分布。打开它即可把 100% 的 XPI 交给 1 位持有者，观察挖矿与贸易能否打破垄断。"
     },
     "presets": {
       "current_2026": "2026 年现状",
@@ -2649,7 +2664,7 @@
     "after": {
       "cyclesHeading": "为何利率委员会与 CPI 修订会放大周期波动",
       "cyclesP1": "央行委员会永远是在看着后视镜开车。衰退先得出现在滞后的统计报告里，委员会再开会投票，接着还要再过 9 到 18 个月，新利率才会真正传导到房贷和工资单上。到那时经济早已转向。正如米尔顿·弗里德曼几十年前警告过的，带有漫长而多变滞后的相机抉择政策，常常在复苏期火上浇油、在低谷期落井下石，让繁荣—萧条周期比没人去拨弄旋钮时更剧烈。",
-      "cyclesP2": "名义 CPI 也不是物理常数。委员会决定篮子里装什么，每当牛肉或房租暴涨，就换成更便宜的替代品。由于公布的通胀率低估了家庭在收银台前的真实支出，工资跑输现实，利率政策也比储户以为的更宽松。工薪阶层在悄无声息中失血，官方图表却显得波澜不惊。",
+      "cyclesP2": "官方 CPI 也不是物理常数。委员会决定篮子里放什么，牛肉或房租飙升时就换成更便宜的替代品。由于公布的通胀低于家庭在收银台实际支付的涨幅，工资落后于现实，利率政策也比储户以为的更宽松。官方图表看似温和，劳动者的购买力却在持续流失。",
       "cyclesP3": "Lotus 走了截然相反的路。没有货币委员会设定利率，也没人能改写官方物价篮子。供应遵循公开、可验证的工作量证明时间表，将递减的启动期储备与锚定近期网络工作量的尾部发行结合起来，没有任何政治延迟，让普通家庭能够安心做多年规划。",
       "healthyHeading": "健康货币需要什么",
       "healthyLead": "先忘掉代币代码和 Logo。健康的货币具备几项结构性特征，能让一座小镇摆脱债务跑步机：",
@@ -2938,11 +2953,11 @@
   "currencyComp": {
     "meta": {
       "title": "货币竞争与蒂尔斯定律实验室 | Lotus (XPI)",
-      "description": "让 USD、比特币 (BTC) 与 Lotus (XPI) 在同一座小镇正面对决。看清日常习惯何时能让美元屹立不倒，又在何时被蒂尔斯定律彻底翻转。"
+      "description": "让美元（USD）、比特币（BTC）和 Lotus（XPI）在同一座城镇展开竞争。观察日常习惯何时让美元稳居主导，以及蒂尔斯定律何时将本地贸易转向 XPI。"
     },
     "hero": {
       "eyebrow": "交互式货币实验室 · 蒂尔斯定律",
-      "title": "USD vs. 比特币 vs. Lotus：货币何时会发生更替？",
+      "title": "USD vs. Bitcoin vs. Lotus：货币何时切换？",
       "lead": "让 {count} 个家庭和本地商铺从 0% Lotus (XPI)、95% USD 和 5% BTC 起步。上下调节通胀、银行摩擦、闲置算力挖矿与法币习惯，看看美元何时守住街头，人们又何时转身离开。"
     },
     "challenge": {
@@ -2989,8 +3004,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "接受 XPI",
-      "tippedDelta": "第 {month} 月突破引爆点",
-      "notTippedDelta": "尚未突破拐点",
+      "tippedDelta": "第 {month} 个月完成切换",
+      "notTippedDelta": "尚未切换",
       "usdCheckoutLabel": "接受 USD",
       "debtTrappedDelta": "{pct}% 陷入债务锁定",
       "btcSavingsLabel": "BTC 储蓄份额",
@@ -3028,8 +3043,8 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "第 0 月基准 · 0.0% XPI",
-      "tippingCrossed": "蒂尔斯定律触发引爆点 · 第 {month} 月（第 {year} 年）",
-      "tippingFailed": "未发生翻转 · XPI 占比 {share}%",
+      "tippingCrossed": "蒂尔斯定律切换 · 第 {month} 个月（第 {year} 年）",
+      "tippingFailed": "未切换 · XPI 占 {share}%",
       "explainer": "点击任意方块（或用方向键移动）查看该主体的角色、收银货币、实际财富指数及切换月份。留意 XPI 如何先在紧密的邻里小圈子里扎根，再蔓延至全镇——又如何在 USD 保持平稳时原地停滞。",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "双币：USD + XPI"
@@ -3039,7 +3054,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "蒂尔斯定律翻转（第 {month} 个月）",
+      "tippingMarker": "蒂尔斯定律切换（第 {month} 个月）",
       "checkoutTitle": "货币接受率（合计可超过 100%）",
       "checkoutAriaLabel": "USD、BTC 与 Lotus XPI 日常结账接受率时间序列",
       "checkoutCaption": "全镇在结账时接受各货币的比例。双币用户同时接受 USD 和 XPI，因此曲线之和可能超过 100%。",
@@ -3048,7 +3063,7 @@
       "savingsCaption": "家庭存放长期储蓄的去处：USD、BTC 或 Lotus XPI。许多坚定的储户持有 BTC 多年，却从未用它买过一次菜。",
       "explainer": "法币贬值时，储户涌向 BTC 充当价值存储，却因为波动和 L1 手续费在咖啡店避而远之。一旦本地小圈子足够密集，Lotus XPI 便接管了收银台。",
       "bandLegend": "XPI p10 至 p90 区间带（11 个种子）",
-      "bandSummary": "多种子区间：11 个种子中 {rate}% 发生翻转 · 第 {month} 个月 XPI 范围 {p10}% 至 {p90}%",
+      "bandSummary": "多种子区间：11 个种子中有 {rate}% 切换 · 第 {month} 个月 XPI 范围 {p10}% 至 {p90}%",
       "empiricalBenchmark": "在阿根廷，2015 至 2025 年间法币购买力蒸发了 {arsLoss}%（INDEC/IMF）。同一时期，全球日常零售 BTC 支付占比仍徘徊在 {btcCheckout}% 附近（Fed SHED / River 2024），尽管作为储蓄的采用已十分广泛。",
       "xpiPriceTitle": "XPI 价格随时间变化 (AVU)",
       "xpiPriceAriaLabel": "以 AVU 衡量的 Lotus XPI 购买力时间序列",
@@ -3110,7 +3125,7 @@
       "thiersHeading": "蒂尔斯定律 vs. 现有货币锁定效应",
       "thiersP1": "当法偿法强迫人们按面值接受劣币时，格雷欣定律就会上演：人人都急着花掉劣币、藏起良币。一旦取消固定汇率，蒂尔斯定律便反向发力——当通胀或银行摩擦突破社区的忍耐底线，居民和商户会果断抛弃失血的法币，转向更稳健的货币。",
       "thiersP2": "然而，只要法币保持平稳，习惯的力量就会反向起效。在“平稳 USD”预设（2% 通胀、极低管制）下，绝大多数种子里的 XPI 几乎纹丝不动。工资单、房租和冷启动摩擦把几乎所有人牢牢留在美元上。任何诚实的模型都必须展示这种失败情形，因为健全货币绝不可能靠一厢情愿取胜。",
-      "thiersP3": "为何有的小镇发生翻转，有的却原地停滞？这需要两块拼图同时到位：现有货币带来真实痛感，加上零资金门槛的入口（闲置硬件挖矿与邻里赠予），从而培育出稠密的本地商铺聚落，而非在地图上撒下一批孤立无援的持有者。",
+      "thiersP3": "为什么有些城镇成功切换，另一些却停滞不前？这需要两个条件同时具备：现有货币带来真实痛感，以及零资本门槛的进入方式（闲置硬件挖矿与点对点赠予），从而形成密集的本地商户集群，而不是在地图上散落孤立的持有者。",
       "splitHeading": "为何比特币与 Lotus 在储蓄和结账上自然分工",
       "splitLead": "现实中的小镇很少只用一种货币包办所有角色。一旦把收银机和存钱罐分开，三个鲜明的生态位便浮出水面：",
       "pillarUsdTitle": "USD：既有轨道与债务锁定",
@@ -3264,7 +3279,7 @@
         "skeptics": {
           "audience": "致怀疑论者",
           "question": "“诚实的货币会创造乌托邦吗？”",
-          "answer": "不会。更好的规则服务于社区，却造不出圣洁的心灵。私人借贷、判断失误与能力差异依然会存在；只不过它们再也不会靠悄悄稀释地球上每一个储蓄者的积蓄来获得补贴。"
+          "answer": "不会。更好的规则服务社区，却无法凭空造就忠实的心。私人借贷、判断失误和能力差异仍会存在，只是不再通过稀释地球上每一位储户来获得补贴。"
         }
       }
     },
@@ -3377,7 +3392,7 @@
       "xpiAcceptSub": "能够使用 XPI 付款或收款的人口",
       "bilateralLabel": "1 XPI 价值",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢（2026 年美元）",
-      "argLabel": "普及拐点",
+      "argLabel": "采用转换",
       "argSub": "先是缓慢累积，随后瞬间全面到来",
       "citation": "来自 Economic Rapture 的精确数据集（app/data/economic-rapture-presets.json · 32 矿工 AVU 均衡）。",
       "takeaway": "我们不必先说服整个国家。只要足够多的普通人彼此用诚实的货币交易，剩下的经济体就不得不向我们靠拢。",
@@ -3798,8 +3813,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus 实时测试网状态与协议参数",
-    "liveLabel": "实时测试网",
+    "ariaLabel": "Lotus 实时主网状态与协议参数",
+    "liveLabel": "实时主网",
     "fallbackLabel": "已验证协议",
     "heightLabel": "区块高度",
     "heightValue": "#{height}",
@@ -4329,5 +4344,16 @@
       "downloadsLink": "前往下载页与 SHA256SUMS →",
       "faqLink": "阅读完整常见问题 →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus 网络",
+    "mainnet": "主网",
+    "testnet": "测试网",
+    "pasteHint": "在 Vase 的{network}中打开“收款”，然后把你的地址粘贴到这里。",
+    "addressLabel": "{network}收款地址",
+    "newAddressLabel": "新的{network}收款地址",
+    "invalidAddress": "请粘贴 Vase 中显示的{network}收款地址。地址以 {prefix} 开头。",
+    "openVase": "打开 Vase（新标签页）",
+    "unavailable": "Citizens 暂时无法连接{network}，请稍后再试。"
   }
 }

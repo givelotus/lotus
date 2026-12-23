@@ -6,9 +6,19 @@
   found no newer master commit.
 - `rust-toolchain.toml` pins Rust 1.99.0 for this component. Do not change the
   global default toolchain or the daemon's separately validated Rust version.
-- Preserve Lotus's 160-byte header, layered SHA-256 hashing, metadata/body
-  serialization, and `getrawunsolvedblock`/`submitblock` interface. CPU tests
-  include the mainnet genesis header obtained by read-only RPC.
+- Lotus mining (the default, `--protocol v2`) is a client of the pool built into
+  `lotusd`: 134-byte headers, tagged BLAKE3, `GET /pool/jobs` and
+  `POST /pool/submit`. There is no separate pool service and the miner never
+  calls `getrawunsolvedblock` for the current chain. `--network` defaults to
+  mainnet (since mainnet went live on 2026-12-21); `testnet` selects
+  `https://testnet.lotus.net`. Only the unset default moved: a `network` or
+  `pool_url` already in a user's `config.toml`, and the pool URL the GUI saved,
+  are kept. `README.md` describes
+  this for users; keep it in step with `cli.yaml` and `settings.rs`.
+- The Lotus Legacy path (`--protocol v1`) keeps the old chain's 160-byte header,
+  layered SHA-256 hashing, metadata/body serialization and the
+  `getrawunsolvedblock`/`submitblock` interface. Preserve it; its CPU tests
+  include the Legacy mainnet genesis header obtained by read-only RPC.
 - Embed the OpenCL kernel in the Rust library. Installed CLI/GUI executables
   must work without the source checkout or a particular working directory.
 - `python3 scripts/package.py` builds native CLI and GUI archives; macOS includes
@@ -61,3 +71,13 @@
   string. Its tests reproduce the node's mainnet vectors and grind the testnet
   genesis nonce back out of the testnet header. On 2026-12-14 it ran at about
   1.1 GH/s on a loaded Apple M5 Max; the kernel has never run on NVIDIA or AMD.
+
+- The payout address is checked before any device or request (`payout.rs`,
+  described in `V2-MINING.md`). The address rules are the SDK's: the miner
+  depends on `sdk/rust/crates/lotus-core` by path and must not grow its own
+  decoder. A miner build therefore needs `sdk/rust` checked out beside
+  `miner/`. The Linux CI and release containers copy only what they mount, so
+  they mount `sdk/rust` next to `miner/` (chancellor.dev
+  `infra/ci/.teamcity/settings.kts` and `lotus-miner-release-build.sh`); the
+  first miner release cut without that mount failed in cargo metadata. That crate brings `k256` and its dependencies into the miner's
+  lock file although the miner only decodes addresses.

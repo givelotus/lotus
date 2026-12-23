@@ -143,6 +143,17 @@ impl Default for GuiSettings {
 }
 
 impl GuiSettings {
+    /// The pool URL and worker name to mine with, or the message to show
+    /// instead of starting. Nothing is sent to the pool before this passes.
+    pub fn pool_target(&self) -> Result<(String, String), String> {
+        let pool_url = v2_rpc::normalize_pool_url(&self.pool_url)
+            .map_err(|err| format!("Invalid pool URL: {err}"))?;
+        let worker_id =
+            v2_rpc::resolve_worker_id(&self.payout_address, &self.worker_label, &pool_url)
+                .map_err(|err| err.to_string())?;
+        Ok((pool_url, worker_id))
+    }
+
     pub fn from_config(config: &ConfigSettings) -> Self {
         Self {
             backend: BackendChoice::from_config_str(&config.v2.device),
@@ -454,23 +465,9 @@ impl MinerApp {
     }
 
     fn start_mining_internal(&mut self, preserve_session: bool) {
-        let worker_id = match v2_rpc::resolve_worker_id(
-            &self.settings.payout_address,
-            &self.settings.worker_label,
-        ) {
-            Ok(id) => id,
-            Err(err) => {
-                let msg = format!("Invalid payout address or worker label: {err}");
-                self.log.error(&msg);
-                self.status.lock().unwrap().state = WorkerState::Error(msg);
-                return;
-            }
-        };
-
-        let pool_url = match v2_rpc::normalize_pool_url(&self.settings.pool_url) {
-            Ok(url) => url,
-            Err(err) => {
-                let msg = format!("Invalid pool URL: {err}");
+        let (pool_url, worker_id) = match self.settings.pool_target() {
+            Ok(target) => target,
+            Err(msg) => {
                 self.log.error(&msg);
                 self.status.lock().unwrap().state = WorkerState::Error(msg);
                 return;
@@ -845,8 +842,8 @@ impl MinerApp {
                                 &p,
                                 &mut active_network,
                                 &[
-                                    (NetworkPreset::Testnet, "Testnet"),
                                     (NetworkPreset::Mainnet, "Mainnet"),
+                                    (NetworkPreset::Testnet, "Testnet"),
                                     (NetworkPreset::Custom, "Custom"),
                                 ],
                                 !is_busy,
@@ -870,7 +867,7 @@ impl MinerApp {
                             ui.add_sized(
                                 vec2(field_width, 26.0),
                                 TextEdit::singleline(&mut self.settings.pool_url)
-                                    .hint_text("https://testnet.lotus.net or host:port")
+                                    .hint_text("https://mainnet.lotus.net or host:port")
                                     .margin(Margin::symmetric(8, 4)),
                             );
 
@@ -1975,11 +1972,21 @@ mod tests {
     #[test]
     fn gui_settings_defaults_to_public_pool() {
         let defaults = GuiSettings::default();
-        assert_eq!(defaults.pool_url, "https://testnet.lotus.net");
+        assert_eq!(defaults.pool_url, "https://mainnet.lotus.net");
         assert_eq!(
             NetworkPreset::from_pool_url(&defaults.pool_url),
+            NetworkPreset::Mainnet
+        );
+        assert_eq!(
+            NetworkPreset::from_pool_url("https://testnet.lotus.net"),
             NetworkPreset::Testnet
         );
+        // A saved pool is kept; only a form that never had one gets the default.
+        let saved: GuiSettings =
+            serde_json::from_str(r#"{"pool_url":"https://testnet.lotus.net"}"#).unwrap();
+        assert_eq!(saved.pool_url, settings::TESTNET_POOL_URL);
+        let unset: GuiSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(unset.pool_url, settings::MAINNET_POOL_URL);
         assert_eq!(
             NetworkPreset::from_pool_url("https://mainnet.lotus.net/"),
             NetworkPreset::Mainnet
@@ -2021,6 +2028,46 @@ mod tests {
         assert_eq!(migrated.pool_url, "http://127.0.0.1:11604");
         assert_eq!(migrated.poll_interval, 4);
         assert_eq!(migrated.theme, ThemeMode::Dark);
+    }
+
+    #[test]
+    fn start_is_refused_for_an_address_the_pool_cannot_pay() {
+        // The address specification's mainnet example and the SDK's mainnet payment-code vector.
+        let address = "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx";
+        let code = "xpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2ucndwj2vw3";
+        let form = |payout_address: &str, pool_url: &str| GuiSettings {
+            payout_address: payout_address.to_string(),
+            pool_url: pool_url.to_string(),
+            ..GuiSettings::default()
+        };
+
+        assert_eq!(
+            form(address, settings::MAINNET_POOL_URL).pool_target(),
+            Ok((
+                settings::MAINNET_POOL_URL.to_string(),
+                format!("{address}.miner")
+            ))
+        );
+        assert_eq!(
+            form(code, settings::MAINNET_POOL_URL).pool_target(),
+            Err("This is a payment code, not a payout address. Use your wallet's receive address; it starts with xpi1p.".to_string())
+        );
+        // The form's default network is testnet; a mainnet address does not start there.
+        assert_eq!(
+            form(address, settings::TESTNET_POOL_URL).pool_target(),
+            Err(
+                "This is a mainnet address; testnet payout addresses start with txpi1p."
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            form("", settings::MAINNET_POOL_URL).pool_target(),
+            Err("payout address must not be empty".to_string())
+        );
+        assert!(form(address, "ftp://pool")
+            .pool_target()
+            .unwrap_err()
+            .starts_with("Invalid pool URL: "));
     }
 
     #[test]

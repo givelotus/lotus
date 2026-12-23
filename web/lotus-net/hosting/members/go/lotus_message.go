@@ -39,13 +39,13 @@ func mustChainID(hexID string) [32]byte {
 	return id
 }
 
+// Prefixes and chain IDs are the network registry's
+// (network_profiles.generated.go). The checksum constants are
+// docs/lotus/addresses.md's.
 var lotusNetworks = map[string]lotusNetwork{
-	"mainnet": {Name: "mainnet", HRP: "xpi", checksum: 0xb70061479e,
-		ChainID: mustChainID("36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab")},
-	"testnet": {Name: "testnet", HRP: "txpi", checksum: 0xadda0f1635,
-		ChainID: mustChainID("351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806")},
-	"regtest": {Name: "regtest", HRP: "rxpi", checksum: 0x8172b45d63,
-		ChainID: mustChainID("244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a")},
+	"mainnet": {Name: "mainnet", HRP: mainnetAddressHRP, checksum: 0xb70061479e, ChainID: mustChainID(mainnetChainID)},
+	"testnet": {Name: "testnet", HRP: testnetAddressHRP, checksum: 0xadda0f1635, ChainID: mustChainID(resetPayoutChainID)},
+	"regtest": {Name: "regtest", HRP: regtestAddressHRP, checksum: 0x8172b45d63, ChainID: mustChainID(regtestChainID)},
 }
 
 var errLotusAddress = errors.New("Enter a valid Lotus address for this network.")

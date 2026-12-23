@@ -165,6 +165,7 @@ func runMigrations(ctx context.Context) error {
 		name string
 		sql  string
 	}{
+		{"wallet link networks", walletLinkNetworksMigration},
 		{"Patreon", patreonLinkMigration},
 		{"profile", citizenProfileMigration},
 		{"card orders", cardOrdersMigration},

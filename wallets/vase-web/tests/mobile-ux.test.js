@@ -67,7 +67,7 @@ test('WalletAccess.vue exposes Switch or reset wallet on account-unlock and arch
 test('Vase global button styles do not clobber @givelotus/ui primitives and notification enable has a timeout guard', () => {
   const css = readFileSync(resolve(APP_DIR, 'src/style.css'), 'utf8');
   const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
-  assert.match(css, /button:not\(\[class\*="ui-"\]\)\s*\{/);
+  assert.match(css, /button:where\(:not\(\[class\*="ui-"\]\)\)\s*\{/);
   assert.match(live, /async function onEnableNotificationsFromBanner\(\)[\s\S]*?Promise\.race\(/);
 });
 
@@ -75,7 +75,28 @@ test('Account unlock screen avoids duplicate headings, debug revision copy, and 
   const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(access, /<AccountWalletPanel[\s\S]*?:hide-heading="true"/);
-  assert.match(access, /\.network-choice\s*\{[\s\S]*?display:\s*flex;[\s\S]*?gap:\s*0\.65rem;/);
+  assert.match(access, /\.network-pill-select\s*\{[\s\S]*?border-radius:\s*999px;/);
+  assert.match(access, /\.access-back-btn\s*\{[\s\S]*?margin:\s*0 0 \.6rem;/);
   assert.match(access, /\.ext-auth-banner\s*\{[\s\S]*?margin:\s*0 0 0\.85rem;/);
   assert.match(panel, /v-if="record && unlocked"[\s\S]*?data-testid="lotus-wallet-record"/);
+});
+
+test('Browser miner requests high-performance WebGPU adapter and WalletMining displays active GPU', () => {
+  const worker = readFileSync(resolve(APP_DIR, '../node-pwa/src/mining/worker.js'), 'utf8');
+  const poolMiner = readFileSync(resolve(APP_DIR, '../node-pwa/src/lib/browser-pool-miner.js'), 'utf8');
+  const soloMiner = readFileSync(resolve(APP_DIR, '../node-pwa/src/lib/browser-miner.js'), 'utf8');
+  const ui = readFileSync(resolve(APP_DIR, 'src/WalletMining.vue'), 'utf8');
+  assert.match(worker, /requestAdapter\(\{\s*powerPreference:\s*'high-performance'\s*\}\)/);
+  assert.match(worker, /postMessage\(\{\s*type:\s*'adapter',\s*gpu:\s*gpuLabel\s*\}\)/);
+  assert.match(poolMiner, /if \(data\.type === 'adapter'\)/);
+  assert.match(soloMiner, /if \(data\.type === 'adapter'\) return;/);
+  assert.match(ui, /data-testid="mining-gpu-adapter"/);
+});
+
+test('WalletAccess surfaces specific startup failure reason and wallet-profile preserves HTTP status', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const profile = readFileSync(resolve(APP_DIR, 'src/wallet-profile.js'), 'utf8');
+  assert.match(profile, /err\.httpStatus = response\.status;/);
+  assert.match(access, /function describeInitFailure\(failure\)/);
+  assert.match(access, /data-testid="init-error-detail"/);
 });

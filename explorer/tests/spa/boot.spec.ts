@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nativeHrp, nativeTicker, nativeTickerForHrp } from '~~/src/network-base';
 import { readBootConfig, resolveApiBase } from '~/utils/boot-config';
 // @ts-expect-error untyped build script
 import { BODY_MARKERS, BOOT_MARKERS, finalizeIndexHtml } from '../../scripts/finalize-webui.mjs';
@@ -9,7 +10,7 @@ const nuxtShell = '<!DOCTYPE html><html><head><script type="module" src="/_nuxt/
 
 /** The rewrite applied by stats/web.go serveIndexHTML (and server.mjs) in pinned mode. */
 function pinnedRewrite(html: string, hashOrder: 'native' | 'reverse-native' = 'reverse-native') {
-  return html.replace('LOTUS EXPLORER', 'TESTNET · LOTUS · TEST FUNDS ONLY')
+  return html.replace('LOTUS EXPLORER', 'TESTNET · LOTUS')
     .replace('aria-label="Network" hidden', 'aria-label="Network"')
     .replace('data-watch-hrp=""', 'data-watch-hrp="txpi"')
     .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="reset"')
@@ -61,7 +62,7 @@ describe('runtime configuration from server-injected markers', () => {
     for (const hashOrder of ['reverse-native', 'native'] as const) {
       const config = load(pinnedRewrite(html, hashOrder));
       expect(config).toEqual({
-        pinned: true, networkLabel: 'TESTNET · LOTUS · TEST FUNDS ONLY', testnetReference: true,
+        pinned: true, networkLabel: 'TESTNET · LOTUS', testnetReference: true,
         watchScope: 'a:b:c', watchHrp: 'txpi', resetBranch: true, hashOrder, dailyStats: true, liveTraffic: true,
         networks: [], networkBase: '',
       });
@@ -95,5 +96,27 @@ describe('runtime configuration from server-injected markers', () => {
       expect(config.networkBase).toBe('');
       expect(resolveApiBase(config, 'https://explorer.lotus.net/blocks')).toBe('https://explorer.lotus.net');
     }
+  });
+
+  it('derives the native ticker and address HRP from the page network markers', () => {
+    load(html);
+    expect(nativeHrp(document)).toBe('xpi');
+    expect(nativeTicker(document)).toBe('XPI');
+
+    load(pinnedRewrite(html));
+    expect(nativeHrp(document)).toBe('txpi');
+    expect(nativeTicker(document)).toBe('tXPI');
+
+    load(pinnedRewrite(html).replace('data-watch-hrp="txpi"', 'data-watch-hrp="rxpi"'));
+    expect(nativeHrp(document)).toBe('rxpi');
+    expect(nativeTicker(document)).toBe('rXPI');
+
+    load(html.replace('data-network-base=""', 'data-network-base="/testnet"'));
+    expect(nativeHrp(document)).toBe('txpi');
+    expect(nativeTicker(document)).toBe('tXPI');
+
+    expect(nativeTickerForHrp('xpi')).toBe('XPI');
+    expect(nativeTickerForHrp('txpi')).toBe('tXPI');
+    expect(nativeTickerForHrp('rxpi')).toBe('rXPI');
   });
 });

@@ -13,8 +13,8 @@ your normal NVIDIA, AMD, or Intel GPU driver.
 The CLI is inside `bin/`: `./bin/lotus-miner-cli` (Linux) or
 `.\bin\lotus-miner-cli.exe` (Windows). If your package includes the desktop app,
 you can also launch `lotus-miner-gui` (or the `.app` bundle on macOS)—it uses
-the same defaults (`Testnet` → `https://testnet.lotus.net`, or switch to
-`Mainnet` → `https://mainnet.lotus.net` with one click).
+the same defaults (`Mainnet` → `https://mainnet.lotus.net`, or switch to
+`Testnet` → `https://testnet.lotus.net` with one click).
 
 ## 2. Run a 10-second benchmark
 
@@ -36,19 +36,20 @@ At start-up, the `Chose backend:` line shows whether the miner is using `opencl`
 OpenCL driver (NVIDIA, AMD, or Intel) to get the faster `opencl` path; you can
 force a backend with `--device auto|opencl|wgpu|cpu`.
 
-## 3. Mine to the public pool (Testnet / Mainnet)
+## 3. Mine to the public pool (Mainnet / Testnet)
 
-By default, the miner connects to the testnet pool (`https://testnet.lotus.net`).
-Add `--network mainnet` (or click **Mainnet** in `lotus-miner-gui`) to mine on
-`https://mainnet.lotus.net`. Replace `YOUR_XPI_ADDRESS` with your Lotus address
-(`xpi1...`):
+By default, the miner connects to the mainnet pool (`https://mainnet.lotus.net`).
+Add `--network testnet` (or click **Testnet** in `lotus-miner-gui`) to mine on
+`https://testnet.lotus.net`. Replace `YOUR_XPI_ADDRESS` with your Lotus address
+(`xpi1p...` on mainnet, `txpi1p...` on testnet). If you ran an earlier release,
+your saved configuration keeps the network it already names:
 
 ```sh
-# Testnet (default)
+# Mainnet (default)
 ./bin/lotus-miner-cli --mine-to-address YOUR_XPI_ADDRESS
 
-# Mainnet
-./bin/lotus-miner-cli --network mainnet --mine-to-address YOUR_XPI_ADDRESS
+# Testnet
+./bin/lotus-miner-cli --network testnet --mine-to-address YOUR_TESTNET_ADDRESS
 ```
 
 Add `--worker-id rig1` to label this machine (defaults to `miner`).

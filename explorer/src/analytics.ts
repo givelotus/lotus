@@ -1,5 +1,5 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
-import { networkBase } from './network-base.js';
+import { nativeTicker, networkBase } from './network-base.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
@@ -89,9 +89,26 @@ function historyValue(row: ObjectValue | undefined, metric: Metric) {
   }
   return amount(row?.[metric.history], metric.atoms);
 }
+function metricUnit(metric: Metric): string {
+  return metric.unit ? metric.unit.replaceAll('XPI', nativeTicker()) : '';
+}
+function metricExplanation(metric: Metric): string {
+  return metric.explanation.replace(/\bXPI\b/g, nativeTicker());
+}
+// A hashrate is read by its prefix, so "72.26 GH/s" and not eleven digits of H/s.
+// The exact figure stays in the accessible table.
+export function hashrateText(value: string): string {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1000) return significant(value) + ' H/s';
+  const prefixes = ['k', 'M', 'G', 'T', 'P', 'E', 'Z'];
+  const step = Math.min(Math.floor(Math.log10(n) / 3), prefixes.length);
+  return significant(String(n / 1000 ** step)) + ' ' + prefixes[step - 1] + 'H/s';
+}
 function numberWithUnit(value: string | null, metric: Metric): string {
   if (value === null) return 'Unavailable';
-  return significant(value) + (metric.unit ? ' ' + metric.unit : '');
+  const unit = metricUnit(metric);
+  if (unit === 'H/s') return hashrateText(value);
+  return significant(value) + (unit ? ' ' + unit : '');
 }
 function utc(value: unknown): string {
   if (typeof value !== 'string' || !value.endsWith('Z') || !Number.isFinite(Date.parse(value))) return 'Not reported';
@@ -285,7 +302,7 @@ function currentCards(env: Envelope, area: Area, selection?: Selection, chartTar
 }
 
 export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void) {
-  const price = panel('XPI energy-spend reference');
+  const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
   grid.className = 'analytics-grid';
@@ -319,8 +336,8 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
       : 'unpinned explorer (oracle disabled)';
     return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
-  const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
-  freshness.append(link('/status', 'View index freshness and coverage'));
+  const freshness = node('p');
+  freshness.append(link('/status', 'Index status'));
   return { elements: [price.section, grid, freshness, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
@@ -460,7 +477,8 @@ function exactTable(series: Series, metric: Metric) {
   details.className = 'analytics-table-details';
   const table = node('table') as HTMLTableElement;
   table.className = 'analytics-table';
-  table.createCaption().textContent = metric.label + (metric.unit ? ' (' + metric.unit + ')' : '') + ' · UTC';
+  const unit = metricUnit(metric);
+  table.createCaption().textContent = metric.label + (unit ? ' (' + unit + ')' : '') + ' · UTC';
   const headers = table.createTHead().insertRow();
   for (const name of [series.interval === '1h' ? 'Hour' : 'Date', 'Exact value', 'Status']) {
     const th = node('th', name) as HTMLTableCellElement;
@@ -540,9 +558,10 @@ function chart(series: Series, metric: Metric) {
   function update() {
     const i = Number(slider.value);
     const point = series.points[i]!;
-    const description = bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : point.value + (metric.unit ? ' ' + metric.unit : '')) + ' · ' + point.status;
+    const unit = metricUnit(metric);
+    const description = bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : point.value + (unit ? ' ' + unit : '')) + ' · ' + point.status;
     const compact = node('span', bucketLabel(point, series.interval) + ' · ' + (point.value === null ? 'Unavailable' : numberWithUnit(point.value, metric)) + ' · ' + point.status);
-    if (point.value !== null) compact.title = point.value + (metric.unit ? ' ' + metric.unit : '');
+    if (point.value !== null) compact.title = point.value + (unit ? ' ' + unit : '');
     selected.replaceChildren(compact);
     if (point.provenance) selected.append(infoTip('Point provenance notes', [point.provenance]));
     slider.setAttribute('aria-valuetext', description);
@@ -552,7 +571,7 @@ function chart(series: Series, metric: Metric) {
   slider.addEventListener('input', update);
   picker.append(slider);
   update();
-  root.append(layout, dates, node('p', 'UTC · ' + (metric.unit || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.'), picker, selected, exactTable(series, metric));
+  root.append(layout, dates, node('p', 'UTC · ' + (metricUnit(metric) || 'Difficulty') + ' · Gaps are missing values; hollow points are provisional.'), picker, selected, exactTable(series, metric));
   return root;
 }
 
@@ -560,7 +579,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const selection = selectionFor(route);
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
   const history = panel(selection.metric.label + ' history');
-  const description = node('p', selection.metric.explanation);
+  const description = node('p', metricExplanation(selection.metric));
   const intro = selection.area === 'price' ? node('p', networkNotice()) : node('p', 'Current Lotus canonical observations. Missing supply, burns or allocations are unavailable, never assumed zero.');
   intro.className = selection.area === 'price' ? 'analytics-warning' : '';
   // Keep controls present and preserve current route even if an independent request fails.
@@ -576,7 +595,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     if (value !== null) hero.title = value;
     const details = node('details');
     details.append(node('summary', selection.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
-    if (selection.area === 'price') details.append(node('p', 'Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified XPI reward or gross coinbase payout for AVU/XPI. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.'));
+    if (selection.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
       ? env.data.window_blocks + '-block window'

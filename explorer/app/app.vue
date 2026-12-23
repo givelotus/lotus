@@ -44,7 +44,6 @@ function submitConnect() {
 <template>
   <div class="explorer-app" :class="{ 'is-stale': explorer.state.stale }">
     <a class="explorer-skip" href="#explorer-main">Skip to records</a>
-    <LotusTestnetBanner v-if="config.testnetReference" />
     <UiHeader class="explorer-header" bordered>
       <div class="explorer-header__bar">
         <NuxtLink to="/" class="explorer-brand" aria-label="Lotus Explorer home">

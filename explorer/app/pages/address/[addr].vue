@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { addressHistory, type AddressEvent, type AddressHistoryResult } from '~~/src/address-watches';
 import { decodeAddressForView, renderQrSvg } from '~~/src/address-view';
+import { nativeTickerForHrp } from '~~/src/network-base';
 import { ApiError } from '~~/src/client';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
@@ -56,7 +57,8 @@ const pendingNote = computed(() => {
 function formatAtoms(atoms: bigint): string {
   const whole = atoms / 1_000_000n;
   const frac = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return whole.toString() + (frac ? '.' + frac : '') + ' XPI';
+  const ticker = nativeTickerForHrp(decoded.value?.hrp || explorer.state.config.watchHrp);
+  return whole.toString() + (frac ? '.' + frac : '') + ' ' + ticker;
 }
 
 function toggleWatch() {
