@@ -1,0 +1,17 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// AMM Reserve Custody Branch: authorizes spending a pool reserve coin only when the pool's
+// singleton `authority_token` coin is spent in the same transaction. Depends only on
+// `authority_token` (never on the controller root), breaking the circular binding cycle.
+contract AmmReserve<authority_token: TokenId> {
+  function authorize() {
+    auth = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.coin.token_id == authority_token {
+        auth += 1;
+      }
+    }
+    require(auth == 1);
+  }
+}

@@ -39,8 +39,26 @@ export type StandardContractSpec = {
 export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
   '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
+export {
+  verifyAuthorityGenesis,
+  type AuthorityGenesisCheckParams,
+  type AuthorityGenesisCheckResult,
+  type AuthorityGenesisInput,
+  type AuthorityGenesisOutput,
+} from './genesis-check.js';
+
 export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze<StandardContractSpec[]>([
   // Fungible Tokens
+  {
+    id: 'std/tokens/authority-token',
+    contract: 'AuthorityToken',
+    kind: 'token',
+    category: 'tokens',
+    file: 'tokens/authority-token.lotus',
+    summary: 'One-shot singleton authority token (value == 1) bound to a creator seed outpoint.',
+    walletBadge: 'Singleton Authority Token',
+    actions: { genesis: 'Mint the singleton authority coin (value = 1) once from the seed outpoint' },
+  },
   {
     id: 'std/tokens/standard-transfer-rules',
     contract: 'StandardTransferRules',
@@ -68,7 +86,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'tokens',
     file: 'tokens/capped-supply-token.lotus',
-    summary: 'HAS_STATE capped-supply mint controller with irreversible lock_mint.',
+    helpers: ['tokens/state-continuation.lotus'],
+    summary: 'HAS_STATE capped-supply mint controller carrying the singleton authority token.',
     walletBadge: 'Capped Supply Controller',
     actions: {
       mint: 'Authorize minting up to max_supply and advance stateful issued counter',
@@ -81,9 +100,9 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'token',
     category: 'tokens',
     file: 'tokens/capped-supply-token.lotus',
-    summary: 'Capped-supply fungible token gated by a SupplyController authority coin.',
+    summary: 'Capped-supply fungible token gated by spending its singleton authority token.',
     walletBadge: 'Capped Supply Token',
-    actions: { issue: 'Mint new tokens authorized by the SupplyController' },
+    actions: { issue: 'Mint new tokens authorized by the singleton authority coin' },
   },
   {
     id: 'std/tokens/voucher-mint-token',
@@ -169,7 +188,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'nft',
     file: 'nft/nft-collection.lotus',
-    summary: 'HAS_STATE bounded NFT collection authority tracking minted item count.',
+    helpers: ['tokens/state-continuation.lotus'],
+    summary: 'HAS_STATE bounded NFT collection authority carrying the singleton authority token.',
     walletBadge: 'NFT Collection Authority',
     actions: { mint_next: 'Authorize minting the next NFT in the collection' },
   },
@@ -179,7 +199,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'token',
     category: 'nft',
     file: 'nft/nft-collection.lotus',
-    summary: 'NFT collection token mint enforcing value == 1 per item.',
+    summary: 'NFT collection token mint enforcing value == 1 per item and singleton authority.',
     walletBadge: 'NFT Collection Item',
     actions: { mint_item: 'Mint a single collection NFT (value = 1)' },
   },
@@ -273,16 +293,40 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     },
   },
   {
+    id: 'std/defi/amm-reserve',
+    contract: 'AmmReserve',
+    kind: 'contract',
+    category: 'defi',
+    file: 'defi/amm-reserve.lotus',
+    summary: 'AMM reserve custody branch authorizing spends only alongside the pool authority coin.',
+    walletBadge: 'AMM Pool Reserve',
+    actions: { authorize: 'Authorize spending AMM reserve coin alongside the pool authority coin' },
+  },
+  {
+    id: 'std/defi/amm-lp-token',
+    contract: 'AmmLpToken',
+    kind: 'token',
+    category: 'defi',
+    file: 'defi/amm-lp-token.lotus',
+    summary: 'AMM LP share token minting only alongside the pool authority coin.',
+    walletBadge: 'AMM LP Token',
+    actions: { issue: 'Mint AMM liquidity provider shares authorized by the pool authority coin' },
+  },
+  {
     id: 'std/defi/amm-pool-v2',
     contract: 'AmmPoolV2',
     kind: 'contract',
     category: 'defi',
     file: 'defi/amm-pool-v2.lotus',
-    summary: 'Profile B constant-product AMM using HAS_STATE, MUL128_WIDE, and SQRT.',
+    helpers: ['tokens/token-output.lotus', 'tokens/state-continuation.lotus'],
+    summary: 'Acyclic constant-product AMM using ENFORCEOUTPUT state continuation, MUL128_WIDE, and SQRT.',
     walletBadge: 'Constant-Product AMM (Zero Admin Keys)',
     actions: {
       first_deposit: 'Initialize AMM pool reserves and mint initial LP shares',
       swap_0_for_1: 'Swap asset 0 for asset 1 preserving 256-bit constant-product invariant',
+      swap_1_for_0: 'Swap asset 1 for asset 0 preserving 256-bit constant-product invariant',
+      add_liquidity: 'Deposit both assets proportionally to mint AMM LP shares',
+      remove_liquidity: 'Burn AMM LP shares to withdraw proportional pool reserves',
     },
   },
 ]);

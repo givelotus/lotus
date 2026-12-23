@@ -1,0 +1,29 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// One-Shot Singleton Authority Token: mints value == 1 exactly once by spending the unique
+// seed outpoint (seed_txid, seed_vout). Because a UTXO can be spent at most once, this token
+// serves as an unforgeable singleton authority coin for stateful controllers (AMM pools,
+// capped-supply tokens, NFT collections) without cyclic contract bindings.
+token AuthorityToken<seed_txid: TxId, seed_vout: Int> {
+  function genesis(amount: Amount) {
+    require(amount >= 1 && amount <= 1);
+    let (tin, tout) = tx_token_balance(this.root);
+    require(tin <= 0 && tout >= 1 && tout <= 1);
+    seed_spent = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
+        seed_spent += 1;
+      }
+    }
+    require(seed_spent == 1);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
+  }
+}

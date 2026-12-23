@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/compiler",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Lotus (XPI) smart-contract compiler featuring a Pratt parser, Forth IR, nominal hash types, static compute-unit (cu) bounds, and the Edition 2026.2 std/ library.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
@@ -28,6 +28,7 @@
     "dist/",
     "std/",
     "std-pkg/",
+    "vectors/",
     "*.schema.json",
     "README.md"
   ],
@@ -59,6 +60,7 @@
     "./ecash": "./dist/ecash.js",
     "./target-compiler": "./dist/target-compiler.js",
     "./std": "./dist/std.js",
+    "./genesis-check": "./dist/genesis-check.js",
     "./token-metadata": "./dist/token-metadata.js",
     "./diff": "./dist/diff.js",
     "./attestation": "./dist/attestation.js",

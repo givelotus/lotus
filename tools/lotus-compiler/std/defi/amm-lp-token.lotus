@@ -1,0 +1,28 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// AMM LP Token Mint: authorizes minting LP shares only when the pool's singleton `authority_token`
+// coin is spent in the same transaction, and enforces `transfer_rules` on minted outputs when
+// non-zero. Depends only on `(authority_token, transfer_rules)`, never on the controller root.
+token AmmLpToken<authority_token: TokenId, transfer_rules: BranchRoot> {
+  function issue(amount: Amount) {
+    require(amount > 0);
+    auth = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.coin.token_id == authority_token {
+        auth += 1;
+      }
+    }
+    require(auth == 1);
+    if cat(bytes32(transfer_rules), num2bin(0, 0)) != num2bin(0, 32) {
+      for out in tx.outputs {
+        if out.token_id == this.root {
+          require(out.branch_count() == 2);
+          require(out.branch(0) == bytes32(transfer_rules));
+          require(out.requires_branch(transfer_rules));
+          require(!out.exclusive_branch(transfer_rules));
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+
+// Stateful authority/controller coin continuation helper.
+// Appended to the source of each stateful std contract that lists it (src/std.ts),
+// so the continuation rule lives here only.
+//
+// Enforces an output carrying the exact authority `token_id`, exact `val` (1 for singleton
+// authority coins), the exact same branches and paths as `this.coin` (PATHS_INHERIT,
+// branchCount 0, mask 0, wildcard 0), and the new non-zero `next_state` root (state_mode 1,
+// output_mode 0 / OUTPUT_ANY).
+//
+// Template layout (80 bytes):
+//   flags (1 byte)       = 0x29 (41): value EXACT (1) | token EXACT (2<<2) | paths INHERIT (2<<4)
+//   value (8 bytes)      = num2bin(val, 8)
+//   token_id (32 bytes)  = bytes32(token_id)
+//   count/masks (5 bytes)= 0x00, 0x0000, 0x0000 (inherit all branches & paths)
+//   modes (2 bytes)      = 0x01 (state_mode 1 = STATE_TEMPLATE), 0x00 (output_mode 0 = OUTPUT_ANY)
+//   state_root (32 bytes)= bytes32(next_state)
+function is_zero_state_root(root: Bytes32): Bool {
+  return cat(root, num2bin(0, 0)) == num2bin(0, 32);
+}
+
+function continue_stateful_coin(token_id: TokenId, val: Int, next_state: StateRoot): Bool {
+  let hdr: Bytes(8192) = cat(num2bin(41, 1), num2bin(val, 8));
+  let meta: Bytes(8192) = cat(num2bin(0, 5), num2bin(1, 2));
+  let tpl: Bytes(8192) = cat(cat(hdr, bytes32(token_id)), cat(meta, bytes32(next_state)));
+  return enforce_output(tpl, val);
+}
