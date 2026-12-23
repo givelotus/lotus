@@ -7,6 +7,7 @@ import RecordMount from '~/components/RecordMount.vue';
 import ExplorerSearch from '~/components/ExplorerSearch.vue';
 import BlockPage from '~/pages/block/[id].vue';
 import BlocksPage from '~/pages/blocks.vue';
+import HomePage from '~/pages/index.vue';
 import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
 import TxPage from '~/pages/tx/[txid].vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
@@ -33,6 +34,7 @@ function routerFor(path: string) {
     routes: [
       { path: '/', component: Blank },
       { path: '/blocks', component: BlocksPage },
+      { path: '/network', component: HomePage },
       { path: '/block/:id', component: BlockPage },
       { path: '/tx/:txid', component: TxPage },
       { path: '/output/:txid/:outIdx', component: OutputPage },
@@ -144,6 +146,71 @@ describe('blocks page', () => {
     await settle();
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
     expect(wrapper.find('[data-next-page]').exists()).toBe(false);
+  });
+});
+
+describe('network overview', () => {
+  it('shows the at-a-glance tiles, per-block charts and rewards in the latest blocks', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    // Seven blocks hours apart, newest first.
+    const items = [0, 1, 2, 3, 4, 5, 6].map(i => ({ ...block, block_id: (10 + i).toString(16).padStart(64, '0'), height: String(i), time: String(now - 1380 - (6 - i) * 14_000), tx_count: i === 4 ? '2' : '1', size: '1659' })).reverse();
+    const stats = { observed_at: '2026-12-23T16:00:00Z', window_blocks: '7', difficulty: '235789.028533930082167339', hashrate_hs: '90089812859', avg_block_interval_secs: '14000.00',
+      supply: { circulating_atoms: null, cumulative_burned_atoms: null, gross_issuance_atoms: null, annualized_inflation_pct: null },
+      rewards: { total_subsidy_atoms: null, miner_atoms: null, staker_atoms: null, treasury_atoms: null, burned_fees_atoms: null, coinbase_payout_atoms: '11814330480702' },
+      accounting: { scope: 'bounded_native_window', reason: 'x' }, activity: { non_coinbase_tx_count: '1' }, mempool: null, mining_pool: null };
+    const hour = 3_600_000;
+    const routes: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const path = u.pathname.replace('/api/v1/explorer', '');
+      routes.push(path);
+      if (path === '/blocks') return Response.json(env(page(items)));
+      if (path.startsWith('/blocks/')) {
+        const b = items.find(item => path.endsWith(String(item.block_id)))!;
+        return Response.json(env({ ...b, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown',
+          header: { prev_id: b.prev_id, tx_root: h, state_root: h, bits: '440870661', time: b.time, nonce: '1', version: '2', size: b.size, height: b.height },
+          totals: { spent_atoms: '0', reward_atoms: '11814330480702', sent_atoms: '0', burned_atoms: '0' } }));
+      }
+      if (path === '/stats') return Response.json(env(stats));
+      if (path === '/stats/history') {
+        const from = Date.parse(u.searchParams.get('from')!), to = Date.parse(u.searchParams.get('to')!);
+        const rows = [{ bucket_start: new Date(to - 2 * hour).toISOString().replace('.000Z', 'Z'), from_height: '5', through_height: '6', block_count: '2', avg_difficulty: null, hashrate_hs: null,
+          non_coinbase_tx_count: '1', issuance_atoms: null, burned_atoms: null, cumulative_issuance_atoms: null, cumulative_burned_atoms: null, provisional: false }];
+        const iso = (t: number) => new Date(t).toISOString().replace('.000Z', 'Z');
+        return Response.json(env({ ...page(rows), interval: '1h', mode: 'revised', dataset_revision: 'd', history_revision: 'h',
+          history_coverage: { scope: 'canonical_confirmed', from: iso(from), to: iso(to), complete: false, reason: 'recent_window' } }));
+      }
+      return Response.json({ api_version: '1', error: { code: 'index_unavailable', meaning: 'Unavailable' }, snapshot: null, coverage: null }, { status: 503 });
+    }));
+    const router = routerFor('/network');
+    await router.isReady();
+    const wrapper = mount(HomePage, { global: { plugins: [router] } });
+    for (let i = 0; i < 100 && !wrapper.find('.block-charts').exists(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await settle();
+    }
+    expect(useExplorer().state.notice).toBeNull();
+    const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(t => [t.find('.stat-tile__label').text(), t.find('.stat-tile__value').text() + ' | ' + t.find('.stat-tile__detail').text()]));
+    expect(tiles).toMatchObject({
+      'Height': '6 | last block 23m ago',
+      'Block time': '3h 53m | 2 blocks in 24 h',
+      'Estimated hashrate': '90.09 GH/s | ',
+      'Difficulty': '235,800 | ',
+      'Transactions in 24 h': '1 | excl. block rewards',
+    });
+    expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
+      '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
+      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/stats?metric=transactions&range=24h',
+    ]);
+    const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
+    for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
+    expect(cardTitles).toContain('Transactions in latest 7 blocks');
+    expect(wrapper.findAll('.block-charts section').map(s => s.attributes('aria-label'))).toEqual(['Block time', 'Transactions per block']);
+    expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
+    expect(routes.filter(r => r === '/blocks')).toHaveLength(1);
+    expect(routes.filter(r => r.startsWith('/blocks/'))).toHaveLength(7);
+    expect(wrapper.findAll('[data-reward-for]').map(c => c.text())).toEqual(Array(7).fill('11.81M XPI'));
+    wrapper.unmount();
   });
 });
 

@@ -147,7 +147,7 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   );
   main.replaceChildren(...view2.elements);
   view2.start();
-  await wait(() => main.querySelector('a[href="#/stats?metric=hashrate&range=7d"]'));
+  await wait(() => main.querySelector('a[href="#/stats?metric=supply&range=7d"]'));
   assert.equal(main.querySelector('[data-mempool-overview="true"]'), null);
   assert.equal(observedNull, null);
   ctrl2.abort();
