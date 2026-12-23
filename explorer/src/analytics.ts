@@ -168,9 +168,9 @@ function networkNotice(env?: Envelope): string {
   const qualification = record(env?.data.qualification);
   const profile = document.querySelector('.network-label')?.textContent ?? '';
   if (qualification?.network === 'testnet' || /testnet/i.test(profile)) {
-    return 'Lotus testnet · Reference only · No real-money use. Not a market price.';
+    return 'Lotus testnet · No real-money use. Not a market price.';
   }
-  return 'Reference only · Not a market price or redemption promise.' +
+  return 'Not a market price or redemption promise.' +
     (qualification?.chain === 'qualified' ? '' : ' Network qualification not reported.');
 }
 function card(label: string, value: string, detail: string, route: string, exact?: string | null) {

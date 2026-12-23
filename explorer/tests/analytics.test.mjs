@@ -77,7 +77,8 @@ test('dashboard links price and metrics without making claims for missing accoun
   try {
     const view=networkAnalytics(clientFor(calls),controller.signal,envelope({}),[block]);
     const main=win.document.querySelector('main');main.append(...view.elements);
-    assert.match(main.textContent,/Reference only.*Not a market price/);
+    assert.match(main.querySelector('.analytics-warning').textContent,/Not a market price/);
+    assert.doesNotMatch(main.textContent,/Reference only/i,'the panel title already says reference');
     assert.match(main.textContent,/Loading/);
     view.start();
     await wait(()=>main.querySelector('a[href="#/price?metric=usd&range=7d"]'));
