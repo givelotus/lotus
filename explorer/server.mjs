@@ -205,7 +205,7 @@ const assetTypes = {
 };
 // Nuxt client routes served by index.html. Keep in sync with app/utils/routes.ts and stats/web.go.
 const spaRoutePrefixes = ['/stats', '/economics', '/history', '/blocks', '/block/', '/transactions', '/tx/', '/output/',
-  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/branches', '/live'];
+  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/pool', '/branches', '/live'];
 function isSpaRoute(pathname) {
   return spaRoutePrefixes.some(prefix => prefix.endsWith('/')
     ? pathname.startsWith(prefix) && pathname.length > prefix.length
