@@ -3,7 +3,9 @@
 
 const strictUtf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const lenientUtf8 = new TextDecoder('utf-8', { ignoreBOM: true });
-const unsupportedText = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+// Tabs and line breaks (LF, CRLF) are text; no other control character is.
+const unsupportedText = /(?![\t\n]|\r\n)[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+const betweenTextRuns = new RegExp('(?:' + unsupportedText.source + '|\\uFFFD)+', 'u');
 const MIN_TEXT_RUN = 4;
 
 export function hexBytes(hex: string): Uint8Array | null {
@@ -13,7 +15,7 @@ export function hexBytes(hex: string): Uint8Array | null {
   return bytes;
 }
 
-/** The bytes as text, or null unless they are valid UTF-8 without control characters. */
+/** The bytes as text, or null unless they are valid UTF-8 without control characters other than tabs and line breaks. */
 export function printableText(bytes: Uint8Array): string | null {
   try {
     const text = strictUtf8.decode(bytes);
@@ -69,7 +71,7 @@ export function coinbaseText(hex: string): string[] {
   if (!bytes || bytes.length === 0) return [];
   const parts = pushes(bytes);
   if (parts) return parts.slice(startsWithHeight(parts) ? 1 : 0).map(printableText).filter((text): text is string => text !== null && text.trim().length > 0);
-  return lenientUtf8.decode(bytes).split(/[\p{Cc}\p{Bidi_Control}\u2028\u2029\uFFFD]+/u)
+  return lenientUtf8.decode(bytes).split(betweenTextRuns)
     .map(run => run.trim()).filter(run => [...run].length >= MIN_TEXT_RUN);
 }
 
