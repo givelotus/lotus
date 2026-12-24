@@ -18,7 +18,7 @@ useHead(() => ({ title: 'Block ' + id.value + ' · Lotus Explorer' }));
 
 const block = shallowRef<ObjectValue | null>(null);
 const transactionNodes = shallowRef<Node[]>([]);
-const minerMessage = ref<string | null>(null);
+const minerMessage = ref<string[]>([]);
 
 const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const apiRoute = blockApiRoute(id.value);
@@ -38,7 +38,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
     },
     onError: error => load.reportSecondary(error),
   }, container);
-  let message: string | null = null;
+  let message: string[] = [];
   try {
     message = await loadMinerMessage(transactions.env, pinned);
   } catch (error) {
@@ -51,7 +51,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
 }, () => {
   block.value = null;
   transactionNodes.value = [];
-  minerMessage.value = null;
+  minerMessage.value = [];
 });
 
 const prevId = computed(() => {
@@ -134,9 +134,9 @@ const nextHeight = computed(() => {
           <UiButton v-if="nextHeight" :to="'/block/' + nextHeight" flat dense no-caps label="Next block →" />
         </div>
       </UiCard>
-      <section v-if="minerMessage !== null" class="explorer-panel miner-message" data-testid="miner-message">
+      <section v-if="minerMessage.length" class="explorer-panel miner-message" data-testid="miner-message">
         <h3 class="explorer-panel__title">Coinbase message</h3>
-        <p><CoinbaseMessage class="miner-message-text" :text="minerMessage" /></p>
+        <p v-for="(text, i) in minerMessage" :key="i"><CoinbaseMessage class="miner-message-text" :text="text" /></p>
         <p class="explorer-muted">Public block data. The author is unverified.</p>
       </section>
       <RecordMount :nodes="transactionNodes" />

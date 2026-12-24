@@ -147,7 +147,7 @@ async function verify(page, width, height, slow=false) {
   // The throttled run times the first load alone; these are two loads more.
   for(const [path,selector] of slow?[]:[['/block/'+block.block_id,'.miner-message-text'],['/tx/'+coinbase.txid,'.coinbase-data-text']]){
     await page.goto(origin+path);
-    const text=page.locator(selector).last();
+    const text=page.locator(selector);
     await text.waitFor();
     assert.equal(await text.evaluate(el=>el.textContent),message);
     assert.equal(await text.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');

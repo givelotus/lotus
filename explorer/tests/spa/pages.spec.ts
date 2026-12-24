@@ -368,6 +368,7 @@ describe('transaction page', () => {
     expect(useExplorer().state.notice).toBeNull();
     const message = wrapper.find('[data-testid="tx-hero"] .coinbase-data-text');
     expect(message.element.textContent).toBe(text);
+    expect(wrapper.findAll('.coinbase-data-text')).toHaveLength(1);
     expect(message.findAll('a').map(a => a.attributes())).toEqual(links);
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
     expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: detail.wire_size + ' B' });
