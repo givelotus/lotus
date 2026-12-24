@@ -674,9 +674,14 @@ and returns `pubkey` and `signature` as lowercase hex strings.
    approval prompt. `chainAddresses` is canonically included in the
    `browser-connect-auth/1` signed challenge (sorted by CAIP-2 key as
    `chainAddress:<caip2>=<address>` lines) so any post-signing edit, addition,
-   or removal fails BIP-340 verification. `customerInfo` is supplied by the
-   wallet outside the BIP-340 challenge signature and follows the same
-   off-chain privacy invariants as `wallet_fulfillIntent`.
+   or removal fails BIP-340 verification. However, a signed `chainAddresses`
+   entry is only a **claim by the sign-in key** (`pubkey`), **NOT**
+   cryptographic proof that the signer owns or controls the private key for
+   that address (any sign-in key can sign any address string; relying parties
+   that require proof of address ownership MUST verify a separate signature
+   from that address's own key). `customerInfo` is supplied by the wallet
+   outside the BIP-340 challenge signature and follows the same off-chain
+   privacy invariants as `wallet_fulfillIntent`.
 
 ### Authentication session lifecycle
 

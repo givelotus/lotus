@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -190,8 +191,10 @@ type CreateChallengeOptions struct {
 }
 
 // AuthResult is the parsed WalletAuthenticateResult wire payload.
-// ChainAddresses and CustomerInfo are unauthenticated, wallet-supplied metadata
-// outside the 5-field BIP-340 challenge signature.
+// ChainAddresses, when present, is canonically included in the BIP-340
+// challenge signature as a claim by the sign-in key (not proof of address
+// ownership). CustomerInfo is unauthenticated, wallet-supplied metadata
+// outside the BIP-340 challenge signature.
 type AuthResult struct {
 	Scheme    string `json:"scheme"`
 	Pubkey    string `json:"pubkey"`
@@ -202,8 +205,9 @@ type AuthResult struct {
 	ExpiresAt string `json:"expiresAt"`
 	Action    string `json:"action"`
 
-	// ChainAddresses is optional, unauthenticated wallet-supplied metadata
-	// (CAIP-2 chain ID -> address string) outside the BIP-340 signature.
+	// ChainAddresses is optional wallet-supplied metadata (CAIP-2 chain ID ->
+	// address string) canonically signed in the BIP-340 challenge when present.
+	// It is a claim by the sign-in key, not proof that the signer owns the address.
 	ChainAddresses map[string]string `json:"chainAddresses,omitempty"`
 	// CustomerInfo is optional, unauthenticated wallet-supplied profile metadata
 	// outside the BIP-340 signature.
@@ -232,11 +236,12 @@ type VerifiedAuth struct {
 	Action    string `json:"action"`
 	DigestHex string `json:"digestHex"`
 
-	// ChainAddresses is optional, unauthenticated wallet-supplied metadata
-	// outside the 5-field BIP-340 challenge signature.
+	// ChainAddresses is optional wallet-supplied metadata canonically covered
+	// by the BIP-340 challenge signature when present. It is a claim by the
+	// sign-in key, not proof that the signer owns the address.
 	ChainAddresses map[string]string `json:"chainAddresses,omitempty"`
 	// CustomerInfo is optional, unauthenticated wallet-supplied metadata
-	// outside the 5-field BIP-340 challenge signature.
+	// outside the BIP-340 challenge signature.
 	CustomerInfo *CustomerInfo `json:"customerInfo,omitempty"`
 }
 
@@ -424,9 +429,31 @@ func CreateChallenge(opts CreateChallengeOptions) (Challenge, error) {
 	}, nil
 }
 
+func validateChainAddresses(chainAddresses map[string]string) error {
+	if len(chainAddresses) == 0 || len(chainAddresses) > 16 {
+		return newAuthError(ErrInvalidChallenge, "chainAddresses must contain between 1 and 16 entries.")
+	}
+	for chainID, addr := range chainAddresses {
+		if err := ValidateCAIP2(chainID); err != nil {
+			return err
+		}
+		if len(addr) == 0 || len(addr) > 256 || strings.TrimSpace(addr) != addr || forbiddenStmtRe.MatchString(addr) {
+			return newAuthError(ErrInvalidChallenge, fmt.Sprintf("Invalid address for chain %q.", chainID))
+		}
+	}
+	return nil
+}
+
 // BuildCanonicalChallenge builds the exact 6-line UTF-8 canonical challenge string
-// for browser-connect-auth/1.
+// for browser-connect-auth/1 without chainAddresses.
 func BuildCanonicalChallenge(origin, nonce, issuedAt, expiresAt, action string, allowLoopbackHTTP bool) (string, error) {
+	return BuildCanonicalChallengeWithAddresses(origin, nonce, issuedAt, expiresAt, action, nil, allowLoopbackHTTP)
+}
+
+// BuildCanonicalChallengeWithAddresses builds the exact UTF-8 canonical challenge
+// string for browser-connect-auth/1, appending sorted chainAddress:<caip2>=<address>
+// lines (ascending ASCII byte order) when chainAddresses is non-nil.
+func BuildCanonicalChallengeWithAddresses(origin, nonce, issuedAt, expiresAt, action string, chainAddresses map[string]string, allowLoopbackHTTP bool) (string, error) {
 	canonicalOrigin, err := NormalizeOrigin(origin, allowLoopbackHTTP)
 	if err != nil {
 		return "", err
@@ -451,13 +478,39 @@ func BuildCanonicalChallenge(origin, nonce, issuedAt, expiresAt, action string, 
 	if expires.Sub(issued) > MaxChallengeLifetime {
 		return "", newAuthError(ErrInvalidChallenge, "Challenge lifetime exceeds 10 minutes.")
 	}
-	return fmt.Sprintf("%s\norigin:%s\nnonce:%s\nissuedAt:%s\nexpiresAt:%s\naction:%s",
-		AuthScheme, canonicalOrigin, nonce, issuedAt, expiresAt, action), nil
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\norigin:%s\nnonce:%s\nissuedAt:%s\nexpiresAt:%s\naction:%s",
+		AuthScheme, canonicalOrigin, nonce, issuedAt, expiresAt, action)
+	if chainAddresses != nil {
+		if err := validateChainAddresses(chainAddresses); err != nil {
+			return "", err
+		}
+		keys := make([]string, 0, len(chainAddresses))
+		for k := range chainAddresses {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			b.WriteString("\nchainAddress:")
+			b.WriteString(k)
+			b.WriteByte('=')
+			b.WriteString(chainAddresses[k])
+		}
+	}
+	return b.String(), nil
 }
 
-// ChallengeDigest computes the 32-byte BIP-340 tagged hash digest for browser-connect-auth/1.
+// ChallengeDigest computes the 32-byte BIP-340 tagged hash digest for
+// browser-connect-auth/1 without chainAddresses.
 func ChallengeDigest(origin, nonce, issuedAt, expiresAt, action string, allowLoopbackHTTP bool) ([32]byte, error) {
-	canonical, err := BuildCanonicalChallenge(origin, nonce, issuedAt, expiresAt, action, allowLoopbackHTTP)
+	return ChallengeDigestWithAddresses(origin, nonce, issuedAt, expiresAt, action, nil, allowLoopbackHTTP)
+}
+
+// ChallengeDigestWithAddresses computes the 32-byte BIP-340 tagged hash digest
+// for browser-connect-auth/1, including canonical chainAddresses lines when
+// chainAddresses is non-nil.
+func ChallengeDigestWithAddresses(origin, nonce, issuedAt, expiresAt, action string, chainAddresses map[string]string, allowLoopbackHTTP bool) ([32]byte, error) {
+	canonical, err := BuildCanonicalChallengeWithAddresses(origin, nonce, issuedAt, expiresAt, action, chainAddresses, allowLoopbackHTTP)
 	if err != nil {
 		return [32]byte{}, err
 	}
@@ -541,14 +594,14 @@ func ParseAuthResult(raw []byte, maxBytes int) (AuthResult, error) {
 		}
 		parsedChains := make(map[string]string, len(chainsMap))
 		for k, v := range chainsMap {
-			if err := ValidateCAIP2(k); err != nil {
-				return AuthResult{}, err
-			}
 			addr, ok := v.(string)
-			if !ok || len(addr) == 0 || len(addr) > 256 || strings.TrimSpace(addr) != addr {
+			if !ok {
 				return AuthResult{}, newAuthError(ErrInvalidChallenge, fmt.Sprintf("Invalid address for chain %q.", k))
 			}
 			parsedChains[k] = addr
+		}
+		if err := validateChainAddresses(parsedChains); err != nil {
+			return AuthResult{}, err
 		}
 		res.ChainAddresses = parsedChains
 	}
@@ -749,7 +802,7 @@ func VerifyAuthResult(result AuthResult, opts VerifyAuthOptions) (VerifiedAuth, 
 		return VerifiedAuth{}, newAuthError(ErrExpired, "Authentication challenge has expired.")
 	}
 
-	digest, err := ChallengeDigest(responseOrigin, result.Nonce, result.IssuedAt, result.ExpiresAt, result.Action, opts.AllowLoopbackHTTP)
+	digest, err := ChallengeDigestWithAddresses(responseOrigin, result.Nonce, result.IssuedAt, result.ExpiresAt, result.Action, result.ChainAddresses, opts.AllowLoopbackHTTP)
 	if err != nil {
 		return VerifiedAuth{}, err
 	}
