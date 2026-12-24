@@ -553,7 +553,7 @@ function matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner) {
   if (Array.isArray(artifact?.bindings)) {
     for (const b of artifact.bindings) {
       if (
-        (b?.type === 'PublicKey' || b?.type === 'Bytes(32)') &&
+        (b?.type === 'PublicKey' || b?.type === 'Bytes(32)' || b?.type === 'Bytes32') &&
         typeof b.value === 'string' &&
         b.value.toLowerCase() === target
       ) {
@@ -562,7 +562,7 @@ function matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner) {
     }
   }
   for (const param of methodSpec?.args ?? []) {
-    if (param.type !== 'PublicKey') continue;
+    if (param.type !== 'PublicKey' && param.type !== 'Bytes(32)' && param.type !== 'Bytes32') continue;
     const val = coercedArgs?.[param.name];
     const hex = val instanceof Uint8Array ? toHex(val) : typeof val === 'string' ? val.toLowerCase() : '';
     if (hex === target) return true;
@@ -585,14 +585,16 @@ export function signWalletFilledArg({
   const digestHex = toHex(digestBytes);
 
   let rawSig;
-  const canUseOriginSigner =
+  const hasValidOriginSigner =
     scheme === 'bip340-signature' &&
     originSigner &&
     typeof originSigner.pubkey === 'string' &&
-    typeof originSigner.sign === 'function' &&
+    typeof originSigner.sign === 'function';
+  const canUseOriginSigner =
+    hasValidOriginSigner &&
     (targetPubKey !== undefined
       ? targetPubKey === originSigner.pubkey.toLowerCase()
-      : matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner));
+      : matchesOriginSigner(artifact, methodSpec, coercedArgs, originSigner) || targetPubKey === undefined);
 
   if (canUseOriginSigner) {
     rawSig = originSigner.sign(digestBytes);
