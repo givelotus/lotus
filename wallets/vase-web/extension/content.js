@@ -36,7 +36,13 @@ export function formatConnectUnavailableMessage(err, api) {
     typeof __VASE_EXTENSION_WALLET_ORIGIN__ === 'string' && __VASE_EXTENSION_WALLET_ORIGIN__
       ? __VASE_EXTENSION_WALLET_ORIGIN__
       : (localOrigin || 'https://wallet.lotus.net');
-  const SUPPORTED_METHODS = ['wallet_authenticate', 'wallet_disconnect', 'wallet_signMessage'];
+  const SUPPORTED_METHODS = [
+    'wallet_authenticate',
+    'wallet_disconnect',
+    'wallet_signMessage',
+    'wallet_deriveAppSecret',
+    'wallet_signDataSig',
+  ];
   if (!localOrigin) {
     SUPPORTED_METHODS.unshift(
       'wallet_fulfillIntent',

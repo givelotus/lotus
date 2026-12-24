@@ -50,6 +50,22 @@ test('the genesis block strip card names the block, not a reward', async t => {
   assert.equal(strip.querySelector('.block-strip-reward').textContent, 'Genesis');
 });
 
+test('the genesis block summary names its outputs and reports no reward', async t => {
+  const win = new Window({url: 'http://127.0.0.1:9000/'});
+  t.after(() => win.happyDOM.abort());
+  globalThis.window = win;
+  globalThis.document = win.document;
+  const {blockSummary, recentBlockActivity} = await import('../dist/records.js');
+  const totals = {spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0'};
+  const [summary] = blockSummary({...block, height: '0', confirmations: '15', totals});
+  const labels = [...summary.querySelectorAll('dt')].map(dt => dt.textContent);
+  assert.ok(labels.includes('Genesis outputs'));
+  assert.ok(!labels.includes('Block reward'));
+  assert.equal(summary.querySelectorAll('dd')[labels.indexOf('Genesis outputs')].textContent, '100000000');
+  const [, strip] = recentBlockActivity([{...block, height: '0', totals}]);
+  assert.equal(strip.querySelector('.block-strip-reward').textContent, 'Genesis');
+});
+
 test('recentBlockActivity strip toggle persists preference and renders block cards', async t => {
   const win = new Window({url: 'http://127.0.0.1:9000/'});
   t.after(() => win.happyDOM.abort());
