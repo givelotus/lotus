@@ -49,6 +49,8 @@ interface LotusUnconfirmedSpend {
 export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
   /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
   readonly tokenId?: string;
+  /** Present (64 lowercase hex) when a token UTXO follows the token-output rule `[R, owner]` / `[[0, 1]]`. */
+  readonly transferRulesRoot?: string;
   readonly txStatus?: "confirmed";
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -58,6 +60,7 @@ export interface LotusPendingCoin {
   readonly outIdx: number;
   readonly value: bigint;
   readonly tokenId?: string;
+  readonly transferRulesRoot?: string;
   readonly txStatus: LotusPendingStatus;
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -99,6 +102,12 @@ export interface LotusTxOutputSummary {
 export interface LotusIndexer extends LotusCoinReader {
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
   listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
+  /** Look up an output (confirmed or mempool) by branch root + outpoint. */
+  findUnconfirmedOutput?(
+    branchRoot: string,
+    txid: string,
+    outIdx: number
+  ): Promise<LotusTxOutputSummary | undefined>;
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
@@ -295,16 +304,28 @@ export function chronikLotusIndexer(params: {
       record.hasToken === true &&
       record.tokenId !== ZERO_TOKEN &&
       hash.test(record.tokenId);
+    const isSingleKeyhash =
+      record.branches.length === 1 &&
+      record.branches[0] === root &&
+      record.paths.length === 1 &&
+      record.paths[0].length === 1 &&
+      record.paths[0][0] === 0;
+    const isRuledToken =
+      isNativeToken &&
+      record.branches.length === 2 &&
+      hash.test(record.branches[0]) &&
+      record.branches[0] !== root &&
+      record.branches[1] === root &&
+      record.paths.length === 1 &&
+      record.paths[0].length === 2 &&
+      record.paths[0][0] === 0 &&
+      record.paths[0][1] === 1;
     if (
       (unspentOnly && record.spend !== undefined) ||
       (!isNativeXpi && !isNativeToken) ||
       record.hasState !== false ||
       record.isBurn !== false ||
-      record.branches.length !== 1 ||
-      record.branches[0] !== root ||
-      record.paths.length !== 1 ||
-      record.paths[0].length !== 1 ||
-      record.paths[0][0] !== 0
+      (!isSingleKeyhash && !isRuledToken)
     ) {
       return null;
     }
@@ -335,6 +356,7 @@ export function chronikLotusIndexer(params: {
       outIdx: record.outIdx,
       value: record.value,
       ...(isNativeToken ? { tokenId: record.tokenId } : {}),
+      ...(isRuledToken ? { transferRulesRoot: record.branches[0] } : {}),
       ...(unconfirmedSpend && { unconfirmedSpend }),
     };
     const creation = record.creation;
@@ -729,6 +751,21 @@ export function chronikLotusIndexer(params: {
     transactionStatus,
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];
+      const toSummary = (record: LotusOutputRecord): LotusTxOutputSummary => ({
+        outIdx: record.outIdx,
+        value: record.value,
+        branches: record.branches,
+        paths: record.paths,
+        ...(record.hasToken && record.tokenId && record.tokenId !== ZERO_TOKEN
+          ? { tokenId: record.tokenId }
+          : {}),
+        ...(record.hasState && record.stateRoot && record.stateRoot !== ZERO_TOKEN
+          ? { stateRoot: record.stateRoot }
+          : {}),
+        ...(record.isBurn ? { burn: true } : {}),
+        height: record.creation?.height !== undefined ? Number(record.creation.height) : undefined,
+        spent: record.spend !== undefined || record.unconfirmedSpend !== undefined,
+      });
       const fetchWithToken = async (snapshotToken: string) => {
         const items: LotusTxOutputSummary[] = [];
         let cursor: string | undefined;
@@ -739,21 +776,7 @@ export function chronikLotusIndexer(params: {
             ...(cursor ? { cursor } : {}),
           });
           for (const record of response.items ?? []) {
-            items.push({
-              outIdx: record.outIdx,
-              value: record.value,
-              branches: record.branches,
-              paths: record.paths,
-              ...(record.hasToken && record.tokenId && record.tokenId !== ZERO_TOKEN
-                ? { tokenId: record.tokenId }
-                : {}),
-              ...(record.hasState && record.stateRoot && record.stateRoot !== ZERO_TOKEN
-                ? { stateRoot: record.stateRoot }
-                : {}),
-              ...(record.isBurn ? { burn: true } : {}),
-              height: record.creation?.height !== undefined ? Number(record.creation.height) : undefined,
-              spent: record.spend !== undefined,
-            });
+            items.push(toSummary(record));
           }
           if (response.exhausted !== false || !response.nextCursor) break;
           cursor = response.nextCursor;
@@ -763,14 +786,50 @@ export function chronikLotusIndexer(params: {
       const now = Date.now();
       if (txOutputsSnapshot && now - txOutputsSnapshot.at < 10_000) {
         try {
-          return await fetchWithToken(txOutputsSnapshot.token);
+          const cached = await fetchWithToken(txOutputsSnapshot.token);
+          if (cached.length > 0) return cached;
         } catch {
-          txOutputsSnapshot = null;
+          // Fall through and refresh snapshot token (e.g., tx confirmed after cached snapshot).
         }
+        txOutputsSnapshot = null;
       }
       const { token } = await nativeBlock(1);
       txOutputsSnapshot = { token, at: Date.now() };
-      return fetchWithToken(token);
+      try {
+        return await fetchWithToken(token);
+      } catch (error) {
+        if (error instanceof ChronikHttpError && error.status === 404) {
+          return [];
+        }
+        throw error;
+      }
+    },
+    async findUnconfirmedOutput(branchRoot, txid, outIdx) {
+      if (!hash.test(branchRoot) || !hash.test(txid) || !Number.isSafeInteger(outIdx) || outIdx < 0) {
+        return undefined;
+      }
+      const response = await chronik.branchUtxos({ anyBranch: [branchRoot], pageSize: 100 });
+      const candidates = [
+        ...(response.unconfirmedItems ?? []).map((entry) => entry.record),
+        ...(response.items ?? []).map((entry) => entry.record),
+      ];
+      const match = candidates.find((record) => record.txid === txid && record.outIdx === outIdx);
+      if (!match) return undefined;
+      return {
+        outIdx: match.outIdx,
+        value: match.value,
+        branches: match.branches,
+        paths: match.paths,
+        ...(match.hasToken && match.tokenId && match.tokenId !== ZERO_TOKEN
+          ? { tokenId: match.tokenId }
+          : {}),
+        ...(match.hasState && match.stateRoot && match.stateRoot !== ZERO_TOKEN
+          ? { stateRoot: match.stateRoot }
+          : {}),
+        ...(match.isBurn ? { burn: true } : {}),
+        height: match.creation?.height !== undefined ? Number(match.creation.height) : undefined,
+        spent: match.spend !== undefined || match.unconfirmedSpend !== undefined,
+      };
     },
     async broadcast(rawHex, expectedTxid) {
       try {

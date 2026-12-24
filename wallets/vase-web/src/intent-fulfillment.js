@@ -13,6 +13,7 @@ import {
   validateSessionAllowancePayload,
   validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
+import { reverseHex32 } from '@givelotus/lotus-wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
 import { defaultCouponDropStore } from './coupon-drops.js';
 import {
@@ -226,17 +227,20 @@ export async function handleFulfillIntentRequest(
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
       });
     } else {
-      const signerOrigin =
-        effectiveOrigin || (isUnverifiedRelayed ? validAttestation?.claimedOrigin : undefined);
+      const contractOrigin = isUnverifiedRelayed ? undefined : effectiveOrigin;
+      if (contractOrigin && typeof wallet.watchOriginIdentity === 'function') {
+        await wallet.watchOriginIdentity(contractOrigin);
+      }
       const originSigner =
-        signerOrigin && typeof getOriginSigner === 'function'
-          ? await getOriginSigner(signerOrigin)
+        contractOrigin && typeof getOriginSigner === 'function'
+          ? await getOriginSigner(contractOrigin)
           : undefined;
       preparedContractCall = await prepareVerifiedContractCall({
         intent,
         caip2: validated.caip2,
         wallet,
         originSigner,
+        requestingOrigin: contractOrigin,
       });
     }
 
@@ -264,7 +268,7 @@ export async function handleFulfillIntentRequest(
       } else {
         const s = preparedContractCall.summary;
         const hasNegativeTokenDelta = Array.isArray(s.tokenDeltas) && s.tokenDeltas.some((t) => t.deltaAtoms < 0n);
-        const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset));
+        const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset || o.tokenId));
         hasTokenOutflow = hasNegativeTokenDelta || hasTokenOutput;
         maxFeeAtoms = s.maxFeeAtoms;
         if (s.mode === 'fund' || s.mode === 'cofund') {
@@ -274,14 +278,13 @@ export async function handleFulfillIntentRequest(
           netOutflowAtoms = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
         }
         const roots = new Set([s.contractRoot.toLowerCase()]);
-        for (const ci of intent.contractInputs ?? []) {
-          for (const b of ci.coin?.branches ?? []) {
-            roots.add(b.toLowerCase());
-          }
+        for (const root of s.branchRoots ?? []) {
+          if (typeof root === 'string' && root) roots.add(root.toLowerCase());
         }
         branchRoots = [...roots];
-        methodName = s.methodName;
-        walletChecksPassed = s.walletChecks.passed === s.walletChecks.total;
+        const invokedMethods = Array.isArray(s.methods) && s.methods.length > 0 ? s.methods : [s.methodName];
+        methodName = invokedMethods.length === 1 ? invokedMethods[0] : undefined;
+        walletChecksPassed = s.walletChecks.passed === s.walletChecks.total && s.vmVerified !== false;
       }
 
       const checkParams = {
@@ -532,10 +535,16 @@ export async function handleFulfillIntentRequest(
       await allowanceStore.flush?.();
     }
 
-    const txid = tx.txid ?? tx.txHash;
+    const isLotusCaip2 = validated.caip2.startsWith('bip122:');
+    const toDisplayTxid = (value) =>
+      isLotusCaip2 && typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)
+        ? reverseHex32(value.toLowerCase())
+        : value;
+    const txid = toDisplayTxid(tx.txid ?? tx.txHash);
+    const txhash = tx.txHash ? toDisplayTxid(tx.txHash) : undefined;
     const result = {
       txid,
-      ...(tx.txHash ? { txhash: tx.txHash } : {}),
+      ...(txhash ? { txhash } : {}),
       ...(tx.rawTx ? { rawTx: tx.rawTx } : {}),
       broadcast: tx.broadcast !== false,
       ...(customerInfo ? { customerInfo } : {}),

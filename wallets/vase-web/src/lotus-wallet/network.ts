@@ -36,6 +36,10 @@ import {
   type LotusOutput,
 } from "@givelotus/nakamoto/lotus";
 import { randomBytes } from "@noble/hashes/utils";
+import {
+  HOLDER_WALLET_WITNESS_DELTA_BYTES,
+  lotusHolderWalletTemplate,
+} from "./transfer-rules.js";
 
 export interface NativeOutput extends BaseNativeOutput {
   /** Optional 32-byte lowercase hex native tokenId (flags = 0x01). */
@@ -168,6 +172,14 @@ function keyhashDestination(chain: LotusChainDescriptor, xOnlyPublicKey: Uint8Ar
   };
 }
 
+function holderWalletDestination(chain: LotusChainDescriptor, xOnlyPublicKey: Uint8Array) {
+  const template = lotusHolderWalletTemplate(xOnlyPublicKey);
+  return {
+    root: toHex(lotusBranchLeaf(chain, template.script)),
+    template,
+  };
+}
+
 /** The type-1 keyhash address, branch root and spend template of an x-only key. */
 export function lotusKeyhashDestination(network: LotusNetwork, xOnlyPublicKey: Uint8Array) {
   return keyhashDestination(lotusChain(network), xOnlyPublicKey);
@@ -180,6 +192,8 @@ export interface KeyhashSpend {
   readonly value: bigint;
   /** Optional 32-byte lowercase hex native tokenId when spending a token UTXO. */
   readonly tokenId?: string;
+  /** Spend template for this coin (`"keyhash"` default, or `"holder-wallet"` for `HolderWallet<owner>`). */
+  readonly spendTemplate?: "keyhash" | "holder-wallet";
   /** 32-byte secp256k1 secret. */
   readonly secret: Uint8Array;
 }
@@ -325,7 +339,10 @@ function signTransaction(
       const signer = signingKey("schnorr", { key: key.value, aux });
       key.value.bytes.fill(0);
       if (!signer.ok) throw new Error(`Invalid Lotus key: ${signer.error.code}`);
-      const destination = keyhashDestination(chain, signer.value.publicKey);
+      const destination =
+        spend.spendTemplate === "holder-wallet"
+          ? holderWalletDestination(chain, signer.value.publicKey)
+          : keyhashDestination(chain, signer.value.publicKey);
       return {
         prevTxid: fromHex(spend.txid, 32),
         prevIndex: spend.outIdx,
@@ -339,7 +356,12 @@ function signTransaction(
       inputs,
       outputs: encodedOutputs,
     });
-    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs, chain);
+    const holderWalletCount = params.inputs.filter(
+      (spend) => spend.spendTemplate === "holder-wallet"
+    ).length;
+    const expectedSize =
+      keyhashTransactionSize(inputs.length, params.outputs, chain) -
+      holderWalletCount * HOLDER_WALLET_WITNESS_DELTA_BYTES;
     if (signed.raw.length !== expectedSize) {
       throw new Error(`Unexpected native transaction size (${signed.raw.length} !== ${expectedSize})`);
     }
@@ -377,6 +399,7 @@ export function bindLotusPaymentCodec(chain: LotusChainDescriptor) {
     addressRoot: (address: string) => addressRoot(chain, address),
     parseRecipient: (address: string) => parseRecipientForChain(chain, address),
     keyhashDestination: (publicKey: Uint8Array) => keyhashDestination(chain, publicKey),
+    holderWalletDestination: (publicKey: Uint8Array) => holderWalletDestination(chain, publicKey),
     signPayment: (payment: {
       readonly inputs: readonly KeyhashSpend[];
       readonly outputs: readonly NativeOutput[];

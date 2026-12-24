@@ -194,25 +194,55 @@ export function canAttemptSilentFulfill(request, verifiedOrigin, sessionData, cu
     }
 
     if (intent.kind === 'contractCall') {
-      if (Array.isArray(rec.allowedMethods) && rec.allowedMethods.length > 0) {
-        if (typeof intent.method !== 'string' || !rec.allowedMethods.includes(intent.method)) {
-          return false;
-        }
+      if (Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o?.asset || o?.tokenId))) {
+        return false;
       }
-      if (Array.isArray(rec.allowedBranchRoots) && rec.allowedBranchRoots.length > 0) {
-        const roots = new Set();
-        if (typeof intent.artifact?.policy?.root === 'string' && intent.artifact.policy.root) {
-          roots.add(intent.artifact.policy.root.toLowerCase());
-        }
-        if (Array.isArray(intent.contractInputs)) {
-          for (const ci of intent.contractInputs) {
-            if (Array.isArray(ci?.coin?.branches)) {
-              for (const b of ci.coin.branches) {
-                if (typeof b === 'string' && b) roots.add(b.toLowerCase());
+      const methods = new Set();
+      if (typeof intent.method === 'string' && intent.method) {
+        methods.add(intent.method);
+      } else {
+        return false;
+      }
+      const roots = new Set();
+      if (typeof intent.artifact?.policy?.root === 'string' && intent.artifact.policy.root) {
+        roots.add(intent.artifact.policy.root.toLowerCase());
+      }
+      if (Array.isArray(intent.contractInputs)) {
+        for (const ci of intent.contractInputs) {
+          if (ci?.spend !== undefined) {
+            if (!ci.spend || typeof ci.spend !== 'object' || !Array.isArray(ci.spend.witnesses) || ci.spend.witnesses.length === 0) {
+              return false;
+            }
+            for (const witness of ci.spend.witnesses) {
+              if (
+                !witness ||
+                typeof witness !== 'object' ||
+                typeof witness.method !== 'string' ||
+                !witness.method ||
+                typeof witness.artifact?.policy?.root !== 'string' ||
+                !witness.artifact.policy.root
+              ) {
+                return false;
               }
+              methods.add(witness.method);
+              roots.add(witness.artifact.policy.root.toLowerCase());
+            }
+          }
+          if (Array.isArray(ci?.coin?.branches)) {
+            for (const b of ci.coin.branches) {
+              if (typeof b === 'string' && b) roots.add(b.toLowerCase());
             }
           }
         }
+      }
+      if (Array.isArray(rec.allowedMethods) && rec.allowedMethods.length > 0) {
+        for (const m of methods) {
+          if (!rec.allowedMethods.includes(m)) {
+            return false;
+          }
+        }
+      }
+      if (Array.isArray(rec.allowedBranchRoots) && rec.allowedBranchRoots.length > 0) {
         if (roots.size === 0) {
           return false;
         }
