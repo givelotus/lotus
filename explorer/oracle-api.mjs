@@ -84,8 +84,21 @@ async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRev
   ]);
   return datasets(electricity,efficiency);
 }
-function methodology(testnet,identity){
-  return {methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
+// The owner's chosen mainnet basis: half of each priced native coinbase payout.
+export const MAINNET_REWARD_SHARE={numerator:1n,denominator:2n};
+/** What the energy-spend reference divides by on this network. */
+export function rewardBasisFor(testnet,mainnet){
+  if(testnet)return {rewardBasis:'native_coinbase_payout'};
+  if(mainnet)return {rewardBasis:'native_coinbase_payout_share',rewardShare:MAINNET_REWARD_SHARE};
+  return {rewardBasis:'verified_miner_reward'};
+}
+function basisFields(basis){
+  return {reward_basis:basis.rewardBasis,...(basis.rewardShare?{reward_share:{numerator:String(basis.rewardShare.numerator),denominator:String(basis.rewardShare.denominator)}}:{})};
+}
+function methodology(testnet,identity,basis=rewardBasisFor(testnet,false)){
+  return {...basisFields(basis),
+    ...(basis.rewardShare?{reward_basis_rule:'matching_reward_atoms = floor(sum of priced native coinbase payout atoms × 1/2); genesis excluded.'}:{}),
+    methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
     sources:{electricity:{series_id:'EIA-EPM-5.3-US-industrial-monthly',provider:'U.S. Energy Information Administration',unit:'USD/kWh',
       source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',provenance_url:'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_03',kind:'industrial retail, not wholesale'},
       efficiency:{series_id:'lotus-blake3-nonce-trial-efficiency',unit:'J/GH',method:'Curated measured complete Lotus nonce trials and same-boundary energy, or separately labeled versioned testnet scenario; generic BLAKE3 and SHA-256 benchmarks are not comparable.'}},
@@ -156,10 +169,10 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const observation=await source.collect({windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
-  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity),observation);
+  const basis=rewardBasisFor(testnetReference,context.mainnet===true);
+  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity,basis),observation);
   let dataset, data, items, historyCoverage, historyRevision;
   const observedAt=new Date(context.now?.()??Date.now()).toISOString();
-  const rewardBasis=testnetReference?'native_coinbase_payout':'verified_miner_reward';
   try{
     if(durable){
       const query=new URLSearchParams({from:range.from,to:range.to,interval});
@@ -168,7 +181,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
       const validated=durableSeries(raw,context.identity,observation.snapshot,range);
       dataset=validated.sourceData;
       historyRevision=raw.revision;
-      items=durableItems(raw,dataset,route,testnetReference,asKnownAt);
+      items=durableItems(raw,dataset,route,basis,asKnownAt);
       const step=interval==='1h'?3600000:day;
       const earliest=Math.floor(Number(raw.timestamp_from)*1000/step)*step;
       const latest=Math.floor(Number(raw.timestamp_through)*1000/step)*step;
@@ -202,10 +215,10 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
           (!asKnownAt||Date.parse(r.first_verified_at)<=Date.parse(asKnownAt)))
           .sort((a,b)=>a.effective_from.localeCompare(b.effective_from)||a.first_verified_at.localeCompare(b.first_verified_at)||a.id.localeCompare(b.id));
       }else{
-        const metrics=metricsFrom(observation.blocksAsc),options={...schedules(dataset,asKnownAt),rewardBasis};
+        const metrics=metricsFrom(observation.blocksAsc),options={...schedules(dataset,asKnownAt),...basis};
         if(route==='/price') {
           data=computeEnergyPriceSnapshot(metrics,{...options,windowBlocks,observedAt});
-          data.qualification=qualify(data,testnetReference,dataset,context.now?.()??Date.now());
+          data.qualification=qualify(data,testnetReference,dataset,context.now?.()??Date.now(),basis.rewardBasis!=='verified_miner_reward');
           data.qualification.profile=context.identity?.profile??null;
           data.qualification.block_one=context.identity?.block_one??null;
           data.dataset_revision=dataset.revision;

@@ -191,3 +191,32 @@ test('public observation pages shrink to preserve byte bound and continue exactl
   const second=await request('page_size=100&snapshot_token=pinned&cursor='+first.data.next_cursor);
   assert.equal(second.data.items[0].id,String(first.data.items.length).padStart(4,'0'));
 });
+
+test('mainnet divides by half of each priced coinbase payout, rounding an odd total down', async () => {
+  const odd = {async collect({windowBlocks}) {
+    return {snapshot, coverage, snapshot_token: 'pinned', blocksAsc: [0n, 1n, 2n].map((height, i) => ({
+      height, time: 1796420000 + i * 120, bits: 0x1e7fffffn, nonCoinbaseTxCount: 0, singleNativeCoinbasePayout: true,
+      grossNativeCoinbasePayoutAtoms: height === 2n ? 5_000_000_001n : 5_000_000_000n,
+    })).slice(-windowBlocks)};
+  }};
+  const read = async (route, testnet, mainnet) => JSON.parse((await oracleRead(odd, route, new URLSearchParams(''),
+    verified, new AbortController().signal, testnet, {dataset, mainnet})).bytes).data;
+  const half = await read('/price', false, true);
+  const whole = await read('/price', true, false);
+  assert.equal(half.assumptions.reward_basis, 'native_coinbase_payout_share');
+  assert.deepEqual(half.assumptions.reward_share, {numerator: '1', denominator: '2'});
+  // Genesis excluded; floor((5000000000 + 5000000001) / 2).
+  assert.equal(half.calculation_coverage.matching_reward_atoms, '5000000000');
+  assert.equal(half.avg_coinbase_payout_atoms, '5000000000');
+  assert.equal(whole.calculation_coverage.matching_reward_atoms, '10000000001');
+  assert.equal(whole.assumptions.reward_basis, 'native_coinbase_payout');
+  assert.equal(whole.assumptions.reward_share, undefined);
+  const ratio = Number(half.avu_per_xpi) / Number(whole.avu_per_xpi);
+  assert.ok(ratio > 1.9999 && ratio < 2.0001, String(ratio));
+  const method = await read('/oracle/methodology', false, true);
+  assert.equal(method.reward_basis, 'native_coinbase_payout_share');
+  assert.deepEqual(method.reward_share, {numerator: '1', denominator: '2'});
+  const unobserved = await read('/price', false, false);
+  assert.equal(unobserved.avu_per_xpi, null);
+  assert.equal(unobserved.assumptions.reward_basis, 'verified_miner_reward');
+});

@@ -58,8 +58,10 @@ export function durableSeries(series, identity, snapshot, range) {
   if(series.source_revision!==sourceData.revision)throw new Error('History source revision differs');
   return {series,sourceData};
 }
-export function durableItems(series, sourceData, route, testnet, asKnownAt) {
-  const options = schedules(sourceData,asKnownAt);
+// basis is rewardBasisFor() from oracle-api.mjs.
+export function durableItems(series, sourceData, route, basis, asKnownAt) {
+  const options = {...schedules(sourceData,asKnownAt),...basis};
+  const usesPayout = basis.rewardBasis!=='verified_miner_reward';
   return series.items.map(b=>{
     const count = integer(b.block_count), priced = integer(b.priced_block_count);
     const difficulty = unknownInteger(b.sum_difficulty_scaled);
@@ -78,11 +80,12 @@ export function durableItems(series, sourceData, route, testnet, asKnownAt) {
       issuance_atoms:null,burned_atoms:null,cumulative_issuance_atoms:null,cumulative_burned_atoms:null,
       circulating_atoms:null,net_issuance_atoms:null,miner_atoms:null,foundation_atoms:null,treasury_atoms:null,
       gross_coinbase_payout_atoms:b.gross_coinbase_payout_atoms,explicit_burn_atoms:b.explicit_burn_atoms};
-    const ref = computeReference([{time:Date.parse(b.bucket_start)/1000,work,payoutAtoms:testnet?payout:null}],options);
+    const ref = computeReference([{time:Date.parse(b.bucket_start)/1000,work,payoutAtoms:usesPayout?payout:null}],options);
     const e = ref.efficiencies[0], r = ref.rates[0];
-    return {...common,avu_per_xpi:ref.avu,usd_per_xpi:ref.usd,expected_work:b.expected_work,matching_reward_atoms:testnet?b.gross_coinbase_payout_atoms:null,
+    return {...common,avu_per_xpi:ref.avu,usd_per_xpi:ref.usd,expected_work:b.expected_work,matching_reward_atoms:ref.payout?.toString()??null,
       avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:average(payout,priced),
-      reward_basis:testnet?'native_coinbase_payout':'verified_miner_reward',
+      reward_basis:basis.rewardBasis,
+      ...(basis.rewardShare?{reward_share:{numerator:String(basis.rewardShare.numerator),denominator:String(basis.rewardShare.denominator)}}:{}),
       efficiency_j_per_gh:e?String(e.efficiencyJPerGh):null,usd_per_kwh:r?String(r.usdPerKwh):null,
       efficiency_observation_id:e?.observationId??null,electricity_observation_id:r?.observationId??null,
       energy_assumption_status:e?.status??'unavailable',

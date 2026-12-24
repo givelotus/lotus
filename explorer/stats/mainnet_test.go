@@ -95,7 +95,7 @@ func TestWebMainnetPinsGenesis(t *testing.T) {
 
 	cfg, err := parse("--pinned", map[string]string{"LOTUS_PROFILE": mainnetID})
 	if err != nil || cfg.checkpointWire != mainnet.GenesisChronikHex || cfg.statsIdentity.checkpointHeight() != 0 ||
-		!cfg.indexProfileFromNode || cfg.testnetReference || cfg.networkLabel != "LOTUS" {
+		!cfg.indexProfileFromNode || cfg.testnetReference || cfg.rewardBasis != mainnetRewardShare || cfg.networkLabel != "LOTUS" {
 		t.Fatalf("mainnet = %+v, %v", cfg, err)
 	}
 	for name, values := range map[string]map[string]string{
@@ -115,7 +115,7 @@ func TestWebMainnetPinsGenesis(t *testing.T) {
 		}
 	}
 	unchanged, err := parse("--public-testnet", map[string]string{"LOTUS_PROFILE": testnetID, "LOTUS_BLOCK_ONE_RPC": testnet.Block1RPCHex})
-	if err != nil || !unchanged.testnetReference || unchanged.indexProfileFromNode || unchanged.statsIdentity.checkpointHeight() != 1 ||
+	if err != nil || !unchanged.testnetReference || unchanged.rewardBasis != testnetRewardBasis || unchanged.indexProfileFromNode || unchanged.statsIdentity.checkpointHeight() != 1 ||
 		unchanged.checkpointWire != convertNodeHash(testnet.Block1RPCHex, testnet.RPCGenesisByteOrder) ||
 		unchanged.binding.IndexProfile != testnet.ChronikIndexProfileID {
 		t.Fatalf("testnet = %+v, %v", unchanged, err)
