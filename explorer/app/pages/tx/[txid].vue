@@ -126,7 +126,7 @@ async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string 
       const label = input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data';
       appendCoinbaseData(cards[i]!, hex, label, false);
       const texts = coinbaseText(hex);
-      if (texts.length) found.push({ label: input.kind === 'legacy_coinbase' ? 'Message' : 'Miner message', texts });
+      if (texts.length) found.push({ label: input.kind === 'legacy_coinbase' ? 'Message' : 'Coinbase message', texts });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) throw error;
       onError(error);
