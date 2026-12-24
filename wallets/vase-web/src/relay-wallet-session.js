@@ -368,12 +368,12 @@ export function createRelayWalletSession({
         await closeInternal('Relay session epoch limit reached.', { notifyPeer: false });
         return;
       }
-      const nextKey = ratchetDirectionalKey(
-        outboundKey,
+      const nextKey = ratchetDirectionalKey({
+        currentKey: outboundKey,
         sessionTopicBytes,
-        DIRECTION_W2D,
+        direction: DIRECTION_W2D,
         nextEpoch,
-      );
+      });
       zeroize(outboundKey);
       outboundKey = nextKey;
       outboundEpoch = nextEpoch;
@@ -433,7 +433,12 @@ export function createRelayWalletSession({
 
     let cursorKey = new Uint8Array(baseEntry.key);
     for (let e = highestInboundEpoch + 1; e <= epoch; e += 1) {
-      const nextKey = ratchetDirectionalKey(cursorKey, sessionTopicBytes, DIRECTION_D2W, e);
+      const nextKey = ratchetDirectionalKey({
+        currentKey: cursorKey,
+        sessionTopicBytes,
+        direction: DIRECTION_D2W,
+        nextEpoch: e,
+      });
       zeroize(cursorKey);
       cursorKey = nextKey;
       inboundEpochKeys.set(e, { key: new Uint8Array(cursorKey) });
