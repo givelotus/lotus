@@ -1392,6 +1392,43 @@ async function performAccount(action,args) {
         inspectMode();
         return 'This wallet is now connected to your Lotus account.';
       }
+      if(action==='switch-wallet' || action==='create-named') {
+        let switched;
+        try {
+          switched=await openAccountWallet({...base,action});
+          check();
+          if (switched.stateBundle instanceof Uint8Array && switched.stateBundle.byteLength > 0) {
+            try {
+              const { applyEncryptedStateBundle } = await loadAccountStateSync();
+              await applyEncryptedStateBundle(checkpoint.value, switched.seed, switched.stateBundle, { replaceWallet: true });
+            } catch {
+              // Non-fatal: wallet still switches even if optional StateCiphertext fails to parse.
+            }
+          }
+          clearSessionAccountSync();
+          if (args.auth && args.authority && accountChain.value && switched.dek instanceof Uint8Array) {
+            sessionAccountSync = {
+              auth: args.auth,
+              authority: args.authority,
+              chain: accountChain.value,
+              checkpoint: checkpoint.value,
+              dek: new Uint8Array(switched.dek),
+            };
+          }
+          inspectMode();
+          seed.value=switched.seed;
+          persistExtensionVaultSession(switched.seed);
+          original.fill(0);
+          switched.dek?.fill(0);
+          switched=undefined;
+          resetTimer();
+          return action === 'create-named'
+            ? 'Created and opened your new wallet.'
+            : 'Switched to the selected encrypted wallet.';
+        } finally {
+          clearUnlocked(switched);
+        }
+      }
       const result=await manageAccountWallet({...base,action,seed:original});
       check();
       inspectMode();
@@ -1891,7 +1928,7 @@ onBeforeUnmount(() => {
     <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
+    <LiveWallet :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
       :network-choices="usableNetworks"
       :waiting-networks="notOpenNetworks"

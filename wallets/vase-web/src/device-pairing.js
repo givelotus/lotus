@@ -74,9 +74,13 @@ const MAX_PAIRED_PENDING_GIFTS = 200;
 const MAX_PAIRED_PENDING_SWAPS = 100;
 const MAX_PAIRED_BLOCKED_SENDERS = 500;
 // Proto3 optional extension field 12 (wire type 2: length-delimited UTF-8 JSON)
-// appended after WalletStateBundle fields 1..11; older readers safely skip it.
+// and field 13 (wire type 2: length-delimited UTF-8 wallet name) appended after
+// WalletStateBundle fields 1..11; older readers safely skip unknown fields.
 const PENDING_SWAPS_PROTO_FIELD = 12;
 const PENDING_SWAPS_PROTO_TAG = (PENDING_SWAPS_PROTO_FIELD << 3) | 2;
+const WALLET_NAME_PROTO_FIELD = 13;
+const WALLET_NAME_PROTO_TAG = (WALLET_NAME_PROTO_FIELD << 3) | 2;
+const MAX_WALLET_NAME_LENGTH = 64;
 const MAX_STATE_BUNDLE_BYTES = 256 * 1024;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const FORBIDDEN_SWAP_SYNC_KEYS = new Set([
@@ -102,6 +106,54 @@ function txNoteTimestampsStorageKey(checkpoint) {
   return typeof checkpoint === 'string' && checkpoint
     ? `vase-payment-note-timestamps:1:${checkpoint}`
     : '';
+}
+
+function walletNameStorageKey(checkpoint) {
+  return typeof checkpoint === 'string' && checkpoint
+    ? `vase-wallet-name:1:${checkpoint}`
+    : '';
+}
+
+export function normalizeWalletName(raw) {
+  if (typeof raw !== 'string') return '';
+  let cleaned = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += raw[i];
+    }
+  }
+  return cleaned.replace(/\s+/g, ' ').trim().slice(0, MAX_WALLET_NAME_LENGTH);
+}
+
+export function getStoredWalletName(checkpoint, storage) {
+  const key = walletNameStorageKey(checkpoint);
+  const store = resolveStorage(storage);
+  if (!key || !store) return '';
+  try {
+    return normalizeWalletName(store.getItem(key) ?? '');
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredWalletName(checkpoint, rawName, storage) {
+  const key = walletNameStorageKey(checkpoint);
+  const store = resolveStorage(storage);
+  const clean = normalizeWalletName(rawName);
+  if (!key || !store) return clean;
+  try {
+    if (clean) {
+      store.setItem(key, clean);
+    } else {
+      store.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota errors for optional wallet name metadata.
+  }
+  return clean;
 }
 
 function resolveStorage(storage) {
@@ -566,9 +618,14 @@ export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
     overrides.passwordRecipesVault !== undefined
       ? overrides.passwordRecipesVault
       : loadEncryptedRecipeVault(checkpoint, storage);
+  const walletName =
+    overrides.walletName !== undefined
+      ? normalizeWalletName(overrides.walletName)
+      : getStoredWalletName(checkpoint, storage);
 
   return {
     checkpoint,
+    walletName,
     contactRecords: overrides.contactRecords ?? contactRecords,
     txNotes: overrides.txNotes ?? txNotes,
     shippingProfile: overrides.shippingProfile ?? null,
@@ -634,8 +691,8 @@ function appendPendingSwapsProtoField(baseBytes, pendingSwaps) {
   return combined;
 }
 
-function readPendingSwapsProtoField(protoBytes) {
-  if (!(protoBytes instanceof Uint8Array) || protoBytes.byteLength === 0) return [];
+function readLengthDelimitedProtoField(protoBytes, targetFieldNumber) {
+  if (!(protoBytes instanceof Uint8Array) || protoBytes.byteLength === 0) return null;
   let offset = 0;
   const readVarint = () => {
     let result = 0n;
@@ -664,7 +721,7 @@ function readPendingSwapsProtoField(protoBytes) {
       if (lenBig === null) break;
       const len = Number(lenBig);
       if (len < 0 || offset + len > protoBytes.byteLength) break;
-      if (fieldNumber === PENDING_SWAPS_PROTO_FIELD) {
+      if (fieldNumber === targetFieldNumber) {
         found = protoBytes.subarray(offset, offset + len);
       }
       offset += len;
@@ -674,6 +731,38 @@ function readPendingSwapsProtoField(protoBytes) {
       break;
     }
   }
+  return found;
+}
+
+function appendWalletNameProtoField(baseBytes, walletName) {
+  const clean = normalizeWalletName(walletName);
+  if (!clean) return baseBytes;
+  const payload = textEncoder.encode(clean);
+  const lenBytes = encodeProtoVarint(payload.byteLength);
+  const totalLen = baseBytes.byteLength + 1 + lenBytes.byteLength + payload.byteLength;
+  if (totalLen > MAX_STATE_BUNDLE_BYTES) {
+    throw new Error(`WalletStateBundle with wallet name exceeds ${MAX_STATE_BUNDLE_BYTES} bytes.`);
+  }
+  const combined = new Uint8Array(totalLen);
+  combined.set(baseBytes, 0);
+  combined[baseBytes.byteLength] = WALLET_NAME_PROTO_TAG;
+  combined.set(lenBytes, baseBytes.byteLength + 1);
+  combined.set(payload, baseBytes.byteLength + 1 + lenBytes.byteLength);
+  return combined;
+}
+
+function readWalletNameProtoField(protoBytes) {
+  const found = readLengthDelimitedProtoField(protoBytes, WALLET_NAME_PROTO_FIELD);
+  if (!found || found.byteLength === 0) return '';
+  try {
+    return normalizeWalletName(textDecoder.decode(found));
+  } catch {
+    return '';
+  }
+}
+
+function readPendingSwapsProtoField(protoBytes) {
+  const found = readLengthDelimitedProtoField(protoBytes, PENDING_SWAPS_PROTO_FIELD);
   if (!found || found.byteLength === 0) return [];
   try {
     const parsed = JSON.parse(textDecoder.decode(found));
@@ -691,6 +780,7 @@ function readPendingSwapsProtoField(protoBytes) {
 export function buildVaseStateBundleBytes({
   seed = undefined,
   checkpoint = '',
+  walletName = '',
   contacts = {},
   contactRecords = null,
   contactNotes = {},
@@ -748,7 +838,10 @@ export function buildVaseStateBundleBytes({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendPendingSwapsProtoField(encoded, pendingSwaps);
+  return appendWalletNameProtoField(
+    appendPendingSwapsProtoField(encoded, pendingSwaps),
+    walletName,
+  );
 }
 
 /**
@@ -757,6 +850,7 @@ export function buildVaseStateBundleBytes({
 export function buildVasePairingBundle({
   seed,
   checkpoint,
+  walletName = '',
   contacts = {},
   contactRecords = null,
   contactNotes = {},
@@ -812,7 +906,10 @@ export function buildVasePairingBundle({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendPendingSwapsProtoField(encoded, pendingSwaps);
+  return appendWalletNameProtoField(
+    appendPendingSwapsProtoField(encoded, pendingSwaps),
+    walletName,
+  );
 }
 
 function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true } = {}) {
@@ -879,6 +976,7 @@ export function parseVaseStateBundleBytes(bytes, expectedCheckpoint = '') {
   return {
     ...parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: false }),
     pendingSwaps: readPendingSwapsProtoField(bytes),
+    walletName: readWalletNameProtoField(bytes),
   };
 }
 
@@ -890,9 +988,11 @@ export function parseVasePairingBundle(raw, expectedCheckpoint) {
   // 1. New `"VSB\x01"` protobuf wire format
   if (isWalletStateBundleFramed(raw)) {
     const decoded = decodeWalletStateBundleFramed(raw);
+    const body = raw.subarray(WALLET_STATE_BUNDLE_MAGIC.byteLength);
     return {
       ...parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: true }),
-      pendingSwaps: readPendingSwapsProtoField(raw.subarray(WALLET_STATE_BUNDLE_MAGIC.byteLength)),
+      pendingSwaps: readPendingSwapsProtoField(body),
+      walletName: readWalletNameProtoField(body),
     };
   }
 
@@ -969,6 +1069,7 @@ export async function applyVasePairingBundleData(
   checkpoint,
   seed,
   {
+    walletName = '',
     contacts = {},
     contactRecords = null,
     txNotes = [],
@@ -1122,9 +1223,15 @@ export async function applyVasePairingBundleData(
     }
   }
 
+  const cleanWalletName = normalizeWalletName(walletName);
+  if (cleanWalletName || replaceWallet) {
+    setStoredWalletName(checkpoint, cleanWalletName, storage);
+  }
+
   const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage, replaceWallet });
 
   return {
+    ...(cleanWalletName ? { walletName: cleanWalletName } : {}),
     contactsImported,
     txNotesImported,
     pendingGiftsImported,
