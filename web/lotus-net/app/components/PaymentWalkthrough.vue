@@ -16,6 +16,24 @@ const STEP_MS_MAP: Record<StepId, number> = {
   confirmed: FINALITY_MS,
 }
 
+// The preview step's amounts, in atoms (1 XPI = 1,000,000 atoms). The fee is
+// what a node asks of the standard 1-in/2-out payment, 940 cu
+// (docs/lotus/costs-and-fees.md), at mainnet's relay rate of 20,224 atoms per
+// 1,000 cu (Chronik /status fee_rate.atoms_per_kcu at height 14):
+// ceil(940 * 20,224 / 1,000) = 19,011 atoms. The change is what is left.
+const STANDARD_PAYMENT_CU = 940
+const RELAY_RATE_ATOMS_PER_KCU = 20_224
+const INPUT_ATOMS = 1_250_000
+const AMOUNT_ATOMS = 1_000_000
+const FEE_ATOMS = Math.ceil((STANDARD_PAYMENT_CU * RELAY_RATE_ATOMS_PER_KCU) / 1000)
+const xpi = (atoms: number) => (atoms / 1_000_000).toFixed(6)
+const PREVIEW_AMOUNTS = {
+  input: xpi(INPUT_ATOMS),
+  amount: xpi(AMOUNT_ATOMS),
+  change: xpi(INPUT_ATOMS - AMOUNT_ATOMS - FEE_ATOMS),
+  fee: xpi(FEE_ATOMS),
+}
+
 const { t } = useI18n({ useScope: 'global' })
 const config = useRuntimeConfig().public
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
@@ -156,7 +174,7 @@ onBeforeUnmount(() => {
           <dl class="panel-facts">
             <div class="panel-fact">
               <dt>{{ t(`paymentWalkthrough.steps.${step}.field1Label`) }}</dt>
-              <dd class="lotus-tabular">{{ t(`paymentWalkthrough.steps.${step}.field1Value`) }}</dd>
+              <dd class="lotus-tabular">{{ t(`paymentWalkthrough.steps.${step}.field1Value`, PREVIEW_AMOUNTS) }}</dd>
             </div>
             <div class="panel-fact">
               <dt>{{ t(`paymentWalkthrough.steps.${step}.field2Label`) }}</dt>
@@ -164,13 +182,13 @@ onBeforeUnmount(() => {
                 {{
                   step === 'snowstorm'
                     ? t('paymentWalkthrough.steps.snowstorm.field2Value', { ms: snowstormObservedMs })
-                    : t(`paymentWalkthrough.steps.${step}.field2Value`)
+                    : t(`paymentWalkthrough.steps.${step}.field2Value`, PREVIEW_AMOUNTS)
                 }}
               </dd>
             </div>
             <div class="panel-fact">
               <dt>{{ t(`paymentWalkthrough.steps.${step}.field3Label`) }}</dt>
-              <dd class="lotus-tabular">{{ t(`paymentWalkthrough.steps.${step}.field3Value`) }}</dd>
+              <dd class="lotus-tabular">{{ t(`paymentWalkthrough.steps.${step}.field3Value`, PREVIEW_AMOUNTS) }}</dd>
             </div>
           </dl>
 

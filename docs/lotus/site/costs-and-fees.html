@@ -877,7 +877,7 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <li>Value burned by a burn output is an output, not fee: it is not halved and buys no coin lifetime.</li>
 </ul>
 <h3 id="no-block-burn-floor">No block burn floor</h3>
-<p>No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined, and no fee rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The <a href="#consensus-fee-floor">fee floor</a> is owed by each transaction instead.</p>
+<p>No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined: the <a href="#consensus-fee-floor">fee floor</a> each transaction owes rises with the fullness of the block that holds it. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The <a href="#consensus-fee-floor">fee floor</a> is owed by each transaction instead.</p>
 <ul>
 <li>A miner can always meet the floor by leaving transactions out, a block with none is valid, and the coinbase owes nothing, so a valid template always exists.</li>
 <li>There is therefore no required underclaim, no "insufficient entitlement" failure, and no dependence of block validation on the state <code>COINBASE_MATURITY</code> blocks back.</li>
