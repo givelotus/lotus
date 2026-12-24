@@ -20,8 +20,8 @@ test('bundled baseline contains qualified EIA record and explicitly modeled rati
   assert.equal(scenario.status,'scenario');
   assert.equal(scenario.numerator,'500');
   assert.equal(scenario.denominator,'11');
-  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(baseline),rewardBasis:'native_coinbase_payout'});
-  assert.equal(price.usd_per_xpi,'0.0000000000000315102383838383838383838');
+  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(baseline),rewardBasis:'native_coinbase_payout_share'});
+  assert.equal(price.usd_per_xpi,'0.0000000000000630204767676767676767677');
   assert.equal(qualify(price,true,baseline,now).hardware_freshness,'model');
   assert.equal(qualify(price,true,baseline,now).commercial_eligible,false);
 });
@@ -29,7 +29,7 @@ test('accepts valid max hardware text and provenance, rejects incompatible shape
   const measurement={...scenario,id:'e'.repeat(64),kind:'measured',status:'measured',
     hardware:'M'.repeat(200),trial_count:'11000000000',elapsed_seconds:'100',energy_joules:'500',power_boundary:'whole_device_wall',software_revision:'a'.repeat(40),source_url:'https://example.invalid/'+'m'.repeat(1800),methodology:'Synthetic whole-device fixture; not a published observation.'};
   const d=datasets(source([rate],healthy),source([measurement],measuredHealth));
-  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(d),rewardBasis:'native_coinbase_payout'});
+  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(d),rewardBasis:'native_coinbase_payout_share'});
   assert.doesNotThrow(()=>validateRoute('/price',price));
   assert.equal(qualify(price,true,d,now).hardware_freshness,'current');
   const badHealth={...healthy,failures:0};
@@ -47,7 +47,7 @@ test('accepts valid max hardware text and provenance, rejects incompatible shape
 
 test('fresh electricity remains current when reward denominator is unknown',()=>{
   const d=datasets(source([rate],healthy),source([scenario],{status:'baseline',fresh:false,failures:'0'}));
-  const price=computeEnergyPriceSnapshot([{...testBlock,coinbasePayoutAtoms:null}],{...schedules(d),rewardBasis:'native_coinbase_payout'});
+  const price=computeEnergyPriceSnapshot([{...testBlock,coinbasePayoutAtoms:null}],{...schedules(d),rewardBasis:'native_coinbase_payout_share'});
   assert.equal(price.usd_per_xpi,null);
   assert.equal(price.calculation_coverage.complete_assumptions,true);
   assert.equal(price.calculation_coverage.payout_known_blocks,'0');

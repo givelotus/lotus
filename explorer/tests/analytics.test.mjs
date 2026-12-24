@@ -86,7 +86,7 @@ test('dashboard links price and metrics without making claims for missing accoun
     assert.match(main.querySelector('a[href="#/price?metric=usd&range=7d"]').textContent,/2.78e-14 USD\/XPI/);
     assert.match(main.textContent,/Electricity source is stale/);
     assert.match(main.textContent,/Declared hardware model/);
-    assert.match(main.textContent,/Uses gross coinbase payout/);
+    assert.match(main.textContent,/Reward basis: 1\/2 of coinbase payout/);
     assert.match(main.textContent,/not qualified for strict consumers/);
     assert.match(main.querySelector('a[href="#/stats?metric=supply&range=7d"]').textContent,/Unavailable/);
     assert.match(main.querySelector('a[href="#/stats?metric=miner&range=7d"]').textContent,/Unavailable/);

@@ -273,7 +273,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
     q?.source_origin === 'bundled' ? 'Bundled verified baseline; not a live provider poll.' : q?.source_origin === 'persistent' ? 'Persistent source history.' : '',
     q?.electricity === 'current' ? 'Electricity source current at last verification.' : q?.electricity === 'stale' ? 'Electricity source is stale.' : 'Electricity source freshness unverified or unavailable.',
     q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
-    basis === 'native_coinbase_payout' ? 'Uses gross coinbase payout; miner allocation unavailable.' : basis === 'native_coinbase_payout_share' ? shareBasis(assumptions) || 'Reward basis not reported.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
+    basis === 'native_coinbase_payout_share' ? shareBasis(assumptions) || 'Reward basis not reported.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
   ].filter(Boolean).join(' ');
   const source = node('p', provenance);
   source.className = 'analytics-source-line';
@@ -479,7 +479,7 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     const provenance = selection.area === 'price' && row ? [
       rate !== null ? 'Electricity: ' + rate + ' USD/kWh' + (typeof row.rate_effective_date==='string'?' · effective '+row.rate_effective_date:'') + (row.rate_carried_forward===true?' · carried-forward prior period':'') + (row.rate_source_status==='reported_preliminary'?' · preliminary EIA rate':row.rate_source_status==='reported_final'?' · final EIA rate':'') + '.' : 'Electricity input unavailable.',
       hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials' + (row.energy_assumption_status==='scenario'?' · declared scenario':row.energy_assumption_status==='measured'?' · measured device':'') + '.' : 'Hardware input unavailable.',
-      basis === 'native_coinbase_payout' ? 'Gross coinbase basis.' : basis === 'native_coinbase_payout_share' ? shareBasis(row) : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
+      basis === 'native_coinbase_payout_share' ? shareBasis(row) : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
     ].filter(Boolean).join(' ') : '';
     points.push({ time, value, status, provisional, provenance });
   }

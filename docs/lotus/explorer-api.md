@@ -159,8 +159,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 
 #### Reward basis
 
-- The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`: the qualified gross plain-native coinbase outputs, summed across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply.
-- Mainnet uses `assumptions.reward_basis = "native_coinbase_payout_share"` with `assumptions.reward_share = {numerator: "1", denominator: "2"}`: `matching_reward_atoms` is floor(summed priced payout × 1/2), genesis excluded.
+- Mainnet and the public testnet use `assumptions.reward_basis = "native_coinbase_payout_share"` with `assumptions.reward_share = {numerator: "1", denominator: "2"}`: `matching_reward_atoms` is floor(summed priced payout × 1/2), genesis excluded.
 - Other profiles use `verified_miner_reward`. If it is not proven, the reference is null.
 - A missing denominator, energy assumption or retail rate yields null, never zero.
 
@@ -274,7 +273,7 @@ type PriceReference = {
     block_one: string | null;
   };
   assumptions: {
-    reward_basis: 'native_coinbase_payout' | 'native_coinbase_payout_share' | 'verified_miner_reward';
+    reward_basis: 'native_coinbase_payout_share' | 'verified_miner_reward';
     reward_share?: { numerator: string; denominator: string }; // with native_coinbase_payout_share
     algorithm: 'BLAKE3';
     hardware_profile: string;

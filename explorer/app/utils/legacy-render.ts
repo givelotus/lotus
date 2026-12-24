@@ -34,7 +34,6 @@ export function renderJson(value: Json, key = '', parent?: ObjectValue): HTMLEle
     }
     return dl;
   }
-  if (key === 'reward_basis' && value === 'native_coinbase_payout') return node('span', 'Gross native coinbase payout (testnet reference)');
   if (key === 'reward_basis' && value === 'native_coinbase_payout_share') return node('span', 'Share of native coinbase payout');
   const prefix = jsonLinkPrefix(key, parent);
   if (prefix && typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) && !(prefix === '/blocks/' && /^0{64}$/.test(value))) {
