@@ -23,13 +23,21 @@ export function printableText(bytes: Uint8Array): string | null {
   }
 }
 
-/** Data pushes (opcodes 0x00-0x4e) of a script, or null if it holds anything else. */
+/**
+ * Data pushes (opcodes 0x00-0x4e) and small numbers (OP_1NEGATE, OP_1-OP_16,
+ * which a coinbase uses for a height up to 16) of a script, or null if it
+ * holds anything else.
+ */
 function pushes(bytes: Uint8Array): Uint8Array[] | null {
   const out: Uint8Array[] = [];
   let i = 0;
   while (i < bytes.length) {
     const op = bytes[i++]!;
     let n: number;
+    if (op === 0x4f || (op >= 0x51 && op <= 0x60)) {
+      out.push(Uint8Array.of(op === 0x4f ? 0x81 : op - 0x50));
+      continue;
+    }
     if (op <= 0x4b) n = op;
     else if (op === 0x4c && i + 1 <= bytes.length) n = bytes[i++]!;
     else if (op === 0x4d && i + 2 <= bytes.length) { n = bytes[i]! | bytes[i + 1]! << 8; i += 2; }
@@ -43,15 +51,24 @@ function pushes(bytes: Uint8Array): Uint8Array[] | null {
 }
 
 /**
+ * Whether the data begins as lotusd writes every coinbase: the block height as
+ * a number (at most 5 bytes), then OP_0. The height is not text, though its
+ * bytes can look like it: height 33 is "!".
+ */
+function startsWithHeight(parts: Uint8Array[]): boolean {
+  return parts.length > 1 && parts[0]!.length > 0 && parts[0]!.length <= 5 && parts[1]!.length === 0;
+}
+
+/**
  * The readable text in coinbase data: each data push that is entirely text,
- * or, when the data is not a sequence of pushes, its runs of text of at least
+ * except the leading block height, or, when the data is not a sequence of pushes, its runs of text of at least
  * four characters.
  */
 export function coinbaseText(hex: string): string[] {
   const bytes = hexBytes(hex);
   if (!bytes || bytes.length === 0) return [];
   const parts = pushes(bytes);
-  if (parts) return parts.map(printableText).filter((text): text is string => text !== null && text.trim().length > 0);
+  if (parts) return parts.slice(startsWithHeight(parts) ? 1 : 0).map(printableText).filter((text): text is string => text !== null && text.trim().length > 0);
   return lenientUtf8.decode(bytes).split(/[\p{Cc}\p{Bidi_Control}\u2028\u2029\uFFFD]+/u)
     .map(run => run.trim()).filter(run => [...run].length >= MIN_TEXT_RUN);
 }
